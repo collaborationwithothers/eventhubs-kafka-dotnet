@@ -295,5 +295,55 @@ class DecisionLogTests(unittest.TestCase):
         self.assertEqual((0, ""), (code, err))
         self.assertIn("Confirmation: thumbs-up from haripraghash.\n", out)
 
+    CONTROL_MARKER = "Engineering choice: decided by the control session"
+
+    def entry_headings(self, out):
+        return [line for line in out.splitlines() if line.startswith("### ")]
+
+    def test_marked_control_action_is_a_control_decision(self):
+        body = f"## Control action\n\n{self.CONTROL_MARKER}\n\nAnswer."
+        self.write_json("7.json", [comment(1, CREATED, body, login="haripraghash-bot")])
+        out = self.offline("--issue", "7")
+        self.assertEqual(["### 1. Control decision #7 comment 1"], self.entry_headings(out))
+        self.assertIn(f"\n\n{body}\n", out)
+
+    def test_unmarked_control_action_is_not_printed(self):
+        self.write_json("7.json", [comment(1, CREATED, "## Control action\n\nStarted a session.", login="haripraghash-bot")])
+        out = self.offline("--issue", "7")
+        self.assertIn("\nNo decision or approval comments.\n", out)
+        self.assertEqual([], self.entry_headings(out))
+
+    def test_control_marker_must_be_its_own_line(self):
+        body = f"## Control action\n\nSee: {self.CONTROL_MARKER}"
+        self.write_json("7.json", [comment(1, CREATED, body, login="haripraghash-bot")])
+        out = self.offline("--issue", "7")
+        self.assertIn("\nNo decision or approval comments.\n", out)
+        self.assertEqual([], self.entry_headings(out))
+
+    def test_control_decision_from_other_login_is_not_printed(self):
+        body = f"## Control action\n\n{self.CONTROL_MARKER}\n\nAnswer."
+        self.write_json("7.json", [comment(1, CREATED, body, login="someone-else")])
+        out = self.offline("--issue", "7")
+        self.assertIn("\nNo decision or approval comments.\n", out)
+        self.assertEqual([], self.entry_headings(out))
+
+    def test_indented_control_marker_is_a_control_decision(self):
+        body = f"## Control action\n\n  {self.CONTROL_MARKER}  \n\nAnswer."
+        self.write_json("7.json", [comment(1, CREATED, body, login="haripraghash-bot")])
+        out = self.offline("--issue", "7")
+        self.assertEqual(["### 1. Control decision #7 comment 1"], self.entry_headings(out))
+        self.assertIn(f"\n\n{body}\n", out)
+
+    def test_control_decision_orders_with_decisions(self):
+        marked = f"## Control action\n\n{self.CONTROL_MARKER}\n\nAnswer."
+        self.write_json("7.json", [
+            comment(1, "2026-11-01T10:00:00Z", "## Decision\nlater", login="haripraghash-bot"),
+            comment(2, "2026-11-01T09:00:00Z", marked, login="haripraghash-bot"),
+        ])
+        out = self.offline("--issue", "7")
+        self.assertEqual(["### 1. Control decision #7 comment 2", "### 2. Decision #7 comment 1"],
+                         self.entry_headings(out))
+
+
 if __name__ == "__main__":
     unittest.main()
