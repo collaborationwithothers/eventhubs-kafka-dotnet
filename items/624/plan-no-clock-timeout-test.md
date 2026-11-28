@@ -1,8 +1,10 @@
 # No-clock timeout test: contract-grade plan
 
-Revision: r1. Base commit: `2c2a77515470cb903c13fcfdc11aa13da101606d` on `main`.
+Revision: r2. Base commit: `2c2a77515470cb903c13fcfdc11aa13da101606d` on `main`. At r2, `main` is at `3a69de5db66e914a45767a73a8a2fb3b3c24dad2`, which differs from the base commit only in `.github/workflows/wait-timer-test.yml`, `docs/operations/wait-timer-test.md`, `infra/scripts/lifecycle/check-offline.sh` and `infra/scripts/tests/test_tools_offline.py`; the plan neither changes nor cites them, and none is a mutation shared input in `c5-runtime-qualification.json`.
 
-One pull request makes the kept verifier test `Given_NoClock_When_StoreSlowerThanBlobTimeout_Then_UploadFails` deterministic. A recorded failure from the proof campaign shows the cause: the test's fake store lets the capture manifest write be cancelled by the same real 10 ms Blob timeout that the test uses to fail the chunk upload, so under load the manifest is sometimes not written and the test throws before its assertions. The fix changes only that fake store, keeps every assertion, and renews the runtime qualification; Hari must accept the renewal's timing risk by name, which is the one open question.
+Changes since r1: Hari's [decision 7244024246](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/624#issuecomment-7244024246), confirmed by his thumbs-up, answers Q1. Section 1 lists it as authority, section 5 fills `<DECISION_URL>` with its URL, and section 15 states `None`.
+
+One pull request makes the kept verifier test `Given_NoClock_When_StoreSlowerThanBlobTimeout_Then_UploadFails` deterministic. A recorded failure from the proof campaign shows the cause: the test's fake store lets the capture manifest write be cancelled by the same real 10 ms Blob timeout that the test uses to fail the chunk upload, so under load the manifest is sometimes not written and the test throws before its assertions. The fix changes only that fake store, keeps every assertion, and renews the runtime qualification, whose timing risk Hari accepted by name in [decision 7244024246](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/624#issuecomment-7244024246). No question is open.
 
 ## 1. Goal and authority
 
@@ -10,7 +12,10 @@ Goal: the test still proves what the issue names (an upload slower than the Blob
 
 Authority, in creation order:
 
-1. The body of issue #624 (Evidence, Effect, Acceptance, Out of scope), labelled `ready-for-agent`. The issue has no comments at the time of this revision (catch-up 2026-11-28; `python3 scripts/decision-log.py --issue 624`: "No decision or approval comments", exit 0).
+1. The body of issue #624 (Evidence, Effect, Acceptance, Out of scope), labelled `ready-for-agent`.
+2. [Decision 7244024246](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/624#issuecomment-7244024246) (2026-11-28, posted by `haripraghash-bot` recording Hari's answer in the #499 control session chat, with the line `Confirmation: thumbs-up required` and Hari's thumbs-up; `python3 scripts/decision-log.py --issue 624` on 2026-11-28: "Confirmation: thumbs-up from haripraghash", exit 0). Point 1 accepts by name the timing risk of renewing `c5-runtime-qualification.json` for this test-only change without a hosted timing diagnostic before merge, and the renewal basis cites it. Point 2 sets that this revision cites it, states "Open questions for Hari: None", and gets a fresh plan check.
+
+The other comments on the issue at this revision are the r1 plan comment 7243956919 and the handoff 7243967059; neither is a decision.
 
 There is no item plan and no parent plan: this is a test-harness fix issue, and the issue body is the specification. No implementing-tool comment exists, so under docs/agents/factory.md "Item lifecycle" step 2 the implementing tool is Claude Code.
 
@@ -73,9 +78,9 @@ This pull request changes no wire format, failure name, stage name, configuratio
 
 - **Qualification file.** `c5-runtime-qualification.json` changes only by running `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head <HEAD_SHA> --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "<BASIS>"` (docs/operations/verifier-mutation.md "Runtime qualification diagnostics", version 2 `renew`; `c5_runtime.py` `renew` line 2554 and `renew_v2` line 2609). `<HEAD_SHA>` is the commit that holds the test change. All seven `timing_inputs` contexts already assess this path's shared-input hash `84e8a350092ee589e12d2aeaaca92d0d6142f6e90c1e337f2788ce9e160066ef` (equal to `sha256sum` of the file at the base commit), so `renew` rewrites each of those assessments and the top-level `shared_inputs` hash. `<BASIS>` is exactly the following text, with the placeholders filled from R6 and nothing else changed:
 
-  `Issue 624 makes the fake store of ConsumedMetadataCaptureTests.Given_NoClock_When_StoreSlowerThanBlobTimeout_Then_UploadFails complete its manifest write without observing the real 10 ms token, so the test no longer fails when the process is slow. No target, runner, workflow or test assertion changed. Local mutation-only suite wall, <CORES>-core container, idle, fresh process per run, 2 runs each on <DATE>: <B1> s and <B2> s before, <A1> s and <A2> s after. Timing risk accepted by <DECISION_URL>.`
+  `Issue 624 makes the fake store of ConsumedMetadataCaptureTests.Given_NoClock_When_StoreSlowerThanBlobTimeout_Then_UploadFails complete its manifest write without observing the real 10 ms token, so the test no longer fails when the process is slow. No target, runner, workflow or test assertion changed. Local mutation-only suite wall, <CORES>-core container, idle, fresh process per run, 2 runs each on <DATE>: <B1> s and <B2> s before, <A1> s and <A2> s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/624#issuecomment-7244024246.`
 
-  `<CORES>` is the output of `nproc`, `<DATE>` the UTC date of the runs as `YYYY-MM-DD`, and `<B1>`, `<B2>`, `<A1>`, `<A2>` the walls in seconds with two decimals, in run order. `<DECISION_URL>` is the URL of the comment that records Hari's answer to Q1 (section 15); until it exists the plan is not approvable.
+  `<CORES>` is the output of `nproc`, `<DATE>` the UTC date of the runs as `YYYY-MM-DD`, and `<B1>`, `<B2>`, `<A1>`, `<A2>` the walls in seconds with two decimals, in run order. The URL at the end is [decision 7244024246](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/624#issuecomment-7244024246) point 1, which answered r1's Q1.
 
 ## 6. Requirements
 
@@ -163,7 +168,9 @@ None. The change affects only test processes on CI runners and local workspaces.
 
 ## 15. Open questions for Hari
 
-Q1. Timing risk of the qualification renewal. The test file is a mutation shared input, so the pull request must renew `c5-runtime-qualification.json`, and docs/operations/verifier-mutation.md "Runtime qualification diagnostics" requires the basis to cite evidence that the change cannot change the estimate, or an authorized acceptance of that risk. Every recent test-side renewal (issues 601, 602 and 621) cited Hari's acceptance. Recommendation: accept by name the timing risk of renewing the qualification for this change without a hosted timing diagnostic before merge, with the R6 local walls in the basis; the change removes one call from one fake-store path and adds no test (section 10). Alternative: no acceptance, in which case the pull request cannot pass the qualification step and the issue stays open. A revision that cites the decision URL in section 5 is not design-changing.
+None.
+
+r1's Q1, the timing risk of renewing the qualification for this change without a hosted timing diagnostic before merge, is answered by [decision 7244024246](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/624#issuecomment-7244024246) point 1, which accepts that risk by name. docs/operations/verifier-mutation.md "Runtime qualification diagnostics" admits an authorized acceptance of that risk as the renewal basis, and section 5's basis text cites it.
 
 ## 16. Stop rule
 
