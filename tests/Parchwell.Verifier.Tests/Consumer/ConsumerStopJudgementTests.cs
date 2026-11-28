@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Parchwell.Verifier.Common.Consumer;
 using Parchwell.Verifier.VerifyRun.Consumer.Judgement;
+using Parchwell.Verifier.VerifyRun.Consumer.Offsets;
 using Xunit;
 using F = Parchwell.Verifier.Tests.Consumer.ConsumerJudgementFixture;
 
@@ -120,10 +121,18 @@ public sealed class ConsumerStopJudgementTests
     }
 
     [Fact]
-    public void Given_NoReceiptAndEvidenceUnavailable_When_Judged_Then_TheSingleReasonIsEvidenceUnavailable()
+    public void Given_NoReceiptAndReadNotAttempted_When_Judged_Then_TheSingleReasonIsCompletionDeadline()
     {
         JsonElement block = ConsumerJudgement.Evaluate(Build(receipt: false), F.NotAttempted()).Consumer;
         Assert.Equal(["consumer_completion_deadline"], Reasons(block));
+    }
+
+    [Fact]
+    public void Given_NoReceiptAndFailedOffsetRead_When_Judged_Then_TheSingleReasonIsEvidenceUnavailable()
+    {
+        ConsumerOffsetRead read = F.Read() with { Outcome = "kafka_exception", Offsets = [], ErrorCode = -185 };
+        JsonElement block = ConsumerJudgement.Evaluate(Build(receipt: false), read).Consumer;
+        Assert.Equal(["consumer_commit_evidence_unavailable"], Reasons(block));
     }
 
     [Fact]
@@ -172,6 +181,75 @@ public sealed class ConsumerStopJudgementTests
         ConsumerJudgementRequest request = Build(witnessRows: [F.Assigned("witness", 0, []), .. Enumerable.Range(102, 8).Select(o => F.Processed("witness", o)), Part("witness", "assigned", [0], Stop)]);
         Assert.Equal(0, Judge(request).GetProperty("reassignment").GetProperty("microseconds").GetInt64());
     }
+
+    private static ConsumerRow[] Witness(params ConsumerRow[] later) => [F.Assigned("witness", 0, []), .. Enumerable.Range(102, 8).Select(o => F.Processed("witness", o)), .. later];
+    private static ConsumerRow[] Holding16() => [F.Assigned("subject", 0, Enumerable.Range(0, 16).ToArray()), F.Processed("subject", 100), F.Processed("subject", 101), StopRow(), Part("subject", "revoked", Enumerable.Range(0, 16).ToArray(), Stop.AddSeconds(1)), F.Commit("subject", 110)];
+
+    [Fact]
+    public void Given_SubjectHolding16Partitions_When_WitnessAssignsFewerThenAllThenAllAgain_Then_TheEarliestRowHoldingEveryPartitionCounts()
+    {
+        ConsumerRow[] witness = Witness(Part("witness", "assigned", Enumerable.Range(0, 15).ToArray(), F.Time.AddSeconds(6)),
+            Part("witness", "assigned", Enumerable.Range(0, 32).ToArray(), F.Time.AddSeconds(8.5)), Part("witness", "assigned", Enumerable.Range(0, 32).ToArray(), F.Time.AddSeconds(9)));
+        // The revoked row after stop_observed is not part of what the subject held at that row, so Held is taken at stop_observed.
+        Assert.Equal(4500000, Judge(Build(Holding16(), witness)).GetProperty("reassignment").GetProperty("microseconds").GetInt64());
+    }
+
+    [Fact]
+    public void Given_SubjectHolding16Partitions_When_WitnessAssignsOnly15_Then_NoReassignment()
+    {
+        ConsumerRow[] witness = Witness(Part("witness", "assigned", Enumerable.Range(0, 15).ToArray(), F.Time.AddSeconds(6)));
+        Assert.Equal("no_reassignment", Judge(Build(Holding16(), witness)).GetProperty("reassignment").GetProperty("unavailable_reason").GetString());
+    }
+
+    [Fact]
+    public void Given_SubjectHoldingNothingAtStop_When_WitnessAssignsAfterStop_Then_TheFirstSuchRowCountsBecauseNothingIsMissing()
+    {
+        ConsumerRow[] subject = [F.Assigned("subject", 0, []), F.Processed("subject", 100), StopRow(), F.Commit("subject", 110)];
+        ConsumerRow[] witness = [F.Assigned("witness", 0, [0]), .. Enumerable.Range(101, 9).Select(o => F.Processed("witness", o)), Part("witness", "assigned", [1], F.Time.AddSeconds(7))];
+        Assert.Equal(3000000, Judge(Build(subject, witness)).GetProperty("reassignment").GetProperty("microseconds").GetInt64());
+    }
+
+    [Fact]
+    public void Given_WitnessWithCompletionAndKillIntent_When_Judged_Then_StopInvalid()
+    {
+        ConsumerRow[] witness = Witness(F.Kill("witness"));
+        JsonElement block = Judge(Build(witnessRows: witness));
+        Assert.Equal(["consumer_stop_invalid"], Reasons(block));
+    }
+
+    [Fact]
+    public void Given_CommitsOnlyBeforeStop_When_Judged_Then_NoEntryAfterStopIsCounted()
+    {
+        ConsumerRow[] subject = [F.Assigned("subject", 0, [0]), F.Processed("subject", 100), F.Commit("subject", 110), StopRow()];
+        Assert.Equal(0, Judge(Build(subject, Witness())).GetProperty("subject_commit_entries_after_stop").GetInt32());
+    }
+
+    [Fact]
+    public void Given_CommitBeforeAndAfterStop_When_Judged_Then_OnlyTheLaterOneCounts()
+    {
+        ConsumerRow[] subject = [F.Assigned("subject", 0, [0]), F.Processed("subject", 100), F.Commit("subject", 110), StopRow(), F.Commit("subject", 110)];
+        Assert.Equal(1, Judge(Build(subject, Witness())).GetProperty("subject_commit_entries_after_stop").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    [InlineData(9, 0)]
+    [InlineData(10, 1)]
+    [InlineData(19, 1)]
+    [InlineData(-1, -1)]
+    [InlineData(-9, -1)]
+    [InlineData(-10, -1)]
+    [InlineData(-11, -2)]
+    public void Given_ProcessEndTicksFromStop_When_Judged_Then_MicrosecondsRoundDown(long ticks, long microseconds)
+    {
+        JsonElement margin = Judge(Build(processEnd: Stop.AddTicks(ticks))).GetProperty("shutdown_margin");
+        Assert.Equal(microseconds, margin.GetProperty("process_end_microseconds").GetInt64());
+    }
+
+    [Fact]
+    public void Given_ReceiptWrittenAtStopInstant_When_Judged_Then_ReceiptMicrosecondsIsZero() =>
+        Assert.Equal(0, Judge(Build(written: Stop)).GetProperty("shutdown_margin").GetProperty("receipt_microseconds").GetInt64());
 
     [Fact]
     public void Given_ReceiptAndMatchingProcessEnd_When_Judged_Then_MarginsAreFlooredMicroseconds()

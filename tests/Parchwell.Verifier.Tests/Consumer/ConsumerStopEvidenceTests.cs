@@ -61,6 +61,14 @@ public sealed class ConsumerStopEvidenceTests
     }
 
     [Fact]
+    public void Given_ZeroReceiptMicroseconds_When_Read_Then_Accepted()
+    {
+        JsonObject block = C18Block();
+        block["shutdown_margin"]!["receipt_microseconds"] = 0;
+        Assert.NotNull(ReadBlock(block, "C18"));
+    }
+
+    [Fact]
     public void Given_NegativeProcessEnd_When_Read_Then_Accepted()
     {
         JsonObject block = C18Block();

@@ -328,8 +328,9 @@ class Lifecycle:
         # Reserve the already-known omissions and all remaining bounded log
         # failure records before spending the collection's total byte budget.
         status_reserve = len(json.dumps(gaps, indent=2).encode()) + 16384
-        # A C18 subject's stop step streams its log to one leaf and names it in this marker (consumer_repeat.py). That leaf is
-        # never opened for collection: opening it would truncate the streamed log, and a failed request would leave it empty.
+        # A C18 subject's stop step streams its log to one leaf and names it in this marker (consumer_repeat.py). While that leaf
+        # holds bytes it is not requested or opened here: opening it would truncate the streamed log, and a failed request would
+        # leave it empty. An empty leaf holds nothing to lose, so it is collected as any other log is.
         marker = self.private / (job + ".streamed-log")
         streamed = marker.read_text().strip() if marker.is_file() else None
         for name, containers in selections:

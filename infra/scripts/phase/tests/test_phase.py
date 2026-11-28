@@ -1682,14 +1682,18 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     def test_consumer_values_carry_no_consumer_subject_keys(self):
         for selected in ('C01', 'C03', 'C10', 'C18'):
             for mode in ('start-line', 'loadgen', 'verify'):
-                if (selected, mode) == ('C18', 'verify'):
-                    continue  # the one Job that carries them: test_c18_verify_values_carry_the_subject_stop
                 with self.subTest(scenario=selected, mode=mode):
                     self.prepare_consumer_values(selected)
+                    carries = (selected, mode) == ('C18', 'verify')
+                    if carries:
+                        self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
+                                             'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
                     values = phase.Phase().values(mode, 1)
                     runtime = values['runtime']
                     self.assertEqual(selected, values['scenario_id'])
-                    self.assertEqual([], [key for key in runtime if key.startswith('consumer_subject')])
+                    # Only the C18 verify Job carries the pair (plan c18-verifier V13); every other case carries none.
+                    self.assertEqual(['consumer_subject_pod_uid', 'consumer_subject_process_end_utc'] if carries else [],
+                                     sorted(key for key in runtime if key.startswith('consumer_subject')))
 
     def write_pod_stop(self, document):
         subject = phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), 'consumer-subject', 1)
