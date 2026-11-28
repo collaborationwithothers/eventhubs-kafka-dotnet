@@ -256,8 +256,8 @@
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRegistrationPathTests.cs": "475284527c17705e17ee53f53c698a625bbfcb68199fe13d8d40f9ce469d7fb7",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSnapshotBoundaryTests.cs": "0ce940f1d58a7069cfa48b2cf251b4c3f3bd4ebd912c282a5d23e7cbd6c06a43",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSnapshotFrontierTests.cs": "4148454c116657817051f198c709667864cfec4cc77700d541004423352affd8",
-    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb",
-    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a",
+    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2",
+    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": "a7114e2e0cd585bf09043bbc75592a9257411e75d7393e51710bcfcc1915d791",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": "3eb6be4374b4b9b7a4f724cd95d8a5d09a3bf3c885f1478c1879cbe0b71fe1a9",
     "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "f4fdbf400f446049740c48f35034f6bc0df19dc53eb8c4c398b70b92759169a2",
@@ -9081,15 +9081,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb"
+            "current_sha256": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a"
+            "current_sha256": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": {
             "basis": [
@@ -9924,15 +9926,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb"
+            "current_sha256": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a"
+            "current_sha256": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": {
             "basis": [
@@ -10729,15 +10733,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb"
+            "current_sha256": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a"
+            "current_sha256": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": {
             "basis": [
@@ -11535,15 +11541,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb"
+            "current_sha256": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a"
+            "current_sha256": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": {
             "basis": [
@@ -12738,15 +12746,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb"
+            "current_sha256": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a"
+            "current_sha256": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": {
             "basis": [
@@ -14317,15 +14327,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb"
+            "current_sha256": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a"
+            "current_sha256": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": {
             "basis": [
@@ -15431,15 +15443,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "6aa83df3069b7facf5e7d936d7b31734526bfdea27118f7c024c2125592c1efb"
+            "current_sha256": "6b91accf7680b51216b2d0446b5e714ee57ad4e5f9c5e78872a193f281885fc2"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": {
             "basis": [
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
             ],
-            "current_sha256": "9ed97deb36c9978a1a6b6fd18271fca6620dd866d7b49505c593f6e05201d98a"
+            "current_sha256": "f1a810ad965be4252714cac9c02be42195a4e06daa4b14742d94ef007cd1b843"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": {
             "basis": [
