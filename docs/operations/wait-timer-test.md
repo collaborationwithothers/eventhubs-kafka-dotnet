@@ -1,6 +1,6 @@
 # Wait timer test
 
-This test finds out whether a GitHub environment wait timer spaces two jobs that depend on each other. It reaches no Azure. Its result decides whether Hari may replace the required reviewers on `parchwell-scenarios` with a wait timer (docs/blueprint.md, issue 618 plan, decision point 1).
+This test finds out whether a GitHub environment wait timer spaces two jobs that depend on each other. It reaches no Azure. Its result decides whether Hari may replace the required reviewers on `parchwell-scenarios` with a wait timer ([issue 618 decision 7240549272](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7240549272), point 1, and the plan Hari approved in [approval 7243127499](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7243127499)).
 
 GitHub says: "Use a wait timer to delay a job for a specific amount of time after the job is initially triggered." (Deployments and environments, "Wait timer", https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments, read 2026-11-28). GitHub does not define "initially triggered" for a job with `needs:`. The timer may start when the run is created or when the job becomes ready. That is why the test exists.
 
@@ -28,7 +28,7 @@ Cap: one run. Exhaustion action: `record the gap and continue`. A failed, cancel
 In this order:
 
 1. `first_wait < 50`: the timer was not applied. The result is `inconclusive`.
-2. `gap >= 50`: `the timer spaces dependent jobs`. Hari then sets a wait timer on `parchwell-scenarios`, with his own value, and removes its required reviewers.
+2. `gap >= 50`: `the timer spaces dependent jobs`. Hari then sets a wait timer on `parchwell-scenarios`, with his own value, and removes its required reviewers. He does this only after the pull request `dispatch-gate` has merged and this result is known (plan section 9, "Settings Hari changes", step 3).
 3. `gap <= 20`: `the timer does not space dependent jobs`. The reviewers stay until issue 609 delivers a gap mechanism.
 4. Otherwise: `inconclusive`.
 
