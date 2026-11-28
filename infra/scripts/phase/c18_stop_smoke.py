@@ -6,21 +6,35 @@ plan adds: whether the Job starts a replacement pod. It changes no worker, chart
 evidence file are set by items/613/plan-c18-stop-smoke.md; docs/operations/c18-stop-smoke.md describes the evidence.
 The workflow alone creates and deletes every Job and pod (ADR-020).
 """
-import codecs
+import importlib.util
 import json
 import math
 import os
 import re
-import signal
-import subprocess
-import threading
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+
+def load_pod_watch():
+    """The shared watch and log-stream module, loaded by path as phase.py loads its siblings, once per process."""
+    module = sys.modules.get("parchwell_pod_watch")
+    if module is None:
+        spec = importlib.util.spec_from_file_location("parchwell_pod_watch", Path(__file__).with_name("pod_watch.py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["parchwell_pod_watch"] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+_pod_watch = load_pod_watch()
+CONTAINER, MIB, WATCH_BYTE_LIMIT = _pod_watch.CONTAINER, _pod_watch.MIB, _pod_watch.WATCH_BYTE_LIMIT
+Watch, LogStream, stop_group, terminated_state, utc = (
+    _pod_watch.Watch, _pod_watch.LogStream, _pod_watch.stop_group, _pod_watch.terminated_state, _pod_watch.utc)
+
 TRIALS = (1, 2, 3)
 MODE = "consumer-subject"
-CONTAINER = "enrichment-consumer"
 RECORD_CONTAINER = "consumer-record"
 # Policy values set by Hari (decision 7237226936, point 3), not measurements, except LIST_INTERVAL_SECONDS (plan 3.3 step 7).
 READINESS_CAP_SECONDS = 300
@@ -34,8 +48,6 @@ TERMINATION_RESERVE = 5  # equals phase.py TERMINATION_RESERVE: Phase.run refuse
 PARTITIONS = 32  # infra/ephemeral/eventhubs.tf, document-events partition_count
 RECORD_BLOB_MAXIMUM = 65536 * 40000  # the worker's row cap times rows per blob (ConsumerRecordLimits.cs)
 LIST_LIMIT = 1000
-MIB = 1024 * 1024
-WATCH_BYTE_LIMIT = 8 * MIB
 LOG_BYTE_LIMIT = 1048576
 RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
 FAILURE_LINE = re.compile(r"consumer_processing_failed reason=([a-z_]{1,64}) ")
@@ -64,10 +76,6 @@ BOUNDS = {"trials": len(TRIALS), "readiness_cap_seconds": READINESS_CAP_SECONDS,
           "poll_interval_seconds": POLL_INTERVAL_SECONDS}
 
 
-def utc():
-    return datetime.now(timezone.utc)
-
-
 def stamp(moment):
     """A runner time as RFC 3339 UTC with milliseconds."""
     moment = moment.astimezone(timezone.utc)
@@ -85,19 +93,6 @@ def clean(value, shape):
     if isinstance(shape, list):
         return [clean(item, shape[0]) for item in value] if isinstance(value, list) else []
     return value if value is None or isinstance(value, (str, int, float, bool)) else None
-
-
-def terminated_state(pod):
-    """The state.terminated object of the enrichment-consumer container, with snake-case keys, or None."""
-    try:
-        for status in pod["status"]["containerStatuses"]:
-            if status.get("name") == CONTAINER and isinstance(status.get("state", {}).get("terminated"), dict):
-                found = status["state"]["terminated"]
-                return {"exit_code": found.get("exitCode"), "signal": found.get("signal"), "reason": found.get("reason"),
-                        "started_at": found.get("startedAt"), "finished_at": found.get("finishedAt")}
-    except (KeyError, TypeError, AttributeError):
-        return None
-    return None
 
 
 def first_deletion(objects):
@@ -135,132 +130,6 @@ def end_time(watch_terminated, poll_terminated):
 
 def exit_status(trials):
     return int(any(trial["outcome"] != "observed" or trial["sigterm"] == "undetermined" for trial in trials))
-
-
-def stop_group(process):
-    """Stop the process group of a background kubectl: TERM, then KILL after 5 s."""
-    if process.poll() is None:
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-            process.wait(timeout=5)
-        except (ProcessLookupError, PermissionError):
-            pass
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-    try:
-        process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        pass
-
-
-class Watch:
-    """One `kubectl get pod --watch --output-watch-events -o json` in the background.
-
-    It parses the stream as a sequence of JSON objects, each with keys type and object, and stamps each with the runner
-    time at which it was complete. Output that does not parse sets malformed and stops the parsing; the trial goes on.
-    """
-    def __init__(self, args, cwd):
-        self.events = []
-        self.started = False
-        self.malformed = False
-        self.text = ""
-        self.seen = 0
-        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="strict")
-        self.process = None
-        self.thread = None
-        self.stopped = False
-        try:
-            self.process = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                            stderr=subprocess.DEVNULL, start_new_session=True)
-        except OSError:
-            return
-        self.started = True
-        self.thread = threading.Thread(target=self.read, daemon=True)
-        self.thread.start()
-
-    def read(self):
-        descriptor = self.process.stdout.fileno()
-        while True:
-            try:
-                chunk = os.read(descriptor, 65536)
-            except OSError:
-                break
-            if not chunk:
-                break
-            self.feed(chunk)
-        self.finish()
-
-    def feed(self, chunk):
-        if self.malformed:
-            return
-        self.seen += len(chunk)
-        try:
-            self.text += self.decoder.decode(chunk)
-        except UnicodeDecodeError:
-            self.malformed = True
-            return
-        if self.seen > WATCH_BYTE_LIMIT:
-            self.malformed = True
-            return
-        decoder = json.JSONDecoder()
-        while True:
-            self.text = self.text.lstrip()
-            if not self.text:
-                return
-            if self.text[0] != "{":
-                self.malformed = True
-                return
-            try:
-                event, end = decoder.raw_decode(self.text)
-            except json.JSONDecodeError:
-                return  # incomplete so far; finish() decides at the end of the stream
-            if not isinstance(event, dict) or "type" not in event or not isinstance(event.get("object"), dict):
-                self.malformed = True
-                return
-            self.events.append({"type": event["type"], "object": event["object"], "received_at": utc()})
-            self.text = self.text[end:]
-
-    def finish(self):
-        if self.text.strip():
-            self.malformed = True
-
-    def stop(self):
-        if self.process is not None and not self.stopped:
-            self.stopped = True
-            if self.process.poll() not in (None, 0) and not self.events:
-                self.started = False  # the command exited non-zero before it printed an event, for example a Forbidden watch
-            stop_group(self.process)
-        if self.thread is not None:
-            self.thread.join(timeout=5)
-            if not self.thread.is_alive():
-                self.process.stdout.close()
-
-
-class LogStream:
-    """One `kubectl logs -f` in the background, written to a private file."""
-    def __init__(self, args, path, cwd):
-        self.path = path
-        self.started = False
-        self.process = None
-        self.stopped = False
-        try:
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(descriptor, "wb") as stream:
-                self.process = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=stream,
-                                                stderr=subprocess.DEVNULL, start_new_session=True)
-        except OSError:
-            return
-        self.started = True
-
-    def stop(self):
-        if self.process is not None and not self.stopped:
-            self.stopped = True
-            if self.process.poll() not in (None, 0) and self.path.stat().st_size == 0:
-                self.started = False  # the command exited non-zero before it wrote a line, for example a Forbidden logs call
-            stop_group(self.process)
 
 
 class Smoke:

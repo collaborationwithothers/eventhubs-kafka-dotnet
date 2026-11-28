@@ -125,7 +125,7 @@ class ConsumerArchiveTests(unittest.TestCase):
 
     def test_consumer_manifest_images(self):
         # T1
-        for scenario in ('C01', 'C03', 'C10'):
+        for scenario in ('C01', 'C03', 'C10', 'C18'):
             for phase in ('C0', 'C1'):
                 with self.subTest(scenario=scenario, phase=phase):
                     fixture = self.phase(scenario, phase)
@@ -785,6 +785,136 @@ class SelfKillArchiveTests(unittest.TestCase):
                                 'object_name': None, 'expected_unit': fixture.job(1, 'consumer-subject')})
         with self.assertRaises(archive.InvalidArchiveConfig):
             archive.validate_manifest(variant)
+
+
+STOP_UID = 'uid'
+
+
+class StopArchiveTests(unittest.TestCase):
+    """Plan c18-workflow-verifier, requirements R8, R15 and R16: a C18 subject that its own stop deleted."""
+
+    FOUR_GAPS = ('job collection failed', 'job collection incomplete', 'pod identities or declarations unavailable', 'missing job pod')
+
+    def phase(self, scenario='C18'):
+        fixture = Phase(scenario, 'C0')
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def stop(self, fixture, repeat=1, pod_uid=STOP_UID, stop_uid=STOP_UID, status_gaps=({'kind': 'no_pods'},), receipt=None,
+             pod_stop=None, log=True):
+        """Rewrite one repeat's subject as a deleted one: no pod at collection time, and the stop step's three files."""
+        mode = 'consumer-subject'
+        job, pod = fixture.job(repeat, mode), fixture.pods[(repeat, mode)]
+        folder = fixture.h.artifacts / job
+        record = next(r for r in fixture.h.status['modes'] if r['job'] == job)
+        record.update(collect=1, collect_gap=True)
+        (folder / 'pods.json').write_bytes(encoded({'items': []}))
+        (folder / (pod + '.containers.worker.log')).unlink()
+        (folder / 'collection-status.json').write_bytes(
+            encoded({'complete': False, 'smoke_marker_valid': False, 'gaps': list(status_gaps)}))
+        document = {'schema_version': 1, 'dialect': 'c18_pod_stop', 'pod': pod, 'pod_uid': pod_uid, 'node': 'node',
+                    'start_line_returned_at': '2026-11-28T10:00:00.000Z', 'scheduled_at': '2026-11-28T10:01:00.000Z',
+                    'issued_at': '2026-11-28T10:01:00.100Z', 'delete_exit_code': 0,
+                    'deletion_timestamp': '2026-11-28T10:01:00Z', 'deletion_grace_period_seconds': 30,
+                    'watch_started': '2026-11-28T09:59:00.000Z', 'watch_events': 3, 'watch_malformed': 0,
+                    'terminated': {'exit_code': 1, 'signal': 0, 'reason': 'Error', 'started_at': '2026-11-28T09:58:00Z',
+                                   'finished_at': '2026-11-28T10:01:02Z'},
+                    'terminated_received_at': '2026-11-28T10:01:01.500Z', 'deleted_received_at': '2026-11-28T10:01:03.000Z',
+                    'log_stream_started': '2026-11-28T09:59:00.000Z', 'failure_line_reason': None}
+        document.update(pod_stop or {})
+        (folder / 'pod-stop.json').write_bytes(encoded(document))
+        (folder / 'pods.stop.json').write_bytes(encoded({'items': [
+            {'metadata': {'name': pod, 'uid': stop_uid}, 'spec': {'containers': [{'name': 'enrichment-consumer'}, {'name': 'other'}]},
+             'status': {'phase': 'Running', 'containerStatuses': [{'name': 'enrichment-consumer',
+                                                                  'state': {'terminated': {'exitCode': 1}}}]}}]}))
+        if log:
+            (folder / (pod + '.containers.enrichment-consumer.log')).write_bytes(b'line\n')
+        fixture.member(repeat, mode, blobs=1, completion=False)
+        fixture.h.cli.blobs.pop(('source123', 'consumer-record', fixture.root(repeat, mode) + 'completion.json'), None)
+        if receipt is not None:
+            fixture.h.cli.put('consumer-record', fixture.root(repeat, mode) + 'stop-receipt.json', {
+                'schema_version': 1, 'kind': 'consumer_stop_receipt', **fixture.identity(repeat, mode), **receipt})
+        return job, pod
+
+    def names(self, manifest, kind=None):
+        return [o['source']['name'] for o in manifest['objects'] if kind is None or o['kind'] == kind]
+
+    def test_deleted_subject_is_archived_from_the_stop_files(self):
+        # R8 and R15, first case.
+        fixture = self.phase()
+        job, pod = self.stop(fixture)
+        with mock.patch.object(archive.Collector, 'consumer_member', autospec=True, side_effect=archive.Collector.consumer_member) as member:
+            code, manifest, _ = fixture.run_archive()
+        self.assertIn(mock.call(mock.ANY, mock.ANY, 1, 'consumer-subject', job, pod, STOP_UID), member.call_args_list)
+        self.assertEqual([], [g for g in manifest['gaps'] if g['boundary'] in self.FOUR_GAPS])
+        self.assertEqual([], manifest['gaps'])
+        names = self.names(manifest)
+        self.assertIn(f'{job}/pods.stop.json', names)
+        self.assertNotIn(f'{job}/pods.json', names)
+        self.assertIn(f'{job}/{pod}.containers.enrichment-consumer.log', names)
+        self.assertEqual([f'{job}/pod-stop.json'], self.names(manifest, 'consumer_pod_stop'))
+        self.assertTrue(any(n.endswith(pod + '/registration.json') for n in names))
+        self.assertEqual(0, code)
+
+    def test_other_gaps_or_a_different_uid_keep_the_existing_gaps(self):
+        # R15, second case: the uid differs; and a collector gap beyond no_pods.
+        fixture = self.phase()
+        job, pod = self.stop(fixture, stop_uid='other-uid')
+        code, manifest, _ = fixture.run_archive()
+        boundaries = [g['boundary'] for g in manifest['gaps'] if g['expected_unit'] == job]
+        for boundary in self.FOUR_GAPS:
+            self.assertIn(boundary, boundaries)
+        self.assertNotIn(f'{job}/pods.stop.json', self.names(manifest))
+        self.assertEqual(1, code)
+        fixture = self.phase()
+        job, pod = self.stop(fixture, status_gaps=({'kind': 'no_pods'}, {'kind': 'invalid_pod_json'}))
+        _, manifest, _ = fixture.run_archive()
+        boundaries = [g['boundary'] for g in manifest['gaps'] if g['expected_unit'] == job]
+        self.assertIn('job collection failed', boundaries)
+        self.assertIn('job collection incomplete', boundaries)
+        self.assertNotIn('missing job pod', boundaries)
+
+    def test_pod_stop_keys_are_closed(self):
+        fixture = self.phase()
+        job, pod = self.stop(fixture, pod_stop={'extra': 1})
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))
+        self.assertIn(('monitoring_incomplete', 'consumer pod stop contract', job),
+                      [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+        self.assertIn('job collection failed', [g['boundary'] for g in manifest['gaps']])
+
+    def test_stop_receipt_is_archived_and_checked(self):
+        # R16.
+        receipt = {'shutdown_outcome': 'ok', 'rows': 1, 'record_blobs': 1, 'messages_processed': 1}
+        fixture = self.phase()
+        job, pod = self.stop(fixture, receipt=receipt)
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual([fixture.root(1, 'consumer-subject') + 'stop-receipt.json'], self.names(manifest, 'consumer_stop_receipt'))
+        self.assertEqual([], [g for g in manifest['gaps'] if 'receipt' in g['boundary']])
+        self.assertEqual([], manifest['gaps'])
+        fixture = self.phase()
+        self.stop(fixture)
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_stop_receipt'))
+        self.assertEqual([], manifest['gaps'])
+        fixture = self.phase()
+        self.stop(fixture)
+        name = fixture.root(1, 'consumer-subject') + 'stop-receipt.json'
+        fixture.h.cli.put('consumer-record', name, {'schema_version': 1, 'kind': 'consumer_stop_receipt',
+                                                    **{**fixture.identity(1, 'consumer-subject'), 'pod_uid': 'other'}, **receipt})
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([('monitoring_incomplete', 'consumer stop receipt contract', name)],
+                         [(g['code'], g['boundary'], g['object_name']) for g in manifest['gaps']])
+
+    def test_other_scenarios_do_not_read_the_stop_files(self):
+        fixture = self.phase('C03')
+        job, pod = self.stop(fixture)
+        fixture.h.cli.put('consumer-record', fixture.root(1, 'consumer-subject') + 'stop-receipt.json',
+                          {'schema_version': 1, 'kind': 'consumer_stop_receipt'})
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))
+        self.assertEqual([], self.names(manifest, 'consumer_stop_receipt'))
+        self.assertIn('missing job pod', [g['boundary'] for g in manifest['gaps']])
 
 
 if __name__ == '__main__':
