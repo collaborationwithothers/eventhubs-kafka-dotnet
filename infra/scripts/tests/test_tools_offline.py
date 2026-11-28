@@ -103,7 +103,7 @@ class ToolsOfflineTests(unittest.TestCase):
 
     def test_merge_group_job_with_azure_login_fails_check_workflows(self):
         with self.assertRaisesRegex(ValueError, r'^synthetic\.yml: PR job requests Azure identity$'):
-            self.synthetic_merge_group_workflow({'contents': 'read'}, [{'uses': 'azure/login@v2'}])
+            self.synthetic_merge_group_workflow({'contents': 'read'}, [{'run': 'true'}, {'uses': 'azure/login@v2'}])
 
     def test_merge_group_workflow_without_identity_passes_check_workflows(self):
         self.synthetic_merge_group_workflow({'contents': 'read'}, [{'run': 'true'}])
