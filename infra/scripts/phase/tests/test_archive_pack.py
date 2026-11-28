@@ -122,5 +122,16 @@ class PackTests(unittest.TestCase):
         self.assertEqual([identity(C0)], check([C0], [])['missing'])
 
 
+    def test_consumer_scenarios_require_the_enrichment_image(self):
+        digest = 'registry.example/parchwell/{}@sha256:' + 'b' * 64
+        for scenario in ('C01', 'C03', 'C10', 'C18'):
+            with self.subTest(scenario=scenario):
+                images = {worker: digest.format(worker) for worker in ('loadgen', 'verifier', 'probe', 'enrichment')}
+                complete = {**C0, 'run_id': scenario.lower() + '-42-1', 'scenario_id': scenario, 'images': images}
+                self.assertTrue(check([complete], [triple(complete)])['complete'])
+                without = {**complete, 'images': {worker: ref for worker, ref in images.items() if worker != 'enrichment'}}
+                self.assertFalse(check([without], [triple(without)])['complete'])
+
+
 if __name__ == '__main__':
     unittest.main()

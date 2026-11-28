@@ -309,7 +309,7 @@ class Transfer:
             source.unlink(missing_ok=True)
             back.unlink(missing_ok=True)
 
-CONSUMER_SCENARIOS = ('C01', 'C03', 'C10')
+CONSUMER_SCENARIOS = ('C01', 'C03', 'C10', 'C18')
 # The last line of a record blob is read for the self-kill check from at most this many bytes.
 ConsumerTailMaxBytes = 65536
 READINESS_OUTCOMES = ('ready', 'not_observed', 'not_attempted')
@@ -1242,6 +1242,16 @@ class Collector:
             except (OSError, ValueError, KeyError, TypeError):
                 self.gap('monitoring_incomplete', 'consumer registration identity', root + 'registration.json')
         self.source(container, root + 'registration.json', 'consumer_registration', repeat, inspect_source=inspect_registration)
+        if phase['scenario'] == 'C18' and mode == 'consumer-subject':
+            # A stopped C18 subject writes a stop receipt in place of the completion receipt (plan c18-workflow-verifier, 3.3).
+            def inspect_stop_receipt(path, size):
+                try: document(path, size, 'consumer_stop_receipt', identity)
+                except (OSError, ValueError, KeyError, TypeError, InvalidArchiveConfig):
+                    self.gap('monitoring_incomplete', 'consumer stop receipt contract', root + 'stop-receipt.json')
+            receipt = self.probe(container, root + 'stop-receipt.json')
+            if receipt:
+                self.source(container, root + 'stop-receipt.json', 'consumer_stop_receipt', repeat,
+                            inspect_source=inspect_stop_receipt, source_properties=receipt)
         valid = []
         def inspect_completion(path, size):
             try:
@@ -1686,99 +1696,169 @@ def verify_controls(manifest_bytes, marker_bytes, receipt_bytes):
     return manifest
 
 
-def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False):
-    """Archive bounded diagnostics and require the collector's declared inventory."""
+POD_STOP_KEYS = frozenset({'schema_version', 'dialect', 'pod', 'pod_uid', 'node', 'start_line_returned_at', 'scheduled_at',
+                           'issued_at', 'delete_exit_code', 'deletion_timestamp', 'deletion_grace_period_seconds',
+                           'watch_started', 'watch_events', 'watch_malformed', 'terminated', 'terminated_received_at',
+                           'deleted_received_at', 'log_stream_started', 'failure_line_reason'})
+POD_STOP_TERMINATED_KEYS = frozenset({'exit_code', 'signal', 'reason', 'started_at', 'finished_at'})
+
+
+def read_pod_stop(path):
+    """Read a C18 subject's `pod-stop.json`: None when absent, the document when its keys are closed, else InvalidArchiveConfig.
+
+    `pod_uid` is null when the stop step found no single running pod; only the binding of `pods.stop.json` needs a uid.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, 'rb') as stream:
+        value = strict_control(stream.read(65537), 65536)
+    terminated = value.get('terminated') if isinstance(value, dict) else None
+    if (not isinstance(value, dict) or set(value) != POD_STOP_KEYS or type(value['schema_version']) is not int
+            or value['schema_version'] != 1 or value['dialect'] != 'c18_pod_stop'
+            or (value['pod_uid'] is not None and (not isinstance(value['pod_uid'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value['pod_uid'])))
+            or (terminated is not None and (not isinstance(terminated, dict) or set(terminated) != POD_STOP_TERMINATED_KEYS))):
+        raise InvalidArchiveConfig()
+    return value
+
+
+def parse_collection_status(folder, v2):
+    """Read and validate the collector's status file: its safe projection, and the validated document."""
+    fd = os.open(folder / 'collection-status.json', os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        status = strict_control(stream.read(1048577), 1048576)
+    fields = {'complete', 'gaps'} if v2 else {'complete', 'smoke_marker_valid', 'gaps'}
+    if (not isinstance(status, dict) or set(status) != fields or type(status['complete']) is not bool
+            or not isinstance(status['gaps'], list) or len(status['gaps']) > 100
+            or (not v2 and type(status['smoke_marker_valid']) is not bool)):
+        raise InvalidArchiveConfig()
+    # Only fixed vocabulary is retained; collector error records may contain
+    # identifiers and must never be copied as an unvalidated document.
+    allowed = {'pod_read_failed', 'invalid_pod_json', 'omitted_pod', 'no_pods', 'invalid_containers',
+               'omitted_container', 'total_byte_limit', 'truncated_log', 'log_read_failed',
+               'smoke_pod_or_container_missing_or_extra', 'smoke_marker_mismatch', 'pod_collection'}
+    kinds = []
+    for gap in status['gaps']:
+        if not isinstance(gap, dict) or gap.get('kind') not in allowed: raise InvalidArchiveConfig()
+        kind = gap['kind']
+        if v2:
+            fields_by_kind = {'pod_collection': {'kind'}, 'log_read_failed': {'kind', 'status'},
+                              'truncated_log': {'kind', 'status', 'limit', 'observed', 'observed_at_least', 'allowed'}}
+        else:
+            fields_by_kind = {'pod_read_failed': {'kind', 'status'}, 'invalid_pod_json': {'kind'},
+                'omitted_pod': {'kind', 'pod'}, 'no_pods': {'kind'}, 'invalid_containers': {'kind', 'pod'},
+                'omitted_container': {'kind', 'pod', 'container'}, 'total_byte_limit': {'kind', 'pod', 'container'},
+                'truncated_log': {'kind', 'pod', 'container', 'status'},
+                'log_read_failed': {'kind', 'pod', 'container', 'status'},
+                'smoke_pod_or_container_missing_or_extra': {'kind'}, 'smoke_marker_mismatch': {'kind'}}
+        if set(gap) != fields_by_kind.get(kind): raise InvalidArchiveConfig()
+        if any(type(gap[k]) is not int for k in ('status', 'observed', 'allowed') if k in gap): raise InvalidArchiveConfig()
+        if any(not isinstance(gap[k], str) or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', gap[k])
+               for k in ('pod', 'container') if k in gap): raise InvalidArchiveConfig()
+        if kind == 'truncated_log' and v2 and (gap['limit'] != 'container_log_bytes' or gap['observed_at_least'] is not True):
+            raise InvalidArchiveConfig()
+        kinds.append(dict(gap))
+    safe_status = {'complete': status['complete'], 'gaps': kinds}
+    if not v2: safe_status['smoke_marker_valid'] = status['smoke_marker_valid']
+    return status, safe_status
+
+
+def read_pod_inventory(path, job, record, v2):
+    """Project one pod file and read its declared containers: the projection, the projected items and the expected log leaves."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        data = stream.read(4 * 1048576 + 1)
+    raw = strict_control(data, 4 * 1048576)
+    projection = project_pods(data)
+    value = strict_control(projection, 4 * 1048576)
+    if not value['items'] or any(not pod['name'].startswith(job + '-') for pod in value['items']):
+        raise InvalidArchiveConfig()
+    if len({pod['name'] for pod in value['items']}) != len(value['items']): raise InvalidArchiveConfig()
+    expected = []
+    for pod in raw['items']:
+        name = pod['metadata']['name']
+        if v2:
+            role = record.get('role')
+            if not isinstance(role, str) or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', role):
+                raise InvalidArchiveConfig()
+            expected.append((name, 'containers', role))
+        else:
+            spec = pod.get('spec')
+            if not isinstance(spec, dict): raise InvalidArchiveConfig()
+            declared = []
+            for kind in ('initContainers', 'containers'):
+                entries = spec.get(kind, [])
+                if not isinstance(entries, list): raise InvalidArchiveConfig()
+                for entry in entries:
+                    container = entry.get('name') if isinstance(entry, dict) else None
+                    if not isinstance(container, str) or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', container):
+                        raise InvalidArchiveConfig()
+                    declared.append((name, kind, container))
+            if not declared or len(declared) > 4 or len({c[2] for c in declared}) != len(declared):
+                raise InvalidArchiveConfig()
+            expected.extend(declared)
+    return projection, value['items'], expected
+
+
+def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False):
+    """Archive bounded diagnostics and require the collector's declared inventory.
+
+    A C18 subject that its own stop deleted has no pod when the collector runs. With `stop_subject`, the pod
+    comes from `pods.stop.json` when `pods.json` has none, bound to `pod-stop.json`'s pod uid, and the gaps
+    that a vanished pod would cause are not recorded when the collector's only gap is `no_pods`
+    (plan c18-workflow-verifier, section 3.3).
+    """
     folder = Path(artifacts) / job
     projected = collector.transfer.spool / 'pod-projection.json'
     status_projection = collector.transfer.spool / 'collection-status-projection.json'
-    if (record.get('collect') != 0 or type(record.get('collect')) is not int
-            or record.get('collect_gap', False) is not False or record.get('outcome') == 'collect_error'):
+    pod_stop = stop_pod = None
+    if stop_subject:
+        try:
+            pod_stop = read_pod_stop(folder / 'pod-stop.json')
+            if pod_stop is not None: collector.runner(f'{job}/pod-stop.json', folder / 'pod-stop.json', 'consumer_pod_stop')
+        except (OSError, InvalidArchiveConfig):
+            collector.gap('monitoring_incomplete', 'consumer pod stop contract', unit=job)
+        if pod_stop is not None:
+            try:
+                stop_pod = read_pod_inventory(folder / 'pods.stop.json', job, record, v2)
+                if len(stop_pod[1]) != 1 or stop_pod[1][0]['uid'] != pod_stop['pod_uid']: stop_pod = None
+            except (OSError, InvalidArchiveConfig, KeyError, TypeError):
+                stop_pod = None
+    try: parsed = parse_collection_status(folder, v2)
+    except (OSError, InvalidArchiveConfig): parsed = None
+    quiet = stop_pod is not None and parsed is not None and [gap['kind'] for gap in parsed[1]['gaps']] == ['no_pods']
+    if (not quiet and (record.get('collect') != 0 or type(record.get('collect')) is not int
+            or record.get('collect_gap', False) is not False or record.get('outcome') == 'collect_error')):
         collector.gap('monitoring_incomplete', 'job collection failed', unit=job)
     try:
-        fd = os.open(folder / 'collection-status.json', os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(fd, 'rb') as stream:
-            status = strict_control(stream.read(1048577), 1048576)
-        fields = {'complete', 'gaps'} if v2 else {'complete', 'smoke_marker_valid', 'gaps'}
-        if (not isinstance(status, dict) or set(status) != fields or type(status['complete']) is not bool
-                or not isinstance(status['gaps'], list) or len(status['gaps']) > 100
-                or (not v2 and type(status['smoke_marker_valid']) is not bool)):
-            raise InvalidArchiveConfig()
-        # Only fixed vocabulary is retained; collector error records may contain
-        # identifiers and must never be copied as an unvalidated document.
-        allowed = {'pod_read_failed', 'invalid_pod_json', 'omitted_pod', 'no_pods', 'invalid_containers',
-                   'omitted_container', 'total_byte_limit', 'truncated_log', 'log_read_failed',
-                   'smoke_pod_or_container_missing_or_extra', 'smoke_marker_mismatch', 'pod_collection'}
-        kinds = []
-        for gap in status['gaps']:
-            if not isinstance(gap, dict) or gap.get('kind') not in allowed: raise InvalidArchiveConfig()
-            kind = gap['kind']
-            if v2:
-                fields_by_kind = {'pod_collection': {'kind'}, 'log_read_failed': {'kind', 'status'},
-                                  'truncated_log': {'kind', 'status', 'limit', 'observed', 'observed_at_least', 'allowed'}}
-            else:
-                fields_by_kind = {'pod_read_failed': {'kind', 'status'}, 'invalid_pod_json': {'kind'},
-                    'omitted_pod': {'kind', 'pod'}, 'no_pods': {'kind'}, 'invalid_containers': {'kind', 'pod'},
-                    'omitted_container': {'kind', 'pod', 'container'}, 'total_byte_limit': {'kind', 'pod', 'container'},
-                    'truncated_log': {'kind', 'pod', 'container', 'status'},
-                    'log_read_failed': {'kind', 'pod', 'container', 'status'},
-                    'smoke_pod_or_container_missing_or_extra': {'kind'}, 'smoke_marker_mismatch': {'kind'}}
-            if set(gap) != fields_by_kind.get(kind): raise InvalidArchiveConfig()
-            if any(type(gap[k]) is not int for k in ('status', 'observed', 'allowed') if k in gap): raise InvalidArchiveConfig()
-            if any(not isinstance(gap[k], str) or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', gap[k])
-                   for k in ('pod', 'container') if k in gap): raise InvalidArchiveConfig()
-            if kind == 'truncated_log' and v2 and (gap['limit'] != 'container_log_bytes' or gap['observed_at_least'] is not True):
-                raise InvalidArchiveConfig()
-            kinds.append(dict(gap))
-        safe_status = {'complete': status['complete'], 'gaps': kinds}
-        if not v2: safe_status['smoke_marker_valid'] = status['smoke_marker_valid']
+        if parsed is None: raise InvalidArchiveConfig()
+        status, safe_status = parsed
         _common.safe_write(status_projection, _common.encoded(safe_status))
         collector.runner(f'{job}/collection-status.json', status_projection, 'collection_status')
-        if status['complete'] is not True or status['gaps']:
+        if not quiet and (status['complete'] is not True or status['gaps']):
             collector.gap('monitoring_incomplete', 'job collection incomplete', unit=job)
     except (OSError, InvalidArchiveConfig):
         collector.gap('monitoring_incomplete', 'job collection status unavailable', unit=job)
     try:
-        fd = os.open(folder / 'pods.json', os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(fd, 'rb') as stream:
-            data = stream.read(4 * 1048576 + 1)
-        raw = strict_control(data, 4 * 1048576)
-        projection = project_pods(data)
-        value = strict_control(projection, 4 * 1048576)
-        if not value['items'] or any(not pod['name'].startswith(job + '-') for pod in value['items']):
-            raise InvalidArchiveConfig()
-        if len({pod['name'] for pod in value['items']}) != len(value['items']): raise InvalidArchiveConfig()
-        expected = []
-        for pod in raw['items']:
-            name = pod['metadata']['name']
-            if v2:
-                role = record.get('role')
-                if not isinstance(role, str) or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', role):
-                    raise InvalidArchiveConfig()
-                expected.append((name, 'containers', role))
-            else:
-                spec = pod.get('spec')
-                if not isinstance(spec, dict): raise InvalidArchiveConfig()
-                declared = []
-                for kind in ('initContainers', 'containers'):
-                    entries = spec.get(kind, [])
-                    if not isinstance(entries, list): raise InvalidArchiveConfig()
-                    for entry in entries:
-                        container = entry.get('name') if isinstance(entry, dict) else None
-                        if not isinstance(container, str) or not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', container):
-                            raise InvalidArchiveConfig()
-                        declared.append((name, kind, container))
-                if not declared or len(declared) > 4 or len({c[2] for c in declared}) != len(declared):
-                    raise InvalidArchiveConfig()
-                expected.extend(declared)
+        leaf_source = 'pods.json'
+        try:
+            projection, items, expected = read_pod_inventory(folder / 'pods.json', job, record, v2)
+        except (OSError, InvalidArchiveConfig, KeyError, TypeError):
+            if stop_pod is None: raise
+            projection, items, expected = stop_pod
+            leaf_source = 'pods.stop.json'
+            # Only the streamed subject container's log exists for a pod that was deleted before collection.
+            expected = [entry for entry in expected if entry[1:] == ('containers', 'enrichment-consumer')]
         _common.safe_write(projected, projection)
-        collector.runner(f'{job}/pods.json', projected, 'pod_diagnostics')
+        collector.runner(f'{job}/{leaf_source}', projected, 'pod_diagnostics')
         if not skip_logs:
             for name, kind, container in expected:
                 leaf = f'{name}.{kind}.{container}.log'
                 # runner records a missing source as a transfer gap; an empty file
                 # remains valid because the collector permits successful empty logs.
                 collector.runner(f'{job}/{leaf}', folder / leaf, 'pod_log')
-        return value['items']
+        return items
     except (OSError, InvalidArchiveConfig, KeyError, TypeError):
         collector.gap('monitoring_incomplete', 'pod identities or declarations unavailable', unit=job)
         return []
@@ -1971,7 +2051,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
         if record is None and not optional_no_kill: collector.gap('monitoring_incomplete', 'missing job status', unit=job)
         elif record is not None and not started and not optional_no_kill and not diagnostic and mode in ('consumer-subject', 'consumer-witness', 'start-line', 'verify', 'b10-abrupt-verify', 'b10-final-sweep', 'judge'):
             collector.gap('monitoring_incomplete', 'required job not started', unit=job)
-        pods = read_job_pods(collector, artifacts, job, record) if started else []
+        pods = read_job_pods(collector, artifacts, job, record, stop_subject=scenario == 'C18' and mode == 'consumer-subject') if started else []
         if started and not pods: collector.gap('monitoring_incomplete', 'missing job pod', unit=job)
         unit = {'repeat': repeat, 'item': None, 'mode': mode, 'job_name': job,
                 'pod_name': None, 'pod_uid': None, 'instance_id': None,
@@ -2158,7 +2238,7 @@ def manifest_run(phase, identity):
     """Use the frozen phase identifier for batch-wide configuration identity."""
     scenario = phase.get('scenario')
     allowed = {'A01': ('probe', 'C0', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
-               'C01': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C10': ('C0', 'C1'),
+               'C01': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C18': ('C0', 'C1'),
                'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',),
                'idle-observation': ('idle-observation',), 'ledger-batch': ('ledger-batch',)}
     if scenario not in allowed or phase.get('phase') not in allowed[scenario] or phase['phase'] != identity['phase']:
@@ -2167,7 +2247,7 @@ def manifest_run(phase, identity):
     if diagnostic and (scenario != 'B10' or phase['phase'] != 'C1' or phase.get('purpose') != 'diagnostic_trial' or phase.get('run_kind') != 'smoke'):
         raise InvalidArchiveConfig()
     prefix = ('b10d' if diagnostic else {'A01': 'a01', 'B04': 'b04', 'B10': 'b10',
-              'C01': 'c01', 'C03': 'c03', 'C10': 'c10', 'probe-batch': 'probe',
+              'C01': 'c01', 'C03': 'c03', 'C10': 'c10', 'C18': 'c18', 'probe-batch': 'probe',
               'probe-batch-2': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
     if identity['run_id'] != f"{prefix}-{identity['github_run_id']}-{identity['github_run_attempt']}":
         raise InvalidArchiveConfig()

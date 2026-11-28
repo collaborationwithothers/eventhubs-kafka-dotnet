@@ -79,7 +79,7 @@ def check_workflows(repository):
         'wait-timer-test.yml': {'workflow_dispatch': ''},
         'archive-smoke.yml': {'workflow_dispatch': ''},
         'scenario.yml': {'workflow_dispatch': {'inputs': {
-            'scenario': {'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true', 'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
+            'scenario': {'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true', 'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
             'run_kind': {'description': 'Probe batch run kind', 'type': 'choice', 'required': 'true', 'default': 'smoke', 'options': ['smoke', 'batch']},
             'items': {'description': 'Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; idle-observation: all or ordered A02,A03,A04)', 'type': 'string', 'required': 'false', 'default': 'all'},
             'capture_authentication_metadata': {'description': 'Collect bounded authentication metadata (selected authentication controls only)', 'type': 'boolean', 'required': 'false', 'default': 'false'},
@@ -94,6 +94,13 @@ def check_workflows(repository):
         check_queue(document, path.name)
         if path.name in expected_triggers and document.get('on') != expected_triggers[path.name]:
             raise ValueError(f'{path.name}: unexpected workflow triggers')
+        on = document.get('on', {})
+        event_names = [on] if isinstance(on, str) else list(on)
+        for job in document.get('jobs', {}).values():
+            environment = job.get('environment')
+            environment_name = environment.get('name') if isinstance(environment, dict) else environment
+            if environment_name == 'parchwell-scenarios' and any(event != 'workflow_dispatch' for event in event_names):
+                raise ValueError(f'{path.name}: scenario environment job on a trigger other than workflow_dispatch')
         if path.name == 'cluster-smoke.yml':
             uploads = [step for job in document['jobs'].values() for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
             if len(uploads) != 1 or uploads[0].get('with', {}).get('path') != '${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}':

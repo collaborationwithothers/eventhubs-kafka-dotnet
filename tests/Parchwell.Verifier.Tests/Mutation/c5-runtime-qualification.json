@@ -285,7 +285,7 @@
     "tests/Parchwell.Verifier.Tests/Host/B10TwoInstanceVerifyTests.cs": "ccca452e11a55689a736a1acbb268300381b72ffa277508f613723beee44819d",
     "tests/Parchwell.Verifier.Tests/Host/BrokerInventoryTests.cs": "e2ec290b2450ec05986765f7995df6703e1ba1aea0d31f72bb9282056099bc92",
     "tests/Parchwell.Verifier.Tests/Host/C3HandlerTests.cs": "cc7daabb792a37e7da99a05d32768fd83815be2fa227e094fa38c4b3d40f26b8",
-    "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": "48e4ff2bc0a7692c57ad50c1af881f5f3cb4d427f9aa1c4610577c762430b040",
+    "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b",
     "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "64bd336ead19b4ea1c36e0a9a96c13f2e76dce2fd205eca02bbdc8688d22a37a",
     "tests/Parchwell.Verifier.Tests/Host/ImageSmokeTests.cs": "be613a4b55103a0538dddee591e47c26b10033fc972c0b56710ca18eb4a101e4",
     "tests/Parchwell.Verifier.Tests/Host/StartLineHandlerTests.cs": "0255aff534a2ae853ae813dfa1f424d69b6ea82752da1d65bf1b114f3264741a",
@@ -9041,6 +9041,12 @@
             ],
             "current_sha256": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa"
           },
+          "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": {
+            "basis": [
+              "Issue 621 makes the offline chart-host request guard in ChartEnvironmentVerifierHostTests count only HTTP requests made in the test's own execution flow, and adds 6 test cases that make 6 HTTP requests in all to a closed loopback port. No target, runner or workflow changed. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 27.23 s and 26.63 s before, 34.83 s and 28.72 s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/621#issuecomment-7242820457."
+            ],
+            "current_sha256": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b"
+          },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
               "Issue 602 moves 12 slow test methods out of the default mutation-only build into Component/MutationExcluded, which only the full-suite mode compiles; no target, runner or workflow changed. In the fast suite, removing tests can only shorten each mutant's test run; the full suite builds the same tests as before the move. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 75.82 s and 76.22 s before, 30.50 s and 33.50 s after. Equivalence check on campaign 46149027300 at 7639d408: equivalent; Timeout identities outside the proof accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847."
@@ -9796,6 +9802,12 @@
             ],
             "current_sha256": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa"
           },
+          "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": {
+            "basis": [
+              "Issue 621 makes the offline chart-host request guard in ChartEnvironmentVerifierHostTests count only HTTP requests made in the test's own execution flow, and adds 6 test cases that make 6 HTTP requests in all to a closed loopback port. No target, runner or workflow changed. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 27.23 s and 26.63 s before, 34.83 s and 28.72 s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/621#issuecomment-7242820457."
+            ],
+            "current_sha256": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b"
+          },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
               "Issue 602 moves 12 slow test methods out of the default mutation-only build into Component/MutationExcluded, which only the full-suite mode compiles; no target, runner or workflow changed. In the fast suite, removing tests can only shorten each mutant's test run; the full suite builds the same tests as before the move. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 75.82 s and 76.22 s before, 30.50 s and 33.50 s after. Equivalence check on campaign 46149027300 at 7639d408: equivalent; Timeout identities outside the proof accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847."
@@ -10513,6 +10525,12 @@
             ],
             "current_sha256": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa"
           },
+          "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": {
+            "basis": [
+              "Issue 621 makes the offline chart-host request guard in ChartEnvironmentVerifierHostTests count only HTTP requests made in the test's own execution flow, and adds 6 test cases that make 6 HTTP requests in all to a closed loopback port. No target, runner or workflow changed. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 27.23 s and 26.63 s before, 34.83 s and 28.72 s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/621#issuecomment-7242820457."
+            ],
+            "current_sha256": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b"
+          },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
               "Issue 602 moves 12 slow test methods out of the default mutation-only build into Component/MutationExcluded, which only the full-suite mode compiles; no target, runner or workflow changed. In the fast suite, removing tests can only shorten each mutant's test run; the full suite builds the same tests as before the move. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 75.82 s and 76.22 s before, 30.50 s and 33.50 s after. Equivalence check on campaign 46149027300 at 7639d408: equivalent; Timeout identities outside the proof accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847."
@@ -11197,6 +11215,12 @@
               "Issue 602 moves 12 slow test methods out of the default mutation-only build into Component/MutationExcluded, which only the full-suite mode compiles; no target, runner or workflow changed. In the fast suite, removing tests can only shorten each mutant's test run; the full suite builds the same tests as before the move. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 75.82 s and 76.22 s before, 30.50 s and 33.50 s after. Equivalence check on campaign 46149027300 at 7639d408: equivalent; Timeout identities outside the proof accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847."
             ],
             "current_sha256": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa"
+          },
+          "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": {
+            "basis": [
+              "Issue 621 makes the offline chart-host request guard in ChartEnvironmentVerifierHostTests count only HTTP requests made in the test's own execution flow, and adds 6 test cases that make 6 HTTP requests in all to a closed loopback port. No target, runner or workflow changed. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 27.23 s and 26.63 s before, 34.83 s and 28.72 s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/621#issuecomment-7242820457."
+            ],
+            "current_sha256": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
@@ -12490,9 +12514,10 @@
           "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943480585 accepts retaining the existing timing estimates for the exact 26 telemetry shared-source hashes in proposal https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943169468 and both original timing contexts. Added telemetry work may increase mutation runtime and the existing estimates may understate it; this is accepted timing risk, not timing neutrality or a new measurement. Original measured maps, evidence and estimates remain; full main-only C5 mutation acceptance is required.",
-              "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs ; measured SHA-256 77b34aeb5a421c7286a04e440780737412179a85bfdf84af1e3e2c36ffef766b; main SHA-256 77b34aeb5a421c7286a04e440780737412179a85bfdf84af1e3e2c36ffef766b; current SHA-256 48e4ff2bc0a7692c57ad50c1af881f5f3cb4d427f9aa1c4610577c762430b040."
+              "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs ; measured SHA-256 77b34aeb5a421c7286a04e440780737412179a85bfdf84af1e3e2c36ffef766b; main SHA-256 77b34aeb5a421c7286a04e440780737412179a85bfdf84af1e3e2c36ffef766b; current SHA-256 48e4ff2bc0a7692c57ad50c1af881f5f3cb4d427f9aa1c4610577c762430b040.",
+              "Issue 621 makes the offline chart-host request guard in ChartEnvironmentVerifierHostTests count only HTTP requests made in the test's own execution flow, and adds 6 test cases that make 6 HTTP requests in all to a closed loopback port. No target, runner or workflow changed. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 27.23 s and 26.63 s before, 34.83 s and 28.72 s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/621#issuecomment-7242820457."
             ],
-            "current_sha256": "48e4ff2bc0a7692c57ad50c1af881f5f3cb4d427f9aa1c4610577c762430b040"
+            "current_sha256": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b"
           },
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
@@ -14059,9 +14084,10 @@
               "Hari explicitly accepted this exact input difference and its risk of making the retained historical estimates too low: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6908188901; exact scope and measured/current hashes: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6902818914. This is accepted timing uncertainty, not evidence of timing neutrality or a new runtime measurement.",
               "Preserve the original unchanged-owner source, evidence, shard selection, estimate, provisional status and measured-input binding. This assessment does not renew either changed target itself, extend nonrenewable inputs or exceptions, or replace mutation acceptance.",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943480585 accepts retaining the existing timing estimates for the exact 26 telemetry shared-source hashes in proposal https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943169468 and both original timing contexts. Added telemetry work may increase mutation runtime and the existing estimates may understate it; this is accepted timing risk, not timing neutrality or a new measurement. Original measured maps, evidence and estimates remain; full main-only C5 mutation acceptance is required.",
-              "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs ; measured SHA-256 a450c1a3551d7589019afe9a12dbf0aff1c90bca52a990602547f90c6df2265b; main SHA-256 77b34aeb5a421c7286a04e440780737412179a85bfdf84af1e3e2c36ffef766b; current SHA-256 48e4ff2bc0a7692c57ad50c1af881f5f3cb4d427f9aa1c4610577c762430b040."
+              "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs ; measured SHA-256 a450c1a3551d7589019afe9a12dbf0aff1c90bca52a990602547f90c6df2265b; main SHA-256 77b34aeb5a421c7286a04e440780737412179a85bfdf84af1e3e2c36ffef766b; current SHA-256 48e4ff2bc0a7692c57ad50c1af881f5f3cb4d427f9aa1c4610577c762430b040.",
+              "Issue 621 makes the offline chart-host request guard in ChartEnvironmentVerifierHostTests count only HTTP requests made in the test's own execution flow, and adds 6 test cases that make 6 HTTP requests in all to a closed loopback port. No target, runner or workflow changed. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 27.23 s and 26.63 s before, 34.83 s and 28.72 s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/621#issuecomment-7242820457."
             ],
-            "current_sha256": "48e4ff2bc0a7692c57ad50c1af881f5f3cb4d427f9aa1c4610577c762430b040"
+            "current_sha256": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b"
           },
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
@@ -14904,6 +14930,12 @@
               "Issue 602 moves 12 slow test methods out of the default mutation-only build into Component/MutationExcluded, which only the full-suite mode compiles; no target, runner or workflow changed. In the fast suite, removing tests can only shorten each mutant's test run; the full suite builds the same tests as before the move. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 75.82 s and 76.22 s before, 30.50 s and 33.50 s after. Equivalence check on campaign 46149027300 at 7639d408: equivalent; Timeout identities outside the proof accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847."
             ],
             "current_sha256": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa"
+          },
+          "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": {
+            "basis": [
+              "Issue 621 makes the offline chart-host request guard in ChartEnvironmentVerifierHostTests count only HTTP requests made in the test's own execution flow, and adds 6 test cases that make 6 HTTP requests in all to a closed loopback port. No target, runner or workflow changed. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 27.23 s and 26.63 s before, 34.83 s and 28.72 s after. Timing risk accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/621#issuecomment-7242820457."
+            ],
+            "current_sha256": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
