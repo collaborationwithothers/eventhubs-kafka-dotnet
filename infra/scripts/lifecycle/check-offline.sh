@@ -86,7 +86,7 @@ def check_workflows(repository):
             'test_handler_refresh_path': {'description': 'Test our handler refresh path with a 5000 ms advertised expiry cap (selected authentication controls only)', 'type': 'boolean', 'required': 'false', 'default': 'false'},
             'test_native_authentication': {'description': 'Build three native librdkafka OIDC producers beside the custom-handler control (selected authentication controls only)', 'type': 'boolean', 'required': 'false', 'default': 'false'}}}},
         'sweeper.yml': {'workflow_dispatch': '', 'schedule': [{'cron': '*/15 * * * *'}]},
-        'dotnet-verification.yml': {'pull_request': '', 'push': {'branches': ['main']}, 'workflow_dispatch': ''},
+        'dotnet-verification.yml': {'pull_request': '', 'push': {'branches': ['main']}, 'merge_group': {'types': ['checks_requested']}, 'workflow_dispatch': ''},
         'docs-advisory.yml': {'pull_request': {'types': ['opened', 'synchronize', 'reopened', 'ready_for_review']}},
     }
     for path in sorted((repository / '.github/workflows').glob('*.yml')):
@@ -111,7 +111,7 @@ def check_workflows(repository):
             if len(uploads) != 1 or uploads[0].get('with', {}).get('path', '').splitlines() != expected:
                 raise ValueError('archive smoke uploads must select exactly the public archive files')
         triggers = document.get('on', {})
-        if 'pull_request' in triggers or 'pull_request_target' in triggers:
+        if 'pull_request' in triggers or 'pull_request_target' in triggers or 'merge_group' in triggers:
             jobs = document.get('jobs', {})
             if document.get('permissions', {}).get('id-token') == 'write':
                 raise ValueError(f'{path.name}: PR workflow requests Azure identity')

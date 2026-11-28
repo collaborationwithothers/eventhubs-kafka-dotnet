@@ -45,7 +45,7 @@
 <path d="M985,582 L800,582" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
 <text x="892.5" y="575" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">9. review: P0, P1, security</text>
 <path d="M560,636 L800,636" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="680.0" y="629" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">10. fix, then merge or hand off</text>
+<text x="680.0" y="629" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">10. fix, then queue for merge or hand off</text>
 <path d="M320,690 L1140,690" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
 <text x="730.0" y="683" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">11. dispatch a run the approved plan names (main only; reviewer until the timer test); run, then destroy</text>
 <path d="M320,744 L800,744" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>

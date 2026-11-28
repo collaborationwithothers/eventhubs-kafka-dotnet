@@ -69,6 +69,45 @@ class ToolsOfflineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r'^wait-timer-test\.yml: unexpected workflow triggers$'):
                 CHECKER['check_workflows'](root)
 
+    def test_dotnet_verification_without_merge_group_fails_check_workflows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            shutil.copy2(ROOT / 'docs/operations/workflows/sweeper.yml.txt', mirrors / 'sweeper.yml.txt')
+            path = root / '.github/workflows/dotnet-verification.yml'
+            document = CHECKER['load_yaml'](path.read_text())
+            del document['on']['merge_group']
+            path.write_text(yaml.safe_dump(document, sort_keys=False))
+            with self.assertRaisesRegex(ValueError, r'^dotnet-verification\.yml: unexpected workflow triggers$'):
+                CHECKER['check_workflows'](root)
+
+    def synthetic_merge_group_workflow(self, permissions, steps):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            for mirror in ('archive-smoke.yml.txt', 'b10-abrupt-trial.yml.txt', 'sweeper.yml.txt'):
+                shutil.copy2(ROOT / 'docs/operations/workflows' / mirror, mirrors / mirror)
+            document = {'name': 'Synthetic', 'on': {'merge_group': {'types': ['checks_requested']}},
+                        'permissions': permissions,
+                        'jobs': {'run': {'runs-on': 'ubuntu-24.04', 'steps': steps}}}
+            (root / '.github/workflows/synthetic.yml').write_text(yaml.safe_dump(document, sort_keys=False))
+            CHECKER['check_workflows'](root)
+
+    def test_merge_group_workflow_with_identity_fails_check_workflows(self):
+        with self.assertRaisesRegex(ValueError, r'^synthetic\.yml: PR workflow requests Azure identity$'):
+            self.synthetic_merge_group_workflow({'id-token': 'write'}, [{'run': 'true'}])
+
+    def test_merge_group_job_with_azure_login_fails_check_workflows(self):
+        with self.assertRaisesRegex(ValueError, r'^synthetic\.yml: PR job requests Azure identity$'):
+            self.synthetic_merge_group_workflow({'contents': 'read'}, [{'uses': 'azure/login@v2'}])
+
+    def test_merge_group_workflow_without_identity_passes_check_workflows(self):
+        self.synthetic_merge_group_workflow({'contents': 'read'}, [{'run': 'true'}])
+
     def synthetic_environment_workflow(self, on, environment='parchwell-scenarios'):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

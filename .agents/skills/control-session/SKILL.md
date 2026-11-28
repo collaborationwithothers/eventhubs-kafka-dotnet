@@ -66,6 +66,7 @@ From [#347 handover 6874759569](https://github.com/collaborationwithothers/event
 - Record only approvals Hari confirmed.
 - Fix at the first failure.
 - Check the head, every check and Codex state for the exact head before saying "ready".
+- For a pull request that waits for Hari's approval, say "ready" only after auto-merge is enabled on that head (AGENTS.md GOVERNANCE "Merge rule").
 - Recheck plans against merged code.
 - Ask child sessions to use the documentation tools and cite.
 - On a takeover, count caps as the `implement-plan` skill step 2 and docs/agents/pull-requests.md rule 8 set.
