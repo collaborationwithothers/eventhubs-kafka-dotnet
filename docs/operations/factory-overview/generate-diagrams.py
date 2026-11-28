@@ -89,7 +89,7 @@ class S:
 def d01():
     s = S("01-system-today.svg", 1240, 830, "How the factory runs today",
           "Sessions are started by hand. GitHub is the shared memory. Azure is reached only through workflows on main, for runs an approved plan names.",
-          "System overview today: Hari starts a control session by hand; it creates fresh Claude Code cloud sessions that share state through GitHub; Codex reviews pull requests automatically; Azure is reached only through workflows on main, for runs an approved plan names.")
+          "System overview today: Hari starts a control session by hand; it creates fresh Claude Code cloud sessions that share state through GitHub; Codex reviews pull requests automatically; Azure is reached only through workflows that sit on main, for runs an approved plan names.")
     s.lane(20, 70, 1200, 100, "YOU")
     s.lane(20, 185, 1200, 150, "CLAUDE CODE CLOUD SESSIONS (EACH STARTS WITH A FRESH CONTEXT)")
     s.lane(20, 350, 1200, 120, "GITHUB")
