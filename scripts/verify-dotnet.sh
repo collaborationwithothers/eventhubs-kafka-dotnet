@@ -8,7 +8,7 @@ usage() {
     cat <<'USAGE'
 Usage: ./scripts/verify-dotnet.sh [--tier fast|sandbox|all] [--project <test project name>]... [--shard <name>]
 
-With no options the script runs the full gate: every test project, every test.
+With no options the script runs the full gate: every test project, every test but one (see the last line).
   --tier all      Run every test (default).
   --tier fast     Leave out tests marked with the xUnit trait Tier=Docker, Tier=Slow or Tier=CGroupV2.
   --tier sandbox  Leave out only tests marked with the xUnit trait Tier=CGroupV2, which need the host's
@@ -22,6 +22,7 @@ Environment:
                            evaluation only. Tests keep the machine's real processor count.
 A run with --tier fast, --tier sandbox or --project prints that it is not the full gate.
 Each run writes summary.json and stage-timing.tsv to its results directory.
+Every run leaves out the B10 offline image test; only .github/workflows/b10-offline-image.yml runs it.
 USAGE
 }
 
@@ -429,7 +430,7 @@ run_tests() {
     local results="$verification_results/$name"
     mkdir -p "$results" || return $?
     local test_status=0 evidence_status=0
-    local shard_test_args=()
+    local shard_test_args=() excluded_test_args=()
     if [[ -n "$shard_project" && "$name" == "$shard_project" ]]; then shard_test_args=("${shard_args[@]}"); fi
     if [[ "$name" == "Parchwell.Kafka.Tests" ]]; then
         export PARCHWELL_SPIKE_EVIDENCE_DIRECTORY="$results/spike"
@@ -439,13 +440,17 @@ run_tests() {
             src/Parchwell.LoadGen/Parchwell.LoadGen.csproj --configuration Release \
             --no-build --no-restore --output "$results/publish" || return $?
         local -x PARCHWELL_B10_ABRUPT_PUBLISHED_APPHOST="$results/publish/Parchwell.LoadGen"
+        # The B10 offline image test needs an image that only b10-offline-image.yml builds, so no run of this
+        # script runs it. The name equals that workflow's --filter-method value (decision 7244062141 on issue 435).
+        excluded_test_args=(--filter-not-method "Parchwell.LoadGen.Tests.Abrupt.B10AbruptOfflineImageTests.Given_BuiltImage_When_ParentChildAndSuccessorRunInContainers_Then_JournalExitAndResendsAreObserved")
     fi
     run_logged "$name tests" "$results/test.log" dotnet test \
         --project "$project" --configuration Release --no-build \
         --minimum-expected-tests 1 --results-directory "$results" -- \
         ${tier_args[@]+"${tier_args[@]}"} \
         ${shard_test_args[@]+"${shard_test_args[@]}"} \
-        --report-xunit-xml --report-xunit-xml-filename results.xml || test_status=$?
+        --report-xunit-xml --report-xunit-xml-filename results.xml \
+        ${excluded_test_args[@]+"${excluded_test_args[@]}"} || test_status=$?
     # The spike evidence comes from the Docker spike test, which only the fast tier leaves out.
     if [[ "$name" == "Parchwell.Kafka.Tests" && "$tier" != fast ]]; then
         dotnet msbuild scripts/dotnet-verification.proj -t:PublishSpikeEvidence \
