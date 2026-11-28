@@ -22,6 +22,8 @@ After the existing consumer storage write check, the run does three trials in se
 4. Poll the pod every second until NotFound or 120 s after the delete. Every 5 s, list the Job's pods.
 5. Stop the streams, list the pods once more, read the Job, then delete and confirm the Job. A failed delete or a remaining pod sets the safety stop and every later trial is `not_attempted` with reason `safety_stop`.
 
+The watch and log-stream code lives in `infra/scripts/phase/pod_watch.py`, which the scenario workflow's C18 repeat shares ([consumer workflow](consumer-workflow.md)).
+
 The bounds are policy values set by Hari in decision 7237226936, point 3, apart from the 5 s pod listing, which plan section 3.3 step 7 sets. They are not measurements.
 
 ## Evidence
