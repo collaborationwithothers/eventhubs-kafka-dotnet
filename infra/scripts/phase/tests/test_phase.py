@@ -1587,7 +1587,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan consumer-jobs T5
     def test_validate_scenario_admits_consumer_scenarios(self):
-        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C02', 2), ('c03', 2)):
+        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 2), ('c03', 2)):
             with self.subTest(scenario=selected), patch.dict(os.environ, {'PARCHWELL_SCENARIO': selected}):
                 self.assertEqual(expected, self.main('validate-scenario'))
 
@@ -1611,7 +1611,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     def test_allow_images_for_consumer_scenarios_needs_three_digests(self):
         enrichment = BATCH_DIGESTS['enrichment']
         cases = [('C03', enrichment, True), ('C03', '', False), ('C03', None, False), ('C03', 'sha256:' + 'a' * 63, False),
-                 ('C10', enrichment, True), ('C01', enrichment, True), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
+                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
         for selected, value, allowed in cases:
             with self.subTest(scenario=selected, enrichment=value):
                 self.output_file.write_text('')
@@ -1629,7 +1629,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     # Plan consumer-jobs T7a
     def test_publish_images_for_consumer_scenarios(self):
         digests = {'loadgen': 'sha256:' + '1' * 64, 'verifier': 'sha256:' + '2' * 64, 'enrichment': 'sha256:' + '3' * 64}
-        for selected, workers in (('C03', ('loadgen', 'verifier', 'enrichment')), ('B04', ('loadgen', 'verifier'))):
+        for selected, workers in (('C03', ('loadgen', 'verifier', 'enrichment')), ('C18', ('loadgen', 'verifier', 'enrichment')), ('B04', ('loadgen', 'verifier'))):
             with self.subTest(scenario=selected):
                 os.environ['PARCHWELL_SCENARIO'] = selected
                 self.prepare('C0')
@@ -1644,6 +1644,47 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                 names = {'loadgen': 'LoadGen', 'verifier': 'Verifier', 'enrichment': 'Enrichment'}
                 self.assertEqual([f'src/Parchwell.{names[w]}/Parchwell.{names[w]}.csproj' for w in workers], projects)
                 self.assertEqual(''.join(f'{w}_digest={digests[w]}\n' for w in workers), self.output_file.read_text())
+
+    # Plan c18-workflow R2
+    def test_run_repeats_for_c18_routes_to_consumer_repeats(self):
+        digests = {'loadgen': 'sha256:' + '1' * 64, 'verifier': 'sha256:' + '2' * 64, 'enrichment': 'sha256:' + '3' * 64}
+        os.environ['PARCHWELL_SCENARIO'] = 'C18'
+        self.prepare('C0')
+        self.fake = ScriptedCommands()
+        self.output_file.write_text('')
+        for worker in digests:
+            key, value = self.readback(worker, digests[worker])
+            self.fake.responses[key] = value
+        with self.mocked():
+            self.assertEqual(0, self.main('publish-images'))
+        projects = [call[0][2] for call in self.fake.calls if call[0][:2] == ['dotnet', 'publish']]
+        self.assertEqual(['src/Parchwell.LoadGen/Parchwell.LoadGen.csproj', 'src/Parchwell.Verifier/Parchwell.Verifier.csproj',
+                          'src/Parchwell.Enrichment/Parchwell.Enrichment.csproj'], projects)
+        repeats = Mock()
+        repeats.run.return_value = 0
+        with patch.object(phase.Phase, 'consumer_repeats', return_value=repeats) as route:
+            self.assertEqual(0, self.main('run-repeats'))
+        route.assert_called_once_with()
+        repeats.run.assert_called_once_with()
+
+    # Plan c18-workflow R11
+    def test_consumer_values_carry_no_consumer_subject_keys(self):
+        for selected in ('C01', 'C03', 'C10', 'C18'):
+            for mode in ('start-line', 'loadgen', 'verify'):
+                with self.subTest(scenario=selected, mode=mode):
+                    os.environ['PARCHWELL_SCENARIO'] = selected
+                    self.prepare('C0')
+                    state = json.loads((self.private / 'phase.json').read_text())
+                    state['images']['enrichment'] = {'digest': BATCH_DIGESTS['enrichment'],
+                                                     'reference': 'parchwellacr.azurecr.io/parchwell/enrichment@' + BATCH_DIGESTS['enrichment']}
+                    (self.private / 'phase.json').write_text(json.dumps(state))
+                    accounts = {**ACCOUNTS, 'enrichment-consumer': {'name': 'enrichment-consumer', 'client_id': 'synthetic-enrichment',
+                                                                    'subject': 'system:serviceaccount:parchwell:enrichment-consumer'}}
+                    (self.private / 'cluster-output.json').write_text(json.dumps({'workload_identity': {'value': {'namespace': 'parchwell', 'service_accounts': accounts}}}))
+                    values = phase.Phase().values(mode, 1)
+                    runtime = values['runtime']
+                    self.assertEqual(selected, values['scenario_id'])
+                    self.assertEqual([], [key for key in runtime if key.startswith('consumer_subject')])
 
     # Plan consumer-jobs T7b
     def test_use_images_for_consumer_scenarios(self):

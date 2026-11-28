@@ -7,8 +7,10 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -505,6 +507,309 @@ class ConsumerRepeatTests(unittest.TestCase):
         self.assertEqual(phase.BAD_OUTCOMES, set(consumer_repeat.BAD_OUTCOMES))
         self.assertEqual(phase.SLOTS, consumer_repeat.SLOTS)
         self.assertEqual(2621440000, consumer_repeat.RECORD_BLOB_MAXIMUM)
+
+
+ORIGIN = datetime(2026, 11, 28, 10, 0, 0, tzinfo=timezone.utc)  # the fake clock's START as a runner time
+STOP_SUBJECT_UID = 'uid-subject'
+
+
+def stop_pod(name, uid=STOP_SUBJECT_UID, phase_name='Running', terminated=None, deletion=None):
+    """A pod as `kubectl get pod -o json` prints it. terminated is (exit code, finishedAt); deletion is a deletionTimestamp."""
+    state = ({'terminated': {'exitCode': terminated[0], 'finishedAt': terminated[1], 'startedAt': '2026-11-28T09:59:00Z', 'reason': 'Error'}}
+             if terminated else {'running': {'startedAt': '2026-11-28T09:59:00Z'}})
+    metadata = {'name': name, 'uid': uid}
+    if deletion:
+        metadata.update(deletionTimestamp=deletion, deletionGracePeriodSeconds=30)
+    return {'metadata': metadata, 'spec': {'nodeName': 'node-1'},
+            'status': {'phase': phase_name, 'containerStatuses': [{'name': 'enrichment-consumer', 'state': state}]}}
+
+
+class StopWatch:
+    def __init__(self, events, started=True):
+        self.events, self.started, self.malformed, self.stopped = events, started, False, False
+
+    def stop(self):
+        self.stopped = True
+
+
+class StopLog:
+    def __init__(self, path, started=True):
+        self.path, self.started, self.stopped = path, started, False
+
+    def stop(self):
+        self.stopped = True
+
+
+class StopFake(Fake):
+    """The consumer fake plus the C18 stop commands: the subject pod read and the pod delete."""
+    def __init__(self, test):
+        super().__init__(test)
+        self.pods = lambda job: {'items': [stop_pod('pod-' + job)]}
+        self.delete_code = 0
+        self.delete_done = threading.Event()
+
+    def __call__(self, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+        args = list(map(str, args))
+        if args[:3] == ['kubectl', 'get', 'pods'] and output is not None and Path(output).name.endswith('-stop-pods.json'):
+            self.calls.append((tuple(args), seconds, self.test.now))
+            Path(output).write_text(json.dumps(self.pods(args[6].removeprefix('job-name='))))
+            return 0
+        if args[:3] == ['kubectl', 'delete', 'pod']:
+            self.calls.append((tuple(args), seconds, self.test.now))
+            self.delete_done.set()
+            return self.delete_code
+        return super().__call__(instance, args, seconds, output, maximum)
+
+
+class C18StopTests(unittest.TestCase):
+    """The stop step of a C18 repeat (plan c18-workflow-verifier 3.2). One repeat runs; the clock, the watch and the delete wait are fakes."""
+    main, name, apply, wait = (ConsumerRepeatTests.main, ConsumerRepeatTests.name, ConsumerRepeatTests.apply, ConsumerRepeatTests.wait)
+
+    def setUp(self):
+        ConsumerRepeatTests.setUp(self)  # a prepared consumer phase; its scenario is then set to C18
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'] = 'C18'
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.fake = StopFake(self)
+        self.subject = self.name('consumer-subject', 1)
+        self.watch_script = lambda pod: []  # the events the watch of pod delivers: (type, object, seconds since START)
+        self.watches = []
+        self.logs = []
+        self.start_line_at = 100.0  # the clock when the start line step returns, in seconds since START
+        self.fake.hooks.append(self.hook)
+        self.s5_saw_delete = None
+        self.witness_wait_seconds = 0
+
+    def hook(self, args):
+        if args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job']:
+            if args[3] == self.name('start-line', 1):
+                self.now = START + self.start_line_at
+            elif args[3] == self.name('loadgen', 1):
+                self.s5_saw_delete = self.fake.delete_done.wait(5)  # S5 is running: the delete must arrive on its own thread
+                self.now += 300  # S5 then takes a while: the subject's wait (S6) starts at 460 s
+            elif args[3] == self.name('consumer-witness', 1):
+                self.now += self.witness_wait_seconds  # the witness wait (S7) runs after the subject wait returned
+
+    def utc(self):
+        return ORIGIN + timedelta(seconds=self.now - START)
+
+    def wait_until(self, instance, target):
+        self.before_delete()
+        self.now = START + (target - ORIGIN).total_seconds()
+
+    def before_delete(self):
+        """Called on the delete thread while it waits; a test overrides it."""
+
+    def start_watch(self, instance, args):
+        self.fake.calls.append((('START', 'watch', *args), 0, self.now))
+        events = [{'type': kind, 'object': item, 'received_at': ORIGIN + timedelta(seconds=offset)}
+                  for kind, item, offset in self.watch_script(args[3])]
+        self.watches.append(StopWatch(events))
+        return self.watches[-1]
+
+    def start_log(self, instance, args, path):
+        self.fake.calls.append((('START', 'log', *args), 0, self.now))
+        self.logs.append(StopLog(path))
+        return self.logs[-1]
+
+    def run_repeats(self):
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(phase.Phase, 'run', autospec=True, side_effect=self.fake))
+        stack.enter_context(patch.object(phase.Phase, 'sleep', side_effect=lambda seconds: setattr(self, 'now', self.now + seconds)))
+        stack.enter_context(patch.object(time, 'monotonic', side_effect=lambda: self.now))
+        stack.enter_context(patch.object(consumer_repeat, 'SLOTS', (1,)))
+        stack.enter_context(patch.object(consumer_repeat, 'utc', side_effect=self.utc))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'wait_until', autospec=True, side_effect=self.wait_until))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'start_watch', autospec=True, side_effect=self.start_watch))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'start_log', autospec=True, side_effect=self.start_log))
+        stack.enter_context(patch.object(phase.Phase, 'consumer_repeats',
+                                         lambda instance: consumer_repeat.ConsumerRepeats(instance, phase.strict_json)))
+        with stack, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return phase.main(['run-repeats'])
+
+    def records(self):
+        modes = json.loads((self.artifacts / 'phase-status.json').read_text())['modes']
+        return {record['mode']: record for record in modes if record['repeat'] == 1}
+
+    def evidence(self):
+        return json.loads((self.artifacts / self.subject / 'pod-stop.json').read_text())
+
+    def calls_of(self, *verb):
+        return [call for call in self.fake.calls if call[0][:len(verb)] == verb]
+
+    def terminated_script(self, finished='2026-11-28T10:00:02Z', exit_code=1, received=161.0):
+        pod = 'pod-' + self.subject
+        return lambda name: [('MODIFIED', stop_pod(pod, deletion='2026-11-28T10:03:10Z'), 160.2),
+                             ('MODIFIED', stop_pod(pod, terminated=(exit_code, finished), deletion='2026-11-28T10:03:10Z'), received),
+                             ('DELETED', stop_pod(pod, terminated=(exit_code, finished), deletion='2026-11-28T10:03:10Z'), received + 1.0)]
+
+    def delete_argv(self):
+        return ('kubectl', 'delete', 'pod', 'pod-' + self.subject, '-n', 'parchwell', '--wait=false', '--request-timeout=30s')
+
+    def assert_unconfirmed(self, reason='consumer_stop_unconfirmed'):
+        verify = self.records()['verify']
+        self.assertEqual(('not_attempted', reason), (verify['outcome'], verify['reason']))
+
+    # R3
+    def test_order_and_delay(self):
+        self.watch_script = self.terminated_script()
+        self.assertEqual(0, self.run_repeats())
+        calls = [call[0] for call in self.fake.calls]
+        listing = next(i for i, args in enumerate(calls) if args[:3] == ('kubectl', 'get', 'pods') and args[6] == f'job-name={self.subject}'
+                       and call_is_stop_listing(self.fake.calls[i]))
+        log_start = next(i for i, args in enumerate(calls) if args[:2] == ('START', 'log'))
+        watch_start = next(i for i, args in enumerate(calls) if args[:2] == ('START', 'watch'))
+        start_line = next(i for i, args in enumerate(calls) if args == self.apply('start-line', 1))
+        self.assertTrue(listing < log_start < watch_start < start_line)
+        self.assertEqual(('START', 'watch', 'kubectl', 'get', 'pod', 'pod-' + self.subject, '-n', 'parchwell', '--watch', '--output-watch-events',
+                          '-o', 'json', '--request-timeout=0'), calls[watch_start])
+        self.assertEqual(('START', 'log', 'kubectl', 'logs', '-f', '-n', 'parchwell', 'pod-' + self.subject, '-c', 'enrichment-consumer',
+                          '--limit-bytes=1048576', '--request-timeout=0'), calls[log_start])
+        deletes = self.calls_of('kubectl', 'delete', 'pod')
+        self.assertEqual([(self.delete_argv(), 60, START + 160.0)], deletes)
+        self.assertTrue(self.s5_saw_delete)  # the delete arrived while the load generator's wait stub was blocked
+        delete_at = calls.index(self.delete_argv())
+        self.assertTrue(delete_at < calls.index(self.wait('consumer-subject', 1, 1340)))
+        evidence = self.evidence()
+        self.assertEqual(('2026-11-28T10:01:40.000Z', '2026-11-28T10:02:40.000Z', '2026-11-28T10:02:40.000Z'),
+                         (evidence['start_line_returned_at'], evidence['scheduled_at'], evidence['issued_at']))
+        self.assertEqual(0, evidence['delete_exit_code'])
+        self.assertEqual(('complete', None), (self.records()['verify']['outcome'], self.records()['verify'].get('reason')))
+        self.assertTrue(all(stream.stopped for stream in self.watches + self.logs))
+
+    # R4
+    def test_pod_unavailable(self):
+        pending = stop_pod('pod-x', phase_name='Pending')
+        cases = {'no pods': lambda job: {'items': []}, 'two pods': lambda job: {'items': [stop_pod('pod-a'), stop_pod('pod-b')]},
+                 'one pending pod': lambda job: {'items': [pending]}}
+        for label, pods in cases.items():
+            with self.subTest(label):
+                self.setUp()
+                self.fake.pods = pods
+                self.assertEqual(1, self.run_repeats())
+                records = self.records()
+                for mode in ('start-line', 'loadgen', 'verify'):
+                    self.assertEqual(('not_attempted', 'consumer_stop_pod_unavailable'), (records[mode]['outcome'], records[mode]['reason']), mode)
+                self.assertEqual([], self.watches + self.logs)
+                self.assertEqual([], self.calls_of('kubectl', 'delete', 'pod'))
+                for mode in MEMBER_MODES:
+                    self.assertEqual(('not_attempted', 'consumer_stop_pod_unavailable'), (records[mode]['outcome'], records[mode]['reason']))
+                    self.assertEqual((0, 0), (records[mode]['delete'], records[mode]['confirm']))
+                self.assertTrue(self.subject_path_exists())
+
+    def subject_path_exists(self):
+        return (self.artifacts / self.subject / 'pod-stop.json').is_file()
+
+    # R5
+    def test_unconfirmed_end(self):
+        pod = 'pod-' + self.subject
+        scripts = {'no terminated state': lambda name: [('MODIFIED', stop_pod(pod, deletion='2026-11-28T10:03:10Z'), 161.0)],
+                   'terminated before the delete': lambda name: [('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:02:30Z')), 150.0),
+                                                                 ('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:02:30Z'),
+                                                                                       deletion='2026-11-28T10:03:10Z'), 161.0)],
+                   'terminated after the subject wait returned': lambda name: [('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:08:00Z')), 500.0)],
+                   'terminated of another pod uid': lambda name: [('MODIFIED', stop_pod(pod, uid='other', terminated=(1, '2026-11-28T10:02:42Z')), 161.0)]}
+        for label, script in scripts.items():
+            with self.subTest(label):
+                self.setUp()
+                self.watch_script = script
+                self.assertEqual(1, self.run_repeats())
+                self.assert_unconfirmed()
+                self.assertEqual(0, self.evidence()['delete_exit_code'])
+
+    def test_the_confirmation_window_is_exclusive_at_the_delete_and_inclusive_at_the_subject_wait(self):
+        pod = 'pod-' + self.subject
+        # The delete is issued at 160 s and the subject's wait returns at 460 s (S5 takes 300 s).
+        cases = {160.0: 'consumer_stop_unconfirmed', 160.001: None, 460.0: None, 460.001: 'consumer_stop_unconfirmed'}
+        for received, reason in cases.items():
+            with self.subTest(received=received):
+                self.setUp()
+                self.watch_script = lambda name, received=received: [('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:02:42Z')), received)]
+                self.run_repeats()
+                verify = self.records()['verify']
+                self.assertEqual(reason, verify.get('reason'))
+                self.assertEqual('not_attempted' if reason else 'complete', verify['outcome'])
+
+    def test_a_terminated_state_between_the_subject_and_the_witness_wait_does_not_confirm(self):
+        self.witness_wait_seconds = 200  # the witness wait returns at 660 s, after the subject wait at 460 s
+        self.watch_script = lambda name: [('MODIFIED', stop_pod('pod-' + self.subject, terminated=(1, '2026-11-28T10:08:00Z')), 500.0)]
+        self.assertEqual(1, self.run_repeats())
+        self.assert_unconfirmed()
+
+    # R6
+    def test_delete_failure(self):
+        self.fake.delete_code = 1
+        self.watch_script = lambda name: [('MODIFIED', stop_pod('pod-' + self.subject, terminated=(1, '2026-11-28T10:02:42Z')), 170.0)]
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(1, self.evidence()['delete_exit_code'])
+        self.assertTrue(self.calls_of('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job', self.subject))  # S6 still runs
+        self.assert_unconfirmed()
+
+    # R7
+    def test_evidence_keys(self):
+        self.watch_script = self.terminated_script()
+        self.assertEqual(0, self.run_repeats())
+        evidence = self.evidence()
+        self.assertEqual(sorted(['schema_version', 'dialect', 'pod', 'pod_uid', 'node', 'start_line_returned_at', 'scheduled_at', 'issued_at',
+                                 'delete_exit_code', 'deletion_timestamp', 'deletion_grace_period_seconds', 'watch_started', 'watch_events',
+                                 'watch_malformed', 'terminated', 'terminated_received_at', 'deleted_received_at', 'log_stream_started',
+                                 'failure_line_reason']), sorted(evidence))
+        self.assertEqual((1, 'c18_pod_stop', 'pod-' + self.subject, STOP_SUBJECT_UID, 'node-1'),
+                         (evidence['schema_version'], evidence['dialect'], evidence['pod'], evidence['pod_uid'], evidence['node']))
+        self.assertEqual({'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z', 'reason': 'Error', 'signal': None,
+                          'started_at': '2026-11-28T09:59:00Z'}, evidence['terminated'])
+        self.assertEqual(('2026-11-28T10:03:10Z', 30, 3, False, True),
+                         (evidence['deletion_timestamp'], evidence['deletion_grace_period_seconds'], evidence['watch_events'],
+                          evidence['watch_malformed'], evidence['log_stream_started']))
+        self.assertEqual(('2026-11-28T10:02:41.000Z', '2026-11-28T10:02:42.000Z'), (evidence['terminated_received_at'], evidence['deleted_received_at']))
+        self.assertIsNone(evidence['failure_line_reason'])
+        stopped = json.loads((self.artifacts / self.subject / 'pods.stop.json').read_text())
+        self.assertEqual(1, len(stopped['items']))
+        self.assertEqual('pod-' + self.subject, stopped['items'][0]['metadata']['name'])
+
+    # R12
+    def test_wait_exhausted_wins(self):
+        self.fake.responses[self.wait('consumer-subject', 1, 1340)] = (124, '')
+        self.assertEqual(1, self.run_repeats())
+        verify = self.records()['verify']
+        self.assertEqual(('not_attempted', 'consumer_wait_exhausted'), (verify['outcome'], verify['reason']))
+        self.assertFalse(self.evidence()['terminated'])
+
+    # R13
+    def test_start_line_failed(self):
+        self.fake.responses[self.wait('start-line', 1, 150)] = (1, '')
+        self.watch_script = lambda name: [('MODIFIED', stop_pod('pod-' + self.subject, terminated=(0, '2026-11-28T10:02:42Z')), 170.0)]
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual([], self.calls_of('kubectl', 'delete', 'pod'))
+        evidence = self.evidence()
+        self.assertEqual((None, None), (evidence['issued_at'], evidence['delete_exit_code']))
+        self.assert_unconfirmed()
+
+    # R14
+    def test_safety_stop_during_delete(self):
+        stop = {'set': False}
+        saved = phase.Phase.save_state
+
+        def save_state(instance, state):
+            if stop['set']:
+                state['safety_stop'] = True
+            saved(instance, state)
+
+        def before_delete():
+            stop['set'] = True  # a safety stop appears while the delete thread waits
+
+        self.watch_script = self.terminated_script()
+        with patch.object(phase.Phase, 'save_state', save_state), patch.object(self, 'before_delete', before_delete):
+            self.run_repeats()
+        self.assertEqual([self.delete_argv()], [call[0] for call in self.calls_of('kubectl', 'delete', 'pod')])
+        records = self.records()
+        self.assertEqual('safety_stop', records['verify']['reason'])
+        for mode in MEMBER_MODES:
+            self.assertEqual('safety_stop', records[mode]['reason'])
+
+
+def call_is_stop_listing(call):
+    return call[0][:3] == ('kubectl', 'get', 'pods')
 
 
 if __name__ == '__main__':
