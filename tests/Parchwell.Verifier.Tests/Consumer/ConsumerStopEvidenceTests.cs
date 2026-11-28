@@ -61,6 +61,44 @@ public sealed class ConsumerStopEvidenceTests
     }
 
     [Fact]
+    public void Given_ProcessEndNullFromAnotherPodUid_When_Read_Then_Accepted()
+    {
+        JsonObject block = JsonNode.Parse(ConsumerJudgement.Evaluate(ConsumerStopJudgementTests.Build(processEnd: F.Time.AddSeconds(5), podUid: "other"), F.Read()).Consumer.GetRawText())!.AsObject();
+        Assert.Equal(JsonValueKind.Null, JsonSerializer.SerializeToElement(block)!.GetProperty("shutdown_margin").GetProperty("process_end_microseconds").ValueKind);
+        Assert.NotNull(ReadBlock(block, "C18"));
+    }
+
+    [Theory]
+    [InlineData("ok"), InlineData("failed"), InlineData("timed_out")]
+    public void Given_EachShutdownOutcome_When_Read_Then_Accepted(string outcome)
+    {
+        JsonObject block = C18Block();
+        block["shutdown_margin"]!["shutdown_outcome"] = outcome;
+        Assert.NotNull(ReadBlock(block, "C18"));
+    }
+
+    [Fact]
+    public void Given_ZeroCommitEntriesAndZeroCounts_When_Read_Then_Accepted()
+    {
+        JsonObject block = C18Block();
+        block["subject_commit_entries_after_stop"] = 0;
+        block["consumer_errors"] = JsonNode.Parse("""{"subject":0,"witness":0}""");
+        block["partition_events"] = JsonNode.Parse("""{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":0}}""");
+        Assert.NotNull(ReadBlock(block, "C18"));
+    }
+
+    [Theory]
+    [InlineData("""{"subject":{"assigned":-1,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":0}}""")]
+    [InlineData("""{"subject":{"assigned":0,"revoked":-1,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":0}}""")]
+    [InlineData("""{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":-1}}""")]
+    public void Given_NegativePartitionEventCount_When_Read_Then_Rejected(string json)
+    {
+        JsonObject block = C18Block();
+        block["partition_events"] = JsonNode.Parse(json);
+        Assert.Null(ReadBlock(block, "C18"));
+    }
+
+    [Fact]
     public void Given_ZeroReceiptMicroseconds_When_Read_Then_Accepted()
     {
         JsonObject block = C18Block();

@@ -312,6 +312,25 @@ public sealed class ConsumerStopJudgementTests
     }
 
     [Fact]
+    public void Given_LostEventsAfterTheFirstAssignment_When_Judged_Then_TheyAreCountedAsLost()
+    {
+        ConsumerRow[] subject = [F.Assigned("subject", 0, [0]), Part("subject", "lost", [0], F.Time.AddSeconds(2)), Part("subject", "lost", [0], F.Time.AddSeconds(3)),
+            F.Processed("subject", 100), StopRow(), F.Commit("subject", 110)];
+        ConsumerRow[] witness = [F.Assigned("witness", 0, []), .. Enumerable.Range(101, 9).Select(o => F.Processed("witness", o)), Part("witness", "lost", [0], F.Time.AddSeconds(8)), Part("witness", "assigned", [0], F.Time.AddSeconds(8.5))];
+        Assert.Equal("""{"subject":{"assigned":0,"revoked":0,"lost":2},"witness":{"assigned":1,"revoked":0,"lost":1}}""", Judge(Build(subject, witness)).GetProperty("partition_events").GetRawText());
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(-1, 0)]
+    [InlineData(-1001, 0)]
+    public void Given_CommitEntryAtOffsetBoundary_When_Judged_Then_OnlyOffsetsOfAtLeastZeroCount(long offset, int counted)
+    {
+        ConsumerRow[] subject = [F.Assigned("subject", 0, [0]), F.Processed("subject", 100), StopRow(), F.Commit("subject", 110), F.Commit("subject", offset)];
+        Assert.Equal(1 + counted, Judge(Build(subject, Witness())).GetProperty("subject_commit_entries_after_stop").GetInt32());
+    }
+
+    [Fact]
     public void Given_NoProcessedRowBeforeStop_When_Judged_Then_IncompleteStopBeforeProcessing()
     {
         ConsumerRow[] subject = [F.Assigned("subject", 0, [0]), StopRow(), F.Commit("subject", 110)];

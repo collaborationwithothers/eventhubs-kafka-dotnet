@@ -150,6 +150,34 @@ public sealed class ConsumerStopRecordTests
         Assert.True(subject.RecordInvalid);
     }
 
+    [Theory]
+    [InlineData("ok"), InlineData("failed"), InlineData("timed_out")]
+    public async Task Given_EachShutdownOutcome_When_Loaded_Then_TheReceiptParses(string outcome)
+    {
+        ConsumerMember subject = await Subject(Fixture(f => f.Set("subject", "stop-receipt.json", Receipt(3, outcome: outcome))));
+        Assert.False(subject.RecordInvalid);
+        Assert.Equal(outcome, subject.StopReceipt!.ShutdownOutcome);
+    }
+
+    [Theory]
+    [InlineData("consume"), InlineData("error_handler")]
+    public async Task Given_EachErrorSource_When_Loaded_Then_TheRowParses(string source)
+    {
+        ConsumerMember subject = await Subject(Fixture(f => f.SetRows("subject", [ConsumerWireFixture.Assignment("subject", [0]), ErrorRow(1, source), StopRow(2)])));
+        Assert.False(subject.RecordInvalid);
+        Assert.Equal(source, subject.Rows[1].Source);
+    }
+
+    [Theory]
+    [InlineData("consumer_completion"), InlineData("consumer_stop_receipts")]
+    public async Task Given_ReceiptOfAnotherKind_When_Loaded_Then_RecordInvalid(string kind)
+    {
+        JsonObject receipt = Receipt(3);
+        receipt["kind"] = kind;
+        ConsumerMember subject = await Subject(Fixture(f => f.Set("subject", "stop-receipt.json", receipt)));
+        Assert.True(subject.RecordInvalid);
+    }
+
     [Fact]
     public async Task Given_ReasonOfExactlyTheLimit_When_Loaded_Then_Valid()
     {
