@@ -55,6 +55,20 @@ class ToolsOfflineTests(unittest.TestCase):
     def test_scenario_extra_pull_request_trigger_fails_check_workflows(self):
         self.scenario_workflow_fixture(lambda document: document['on'].update(pull_request=''))
 
+    def test_wait_timer_test_extra_trigger_fails_check_workflows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            shutil.copy2(ROOT / 'docs/operations/workflows/sweeper.yml.txt', mirrors / 'sweeper.yml.txt')
+            path = root / '.github/workflows/wait-timer-test.yml'
+            document = CHECKER['load_yaml'](path.read_text())
+            document['on'].update(push={'branches': ['main']})
+            path.write_text(yaml.safe_dump(document, sort_keys=False))
+            with self.assertRaisesRegex(ValueError, r'^wait-timer-test\.yml: unexpected workflow triggers$'):
+                CHECKER['check_workflows'](root)
+
     def run_workflow_installer(self, directory, job, exit_status):
         document = yaml.safe_load((ROOT / '.github/workflows/dotnet-verification.yml').read_text())
         step = next(step for step in document['jobs'][job]['steps']
