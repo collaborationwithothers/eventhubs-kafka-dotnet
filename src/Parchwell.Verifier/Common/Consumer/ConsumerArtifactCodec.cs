@@ -11,12 +11,25 @@ internal static class ConsumerArtifactCodec
     internal static ConsumerRegistration ReadRegistration(ReadOnlyMemory<byte> bytes)
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
-        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc");
+        // shutdown_mode is C18's, and only a registration of that scenario may carry it; elsewhere it is a closed-shape violation.
+        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && scenarioElement.GetString() == StopScenario;
+        bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
+        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : ""));
         Version(x, "consumer_registration"); string role = Role(x);
         JsonElement settings = x.GetProperty("effective_settings"); Require(settings.ValueKind == JsonValueKind.Object);
         var map = new Dictionary<string,string>(StringComparer.Ordinal); string? previous = null;
         foreach (JsonProperty p in settings.EnumerateObject()) { Require(previous is null || StringComparer.Ordinal.Compare(previous,p.Name)<0); map.Add(p.Name, String(p.Value)); previous = p.Name; }
-        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"));
+        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"),hasMode?S(x,"shutdown_mode"):null);
+    }
+    private const int MaximumReasonUnits = 1024;
+    internal const string StopScenario = "C18";
+    internal static ConsumerStopReceipt ReadStopReceipt(ReadOnlyMemory<byte> bytes)
+    {
+        using JsonDocument doc=Document(bytes,65536);JsonElement x=doc.RootElement;
+        Shape(x,"schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_uid source_commit rows record_blobs messages_processed stop_observed_utc shutdown_mode shutdown_started_utc shutdown_ended_utc shutdown_outcome receipt_written_utc");Version(x,"consumer_stop_receipt");
+        long rows=Long(x,"rows"),processed=Long(x,"messages_processed");int blobs=Int(x,"record_blobs");Require(rows>=0&&processed>=0&&blobs>=0);
+        string outcome=S(x,"shutdown_outcome");Require(outcome is "ok" or "failed" or "timed_out");
+        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Time(x,"stop_observed_utc"),S(x,"shutdown_mode"),Time(x,"shutdown_started_utc"),Time(x,"shutdown_ended_utc"),outcome,Time(x,"receipt_written_utc"));
     }
     internal static ConsumerCompletion ReadCompletion(ReadOnlyMemory<byte> bytes)
     {
@@ -25,7 +38,7 @@ internal static class ConsumerArtifactCodec
         long rows=Long(x,"rows"), processed=Long(x,"messages_processed");int blobs=Int(x,"record_blobs");Require(rows>=0&&processed>=0&&blobs>=0);
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Time(x,"closed_utc"));
     }
-    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes)
+    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false)
     {
         Require(bytes.Length+1<=ConsumerRecordLimits.MaximumRowBytes); using JsonDocument doc=Document(bytes,ConsumerRecordLimits.MaximumRowBytes-1);JsonElement x=doc.RootElement;
         string kind=S(x,"kind"), instance=S(x,"instance_id");long seq=Long(x,"row_sequence");Require(seq>=0);Version(x,kind);
@@ -49,6 +62,12 @@ internal static class ConsumerArtifactCodec
                 Require(outcome!="returned"||(error==0&&offsets.All(p=>p.ErrorCode==0)&&submitted!.SequenceEqual(offsets)));
                 Require(outcome!="partition_exception"||error==0);Require(outcome!="request_exception"||(error!=0&&offsets.Length==0));
                 return new(kind,instance,seq,Time(x,"event_utc"),Source:source,Outcome:outcome,ErrorCode:error,ErrorReason:reason,Submitted:submitted,Offsets:offsets);
+            case "stop_observed" when stopRows:
+                Shape(x,common+"event_utc");return new(kind,instance,seq,Time(x,"event_utc"));
+            case "consumer_error" when stopRows:
+                Shape(x,common+"source error_code is_fatal reason event_utc");string errorSource=S(x,"source");Require(errorSource is "consume" or "error_handler");
+                string errorText=S(x,"reason");Require(errorText.Length<=MaximumReasonUnits);
+                return new(kind,instance,seq,Time(x,"event_utc"),Source:errorSource,ErrorCode:Int(x,"error_code"),ErrorReason:errorText,IsFatal:Bool(x,"is_fatal"));
             default: throw new FormatException("consumer_row_kind");
         }
     }

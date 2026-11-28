@@ -1,0 +1,95 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Parchwell.Verifier.Judge;
+using Parchwell.Verifier.VerifyRun.Consumer.Judgement;
+using Xunit;
+using F = Parchwell.Verifier.Tests.Consumer.ConsumerJudgementFixture;
+
+namespace Parchwell.Verifier.Tests.Consumer;
+
+#pragma warning disable CA1707
+/// <summary>The judge's reading (J3) of a consumer block of C18 and of the other consumer scenarios, with the four stop keys.</summary>
+public sealed class ConsumerStopEvidenceTests
+{
+    private static readonly string[] StopKeys = ["shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop"];
+
+    private static JsonObject C18Block() =>
+        JsonNode.Parse(ConsumerJudgement.Evaluate(ConsumerStopJudgementTests.Build(processEnd: F.Time.AddSeconds(5)), F.Read()).Consumer.GetRawText())!.AsObject();
+
+    private static ConsumerProjection? ReadBlock(JsonObject block, string scenario) =>
+        ConsumerEvidenceRules.ReadBlock(JsonSerializer.SerializeToElement(block), F.Group, scenario);
+
+    [Fact]
+    public void Given_CompleteC18Block_When_Read_Then_Accepted() => Assert.NotNull(ReadBlock(C18Block(), "C18"));
+
+    [Fact]
+    public void Given_C18Block_When_Projected_Then_TheStopKeysFollowReassignmentInOrder()
+    {
+        ConsumerProjection projection = ReadBlock(C18Block(), "C18")!;
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "reassignment", .. StopKeys], projection.Json.EnumerateObject().Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData("shutdown_margin")]
+    [InlineData("consumer_errors")]
+    [InlineData("partition_events")]
+    [InlineData("subject_commit_entries_after_stop")]
+    [InlineData("reassignment")]
+    public void Given_C18BlockMissingAKey_When_Read_Then_Rejected(string key)
+    {
+        JsonObject block = C18Block();
+        block.Remove(key);
+        Assert.Null(ReadBlock(block, "C18"));
+    }
+
+    [Theory]
+    [InlineData("shutdown_margin", """{"shutdown_outcome":"cancelled","receipt_microseconds":1,"process_end_microseconds":null}""")]
+    [InlineData("shutdown_margin", """{"shutdown_outcome":"ok","receipt_microseconds":-1,"process_end_microseconds":null}""")]
+    [InlineData("shutdown_margin", """{"shutdown_outcome":"ok","receipt_microseconds":1}""")]
+    [InlineData("shutdown_margin", """{"shutdown_outcome":"ok","receipt_microseconds":1,"process_end_microseconds":"x"}""")]
+    [InlineData("consumer_errors", """{"subject":-1,"witness":0}""")]
+    [InlineData("consumer_errors", """{"subject":0}""")]
+    [InlineData("partition_events", """{"subject":{"assigned":0,"revoked":0},"witness":{"assigned":0,"revoked":0,"lost":0}}""")]
+    [InlineData("partition_events", """{"subject":{"assigned":0,"revoked":0,"lost":0}}""")]
+    [InlineData("subject_commit_entries_after_stop", "-1")]
+    [InlineData("subject_commit_entries_after_stop", "\"1\"")]
+    public void Given_C18BlockWithAMalformedStopKey_When_Read_Then_Rejected(string key, string json)
+    {
+        JsonObject block = C18Block();
+        block[key] = JsonNode.Parse(json);
+        Assert.Null(ReadBlock(block, "C18"));
+    }
+
+    [Fact]
+    public void Given_NegativeProcessEnd_When_Read_Then_Accepted()
+    {
+        JsonObject block = C18Block();
+        block["shutdown_margin"]!["process_end_microseconds"] = -5;
+        Assert.NotNull(ReadBlock(block, "C18"));
+    }
+
+    [Theory]
+    [InlineData("C01")]
+    [InlineData("C10")]
+    public void Given_BlockOfAnotherScenarioWithAStopKey_When_Read_Then_Rejected(string scenario)
+    {
+        JsonObject block = JsonNode.Parse(ConsumerJudgement.Evaluate(F.Create(), F.Read()).Consumer.GetRawText())!.AsObject();
+        Assert.NotNull(ReadBlock(block, scenario));
+        block["consumer_errors"] = JsonNode.Parse("""{"subject":0,"witness":0}""");
+        Assert.Null(ReadBlock(block, scenario));
+    }
+
+    [Theory]
+    [InlineData("consumer_stop_before_processing")]
+    [InlineData("consumer_stop_receipt_missing")]
+    public void Given_IncompleteC18BlockWithAStopReason_When_Read_Then_Accepted(string reason)
+    {
+        JsonObject block = JsonNode.Parse(ConsumerJudgement.Evaluate(ConsumerStopJudgementTests.Build(receipt: reason == "consumer_stop_before_processing"
+            ? true : false, subjectRows: reason == "consumer_stop_before_processing"
+            ? [F.Assigned("subject", 0, [0]), ConsumerStopJudgementTests.StopRow(), F.Commit("subject", 110)] : null), F.Read()).Consumer.GetRawText())!.AsObject();
+        ConsumerProjection? projection = ReadBlock(block, "C18");
+        Assert.NotNull(projection);
+        Assert.Equal("incomplete", projection.Status);
+        Assert.Equal([reason], projection.Reasons);
+    }
+}

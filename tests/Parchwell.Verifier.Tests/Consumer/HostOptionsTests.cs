@@ -177,6 +177,79 @@ public sealed class HostOptionsTests
         Assert.Equal(0, constructed);
     }
 
+    private static VerifierHostOptions StopOptions(string mode, string scenario = "C18", string? end = "2026-11-28T10:00:02Z", string? uid = "00000000-0000-0000-0000-000000000018")
+    {
+        VerifierHostOptions options = ConsumerOptions();
+        options.Mode = mode; options.ScenarioId = scenario; options.Phase = "C0"; options.ConfigurationId = "C0";
+        options.JobName = "run-1-c0-r1-verify"; options.ExpectedInstanceId = "run-1-c0-r1-loadgen";
+        options.RepeatPrefix = "run-1/C0/r1/"; options.PhasePrefix = "run-1/C0/"; options.ArtifactPrefix = "run-1/C0/r1/producer/";
+        options.StartLineInputName = "run-1/C0/r1/start-line.json"; options.ResultOutputName = "run-1/C0/r1/result.json";
+        options.ConsumerSubjectProcessEndUtc = end; options.ConsumerSubjectPodUid = uid;
+        return options;
+    }
+
+    [Fact]
+    public void Given_C18ConsumerVerifyWithBothSubjectOptions_When_Validated_Then_Valid() =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify")).Succeeded);
+
+    [Fact]
+    public void Given_C18ConsumerVerifyWithFractionalEnd_When_Validated_Then_Valid() =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", end: "2026-11-28T10:00:02.5000000Z")).Succeeded);
+
+    [Theory]
+    [InlineData(null, "00000000-0000-0000-0000-000000000018")]
+    [InlineData("2026-11-28T10:00:02Z", null)]
+    [InlineData("2026-11-28T10:00:02+01:00", "00000000-0000-0000-0000-000000000018")]
+    [InlineData("2026-11-28 10:00:02", "00000000-0000-0000-0000-000000000018")]
+    [InlineData("2026-11-28T10:00:02Z", "not-a-guid")]
+    public void Given_C18ConsumerVerifyWithMissingOrMalformedSubjectOption_When_Validated_Then_Rejected(string? end, string? uid) =>
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", end: end, uid: uid)).Succeeded);
+
+    [Theory]
+    [InlineData("consumer-verify", "C01")]
+    [InlineData("consumer-verify", "C03")]
+    [InlineData("start-line", "C18")]
+    [InlineData("judge", "C18")]
+    public void Given_SubjectOptionsOutsideConsumerVerifyForC18_When_Validated_Then_Rejected(string mode, string scenario)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, scenario));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("C0", "close")]
+    [InlineData("C1", "dispose")]
+    public void Given_C18_with_no_test_plan_source_When_building_the_host_Then_the_production_source_supplies_the_stop_plan(string phase, string mode)
+    {
+        VerifierHostOptions options = StopOptions("consumer-verify");
+        string lower = phase.ToLowerInvariant();
+        options.Phase = phase; options.ConfigurationId = phase; options.JobName = $"run-1-{lower}-r1-verify";
+        options.ExpectedInstanceId = $"run-1-{lower}-r1-loadgen"; options.RepeatPrefix = $"run-1/{phase}/r1/"; options.PhasePrefix = $"run-1/{phase}/";
+        options.ArtifactPrefix = $"run-1/{phase}/r1/producer/"; options.StartLineInputName = $"run-1/{phase}/r1/start-line.json"; options.ResultOutputName = $"run-1/{phase}/r1/result.json";
+        var constructed = 0;
+        using IHost host = Program.BuildHost([.. Arguments(options), $"--Verifier:ConsumerSubjectProcessEndUtc={options.ConsumerSubjectProcessEndUtc}", $"--Verifier:ConsumerSubjectPodUid={options.ConsumerSubjectPodUid}"],
+            services => GuardClients(services, () => constructed++));
+        ConsumerVerificationPlan plan = host.Services.GetRequiredService<ConsumerVerificationPlan>();
+        Assert.Equal(mode, plan.ShutdownMode);
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.WindowMs);
+        Assert.Equal(30000, plan.CompletionDeadlineMs);
+        Assert.Equal(0, constructed);
+    }
+
+    [Theory]
+    [InlineData("close", null, null, true)]
+    [InlineData("dispose", null, null, true)]
+    [InlineData("abort", null, null, false)]
+    [InlineData("close", 1, null, false)]
+    [InlineData("close", null, 1000, false)]
+    public void Given_ShutdownModePlan_When_Validated_Then_OnlyTheTwoModesWithoutKillOrWindowPass(string mode, int? kill, int? window, bool valid)
+    {
+        ConsumerVerificationPlan plan = Plan() with { ShutdownMode = mode, KillCount = kill, WindowMs = window, SlowMessageMode = window is null ? null : "inline" };
+        Assert.Equal(valid, ConsumerPlanValidation.IsValid(plan, StopOptions("consumer-verify")));
+    }
+
     private static ConsumerVerificationPlan Plan() => new(null, 600000,
         new Dictionary<string, string> { ["isolation.level"] = "read_committed" },
         new Dictionary<string, string> { ["isolation.level"] = "read_committed" });

@@ -767,6 +767,15 @@ class C18StopTests(unittest.TestCase):
         self.assertEqual(1, len(stopped['items']))
         self.assertEqual('pod-' + self.subject, stopped['items'][0]['metadata']['name'])
 
+    # Decision 7245228638: collect-job must not open the streamed leaf; the marker names it (lifecycle.sh collect_job)
+    def test_stream_marker_names_the_streamed_leaf(self):
+        self.watch_script = self.terminated_script()
+        self.assertEqual(0, self.run_repeats())
+        leaf = f'pod-{self.subject}.containers.enrichment-consumer.log'
+        self.assertEqual(leaf + '\n', (self.private / f'{self.subject}.streamed-log').read_text())
+        self.assertEqual([leaf], [log.path.name for log in self.logs])
+        self.assertFalse((self.private / f"{self.name('consumer-witness', 1)}.streamed-log").exists())
+
     # R12
     def test_wait_exhausted_wins(self):
         self.fake.responses[self.wait('consumer-subject', 1, 1340)] = (124, '')

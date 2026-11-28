@@ -32,10 +32,10 @@ internal static partial class ConsumerEvidenceRules
         "consumer_processed_outside_window", "consumer_processed_unjoined", "consumer_stop_invalid",
         "consumer_configuration_mismatch", "consumer_commit_record_disagreement", "consumer_record_unavailable",
         "consumer_commit_evidence_unavailable", "consumer_completion_deadline", "consumer_commit_frontier_short",
-        "consumer_slow_message_invalid"
+        "consumer_slow_message_invalid", "consumer_stop_receipt_missing", "consumer_stop_before_processing"
     ];
 
-    private static readonly string[] ProjectedNames = ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "membership", "reassignment", "subject_commit_coverage"];
+    private static readonly string[] ProjectedNames = ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "membership", "reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "subject_commit_coverage"];
 
     private static readonly string[] MembershipNames =
     [
@@ -45,6 +45,9 @@ internal static partial class ConsumerEvidenceRules
 
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
+
+    /// <summary>True for the scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count.</summary>
+    internal static bool CarriesStop(string? scenarioId) => scenarioId == "C18";
 
     /// <summary>True for a scenario whose complete kill blocks carry <c>subject_commit_coverage</c>.</summary>
     internal static bool CarriesCommitCoverage(string? scenarioId) => scenarioId == "C10";
@@ -89,7 +92,8 @@ internal static partial class ConsumerEvidenceRules
         if (fullBlock) expected.AddRange(["schema_version", "members", "partitions", "diagnostics"]);
         if (complete) expected.Add("counts");
         if (complete && CarriesMembership(scenarioId)) expected.Add("membership");
-        if (complete && hasKill) expected.Add("reassignment");
+        if (complete && (hasKill || CarriesStop(scenarioId))) expected.Add("reassignment");
+        if (complete && CarriesStop(scenarioId)) expected.AddRange(["shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop"]);
         if (complete && hasKill && CarriesCommitCoverage(scenarioId)) expected.Add("subject_commit_coverage");
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
@@ -110,7 +114,8 @@ internal static partial class ConsumerEvidenceRules
             counts = ReadCounts(e.GetProperty("counts"));
             if (counts is null) return null;
             if (CarriesMembership(scenarioId) && !ValidMembership(e.GetProperty("membership"))) return null;
-            if (hasKill && !ValidReassignment(e.GetProperty("reassignment"))) return null;
+            if ((hasKill || CarriesStop(scenarioId)) && !ValidReassignment(e.GetProperty("reassignment"))) return null;
+            if (CarriesStop(scenarioId) && !ValidStopKeys(e)) return null;
             if (hasKill && CarriesCommitCoverage(scenarioId) && !ValidCommitCoverage(e.GetProperty("subject_commit_coverage"))) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
@@ -156,6 +161,29 @@ internal static partial class ConsumerEvidenceRules
         if (hasMicroseconds) return microseconds.ValueKind == JsonValueKind.Number && microseconds.TryGetInt64(out long value) && value >= 0;
         return reason.ValueKind == JsonValueKind.String && reason.GetString() is "different_nodes" or "no_reassignment";
     }
+
+    private static bool ValidStopKeys(JsonElement e)
+    {
+        JsonElement margin = e.GetProperty("shutdown_margin");
+        if (!HasExactly(margin, ["shutdown_outcome", "receipt_microseconds", "process_end_microseconds"])) return false;
+        JsonElement outcome = margin.GetProperty("shutdown_outcome"), receipt = margin.GetProperty("receipt_microseconds"), end = margin.GetProperty("process_end_microseconds");
+        if (outcome.ValueKind != JsonValueKind.String || outcome.GetString() is not ("ok" or "failed" or "timed_out")) return false;
+        if (receipt.ValueKind != JsonValueKind.Number || !receipt.TryGetInt64(out long receiptValue) || receiptValue < 0) return false;
+        if (end.ValueKind != JsonValueKind.Null && (end.ValueKind != JsonValueKind.Number || !end.TryGetInt64(out _))) return false;
+        JsonElement errors = e.GetProperty("consumer_errors");
+        if (!HasExactly(errors, ["subject", "witness"]) || !NonnegativeCount(errors.GetProperty("subject")) || !NonnegativeCount(errors.GetProperty("witness"))) return false;
+        JsonElement events = e.GetProperty("partition_events");
+        if (!HasExactly(events, ["subject", "witness"])) return false;
+        foreach (string member in new[] { "subject", "witness" })
+        {
+            JsonElement counts = events.GetProperty(member);
+            if (!HasExactly(counts, ["assigned", "revoked", "lost"]) || !NonnegativeCount(counts.GetProperty("assigned")) ||
+                !NonnegativeCount(counts.GetProperty("revoked")) || !NonnegativeCount(counts.GetProperty("lost"))) return false;
+        }
+        return NonnegativeCount(e.GetProperty("subject_commit_entries_after_stop"));
+    }
+
+    private static bool NonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long value) && value >= 0;
 
     private static bool ValidCommitCoverage(JsonElement e)
     {
