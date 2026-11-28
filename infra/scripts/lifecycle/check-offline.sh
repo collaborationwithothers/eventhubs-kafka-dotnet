@@ -94,6 +94,13 @@ def check_workflows(repository):
         check_queue(document, path.name)
         if path.name in expected_triggers and document.get('on') != expected_triggers[path.name]:
             raise ValueError(f'{path.name}: unexpected workflow triggers')
+        on = document.get('on', {})
+        event_names = [on] if isinstance(on, str) else list(on)
+        for job in document.get('jobs', {}).values():
+            environment = job.get('environment')
+            environment_name = environment.get('name') if isinstance(environment, dict) else environment
+            if environment_name == 'parchwell-scenarios' and any(event != 'workflow_dispatch' for event in event_names):
+                raise ValueError(f'{path.name}: scenario environment job on a trigger other than workflow_dispatch')
         if path.name == 'cluster-smoke.yml':
             uploads = [step for job in document['jobs'].values() for step in job.get('steps', []) if str(step.get('uses', '')).startswith('actions/upload-artifact@')]
             if len(uploads) != 1 or uploads[0].get('with', {}).get('path') != '${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}':

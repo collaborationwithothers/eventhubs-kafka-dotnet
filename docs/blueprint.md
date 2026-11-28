@@ -15,6 +15,8 @@ ADR-022, the ADR-019 and ADR-020 amendments it makes, the narrowed C03 row and t
 
 ADR-022's amendment 1 for C18, C06 and C04, the ADR-019 and ADR-020 references to those items, the narrowed C04, C06 and C18 rows in section 12's "Folded into existing items", and sources S52 to S55 follow the #597 decisions [7235176688](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7235176688), [7235586661](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7235586661) and [7235680921](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7235680921), adopted on #605 by [decision 7235685248](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/605#issuecomment-7235685248), #605 [decision 7236060793](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/605#issuecomment-7236060793), and the #605 decisions that approve the adr022-amendment plan. Hari's merge of this pull request records approval of them.
 
+The ADR-023 addition follows issue #618 [decision 7240549272](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7240549272); Hari's merge of its pull request records approval.
+
 Conventions used in this document:
 - **Fact** means stated by a cited source, with the source's last-updated date.
 - **Inference** means reasoning from facts, not yet tested.
@@ -839,6 +841,19 @@ On pod deletion the kubelet typically has the container runtime send TERM, or th
 - Sequential subject Jobs do not exercise the kubelet's restart back-off. C04 states it as not tested.
 - The worker, verifier, chart, workflow and scenario changes land in the #597 children. This amendment records the design before them; it does not claim they work.
 
+### ADR-023: An approved plan or Hari's decision is the gate for a scenario run
+
+**Context.** Each job that references `parchwell-scenarios` waited for Hari's approval, so a run he had already approved in a plan needed one approval per configuration job (issue #618 body, change 1).
+
+**Options considered.**
+1. Keep required reviewers on every job.
+2. One approval per dispatch and a wait timer (issue #609).
+3. No required reviewer; the environment admits only `main`; the approved plan, or Hari's decision for any other run, is the gate.
+
+**Decision.** Option 3 ([decision 7239287704](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7239287704) point 1; [decision 7240549272](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7240549272) points 1 and 2). AGENTS.md hard safety rule 8 owns the dispatch rule. Contracts approved before this ADR that require the protected environment approval read it as that gate. Hari removes the required reviewers only when the wait-timer test (docs/operations/wait-timer-test.md) shows that a wait timer spaces dependent jobs, and then sets the timer; otherwise the reviewers stay until issue #609 delivers a gap mechanism.
+
+**Consequences.** Nothing technical stops an agent session from dispatching a run that no approved plan names; the rule is text. Once the reviewers are removed, a run spends money without a click at run time; until then, Hari's reviewer approval stays a second gate. The `main`-only branch policy keeps a branch copy of a workflow from deploying to the environment. At most one ephemeral environment exists (hard safety rule 5).
+
 ---
 
 ## 5. Failure modes
@@ -1005,7 +1020,7 @@ Harness running cost (1 PU, 3 nodes): about GBP 1.56 per hour, plus Log Analytic
 
 - Full inventory re-run quarterly. Estimate: about 175 harness hours, roughly GBP 270 or more per run.
 - Canary subset on each Confluent.Kafka release. The subset is chosen at v1 from items whose result depends on client behaviour (candidates: A01, A04, B02, B04, B08, C05, C08, F01). Estimate: well under 10 percent of a full run.
-- Scheduled runs wait for Hari's approval on a protected GitHub environment before any apply, so a schedule never spends money unattended.
+- A workflow that uses `parchwell-scenarios` triggers only on `workflow_dispatch` (AGENTS.md hard safety rule 8), so a schedule never spends money unattended; a re-validation run is dispatched under an approved plan or a decision (ADR-023).
 - A changed result opens an issue automatically and marks the affected README row as re-validating.
 
 ### Production scale
@@ -1023,7 +1038,7 @@ ADR-020 removes cost from results and removes reservation/reconciliation; the hi
 - **Data plane: Entra only.** Local (SAS) authentication disabled on the namespace. OAUTHBEARER through a custom refresh handler using `WorkloadIdentityCredential` (ADR-003).
 - **Least privilege.** Role assignments follow ADR-003, including its explicitly selected test-only probe exception. No identity can create or delete topics. Assignments live in Terraform. The two ledger roles are scoped to the `ledger` container, not the storage account (ADR-012).
 - **Workload identity.** One user-assigned identity per workload, federated to a single Kubernetes service account in a single namespace. Federated credentials recreated per cluster.
-- **Control plane.** AKS local accounts disabled; Entra integration with Azure RBAC for Kubernetes. Terraform apply runs through the protected scenario environment requiring Hari's approval. Destroy-only recovery also trusts the main-only `parchwell-sweeper` environment without required reviewers, using a second federated credential on the same app. Hari creates both external prerequisites; no new identity or role assignment is introduced ([decision #114/6332413257](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/114#issuecomment-6332413257)). The scenario workflow's stop-only `batch-stop` job also uses `parchwell-sweeper`, so the dispatch-end AKS stop that AGENTS.md hard safety rule 6 requires does not wait for a second approval. GitHub applies required reviewers to each job that references the environment ([required reviewers](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers), read 2026-11-01). Hari decided this on 2026-11-01 ([decision #240/6556930056](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/240#issuecomment-6556930056)).
+- **Control plane.** AKS local accounts disabled; Entra integration with Azure RBAC for Kubernetes. Terraform apply runs through the main-only scenario environment, gated by an approved plan or Hari's decision (ADR-023). Destroy-only recovery also trusts the main-only `parchwell-sweeper` environment without required reviewers, using a second federated credential on the same app. Hari creates both external prerequisites; no new identity or role assignment is introduced ([decision #114/6332413257](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/114#issuecomment-6332413257)). The scenario workflow's stop-only `batch-stop` job also uses `parchwell-sweeper`, so the dispatch-end AKS stop that AGENTS.md hard safety rule 6 requires does not wait for a second approval. GitHub applies required reviewers to each job that references the environment ([required reviewers](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers), read 2026-11-01). Hari decided this on 2026-11-01 ([decision #240/6556930056](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/240#issuecomment-6556930056)).
 - **Network.** Public network access disabled on Event Hubs and Storage. Private endpoints only. AKS API server access through authorised IP ranges covering Hari's address and the runner VNet's egress address (private cluster deferred; it adds friction for local kubectl without changing the data-plane posture). Workflow access and dispatch restrictions are owned by AGENTS.md hard safety rules 8 and 9.
 - **Audit.** Premium runtime audit logs (`AZMSRunTimeAuditLogs`) record data-plane access per identity.
 - **Storage.** The ephemeral account is configured with shared keys disabled and Entra-only access. The existing external state backend must meet the same authentication and private-access prerequisites before deployment; its settings are not managed or established by these Terraform mocks ([backend rule](engineering/terraform.md#checks-ci-required)).
