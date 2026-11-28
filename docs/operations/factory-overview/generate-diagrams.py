@@ -111,7 +111,7 @@ def d01():
     # github
     s.box(90, 370, 250, 80, "State file", ["items/N/state.md on main", "indexes the issue thread"], "github")
     s.box(400, 370, 360, 80, "Issues", ["Plan, plan check, decisions and", "handoffs: all stored as comments"], "github")
-    s.box(780, 370, 170, 80, "main branch", ["no direct pushes;", "protected paths: Hari"], "github")
+    s.box(780, 370, 170, 80, "main branch", ["merge queue only;", "protected paths: Hari"], "github")
     s.box(970, 370, 170, 80, "PRs and branches", ["claude/, codex/, -wip"], "github")
     s.arrow([(340, 410), (400, 410)])
     s.label(370, 404, "indexes", size=11)
@@ -180,7 +180,7 @@ def d02():
     y += 54; step(y, "cc", "gh", "7. push branch, open PR")
     y += 54; step(y, "gh", "cx", "8. connector picks it up")
     y += 54; step(y, "cx", "gh", "9. review: P0, P1, security")
-    y += 54; step(y, "cc", "gh", "10. fix, then merge or hand off")
+    y += 54; step(y, "cc", "gh", "10. fix, then queue for merge or hand off")
     y += 54; step(y, "ctl", "az", "11. dispatch a run the approved plan names (main only; reviewer until the timer test); run, then destroy")
     y += 54; step(y, "ctl", "gh", "12. record the dispatch as a Control action")
     y += 54; step(y, "az", "cc", "13. results and logs")
@@ -203,7 +203,7 @@ def d03():
     s.box(xs[0], 70, cw, 40, "Enforced by a machine", [], "claude", tsize=14)
     s.box(xs[1], 70, cw, 40, "Followed by convention (written rules and prompts)", [], "warn", dash=True, tsize=14)
     s.box(xs[2], 70, cw, 40, "Only Hari decides", [], "human", tsize=14)
-    col1 = [("Ruleset on main", ["No direct pushes or force pushes;", "protected paths need Hari's approval"]),
+    col1 = [("Ruleset on main", ["Merge queue; no direct or force pushes;", "protected paths need Hari's approval"]),
             ("Azure access gates", ["Both environments admit only main;", "Hari sets any reviewer or wait timer"]),
             ("Workflow files", ["Protected paths; runs from outside", "contributors need Hari's approval"]),
             ("CI on pull requests", [".NET verification runs on every pull request;", "documentation checks are advisory"]),
