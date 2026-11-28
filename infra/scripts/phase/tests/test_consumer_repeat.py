@@ -578,6 +578,7 @@ class C18StopTests(unittest.TestCase):
         self.start_line_at = 100.0  # the clock when the start line step returns, in seconds since START
         self.fake.hooks.append(self.hook)
         self.s5_saw_delete = None
+        self.witness_wait_seconds = 0
 
     def hook(self, args):
         if args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job']:
@@ -586,6 +587,8 @@ class C18StopTests(unittest.TestCase):
             elif args[3] == self.name('loadgen', 1):
                 self.s5_saw_delete = self.fake.delete_done.wait(5)  # S5 is running: the delete must arrive on its own thread
                 self.now += 300  # S5 then takes a while: the subject's wait (S6) starts at 460 s
+            elif args[3] == self.name('consumer-witness', 1):
+                self.now += self.witness_wait_seconds  # the witness wait (S7) runs after the subject wait returned
 
     def utc(self):
         return ORIGIN + timedelta(seconds=self.now - START)
@@ -713,6 +716,25 @@ class C18StopTests(unittest.TestCase):
                 self.assertEqual(1, self.run_repeats())
                 self.assert_unconfirmed()
                 self.assertEqual(0, self.evidence()['delete_exit_code'])
+
+    def test_the_confirmation_window_is_exclusive_at_the_delete_and_inclusive_at_the_subject_wait(self):
+        pod = 'pod-' + self.subject
+        # The delete is issued at 160 s and the subject's wait returns at 460 s (S5 takes 300 s).
+        cases = {160.0: 'consumer_stop_unconfirmed', 160.001: None, 460.0: None, 460.001: 'consumer_stop_unconfirmed'}
+        for received, reason in cases.items():
+            with self.subTest(received=received):
+                self.setUp()
+                self.watch_script = lambda name, received=received: [('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:02:42Z')), received)]
+                self.run_repeats()
+                verify = self.records()['verify']
+                self.assertEqual(reason, verify.get('reason'))
+                self.assertEqual('not_attempted' if reason else 'complete', verify['outcome'])
+
+    def test_a_terminated_state_between_the_subject_and_the_witness_wait_does_not_confirm(self):
+        self.witness_wait_seconds = 200  # the witness wait returns at 660 s, after the subject wait at 460 s
+        self.watch_script = lambda name: [('MODIFIED', stop_pod('pod-' + self.subject, terminated=(1, '2026-11-28T10:08:00Z')), 500.0)]
+        self.assertEqual(1, self.run_repeats())
+        self.assert_unconfirmed()
 
     # R6
     def test_delete_failure(self):
