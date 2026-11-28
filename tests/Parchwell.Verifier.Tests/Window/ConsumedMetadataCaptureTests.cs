@@ -407,7 +407,7 @@ public sealed partial class ConsumedMetadataCaptureTests
         Message = new Message<byte[], byte[]> { Key = [], Value = [] }
     };
 
-    /// <summary>Store whose matching writes advance a manual clock (or wait for the token), then honour cancellation.</summary>
+    /// <summary>Store whose matching writes advance a manual clock (or wait for the token), then honour cancellation; with <see cref="WaitForToken"/>, writes other than chunks ignore the token, so a slow process cannot cancel the manifest write on a real-time deadline.</summary>
     internal sealed class DelegateStore(ManualKafkaTimeProvider? clock, int advanceMilliseconds, Func<string, bool> advancesFor) : IVerifierArtifactStore
     {
         private bool advanced;
@@ -420,11 +420,13 @@ public sealed partial class ConsumedMetadataCaptureTests
         public async Task CreateStreamAsync(string name, Stream content, CancellationToken cancellationToken)
         {
             Delay(name, cancellationToken);
-            using var buffer = new MemoryStream(); await content.CopyToAsync(buffer, cancellationToken); Objects.Add(name, buffer.ToArray());
+            using var buffer = new MemoryStream(); await content.CopyToAsync(buffer, IgnoresToken(name) ? CancellationToken.None : cancellationToken); Objects.Add(name, buffer.ToArray());
         }
+        private bool IgnoresToken(string name) => WaitForToken && !name.EndsWith(".jsonl", StringComparison.Ordinal);
         private void Delay(string name, CancellationToken cancellationToken)
         {
-            if (WaitForToken && name.EndsWith(".jsonl", StringComparison.Ordinal)) cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+            if (IgnoresToken(name)) return;
+            if (WaitForToken) cancellationToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
             else if (!advanced && clock is not null && advancesFor(name)) { advanced = true; clock.Advance(advanceMilliseconds); }
             cancellationToken.ThrowIfCancellationRequested();
         }
