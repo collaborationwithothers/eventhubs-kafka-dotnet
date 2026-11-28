@@ -76,6 +76,7 @@ def check_workflows(repository):
                                          'type': 'boolean', 'required': 'true', 'default': 'false'}}}},
         'b10-offline-image.yml': {'workflow_dispatch': ''},
         'cluster-smoke.yml': {'workflow_dispatch': ''},
+        'wait-timer-test.yml': {'workflow_dispatch': ''},
         'archive-smoke.yml': {'workflow_dispatch': ''},
         'scenario.yml': {'workflow_dispatch': {'inputs': {
             'scenario': {'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true', 'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
