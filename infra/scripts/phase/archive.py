@@ -1704,7 +1704,10 @@ POD_STOP_TERMINATED_KEYS = frozenset({'exit_code', 'signal', 'reason', 'started_
 
 
 def read_pod_stop(path):
-    """Read a C18 subject's `pod-stop.json`: None when absent, the document when its keys are closed, else InvalidArchiveConfig."""
+    """Read a C18 subject's `pod-stop.json`: None when absent, the document when its keys are closed, else InvalidArchiveConfig.
+
+    `pod_uid` is null when the stop step found no single running pod; only the binding of `pods.stop.json` needs a uid.
+    """
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     except FileNotFoundError:
@@ -1714,7 +1717,7 @@ def read_pod_stop(path):
     terminated = value.get('terminated') if isinstance(value, dict) else None
     if (not isinstance(value, dict) or set(value) != POD_STOP_KEYS or type(value['schema_version']) is not int
             or value['schema_version'] != 1 or value['dialect'] != 'c18_pod_stop'
-            or not isinstance(value['pod_uid'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value['pod_uid'])
+            or (value['pod_uid'] is not None and (not isinstance(value['pod_uid'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value['pod_uid'])))
             or (terminated is not None and (not isinstance(terminated, dict) or set(terminated) != POD_STOP_TERMINATED_KEYS))):
         raise InvalidArchiveConfig()
     return value

@@ -56,7 +56,7 @@ LIST_LIMIT = 1000
 WAIT_MARGIN_SECONDS = 90
 COLLECT_SECONDS = 210
 RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
-# C18 only (docs/operations/consumer-workflow.md "The C18 stop"). The 60 s is the policy value of decision 7239828212, point 2.
+# C18 only (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2.
 STOP_SCENARIOS = ("C18",)
 STOP_AFTER_START_LINE_SECONDS = 60
 SUBJECT_CONTAINER = "enrichment-consumer"
@@ -251,7 +251,8 @@ class ConsumerRepeats:
                 stop["thread"].join()
             exhausted = False
             for role, _ in MEMBERS:
-                exhausted |= self.finish_member(members[role], applied_at[role])
+                after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
+                exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
         finally:
             if stop is not None:
                 self.stop_end(stop)
@@ -270,7 +271,7 @@ class ConsumerRepeats:
             self.p.run_mode(mode, repeat, skip_reason=reason)
         self.stop_members(members, reason)
 
-    # -- the C18 stop (docs/operations/consumer-workflow.md "The C18 stop") ------------------------------------
+    # -- the C18 stop (docs/operations/consumer-workflow.md "Order of one repeat", S3a, S4a and S6) ------------------------------------
 
     def start_watch(self, args):
         return Watch(args, self.p.repo)
@@ -337,8 +338,16 @@ class ConsumerRepeats:
         except Exception as error:  # the end stays unconfirmed; the Job path below still deletes and confirms both members
             print("c18 stop thread failed: " + type(error).__name__, flush=True)
 
+    def stop_s6_ended(self, stop):
+        """The runner time at which the subject's wait (S6) returned: a `terminated` state after it does not confirm the end."""
+        stop["s6_ended_at"] = utc()
+
     def stop_end(self, stop):
         """Steps 4 to 6: stop the streams, decide whether the process end is confirmed, and write the stop evidence."""
+        if stop["thread"] is not None:
+            stop["thread"].join()  # an error before S6 must not leave the delete unrecorded
+        if stop.get("s6_ended_at") is None:
+            stop["s6_ended_at"] = utc()
         for stream in (stop["watch"], stop["log"]):
             if stream is not None:
                 stream.stop()
@@ -359,7 +368,7 @@ class ConsumerRepeats:
                 stop["deletion_grace_period_seconds"] = metadata.get("deletionGracePeriodSeconds")
                 break
         stop["confirmed"] = (issued is not None and stop["delete_exit_code"] == 0 and terminated is not None
-                             and terminated[0]["received_at"] > issued)
+                             and issued < terminated[0]["received_at"] <= stop["s6_ended_at"])
         self.stop_write(stop)
 
     @staticmethod
@@ -437,8 +446,11 @@ class ConsumerRepeats:
         self.save(member["index"], record)
         return member
 
-    def finish_member(self, member, applied_at):
-        """S6 and S7: wait for the member Job, then collect it. Returns True when its end is not known."""
+    def finish_member(self, member, applied_at, after_wait=None):
+        """S6 and S7: wait for the member Job, then collect it. Returns True when its end is not known.
+
+        after_wait, when given, is called as soon as the wait has returned, before the collection.
+        """
         record = member["record"]
         if self.safety_stop():
             record["reason"] = "safety_stop"
@@ -449,6 +461,8 @@ class ConsumerRepeats:
                                     remaining + WAIT_MARGIN_SECONDS)
         record["outcome"] = "complete" if record["wait"] == 0 else "failed" if record["wait"] == 1 else "unknown"
         self.save(member["index"], record)
+        if after_wait is not None:
+            after_wait()
         record["collect"] = self.p.run(["bash", "infra/scripts/lifecycle/lifecycle.sh", "collect-job", record["job"]], COLLECT_SECONDS)
         if record["collect"] == 1:
             record["collect_gap"] = True

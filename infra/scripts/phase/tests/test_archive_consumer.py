@@ -816,11 +816,11 @@ class StopArchiveTests(unittest.TestCase):
                     'start_line_returned_at': '2026-11-28T10:00:00.000Z', 'scheduled_at': '2026-11-28T10:01:00.000Z',
                     'issued_at': '2026-11-28T10:01:00.100Z', 'delete_exit_code': 0,
                     'deletion_timestamp': '2026-11-28T10:01:00Z', 'deletion_grace_period_seconds': 30,
-                    'watch_started': '2026-11-28T09:59:00.000Z', 'watch_events': 3, 'watch_malformed': 0,
+                    'watch_started': True, 'watch_events': 3, 'watch_malformed': False,
                     'terminated': {'exit_code': 1, 'signal': 0, 'reason': 'Error', 'started_at': '2026-11-28T09:58:00Z',
                                    'finished_at': '2026-11-28T10:01:02Z'},
                     'terminated_received_at': '2026-11-28T10:01:01.500Z', 'deleted_received_at': '2026-11-28T10:01:03.000Z',
-                    'log_stream_started': '2026-11-28T09:59:00.000Z', 'failure_line_reason': None}
+                    'log_stream_started': True, 'failure_line_reason': None}
         document.update(pod_stop or {})
         (folder / 'pod-stop.json').write_bytes(encoded(document))
         (folder / 'pods.stop.json').write_bytes(encoded({'items': [
@@ -882,6 +882,21 @@ class StopArchiveTests(unittest.TestCase):
         self.assertIn(('monitoring_incomplete', 'consumer pod stop contract', job),
                       [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
         self.assertIn('job collection failed', [g['boundary'] for g in manifest['gaps']])
+
+    def test_pod_stop_of_an_unavailable_pod_is_archived(self):
+        # The stop step writes this file when it found no single running pod (plan R4, R7): null identity, no watch.
+        fixture = self.phase()
+        job, pod = self.stop(fixture, pod_stop={
+            'pod': None, 'pod_uid': None, 'node': None, 'start_line_returned_at': None, 'scheduled_at': None, 'issued_at': None,
+            'delete_exit_code': None, 'deletion_timestamp': None, 'deletion_grace_period_seconds': None, 'watch_started': False,
+            'watch_events': 0, 'watch_malformed': False, 'terminated': None, 'terminated_received_at': None,
+            'deleted_received_at': None, 'log_stream_started': False})
+        (fixture.h.artifacts / job / 'pods.stop.json').unlink()
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([f'{job}/pod-stop.json'], self.names(manifest, 'consumer_pod_stop'))
+        boundaries = [g['boundary'] for g in manifest['gaps'] if g['expected_unit'] == job]
+        self.assertNotIn('consumer pod stop contract', boundaries)
+        self.assertIn('missing job pod', boundaries)
 
     def test_stop_receipt_is_archived_and_checked(self):
         # R16.

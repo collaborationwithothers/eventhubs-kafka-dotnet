@@ -585,6 +585,7 @@ class C18StopTests(unittest.TestCase):
                 self.now = START + self.start_line_at
             elif args[3] == self.name('loadgen', 1):
                 self.s5_saw_delete = self.fake.delete_done.wait(5)  # S5 is running: the delete must arrive on its own thread
+                self.now += 300  # S5 then takes a while: the subject's wait (S6) starts at 460 s
 
     def utc(self):
         return ORIGIN + timedelta(seconds=self.now - START)
@@ -665,7 +666,7 @@ class C18StopTests(unittest.TestCase):
         self.assertEqual([(self.delete_argv(), 60, START + 160.0)], deletes)
         self.assertTrue(self.s5_saw_delete)  # the delete arrived while the load generator's wait stub was blocked
         delete_at = calls.index(self.delete_argv())
-        self.assertTrue(delete_at < calls.index(self.wait('consumer-subject', 1, 1640)))
+        self.assertTrue(delete_at < calls.index(self.wait('consumer-subject', 1, 1340)))
         evidence = self.evidence()
         self.assertEqual(('2026-11-28T10:01:40.000Z', '2026-11-28T10:02:40.000Z', '2026-11-28T10:02:40.000Z'),
                          (evidence['start_line_returned_at'], evidence['scheduled_at'], evidence['issued_at']))
@@ -703,6 +704,7 @@ class C18StopTests(unittest.TestCase):
                    'terminated before the delete': lambda name: [('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:02:30Z')), 150.0),
                                                                  ('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:02:30Z'),
                                                                                        deletion='2026-11-28T10:03:10Z'), 161.0)],
+                   'terminated after the subject wait returned': lambda name: [('MODIFIED', stop_pod(pod, terminated=(1, '2026-11-28T10:08:00Z')), 500.0)],
                    'terminated of another pod uid': lambda name: [('MODIFIED', stop_pod(pod, uid='other', terminated=(1, '2026-11-28T10:02:42Z')), 161.0)]}
         for label, script in scripts.items():
             with self.subTest(label):
@@ -745,7 +747,7 @@ class C18StopTests(unittest.TestCase):
 
     # R12
     def test_wait_exhausted_wins(self):
-        self.fake.responses[self.wait('consumer-subject', 1, 1640)] = (124, '')
+        self.fake.responses[self.wait('consumer-subject', 1, 1340)] = (124, '')
         self.assertEqual(1, self.run_repeats())
         verify = self.records()['verify']
         self.assertEqual(('not_attempted', 'consumer_wait_exhausted'), (verify['outcome'], verify['reason']))
