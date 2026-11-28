@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1060" width="1240" height="1060" role="img" aria-label="Sequence of one work item today: Hari approves the plan and prompts the control session, which creates plan, check, implement and review sessions; Codex reviews the pull request; an agent dispatches the Azure run, Hari approves it, and Hari approves the verdict." font-family="Segoe UI, Helvetica, Arial, sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1A202C"/></marker></defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1060" width="1240" height="1060" role="img" aria-label="Sequence of one work item today: Hari approves the plan and prompts the control session, which creates plan, check, implement and review sessions; Codex reviews the pull request; the control session dispatches the Azure run the plan names, and Hari approves the verdict." font-family="Segoe UI, Helvetica, Arial, sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1A202C"/></marker></defs>
 <rect x="0" y="0" width="1240" height="1060" fill="#FFFFFF"/>
 <text x="24" y="30" font-size="19" font-weight="700" fill="#1A202C">One work item from approval to verdict, today</text>
 <text x="24" y="50" font-size="13" fill="#4A5568">Read top to bottom. Each numbered arrow is one hand-off. Sessions never talk to each other except through the control session and GitHub.</text>
@@ -46,10 +46,10 @@
 <text x="892.5" y="575" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">9. review: P0, P1, security</text>
 <path d="M560,636 L800,636" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
 <text x="680.0" y="629" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">10. fix, then merge or hand off</text>
-<path d="M560,690 L1140,690" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="850.0" y="683" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">11. dispatch scenario run (main only)</text>
-<path d="M120,744 L1140,744" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="630.0" y="737" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">12. Hari approves the environment gate; run, then destroy</text>
+<path d="M320,690 L1140,690" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="730.0" y="683" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">11. dispatch a run the approved plan names (main only; reviewer until the timer test); run, then destroy</text>
+<path d="M320,744 L800,744" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="560.0" y="737" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">12. record the dispatch as a Control action</text>
 <path d="M1140,798 L560,798" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
 <text x="850.0" y="791" font-size="12" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">13. results and logs</text>
 <path d="M560,852 L800,852" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>

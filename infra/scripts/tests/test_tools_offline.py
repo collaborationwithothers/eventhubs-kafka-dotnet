@@ -69,6 +69,49 @@ class ToolsOfflineTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r'^wait-timer-test\.yml: unexpected workflow triggers$'):
                 CHECKER['check_workflows'](root)
 
+    def synthetic_environment_workflow(self, on, environment='parchwell-scenarios'):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            for mirror in ('archive-smoke.yml.txt', 'b10-abrupt-trial.yml.txt', 'sweeper.yml.txt'):
+                shutil.copy2(ROOT / 'docs/operations/workflows' / mirror, mirrors / mirror)
+            document = {'name': 'Synthetic', 'on': on, 'jobs': {'run': {
+                'runs-on': 'ubuntu-24.04', 'environment': environment, 'steps': [{'run': 'true'}]}}}
+            (root / '.github/workflows/synthetic.yml').write_text(yaml.safe_dump(document, sort_keys=False))
+            CHECKER['check_workflows'](root)
+
+    def assert_scenario_environment_trigger_fails(self, on, environment='parchwell-scenarios'):
+        with self.assertRaisesRegex(ValueError, r'^synthetic\.yml: scenario environment job on a trigger other than workflow_dispatch$'):
+            self.synthetic_environment_workflow(on, environment)
+
+    def test_scenario_environment_job_on_schedule_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails({'workflow_dispatch': '', 'schedule': [{'cron': '0 0 * * *'}]})
+
+    def test_scenario_environment_job_on_push_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails({'workflow_dispatch': '', 'push': {'branches': ['main']}})
+
+    def test_scenario_environment_job_on_string_push_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails('push')
+
+    def test_scenario_environment_job_on_list_schedule_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails(['workflow_dispatch', 'schedule'])
+
+    def test_scenario_environment_mapping_on_schedule_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails(
+            {'workflow_dispatch': '', 'schedule': [{'cron': '0 0 * * *'}]}, {'name': 'parchwell-scenarios'})
+
+    def test_dispatch_only_scenario_environment_job_passes_check_workflows(self):
+        self.synthetic_environment_workflow({'workflow_dispatch': ''})
+
+    def test_scenario_environment_job_on_list_dispatch_passes_check_workflows(self):
+        self.synthetic_environment_workflow(['workflow_dispatch'])
+
+    def test_sweeper_environment_job_on_schedule_passes_check_workflows(self):
+        self.synthetic_environment_workflow(
+            {'workflow_dispatch': '', 'schedule': [{'cron': '0 0 * * *'}]}, 'parchwell-sweeper')
+
     def run_workflow_installer(self, directory, job, exit_status):
         document = yaml.safe_load((ROOT / '.github/workflows/dotnet-verification.yml').read_text())
         step = next(step for step in document['jobs'][job]['steps']
