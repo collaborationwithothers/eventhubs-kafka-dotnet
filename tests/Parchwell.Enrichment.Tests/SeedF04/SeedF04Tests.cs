@@ -170,6 +170,49 @@ public sealed class SeedF04Tests
         CleanupSeconds = 10, HostCleanupSeconds = 10, MaxReceiptBytes = 65536
     };
 
+    [Fact]
+    public async Task Given_FlushOutlastsRealCleanupBudget_When_ClockHeldStill_Then_CleanupCompletes()
+    {
+        var clock = new MeasuredCallbackClock();
+        var producer = DispatchProxy.Create<IProducer<byte[], byte[]>, RecordingProducer>();
+        var recorded = (RecordingProducer)(object)producer;
+        recorded.BeforeDelivery = () => clock.Milliseconds = 330000;
+        recorded.BeforeFlush = () => WaitRealTime(10200);
+        var worker = new SeedF04Worker(Options.Create(ValidOptions()), () => producer, clock);
+        SeedF04Result result = await worker.ExecuteAsync(CancellationToken.None);
+        Assert.True(result.Delivered);
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(result.CleanupCompleted);
+        Assert.Null(result.Error);
+        Assert.Equal(1, recorded.ProduceCount);
+    }
+
+    [Fact]
+    public async Task Given_MeasuredCallbackClockTimers_When_RealTimeAndClockPassDueTime_Then_NoTimerFires()
+    {
+        var clock = new MeasuredCallbackClock();
+        int fired = 0;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100), clock);
+        ITimer timer = clock.CreateTimer(_ => Interlocked.Increment(ref fired), null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan);
+        clock.Milliseconds = 101;
+        WaitRealTime(200);
+        Assert.False(cancellation.IsCancellationRequested);
+        Assert.Equal(0, Volatile.Read(ref fired));
+        Assert.True(timer.Change(TimeSpan.Zero, TimeSpan.FromMilliseconds(1)));
+        WaitRealTime(200);
+        Assert.Equal(0, Volatile.Read(ref fired));
+        timer.Dispose();
+        await timer.DisposeAsync();
+        Assert.Throws<ArgumentNullException>(() => clock.CreateTimer(null!, null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan));
+    }
+
+    // Spends real time with the fake clock held still, so a timer built on real time would be due during the wait.
+    private static void WaitRealTime(int milliseconds)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < milliseconds) Thread.Sleep(10);
+    }
+
     private sealed class ExpiredActionClock : TimeProvider
     {
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
@@ -181,6 +224,19 @@ public sealed class SeedF04Tests
         internal long Milliseconds;
         public override long TimestampFrequency => 1000;
         public override long GetTimestamp() => Milliseconds;
+        // Timers never fire, so only comparisons of the elapsed time the test sets can decide a budget.
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return new InertTimer();
+        }
+    }
+
+    private sealed class InertTimer : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     public class RecordingProducer : DispatchProxy
@@ -194,6 +250,7 @@ public sealed class SeedF04Tests
         public bool FailFlush { get; set; }
         public bool SuppressDelivery { get; set; }
         public Action? BeforeDelivery { get; set; }
+        public Action? BeforeFlush { get; set; }
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             switch (targetMethod!.Name)
@@ -209,6 +266,7 @@ public sealed class SeedF04Tests
                     return null;
                 case "Flush":
                     Events.Add("flush");
+                    BeforeFlush?.Invoke();
                     if (FailFlush) throw new InvalidOperationException("synthetic_flush_failure");
                     return null;
                 case "Dispose":
