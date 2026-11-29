@@ -1,0 +1,18 @@
+{
+  "description": "Blocks GitHub writes that break AGENTS.md hard safety rule 10. See issue 646.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|mcp__.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/codex-mention-guard.py\"",
+            "timeout": 30,
+            "statusMessage": "Checking GitHub writes for the Codex mention"
+          }
+        ]
+      }
+    ]
+  }
+}
