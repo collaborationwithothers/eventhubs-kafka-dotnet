@@ -1,10 +1,20 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1, applying #650 [decision 7255375760](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255375760) and its correction [decision 7255394781](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255394781), both confirmed by Hari's thumbs-up (`scripts/decision-log.py --issue 650`, read 2026-11-29), and the [revision 1 plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255127976):
+- Section 11 states `None`. Hari's answers to its four questions are kept as a record in section 11a: this pull request goes ahead of the smoke (point 1), `120000` is a provisional policy value (point 2), the instance IDs are accepted (point 3), and the five-part split is approved (point 4).
+- Section 7: D1 to D3 are accepted by name for this pull request only (decision 7255394781). D4, the published image holding `scenarios/C06/scenario.yaml`, is added with an offline packaging test (decision 7255375760 point 5): requirement R14, test `EnrichmentScenarioPackagingTests` and acceptance command 7. R13 now says "built", matching its test (check note N2).
+- Section 1 lists the two decisions as authority and records the approval route that point 6 adopts.
+- Check B3 and B4, applied with that check's literal text: the chart count assertion at line 377 (section 2 item 10); `ConsumerProcessingPlan.cs` line 50 and `ConsumerProcessingOptions.cs` line 26; the per-group reading of the instance IDs, now labelled as inference, and S6; the schema line ranges in section 2 item 9; and the scenario file's 46 lines in section 14.
+- Section 12, entry 2, carries check note N3 for the smoke plan.
+- The base moves to `ff68862d`. Only governance and diagram files changed since `5827218d` (`.github/CODEOWNERS` header comment, `AGENTS.md`, `docs/agents/factory.md`, two lines of `docs/blueprint.md` outside ADR-022, three factory-overview files). No line number cited below moved.
+
+This revision changes scope (one new test file) and a requirement, so it gets a fresh check.
 
 # c06-static-member: C06 declaration and static members in the worker
 
 This plan covers the first pull request of C06 (static group membership). It lets scenario C06 declare its stop, its number of subject instances and, in C1, a `group.instance.id` for the subject and a different one for the witness, and it lets the enrichment worker run C06 members with those values. It changes no workflow, verifier, load generator or expected outcome, dispatches nothing and publishes no result. The C06 smoke that settles whether Event Hubs honours `group.instance.id` needs this pull request, because today's worker rejects the setting; the smoke is planned next, in its own plan (section 12).
 
-Base commit: `main` at `5827218da825efe2dc1489f9f3bf4d91f3dcf66d`. Every repository citation below is at that commit.
+Base commit: `main` at `ff68862d3e89bde9b1dad6a5a08597180fbb59f3` (the merge of #648). Revision 1 was written against `5827218da825efe2dc1489f9f3bf4d91f3dcf66d`; every repository citation below holds at both commits.
 
 ## 1. Goal and authority
 
@@ -15,11 +25,13 @@ Goal. After this pull request, a C06 member Job rendered by the chart starts, re
 
 Authority, in creation order:
 - The issue body of #650 (split entry 3 of #597; planning by Claude Code with this skill).
-- On parent #597, the split approved by [decision 7236013792](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7236013792) point 2, and [decision 7235680921](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7235680921) points 1, 2, 3 and 6. #650 holds no comment yet, so no decision on #650 links and adopts a #597 decision. Under docs/agents/factory.md "Item lifecycle" step 3, a parent decision changes this child's plan only once a decision on the child adopts it. This plan relies on the parent decisions only as the issue body cites them, and treats that adoption as a blocker on the approval route (section 11, last paragraph).
+- On parent #597, the split approved by [decision 7236013792](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7236013792) point 2, and [decision 7235680921](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7235680921) points 1, 2, 3 and 6, as the issue body cites them.
+- #650 [decision 7255375760](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255375760) (confirmed), points 1 to 6: this pull request ahead of the smoke; `120000` provisional; the instance IDs; the C06 split; D4's packaging test; and the approval route, adopting #499 [7234963031](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/499#issuecomment-7234963031) and #597 [7237175612](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7237175612) for this issue.
+- #650 [decision 7255394781](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255394781) (confirmed), which corrects point 5 of 7255375760: D1 to D3 accepted by name for this pull request only.
 - docs/blueprint.md ADR-022 "Amendment 1: C18, C06 and C04" (lines 804 to 845), in particular "Stop", "Subject instances", "Static membership", "Consumer errors", "Configuration fidelity" and its consequences at lines 837 to 840; section 12 "Folded into existing items", C06 row (line 1334).
 - docs/agents/factory.md "Item lifecycle" step 1: "A plan that changes live infrastructure is not approvable until a live smoke run of that design exists. A smoke-only pull request may precede plan approval for this purpose."
 
-What the authorities settle for this pull request: two configurations only (issue body; decision 7236013792 point 1); C0 dynamic and C1 static (ADR-022 "Amendment 1" context, line 806); one stop and one rejoin of Job members (decision 7235680921 point 1; section 12 C06 row); the stop is the workflow deleting the first subject instance's pod (decision 7235680921 point 3); every subject instance uses the subject's value and the witness its own, different value (Amendment 1 "Static membership"). What they leave open is in section 11.
+What the authorities settle for this pull request: two configurations only (issue body; decision 7236013792 point 1); C0 dynamic and C1 static (ADR-022 "Amendment 1" context, line 806); one stop and one rejoin of Job members (decision 7235680921 point 1; section 12 C06 row); the stop is the workflow deleting the first subject instance's pod (decision 7235680921 point 3); every subject instance uses the subject's value and the witness its own, different value (Amendment 1 "Static membership"). What they left open was answered by Hari (section 11a).
 
 ## 2. Scope
 
@@ -34,10 +46,10 @@ Files allowed to change:
 6. `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingPlan.cs` (3.3).
 7. `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj`: one `Content` line for `scenarios/C06/scenario.yaml`, in the form of line 15, and nothing else. Protected (`*.csproj` in `.github/CODEOWNERS`), so Hari merges this pull request.
 8. `charts/parchwell/templates/_consumer.tpl` lines 2, 13 and 138 (3.4).
-9. `charts/parchwell/values.schema.json` lines 33, 1194 and 1230 (3.4).
-10. `charts/parchwell/tests/test_consumer_chart.py`: `PAIRS` at line 14 gains `('C06', 'C0'), ('C06', 'C1')`, and the tests of 6 below.
+9. `charts/parchwell/values.schema.json`: the `scenario_id` enums at lines 12 to 34 and 1185 to 1195, and line 1230 (3.4).
+10. `charts/parchwell/tests/test_consumer_chart.py`: `PAIRS` at line 14 gains `('C06', 'C0'), ('C06', 'C1')`; the count assertion at line 377 becomes `assert len(members) == 28 and len(verifiers) == 16`, the counts the extended `PAIRS` produces; and the tests of 6 below.
 11. `docs/operations/scenario-contract.md` "Consumer processing declarations" (lines 147 to 186) and `docs/operations/chart-contract.md` lines 11, 155 and 169: each list of consumer scenarios gains C06, and the C06 rows of 3.1 and 3.2 are added. The rule is stated once, in scenario-contract.md; chart-contract.md names the scenario set only.
-12. New test files: `tests/Parchwell.Scenarios.Tests/StaticConsumerProcessingDefinitionTests.cs`, `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ScenarioStaticPlanSourceTests.cs`, `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ConsumerStaticPlanTests.cs`.
+12. New test files: `tests/Parchwell.Scenarios.Tests/StaticConsumerProcessingDefinitionTests.cs`, `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ScenarioStaticPlanSourceTests.cs`, `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ConsumerStaticPlanTests.cs`, `tests/Parchwell.ArchitectureTests/DeploymentContracts/EnrichmentScenarioPackagingTests.cs`.
 13. Existing tests changed only as named: `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ConsumerProcessingWorkerTests.cs` (the theory at lines 62 to 64 gains `[InlineData("C06", null)]`); `tests/Parchwell.ArchitectureTests/DeploymentContracts/ChartContractTests.cs` (the ordered `scenario_id` enum assertion ending at line 39 gains `"C06"` in the position 3.4 sets); and any other test under the fixture rule of section 6.
 
 Paths that must not change: `.github/`, `docs/operations/workflows/`, `docs/blueprint.md`, `AGENTS.md`, `CLAUDE.md`, `infra/`, `results/`, every `expected.yaml`, every scenario other than `scenarios/C06/scenario.yaml`, `scenarios/profiles/`, `src/Parchwell.Kafka/`, `src/Parchwell.LoadGen/`, `src/Parchwell.Verifier/` and every `Parchwell.Verifier*` path, `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs`, `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs`, every `.csproj` other than item 7, `Directory.*.props`, `charts/parchwell/templates/jobs.yaml`, `charts/parchwell/templates/serviceaccounts.yaml`.
@@ -99,11 +111,11 @@ consumer_processing:
       static_membership: {subject: c06-subject, witness: c06-witness}
 ```
 
-The values `120000` and the two instance IDs are proposals (section 11, questions 2 and 3). `120000` is inside Microsoft's constraint of 6000 to 300000 for `session.timeout.ms` (S1) and below the baseline `max.poll.interval.ms` of 300000 (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 153), so the worker's check at `ConsumerProcessingPlan.cs` line 47 holds. The override applies to the subject only (scenario-contract.md line 166). The witness keeps the baseline `session.timeout.ms` of 30000 (`BaselineSettingsCatalog.cs` line 149). A pull request after the smoke may change `120000` to the value the smoke sizes (ADR-022 "Amendment 1" consequences, line 840); that change is that pull request's, not this one's.
+`120000` is a provisional policy value and the two instance IDs are accepted (section 11a, answers 2 and 3). `120000` is inside Microsoft's constraint of 6000 to 300000 for `session.timeout.ms` (S1) and below the baseline `max.poll.interval.ms` of 300000 (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 153), so the worker's check at `ConsumerProcessingPlan.cs` line 50 holds. The override applies to the subject only (scenario-contract.md line 166). The witness keeps the baseline `session.timeout.ms` of 30000 (`BaselineSettingsCatalog.cs` line 149). A pull request after the smoke may change `120000` to the value the smoke sizes (ADR-022 "Amendment 1" consequences, line 840); that change is that pull request's, not this one's.
 
 Both configurations name the same stop with `close`, so the configurations differ only in `static_membership`. This follows the amendment's C06 question, "dynamic against static membership" (line 806). Amendment 1 "Stop" sets `close` when no mode is named; this file names it.
 
-The instance IDs carry no run or repeat identity. A static member is identified within its group (S6, `group.instance.id`), and each repeat has its own `group.id` (`ConsumerProcessingOptions.cs` line 21), so the same literal in every repeat names a different member in each group.
+The instance IDs carry no run or repeat identity. librdkafka asks for "each consumer instance in the group" to have "a unique `group.instance.id`" (S6). Each repeat has its own `group.id` (`ConsumerProcessingOptions.cs` line 21). That the same literal therefore names a different member in each group is inferred; no source read states it.
 
 ### 3.2 The C06 declaration
 
@@ -128,7 +140,7 @@ For the committed file of 3.1, the reader yields: `Stops` = {C0: (60000, `close`
 
 ### 3.3 Worker
 
-- `ConsumerProcessingOptions.Validate` admits `ScenarioId` C06 (line 27). Nothing else in that file changes; in particular the Job name stays `<run>-<phase>-r<n>-consumer-<role>` (line 25). A later subject instance is a new Job with the same name, applied after the previous one is deleted; it passes these checks unchanged because they compare only the Job name, the pod-name prefix and the environment (lines 25 to 30 and 38 to 47). Choosing that, rather than a numbered Job name, belongs to the workflow pull request (section 12); this pull request only keeps it possible.
+- `ConsumerProcessingOptions.Validate` admits `ScenarioId` C06 (line 27). Nothing else in that file changes; in particular the Job name stays `<run>-<phase>-r<n>-consumer-<role>` (line 26). A later subject instance is a new Job with the same name, applied after the previous one is deleted; it passes these checks unchanged because they compare only the Job name, the pod-name prefix and the environment (lines 25 to 30 and 38 to 47). Choosing that, rather than a numbered Job name, belongs to the workflow pull request (section 12); this pull request only keeps it possible.
 - `ScenarioConsumerProcessingPlanSource.GetPlan` admits C06 (line 25). For C06:
   - the subject gets the configuration's stop and shutdown mode, as for C18 (line 37);
   - `RecordsConsumerErrors` is true for C18 and for C06 (line 48), as Amendment 1 "Consumer errors" applies to every member of these items;
@@ -171,7 +183,9 @@ R11. WHEN a registration marker is written for a plan with `GroupInstanceId` `c0
 
 R12. WHEN the chart renders C06 in modes `consumer-subject`, `consumer-witness` and `consumer-storage-check`, configuration C0 or C1 with matching phase, THEN it renders exactly as for C18 apart from the scenario ID, and no `consumer_subject_*` value is accepted in a C06 `verify` render.
 
-R13. WHEN the Enrichment project is published, THEN `scenarios/C06/scenario.yaml` is in its output, linked as `scenarios/C06/scenario.yaml`.
+R13. WHEN the Enrichment project is built, THEN `scenarios/C06/scenario.yaml` is in its output, linked as `scenarios/C06/scenario.yaml`.
+
+R14. WHEN `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj` is read, THEN for each of C03, C10, C01, C18 and C06 it holds exactly one `Content` item with `Include` `../../scenarios/<ID>/scenario.yaml`, `Link` `scenarios/<ID>/scenario.yaml`, `CopyToOutputDirectory` `PreserveNewest` and `CopyToPublishDirectory` `PreserveNewest`; and WHEN the project is published, THEN the publish directory holds `scenarios/C06/scenario.yaml`.
 
 ## 5. Invariants and safety rules
 
@@ -201,18 +215,21 @@ R13. WHEN the Enrichment project is published, THEN `scenarios/C06/scenario.yaml
 | R12 | `test_consumer_chart.py` with `PAIRS` extended, plus `c06_static_render` | member, storage-check and verifier cases for (C06, C0) and (C06, C1); a C06 `verify` case with `consumer_subject_pod_uid` set | the C18 member expectations with `ScenarioId` C06; the `verify` case is rejected by the schema |
 | R12 | `ChartContractTests` enum assertion | `values.schema.json` | the ordered list with `"C06"` between `"C03"` and `"C10"` |
 | R13 | `ScenarioStaticPlanSourceTests.Given_BuildOutput_When_Listed_Then_C06ScenarioIsPresent` | `AppContext.BaseDirectory` | `File.Exists(Path.Combine(AppContext.BaseDirectory, "scenarios/C06/scenario.yaml"))` is true |
+| R14 | `EnrichmentScenarioPackagingTests.Given_EnrichmentProject_When_ContentIsRead_Then_EveryConsumerScenarioIsPublished` (theory C03, C10, C01, C18, C06) | `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj` from the repository root, read with `XDocument` as `FoundationTests` reads project files | exactly one `Content` element whose `Include` is `../../scenarios/<ID>/scenario.yaml`, with `Link` `scenarios/<ID>/scenario.yaml`, `CopyToOutputDirectory` `PreserveNewest` and `CopyToPublishDirectory` `PreserveNewest` |
+| R14 | acceptance command 7 | the published project | `scenarios/C06/scenario.yaml` exists in the publish directory |
 
 Existing tests. When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The pull request's implementation notes list each change with the check that forces it, and the cold review and Codex review check each listed change. Known cases: the theory in `ConsumerProcessingWorkerTests.cs` lines 62 to 64 and the enum assertion in `ChartContractTests.cs` (section 2 item 13), each an added value, not a changed one. A test that today asserts C06 is rejected by the worker, the chart or the reader, if one exists, falls under (b).
 
 ## 7. Deployment assumptions
 
-None of these is exercised by this pull request, because nothing dispatches a C06 member until the smoke pull request merges. Each is listed so the smoke plan carries it.
+None of D1 to D3 is exercised by this pull request, because nothing dispatches a C06 member until the smoke pull request merges. Hari accepted D1 to D3 by name as risks for this pull request only ([decision 7255394781](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255394781)); the smoke settles each, and the smoke plan carries them. D4 has an offline test ([decision 7255375760](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255375760) point 5), and the smoke is its live check.
 
 | Assumption | How its evidence was taken | Covered by |
 |---|---|---|
-| D1. Event Hubs accepts a JoinGroup that carries `group.instance.id` and honours it on rejoin. No Microsoft page read states it; two recommend setting it (S1 "Troubleshooting common issues"; S2 "Architecture"). | Not taken. | The C06 smoke (section 12), before the C06 scenario plan is approved (ADR-022 "Amendment 1" consequences, line 839). |
-| D2. If the broker's JoinGroup version is below 5, librdkafka v2.16.0 joins without the instance ID, logs one notice and raises no error, yet still skips LeaveGroup on close (S4, `rdkafka_request.c` lines 2063, 2079 to 2080 and 2117 to 2127; `rdkafka_cgrp.c` line 1290). So no consumer-error row would show that static membership is ignored. | Source read at the pinned tag, not live. | The smoke must judge "honoured" from the witness's partition events and timing, not from errors (section 12). |
-| D3. A successor subject Job with the same Job name, applied after the first is deleted and confirmed, starts a pod with a new name and UID, so its record lands under a new prefix (`ConsumerProcessingOptions.cs` line 22). | Inference from the worker and chart source; not live. | The smoke's readiness record of three member prefixes. |
+| D1. Event Hubs accepts a JoinGroup that carries `group.instance.id` and honours it on rejoin. No Microsoft page read states it; two recommend setting it (S1 "Troubleshooting common issues"; S2 "Architecture"). | Not taken. | Accepted by name for this pull request (decision 7255394781). The C06 smoke (section 12) settles it before the C06 scenario plan is approved (ADR-022 "Amendment 1" consequences, line 839). |
+| D2. If the broker's JoinGroup version is below 5, librdkafka v2.16.0 joins without the instance ID, logs one notice and raises no error, yet still skips LeaveGroup on close (S4, `rdkafka_request.c` lines 2063, 2079 to 2080 and 2117 to 2127; `rdkafka_cgrp.c` line 1290). So no consumer-error row would show that static membership is ignored. | Source read at the pinned tag, not live. | Accepted by name for this pull request (decision 7255394781). The smoke must judge "honoured" from the witness's partition events and timing, not from errors (section 12). |
+| D3. A successor subject Job with the same Job name, applied after the first is deleted and confirmed, starts a pod with a new name and UID, so its record lands under a new prefix (`ConsumerProcessingOptions.cs` line 22). | Inference from the worker and chart source; not live. | Accepted by name for this pull request (decision 7255394781). The smoke's readiness record of three member prefixes. |
+| D4. The published Enrichment image holds `scenarios/C06/scenario.yaml` at `/app/scenarios/C06/scenario.yaml`. The image is built by SDK container support from the publish output (`Parchwell.Enrichment.csproj` lines 4 to 8, working directory `/app/`), and the C18 line it copies (line 15) carries `CopyToPublishDirectory="PreserveNewest"`. That the image holds exactly the publish output is inference; no container build was read. | Not taken live; C18 used the same pattern and ran (run 46239450604), but that run's image contents were not read. | R14: `EnrichmentScenarioPackagingTests` and acceptance command 7 (offline). Live check: the smoke's member registration. |
 
 ## 8. Acceptance commands
 
@@ -223,6 +240,7 @@ Run on the branch before the pull request, each with its evidence in the descrip
 4. `bash infra/scripts/lifecycle/check-offline.sh` -> exit 0.
 5. `git diff --name-only origin/main...HEAD` -> only the files of section 2.
 6. An ASCII scan of the changed files -> no character outside ASCII.
+7. `dotnet publish src/Parchwell.Enrichment/Parchwell.Enrichment.csproj -c Release -o <scratch>/enrichment-publish` followed by `test -f <scratch>/enrichment-publish/scenarios/C06/scenario.yaml`, with a scratch directory outside the repository -> exit 0 for both. The implementer records the directory used.
 
 ## 9. Sources
 
@@ -232,18 +250,24 @@ Tools: Microsoft Learn MCP (search and fetch); raw files from GitHub at pinned t
 - S3. librdkafka v2.16.0 CONFIGURATION.md line 129 (`group.instance.id`: "Static group members are able to leave and rejoin a group within the configured `session.timeout.ms` without prompting a group rebalance ... Requires broker version >= 2.3.0") and line 131 (`session.timeout.ms` default 45000); INTRODUCTION.md lines 1680 to 1697, "Static consumer groups" (no leave group request on close; a second member with the same ID fences the first with a fatal error).
 - S4. librdkafka v2.16.0 source: `src/rdkafka_request.c` lines 2063, 2079 to 2080 and 2117 to 2127 (JoinGroup v0 to v5; the instance ID sent only at v5; the "STATICMEMBER" notice "will not take effect" below v5); `src/rdkafka_cgrp.c` lines 1288 to 1292 (no LeaveGroup on termination for a static member); `src/rdkafka_cgrp.h` lines 492 to 493.
 - S5. Confluent.Kafka v2.16.0 `src/Confluent.Kafka/Config_gen.cs` line 1794: `GroupInstanceId` maps to `group.instance.id`. That it sits in `ConsumerConfig`'s inheritance chain is checked by the build (acceptance 1).
-- S6. As S3, line 129: the ID is per member of a group.
+- S6. librdkafka v2.16.0 INTRODUCTION.md lines 1685 to 1686: "configure each consumer instance in the group with a unique `group.instance.id`".
 - docs/blueprint.md S1, S6, S52 and S53, as ADR-022 "Amendment 1" cites them.
 
 ## 10. Plan-check answers
 
 (a) Effort that scales with a number unknown at planning time: none. The files, tests and cases are listed; no step depends on a runtime count.
 
-(b) Stricter than the parent: the parent's split entry names "`group.instance.id` setting and fidelity". This plan keeps the setting out of the `Parchwell.Kafka` override policy and the scenario replacements, and admits it only through the C06 declaration, because the policy is per client role and cannot give the witness its own value (section 1). It also fixes the instance-ID character set (3.3), which the parent does not name, so an ID cannot carry text the registration marker or Kubernetes labels would reject.
+(b) Stricter than the parent: the parent's split entry names "`group.instance.id` setting and fidelity". This plan keeps the setting out of the `Parchwell.Kafka` override policy and the scenario replacements, and admits it only through the C06 declaration, because the policy is per client role and cannot give the witness its own value (section 1). It also fixes the instance-ID character set (3.3), which the parent does not name, so an ID cannot carry text the registration marker or Kubernetes labels would reject. In one place the plan is looser than its parent: it puts this pull request before the static-membership smoke, which the issue body names as entry 3's predecessor, and commits a provisional `session.timeout.ms`. Hari decided both, narrowing the gate for this pull request only (#650 decision 7255375760 points 1 and 2).
 
-(c) Tests that depend on code, data or behaviour neither on `main` nor in this pull request: none offline. D1 and D3 are live behaviours settled by the smoke; D2 is from the pinned librdkafka source.
+(c) Tests that depend on code, data or behaviour neither on `main` nor in this pull request: none offline. D1 and D3 are live behaviours settled by the smoke, and D2 is from the pinned librdkafka source; all three are accepted by name for this pull request (decision 7255394781). D4 is covered offline by R14 and live by the smoke.
 
 ## 11. Open questions for Hari
+
+None.
+
+## 11a. Questions answered by Hari
+
+All four were answered by #650 [decision 7255375760](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7255375760), confirmed by Hari's thumbs-up: (1) this pull request is approved ahead of the static-membership smoke, as preparation the smoke needs; `expected.yaml`, workflow admission and the verifier stay behind the smoke; this narrows ADR-022 Amendment 1's gate for this one pull request; (2) `120000` is accepted as a provisional policy value for the smoke, to be resized from the smoke's measurement; (3) `c06-subject` and `c06-witness`, reused in every repeat, are accepted; (4) the five-part split of section 12 is approved. Its point 6 adopts the standing decision and the label decision for this issue: a revision whose fresh check states `Blocking findings: none`, with open questions `None`, is approved, and the control session records the `## Approval`; the protected-path merge stays with Hari. The questions and the approval-route note as put in revision 1, for the record:
 
 1. Order against the smoke gate. ADR-022 "Amendment 1" says C06's first smoke settles whether Event Hubs honours `group.instance.id` "before the C06 plan is approved" (line 839), and docs/agents/factory.md "Item lifecycle" step 1 lets "a smoke-only pull request" precede plan approval. A static-membership smoke cannot run on today's image (section 1), so this pull request must merge before the smoke can run. This plan reads it as preparation the smoke needs, not as the C06 plan the gate holds back. The scenario's verdict text, `expected.yaml`, workflow admission and verifier stay behind the smoke. For C18 a similar order was treated as narrowing that gate and confirmed by thumbs-up (#597 decision 7237271679 point 4). Decide whether this pull request may be approved and merged before the smoke. If you read it as narrowing the gate, that decision needs the line `Confirmation: thumbs-up required` (docs/agents/factory.md "Item lifecycle" step 3). The alternative is to fold this pull request into the smoke pull request: the same files and tests, in one larger pull request.
 2. `session.timeout.ms` for the C06 subject: `120000` in both configurations (3.1). It is a policy value (issue body), not a measurement. Basis: the successor must rejoin within it; the time from stop to rejoin is not measured (ADR-022 "Amendment 1" consequences, line 840); 120000 leaves room for a pod start and join that I have not measured, inside 6000 to 300000 (S1). The smoke measures the rejoin time, and a later pull request may change the value.
@@ -256,12 +280,12 @@ Approval route. #650 has no `## Decision` that links and adopts the #597 decisio
 
 Proposed C06 split, each pull request with its own plan, files, contracts and tests:
 1. `c06-static-member` (this plan). Protected only through `Parchwell.Enrichment.csproj`.
-2. `c06-static-smoke`: a manual workflow, modelled on `.github/workflows/c18-stop-smoke.yml`, with run-ID prefix `c06s` and identity C06 C1. In each trial it starts the witness and the subject, waits for both to hold disjoint assignments covering partitions 0 to 31, deletes the subject's pod and confirms its process end, deletes and confirms the first subject Job, applies a successor subject Job with the same name, then watches all three records. It records whether the witness wrote any partition event after readiness, the successor's first assignment and its partitions, every consumer-error row, and the times from the delete to the process end and from the stop-observed row to the successor's assignment. Under D2, "honoured" is judged from the witness's rows, not from errors. Protected. Its policy values (trials, delays, observation cap) and its dispatch come to Hari with its plan.
+2. `c06-static-smoke`: a manual workflow, modelled on `.github/workflows/c18-stop-smoke.yml`, with run-ID prefix `c06s` and identity C06 C1. In each trial it starts the witness and the subject, waits for both to hold disjoint assignments covering partitions 0 to 31, deletes the subject's pod and confirms its process end, deletes and confirms the first subject Job, applies a successor subject Job with the same name, then watches all three records. It records whether the witness wrote any partition event after readiness, the successor's first assignment and its partitions, every consumer-error row, and the times from the delete to the process end and from the stop-observed row to the successor's assignment. Under D2, "honoured" is judged from the witness's rows, not from errors. It must also admit C06 in `infra/scripts/phase/phase.py` line 30 (`CONSUMER_SCENARIOS`), and keep the first subject instance's evidence from being overwritten by `collect_job` when the successor reuses the Job name (`infra/scripts/lifecycle/lifecycle.sh` lines 287 to 298), or not use `collect_job` for it (revision 1 check, note N3). Protected. Its policy values (trials, delays, observation cap) and its dispatch come to Hari with its plan.
 3. Scenario C06 completion: `session.timeout.ms` sized from the smoke, `scenarios/C06/expected.yaml` approved with its plan (protected), and the load generator admission (`LoadGenHostOptions.cs` line 67).
 4. Workflow: C06 admission in `scenario.yml`, the successor Job step, and a separate evidence destination for each subject instance, because `collect_job` writes to `artifacts/<job>/` and a successor with the same Job name would overwrite the first instance's evidence (`infra/scripts/lifecycle/lifecycle.sh` lines 287 to 298). Protected; committed copy.
 5. Verifier: the Amendment 1 invalid-run conditions for S = 2, takeover timing, rebalance counts and fidelity of `group.instance.id`, with mutation acceptance on `main` (protected).
 
-Pull request 2 is on the verdict path and blocked by this pull request: the smoke cannot run without it. Responsible: a `plan-pr` session on #650 after your answer to question 1, which may plan it in parallel with this pull request's implementation. Completion evidence: its plan comment on #650.
+Pull request 2 is on the verdict path and blocked by this pull request: the smoke cannot run without it. Responsible: a `plan-pr` session on #650, which may plan it in parallel with this pull request's implementation (decision 7255375760 point 1). Completion evidence: its plan comment on #650.
 
 Pull requests 3 to 5 are deferred to plans written after the smoke's evidence exists. Deferral is required, not chosen: ADR-022 "Amendment 1" (line 839) and docs/agents/factory.md "Item lifecycle" step 1 hold the C06 plan behind the smoke. Each is on the verdict path. Responsible: a `plan-pr` session on #650 after the smoke artifact is posted. Gate it blocks: the approval of those plans, and so entries 4 and 6 of the #597 split.
 
@@ -271,4 +295,4 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 
 ## 14. Size estimate
 
-Estimate, dated 2026-11-29, by comparison with the C18 declaration and worker changes that the stop path added (`ConsumerProcessingDefinitionReader.cs` lines 146 to 162, `StopConsumerProcessingDefinitionTests.cs`, `ScenarioStopPlanSourceTests.cs`): about 450 to 700 changed lines in 17 files: reader and contracts about 90, worker about 40, chart and schema about 15, documentation about 40, scenario file 47, tests about 250 to 450. Not measured; reported, not enforced.
+Estimate, dated 2026-11-29 (revision 2 adds one test file of about 40 lines), by comparison with the C18 declaration and worker changes that the stop path added (`ConsumerProcessingDefinitionReader.cs` lines 146 to 162, `StopConsumerProcessingDefinitionTests.cs`, `ScenarioStopPlanSourceTests.cs`): about 450 to 700 changed lines in 18 files: reader and contracts about 90, worker about 40, chart and schema about 15, documentation about 40, scenario file 46, tests about 250 to 450. Not measured; reported, not enforced.
