@@ -152,18 +152,25 @@ public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, s
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);
 
 /// <summary>
-/// The validated consumer-processing declaration of C03, C10, C01 or C18, with its fixed literals; owning checks are in
+/// The validated consumer-processing declaration of C03, C10, C01, C18 or C06, with its fixed literals; owning checks are in
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
-/// for C10, C01 and C18; <c>KillCounts</c> holds the subject's kill count of each configuration of C10 and C01 and is empty
-/// for C03 and C18; <c>Stops</c> holds C18's stop of each configuration and is empty for C03, C10 and C01.
+/// for C10, C01, C18 and C06; <c>KillCounts</c> holds the subject's kill count of each configuration of C10 and C01 and is empty
+/// for C03, C18 and C06; <c>Stops</c> holds the stop of each configuration of C18 and C06 and is empty for C03, C10 and C01;
+/// <c>SubjectInstances</c> holds C06's count for each configuration; <c>StaticMemberships</c> holds C06's C1 entry only. The last two
+/// are empty for C03, C10, C01 and C18.
 /// </summary>
 public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDeadlineMs, ImmutableDictionary<string, ConsumerSlowMessageDeclaration> Configurations,
     ImmutableDictionary<string, int> KillCounts)
 {
     public ImmutableDictionary<string, ConsumerStopDeclaration> Stops { get; init; } = ImmutableDictionary<string, ConsumerStopDeclaration>.Empty;
+    public ImmutableDictionary<string, int> SubjectInstances { get; init; } = ImmutableDictionary<string, int>.Empty;
+    public ImmutableDictionary<string, ConsumerStaticMembershipDeclaration> StaticMemberships { get; init; } = ImmutableDictionary<string, ConsumerStaticMembershipDeclaration>.Empty;
 }
 
-/// <summary>C18's stop of a configuration: how long after the start line the workflow deletes the subject's pod, and how the subject shuts its consumer down (<c>close</c> or <c>dispose</c>).</summary>
+/// <summary>C06's static membership of a configuration: the <c>group.instance.id</c> of every subject instance and the different one of the witness (ADR-022 Amendment 1, "Static membership").</summary>
+public sealed record ConsumerStaticMembershipDeclaration(string SubjectInstanceId, string WitnessInstanceId);
+
+/// <summary>The stop of a configuration of C18 or C06: how long after the start line the workflow deletes the subject's pod, and how the subject shuts its consumer down (<c>close</c> or <c>dispose</c>).</summary>
 public sealed record ConsumerStopDeclaration(int AfterStartLineMs, string ShutdownMode);
 
 /// <summary>The one slow message of a configuration: its ordinal in the subject's processing order, how long it takes, and whether the subject keeps calling Consume (<c>pause</c>) or not (<c>inline</c>).</summary>
