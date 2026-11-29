@@ -626,7 +626,7 @@ class CleanupWipBranchesTests(unittest.TestCase):
 
     def test_hidden_bypass_actors_require_reviewed_policy_and_safe_caller(self):
         for caller, timestamp in ((caller, timestamp) for caller in ('never', 'pull_requests_only')
-                                  for timestamp in ('2026-10-31T18:09:49.042Z', '2026-10-31T18:09:49.042+00:00')):
+                                  for timestamp in ('2026-11-29T07:05:19.014Z', '2026-11-29T07:05:19.014+00:00')):
             with self.subTest(caller=caller, timestamp=timestamp):
                 ruleset = deepcopy(RULESET)
                 del ruleset['bypass_actors']
@@ -639,7 +639,7 @@ class CleanupWipBranchesTests(unittest.TestCase):
                 self.assertIsNone(self.repository.ref(BACKUP))
         baseline = deepcopy(RULESET)
         del baseline['bypass_actors']
-        baseline['updated_at'] = '2026-10-31T18:09:49.042Z'
+        baseline['updated_at'] = '2026-11-29T07:05:19.014Z'
         baseline['current_user_can_bypass'] = 'never'
         variants = []
         for field in ('updated_at', 'current_user_can_bypass'):
@@ -647,7 +647,7 @@ class CleanupWipBranchesTests(unittest.TestCase):
             del value[field]
             variants.append(value)
         for field, values in (
-                ('updated_at', ('2026-10-31T18:09:49.041Z', '2026-10-31T18:09:49.043Z', None)),
+                ('updated_at', ('2026-11-29T07:05:19.013Z', '2026-11-29T07:05:19.015Z', None)),
                 ('current_user_can_bypass', ('always', 'exempt', 'unknown', None, [], {})),
                 ('bypass_actors', (None, [{'bypass_mode': 'always'}], [{'bypass_mode': 'exempt'}]))):
             for invalid in values:
@@ -674,8 +674,8 @@ class CleanupWipBranchesTests(unittest.TestCase):
                 value = deepcopy(RULESET)
                 del value['bypass_actors']
                 value['current_user_can_bypass'] = 'never'
-                value['updated_at'] = ('2026-10-31T18:09:49.042Z' if index == 1
-                                       else '2026-10-31T18:09:49.043Z')
+                value['updated_at'] = ('2026-11-29T07:05:19.014Z' if index == 1
+                                       else '2026-11-29T07:05:19.015Z')
             return Response(req.full_url, json.dumps(value).encode())
         runner, calls = self.recording_runner()
         report = self.run_cleanup(runner=runner, opener=Opener(respond=respond))
