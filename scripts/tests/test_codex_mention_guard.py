@@ -496,6 +496,24 @@ class GuardTest(unittest.TestCase):
         result = self.bash(command, files={"big.txt": "a" * (1048576 + 1)})
         self.assert_block(result, "codex-mention-unreadable")
 
+    # ---- Rows added for the two counting findings of decision 7256884510 (Hari's review of 60b773e4)
+
+    def test_X27(self):
+        command = "echo '%s' && gh pr comment 7 --body '@co''dex review'" % MENTION
+        self.assert_block(self.bash(command), "codex-mention-form")
+
+    def test_X28(self):
+        body = '{"%s": 1, "body": "\\u0040codex review"}' % MENTION
+        command = "gh api repos/o/r/issues/5/comments --input in.json"
+        self.assert_block(self.bash(command, fake_pr="true", files={"in.json": body}), "codex-mention-form")
+
+    def test_X29(self):
+        command = (
+            "gh api repos/o/r/issues/5/comments --input - <<'EOF'\n"
+            '{"%s": 1, "body": "\\u0040codex review"}\nEOF' % MENTION
+        )
+        self.assert_block(self.bash(command, fake_pr="true"), "codex-mention-form")
+
 
 if __name__ == "__main__":
     unittest.main()

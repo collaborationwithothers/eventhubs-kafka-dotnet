@@ -82,10 +82,11 @@ def mentions(text):
 
 
 class Word:
-    def __init__(self, value, expands, quoted, subs=()):
+    def __init__(self, value, expands, quoted, subs=(), raw=""):
         self.value = value
         self.expands = expands
         self.quoted = quoted
+        self.raw = raw  # the word as written, quotes and escapes included
         self.subs = list(subs)  # texts of $(...) and backtick substitutions, run as commands
 
 
@@ -183,6 +184,7 @@ def substitution_text(text, i, j):
 
 
 def read_word(text, i):
+    start = i
     n = len(text)
     buf = []
     subs = []
@@ -245,7 +247,7 @@ def read_word(text, i):
                 continue
         buf.append(c)
         i += 1
-    return Word("".join(buf), expands, quoted, subs), i
+    return Word("".join(buf), expands, quoted, subs, text[start:i]), i
 
 
 def read_heredoc(text, i, heredoc):
@@ -379,7 +381,7 @@ def normalize(words):
         if w.value.startswith("--") and "=" in w.value:
             flag, value = w.value.split("=", 1)
             out.append(Word(flag, w.expands, w.quoted))
-            out.append(Word(value, w.expands, w.quoted))
+            out.append(Word(value, w.expands, w.quoted, raw=w.raw))
         else:
             out.append(w)
     return out
@@ -608,13 +610,26 @@ def json_body(content):
     return content
 
 
+def json_strings(value):
+    """Every string in a parsed JSON value, property names included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from json_strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from json_strings(item)
+
+
 def decoded_mentions(content):
-    """Mentions in every string value of a JSON text, after escapes are decoded. 0 if not JSON."""
+    """Mentions in every string of a JSON text, keys and values, after escapes are decoded. 0 if not JSON."""
     try:
         data = json.loads(content)
     except ValueError:
         return 0
-    return sum(mentions(text) for text in strings_in(data))
+    return sum(mentions(text) for text in json_strings(data))
 
 
 def resolve_write(write, cwd):
@@ -780,10 +795,14 @@ def decide_bash(tool_input, cwd):
     resolved = [resolve_write(write, cwd) for write in scan.writes]
     if scan.prefixed_gh and mentions(text):
         raise Block("codex-mention-unreadable")
-    # Word values have their quotes removed, so a mention split across adjacent quotes shows here.
-    unquoted = sum(mentions(word.value) for write in scan.writes for word in write.simple.words)
+    # A write's words lose their quotes and escapes when the shell reads them, so a mention split
+    # across adjacent quotes only shows in the value. Add those occurrences to the raw count and
+    # never take a maximum, which would merge them with a separate occurrence in the raw text.
+    words = [word for write in scan.writes for word in write.simple.words]
+    shell_extra = max(0, sum(mentions(word.value) for word in words) - sum(mentions(word.raw) for word in words))
     count = (
-        max(mentions(text), unquoted)
+        mentions(text)
+        + shell_extra
         + sum(mentions(content) for _, files, _ in resolved for content in files)
         + sum(extra for _, _, extra in resolved)
     )
