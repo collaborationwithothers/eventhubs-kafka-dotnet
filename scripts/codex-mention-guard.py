@@ -78,10 +78,11 @@ def mentions(text):
 
 
 class Word:
-    def __init__(self, value, expands, quoted):
+    def __init__(self, value, expands, quoted, subs=()):
         self.value = value
         self.expands = expands
         self.quoted = quoted
+        self.subs = list(subs)  # texts of $(...) and backtick substitutions, run as commands
 
 
 class Heredoc:
@@ -131,9 +132,26 @@ def skip_balanced(text, i):
     raise Unsplittable()
 
 
+def substitution_end(text, i):
+    """If text[i] opens `$(...)` or a backtick pair, return the index after it; else 0."""
+    if text[i] == "`":
+        j = text.find("`", i + 1)
+        if j < 0:
+            raise Unsplittable()
+        return j + 1
+    if text.startswith("$(", i):
+        return skip_balanced(text, i + 1)
+    return 0
+
+
+def substitution_text(text, i, j):
+    return text[i + 1:j - 1] if text[i] == "`" else text[i + 2:j - 1]
+
+
 def read_word(text, i):
     n = len(text)
     buf = []
+    subs = []
     expands = False
     quoted = False
     while i < n:
@@ -174,27 +192,26 @@ def read_word(text, i):
                     continue
                 if d in "$`":
                     expands = True
+                    j = substitution_end(text, i)
+                    if j:
+                        subs.append(substitution_text(text, i, j))
+                        buf.append(text[i:j])
+                        i = j
+                        continue
                 buf.append(d)
                 i += 1
             continue
-        if c == "`":
+        if c in "$`":
             expands = True
-            j = text.find("`", i + 1)
-            if j < 0:
-                raise Unsplittable()
-            buf.append(text[i:j + 1])
-            i = j + 1
-            continue
-        if c == "$":
-            expands = True
-            if i + 1 < n and text[i + 1] == "(":
-                j = skip_balanced(text, i + 1)
+            j = substitution_end(text, i)
+            if j:
+                subs.append(substitution_text(text, i, j))
                 buf.append(text[i:j])
                 i = j
                 continue
         buf.append(c)
         i += 1
-    return Word("".join(buf), expands, quoted), i
+    return Word("".join(buf), expands, quoted, subs), i
 
 
 def read_heredoc(text, i, heredoc):
@@ -233,6 +250,13 @@ def split_commands(text):
         c = text[i]
         if c in " \t\r":
             i += 1
+            continue
+        if c == "\\" and text[i + 1:i + 2] == "\n":
+            i += 2
+            continue
+        if c == "#":
+            j = text.find("\n", i)
+            i = n if j < 0 else j
             continue
         if c == "\n":
             i += 1
@@ -442,6 +466,9 @@ class Scan:
 
 def scan_command(text, outer, scan):
     for simple in split_commands(text):
+        for word in simple.words:
+            for sub in word.subs:
+                scan_command(sub, False, scan)
         words = command_words(simple)
         if not words:
             continue

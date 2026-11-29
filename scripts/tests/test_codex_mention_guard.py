@@ -93,19 +93,17 @@ class GuardTest(unittest.TestCase):
     def mcp(self, tool, tool_input, server="github", **kwargs):
         return self.run_guard("mcp__%s__%s" % (server, tool), tool_input, **kwargs)
 
-    def assert_allow(self, result, lookups=None):
+    def assert_allow(self, result, lookups=0):
         self.assertEqual(result.code, 0, result.stderr)
         self.assertEqual(result.stdout, "")
-        if lookups is not None:
-            self.assertEqual(result.lookups, lookups)
+        self.assertEqual(result.lookups, lookups)
 
-    def assert_block(self, result, code, lookups=None):
+    def assert_block(self, result, code, lookups=0):
         self.assertEqual(result.code, 2, result.stderr)
         self.assertEqual(result.stdout, "")
         self.assertTrue(result.stderr.splitlines()[0].startswith(PREFIX + code + "):"), result.stderr)
         self.assertIn(SENTENCE, result.stderr)
-        if lookups is not None:
-            self.assertEqual(result.lookups, lookups)
+        self.assertEqual(result.lookups, lookups)
 
     def assert_one_lookup(self, result, endpoint, full=True):
         self.assertEqual(result.lookups, 1)
@@ -148,12 +146,12 @@ class GuardTest(unittest.TestCase):
 
     def test_B09(self):
         command = "gh api -X POST repos/o/r/issues/5/comments -f body='%s'" % REVIEW
-        self.assert_block(self.bash(command, fake_pr="fail"), "codex-mention-lookup")
+        self.assert_block(self.bash(command, fake_pr="fail"), "codex-mention-lookup", 1)
 
     def test_B10(self):
         command = "gh api -X POST repos/o/r/issues/5/comments -f body='%s'" % REVIEW
         result = self.bash(command, fake_pr="hang")
-        self.assert_block(result, "codex-mention-lookup")
+        self.assert_block(result, "codex-mention-lookup", 1)
         self.assertLess(result.elapsed_ms, 15000)
 
     def test_B11(self):
@@ -302,11 +300,11 @@ class GuardTest(unittest.TestCase):
 
     def test_M03(self):
         result = self.mcp("add_issue_comment", self.comment_input(REVIEW), fake_pr="false")
-        self.assert_block(result, "codex-mention-issue")
+        self.assert_block(result, "codex-mention-issue", 1)
 
     def test_M04(self):
         result = self.mcp("add_issue_comment", self.comment_input(REVIEW), fake_pr="fail")
-        self.assert_block(result, "codex-mention-lookup")
+        self.assert_block(result, "codex-mention-lookup", 1)
 
     def test_M05(self):
         tool_input = {"owner": "o", "repo": "r", "issue_number": 5, "reaction": "+1"}
@@ -372,7 +370,9 @@ class GuardTest(unittest.TestCase):
     def test_E02(self):
         result = self.run_guard(None, None, stdin="not json")
         self.assertEqual(result.code, 0)
+        self.assertEqual(result.stdout, "")
         self.assertEqual(len(result.stderr.splitlines()), 1)
+        self.assertEqual(result.lookups, 0)
 
     # ---- Extra rows
 
