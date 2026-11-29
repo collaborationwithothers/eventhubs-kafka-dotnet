@@ -1,7 +1,7 @@
 # Codex mention guard contract-grade plan
 
-Revision: r4
-Base commit: `5827218da825efe2dc1489f9f3bf4d91f3dcf66d` (`main`)
+Revision: r5
+Base commit: `ff68862d3e89bde9b1dad6a5a08597180fbb59f3` (`main`)
 Issue: [#646](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646)
 
 This plan adds one shared check script that blocks a GitHub write before it runs when the write would break AGENTS.md hard safety rule 10. Claude Code calls it as a `PreToolUse` hook from `.claude/settings.json`, and Codex CLI calls the same script as a `PreToolUse` hook from `.codex/hooks.json`. Codex cloud sessions run no hooks; the plan states that gap and lists options for Hari without adopting one.
@@ -19,8 +19,11 @@ Authority, in creation order:
 1. The issue body (author `haripraghash-bot`, `author_association` `MEMBER`, inside the trusted set of AGENTS.md hard safety rule 12).
 2. [Decision 7253626276](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7253626276) (author `haripraghash-bot`, `MEMBER`), which records Hari's statement in the #597 control session. It adds Codex to the scope: one shared script with one test suite; Claude Code calls it from a `PreToolUse` hook; Codex CLI calls it if Codex's current documentation confirms a pre-tool hook; Codex cloud gaps are stated with options, none adopted. Its point 2 says later guards are planned for both tools or name the tool they do not cover.
 3. [decision 7254982568](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7254982568) (author `haripraghash-bot`, `MEMBER`, carrying `Confirmation: thumbs-up required`; `scripts/decision-log.py --issue 646` reports "Confirmation: thumbs-up from haripraghash.", given 2026-11-29T11:15:41Z, after the comment's last edit at 11:15:03Z). It answers [handoff 7253917857](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7253917857) on r3: it adopts the handoff's A, B and C; Q1 yes (issue bodies are covered); Q2 accepts D1 to D6 by name and does not hold the merge for L1, which the implementing session still runs and records; Q3 option (a), the Codex cloud gap accepted by name; Q4 macOS, no `commandWindows`; Q5 yes, as a separate governance change outside this pull request; Q6 yes, `"onFailure": "block"`, with the risk that a broken hook stops Bash and MCP work accepted by name; and the two non-blocking notes of [check 7253906814](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7253906814).
+4. [decision 7255264168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7255264168) (author `haripraghash-bot`, `MEMBER`, carrying `Confirmation: thumbs-up required`; `scripts/decision-log.py --issue 646` reports "Confirmation: thumbs-up from haripraghash."). It answers [handoff 7255119480](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7255119480) on r4: point 1 adopts option (a) as worded there (base-name match of `gh`, `new` treated as `create` for `gh issue` and `gh pr`, `-R`/`--repo` skipped between group and subcommand, four test rows); point 2 restates the invariant; point 3 adopts the handoff's non-blocking notes 1, 2 and 3 as worded there; point 4 adds the `GH_REPO=` prefix case as a gaps row, accepted by name.
 
-`scripts/decision-log.py --issue 646` lists these two decisions. Hari applied `ready-for-agent` at 2026-11-29T09:12:55Z, before any plan existed; a contract-grade plan still needs his `## Approval` naming the revision and commit SHA (docs/agents/factory.md "Item lifecycle" step 1). No item plan or parent plan exists. Implementing tool: Claude Code (issue body; no tool-naming comment). The changed files are under Hari-only paths (AGENTS.md GOVERNANCE "Merge rule"; `.github/CODEOWNERS` lines `/.*/`, `/scripts/` and `/*.md`), so Hari approves this plan with an `## Approval` and merges the pull request.
+Test count. Point 1 says acceptance 1 becomes `Ran 70 tests`: 66 rows plus option (a)'s four. Point 3 also adopts note 2, which adds one row (X15). This plan applies both, so acceptance 1 is `Ran 71 tests`, counted from the test map by script. The plan reads 70 as the count of option (a) alone, computed before note 2's row was adopted with it.
+
+`scripts/decision-log.py --issue 646` lists these three decisions. Hari applied `ready-for-agent` at 2026-11-29T09:12:55Z, before any plan existed; a contract-grade plan still needs his `## Approval` naming the revision and commit SHA (docs/agents/factory.md "Item lifecycle" step 1). No item plan or parent plan exists. Implementing tool: Claude Code (issue body; no tool-naming comment). The changed files are under Hari-only paths (AGENTS.md GOVERNANCE "Merge rule"; `.github/CODEOWNERS` lines `/.*/`, `/scripts/` and `/*.md`), so Hari approves this plan with an `## Approval` and merges the pull request.
 
 Rule 10's text is not changed. AGENTS.md gains one sentence after it (R17).
 
@@ -161,13 +164,15 @@ The rules apply in the order R2 to R6; the first that matches decides.
 
 ### Bash commands
 
-R7. WHEN `tool_name` is `Bash`, THEN the script finds the GitHub writes in the command text. A GitHub write is a simple command whose words, after any leading `VAR=value` assignments, start with:
-   - `gh api`, when `-X` or `--method` (including the `-XPOST` and `--method=POST` forms) gives a method other than `GET` in any case, or when no method is given and at least one of `-f`, `--raw-field`, `-F`, `--field` or `--input` is present. Basis: `gh api --help`, gh 2.89.0: "The default HTTP request method is `GET` normally and `POST` if any parameters were added."
-   - `gh issue comment`, `gh issue create`, `gh issue edit`, `gh pr comment`, `gh pr create`, `gh pr edit` or `gh pr review`.
+R7. WHEN `tool_name` is `Bash`, THEN the script finds the GitHub writes in the command text. A GitHub write is a simple command whose words, after any leading `VAR=value` assignments, start with a word whose base name is `gh` (so `gh`, `/usr/bin/gh` and `/opt/homebrew/bin/gh` all count), followed by:
+   - `api`, when `-X` or `--method` (including the `-XPOST` and `--method=POST` forms) gives a method other than `GET` in any case, or when no method is given and at least one of `-f`, `--raw-field`, `-F`, `--field` or `--input` is present. Basis: `gh api --help`, gh 2.89.0: "The default HTTP request method is `GET` normally and `POST` if any parameters were added."
+   - `issue comment`, `issue create`, `issue edit`, `pr comment`, `pr create`, `pr edit` or `pr review`. `new` counts as `create` after `issue` and after `pr`: gh 2.89.0 `gh issue create --help` prints "ALIASES gh issue new", and `gh pr create --help` prints "ALIASES gh pr new". Between `issue` or `pr` and the subcommand, the script skips `-R <value>`, `--repo <value>` and `--repo=<value>`, in any number. Basis: `gh issue --help` and `gh pr --help` list `-R, --repo` as a flag of the group; that gh parses a write in that order as it parses the help is inferred from the help output ([check 7255110221](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7255110221)).
+
+   In this plan, `gh issue comment`, `gh pr create` and the other subcommand names stand for every form this paragraph matches.
 
    Simple commands are separated by `;`, `&&`, `||`, `|`, `&`, line breaks and parentheses. A simple command whose first word has the base name `bash`, `sh` or `zsh`, followed by `-c` or `-lc` and one more word, is searched as well: that word is split into simple commands under this rule, and any GitHub write in it counts. WHEN the command has no GitHub write, THEN allow, whatever the command text contains. Codex matches its shell and unified exec tools as `Bash` (Codex "Hooks" page, "Tool coverage").
 
-R8. Body sources of a Bash GitHub write:
+R8. WHEN the script reads the body of a Bash GitHub write, THEN it takes the body from these sources:
    - `gh api`: the value of a `body` field. A `-f`/`--raw-field` value is literal. A `-F`/`--field` value that starts with `@` is read from the file it names, and `@-` is standard input. Any other `-F` value is literal. `--input <path>` reads the request body from that file as JSON and takes its `body` key; `--input -` is standard input. Basis: `gh api --help`, gh 2.89.0, `-F` "if the value starts with `@`, the rest of the value is interpreted as a filename to read the value from. Pass `-` to read from standard input", and `--input` "The file to use as body for the HTTP request (use "-" to read from standard input)".
    - `gh issue` and `gh pr` subcommands: `-b`/`--body` is literal; `-F`/`--body-file <path>` reads from that file, `-` is standard input. Basis: `--help` of each subcommand, gh 2.89.0.
    - A relative path is resolved against `cwd` from the hook input.
@@ -183,17 +188,17 @@ R10. Bash target and kind:
 | `gh api` method `POST` on `repos/<o>/<r>/pulls`, `repos/<o>/<r>/pulls/<n>/reviews`, `repos/<o>/<r>/pulls/<n>/comments` or `repos/<o>/<r>/pulls/<n>/comments/<id>/replies` | create | pr |
 | `gh api` method `PATCH` or `PUT` on any endpoint | edit | (not needed) |
 | `gh api` any other method or endpoint, `graphql` included | create | unknown |
-| `gh issue comment`, `gh issue create` | create | issue |
+| `gh issue comment`, `gh issue create`, `gh issue new` | create | issue |
 | `gh issue edit`, `gh pr edit`, `gh pr comment` with `--edit-last` | edit | (not needed) |
-| `gh pr comment`, `gh pr create`, `gh pr review` | create | pr |
+| `gh pr comment`, `gh pr create`, `gh pr new`, `gh pr review` | create | pr |
 
-Endpoints match with or without a leading `/`. `<o>` and `<r>` are any single path segment, `{owner}` and `{repo}` included. `<n>` and `<id>` are decimal digits.
+The rows apply with the R7 matching: any base-name `gh`, and `-R`/`--repo` between group and subcommand. Endpoints match with or without a leading `/`. `<o>` and `<r>` are any single path segment, `{owner}` and `{repo}` included. `<n>` and `<id>` are decimal digits.
 
 R11. WHEN a Bash command holds more than one GitHub write and any scanned text contains the mention, THEN block with `codex-mention-form`. The scanned texts of each write include the whole command text, so a mention anywhere in a command that holds a GitHub write counts.
 
 R12. WHEN the command text cannot be split into words (for example an unbalanced quote), THEN: if it contains the mention and the word `gh`, block with `codex-mention-unreadable`; otherwise allow.
 
-R12a. WHEN a simple command is not a GitHub write under R7, but its words hold `gh` followed directly by `api`, `issue` or `pr` at any position other than the first (for example behind `env`, `command`, `timeout 10`, `xargs`, `sudo` or `nohup`), and the command text contains the mention, THEN block with `codex-mention-unreadable`.
+R12a. WHEN a simple command is not a GitHub write under R7, but its words hold a word whose base name is `gh`, at any position other than the first, followed by `api`, `issue` or `pr` (for example behind `env`, `command`, `timeout 10`, `xargs`, `sudo` or `nohup`), and the command text contains the mention, THEN block with `codex-mention-unreadable`.
 
 R12b. WHEN a body value of a GitHub write, or the path of a file it reads its body from, comes from a word that contains `$` or a backtick outside single quotes in the command text, THEN block with `codex-mention-unreadable`, whether or not the mention appears. The same applies when the body comes from a here-document whose delimiter is not quoted and whose content contains `$` or a backtick. For a word searched inside a shell string under R7, a `$` or backtick counts when it is outside single quotes at either level: in the outer command text or in the inner string. So in `bash -lc "gh pr comment 7 --body '$X'"` the outer double quotes expand `$X`, and the write is unreadable. The shell would expand these before `gh` runs, so the text the script reads is not the text that would be posted.
 
@@ -205,8 +210,8 @@ R12d. Order for Bash. The script applies, in this order, and the first that matc
 
 R13. WHEN stdin is not JSON, `tool_input.command` of a `Bash` call is neither a string nor a list of strings, or the script raises an unexpected error, THEN: if the raw stdin contains the mention, block with `codex-mention-error`; otherwise exit 0 and write one warning line to stderr.
 R14. WHEN the lookup has not finished after 10 seconds, THEN the script stops it, by ending the whole process group it started the lookup in so that no child keeps its output open, and blocks with `codex-mention-lookup`. The script finishes within the 30-second `timeout` of C1 and C2 in every case.
-R15. The script makes no network call other than C6, and runs C6 at most once per tool call.
-R16. The script reads nothing from the environment that only one client sets: it uses neither `CLAUDE_PROJECT_DIR` nor any Codex variable, so the same input gives the same result under both clients.
+R15. WHEN the script handles one tool call, THEN it makes no network call other than C6, and runs C6 at most once.
+R16. WHEN `CLAUDE_PROJECT_DIR` or a Codex variable such as `CODEX_HOME` is set, to any value, THEN the script gives the same result as without it: it reads neither, so the same input gives the same result under both clients.
 
 ### AGENTS.md sentence
 
@@ -223,7 +228,7 @@ It states where the rule is enforced once, in the file both tools read, and chan
 - The script never posts, edits or deletes anything. Its only network call is the read in C6.
 - The script never changes `tool_input` (no `updatedInput`) and never prints `allow`, `ask` or `deny` JSON; it only exits 0 or 2.
 - The existing `SessionStart` and `Stop` entries in `.claude/settings.json` stay byte-for-byte as on the base commit.
-- Within what the script sees, hard safety rule 10 is enforced as written or more strictly, never less. The places where it is stricter are listed under "Plan-check answers" (b); what it does not see is listed under "Gaps and how each is handled".
+- The hook is a guardrail for the command forms this plan lists. It does not promise to enforce hard safety rule 10 for every command it can see. A form that the plan does not list is a gap accepted by name under [decision 7255264168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7255264168) point 2, and a check that finds one records it as a non-blocking note, not a blocking finding. Basis: the Codex "Hooks" page (D3): "Treat tool hooks as a useful guardrail, not a complete enforcement boundary." For the forms it lists, the hook enforces rule 10 as written or more strictly; the places where it is stricter are listed under "Plan-check answers" (b), and the gaps it knows of are listed under "Gaps and how each is handled".
 - The implementing session writes the command names without the at-sign in every comment, pull request description and review reply. Literal mention text appears only in the two new script files.
 - Hard safety rules 1 to 9, 11 and 12 are not touched: no workflow, infrastructure, secret or result changes, and no text from an outside account is used.
 
@@ -267,6 +272,10 @@ Unless a row says otherwise, the stdin is `{"tool_name": <tool>, "tool_input": <
 | B30 | R12 | Bash `gh api -X POST repos/o/r/issues/5/comments -f body="it's @codex` | exit 2 `codex-mention-unreadable` |
 | B31 | R12 | Bash `echo "don't` | exit 0 |
 | B32 | R10 | Bash `GH_REPO=o/r gh api repos/o/r/issues -f title=t -f body='ask @codex'` | exit 2 (code `codex-mention-issue`) |
+| B33 | R7 | Bash `gh issue new --title t --body 'see @codex'` | exit 2 `codex-mention-issue` |
+| B34 | R7 | Bash `gh pr new --title t --body 'see @codex'` | exit 2 `codex-mention-form` |
+| B35 | R7 | Bash `gh issue -R o/r comment 5 --body 'see @codex'` | exit 2 `codex-mention-issue` |
+| B36 | R7 | Bash `/usr/bin/gh pr comment 7 --body 'see @codex'` | exit 2 `codex-mention-form` |
 | M01 | R5 | `mcp__github__add_issue_comment` `{"owner":"o","repo":"r","issue_number":5,"body":"Please run @codex review"}` | exit 2 `codex-mention-form`, 0 lookups |
 | M02 | R6 | `mcp__github__add_issue_comment` body `@codex review`, issue 5, `FAKE_PR=true` | exit 0, 1 lookup whose argument lines are `api`, `repos/o/r/issues/5`, `--jq`, `.pull_request != null` |
 | M03 | R6 | as M02, `FAKE_PR=false` | exit 2 `codex-mention-issue` |
@@ -301,14 +310,15 @@ Unless a row says otherwise, the stdin is `{"tool_name": <tool>, "tool_input": <
 | X12 | R12c | Bash `gh api repos/o/r/issues/5/comments --input - <<'EOF'` + line feed + `{"body":"@codex review"}` + line feed + `EOF`, `FAKE_PR=true` | exit 0, 1 lookup |
 | X13 | R12d | Bash `gh issue comment 5 --body 'see @codex' && gh pr comment 7 --body hi` | exit 2 `codex-mention-form` |
 | X14 | R12b | Bash `bash -lc "gh pr comment 7 --body '$X'"` | exit 2 `codex-mention-unreadable` |
+| X15 | R16 | as B24, with the environment also holding `CLAUDE_PROJECT_DIR=/nonexistent-646` and `CODEX_HOME=/nonexistent-646` | exit 0, 0 lookups (B24's result) |
 
-M17 checks that an MCP tool from another server is allowed. X01 is the list form of a command and X04 a shell run on a string; X02 and X03 check the server part of the GitHub MCP tool rule; X05 to X14 cover expansions, prefixed `gh` calls, here-document bodies and the Bash order.
+M17 checks that an MCP tool from another server is allowed. X01 is the list form of a command and X04 a shell run on a string; X02 and X03 check the server part of the GitHub MCP tool rule; X05 to X14 cover expansions, prefixed `gh` calls, here-document bodies and the Bash order; X15 covers R16. B33 to B36 cover the R7 forms of [decision 7255264168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7255264168) point 1. R15's "at most once" is asserted by the lookup counts of every row.
 
 B10 depends on R14's process-group kill: a time limit that kills only the direct child would leave a grandchild `sleep` holding the output pipe open. The stub `gh` for `hang` runs `exec sleep 20`, so B10 also passes against a script that kills only the child; R14 still requires the group kill ([decision 7254982568](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7254982568) point 8).
 
 Settings checks, run as acceptance commands:
-- S1: `jq -e '.hooks.PreToolUse == [{"matcher":"^(Bash|mcp__.*)$","hooks":[{"type":"command","command":"python3 \"$CLAUDE_PROJECT_DIR\"/scripts/codex-mention-guard.py","timeout":30,"onFailure":"block"}]}]' .claude/settings.json` exits 0, and `git diff 5827218da825efe2dc1489f9f3bf4d91f3dcf66d -- .claude/settings.json` shows only the added entry and the comma that joins it.
-- S2: `jq -e '.hooks.PreToolUse[0].matcher == "^(Bash|mcp__.*)$" and .hooks.PreToolUse[0].hooks == [{"type":"command","command":"python3 \"$(git rev-parse --show-toplevel)/scripts/codex-mention-guard.py\"","timeout":30,"statusMessage":"Checking GitHub writes for the Codex mention"}] and (.hooks | keys) == ["PreToolUse"]' .codex/hooks.json` exits 0.
+- S1: `jq -e '.hooks.PreToolUse == [{"matcher":"^(Bash|mcp__.*)$","hooks":[{"type":"command","command":"python3 \"$CLAUDE_PROJECT_DIR\"/scripts/codex-mention-guard.py","timeout":30,"onFailure":"block"}]}]' .claude/settings.json` exits 0, and `git diff ff68862d3e89bde9b1dad6a5a08597180fbb59f3 -- .claude/settings.json` shows only the added entry and the comma that joins it.
+- S2: `jq -e '. == {"description":"Blocks GitHub writes that break AGENTS.md hard safety rule 10. See issue 646.","hooks":{"PreToolUse":[{"matcher":"^(Bash|mcp__.*)$","hooks":[{"type":"command","command":"python3 \"$(git rev-parse --show-toplevel)/scripts/codex-mention-guard.py\"","timeout":30,"statusMessage":"Checking GitHub writes for the Codex mention"}]}]}}' .codex/hooks.json` exits 0. This pins the whole file as C2 gives it.
 - S3: from the repository root, the C2 command string with `$(git rev-parse --show-toplevel)` expanded by `bash -c`, given the B05 stdin, exits 2 with `codex-mention-form`. This shows the Codex command line finds the script; it does not show that Codex runs it.
 
 Standing fixture rule. When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it. The cold review and Codex review check each listed change. Model: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2. No existing test is expected to be affected: the existing hook and script tests run their programs directly, not through a client.
@@ -339,22 +349,23 @@ The issue asks the plan to state what the hook cannot see and how each gap is ha
 | Codex CLI skips a project's hooks until the project is trusted and the user trusts the exact hook definition in `/hooks`; "new or changed hooks are marked for review and skipped until trusted" (Codex "Hooks" page, "Review and trust hooks"). | Accepted (D3). The trust step is Hari's, on his machine. The page does not say whether a change to the script file, rather than to `hooks.json`, needs a new review. |
 | A Bash body built at run time that the script cannot read: a pipe into `--input -` or `--body-file -`, a file a program writes in the same command, a relative path after `cd`, a shell expansion (`$(...)`, `$VAR`, a backtick, an unquoted here-document), or a `gh` call behind another command such as `env` or `timeout`. | Blocked with `codex-mention-unreadable`: R9 when the file is missing or the source is a pipe; R12b for expansions, whether or not the mention appears; R12a for a prefixed `gh` call that contains the mention. A prefixed `gh` call without the mention in its command text is allowed, and R8, R9 and R12b do not apply to it, so a body it reads from a file or an expansion, such as `timeout 10 gh pr comment 7 --body-file note.md`, is not seen: accepted. A relative body path after `cd` is read against the hook's `cwd`, so when a file of that name exists there, the wrong file is read: accepted. A file that exists but is overwritten later in the same command is read as it is before the command runs: accepted. |
 | Bash fields other than `body` whose value comes from a file or a shell expansion: `-F query=@file` or `-f query="$(cat file)"` for `gh api graphql`, `-F title=@file`, `-F 'comments[][body]=@file'`. R8 reads a file only for a `body` field, and R12b covers expansions only in a body value. | Not seen. Accepted; a GraphQL write or a review with inline comments built this way is not checked. |
-| Writes by other routes: `curl` or another HTTP client to the GitHub API, a script that calls `gh` inside it, a `gh` alias, Codex's `apply_patch` or tools that "opt out of the default hook path" (Codex page). | Not seen. Accepted, because AGENTS.md "GitHub issues and pull requests" names `gh api` REST routes as the route. |
+| Writes by other routes: `curl` or another HTTP client to the GitHub API, a script that calls `gh` inside it, a user alias set with `gh alias set`, Codex's `apply_patch` or tools that "opt out of the default hook path" (Codex page). | Not seen. Accepted, because AGENTS.md "GitHub issues and pull requests" names `gh api` REST routes as the route. |
 | GitHub MCP tools outside the R1 table, which R1 allows without inspection: for example `discussion_comment_write`, `projects_write`, `merge_pull_request` (its `commit_title` and `commit_message`), and a write tool renamed by a later GitHub MCP server version. | Not seen. Accepted; a renamed write tool is not seen until R1 is updated. |
 | `gh pr create` and `gh issue create` bodies that R8 does not read: `--fill`, `--fill-first` and `--fill-verbose` (commit messages), `--template`, `--editor` and `--web`; and `gh issue comment` or `gh pr comment` with `--editor` or `--web`. | Not seen. Accepted. |
 | GitHub MCP servers whose name lacks `github`, such as servers `claude-code-action` adds, and GitHub Actions hook loading. | Not seen. Accepted until issue #31 settles hooks in GitHub Actions; for Codex, D4. |
 | Encoded forms: HTML entities, a full-width at-sign, invisible characters between the at-sign and `codex`. | Not detected. Accepted: whether the connector reacts to them is not known. |
 | `python3` missing, a crash, or the hook exceeds its timeout. | Claude Code: blocked, because C1 sets `"onFailure": "block"`; a broken hook stops every Bash and MCP call until fixed, a risk accepted by name ([decision 7254982568](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7254982568) point 7). Codex documents no equivalent, so there the call goes ahead: accepted. The script bounds its only slow step (R14). `python3`: D2. |
-| A mod can approve a call a Claude Code `PreToolUse` hook blocked, on a machine without managed settings or Team or Enterprise login (hooks guide, "Hooks and permission modes"). For Codex, `--dangerously-bypass-hook-trust` and `[features] hooks = false` turn checks off. | Accepted; no repository change can prevent either. |
+| A mod can approve a call a Claude Code `PreToolUse` hook blocked, on a machine without managed settings or Team or Enterprise login (hooks guide, "Hooks and permission modes"). For Claude Code, `"disableAllHooks": true` in a settings file turns hooks off (hooks guide: "To disable hooks, set `"disableAllHooks": true` in your settings file"), and under `allowManagedHooksOnly` "Hooks in your user, project, and local settings files don't run" (same guide). For Codex, `--dangerously-bypass-hook-trust` and `[features] hooks = false` turn checks off. | Accepted; no repository change can prevent any of these. |
+| A `GH_REPO=<o>/<r>` prefix on a `gh api` write whose endpoint uses `{owner}/{repo}` placeholders. gh fills the placeholders from "the repository of the current directory or the repository specified in the `GH_REPO` environment variable" (gh 2.89.0 `gh api --help`), but C6 runs in the hook's environment, so the lookup checks that issue number in the repository of `cwd`. It matters only for writes to another repository. | Not seen. Accepted by name ([decision 7255264168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7255264168) point 4). |
 | Edits that add the mention to a pull request comment. | Blocked (R3), stricter than rule 10. |
 
 ## Acceptance commands
 
-1. `python3 -m unittest discover -s scripts/tests -p test_codex_mention_guard.py -v`: ends with `Ran 66 tests` and `OK` (32 B, 18 M, 2 E and 14 X rows, counted from the test map by script).
+1. `python3 -m unittest discover -s scripts/tests -p test_codex_mention_guard.py -v`: ends with `Ran 71 tests` and `OK` (36 B, 18 M, 2 E and 15 X rows, counted from the test map by script).
 2. `python3 -m py_compile scripts/codex-mention-guard.py`: exit 0.
 3. S1, S2 and S3 above.
 4. The existing suites, run on the base commit first and then on the branch, with the same result: `.claude/hooks/tests/require-handoff.test.sh`, `.claude/hooks/tests/start-dockerd.test.sh`, `python3 -m unittest discover -s scripts/tests -p test_decision_log.py`.
-5. `git diff --name-only 5827218da825efe2dc1489f9f3bf4d91f3dcf66d` lists exactly the five files in "Scope", and `git diff 5827218da825efe2dc1489f9f3bf4d91f3dcf66d -- AGENTS.md` adds only the R17 sentence.
+5. `git diff --name-only ff68862d3e89bde9b1dad6a5a08597180fbb59f3` lists exactly the five files in "Scope", and `git diff ff68862d3e89bde9b1dad6a5a08597180fbb59f3 -- AGENTS.md` adds only the R17 sentence.
 6. `npm run check:docs`: warnings disposed under docs/agents/pull-requests.md rule 8.
 7. ASCII check of the five files: no byte above 0x7F.
 8. L1 in the implementing session, if that session has loaded the new entry. Record the outcome either way; a probe that is not blocked is not a failure of this pull request, it is evidence about D1, whose risk Hari accepted.
@@ -385,7 +396,7 @@ Running `scripts/tests/test_codex_mention_guard.py` in CI is optional and deferr
 
 ## Plan-check answers
 
-(a) Effort that scales with a number unknown at planning time: none. The test cases are a fixed list of 66. The review rounds follow docs/agents/pull-requests.md rule 8's budget. L1 and L2 are one probe each.
+(a) Effort that scales with a number unknown at planning time: none. The test cases are a fixed list of 71. The review rounds follow docs/agents/pull-requests.md rule 8's budget. L1 and L2 are one probe each.
 
 (b) Where the plan is stricter than its authority (no parent plan exists; the authority is the issue body, the decision and rule 10), and why:
 1. Detection is case-insensitive and matches inside longer words and addresses, such as `@codex-bot` or `x@codex.io`. Why: the issue says "in any form", and a false block costs one rewrite.
@@ -402,26 +413,28 @@ Running `scripts/tests/test_codex_mention_guard.py` in CI is optional and deferr
 
 ## Size estimate
 
-Estimate, made 2026-11-29 from the length of the existing hook and script test files and the test map: 5 files; about 320 added lines in the script, about 450 in the test suite, 12 in `.claude/settings.json`, 20 in `.codex/hooks.json`, 1 changed line in `AGENTS.md`; about 800 changed lines in all. Size is reported, not enforced.
+Estimate, made 2026-11-29 from the length of the existing hook and script test files and the test map: 5 files; about 340 added lines in the script, about 490 in the test suite, 12 in `.claude/settings.json`, 20 in `.codex/hooks.json`, 1 changed line in `AGENTS.md`; about 860 changed lines in all. Size is reported, not enforced.
 
 ## Sources
 
-- Issue #646 body and decision 7253626276, read 2026-11-29.
+- Issue #646 body and decisions 7253626276, 7254982568 and 7255264168, read 2026-11-29.
 - AGENTS.md hard safety rules 10 and 12 and "GitHub issues and pull requests", at the base commit.
 - Claude Code hooks reference, https://code.claude.com/docs/en/hooks, read 2026-11-29 through a fetch subagent: "PreToolUse hooks receive `tool_name`, `tool_input`, and `tool_use_id`" ("PreToolUse input"); "The message that comes with the block is your hook's stderr" and "Claude receives the hook's stderr as the tool's error" ("Exit code 2"); "Exit code 1 without valid JSON output is a non-blocking error ... If your hook is meant to enforce a policy, use `exit 2`" ("Other exit codes"); "On `PreToolUse`, a timed-out `command`, `http`, or `mcp_tool` hook doesn't block the tool call" ("Timeouts"); a matcher with other characters is a "JavaScript regular expression, unanchored", "wrap the pattern in `^` and `$`", and "MCP tools follow the naming pattern `mcp__<server>__<tool>`" ("Matcher patterns", "Match MCP tools"); Bash `tool_input` field `command`. No last-updated date is shown.
 - Claude Code hooks reference, "Block the action when a hook fails" and "Timeouts", read 2026-11-29 through a fetch subagent: "To block the action instead, set `"onFailure": "block"` on a `command`, `http`, or `mcp_tool` hook. Requires Claude Code v2.1.295 or later."; failures include "**Can't start**", "**Exit code other than 0 or 2**" and "**Timeout**"; "On `PreToolUse`, a timed-out `command`, `http`, or `mcp_tool` hook doesn't block the tool call, except for hooks whose failure blocks the action."
 - Claude Code hooks guide, https://code.claude.com/docs/en/hooks-guide, read 2026-11-29 through the same subagent: "a hook's `"deny"` holds in every permission mode" and the note that "a mod can approve a call your `PreToolUse` hook blocked" ("Hooks and permission modes"). That the exit-2 block holds in every permission mode as the `deny` decision does is inferred, not stated in the quoted text.
 - Codex "Hooks", https://learn.chatgpt.com/docs/hooks (https://developers.openai.com/codex/hooks redirects there), read 2026-11-29 through a fetch subagent: hook files include "Trusted project: `.codex/hooks.json`"; "Codex checks `.codex` directories from the project root to the working directory and loads hooks only from trusted project layers"; "Before a non-managed hook can run, Codex requires you to review and trust the exact hook definition"; "Codex records trust against the hook's current hash, so new or changed hooks are marked for review and skipped until trusted"; events sit under a top-level `"hooks"` object ("Config shape"); "`timeout` is in seconds"; "Every command hook receives one JSON object on `stdin`"; PreToolUse input includes `tool_name`, `tool_use_id` and `tool_input`, and "`Bash` and `apply_patch` use `tool_input.command`"; MCP tools are matched by names "such as `mcp__filesystem__read_file`"; shell commands and unified exec match as `Bash` ("Tool coverage"); "You can also use exit code `2` and write the blocking reason to `stderr`" ("PreToolUse"); "For Bash commands and `apply_patch`, `updatedInput` must include a string `command` field"; "Treat tool hooks as a useful guardrail, not a complete enforcement boundary."; cloud orchestration "supports only Global MCP hooks"; "`commandWindows` is an optional Windows-only command override". Hooks are on by default ("Hooks are enabled by default."). No last-updated date is shown. Part of the page's introduction reached this session only as a model summary and is not relied on.
-- `gh api --help` and `gh issue|pr <subcommand> --help`, gh 2.89.0, run 2026-11-29.
+- `gh api --help`, `gh issue --help`, `gh pr --help` and `gh issue|pr <subcommand> --help`, gh 2.89.0, run 2026-11-29: "ALIASES gh issue new", "ALIASES gh pr new", and the `GH_REPO` placeholder sentence quoted under "Gaps".
 - GitHub REST, "REST API endpoints for issues", https://docs.github.com/en/rest/issues/issues, read 2026-11-29: "You can identify pull requests by the pull_request key." and `GET /repos/{owner}/{repo}/issues/{issue_number}`.
 - GitHub REST, "REST API endpoints for issue comments", https://docs.github.com/en/rest/issues/comments, read 2026-11-29: "Every pull request is an issue, but not every issue is a pull request."; `POST /repos/{owner}/{repo}/issues/{issue_number}/comments`; `PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}`.
 - GitHub REST, "REST API endpoints for pull request reviews", https://docs.github.com/en/rest/pulls/reviews, read 2026-11-29: `POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews`.
 - GitHub MCP tool definitions as they appeared in this session, 2026-11-29: tool metadata, not official documentation.
+- Claude Code hooks guide, https://code.claude.com/docs/en/hooks-guide, read 2026-11-29 through a fetch subagent: "To disable hooks, set `"disableAllHooks": true` in your settings file." ("Configure hook location"); "Hooks in your user, project, and local settings files don't run and aren't listed" under `allowManagedHooksOnly` ("/hooks shows no hooks configured").
+- Codex "Environment variables", https://learn.chatgpt.com/codex/config-file/environment-variables, read 2026-11-29 through a fetch subagent: `CODEX_HOME`, default `~/.codex`, "Sets the root for Codex state, including config, auth, logs, sessions, skills, and standalone package metadata." ("Core locations"). It is named in R16 and X15 only as an example of a Codex variable.
 - Documentation tools used: web-fetch subagents for the code.claude.com, learn.chatgpt.com and docs.github.com pages, and the local `gh` help. No Kafka, librdkafka, Confluent.Kafka or Event Hubs behaviour is relied on.
 
 ## Open questions for Hari
 
-None. [decision 7254982568](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7254982568) answered Q1 to Q6 of r3.
+None. [decision 7254982568](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7254982568) answered Q1 to Q6 of r3, and [decision 7255264168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7255264168) answered the handoff on r4.
 
 ## Stop rule
 
