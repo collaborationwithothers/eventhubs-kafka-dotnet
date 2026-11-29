@@ -127,6 +127,52 @@ public sealed class KafkaStatisticsLifetimeTests
     }
 
     [Fact]
+    public async Task Given_CompletionDeadlinePassesInRealTimeOnly_When_CallerCancels_Then_OnlyCancellationIsReported()
+    {
+        var clock = new NanosecondTimeProvider(10_000_000_000);
+        var sink = new RecordingStatisticsSink();
+        using var metrics = new KafkaStatisticsMetrics();
+        await using var session = NewSession(clock, sink, metrics, TimeSpan.FromMilliseconds(100));
+        using var cancellation = new CancellationTokenSource();
+        using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellation.Token, TestContext.Current.CancellationToken);
+
+        clock.SetTimestamp(12_000_000_100);
+        Task<KafkaStatisticsCompletion> completionTask = session.CompleteAsync(ExpectedBroker, linkedCancellation.Token);
+        clock.SetTimestamp(12_000_001_000);
+        session.Capture(StatisticsTestSupport.Report("test-client", 12_000_001, 2_000_001));
+        await sink.WaitForReportsAsync(1);
+        WaitRealTime(200);
+        cancellation.Cancel();
+
+        KafkaStatisticsCompletion completion = await completionTask;
+
+        Assert.False(completion.IsComplete);
+        Assert.Contains(completion.Diagnostics, item => item.Code == "completion_cancelled");
+        Assert.DoesNotContain(completion.Diagnostics, item => item.Code == "completion_timeout");
+        Assert.Equal(ExpectedBroker, completion.MissingBrokers);
+        Assert.DoesNotContain(sink.Reports.Single().Diagnostics, item => item.Code == "future_native_timestamp");
+    }
+
+    [Fact]
+    public void Given_NanosecondClockTimers_When_RealTimeAndClockPassDueTime_Then_NoTimerFires()
+    {
+        var clock = new NanosecondTimeProvider(10_000_000_000);
+        int fired = 0;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100), clock);
+        ITimer timer = clock.CreateTimer(_ => Interlocked.Increment(ref fired), null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan);
+        clock.SetTimestamp(10_101_000_000);
+        WaitRealTime(200);
+        Assert.False(cancellation.IsCancellationRequested);
+        Assert.Equal(0, Volatile.Read(ref fired));
+        Assert.True(timer.Change(TimeSpan.Zero, TimeSpan.FromMilliseconds(1)));
+        WaitRealTime(200);
+        Assert.Equal(0, Volatile.Read(ref fired));
+        timer.Dispose();
+        Assert.Throws<ArgumentNullException>(() => clock.CreateTimer(null!, null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan));
+    }
+
+    [Fact]
     public async Task Given_CompletionAndDisposeRace_When_DisposeRunsDuringCoverageWait_Then_ReturnsBoundedIncompleteResult()
     {
         var clock = new ManualTimeProvider();
@@ -178,6 +224,13 @@ public sealed class KafkaStatisticsLifetimeTests
         Assert.Contains(completion.Diagnostics, item => item.Code == "oversized_snapshot");
         KafkaStatisticsReport report = Assert.Single(sink.Reports);
         Assert.Equal(12_900_000, report.Snapshot!.TimestampMicroseconds);
+    }
+
+    // Spends real time with the fake clock held still, so a timer built on real time would be due during the wait.
+    private static void WaitRealTime(int milliseconds)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < milliseconds) Thread.Sleep(10);
     }
 
     private static Task<KafkaStatisticsCompletion> CompleteAsync(KafkaStatisticsSession session) =>
