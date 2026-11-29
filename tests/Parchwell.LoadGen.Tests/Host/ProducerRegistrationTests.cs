@@ -240,8 +240,9 @@ public sealed class ProducerRegistrationTests
         values["LoadGen__UploadTimeout"] = "00:00:01";
         if (loadIndependentBudgets)
         {
-            // Production's cleanup timeout is 10 s. The worker finalisation deadlines are not
-            // controlled by the test clock, so they get a budget that CPU contention cannot spend.
+            // Production's cleanup timeout is 10 s. These budgets bound the deadlines the test clock
+            // does not control (registration, session cleanup, upload, the ledger store's drain and the
+            // producer drain's elapsed check), so only a stall of 10 s or more can expire them.
             foreach (string key in new[]
             {
                 "LoadGen__CleanupTimeout", "LoadGen__ProducerDrainTimeout", "LoadGen__LedgerDrainTimeout",
