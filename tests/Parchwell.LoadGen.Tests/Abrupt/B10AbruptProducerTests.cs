@@ -568,6 +568,66 @@ public sealed class B10AbruptProducerTests
         }
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Given_DisposeOutlastsRealCleanupBudget_When_ReadinessAroundRelease_Then_ReleaseBoundaryAloneDecides(int ticksFromRelease)
+    {
+        var release = new DateTimeOffset(2026, 11, 7, 0, 0, 0, TimeSpan.Zero);
+        var clock = new ReleaseBoundaryClock(release.AddTicks(ticksFromRelease));
+        await using var fixture = new Fixture(clock: clock);
+        fixture.Native.OnDispose = () => WaitRealTime(1200);
+        fixture.Native.OnProduce = (_, _) => throw new InvalidOperationException("synthetic_invocation_observed");
+        byte[] payload = GeneratedPayload();
+        JsonElement selection = JsonSerializer.SerializeToElement(new[] { new
+        {
+            attempt_id = "predecessor-cross_restart-0", key = "B10/run-1/C1/1/cross_restart", sequence = 0,
+            payload_length = payload.Length, payload_sha256 = Convert.ToHexStringLower(SHA256.HashData(payload))
+        } });
+        Task operation = Task.Run(() => fixture.Runner.RunSuccessorAsync(Profile(), fixture.Identity, fixture.Options, selection, release, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        if (ticksFromRelease < 0)
+        {
+            await clock.WaitObserved.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Empty(fixture.Native.Calls); Assert.False(operation.IsCompleted); clock.Advance(TimeSpan.FromTicks(1));
+        }
+        if (ticksFromRelease > 0)
+        {
+            Assert.Equal("b10_abrupt_successor_late", (await Assert.ThrowsAsync<InvalidDataException>(() => operation)).Message); Assert.Empty(fixture.Native.Calls);
+        }
+        else
+        {
+            Assert.Equal("synthetic_invocation_observed", (await Assert.ThrowsAsync<InvalidOperationException>(() => operation)).Message);
+            Assert.Single(fixture.Native.Calls); Assert.Equal(release, clock.GetUtcNow());
+        }
+    }
+
+    [Fact]
+    public async Task Given_ReleaseBoundaryClockTimers_When_RealTimeAndClockPassDueTime_Then_NoTimerFires()
+    {
+        var clock = new ReleaseBoundaryClock(new DateTimeOffset(2026, 11, 7, 0, 0, 0, TimeSpan.Zero));
+        int fired = 0;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100), clock);
+        ITimer timer = clock.CreateTimer(_ => Interlocked.Increment(ref fired), null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan);
+        clock.Advance(TimeSpan.FromMilliseconds(101));
+        WaitRealTime(200);
+        Assert.False(cancellation.IsCancellationRequested);
+        Assert.Equal(0, Volatile.Read(ref fired));
+        Assert.True(timer.Change(TimeSpan.Zero, TimeSpan.FromMilliseconds(1)));
+        WaitRealTime(200);
+        Assert.Equal(0, Volatile.Read(ref fired));
+        timer.Dispose();
+        await timer.DisposeAsync();
+        Assert.Throws<ArgumentNullException>(() => clock.CreateTimer(null!, null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan));
+    }
+
+    // Spends real time with the fake clock held still, so a timer built on real time would be due during the wait.
+    private static void WaitRealTime(int milliseconds)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < milliseconds) Thread.Sleep(10);
+    }
+
     [Fact]
     public async Task Given_MissingPersistenceOnGenuineCallback_When_Running_Then_GuardBlocksControl()
     {
@@ -1111,6 +1171,19 @@ public sealed class B10AbruptProducerTests
             return Interlocked.Read(ref ticks);
         }
         internal void Advance(TimeSpan duration) => Interlocked.Add(ref ticks, duration.Ticks);
+        // Timers never fire, so only comparisons of the elapsed time the test sets can decide a budget.
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return new InertTimer();
+        }
+
+        private sealed class InertTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     private sealed class ManualClock : TimeProvider
