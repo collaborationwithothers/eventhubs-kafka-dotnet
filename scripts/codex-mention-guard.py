@@ -97,12 +97,18 @@ class Simple:
     def __init__(self):
         self.words = []
         self.heredocs = []
+        self.subs = []  # substitutions in dropped redirection targets
 
 
 def skip_balanced(text, i):
-    """text[i] is "("; return the index after its matching ")"."""
+    """text[i] is "("; return the index after its matching ")".
+
+    Quotes, comments and here-documents inside are skipped, so an apostrophe
+    in a comment or a here-document does not pair with a later quote.
+    """
     depth = 0
     n = len(text)
+    pending = []  # (delimiter, strip_tabs) of here-documents waiting for their lines
     while i < n:
         c = text[i]
         if c == "\\":
@@ -121,6 +127,27 @@ def skip_balanced(text, i):
             if i >= n:
                 raise Unsplittable()
             i += 1
+            continue
+        if c == "#" and (i == 0 or text[i - 1] in " \t\n;&|("):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if text.startswith("<<", i) and not text.startswith("<<<", i):
+            j = i + 2
+            strip = text.startswith("-", j)
+            j += 1 if strip else 0
+            while j < n and text[j] in " \t":
+                j += 1
+            word, j = read_word(text, j)
+            pending.append((word.value, strip))
+            i = j
+            continue
+        if c == "\n":
+            i += 1
+            for delimiter, strip in pending:
+                heredoc = Heredoc(delimiter, True, strip)
+                i = read_heredoc(text, i, heredoc)
+            pending = []
             continue
         if c == "(":
             depth += 1
@@ -296,6 +323,7 @@ def split_commands(text):
         word, i = read_word(text, i)
         last_end = i
         if redirect is not None:
+            cur.subs.extend(word.subs)
             if redirect in ("<<", "<<-"):
                 heredoc = Heredoc(word.value, word.quoted, redirect == "<<-")
                 cur.heredocs.append(heredoc)
@@ -464,11 +492,35 @@ class Scan:
         self.prefixed_gh = False
 
 
+def heredoc_substitutions(content):
+    """Texts of the $(...) and backtick substitutions in an unquoted here-document."""
+    found = []
+    i = 0
+    while i < len(content):
+        c = content[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c in "$`":
+            j = substitution_end(content, i)
+            if j:
+                found.append(substitution_text(content, i, j))
+                i = j
+                continue
+        i += 1
+    return found
+
+
 def scan_command(text, outer, scan):
     for simple in split_commands(text):
+        subs = list(simple.subs)
         for word in simple.words:
-            for sub in word.subs:
-                scan_command(sub, False, scan)
+            subs.extend(word.subs)
+        for heredoc in simple.heredocs:
+            if not heredoc.quoted:
+                subs.extend(heredoc_substitutions(heredoc.content))
+        for sub in subs:
+            scan_command(sub, outer, scan)
         words = command_words(simple)
         if not words:
             continue
