@@ -97,7 +97,9 @@ if [[ -z "$issue" ]]; then
   [[ -n "$issue" ]] || warn "no issue found from PARCHWELL_ISSUE, branch '$branch' or an open pull request, so the handoff was not checked."
 fi
 
-# Prints one line per marked comment created since the session started.
+# Prints one line per marked comment created since the session started whose
+# author_association is OWNER, MEMBER or COLLABORATOR; other marked comments
+# print nothing and do not count.
 # Pages by number: AGENTS.md forbids gh api --paginate, whose next-page URLs
 # the session proxy refuses.
 marked_comments() { # issue_or_pr_number
