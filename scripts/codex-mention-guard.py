@@ -172,7 +172,10 @@ def substitution_end(text, i):
 
 
 def substitution_text(text, i, j):
-    return text[i + 1:j - 1] if text[i] == "`" else text[i + 2:j - 1]
+    if text[i] != "`":
+        return text[i + 2:j - 1]
+    # The shell removes the backslash from \$, \` and \\ inside backticks before it runs the text.
+    return re.sub(r"\\([$`\\])", r"\1", text[i + 1:j - 1])
 
 
 def read_word(text, i):
