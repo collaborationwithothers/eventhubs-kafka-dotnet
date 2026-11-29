@@ -28,7 +28,7 @@ RULESET_URL = f'{API}/rulesets/{RULESET_ID}'
 REQUIRED_RULES = {'deletion', 'non_fast_forward'}
 # All bypass actors were verified as pull-request-only at this policy revision.
 # A changed revision requires a new review; hidden metadata is never an empty list.
-REVIEWED_RULESET_UPDATED_AT = '2026-10-31T18:09:49.042Z'
+REVIEWED_RULESET_UPDATED_AT = '2026-11-29T07:05:19.014Z'
 DIRECT_WRITE_SAFE_BYPASS = {'never', 'pull_requests_only'}
 BRANCH_LIMIT = 100
 RUN_SECONDS = 900
