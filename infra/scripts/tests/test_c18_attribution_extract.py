@@ -90,7 +90,7 @@ class Fixture:
         return 0
 
     def run(self):
-        """Returns (exit code or None, failure reason or None, sorted names under --out)."""
+        """Returns (failure reason or None, sorted names under --out)."""
         with tempfile.TemporaryDirectory() as directory, \
                 mock.patch.object(module, 'MANIFESTS', {'C0': (1, sha(self.served.get('manifest', self.manifest_bytes())))}), \
                 mock.patch.object(module, 'OBJECTS', self.table()):
@@ -143,7 +143,7 @@ class ExtractTests(unittest.TestCase):
         fixture = Fixture()
         good = fixture.manifest_bytes()
         with mock.patch.object(module, 'MANIFESTS', {'C0': (1, sha(good))}), mock.patch.object(module, 'OBJECTS', fixture.table()):
-            fixture.served['manifest'] = good + b' '
+            fixture.served['manifest'] = good[:-1] + (b'X' if good[-1:] != b'X' else b'Y')
             with tempfile.TemporaryDirectory() as directory:
                 out = Path(directory) / 'out'
                 with self.assertRaises(module.Failure) as raised:

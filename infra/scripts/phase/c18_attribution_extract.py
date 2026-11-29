@@ -19,6 +19,8 @@ import tempfile
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
+import http.client
 
 REPOSITORY = 'collaborationwithothers/eventhubs-kafka-dotnet'
 SOURCE_RUN_ID = '46239450604'
@@ -117,11 +119,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def fetch_artifact(artifact_id):
     """Download a run artifact ZIP. The token goes to api.github.com only, never to the redirect target."""
     url = f'https://api.github.com/repos/{REPOSITORY}/actions/artifacts/{artifact_id}/zip'
-    request = urllib.request.Request(url, headers={'Authorization': f'Bearer {os.environ["GH_TOKEN"]}',
-                                                   'Accept': 'application/vnd.github+json',
-                                                   'X-GitHub-Api-Version': '2022-11-28'})
     opener = urllib.request.build_opener(_NoRedirect)
     try:
+        request = urllib.request.Request(url, headers={'Authorization': f'Bearer {os.environ["GH_TOKEN"]}',
+                                                       'Accept': 'application/vnd.github+json',
+                                                       'X-GitHub-Api-Version': '2022-11-28'})
         try:
             response = opener.open(request, timeout=120)
         except urllib.error.HTTPError as error:
@@ -133,7 +135,7 @@ def fetch_artifact(artifact_id):
             response = urllib.request.urlopen(urllib.request.Request(target), timeout=300)
         with response:
             return response.read()
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, http.client.HTTPException):
         raise Failure('manifest_hash_mismatch')
 
 
@@ -145,7 +147,7 @@ def read_manifest(phase, fetch):
     artifact_id, expected = MANIFESTS[phase]
     try:
         member = zipfile.ZipFile(io.BytesIO(fetch(artifact_id))).read('archive-manifest.json')
-    except (zipfile.BadZipFile, KeyError, OSError):
+    except (zipfile.BadZipFile, KeyError, OSError, zlib.error, EOFError, NotImplementedError, RuntimeError):
         raise Failure('manifest_hash_mismatch')
     if sha256(member) != expected:
         raise Failure('manifest_hash_mismatch')
