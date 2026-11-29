@@ -61,9 +61,19 @@ public sealed class ProducerRegistrationTests
         var lifecycle = new RecordingLifecycle("success");
         var producer = new ProducerFactoryTracker();
         producer.AssertRegistrationComplete = () => Assert.Equal("success", lifecycle.RegistrationResult);
+        // The no-selection clock reads each timer's operation from the current activity, and
+        // activities exist only while a listener samples the source. This listener records nothing.
+        using var activityListener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Parchwell.Workers",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            SampleUsingParentId = (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllData
+        };
+        ActivitySource.AddActivityListener(activityListener);
         try
         {
-            IHost host = CreateHost(output, lifecycle, producer, runSeconds: 1);
+            IHost host = CreateHost(output, lifecycle, producer, runSeconds: 1,
+                timeProvider: new WorkerDeadlineTimeProvider(), loadIndependentBudgets: true);
             using var completionOutput = new StringWriter();
             int exitCode = await Program.RunAsync([], completionOutput: completionOutput, hostFactory: () => host);
 
@@ -103,14 +113,21 @@ public sealed class ProducerRegistrationTests
         ActivitySource.AddActivityListener(activityListener);
         try
         {
-            using IHost host = CreateHost(output, lifecycle, producer, runSeconds: 1, publisherFails: true, runId: runId);
+            using IHost host = CreateHost(output, lifecycle, producer, runSeconds: 1, publisherFails: true, runId: runId,
+                timeProvider: new WorkerDeadlineTimeProvider(), loadIndependentBudgets: true);
 
-            await host.StartAsync(TestContext.Current.CancellationToken);
-            await host.WaitForShutdownAsync(TestContext.Current.CancellationToken);
-            await host.StopAsync(TestContext.Current.CancellationToken);
+            // No finalisation deadline fires under this clock, so a wait that never ends would hang
+            // the test; this bound turns it into a failure.
+            using var outerBound = new CancellationTokenSource(TimeSpan.FromSeconds(15), TimeProvider.System);
+            using var testBound = CancellationTokenSource.CreateLinkedTokenSource(
+                outerBound.Token, TestContext.Current.CancellationToken);
+            await host.StartAsync(testBound.Token);
+            await host.WaitForShutdownAsync(testBound.Token);
+            await host.StopAsync(testBound.Token);
 
             Assert.Equal(1, host.Services.GetRequiredService<LoadGenWorker>().ExitCode);
             Assert.True(producer.Called);
+            Assert.Equal(1, ((AvailablePublisher)host.Services.GetRequiredService<IRunArtifactPublisher>()).PublishCalls);
             Assert.Equal(1, lifecycle.DiagnosticsAttempts);
             Assert.Equal(0, lifecycle.CompletionAttempts);
             Assert.Equal([ActivityStatusCode.Error], diagnosticActivities);
@@ -208,7 +225,7 @@ public sealed class ProducerRegistrationTests
 
     private static IHost CreateHost(string output, RecordingLifecycle lifecycle, ProducerFactoryTracker producer, int runSeconds,
         bool publisherFails = false, TimeProvider? timeProvider = null, Func<Task>? holdEvidenceWriter = null,
-        Action<Task>? evidenceWriterTaskCaptured = null, string? runId = null)
+        Action<Task>? evidenceWriterTaskCaptured = null, string? runId = null, bool loadIndependentBudgets = false)
     {
         Dictionary<string, string> values = LoadGenHostProcessTests.CreateInputs(output);
         if (runId is not null)
@@ -221,6 +238,17 @@ public sealed class ProducerRegistrationTests
         values["LoadGen__MaxScheduleLateness"] = "00:00:05";
         values["LoadGen__CleanupTimeout"] = "00:00:00.100";
         values["LoadGen__UploadTimeout"] = "00:00:01";
+        if (loadIndependentBudgets)
+        {
+            // Production's cleanup timeout is 10 s. The worker finalisation deadlines are not
+            // controlled by the test clock, so they get a budget that CPU contention cannot spend.
+            foreach (string key in new[]
+            {
+                "LoadGen__CleanupTimeout", "LoadGen__ProducerDrainTimeout", "LoadGen__LedgerDrainTimeout",
+                "LoadGen__StatisticsCompletionTimeout", "LoadGen__EvidenceCompletionTimeout", "LoadGen__UploadTimeout"
+            })
+                values[key] = "00:00:10";
+        }
         LoadGenHostProcessTests.SyncNativeMonitoring(values);
         string[] args = values.Select(pair => "--" + pair.Key.Replace("__", ":", StringComparison.Ordinal) + "=" + pair.Value).ToArray();
         return Program.BuildHostCore(args, services =>
@@ -383,9 +411,12 @@ public sealed class ProducerRegistrationTests
 
     private sealed class AvailablePublisher(string output, bool fail = false) : IRunArtifactPublisher
     {
+        private int _publishCalls;
+        public int PublishCalls => Volatile.Read(ref _publishCalls);
         public bool IsAvailable => true;
         public Task PublishAsync(RunExecutionResult result, RunPublicationOptions options, CancellationToken cancellationToken)
         {
+            Interlocked.Increment(ref _publishCalls);
             cancellationToken.ThrowIfCancellationRequested();
             Assert.True(File.Exists(Path.Combine(output, "ledger.jsonl")));
             Assert.True(File.Exists(Path.Combine(output, "manifest.json")));
@@ -444,7 +475,10 @@ public sealed class ProducerRegistrationTests
         }
     }
 
-    private sealed class WorkerDeadlineTimeProvider(string selectedOperation) : TimeProvider
+    // With a selected operation, that one finalisation deadline expires and the other finalisation
+    // deadlines never fire. With no selected operation, no finalisation deadline fires. Timers
+    // created outside the eight finalisation operations use the system clock in both modes.
+    private sealed class WorkerDeadlineTimeProvider(string? selectedOperation = null) : TimeProvider
     {
         private readonly Dictionary<string, int> _operationDeadlineCounts = new(StringComparer.Ordinal);
         private readonly List<string> _expired = [];
@@ -458,6 +492,10 @@ public sealed class ProducerRegistrationTests
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             string? operation = Activity.Current?.GetTagItem("operation") as string;
+            if (selectedOperation is null)
+                return IsWorkerFinalisationOperation(operation) && dueTime != Timeout.InfiniteTimeSpan
+                    ? new WorkerManualTimer()
+                    : TimeProvider.System.CreateTimer(callback, state, dueTime, period);
             int occurrence = 0;
             if (dueTime != Timeout.InfiniteTimeSpan && operation is not null)
             {
