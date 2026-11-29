@@ -40,7 +40,9 @@ consumer_processing:
     C0:
       stop: {after_start_line_ms: 60000, shutdown_mode: close}
       subject_instances: 2
+      debug: cgrp
     C1:
       stop: {after_start_line_ms: 60000, shutdown_mode: close}
       subject_instances: 2
+      debug: cgrp
       static_membership: {subject: c06-subject, witness: c06-witness}

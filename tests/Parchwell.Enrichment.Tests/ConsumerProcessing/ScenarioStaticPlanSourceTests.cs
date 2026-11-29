@@ -21,6 +21,7 @@ public sealed class ScenarioStaticPlanSourceTests
         ConsumerProcessingPlan plan = Source(ScenarioPlanSourceTests.Options("C06", phase, role)).GetPlan("C06", phase)!;
         Assert.Equal(phase, plan.ConfigurationId);
         Assert.Equal(instanceId, plan.GroupInstanceId);
+        Assert.Equal("cgrp", plan.DebugContexts);
         Assert.Equal(subject, plan.StopConfigured);
         Assert.Equal(subject ? "close" : null, plan.ShutdownMode);
         Assert.True(plan.RecordsConsumerErrors);
@@ -43,6 +44,30 @@ public sealed class ScenarioStaticPlanSourceTests
     [InlineData("C1", "witness")]
     public void Given_C18_When_PlanBuilt_Then_GroupInstanceIdIsNull(string phase, string role) =>
         Assert.Null(Source(ScenarioPlanSourceTests.Options("C18", phase, role)).GetPlan("C18", phase)!.GroupInstanceId);
+
+    [Theory]
+    [InlineData("C0", "subject")]
+    [InlineData("C0", "witness")]
+    [InlineData("C1", "subject")]
+    [InlineData("C1", "witness")]
+    public void Given_C18_When_PlanBuilt_Then_DebugContextsIsNull(string phase, string role) =>
+        Assert.Null(Source(ScenarioPlanSourceTests.Options("C18", phase, role)).GetPlan("C18", phase)!.DebugContexts);
+
+    [Theory]
+    [InlineData("C03", "C0", "subject")]
+    [InlineData("C03", "C0", "witness")]
+    [InlineData("C03", "C1", "subject")]
+    [InlineData("C03", "C1", "witness")]
+    [InlineData("C10", "C0", "subject")]
+    [InlineData("C10", "C0", "witness")]
+    [InlineData("C10", "C1", "subject")]
+    [InlineData("C10", "C1", "witness")]
+    [InlineData("C01", "C0", "subject")]
+    [InlineData("C01", "C0", "witness")]
+    [InlineData("C01", "C1", "subject")]
+    [InlineData("C01", "C1", "witness")]
+    public void Given_OtherConsumerItems_When_PlanBuilt_Then_DebugContextsIsNull(string scenario, string phase, string role) =>
+        Assert.Null(Source(ScenarioPlanSourceTests.Options(scenario, phase, role)).GetPlan(scenario, phase)!.DebugContexts);
 
     [Fact]
     public void Given_BuildOutput_When_Listed_Then_C06ScenarioIsPresent() =>

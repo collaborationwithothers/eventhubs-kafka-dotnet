@@ -11,8 +11,8 @@ public sealed class StaticConsumerProcessingDefinitionTests
 {
     private const string Profile = "scenarios/profiles/c01-consumer.yaml";
     private const string ProfileSlug = "c01-consumer";
-    private const string C0Entry = "C0:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2";
-    private const string C1Entry = "C1:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2\n      static_membership: {subject: c06-subject, witness: c06-witness}";
+    private const string C0Entry = "C0:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2\n      debug: cgrp";
+    private const string C1Entry = "C1:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2\n      debug: cgrp\n      static_membership: {subject: c06-subject, witness: c06-witness}";
 
     [Fact]
     public async Task Given_CommittedC06File_When_Loading_Then_ExposesStopsInstancesAndStaticMembership()
@@ -28,6 +28,9 @@ public sealed class StaticConsumerProcessingDefinitionTests
         Assert.Equal(2, processing.SubjectInstances["C1"]);
         Assert.Single(processing.StaticMemberships);
         Assert.Equal(new ConsumerStaticMembershipDeclaration("c06-subject", "c06-witness"), processing.StaticMemberships["C1"]);
+        Assert.Equal(2, processing.DebugContexts.Count);
+        Assert.Equal("cgrp", processing.DebugContexts["C0"]);
+        Assert.Equal("cgrp", processing.DebugContexts["C1"]);
         Assert.Empty(processing.KillCounts);
         Assert.Empty(processing.Configurations);
     }
@@ -45,9 +48,11 @@ public sealed class StaticConsumerProcessingDefinitionTests
     public static TheoryData<string, string, string, string> WrongShapes() => new()
     {
         { "static in C0", C0Entry, C0Entry + "\n      static_membership: {subject: c06-subject, witness: c06-witness}", "consumer_processing.configurations.C0" },
-        { "C1 without static", C1Entry, "C1:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2", "consumer_processing.configurations.C1" },
+        { "C1 without static", C1Entry, "C1:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2\n      debug: cgrp", "consumer_processing.configurations.C1" },
         { "static extra field", "witness: c06-witness}", "witness: c06-witness, extra: x}", "consumer_processing.configurations.C1" },
-        { "C0 without instances", C0Entry, "C0:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}", "consumer_processing.configurations.C0" },
+        { "C0 without instances", C0Entry, "C0:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      debug: cgrp", "consumer_processing.configurations.C0" },
+        { "C0 without debug", C0Entry, "C0:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2", "consumer_processing.configurations.C0" },
+        { "C1 without debug", C1Entry, "C1:\n      stop: {after_start_line_ms: 60000, shutdown_mode: close}\n      subject_instances: 2\n      static_membership: {subject: c06-subject, witness: c06-witness}", "consumer_processing.configurations.C1" },
         { "C0 kill count", C0Entry, C0Entry + "\n      kill_count: 1", "consumer_processing.configurations.C0" }
     };
 
@@ -67,6 +72,8 @@ public sealed class StaticConsumerProcessingDefinitionTests
         { "C0 three instances", C0Entry, C0Entry.Replace("subject_instances: 2", "subject_instances: 3", StringComparison.Ordinal), "consumer_processing.configurations.C0.subject_instances" },
         { "subject is witness id", "subject: c06-subject", "subject: c06-witness", "consumer_processing.configurations.C1.static_membership.subject" },
         { "witness is subject id", "witness: c06-witness", "witness: c06-subject", "consumer_processing.configurations.C1.static_membership.witness" },
+        { "C0 two contexts", C0Entry, C0Entry.Replace("debug: cgrp", "debug: cgrp,topic", StringComparison.Ordinal), "consumer_processing.configurations.C0.debug" },
+        { "C1 debug quoted", C1Entry, C1Entry.Replace("debug: cgrp", "debug: \"cgrp\"", StringComparison.Ordinal), "consumer_processing.configurations.C1.debug" },
         { "subject quoted", "subject: c06-subject", "subject: \"c06-subject\"", "consumer_processing.configurations.C1.static_membership.subject" }
     };
 
@@ -104,6 +111,7 @@ public sealed class StaticConsumerProcessingDefinitionTests
         var processing = loaded.Definition.ConsumerProcessing!;
         Assert.Empty(processing.SubjectInstances);
         Assert.Empty(processing.StaticMemberships);
+        Assert.Empty(processing.DebugContexts);
     }
 
     private static async Task AssertOnly(string code, string path, string yaml)
