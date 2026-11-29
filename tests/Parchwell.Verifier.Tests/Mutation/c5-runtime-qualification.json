@@ -152,7 +152,6 @@
     "src/Parchwell.Verifier/Common/Window/StartLineNote.cs": "249dca8c9c1ce896f9275a7c2766eeb788805a8a5bfa3ec8738baf45cd25a0aa",
     "src/Parchwell.Verifier/Common/Window/StartLineNoteCodec.cs": "50183e73c15874dfec6785f00bdfb2852c78a9536583bfdd7b2f4d52ca85118f",
     "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
-    "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d",
     "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "e35e56943e28a70db4e5db2ed0296cae527977af65743a2b9558216988a3fad8",
     "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
     "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "589b0b08f35f332684fde10bc7c92795c6f725b3a1d8ca8a7b0bd0a7655cc7cb",
@@ -184,9 +183,7 @@
     "src/Parchwell.Verifier/VerifyRun/B04/B04EvidenceRecorder.cs": "1fd4571c9d4e33df692115e7c36ea5fff253a1aef35dabfec967266ee18bcfa6",
     "src/Parchwell.Verifier/VerifyRun/B10LateObservationDiagnostics.cs": "79e54486c7f8a9d1983563a7e46caa6f93994a2a67ea3d4c6850733408078210",
     "src/Parchwell.Verifier/VerifyRun/Configuration/RegisteredProducerConfigurationResolver.cs": "6b5040db8285f7ebf9ee12a553c0644e4bcd5e431634d8a32373f99f5a002b7d",
-    "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882",
     "src/Parchwell.Verifier/VerifyRun/Consumer/IRepeatResultExtension.cs": "a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b",
-    "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05",
     "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerCommittedOffsetReader.cs": "f8e28f746f4af593d1cc6cd62409ce669bbcfec03f03b3a3c9183b3828e8855e",
     "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerOffsetRead.cs": "cfadc39c9393d8c6c78f7a920490b17f6f5c29d220d44b67b0b88c580f2691fc",
     "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationJudgeHandler.cs": "7d9329fec7609b5238f7f01f65d15948bdb52ad5cca44abb97c80c9e460c529f",
@@ -332,7 +329,7 @@
     "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": "5dd294fcb0b3bb9ff2de8a5df5ac71242e775066a91e444091d382cb3406b46f",
     "tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py": "3771b676b8d5856eb34705dcaa3e9c34ffd8184dd514179a1bf85ee7535fb16f",
     "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8",
-    "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "9b67e2dfcad56280254a430497c34e340754646ad4f2f0525391f303550c83d6",
+    "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982",
     "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
     "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "4bc73b322d2255f81efb78ba54ac7583920182043faa19b66c38e809d2652e15",
     "tests/Parchwell.Verifier.Tests/Phase/B10IntakeWireTests.cs": "7c4e96508b3d2ad28ca613e8bb33570b41d50082a95855cb7e57fc240743a315",
@@ -8948,9 +8945,10 @@
           "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
@@ -8973,17 +8971,19 @@
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/529#issuecomment-7076000200 accepts the timing uncertainty from the exact shared-input change in the pull request for issue #529.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs": {
             "basis": [
@@ -9194,6 +9194,12 @@
             ],
             "current_sha256": "41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8"
           },
+          "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (iii): the configuration only appends the three consumer target paths to mutate (bridge condition 4); each retained shard generates the same configuration as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982"
+          },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
               "Issue 602 adds a full-suite mode to the C5 runner and both mutation workflows, accepted through pinned exact hash pairs by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7234844190 point 1. Default-mode shard execution is byte-identical to the base commit for every shard (test_fast_shard_command_matches_base). Full-suite mode builds the base commit's test set on the base layout while Component/MutationExcluded holds no file. The test csproj gains one item group whose condition is false in default mode."
@@ -9277,12 +9283,30 @@
             ],
             "current_sha256": "e37f0604e2483e2c54f73006dca1e6fc68f5ee5e422a660ecd18f94f0240967a"
           },
+          "Judge/ConsumerPhaseEvidence.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+          },
           "VerifyRun/B10Final/B10FinalClassification.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7058676317 accepted timing reuse only for an identical measured target and effective selection across the committed CI and repeat-ownership corrections at 0be50887eb42ba53fb9df934d2062c9e21a59850.",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061711703 accepts the timing uncertainty for the exact ownership correction, with records retained only for unchanged target and selector."
             ],
             "current_sha256": "9755cfa0f4a538835702f81fdda26fae6d2ef2f586def9c30db63e2e53d96643"
+          },
+          "VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+          },
+          "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
           }
         }
       },
@@ -9813,9 +9837,10 @@
           "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
@@ -9838,17 +9863,19 @@
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/529#issuecomment-7076000200 accepts the timing uncertainty from the exact shared-input change in the pull request for issue #529.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs": {
             "basis": [
@@ -10039,6 +10066,12 @@
             ],
             "current_sha256": "41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8"
           },
+          "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (iii): the configuration only appends the three consumer target paths to mutate (bridge condition 4); each retained shard generates the same configuration as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982"
+          },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
               "Issue 602 adds a full-suite mode to the C5 runner and both mutation workflows, accepted through pinned exact hash pairs by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7234844190 point 1. Default-mode shard execution is byte-identical to the base commit for every shard (test_fast_shard_command_matches_base). Full-suite mode builds the base commit's test set on the base layout while Component/MutationExcluded holds no file. The test csproj gains one item group whose condition is false in default mode."
@@ -10104,12 +10137,30 @@
             ],
             "current_sha256": "e37f0604e2483e2c54f73006dca1e6fc68f5ee5e422a660ecd18f94f0240967a"
           },
+          "Judge/ConsumerPhaseEvidence.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+          },
           "VerifyRun/B10Final/B10FinalClassification.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7058676317 accepted timing reuse only for an identical measured target and effective selection across the committed CI and repeat-ownership corrections at 0be50887eb42ba53fb9df934d2062c9e21a59850.",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061711703 accepts the timing uncertainty for the exact ownership correction, with records retained only for unchanged target and selector."
             ],
             "current_sha256": "9755cfa0f4a538835702f81fdda26fae6d2ef2f586def9c30db63e2e53d96643"
+          },
+          "VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+          },
+          "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
           }
         }
       },
@@ -10640,9 +10691,10 @@
           "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
@@ -10665,17 +10717,19 @@
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/529#issuecomment-7076000200 accepts the timing uncertainty from the exact shared-input change in the pull request for issue #529.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs": {
             "basis": [
@@ -10885,6 +10939,12 @@
             ],
             "current_sha256": "41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8"
           },
+          "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (iii): the configuration only appends the three consumer target paths to mutate (bridge condition 4); each retained shard generates the same configuration as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982"
+          },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
               "Issue 602 adds a full-suite mode to the C5 runner and both mutation workflows, accepted through pinned exact hash pairs by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7234844190 point 1. Default-mode shard execution is byte-identical to the base commit for every shard (test_fast_shard_command_matches_base). Full-suite mode builds the base commit's test set on the base layout while Component/MutationExcluded holds no file. The test csproj gains one item group whose condition is false in default mode."
@@ -10968,12 +11028,30 @@
             ],
             "current_sha256": "e37f0604e2483e2c54f73006dca1e6fc68f5ee5e422a660ecd18f94f0240967a"
           },
+          "Judge/ConsumerPhaseEvidence.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+          },
           "VerifyRun/B10Final/B10FinalClassification.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7058676317 accepted timing reuse only for an identical measured target and effective selection across the committed CI and repeat-ownership corrections at 0be50887eb42ba53fb9df934d2062c9e21a59850.",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061711703 accepts the timing uncertainty for the exact ownership correction, with records retained only for unchanged target and selector."
             ],
             "current_sha256": "9755cfa0f4a538835702f81fdda26fae6d2ef2f586def9c30db63e2e53d96643"
+          },
+          "VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+          },
+          "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
           }
         }
       },
@@ -11476,9 +11554,10 @@
           },
           "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
@@ -11500,16 +11579,18 @@
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/529#issuecomment-7076000200 accepts the timing uncertainty from the exact shared-input change in the pull request for issue #529.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs": {
             "basis": [
@@ -11667,6 +11748,12 @@
             ],
             "current_sha256": "41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8"
           },
+          "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (iii): the configuration only appends the three consumer target paths to mutate (bridge condition 4); each retained shard generates the same configuration as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982"
+          },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
               "Issue 602 adds a full-suite mode to the C5 runner and both mutation workflows, accepted through pinned exact hash pairs by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7234844190 point 1. Default-mode shard execution is byte-identical to the base commit for every shard (test_fast_shard_command_matches_base). Full-suite mode builds the base commit's test set on the base layout while Component/MutationExcluded holds no file. The test csproj gains one item group whose condition is false in default mode."
@@ -11719,7 +11806,26 @@
             "current_sha256": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab"
           }
         },
-        "target_sources": {}
+        "target_sources": {
+          "Judge/ConsumerPhaseEvidence.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+          },
+          "VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+          },
+          "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
+          }
+        }
       },
       "shared_inputs": {
         ".config/dotnet-tools.json": "50249a8f3a7134b08b4409c485dfe67afb17910e5a2329bf65810c3338231244",
@@ -12465,16 +12571,6 @@
             ],
             "current_sha256": null
           },
-          "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": {
-            "basis": [
-              "#521 consumer phase judge (items/521/plan-consumer-phase-judge.md, revision 3): changes shared inputs only; every C5 target source, Judge/PhaseJudge.cs included, is unchanged. Added judge and consumer tests may raise per-mutant runtime. That risk is accepted by the approval of that plan revision, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/521#issuecomment-6926201546, pending the required post-merge mutation acceptance run on main.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6992683745 accepts this exact timing-risk change for unchanged owners only. Prior approved candidate SHA-256 a46748b092ddf9de76e6e13a003c0a4904bb11d571581da158e44ba463bd696f; combined candidate SHA-256 8c52a60dcad7133a452f2c9ec68ece3df022986020189ad7cbc5024362e968ab. The original timing may understate runtime.",
-              "The combined input matches the merged consumer observation file under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6970923557.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
-            ],
-            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
-          },
           "src/Parchwell.Verifier/Judge/JudgeHandler.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637 The exact checkpoint input is covered by the accepted timing risk. Original measured SHA-256 a2fd7f24e8002dc130ab933635c8ebc73c46999f735e76f2d6739e28c7860e41; current SHA-256 9048ad6871fadce2eea0b0e3a6b8b11905bc27ba82a475ae9d34552c4672bb08. The retained estimates apply to unchanged owners only and can understate their runtime.",
@@ -12569,15 +12665,6 @@
             ],
             "current_sha256": "6b5040db8285f7ebf9ee12a553c0644e4bcd5e431634d8a32373f99f5a002b7d"
           },
-          "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
-            "basis": [
-              "Consumer-verifier main merge e8da5826deba9b42bbf5224c835ad728768544ef: upstream base SHA-256 None; upstream current SHA-256 6d564c03b57b02c2ac6ab280107bce2aaa8c477ac4a592044dc0c9159682c114; archive pre-merge SHA-256 None; integrated 6a4625a32fc60f6fcc7b0147f2c50bff9ecef955 SHA-256 6d564c03b57b02c2ac6ab280107bce2aaa8c477ac4a592044dc0c9159682c114. Values null indicate absent inputs.",
-              "No C5 target source changed. Added verifier unit tests increase runtime in every mutant full test population, and the explicit token installer updates a shared dependency. Input renewal accepts this risk pending the required post-merge mutation acceptance run; no consumer evidence pack may publish before it passes.",
-              "Approved consumer-verifier plan revision 5 acceptance command 5: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/a4c5ea1bec8630359a31d9b096416b2204f85dc7/items/506/plan-consumer-verifier.md ; approval: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6901013311 ; authentication amendment: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6907709590 ; upstream renewal and evidence: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/526 . The additional full-population runtime risk is accepted pending the required post-merge main acceptance run; no consumer evidence pack may publish before it passes. No timing measurement or neutrality is asserted.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
-            ],
-            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
-          },
           "src/Parchwell.Verifier/VerifyRun/Consumer/IRepeatResultExtension.cs": {
             "basis": [
               "Consumer-verifier main merge e8da5826deba9b42bbf5224c835ad728768544ef: upstream base SHA-256 None; upstream current SHA-256 a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b; archive pre-merge SHA-256 None; integrated 6a4625a32fc60f6fcc7b0147f2c50bff9ecef955 SHA-256 a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b. Values null indicate absent inputs.",
@@ -12585,20 +12672,6 @@
               "Approved consumer-verifier plan revision 5 acceptance command 5: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/a4c5ea1bec8630359a31d9b096416b2204f85dc7/items/506/plan-consumer-verifier.md ; approval: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6901013311 ; authentication amendment: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6907709590 ; upstream renewal and evidence: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/526 . The additional full-population runtime risk is accepted pending the required post-merge main acceptance run; no consumer evidence pack may publish before it passes. No timing measurement or neutrality is asserted."
             ],
             "current_sha256": "a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b"
-          },
-          "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
-            "basis": [
-              "Consumer-verifier main merge e8da5826deba9b42bbf5224c835ad728768544ef: upstream base SHA-256 None; upstream current SHA-256 6ede189c5012c672ba6ebc5200f4beedc3a49c8ed16b8845a06230635b73a26a; archive pre-merge SHA-256 None; integrated 6a4625a32fc60f6fcc7b0147f2c50bff9ecef955 SHA-256 6ede189c5012c672ba6ebc5200f4beedc3a49c8ed16b8845a06230635b73a26a. Values null indicate absent inputs.",
-              "No C5 target source changed. Added verifier unit tests increase runtime in every mutant full test population, and the explicit token installer updates a shared dependency. Input renewal accepts this risk pending the required post-merge mutation acceptance run; no consumer evidence pack may publish before it passes.",
-              "No C5 target changed. Codex corrections guard empty consumer member paths and index existing joins/counts without changing verdict rules. Added registration-path boundary tests increase every mutant full-population run; the runtime risk remains accepted pending the approved post-merge main acceptance run, which still gates consumer publication.",
-              "Approved consumer-verifier plan revision 5 acceptance command 5: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/a4c5ea1bec8630359a31d9b096416b2204f85dc7/items/506/plan-consumer-verifier.md ; approval: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6901013311 ; authentication amendment: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6907709590 ; upstream renewal and evidence: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/526 . The additional full-population runtime risk is accepted pending the required post-merge main acceptance run; no consumer evidence pack may publish before it passes. No timing measurement or neutrality is asserted.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6992683745 accepts this exact timing-risk change for unchanged owners only. Prior approved candidate SHA-256 6ede189c5012c672ba6ebc5200f4beedc3a49c8ed16b8845a06230635b73a26a; combined candidate SHA-256 64eefc613cd6331b5e34fd7d867a7aafd24ad20132585ec3d1831681bb1de20a. The original timing may understate runtime.",
-              "The combined input matches the merged consumer observation file under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6970923557.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/529#issuecomment-7076000200 accepts the timing uncertainty from the exact shared-input change in the pull request for issue #529.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
-            ],
-            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerCommittedOffsetReader.cs": {
             "basis": [
@@ -13130,9 +13203,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
             "basis": [
-              "Configuration equivalence uses the committed trees and exact unchanged physical selectors under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637. Measured SHA-256 08dc4239d731048aabf4fc7683887121b951d0226a16d1a4293dd57e6de10001; current SHA-256 9b67e2dfcad56280254a430497c34e340754646ad4f2f0525391f303550c83d6."
+              "Configuration equivalence uses the committed trees and exact unchanged physical selectors under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637. Measured SHA-256 08dc4239d731048aabf4fc7683887121b951d0226a16d1a4293dd57e6de10001; current SHA-256 9b67e2dfcad56280254a430497c34e340754646ad4f2f0525391f303550c83d6.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (iii): the configuration only appends the three consumer target paths to mutate (bridge condition 4); each retained shard generates the same configuration as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
             ],
-            "current_sha256": "9b67e2dfcad56280254a430497c34e340754646ad4f2f0525391f303550c83d6"
+            "current_sha256": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982"
           },
           "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": {
             "basis": [
@@ -13280,6 +13354,12 @@
             ],
             "current_sha256": "04e7a081d442d0990bb66e112ed4c6643a4689ad35c8dfd30b79194fdd1aacaa"
           },
+          "Judge/ConsumerPhaseEvidence.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+          },
           "Judge/PhaseCandidateCodec.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637 The configured target map adds the approved source for this owner. Original measured SHA-256 None; current SHA-256 41e58320cdac812322082304c5f5882c59d2c97ffe2d6231b76a316f5527686e. The retained estimates apply to unchanged owners only and can understate their runtime.",
@@ -13319,6 +13399,18 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637 The exact checkpoint input is covered by the accepted timing risk. Original measured SHA-256 0d8d8975156db241f59636384139f19e540eec574f80f056eaadbf7f44443d63; current SHA-256 cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba. The retained estimates apply to unchanged owners only and can understate their runtime."
             ],
             "current_sha256": "cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba"
+          },
+          "VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+          },
+          "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
           },
           "VerifyRun/Judgement/B10LateWriteChecks.cs": {
             "basis": [
@@ -14049,16 +14141,6 @@
             ],
             "current_sha256": "260b2f7d7013771a89216e6bed987eab4b5de474b98f2cb82e5b4c6c0fa5fa4f"
           },
-          "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": {
-            "basis": [
-              "#521 consumer phase judge (items/521/plan-consumer-phase-judge.md, revision 3): changes shared inputs only; every C5 target source, Judge/PhaseJudge.cs included, is unchanged. Added judge and consumer tests may raise per-mutant runtime. That risk is accepted by the approval of that plan revision, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/521#issuecomment-6926201546, pending the required post-merge mutation acceptance run on main.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6992683745 accepts this exact timing-risk change for unchanged owners only. Prior approved candidate SHA-256 a46748b092ddf9de76e6e13a003c0a4904bb11d571581da158e44ba463bd696f; combined candidate SHA-256 8c52a60dcad7133a452f2c9ec68ece3df022986020189ad7cbc5024362e968ab. The original timing may understate runtime.",
-              "The combined input matches the merged consumer observation file under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6970923557.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
-            ],
-            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
-          },
           "src/Parchwell.Verifier/Judge/JudgeHandler.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637 The exact checkpoint input is covered by the accepted timing risk. Original measured SHA-256 a2fd7f24e8002dc130ab933635c8ebc73c46999f735e76f2d6739e28c7860e41; current SHA-256 9048ad6871fadce2eea0b0e3a6b8b11905bc27ba82a475ae9d34552c4672bb08. The retained estimates apply to unchanged owners only and can understate their runtime.",
@@ -14159,15 +14241,6 @@
             ],
             "current_sha256": "6b5040db8285f7ebf9ee12a553c0644e4bcd5e431634d8a32373f99f5a002b7d"
           },
-          "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
-            "basis": [
-              "Consumer-verifier main merge e8da5826deba9b42bbf5224c835ad728768544ef: upstream base SHA-256 None; upstream current SHA-256 6d564c03b57b02c2ac6ab280107bce2aaa8c477ac4a592044dc0c9159682c114; archive pre-merge SHA-256 None; integrated 6a4625a32fc60f6fcc7b0147f2c50bff9ecef955 SHA-256 6d564c03b57b02c2ac6ab280107bce2aaa8c477ac4a592044dc0c9159682c114. Values null indicate absent inputs.",
-              "No C5 target source changed. Added verifier unit tests increase runtime in every mutant full test population, and the explicit token installer updates a shared dependency. Input renewal accepts this risk pending the required post-merge mutation acceptance run; no consumer evidence pack may publish before it passes.",
-              "Approved consumer-verifier plan revision 5 acceptance command 5: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/a4c5ea1bec8630359a31d9b096416b2204f85dc7/items/506/plan-consumer-verifier.md ; approval: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6901013311 ; authentication amendment: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6907709590 ; upstream renewal and evidence: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/526 . The additional full-population runtime risk is accepted pending the required post-merge main acceptance run; no consumer evidence pack may publish before it passes. No timing measurement or neutrality is asserted.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
-            ],
-            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
-          },
           "src/Parchwell.Verifier/VerifyRun/Consumer/IRepeatResultExtension.cs": {
             "basis": [
               "Consumer-verifier main merge e8da5826deba9b42bbf5224c835ad728768544ef: upstream base SHA-256 None; upstream current SHA-256 a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b; archive pre-merge SHA-256 None; integrated 6a4625a32fc60f6fcc7b0147f2c50bff9ecef955 SHA-256 a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b. Values null indicate absent inputs.",
@@ -14175,20 +14248,6 @@
               "Approved consumer-verifier plan revision 5 acceptance command 5: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/a4c5ea1bec8630359a31d9b096416b2204f85dc7/items/506/plan-consumer-verifier.md ; approval: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6901013311 ; authentication amendment: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6907709590 ; upstream renewal and evidence: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/526 . The additional full-population runtime risk is accepted pending the required post-merge main acceptance run; no consumer evidence pack may publish before it passes. No timing measurement or neutrality is asserted."
             ],
             "current_sha256": "a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b"
-          },
-          "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
-            "basis": [
-              "Consumer-verifier main merge e8da5826deba9b42bbf5224c835ad728768544ef: upstream base SHA-256 None; upstream current SHA-256 6ede189c5012c672ba6ebc5200f4beedc3a49c8ed16b8845a06230635b73a26a; archive pre-merge SHA-256 None; integrated 6a4625a32fc60f6fcc7b0147f2c50bff9ecef955 SHA-256 6ede189c5012c672ba6ebc5200f4beedc3a49c8ed16b8845a06230635b73a26a. Values null indicate absent inputs.",
-              "No C5 target source changed. Added verifier unit tests increase runtime in every mutant full test population, and the explicit token installer updates a shared dependency. Input renewal accepts this risk pending the required post-merge mutation acceptance run; no consumer evidence pack may publish before it passes.",
-              "No C5 target changed. Codex corrections guard empty consumer member paths and index existing joins/counts without changing verdict rules. Added registration-path boundary tests increase every mutant full-population run; the runtime risk remains accepted pending the approved post-merge main acceptance run, which still gates consumer publication.",
-              "Approved consumer-verifier plan revision 5 acceptance command 5: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/a4c5ea1bec8630359a31d9b096416b2204f85dc7/items/506/plan-consumer-verifier.md ; approval: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6901013311 ; authentication amendment: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/506#issuecomment-6907709590 ; upstream renewal and evidence: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/526 . The additional full-population runtime risk is accepted pending the required post-merge main acceptance run; no consumer evidence pack may publish before it passes. No timing measurement or neutrality is asserted.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6992683745 accepts this exact timing-risk change for unchanged owners only. Prior approved candidate SHA-256 6ede189c5012c672ba6ebc5200f4beedc3a49c8ed16b8845a06230635b73a26a; combined candidate SHA-256 64eefc613cd6331b5e34fd7d867a7aafd24ad20132585ec3d1831681bb1de20a. The original timing may understate runtime.",
-              "The combined input matches the merged consumer observation file under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6970923557.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822 accepts the timing uncertainty of this exact shared C10 coverage change from PR #573.",
-              "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/529#issuecomment-7076000200 accepts the timing uncertainty from the exact shared-input change in the pull request for issue #529.",
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
-            ],
-            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerCommittedOffsetReader.cs": {
             "basis": [
@@ -14765,9 +14824,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
             "basis": [
-              "Configuration equivalence uses the committed trees and exact unchanged physical selectors under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637. Measured SHA-256 08dc4239d731048aabf4fc7683887121b951d0226a16d1a4293dd57e6de10001; current SHA-256 9b67e2dfcad56280254a430497c34e340754646ad4f2f0525391f303550c83d6."
+              "Configuration equivalence uses the committed trees and exact unchanged physical selectors under https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637. Measured SHA-256 08dc4239d731048aabf4fc7683887121b951d0226a16d1a4293dd57e6de10001; current SHA-256 9b67e2dfcad56280254a430497c34e340754646ad4f2f0525391f303550c83d6.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (iii): the configuration only appends the three consumer target paths to mutate (bridge condition 4); each retained shard generates the same configuration as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
             ],
-            "current_sha256": "9b67e2dfcad56280254a430497c34e340754646ad4f2f0525391f303550c83d6"
+            "current_sha256": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982"
           },
           "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": {
             "basis": [
@@ -14926,6 +14986,12 @@
             ],
             "current_sha256": "04e7a081d442d0990bb66e112ed4c6643a4689ad35c8dfd30b79194fdd1aacaa"
           },
+          "Judge/ConsumerPhaseEvidence.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+          },
           "Judge/PhaseCandidateCodec.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637 The configured target map adds the approved source for this owner. Original measured SHA-256 None; current SHA-256 41e58320cdac812322082304c5f5882c59d2c97ffe2d6231b76a316f5527686e. The retained estimates apply to unchanged owners only and can understate their runtime.",
@@ -14973,6 +15039,18 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6958454637 The exact checkpoint input is covered by the accepted timing risk. Original measured SHA-256 e35d51681b080e2ffde5f49345824b8c786775018874e5cb950df4edbd22c4ce; current SHA-256 cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba. The retained estimates apply to unchanged owners only and can understate their runtime."
             ],
             "current_sha256": "cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba"
+          },
+          "VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+          },
+          "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
           },
           "VerifyRun/Judgement/B10LateWriteChecks.cs": {
             "basis": [
@@ -15435,9 +15513,10 @@
           },
           "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
@@ -15459,15 +15538,17 @@
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
             "basis": [
-              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change."
+              "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (i): this consumer verifier source becomes a C5 mutation target, so it leaves the shared inputs; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 point 1."
             ],
-            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
+            "current_sha256": null
           },
           "src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs": {
             "basis": [
@@ -15619,6 +15700,12 @@
             ],
             "current_sha256": "41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8"
           },
+          "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (iii): the configuration only appends the three consumer target paths to mutate (bridge condition 4); each retained shard generates the same configuration as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982"
+          },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
               "Issue 602 adds a full-suite mode to the C5 runner and both mutation workflows, accepted through pinned exact hash pairs by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7234844190 point 1. Default-mode shard execution is byte-identical to the base commit for every shard (test_fast_shard_command_matches_base). Full-suite mode builds the base commit's test set on the base layout while Component/MutationExcluded holds no file. The test csproj gains one item group whose condition is false in default mode."
@@ -15671,7 +15758,26 @@
             "current_sha256": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab"
           }
         },
-        "target_sources": {}
+        "target_sources": {
+          "Judge/ConsumerPhaseEvidence.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+          },
+          "VerifyRun/Consumer/ConsumerRepeatExtension.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882"
+          },
+          "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
+            "basis": [
+              "Issue 598 plan items/598/plan-consumer-c5-targets.md revision 6, section 3.4 condition 8 (ii): this consumer verifier source is a new C5 mutation target; the retained shards do not mutate it, and their timing proofs stay as on the prior main commit; decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103 points 1 and 4."
+            ],
+            "current_sha256": "4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05"
+          }
+        }
       },
       "shared_inputs": {
         ".config/dotnet-tools.json": "50249a8f3a7134b08b4409c485dfe67afb17910e5a2329bf65810c3338231244",
