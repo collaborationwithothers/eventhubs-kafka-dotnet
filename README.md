@@ -44,7 +44,7 @@ The workload is synthetic. It models Parchwell, a fictional UK legal SaaS compan
 | C15 | Offset retention and reset | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
 | C16 | Trace: concurrent receive request quota | Not run: requires client counts beyond build scale. | untestable | [Report](results/C16/2026-10-27.md) |
 | C17 | Poison messages and dead-letter handling | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
-| C18 | Graceful shutdown | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
+| C18 | Graceful shutdown | With `Close` the other member took over 0.230 to 2.986 s after a SIGTERM stop and processed nothing twice; with `Dispose` only it took over 34.790 to 40.808 s after, once the session timeout had removed the stopped member, and 5 messages were processed again. Separately, 6 messages under `Close` and 70 under `Dispose` were marked done without being processed; each was on a partition with no committed offset when it changed hands, and the other member started after it, inferred to be `auto.offset.reset` `latest`, the client default. Synthetic workload. | confirmed | [Report](results/C18/2026-11-29.md) |
 | C19 | Noisy tenant effects | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
 | D01 | Kafka topic management APIs | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
 | D02 | Adding partitions | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
