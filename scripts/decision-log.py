@@ -16,6 +16,10 @@ HARI_ACCOUNT = "haripraghash"
 DECISION_ACCOUNTS = (HARI_ACCOUNT, "haripraghash-bot")
 # A recording comment carries this line when its decision loosens a safeguard.
 CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
+# A control session records an engineering choice under this heading and line;
+# docs/agents/factory.md "Control session", "Engineering choices".
+CONTROL_HEADING = "## Control action"
+CONTROL_MARKER = "Engineering choice: decided by the control session"
 API = f"repos/{REPOSITORY}/issues"
 COMMENT_URL = re.compile(
     rf"https://github\.com/{REPOSITORY}/(?:issues|pull)/(\d+)#issuecomment-(\d+)"
@@ -57,6 +61,9 @@ class Comment:
         for kind in ("Decision", "Approval"):
             if heading.startswith(f"## {kind}"):
                 return kind
+        if heading.startswith(CONTROL_HEADING) and any(
+                line.strip() == CONTROL_MARKER for line in self.body.splitlines()):
+            return "Control decision"
         return None
 
     def needs_confirmation(self):
