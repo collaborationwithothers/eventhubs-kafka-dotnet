@@ -241,7 +241,7 @@ LABEL_RULE = (
     "`result.Offset + 1` (Confluent.Kafka v2.16.0 `src/Confluent.Kafka/Consumer.cs` lines 470 to 478), and the offset "
     'store holds "the next offset to (auto-)commit" (librdkafka v2.16.0 `CONFIGURATION.md` line 140). The handover is '
     "the other member's first `assigned` row for the partition after the subject's `stop_observed` row. "
-    "Commit entries with offset -1001 (no offset) do not count."
+    "Commit entries with a negative offset, such as -1001, do not count; only offsets of 0 or more do."
 )
 GUIDANCE_1 = (
     "**`enable.auto.offset.store`.** Microsoft's [Apache Kafka client configurations for Azure Event Hubs]"
@@ -782,8 +782,8 @@ def render_md(ctx, document):
     for paragraph in plain_paragraphs(values):
         out += [paragraph, ""]
         if paragraph.startswith("**Messages marked done"):
-            for _label, _count, sentence in classification_sentences(ctx):
-                out += [sentence, ""]
+            for label, count, sentence in classification_sentences(ctx):
+                out += [f"Messages labelled {label}: {count}.", "", sentence, ""]
 
     out += ["## What was tested", "", STOP_LABEL, "", "> " + publication["stop_point"], "", WINDOW_LABEL, "",
             "> " + publication["window_policy"], "", WHAT_TESTED_NOTE, ""]
@@ -798,8 +798,9 @@ def render_md(ctx, document):
             + "; Dispose only (C1): " + ", ".join(f"{l} {ctx.label_counts['C1'][l]}" for l in LABELS)
             + "; both: " + ", ".join(f"{l} {ctx.label_totals[l]}" for l in LABELS) + ".", "",
             LABEL_RULE, "", GUIDANCE_1, "", GUIDANCE_2, ""]
-    out += [sentence + "" for _l, _c, sentence in classification_sentences(ctx)]
-    out += ["", MECHANISM_B_SENTENCE, ""]
+    for label, count, sentence in classification_sentences(ctx):
+        out += [f"Messages labelled {label}: {count}.", "", sentence, ""]
+    out += [MECHANISM_B_SENTENCE, ""]
     out = [x for i, x in enumerate(out) if not (x == "" and i and out[i - 1] == "")]
 
     out += ["## Shutdown and partition events", ""]
@@ -897,7 +898,10 @@ def sources():
         f"[issue 649, comment 7255375561]({REPO}/issues/649#issuecomment-7255375561) (decision).",
         f"- librdkafka v2.16.0 [`CONFIGURATION.md`]({cfg}) lines 138, 139, 140 and 206; Confluent.Kafka v2.16.0 "
         "[`src/Confluent.Kafka/Consumer.cs`](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Consumer.cs) lines 470 to 478; "
-        "and the sources listed in `expected.yaml`.",
+        "and the sources listed in `expected.yaml`: "
+        "[IConsumer.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/IConsumer.cs), "
+        "[SafeKafkaHandle.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Impl/SafeKafkaHandle.cs) "
+        "and librdkafka [INTRODUCTION.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md).",
         "- Microsoft, [Apache Kafka client configurations for Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations) "
         "and [Migrate to Azure Event Hubs for Apache Kafka](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-migration-guide), read 2026-11-29.",
         f"- This repository at `{BASE}`: " + "; ".join(f"[`{p.rsplit('/', 1)[-1]}`]({BLOB}{p}) {l}" for p, l in repo_files) + ".",
@@ -1260,7 +1264,7 @@ def case_table():
         ("mutation_incomplete", "G10", None, summary_set("measurement_complete", False)),
         ("n_one_more", "G11", None, at("parsed", n_one_more)),
         ("non_ascii", "G8", None, md_replace("## Sources", "## Sources " + chr(0x2013))),
-        ("verifier_term_early", "G9", None, md_replace("In run 46239450604 on", "In run 46239450604 reassignment on")),
+        ("verifier_term_early", "G9", "the report opening differs", md_replace("In run 46239450604 on", "In run 46239450604 reassignment on")),
         ("report_edit", "G7", None, {"committed": committed_edit}),
     ]
 
@@ -1275,7 +1279,7 @@ def self_test(raw):
         return 1
     for name, options, expected in ATTRIBUTION_CASES:
         got = attribution_case_labels(options)
-        if sorted(got) == sorted(expected):
+        if got == expected:
             print(f"PASS {name}")
         else:
             print(f"FAIL {name}: labels {got}, expected {expected}")
