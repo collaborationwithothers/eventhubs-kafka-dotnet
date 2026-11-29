@@ -269,7 +269,7 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
  'consumer-judgement': (2106, 3765, 5041, 6464, 7868, 9539, 11339, 12981, 14325, 15318, 16211, 17363, 18850, 19966, 21210, 22556),
- 'consumer-phase-evidence': (1087, 1426, 2051, 2332, 2659, 3626, 5304, 7098, 9190, 11211, 13191, 14982, 17042, 18525)}
+ 'consumer-phase-evidence': (1087, 1424, 2051, 2333, 2662, 3626, 5304, 7098, 9190, 11211, 13191, 14982, 17042, 18525)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""
