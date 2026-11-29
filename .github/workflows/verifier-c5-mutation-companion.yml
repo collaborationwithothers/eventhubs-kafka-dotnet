@@ -378,10 +378,6 @@ jobs:
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-p13
             target: Judge/ConsumerPhaseEvidence.cs
-          - shard: consumer-phase-evidence-p14
-            target: Judge/ConsumerPhaseEvidence.cs
-          - shard: consumer-phase-evidence-p15
-            target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-crossing
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-repeat-extension
