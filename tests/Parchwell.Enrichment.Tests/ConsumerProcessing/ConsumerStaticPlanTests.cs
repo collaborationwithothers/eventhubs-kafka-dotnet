@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Parchwell.Enrichment.Tests.ConsumerProcessing;
 
-// Protects the static-member rules of the plan: the group.instance.id and debug checks, their absence for dynamic members, and the registration marker.
+// Protects the static-member rules of the plan: the group.instance.id and debug checks, the absence of each when the plan leaves it null, and the registration marker.
 public sealed class ConsumerStaticPlanTests
 {
     private static readonly DateTimeOffset Time = DateTimeOffset.Parse("2026-11-29T10:00:05Z", CultureInfo.InvariantCulture);
