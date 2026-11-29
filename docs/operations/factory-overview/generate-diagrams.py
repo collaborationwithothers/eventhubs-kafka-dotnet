@@ -219,7 +219,7 @@ def d03():
             ("Verdict pull requests", ["approves or rejects the evidence"]),
             ("Scenario runs", ["named by a plan Hari approved"]),
             ("Persistent infrastructure", ["only Hari applies the persistent layer"]),
-            ("Hari-only paths (all but a short list)", ["expected outcomes, results, infra,", "governance, skills, workflows, builds"])]
+            ("Hari-only paths (full list: CODEOWNERS)", ["expected outcomes, results, infra,", "governance, skills, workflows, builds"])]
     for xs_i, cards, kind, dash in ((xs[0], col1, "claude", False), (xs[1], col2, "warn", True), (xs[2], col3, "human", False)):
         y = 124
         for t, ls in cards:
