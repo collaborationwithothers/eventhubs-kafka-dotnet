@@ -2092,9 +2092,15 @@ class AdditionalProjectAndLauncherTests(unittest.TestCase):
 
     def test_excluded_component_source_does_not_change_inputs(self):
         names = runtime.files('HEAD')
-        excluded = next(p for p in names if p.startswith('tests/Parchwell.Verifier.Tests/Component/') and p.endswith('.cs'))
-        included = next(p for p in names if p.startswith('tests/Parchwell.Verifier.Tests/Host/') and p.endswith('.cs') and p not in {
+        shared_inputs = 'tests/Parchwell.Verifier.Tests/' + runtime.SHARED_MUTATION_EXCLUDED
+        excluded_candidates = sorted(p for p in names if p.startswith('tests/Parchwell.Verifier.Tests/Component/')
+                                     and p.endswith('.cs') and not p.startswith(shared_inputs))
+        self.assertTrue(excluded_candidates, 'no Component/ .cs file outside Component/MutationExcluded/ at HEAD')
+        excluded = excluded_candidates[0]
+        included_candidates = sorted(p for p in names if p.startswith('tests/Parchwell.Verifier.Tests/Host/') and p.endswith('.cs') and p not in {
             'tests/Parchwell.Verifier.Tests/' + value for value in runtime.EXCLUDED})
+        self.assertTrue(included_candidates, 'no Host/ .cs mutation input at HEAD')
+        included = included_candidates[0]
         actual_blob = runtime.blob
         cache = {}
         changed = set()
@@ -2106,6 +2112,8 @@ class AdditionalProjectAndLauncherTests(unittest.TestCase):
             return cache[path]
         with mock.patch.object(runtime, 'blob', side_effect=get_blob), mock.patch.object(runtime, 'files', return_value=names):
             before = runtime.input_maps('HEAD')
+            self.assertNotIn(excluded, before[0])
+            self.assertIn(included, before[0])
             changed.add(excluded)
             self.assertEqual(before, runtime.input_maps('HEAD'))
             changed.add(included)
