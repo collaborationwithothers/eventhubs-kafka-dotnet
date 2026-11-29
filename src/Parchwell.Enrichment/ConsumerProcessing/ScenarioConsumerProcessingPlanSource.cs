@@ -7,9 +7,10 @@ using Parchwell.Scenarios;
 namespace Parchwell.Enrichment.ConsumerProcessing;
 
 /// <summary>
-/// Builds the worker's plan for C03, C10, C01 or C18 from the packaged scenario files. The subject gets C03's slow message, the kill count
-/// of C10 and C01, or C18's stop and shutdown mode, and the configuration's one replaced setting; the witness gets the same window and delay
-/// and runs the baseline. In C18 both members record consumer errors.
+/// Builds the worker's plan for C03, C10, C01, C18 or C06 from the packaged scenario files. The subject gets C03's slow message, the kill count
+/// of C10 and C01, or the stop and shutdown mode of C18 and C06, and the configuration's replaced settings; the witness gets the same window and delay
+/// and runs the baseline. In C18 and C06 both members record consumer errors. In a C06 configuration that declares static membership, the subject
+/// and the witness each get their own group.instance.id.
 /// </summary>
 internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProcessingOptions> options, string root) : IConsumerProcessingPlanSource
 {
@@ -22,7 +23,7 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
 
     public ConsumerProcessingPlan? GetPlan(string scenarioId, string configurationId)
     {
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18") || configurationId is not ("C0" or "C1")) return null;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C06") || configurationId is not ("C0" or "C1")) return null;
         try
         {
             ConsumerProcessingOptions identity = options.Value;
@@ -45,7 +46,10 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
                 KillCount = subject ? killCount : null,
                 StopConfigured = stop is not null,
                 ShutdownMode = stop?.ShutdownMode,
-                RecordsConsumerErrors = scenarioId == "C18",
+                RecordsConsumerErrors = scenarioId is "C18" or "C06",
+                GroupInstanceId = processing.StaticMemberships.TryGetValue(configurationId, out ConsumerStaticMembershipDeclaration? membership)
+                    ? (subject ? membership.SubjectInstanceId : membership.WitnessInstanceId)
+                    : null,
                 ConsumerSettings = subject
                     ? settings.Where(pair => pair.Value.Override is not null).ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal)
                     : new Dictionary<string, string>(StringComparer.Ordinal)

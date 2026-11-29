@@ -22,6 +22,8 @@ internal sealed record ConsumerProcessingPlan
     // "close" or "dispose"; null when no stop time is configured.
     public string? ShutdownMode { get; init; }
     public bool RecordsConsumerErrors { get; init; }
+    // The static group member ID of C06's C1 configuration; null for a dynamic member.
+    public string? GroupInstanceId { get; init; }
     public IReadOnlyDictionary<string, string> ConsumerSettings { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     public void ApplyAndValidate(ConsumerProcessingOptions options, ConsumerConfig configuration)
@@ -50,9 +52,17 @@ internal sealed record ConsumerProcessingPlan
         if ((configuration.MaxPollIntervalMs ?? 300000) < (configuration.SessionTimeoutMs ?? 30000) ||
             SlowMessage?.Mode == "pause" && configuration.EnableAutoOffsetStore != false)
             throw new InvalidOperationException("consumer_plan_invalid");
+        if (GroupInstanceId is not null)
+        {
+            if (!ValidInstanceId(GroupInstanceId)) throw new InvalidOperationException("consumer_plan_invalid");
+            configuration.GroupInstanceId = GroupInstanceId;
+        }
         configuration.GroupId = options.GroupId;
         configuration.ClientId = options.PodName;
     }
+
+    private static bool ValidInstanceId(string value) =>
+        value.Length is >= 1 and <= 64 && value.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
 
     private static bool IntegerInRange(string value, int minimum, int maximum) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number >= minimum && number <= maximum;

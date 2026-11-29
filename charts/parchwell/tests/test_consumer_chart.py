@@ -11,7 +11,7 @@ import yaml
 from test_chart import (CHART, ROOT, FIXTURE, DEFAULTS, run, with_case, expected_environment, jobname,
                         option_properties, worker_setting_errors)
 
-PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'))
+PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'))
 MEMBERS = ('subject', 'witness')
 ENRICHMENT_IMAGE = 'synthetic.azurecr.io/parchwell/enrichment@sha256:' + 'd' * 64
 # Runtime values of the C18 verify Job only (plan 5.1): the subject's process end and pod uid, from pod-stop.json.
@@ -329,6 +329,7 @@ def negatives():
     bad_cases.append(mutate(c18_verify, lambda d: d['runtime'].update(consumer_subject_pod_uid='not-a-uid')))
     bad_cases.append(mutate(c18_verify, lambda d: d['runtime'].update(consumer_subject_process_end_utc='yesterday')))
     for item, configuration, mode in (('C01', 'C0', 'verify'), ('C03', 'C0', 'verify'), ('C10', 'C1', 'verify'),
+                                      ('C06', 'C0', 'verify'), ('C06', 'C1', 'verify'),
                                       ('C18', 'C0', 'start-line'), ('C18', 'C0', 'loadgen'), ('C18', 'C0', 'judge'),
                                       ('C18', 'C0', 'consumer-subject'), ('C18', 'C1', 'consumer-witness')):
         bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(SUBJECT_VALUES)))
@@ -346,6 +347,16 @@ def render(directory, name, values):
     fixture = directory / f'{name}.yaml'
     with_case(values, fixture)
     return run(['helm', 'template', 'synthetic', str(CHART), '--namespace', 'parchwell', '-f', str(fixture)])
+
+
+def c06_static_render(directory, configuration, mode):
+    # R12: a C06 member Job is the C18 Job of the same configuration with the scenario identifiers replaced.
+    renders = {}
+    for item in ('C18', 'C06'):
+        rendered = render(directory, f'equal-{item}-{configuration}-{mode}', case(item, configuration, mode))
+        assert rendered.returncode == 0, rendered.stderr
+        renders[item] = rendered.stdout
+    assert renders['C18'].replace('C18', 'C06').replace('c18', 'c06') == renders['C06'], (configuration, mode)
 
 
 def assert_c18_equals_c01(directory, configuration, mode):
@@ -369,12 +380,12 @@ def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C03', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C03', 'C06', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
     verifiers = list(verifier_cases())
-    assert len(members) == 20 and len(verifiers) == 12
+    assert len(members) == 28 and len(verifiers) == 16
     with tempfile.TemporaryDirectory(prefix='consumer-chart-') as name:
         directory = Path(name)
         for index, values in enumerate(members + verifiers):
@@ -398,6 +409,7 @@ def main():
         for configuration in ('C0', 'C1'):
             for member in MEMBERS:
                 assert_c18_equals_c01(directory, configuration, f'consumer-{member}')
+                c06_static_render(directory, configuration, f'consumer-{member}')
         for index, values in enumerate(storage_check_cases()):
             rendered = render(directory, f'storage-check-{index}', values)
             assert rendered.returncode == 0, (index, rendered.stderr)
