@@ -1,8 +1,8 @@
 # C5 hosted timing diagnostic
 
-`verifier-c5-sizing.yml` is a manual, CPU-only diagnostic. Dispatch it on `main` only, after the workflow change merges. For the issue 494 timing margin repair, use the default source `5d70de86ca7655549bd3a8f5f8c98910385c492a`. The workflow rejects other sources and verifies the checked-out commit and each matrix row's target SHA-256.
+`verifier-c5-sizing.yml` measures the 33 new consumer-verifier selections for issue 598 with the full mutation suite. Dispatch it on `main` with the default source `6263cc5dda0e619da31d01a32437edc2da6f0cfb` after the workflow change merges.
 
-The matrix measures the 38 physical selections whose effective configuration changes across nine targets, including each affected crossing selection. The study used the slower observed per-mutation durations from matching archived selectors. The previous full campaign exceeded 50 minutes and lost one receipt when a hosted runner shut down. [Terminal evidence](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7115998357) | [Repair decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7123218757)
+The workflow checks the source commit and the SHA-256 of each target before it runs the selection. At the pinned measurement source, the companion campaign uses the same shard names and cuts. [Consumer target qualification](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598)
 
 Each shard has a separate standard `ubuntu-24.04` job. `local-shard` uses the committed selector and required isolation for that physical shard. Its inner deadline is 2,650 seconds, the outer deadline including the termination grace is 2,700 seconds, and the job limit is 50 minutes. The diagnostic has no aggregate acceptance step.
 
@@ -11,6 +11,10 @@ Each job uploads its diagnostic directory, including raw reports, command logs, 
 Artifacts expire after one day. Download and preserve the evidence needed for review before expiry. The workflow has read-only contents permission, does not use an environment, secrets or Azure, and does not persist checkout credentials.
 
 On 2026-11-15, [GitHub's billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-actions) stated that standard hosted runners in public repositories are free. That establishes the compute rule, not an unconditional exemption for artifact storage. This diagnostic does not use a larger runner.
+
+## Earlier timing margin repair
+
+The timing margin repair used source `5d70de86ca7655549bd3a8f5f8c98910385c492a`. The matrix measures the 38 physical selections whose effective configuration changes across nine targets, including each affected crossing selection. The study used the slower observed per-mutation durations from matching archived selectors. The previous full campaign exceeded 50 minutes and lost one receipt when a hosted runner shut down. [Terminal evidence](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7115998357) | [Repair decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7123218757)
 
 ## Earlier observed-tail timing repair
 
