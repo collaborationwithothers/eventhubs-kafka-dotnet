@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 import fnmatch
 from functools import cache
@@ -324,6 +325,39 @@ def historical_layout(test):
     return wrapped
 
 
+@contextlib.contextmanager
+def runner_at(ref):
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / 'c5_workflow.py'
+        path.write_bytes(runtime.blob(ref, runtime.RUNNER))
+        spec = importlib.util.spec_from_file_location('committed_c5_workflow', path)
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        with mock.patch.object(runtime, 'workflow', runner):
+            yield runner
+
+
+class HistoricalCampaignLimitsTests(unittest.TestCase):
+    def test_campaign_limits_at_reads_committed_literal(self):
+        self.assertEqual({runtime.WORKFLOW: 172, runtime.COMPANION_WORKFLOW: 146},
+                         runtime.campaign_limits_at('e9910d68f149be96da6ff921af89774526c95c94'))
+        self.assertEqual({runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: 146},
+                         runtime.campaign_limits_at('6982956ae1f6d14f8f2f4b53e8d6778b40216d56'))
+        with self.assertRaises(ValueError):
+            runtime.campaign_limits_at('116359f9f3929e8425c45a53f56a5f5a081b256a')
+
+    def test_campaign_limits_at_rejects_unsupported_forms(self):
+        literal = b'CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 146}\n'
+        for data in (literal * 2, b'CAMPAIGN_LIMITS = dict(WORKFLOW=178, COMPANION_WORKFLOW=146)',
+                     b'CAMPAIGN_LIMITS = {"WORKFLOW": 178, "COMPANION_WORKFLOW": 146}',
+                     literal.replace(b'146}', b'146, OTHER: 1}'), literal.replace(b'146', b'146.0'),
+                     literal.replace(b'146', b'True'), literal.replace(b'COMPANION_WORKFLOW:', b'WORKFLOW:'),
+                     b''):
+            with (self.subTest(data=data), mock.patch.object(runtime, 'blob', return_value=data),
+                  self.assertRaises(ValueError)):
+                runtime.campaign_limits_at('synthetic-campaign-limits')
+
+
 class CommittedProvenanceTests(unittest.TestCase):
     def setUp(self):
         import ast
@@ -596,6 +630,15 @@ class CommittedProvenanceTests(unittest.TestCase):
                                                          original, self.head))
 
     def test_full_validation_accepts_fresh_pinned_measurements_and_rejects_tampering(self):
+        # This fixture exercises fresh measurements for every owner, including the
+        # previously pinned ones. Use the layout before retained timing became mandatory.
+        prior = runtime.ADDITIVE_TARGET_BRIDGES[0][0]
+        self.blobs[(prior, runtime.RUNNER)] = runtime.git('show', f'{prior}:{runtime.RUNNER}')
+        runner = self.enterContext(runner_at(prior))
+        self.blobs[(self.head, runtime.RUNNER)] = self.blobs[(prior, runtime.RUNNER)]
+        self.blobs[(self.head, runtime.CONFIG_PATH)] = json.dumps(runner.BASE_CONFIG).encode()
+        for ref in (self.old, self.head):
+            self.blobs[(ref, runtime.RUNTIME)] = (ROOT / runtime.RUNTIME).read_bytes()
         for path in (runtime.RUNNER, runtime.CONFIG_PATH, runtime.WORKFLOW):
             self.blobs[(self.old, path)] = self.blobs[(self.head, path)]
         # Both synthetic commits use the same paired matrix and inputs.
@@ -2355,7 +2398,8 @@ class FullSuiteQualificationTests(unittest.TestCase):
         self.assertNotIn(folder + 'Y.cs', shared)
 
     def test_pinned_full_suite_pairs_are_accepted(self):
-        head = runtime.git('rev-parse', 'HEAD').decode().strip()
+        head = runtime.ADDITIVE_TARGET_BRIDGES[0][0]
+        self.enterContext(runner_at(head))
         shared, _ = runtime.input_maps(head)
         for path, pair in zip(self.PIN_PATHS, (runtime.SUITE_RUNNER_PAIR, runtime.SUITE_WORKFLOW_PAIR,
                                                runtime.SUITE_COMPANION_PAIR)):
@@ -2397,7 +2441,8 @@ class FullSuiteQualificationTests(unittest.TestCase):
                                              {path}, 'basis')
 
     def test_pinned_pair_keeps_margin_layout(self):
-        head = runtime.git('rev-parse', 'HEAD').decode().strip()
+        head = runtime.ADDITIVE_TARGET_BRIDGES[0][0]
+        self.enterContext(runner_at(head))
         runtime.timing_margin_changes.cache_clear()
         self.addCleanup(runtime.timing_margin_changes.cache_clear)
         changed = runtime.timing_margin_changes(head)
@@ -2408,6 +2453,23 @@ class FullSuiteQualificationTests(unittest.TestCase):
         self.assertEqual(('dcf4ac956fe262a3178d0673071811fef63bf1a357ae42df7ea14629a0af4625',
                           'c147bb8000ef1273609052660e80b20c8da8bf33a77a0df65a94d32a5f7a1c40'),
                          runtime.RUNNER_TIMING_PAIR)
+
+
+def synthetic_commit(source, parent, replacements):
+    """Create an unreferenced commit with the supplied tree edits and parent."""
+    def git(*args, env=None, data=None):
+        return subprocess.run(['git', *args], cwd=ROOT, check=True, capture_output=True, env=env,
+                              input=data).stdout.decode().strip()
+    with tempfile.TemporaryDirectory() as directory:
+        identity = {'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid',
+                    'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.invalid'}
+        env = {**os.environ, **identity, 'GIT_INDEX_FILE': str(Path(directory) / 'index')}
+        git('read-tree', source, env=env)
+        for path, data in replacements.items():
+            git('update-index', '--cacheinfo', f"100644,{git('hash-object', '-w', '--stdin', data=data)},{path}", env=env)
+        tree = git('write-tree', env=env)
+    return git('-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', parent, '-m', 'synthetic head for a checker test',
+               env={**os.environ, **identity})
 
 
 class CampaignValidatorRecoveryTests(unittest.TestCase):
@@ -2470,25 +2532,9 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
     BASE = '4ea8fae3d52111e37028c39033430bc0a3c40776'
     QUALIFICATION = 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
 
-    def synthetic_head(self, **replacements):
-        """Commit the base tree with some files replaced (path -> bytes); only git objects are written."""
-        def git(*args, env=None, data=None):
-            return subprocess.run(['git', *args], cwd=ROOT, check=True, capture_output=True, env=env,
-                                  input=data).stdout.decode().strip()
-        with tempfile.TemporaryDirectory() as directory:
-            identity = {'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid',
-                        'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.invalid'}
-            env = {**os.environ, **identity, 'GIT_INDEX_FILE': str(Path(directory) / 'index')}
-            git('read-tree', self.BASE, env=env)
-            for path, data in replacements.items():
-                git('update-index', '--cacheinfo', f"100644,{git('hash-object', '-w', '--stdin', data=data)},{path}", env=env)
-            tree = git('write-tree', env=env)
-        return git('-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', self.BASE, '-m', 'synthetic head for a checker test',
-                   env={**os.environ, **identity})
-
     def check_head(self, base, **replacements):
         """Run `check` on a synthetic head that sits on the base commit and its qualification."""
-        head = self.synthetic_head(**replacements)
+        head = synthetic_commit(self.BASE, self.BASE, replacements)
         with tempfile.TemporaryDirectory() as directory:
             qualification = Path(directory) / 'qualification.json'
             qualification.write_bytes(runtime.blob(self.BASE, self.QUALIFICATION))
@@ -2501,6 +2547,7 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
 
     def test_check_outcomes_for_the_reviewed_validator(self):
         """A head that differs from the base only by the reviewed validator needs no new measurement."""
+        self.enterContext(runner_at(self.BASE))
         reviewed = {runtime.CAMPAIGN_VALIDATOR: (ROOT / runtime.CAMPAIGN_VALIDATOR).read_bytes()}
         self.assertEqual({'status': 'not_applicable', 'reasons': []}, self.check_head(True, **reviewed))
         result = self.check_head(False, **reviewed)
@@ -3861,7 +3908,7 @@ class SampleLauncherDeadlineTests(unittest.TestCase):
 class RebalanceTimingProvenanceTests(unittest.TestCase):
     def setUp(self):
         self.head = runtime.REBALANCED_SOURCE
-        shared, targets = runtime.input_maps(self.head)
+        shared, targets = runtime.proof_tree(self.head)[2]
         self.context = {'source_commit': self.head, 'shared_inputs': shared,
                         'target_sources': targets,
                         'assessments': {'shared_inputs': {}, 'target_sources': {}}}
@@ -3905,6 +3952,7 @@ class RebalanceTimingProvenanceTests(unittest.TestCase):
 
     def test_transfer_rejects_map_source_evidence_and_head_drift(self):
         shard = 'b10-final-projection-codec-p1-a'
+        self.assertTrue(self.link(shard))
         context = copy.deepcopy(self.context)
         context['shared_inputs'][runtime.RUNNER] = '0' * 64
         self.assertFalse(self.link(shard, context=context))
@@ -3928,6 +3976,7 @@ class RebalanceTimingProvenanceTests(unittest.TestCase):
         original = runtime.proof_tree
         pinned = original(self.head)
         shard = 'b10-final-projection-codec-p1-a'
+        self.assertTrue(self.link(shard))
         for field in range(len(pinned)):
             changed = list(copy.deepcopy(pinned))
             if field == 0:
@@ -4301,17 +4350,18 @@ class ObservedTailLedgerTests(unittest.TestCase):
         cls.shared, cls.targets = runtime.input_maps(cls.head)
         cls.source = {path: runtime.blob(cls.head, 'src/Parchwell.Verifier/' + path) for path in cls.targets}
         cls.matrix = runtime.workflow_layout(cls.head, paired=True)
-        cls.fixture_cuts = runtime.proof_tree(cls.head)[0]['PRIMARY_CUTS']
         cls.changed = runtime.observed_tail_changes(cls.head)
         cls.target = 'Judge/PhaseCandidateCodec.cs'
         cls.retained = 'phase-candidate-codec-p10'
         cls.fresh = 'phase-candidate-codec-p3'
         cls.peer = 'phase-candidate-codec-p4'
 
+    def use_committed_layout(self):
+        self.enterContext(runner_at(self.head))
+        self.shared, self.targets = runtime.proof_tree(self.head)[2]
+
     def validate(self, config):
-        # Generate selectors from the same committed layout as the historical ledger.
-        with mock.patch.object(runtime.workflow, 'PRIMARY_CUTS', self.fixture_cuts):
-            return runtime.validate(config, self.shared, self.targets, self.source, self.matrix, self.head)
+        return runtime.validate(config, self.shared, self.targets, self.source, self.matrix, self.head)
 
     def test_complete_hosted_ledger_matches_the_exact_receipts_and_retained_items(self):
         self.assertEqual(324, len(self.ledger['timing_evidence']))
@@ -4320,6 +4370,7 @@ class ObservedTailLedgerTests(unittest.TestCase):
             self.ledger, self.prior, self.shared, self.changed, runtime.OBSERVED_TAIL_RECEIPTS_SHA256))
 
     def test_foreign_receipt_swap_inside_one_target_is_rejected(self):
+        self.use_committed_layout()
         config = copy.deepcopy(self.ledger)
         first, second = (config['timing_evidence'][shard] for shard in (self.fresh, self.peer))
         self.assertNotEqual(first['artifact_sha256'], second['artifact_sha256'])
@@ -4327,6 +4378,7 @@ class ObservedTailLedgerTests(unittest.TestCase):
         self.assertEqual({'missing_measurement'}, self.validate(config))
 
     def test_receipt_for_a_different_selector_or_archive_is_rejected(self):
+        self.use_committed_layout()
         config = copy.deepcopy(self.ledger)
         first, second = (config['targets'][self.target]['shards'][shard] for shard in (self.fresh, self.peer))
         self.assertNotEqual(first['selection_sha256'], second['selection_sha256'])
@@ -4341,6 +4393,7 @@ class ObservedTailLedgerTests(unittest.TestCase):
         self.assertEqual({'missing_measurement'}, self.validate(config))
 
     def test_retained_item_timing_and_measured_inputs_keep_their_original_values(self):
+        self.use_committed_layout()
         for field in ('item', 'timing', 'measured_input'):
             with self.subTest(field=field):
                 config = copy.deepcopy(self.ledger)
@@ -4356,6 +4409,8 @@ class ObservedTailLedgerTests(unittest.TestCase):
                 self.assertEqual({'missing_measurement'}, self.validate(config))
 
     def test_missing_and_extra_physical_rows_are_rejected(self):
+        self.use_committed_layout()
+        self.assertNotIn('layout_mismatch', self.validate(self.ledger))
         config = copy.deepcopy(self.ledger)
         del config['targets'][self.target]['shards'][self.retained]
         self.assertIn('layout_mismatch', self.validate(config))
@@ -4366,6 +4421,7 @@ class ObservedTailLedgerTests(unittest.TestCase):
         self.assertIn('layout_mismatch', self.validate(config))
 
     def test_complete_ledger_enforces_timing_boundaries_after_receipt_authentication(self):
+        self.use_committed_layout()
         # The fixture samples strict timing bounds with a matching synthetic receipt pin.
         # Reuse calculations on the same immutable inputs across full validations.
         cases = (
@@ -4548,3 +4604,274 @@ class TimingMarginTests(unittest.TestCase):
         self.assertEqual({'unaccounted_inputs'}, reasons())
         assessments.pop(path)
         self.assertEqual({'unaccounted_inputs'}, reasons())
+
+
+class ConsumerTimingEvidenceTests(unittest.TestCase):
+    def test_consumer_new_shards_within_ceiling(self):
+        # The hosted diagnostic checks out this exact source for every new selection.
+        source_commit = '6263cc5dda0e619da31d01a32437edc2da6f0cfb'
+        ledger = json.loads((ROOT / runtime.HISTORICAL_QUALIFICATION_PATH).read_bytes())
+        keys = ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')
+        for shard, (key, _, _) in runtime.workflow.PARTS.items():
+            if key in keys:
+                with self.subTest(shard=shard):
+                    path = runtime.workflow.TARGETS[key][0]
+                    item = ledger['targets'][path]['shards'][shard]
+                    self.assertLessEqual(item['estimated_seconds'], 2150)
+                    timing = ledger['timing_evidence'][shard]
+                    self.assertEqual('measured', timing['kind'])
+                    self.assertEqual(source_commit, timing['source_commit'])
+
+
+class ConsumerTargetBridgeTests(unittest.TestCase):
+    PRIOR = 'a346c0b320fe366f48f5d56a88285f063447b312'
+    KEYS = ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')
+    QUALIFICATION = runtime.HISTORICAL_QUALIFICATION_PATH
+    RETAINED = 'b10-final-projection-codec-crossing'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.head = runtime.git('rev-parse', 'HEAD').decode().strip()
+        cls.ledger = json.loads(runtime.blob(cls.head, cls.QUALIFICATION))
+        # All refs in this class are immutable. Reuse their bytes and the prior
+        # check across cases while still checking each altered tree or ledger.
+        cls.enterClassContext(mock.patch.object(runtime, 'blob', cache(runtime.blob)))
+        cls.runner = runtime.workflow
+        cls.enterClassContext(mock.patch.object(cls.runner, 'shard_config', cache(cls.runner.shard_config)))
+        original_maps = runtime.input_maps
+
+        @cache
+        def committed_maps(ref, declarations):
+            return original_maps(ref, dict(declarations))
+
+        def maps(ref, declared_targets=None):
+            targets = runtime.workflow.TARGETS if declared_targets is None else declared_targets
+            return committed_maps(ref, tuple(targets.items()))
+
+        cls.enterClassContext(mock.patch.object(runtime, 'input_maps', maps))
+        cls.paths = [cls.runner.TARGETS[key][0] for key in cls.KEYS]
+        cls.children = []
+        run = subprocess.run
+
+        def observe(argv, *args, **kwargs):
+            if 'check' in argv and any(str(arg).endswith('/c5_runtime.py') for arg in argv):
+                checkout = Path(kwargs['cwd']).resolve()
+                root, commit = run(['git', 'rev-parse', '--show-toplevel', 'HEAD'], cwd=checkout, check=True,
+                                   capture_output=True, text=True).stdout.splitlines()
+                cls.children.append((argv, checkout, Path(root), commit))
+            return run(argv, *args, **kwargs)
+
+        runtime.prior_qualification.cache_clear()
+        with mock.patch.object(subprocess, 'run', observe):
+            cls.baseline = runtime.check(None, cls.head, ROOT / cls.QUALIFICATION)
+
+    def setUp(self):
+        self.config = copy.deepcopy(self.ledger)
+
+    def check_fixture(self, head=None):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'qualification.json'
+            file.write_text(json.dumps(self.config))
+            return runtime.check(None, head or self.head, file)
+
+    def rejected(self, reason='missing_measurement', head=None):
+        result = self.check_fixture(head)
+        self.assertEqual('rejected', result['status'], result)
+        self.assertIn(reason, result['reasons'])
+
+    def changed_head(self, replacements):
+        return synthetic_commit(self.head, self.head, replacements)
+
+    def anchored_at(self, prior):
+        return mock.patch.object(runtime, 'ADDITIVE_TARGET_BRIDGES', ((prior, self.KEYS),))
+
+    def test_additive_bridge_table_has_one_entry(self):
+        self.assertEqual(((self.PRIOR, self.KEYS),), runtime.ADDITIVE_TARGET_BRIDGES)
+
+    def test_additive_bridge_selects_last_complete_entry(self):
+        second = (self.PRIOR, self.KEYS[:1])
+        with mock.patch.object(runtime, 'ADDITIVE_TARGET_BRIDGES', (*runtime.ADDITIVE_TARGET_BRIDGES, second)):
+            self.assertEqual(second, runtime.active_additive_bridge(self.head))
+            self.rejected()
+
+    def test_consumer_targets_bridge_accepts_committed_layout(self):
+        self.assertEqual('qualified', self.baseline['status'], self.baseline)
+
+    def test_consumer_bridge_prior_check_runs_prior_checker(self):
+        self.assertEqual(1, len(self.children))
+        argv, checkout, root, commit = self.children[0]
+        self.assertEqual(root, checkout)
+        self.assertEqual(['check', '--head', self.PRIOR, '--qualification', self.QUALIFICATION],
+                         list(argv[-5:]))
+        self.assertEqual(runtime.RUNTIME, str(argv[-6]))
+        self.assertEqual(self.PRIOR, commit)
+        self.assertNotEqual(ROOT.resolve(), checkout)
+        self.assertNotIn(ROOT.resolve(), checkout.parents)
+        self.assertFalse(checkout.exists())
+
+    def test_consumer_bridge_replaces_no_module_global(self):
+        tree = ast.parse(runtime.blob(self.head, runtime.RUNTIME))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Global):
+                self.assertFalse({'workflow', 'CAMPAIGN_LIMITS'} & set(node.names))
+        self.assertEqual('qualified', self.baseline['status'], self.baseline)
+        self.assertIs(self.runner, runtime.workflow)
+        count = sum(path in self.paths for path in self.runner.SHARDS.values())
+        self.assertEqual({runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: 146 + count},
+                         runtime.CAMPAIGN_LIMITS)
+        self.assertFalse(hasattr(runtime, 'CONSUMER_PRIOR_LIMITS'))
+
+    def test_consumer_bridge_rejects_non_ancestor_prior(self):
+        sibling = synthetic_commit(self.PRIOR, self.PRIOR + '^', {})
+        with self.anchored_at(sibling):
+            self.rejected()
+
+    def test_consumer_bridge_rejects_invalid_prior_proof(self):
+        old = json.loads(runtime.blob(self.PRIOR, self.QUALIFICATION))
+        for ledger in (old, self.config):
+            item = ledger['targets'][runtime.CODEC_TARGET]['shards'][self.RETAINED]
+            self.assertEqual(2, item['parallelism'])
+            self.assertIn('observed_workers=2', item['basis'])
+            item['basis'] = item['basis'].replace('observed_workers=2', 'observed_workers=1')
+        def qualification(ledger):
+            return {self.QUALIFICATION: (json.dumps(ledger, indent=2) + '\n').encode()}
+        prior = synthetic_commit(self.PRIOR, self.PRIOR, qualification(old))
+        head = synthetic_commit(self.head, prior, qualification(self.config))
+        with self.anchored_at(prior):
+            self.rejected(head=head)
+
+    def test_consumer_bridge_rejects_changed_retained_record(self):
+        self.config['targets'][runtime.CODEC_TARGET]['shards'][self.RETAINED]['basis'] += ' Edited.'
+        self.rejected()
+
+    def rows(self, workflow):
+        return list(runtime.workflow_matrix(runtime.blob(self.head, workflow)).items())
+
+    def matrix(self, workflow, rows):
+        original = runtime.blob(self.head, workflow)
+        def encode(items):
+            return ''.join(f'          - shard: {s}\n            target: {p}\n' for s, p in items).encode()
+        return original.replace(encode(self.rows(workflow)), encode(rows), 1)
+
+    def layout(self, keys):
+        # Amend only the two runner literals and the corresponding config paths
+        # and physical rows. All executable runner and workflow text stays exact.
+        targets = {key: value for key, value in self.runner.TARGETS.items() if key not in self.KEYS}
+        targets.update((key, self.runner.TARGETS[key]) for key in keys)
+        cuts = {k: v for k, v in self.runner.PRIMARY_CUTS.items() if k in targets}
+        original = runtime.blob(self.head, runtime.RUNNER)
+        lines = original.splitlines(keepends=True)
+        tables = {'TARGETS': targets, 'PRIMARY_CUTS': cuts}
+        for node in reversed(ast.parse(original).body):
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                name = node.targets[0].id
+                if name in tables:
+                    lines[node.lineno - 1:node.end_lineno] = [f'{name} = {tables[name]!r}\n'.encode()]
+        config = json.loads(runtime.blob(self.head, runtime.CONFIG_PATH))
+        config['stryker-config']['mutate'] = [path for path, _ in targets.values()]
+        rows = self.rows(runtime.COMPANION_WORKFLOW)
+        retained = [row for row in rows if row[1] not in self.paths]
+        additions = [row for key in keys for row in rows if row[1] == targets[key][0]]
+        return self.changed_head({runtime.RUNNER: b''.join(lines), runtime.CONFIG_PATH: runtime.canonical(config),
+                                  runtime.COMPANION_WORKFLOW: self.matrix(runtime.COMPANION_WORKFLOW, retained + additions)})
+
+    def test_consumer_bridge_rejects_reordered_targets(self):
+        head = self.layout(self.KEYS[::-1])
+        with runner_at(head):
+            self.rejected(head=head)
+
+    def test_consumer_bridge_rejects_changed_config(self):
+        config = runtime.blob(self.head, runtime.CONFIG_PATH)
+        changed = config.replace(b'"coverage-analysis": "off"', b'"coverage-analysis": "perTest"')
+        self.assertNotEqual(config, changed)
+        self.rejected(head=self.changed_head({runtime.CONFIG_PATH: changed}))
+
+    def test_consumer_bridge_rejects_moved_coordinator_row(self):
+        coordinator, companion = self.rows(runtime.WORKFLOW), self.rows(runtime.COMPANION_WORKFLOW)
+        coordinator[0], companion[0] = companion[0], coordinator[0]
+        self.rejected(head=self.changed_head({
+            runtime.WORKFLOW: self.matrix(runtime.WORKFLOW, coordinator),
+            runtime.COMPANION_WORKFLOW: self.matrix(runtime.COMPANION_WORKFLOW, companion)}))
+
+    def test_consumer_bridge_rejects_reordered_companion_rows(self):
+        rows = self.rows(runtime.COMPANION_WORKFLOW)
+        rows[0], rows[1] = rows[1], rows[0]
+        self.rejected(head=self.changed_head({runtime.COMPANION_WORKFLOW: self.matrix(runtime.COMPANION_WORKFLOW, rows)}))
+
+    def test_consumer_bridge_rejects_wrong_companion_limit(self):
+        with mock.patch.dict(runtime.CAMPAIGN_LIMITS,
+                             {runtime.COMPANION_WORKFLOW: runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW] + 1}):
+            self.rejected()
+
+    def test_consumer_bridge_prior_limits_come_from_prior(self):
+        original = runtime.campaign_limits_at
+        def limits(ref):
+            if ref == self.PRIOR:
+                return {runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: 147}
+            return original(ref)
+        with mock.patch.object(runtime, 'campaign_limits_at', limits):
+            self.rejected()
+
+    def test_consumer_bridge_rejects_changed_validator(self):
+        path = runtime.CAMPAIGN_VALIDATOR
+        self.rejected(head=self.changed_head({path: runtime.blob(self.head, path) + b'# Edited.\n'}))
+
+    def test_consumer_bridge_rejects_missing_move_assessment(self):
+        path = 'src/Parchwell.Verifier/' + self.paths[0]
+        changes = next(c['assessments']['shared_inputs'] for c in self.config['timing_inputs'].values()
+                       if path in c['shared_inputs'])
+        self.assertIsNone(changes.pop(path)['current_sha256'])
+        self.rejected('unaccounted_inputs')
+
+    def test_consumer_bridge_rejects_missing_config_assessment(self):
+        path = runtime.CONFIG_PATH
+        changes = next(c['assessments']['shared_inputs'] for c in self.config['timing_inputs'].values()
+                       if path in c['assessments']['shared_inputs'])
+        self.assertEqual(runtime.digest(runtime.blob(self.head, path)), changes.pop(path)['current_sha256'])
+        self.rejected('unaccounted_inputs')
+
+    def test_consumer_bridge_inactive_at_prior(self):
+        self.config = json.loads(runtime.blob(self.PRIOR, self.QUALIFICATION))
+        with runner_at(self.PRIOR):
+            self.assertIsNone(runtime.active_additive_bridge(self.PRIOR))
+            result = self.check_fixture(self.PRIOR)
+        self.assertEqual('qualified', result['status'], result)
+
+    def test_consumer_bridge_inactive_without_all_keys(self):
+        head = self.layout(self.KEYS[:1])
+        path = self.paths[0]
+        self.config = json.loads(runtime.blob(self.PRIOR, self.QUALIFICATION))
+        with runner_at(head) as runner:
+            self.assertIsNone(runtime.active_additive_bridge(head))
+            shared, targets = runtime.input_maps(head)
+            self.config['shared_inputs'] = shared
+            measured = {'shared_inputs': shared, 'target_sources': targets}
+            binding = runtime.digest(runtime.canonical(measured))
+            for context in self.config['timing_inputs'].values():
+                for kind, current in measured.items():
+                    previous = context['assessments'][kind]
+                    context['assessments'][kind] = {
+                        p: {'basis': previous.get(p, {}).get('basis', ['Synthetic target addition']),
+                            'current_sha256': current.get(p)}
+                        for p in current.keys() | context[kind].keys() if current.get(p) != context[kind].get(p)}
+            self.config['timing_inputs'][binding] = {
+                **measured, 'source_commit': head, 'assessments': {'shared_inputs': {}, 'target_sources': {}}}
+            source = runtime.blob(head, 'src/Parchwell.Verifier/' + path)
+            evidence = {'source_commit': head, 'kind': 'local_probe', 'locator': 'synthetic',
+                        'note': 'hardware=synthetic calibration=synthetic', 'sha256': 'a' * 64}
+            record = {'source_sha256': targets[path], 'evidence': [evidence], 'shards': {}}
+            self.config['targets'][path] = record
+            for shard, owner in runner.SHARDS.items():
+                if owner != path:
+                    continue
+                item = {'timing_inputs_sha256': binding, 'main_mutants': 1, 'main_work_seconds': 1,
+                        'parallelism': 1, 'setup_seconds': 1, 'isolated_seconds': 0, 'estimated_seconds': 2,
+                        'basis': 'observed_workers=1 synthetic',
+                        'selection_sha256': runtime.digest(runtime.canonical(runner.shard_config(shard, source)))}
+                proof = {'kind': 'measured', 'source_commit': head, 'artifact_sha256': evidence['sha256'],
+                         'timing_inputs_sha256': binding, 'observed_workers': 1, 'observed_seconds': 2,
+                         'method': 'synthetic'}
+                record['shards'][shard] = item
+                self.config['timing_evidence'][shard] = proof
+                self.assertTrue(runtime.has_shard_timing(shard, path, record, item, proof, {}))
+            self.rejected(head=head)
