@@ -24,6 +24,13 @@ REQUIRED_FILES = ("summary.json", "stage-timing.tsv", "unit-projects.txt", "resu
 SHARD_PROJECT = re.compile(r"Parchwell\.[A-Za-z0-9.]+")
 SHARD_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 REST = "rest"
+# The one test that every run of scripts/verify-dotnet.sh leaves out (docs/engineering/dotnet-verification.md,
+# "Tiers, partial runs and failure reporting"). Only .github/workflows/b10-offline-image.yml runs it.
+EXCLUDED_PROJECT = "Parchwell.LoadGen.Tests"
+EXCLUDED_TEST = (
+    "Parchwell.LoadGen.Tests.Abrupt.B10AbruptOfflineImageTests."
+    "Given_BuiltImage_When_ParentChildAndSuccessorRunInContainers_Then_JournalExitAndResendsAreObserved"
+)
 
 
 def parse_jobs(arguments):
@@ -286,6 +293,8 @@ def run(reports, shard_file, jobs):
             for class_name in own or []:
                 if class_name not in results[1]:
                     findings.append(f"shard-class-not-run: {unit}: {class_name}")
+        if results is not None and project == EXCLUDED_PROJECT and EXCLUDED_TEST in results[0]:
+            findings.append(f"excluded-test-run: {unit}: {EXCLUDED_TEST}")
 
         if unit in inventories and inventories[unit] != reference:
             findings.append(f"inventory-mismatch: {unit}")
@@ -314,7 +323,8 @@ def run(reports, shard_file, jobs):
                 counts[method] = counts.get(method, 0) + 1
         for method in sorted(method for method, count in counts.items() if count > 1):
             completeness.append(f"method-in-two-shards: {project}: {method}")
-        for method in sorted(listings[0] - set(counts)):
+        required = listings[0] - {EXCLUDED_TEST} if project == EXCLUDED_PROJECT else listings[0]
+        for method in sorted(required - set(counts)):
             completeness.append(f"method-not-run: {project}: {method}")
 
     missing_projects = []

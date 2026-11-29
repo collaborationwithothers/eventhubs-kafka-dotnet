@@ -485,5 +485,64 @@ class ShardFileTests(CheckerTestCase):
         self.expect_findings(f"bad-shard-file: {self.shard_file}: unreadable")
 
 
+LOADGEN = "Parchwell.LoadGen.Tests"
+EXCLUDED_TYPE = LOADGEN + ".Abrupt.B10AbruptOfflineImageTests"
+EXCLUDED_METHOD = "Given_BuiltImage_When_ParentChildAndSuccessorRunInContainers_Then_JournalExitAndResendsAreObserved"
+EXCLUDED = EXCLUDED_TYPE + "." + EXCLUDED_METHOD
+REPOSITORY_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+
+
+class ExcludedTestTests(CheckerTestCase):
+    """X1 to X7: the one test that every run of scripts/verify-dotnet.sh leaves out (issue 435, decision 7244062141)."""
+
+    def set_loadgen(self, methods, results):
+        shutil.rmtree(self.directory(LOADGEN))
+        self.add(LOADGEN, 1, methods=json.dumps(methods), results=results_xml(*results))
+
+    def test_x1_excluded_test_listed_and_not_run(self):
+        self.set_loadgen([EXCLUDED, LOADGEN + ".Other.M"], [(LOADGEN + ".Other", "M")])
+        self.expect_success()
+
+    def test_x2_excluded_test_run(self):
+        self.set_loadgen([EXCLUDED, LOADGEN + ".Other.M"],
+                         [(LOADGEN + ".Other", "M"), (EXCLUDED_TYPE, EXCLUDED_METHOD)])
+        self.expect_findings(f"excluded-test-run: {LOADGEN}: {EXCLUDED}")
+
+    def test_x3_only_the_excluded_name_is_removed(self):
+        self.set_loadgen([EXCLUDED, LOADGEN + ".Other.M", LOADGEN + ".Other.N"], [(LOADGEN + ".Other", "M")])
+        self.expect_findings(f"method-not-run: {LOADGEN}: {LOADGEN}.Other.N")
+
+    def test_x4_other_project_still_requires_the_name(self):
+        shutil.rmtree(self.directory(VERIFIER))
+        self.add(VERIFIER, 1, methods=json.dumps([EXCLUDED]), results=results_xml())
+        self.expect_findings(f"method-not-run: {VERIFIER}: {EXCLUDED}")
+
+    def test_x5_sharded_loadgen(self):
+        self.write(self.root, "shards.tsv", f"{LOADGEN}\tb10-end-to-end\t{LOADGEN}.E\n")
+        shutil.rmtree(self.directory(LOADGEN))
+        methods = json.dumps([EXCLUDED, LOADGEN + ".E.M1", LOADGEN + ".Other.M"])
+        self.add(LOADGEN, 1, shard="b10-end-to-end", methods=methods, results=results_xml((LOADGEN + ".E", "M1")))
+        self.add(LOADGEN, 1, shard="rest", methods=methods, results=results_xml((LOADGEN + ".Other", "M")))
+        self.expect_success()
+        self.write(self.directory(LOADGEN + "--rest"), "results.xml",
+                   results_xml((LOADGEN + ".Other", "M"), (EXCLUDED_TYPE, EXCLUDED_METHOD)))
+        self.expect_findings(f"excluded-test-run: {LOADGEN}--rest: {EXCLUDED}")
+
+    def test_x6_checker_script_and_workflow_use_one_name(self):
+        with open(os.path.join(REPOSITORY_ROOT, ".github", "workflows", "b10-offline-image.yml"), encoding="utf-8") as handle:
+            workflow = handle.read()
+        with open(os.path.join(REPOSITORY_ROOT, "scripts", "verify-dotnet.sh"), encoding="utf-8") as handle:
+            script = handle.read()
+        self.assertEqual(1, workflow.count(f"--filter-method '{EXCLUDED}'"))
+        self.assertEqual(1, script.count(EXCLUDED))
+        self.assertEqual(1, script.count("--filter-not-method"))
+        self.assertIn(f'--filter-not-method "{EXCLUDED}"', script)
+
+    def test_x7_other_project_running_the_name_is_not_flagged(self):
+        shutil.rmtree(self.directory(VERIFIER))
+        self.add(VERIFIER, 1, methods=json.dumps([EXCLUDED]), results=results_xml((EXCLUDED_TYPE, EXCLUDED_METHOD)))
+        self.expect_success()
+
+
 if __name__ == "__main__":
     unittest.main()

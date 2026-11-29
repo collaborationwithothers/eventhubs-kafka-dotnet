@@ -27,7 +27,7 @@ public sealed class B10AbruptOfflineImageTests(ITestOutputHelper output)
     public async Task Given_BuiltImage_When_ParentChildAndSuccessorRunInContainers_Then_JournalExitAndResendsAreObserved()
     {
         string? image = Environment.GetEnvironmentVariable("PARCHWELL_B10_OFFLINE_IMAGE");
-        if (string.IsNullOrEmpty(image)) return;
+        Assert.False(string.IsNullOrEmpty(image), "b10_offline_image_missing");
         var elapsed = Stopwatch.StartNew();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(900));

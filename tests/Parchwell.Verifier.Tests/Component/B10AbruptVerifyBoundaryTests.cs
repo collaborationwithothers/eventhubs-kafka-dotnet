@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Parchwell.Verifier.Tests.Component;
 
-[CollectionDefinition("B10 abrupt verifier", DisableParallelization = true)]
+[CollectionDefinition("B10 abrupt verifier")]
 public sealed class B10AbruptVerifyTestGroup { }
 
 #pragma warning disable CA1707

@@ -150,6 +150,40 @@ check_summary "tier, projects, sdk and environment values" '.tier == "all" and .
 jq -e --arg pattern "^$timestamp\$" '(.started_utc | test($pattern)) and (.ended_utc | test($pattern))' "$summary" >/dev/null || fail "started_utc and ended_utc"
 [[ "${output##*$'\n'}" == "Verification logs and reports: "* ]] || fail "the exit line must stay the last line"
 
+# The B10 offline image test is left out of every run (issue 435, decision 7244062141). Cases E1 to E6.
+excluded_test="Parchwell.LoadGen.Tests.Abrupt.B10AbruptOfflineImageTests.Given_BuiltImage_When_ParentChildAndSuccessorRunInContainers_Then_JournalExitAndResendsAreObserved"
+excluded_suffix="--report-xunit-xml --report-xunit-xml-filename results.xml --filter-not-method $excluded_test"
+# check_exclusion <label>: the one LoadGen TEST line of the last run ends with the exclusion, and no other call carries it.
+check_exclusion() {
+    local test_lines
+    test_lines=$(grep '^TEST Parchwell.LoadGen.Tests ' "$STUB_LOG" || true)
+    [[ $(wc -l <<<"$test_lines") -eq 1 && "$test_lines" == *" $excluded_suffix" ]] || fail "$1: the LoadGen TEST line must end with the exclusion"
+    # The stub logs each test call twice: as its raw arguments and as the TEST line.
+    local other_lines
+    other_lines=$(grep -- '--filter-not-method' "$STUB_LOG" | grep -v -e '^TEST Parchwell.LoadGen.Tests ' -e '^test --project tests/Parchwell.LoadGen.Tests/' || true)
+    [[ $(grep -c -- '--filter-not-method' "$STUB_LOG") -eq 2 && -z $other_lines ]] \
+        || fail "$1: only the LoadGen test call may carry --filter-not-method"
+}
+run_case e1_full --
+check_exclusion "E1 full"
+for tier_name in fast sandbox; do
+    run_case "e2_$tier_name" -- --tier "$tier_name"
+    check_exclusion "E2 $tier_name"
+done
+for shard_name in rest b10-end-to-end; do
+    run_case "e3_$shard_name" -- --project Parchwell.LoadGen.Tests --shard "$shard_name"
+    check_exclusion "E3 $shard_name"
+done
+for project_name in Parchwell.Kafka.Tests Parchwell.Verifier.Tests; do
+    run_case "e4_$project_name" -- --project "$project_name"
+    [[ "$log" != *--filter-not-method* ]] || fail "E4 $project_name: no call may carry --filter-not-method, the mutation stages included"
+done
+run_case e5_listing --
+[[ "$(grep '^RUN Parchwell.LoadGen.Tests ' "$STUB_LOG")" != *--filter-not-method* ]] || fail "E5: the test list stage must not carry the exclusion"
+run_case e6_help -- --help
+[[ "$output" == *"With no options the script runs the full gate: every test project, every test but one (see the last line)."* ]] || fail "E6: help line 11"
+[[ "$output" == *"Every run leaves out the B10 offline image test; only .github/workflows/b10-offline-image.yml runs it."* ]] || fail "E6: help last line"
+
 # Shards (issue 452). Fixture shard files use real tabs.
 verifier=Parchwell.Verifier.Tests
 verifier_a_classes=""
