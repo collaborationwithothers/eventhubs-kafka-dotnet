@@ -5,6 +5,7 @@ using Parchwell.Verifier.Common.Storage;
 using Parchwell.Verifier.Tests.SingleAction;
 using Parchwell.Verifier.Tests.Support;
 using Parchwell.Verifier.Tests.Window;
+using Parchwell.Verifier.VerifyRun.SingleAction;
 using Parchwell.Verifier.VerifyRun.Window;
 using System.Reflection;
 using Xunit;
