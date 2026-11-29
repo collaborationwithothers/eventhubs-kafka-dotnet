@@ -11,6 +11,8 @@ import tempfile
 import unittest
 import os
 import subprocess
+import sys
+import io
 
 import c5_runtime as profile_module
 ROOT = Path(__file__).resolve().parents[3]
@@ -3372,6 +3374,46 @@ class LocalShardTests(unittest.TestCase):
         self.assertEqual(0, profile_module.local_shard(shard, self.output, 100))
         self.assertEqual('completed_unverified', self.receipt()['status'])
         self.assertNotIn('mutant_count', self.receipt())
+
+    def recorded_environments(self):
+        recorded = []
+        def launch(argv, cwd, log, timeout):
+            recorded.append(dict(self.workflow.active_overrides()))
+            return self.completed_launch(argv, cwd, log, timeout)
+        self.launch.side_effect = launch
+        return recorded
+
+    def test_local_shard_full_suite_environment(self):
+        recorded = self.recorded_environments()
+        shard = next(iter(self.workflow.SHARDS))
+        self.assertEqual(0, profile_module.local_shard(shard, self.output, 100, suite='full'))
+        self.assertEqual(1, len(recorded))
+        for environment in recorded:
+            self.assertEqual('true', environment['ParchwellVerifierMutationFullSuite'])
+            self.assertEqual('true', environment['ParchwellVerifierMutationOnly'])
+        self.assertEqual(self.workflow.suite_overrides('full'), self.receipt()['environment_overrides'])
+        self.assertEqual('fast', self.workflow._ACTIVE_SUITE[0])
+
+    def test_local_shard_default_suite_unchanged(self):
+        shard = next(iter(self.workflow.SHARDS))
+        for kwargs in ({}, {'suite': 'fast'}):
+            with self.subTest(kwargs=kwargs):
+                self.output = Path(self.tmp) / f'receipt-{len(kwargs)}'
+                recorded = self.recorded_environments()
+                self.assertEqual(0, profile_module.local_shard(shard, self.output, 100, **kwargs))
+                self.assertEqual(self.workflow.OVERRIDES, self.receipt()['environment_overrides'])
+                for environment in recorded:
+                    self.assertNotIn('ParchwellVerifierMutationFullSuite', environment)
+
+    def test_local_shard_rejects_unknown_suite(self):
+        shard = next(iter(self.workflow.SHARDS))
+        argv = ['c5_runtime.py', 'local-shard', '--shard', shard, '--output-dir',
+                str(self.output), '--timeout', '10', '--suite', 'Full']
+        with mock.patch.object(sys, 'argv', argv), mock.patch.object(sys, 'stderr', io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                profile_module.main()
+        self.assertEqual(2, raised.exception.code)
+        self.assertFalse(self.output.exists())
 
     def test_wrong_sdk_is_rejected_before_execution(self):
         with mock.patch.object(profile_module.subprocess, 'check_output', side_effect=['0.0.0', 'dotnet-stryker 5.0.0 stryker']):

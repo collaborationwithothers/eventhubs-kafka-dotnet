@@ -2961,8 +2961,10 @@ def local_sample(target, inventory_path, inventory_source_commit, selection_path
     return 0 if receipt['status'] == 'completed_unverified' else 1
 
 
-def local_shard(shard, output_dir, timeout, repository=ROOT):
+def local_shard(shard, output_dir, timeout, repository=ROOT, suite='fast'):
     """Measure one exact physical shard locally; the receipt is never hosted acceptance."""
+    if suite not in workflow.SUITES:
+        raise ValueError('unsupported suite')
     repository = Path(repository).resolve()
     output = Path(output_dir).resolve()
     if shard not in workflow.SHARDS:
@@ -3012,7 +3014,7 @@ def local_shard(shard, output_dir, timeout, repository=ROOT):
     start = time.monotonic()
     receipt = {'purpose': workflow.LOCAL_PURPOSE, 'shard': shard, 'target': target,
                'commit': commit, 'tree': tree, 'timeout_seconds': timeout,
-               'started_at_utc': started, 'environment_overrides': dict(workflow.OVERRIDES),
+               'started_at_utc': started, 'environment_overrides': dict(workflow.suite_overrides(suite)),
                'machine': {'platform': platform.platform(), 'machine': platform.machine(),
                            'processor': platform.processor(), 'logical_cpus': os.cpu_count()},
                'sdk_version': sdk, 'local_tools': tools, 'source_sha256_before': before,
@@ -3027,6 +3029,8 @@ def local_shard(shard, output_dir, timeout, repository=ROOT):
     def interrupted(_signum, _frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, interrupted)
+    previous_suite = workflow._ACTIVE_SUITE[0]
+    workflow._ACTIVE_SUITE[0] = suite
     try:
         with tempfile.TemporaryDirectory(prefix='c5-local-shard-') as temporary:
             staging = Path(temporary) / 'repository'
@@ -3103,6 +3107,7 @@ def local_shard(shard, output_dir, timeout, repository=ROOT):
         try:
             workflow.write_json(output / 'local-shard-receipt.json', receipt)
         finally:
+            workflow._ACTIVE_SUITE[0] = previous_suite
             signal.signal(signal.SIGTERM, previous_termination_handler)
     return 0 if receipt['status'] == 'completed_unverified' else 1
 
@@ -3116,6 +3121,7 @@ def main():
     local.add_argument('--shard', required=True)
     local.add_argument('--output-dir', required=True)
     local.add_argument('--timeout', required=True, type=float)
+    local.add_argument('--suite', choices=sorted(workflow.SUITES), default='fast')
     sample = commands.add_parser('local-sample')
     sample.add_argument('--target', required=True)
     sample.add_argument('--inventory', required=True)
@@ -3145,7 +3151,7 @@ def main():
             return 1
     if args.command == 'local-shard':
         try:
-            return local_shard(args.shard, args.output_dir, args.timeout)
+            return local_shard(args.shard, args.output_dir, args.timeout, suite=args.suite)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(str(error), file=sys.stderr)
             return 1
