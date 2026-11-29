@@ -3,7 +3,9 @@
 #
 # Blocks the stop unless the session's issue, or the open pull request for its
 # branch, has a comment starting with the marker below that was created since
-# the session started. After MAX_BLOCKS blocks in a session, or on any error
+# the session started. Only a comment whose
+# author_association is OWNER, MEMBER or COLLABORATOR counts, so an outside
+# account cannot satisfy or confuse the check (AGENTS.md hard safety rule 12). After MAX_BLOCKS blocks in a session, or on any error
 # the agent cannot fix, it allows the stop and says why. The cap is this
 # hook's own: Claude Code's cap of 8 resets on every tool call, so a session
 # whose posting keeps failing would otherwise loop.
@@ -104,7 +106,8 @@ marked_comments() { # issue_or_pr_number
     json="$(gh api -X GET "repos/$repo/issues/$1/comments" -f since="$started" \
       -f per_page="$PAGE_SIZE" -f page="$page")" || return 1
     jq -r --arg s "$started" --arg re "$MARKER_REGEX" \
-      '.[] | select(.created_at >= $s) | select(.body | test($re)) | .created_at' <<<"$json" || return 1
+      '.[] | select(.created_at >= $s) | select(.body | test($re))
+       | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")) | .created_at' <<<"$json" || return 1
     (( $(jq length <<<"$json") < PAGE_SIZE )) && return 0
   done
   return 1 # More pages than MAX_PAGES: report as a failed check.

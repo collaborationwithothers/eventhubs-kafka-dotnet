@@ -70,8 +70,16 @@ write_start_file() {
   echo "$START" >"$REPO/.git/parchwell-handoff/$SESSION_ID"
 }
 
-comment() { # created_at body
+comment() { # created_at body [author_association]; default MEMBER
+  jq -n --arg c "$1" --arg b "$2" --arg a "${3-MEMBER}" '{created_at: $c, body: $b, author_association: $a}'
+}
+
+# A comment with no author_association field, or with a JSON null.
+comment_without_association() { # created_at body
   jq -n --arg c "$1" --arg b "$2" '{created_at: $c, body: $b}'
+}
+comment_null_association() { # created_at body
+  jq -n --arg c "$1" --arg b "$2" '{created_at: $c, body: $b, author_association: null}'
 }
 
 set_fixture() { # file json-objects...
@@ -285,6 +293,75 @@ test_more_than_one_handoff_warns() {
     "$(comment 2026-10-13T10:06:00Z '**Decision needed:** second.')"
   run_stop false GITHUB_ACTIONS=true
   assert_status 0; assert_warns "exactly one"
+}
+
+# --- author filter (AGENTS.md hard safety rule 12) ----------------------------
+
+test_owner_comment_counts() {
+  write_start_file
+  set_fixture issue_comments.json "$(comment 2026-10-13T10:05:00Z '**Decision needed:** approve X.' OWNER)"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_no_output
+}
+
+test_collaborator_comment_counts() {
+  write_start_file
+  set_fixture issue_comments.json "$(comment 2026-10-13T10:05:00Z '**Decision needed:** approve X.' COLLABORATOR)"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_no_output
+}
+
+test_none_association_does_not_count() {
+  write_start_file
+  set_fixture issue_comments.json "$(comment 2026-10-13T10:05:00Z '**Decision needed:** approve X.' NONE)"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_blocked
+}
+
+test_contributor_association_does_not_count() {
+  write_start_file
+  set_fixture issue_comments.json "$(comment 2026-10-13T10:05:00Z '**Decision needed:** approve X.' CONTRIBUTOR)"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_blocked
+}
+
+test_absent_association_does_not_count() {
+  write_start_file
+  set_fixture issue_comments.json "$(comment_without_association 2026-10-13T10:05:00Z '**Decision needed:** approve X.')"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_blocked
+}
+
+test_null_association_does_not_count() {
+  write_start_file
+  set_fixture issue_comments.json "$(comment_null_association 2026-10-13T10:05:00Z '**Decision needed:** approve X.')"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_blocked
+}
+
+test_lower_case_association_does_not_count() {
+  write_start_file
+  set_fixture issue_comments.json "$(comment 2026-10-13T10:05:00Z '**Decision needed:** approve X.' member)"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_blocked
+}
+
+test_uncounted_comment_beside_counted_one_allows_without_warning() {
+  write_start_file
+  set_fixture issue_comments.json \
+    "$(comment 2026-10-13T10:05:00Z '**Decision needed:** first.' MEMBER)" \
+    "$(comment 2026-10-13T10:06:00Z '**Decision needed:** second.' NONE)"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_no_output
+}
+
+test_only_uncounted_comments_block() {
+  write_start_file
+  set_fixture issue_comments.json \
+    "$(comment 2026-10-13T10:05:00Z '**Decision needed:** first.' NONE)" \
+    "$(comment 2026-10-13T10:06:00Z '**Decision needed:** second.' NONE)"
+  run_stop false GITHUB_ACTIONS=true
+  assert_status 0; assert_blocked
 }
 
 test_blocks_three_times_then_allows_with_warning() {
