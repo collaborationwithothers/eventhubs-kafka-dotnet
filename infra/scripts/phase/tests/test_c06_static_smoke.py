@@ -449,6 +449,28 @@ class TrialTests(SmokeTestCase):
             self.assertEqual(1, len(self.job_deletes(self.witness(number))))
         self.assertEqual([], self.calls('kubectl', 'delete', 'pod'))
 
+    def test_final_listing_failure_keeps_the_members_and_reads_the_logs(self):
+        original = c06.Smoke.read_record
+
+        def read(smoke, prefix, tag):
+            return ('list_failed', {}) if tag.endswith('-final') else original(smoke, prefix, tag)
+
+        pods = self.world.pods(1)
+        self.fake.pod_logs[pods[0]] = J1_LEADER + '\n'
+        with patch.object(c06.Smoke, 'read_record', read):
+            self.run_smoke()
+        first = self.trials()[0]
+        members = first['members']
+        self.assertEqual(('observed', None, None), (first['outcome'], first['member_count'], first['witness_rebalanced']))
+        self.assertEqual(([{'generation_id': 4, 'leader': True, 'member_count': 2}], 'leader'), (members['subject']['joins'], first['stopped_subject_role']))
+        self.assertEqual({'row_sequence': 1, 'partitions': list(range(16, 32))}, members['witness']['readiness_row'])
+        self.assertTrue(members['witness']['log_read'])  # read although the listing failed
+        self.assertTrue(members['successor']['log_read'])  # its directory was kept from the observation
+        logs = [call[0][4] for call in self.calls('kubectl', 'logs')]
+        self.assertIn(pods[1], logs)
+        self.assertIn(pods[2], logs)
+        self.assertEqual('undetermined', first['static_membership'])
+
     def test_readiness_timeout_with_one_registration_only(self):
         self.world.witness_registers = False  # the listing never shows two registrations
         self.assertEqual(1, self.run_smoke())

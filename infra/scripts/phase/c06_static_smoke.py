@@ -448,7 +448,7 @@ class Smoke:
             prefix=f"{phase['run_id']}/{phase['phase'].upper()}/r{number}/consumer/", pending=[], watch=None, log=None,
             streams_stopped=False, witness_apply_started=None, ready_at=None, subject_dir=None, witness_dir=None, subject_ready=None,
             witness_ready=None, pod=None, pod_uid=None, node=None, log_path=None, issued=None, issued_utc=None, subject_log=None,
-            successor_applied=None, assigned_seen=None)
+            successor_applied=None, assigned_seen=None, successor_dir=None)
         try:
             for stage in (self.start_members, self.await_readiness, self.read_pods, self.pre_delete, self.delete_pod, self.subject_end,
                           self.check_job_absent, self.start_successor):
@@ -742,7 +742,10 @@ class Smoke:
             _, members = self.read_record(context.prefix, f"{context.subject_job}-observe")
             at, now = self.utcnow(), self.monotonic()
             observation["polls"] += 1
-            successor = members.get(self.successor_directory(context, members))
+            successor_name = self.successor_directory(context, members)
+            successor = members.get(successor_name)
+            if successor_name is not None:
+                context.successor_dir = successor_name
             if successor is not None and observation["successor_registered_seen_at"] is None:
                 observation["successor_registered_seen_at"] = stamp(at)
             if (successor is not None and context.assigned_seen is None
@@ -776,10 +779,20 @@ class Smoke:
         trial = context.trial
         failure, members = self.read_record(context.prefix, f"{context.subject_job}-final")
         trial["member_count"] = None if failure == "list_failed" else len(members)
-        successor_directory = self.successor_directory(context, members)
-        subject = self.member(context, members, context.subject_dir, context.subject_ready, first=True)
-        witness = self.member(context, members, context.witness_dir, context.witness_ready)
-        successor = self.member(context, members, successor_directory, None)
+        successor_directory = self.successor_directory(context, members) or context.successor_dir
+        if failure == "list_failed":
+            # The listing failed, so no member's records or registration can be read. Keep what steps 2 to 10 recorded, and still
+            # read the logs, because the pod names are known (plan 3.3 step 11; decision 7260728144 point 3).
+            subject, witness = ((self.blank_member(**{key: value for key, value in (member or {}).items() if key in MEMBER_SHAPE})
+                                 if member is not None else None) for member in (trial["members"]["subject"], trial["members"]["witness"]))
+            successor = None if successor_directory is None else self.blank_member()
+            for member in (subject, witness, successor):
+                if member is not None:
+                    member.update(partition_events=None, consumer_errors=None, rows_truncated=None)
+        else:
+            subject = self.member(context, members, context.subject_dir, context.subject_ready, first=True)
+            witness = self.member(context, members, context.witness_dir, context.witness_ready)
+            successor = self.member(context, members, successor_directory, None)
         if subject is not None:
             subject.update(context.subject_log)
         for member, directory in ((witness, context.witness_dir), (successor, successor_directory)):
