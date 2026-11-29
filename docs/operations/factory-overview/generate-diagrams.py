@@ -226,12 +226,11 @@ def d03():
             h = 62 if len(ls) > 1 else 54
             s.box(xs_i, y, cw, h, t, ls, kind, dash=dash)
             y += h + 10
-    s.box(30, 640, 1180, 116, "Known gaps today", [
+    s.box(30, 640, 1180, 100, "Known gaps today", [
         "Agent merges are not audited: the weekly spot-check has not started, and GitHub shows one account as the author of every pull request.",
         "The Stop hook acts only where enabled and is unverified in Actions. A dead session writes no handoff; its backup branch, if any, remains.",
         "No technical block on terraform apply was identified; the rule is text.",
-        "Nothing technical stops an agent from dispatching a run no approved plan names; the rule is text.",
-        "The verifier source can merge with no human look; the merge conditions are text."], "warn")
+        "Nothing technical stops an agent from dispatching a run no approved plan names; the rule is text."], "warn")
     s.save()
 
 
