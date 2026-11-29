@@ -353,6 +353,43 @@ public sealed class B10AbruptVerifyCoverageTests(B10AbruptVerifyKafkaFixture kaf
         Assert.Equal(elapsed < 100 ? 0 : 1, await run.RunAsync()); Assert.Equal(elapsed < 100 ? 1 : 0, run.Creates);
     }
 
+    [Theory]
+    [InlineData(99)]
+    [InlineData(100)]
+    [InlineData(101)]
+    public async Task Given_ArtifactReadRealDelayBeyondBudget_When_ClockAtBelowOrAboveBudget_Then_OnlyClockDecides(int elapsed)
+    {
+        await kafka.ResetAsync(); using var run = NewRun(new()); var clock = new BoundaryClock(); run.Clock = clock;
+        run.Configuration["Verifier:BlobIoTimeout"] = "00:00:00.100";
+        run.BeforeRead = name => { if (name == B10AbruptVerifyHarness.Output) { clock.Advance(elapsed); WaitRealTime(); } };
+        Assert.Equal(elapsed < 100 ? 0 : 1, await run.RunAsync()); Assert.Equal(1, run.Creates); Assert.Equal(1, run.OutputReadbacks);
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(100)]
+    [InlineData(101)]
+    public async Task Given_KafkaCleanupRealDelayBeyondBudget_When_ClockAtBelowOrAboveBudget_Then_OnlyClockDecides(int elapsed)
+    {
+        await kafka.ResetAsync(); using var run = NewRun(new()); var clock = new BoundaryClock(); run.Clock = clock;
+        run.Configuration["Verifier:CleanupTimeout"] = "00:00:00.100"; run.AfterCleanup = () => { clock.Advance(elapsed); WaitRealTime(); };
+        Assert.Equal(elapsed < 100 ? 0 : 1, await run.RunAsync()); Assert.Equal(elapsed < 100 ? 1 : 0, run.Creates);
+    }
+
+    [Fact]
+    public async Task Given_BoundaryClockTimers_When_RealTimeAndClockPassDueTime_Then_NoTimerFires()
+    {
+        var clock = new BoundaryClock(); int fired = 0;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100), clock);
+        ITimer timer = clock.CreateTimer(_ => Interlocked.Increment(ref fired), null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan);
+        clock.Advance(101); WaitRealTime();
+        Assert.False(cancellation.IsCancellationRequested); Assert.Equal(0, Volatile.Read(ref fired));
+        Assert.True(timer.Change(TimeSpan.Zero, TimeSpan.FromMilliseconds(1))); WaitRealTime();
+        Assert.Equal(0, Volatile.Read(ref fired));
+        timer.Dispose(); await timer.DisposeAsync();
+        Assert.Throws<ArgumentNullException>(() => clock.CreateTimer(null!, null, TimeSpan.FromMilliseconds(100), Timeout.InfiniteTimeSpan));
+    }
+
     [Fact]
     public async Task Given_IndependentCopyHashAndRoleMismatches_When_HostClassifies_Then_HashMismatchIsExcludedAndIdentityMismatchesAreOther()
     {
@@ -708,7 +745,26 @@ public sealed class B10AbruptVerifyCoverageTests(B10AbruptVerifyKafkaFixture kaf
         private long ticks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => ticks;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return new InertTimer();
+        }
         internal void Advance(int milliseconds) => ticks += TimeSpan.FromMilliseconds(milliseconds).Ticks;
+    }
+
+    private sealed class InertTimer : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    // Twice the 100 ms budget of the boundary theories, so a real-time timer would be due during the wait.
+    private static void WaitRealTime()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (watch.ElapsedMilliseconds < 200) Thread.Sleep(10);
     }
 
     private B10AbruptVerifyHarness NewRun(B10AbruptVerifyEvidence evidence) => new(kafka.Bootstrap, evidence.Files);
