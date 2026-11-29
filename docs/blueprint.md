@@ -17,6 +17,8 @@ ADR-022's amendment 1 for C18, C06 and C04, the ADR-019 and ADR-020 references t
 
 The ADR-023 addition follows issue #618 [decision 7240549272](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7240549272); Hari's merge of its pull request records approval.
 
+The ADR-018 amendment follows issue #618 [decision 7240549272](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7240549272); Hari's merge of its pull request records approval.
+
 Conventions used in this document:
 - **Fact** means stated by a cited source, with the source's last-updated date.
 - **Inference** means reasoning from facts, not yet tested.
@@ -486,7 +488,7 @@ The B10 cross-restart arm cannot finish normal producer drain or capture the nat
 
 **Decision.** Option 5, superseding generated Helm values under ADR-020.
 - `scenarios/<ID>/scenario.yaml` is the definition: the profile, the configurations as deltas from the baseline (ADR-015), the fault, the repeat count and the measures.
-- `scenarios/<ID>/expected.yaml` holds the hypotheses. It is a protected path: the `main-protection` ruleset requires Hari's review for it, and `.github/CODEOWNERS` mirrors the list. It is approved with the item's plan.
+- `scenarios/<ID>/expected.yaml` holds the hypotheses. It is a protected path: the `main-protection` ruleset requires Hari's review for it, and `.github/CODEOWNERS` lists it too. It is approved with the item's plan.
 - Workload profiles shared by several items live in `scenarios/profiles/`.
 - Workers resolve scenario.yaml, its referenced workload profile and the baseline inside their own image. The chart receives the identifiers and infrastructure values defined in ADR-020. expected.yaml is used only to assess results after the run and cannot affect deployment.
 
@@ -581,7 +583,7 @@ What the tools offer, verified 2026-10-13 (S47 on 2026-10-14):
 
 **Consequences.**
 - The factory pauses, rather than merging unreviewed, whenever Codex review does not post. The rate of that is unknown until measured; S35 shows it is not zero. If the pilot finds that Codex posts only a reaction on a clean pull request (issue #17), no clean pull request satisfies the merge rule until the merge workflow obtains a completed review (docs/agents/factory.md "Escalation").
-- Codex-authored pull requests have no reviewer from another vendor. Protected paths and the verifier still need Hari's approval, so the oracle and the public claims are never exposed to same-vendor review alone.
+- Codex-authored pull requests have no reviewer from another vendor. Hari-only paths still need Hari's approval, and an agent merges another protected path only when Claude Code implemented the pull request ([decision 7240549272](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7240549272) point 5), so the oracle and the public claims are never exposed to same-vendor review alone.
 - The weekly spot-check (docs/agents/factory.md, "Measuring the gate") takes `same-vendor-review` pull requests first.
 - GitHub Copilot code review stays switched off. The reason recorded on 2026-10-12, that it answers to none of the rules in AGENTS.md, was wrong (S38); the reasons now are that its threads block agent merges through conversation resolution, and cost.
 - Exit path: if the measured escape rate on same-vendor pull requests exceeds the cross-vendor rate, or the pause rate costs Hari more than the metered spend would, option 2 is the next step, after the governance change that hard safety rule 3 requires. The implementer roles stay; Claude gains the reviewer role for Codex-authored pull requests, and credentials move to metered keys.

@@ -111,7 +111,7 @@ def d01():
     # github
     s.box(90, 370, 250, 80, "State file", ["items/N/state.md on main", "indexes the issue thread"], "github")
     s.box(400, 370, 360, 80, "Issues", ["Plan, plan check, decisions and", "handoffs: all stored as comments"], "github")
-    s.box(780, 370, 170, 80, "main branch", ["merge queue only;", "protected paths: Hari"], "github")
+    s.box(780, 370, 170, 80, "main branch", ["merge queue only;", "Hari-only paths: Hari"], "github")
     s.box(970, 370, 170, 80, "PRs and branches", ["claude/, codex/, -wip"], "github")
     s.arrow([(340, 410), (400, 410)])
     s.label(370, 404, "indexes", size=11)
@@ -203,9 +203,9 @@ def d03():
     s.box(xs[0], 70, cw, 40, "Enforced by a machine", [], "claude", tsize=14)
     s.box(xs[1], 70, cw, 40, "Followed by convention (written rules and prompts)", [], "warn", dash=True, tsize=14)
     s.box(xs[2], 70, cw, 40, "Only Hari decides", [], "human", tsize=14)
-    col1 = [("Ruleset on main", ["Merge queue; no direct or force pushes;", "protected paths need Hari's approval"]),
+    col1 = [("Ruleset on main", ["Merge queue; no direct or force pushes;", "Hari-only paths need his approval"]),
             ("Azure access gates", ["Both environments admit only main;", "Hari sets any reviewer or wait timer"]),
-            ("Workflow files", ["Protected paths; runs from outside", "contributors need Hari's approval"]),
+            ("Workflow files", ["Hari-only paths; runs from outside", "contributors need Hari's approval"]),
             ("CI on pull requests", [".NET verification runs on every pull request;", "documentation checks are advisory"]),
             ("Stop hook (where enabled)", ["Blocks ending without a handoff comment, up to", "three times; unverified in GitHub Actions"])]
     col2 = [("No terraform apply or destroy by agents", ["a rule; no technical block identified"]),
@@ -219,18 +219,19 @@ def d03():
             ("Verdict pull requests", ["approves or rejects the evidence"]),
             ("Scenario runs", ["named by a plan Hari approved"]),
             ("Persistent infrastructure", ["only Hari applies the persistent layer"]),
-            ("Protected paths (full list: CODEOWNERS)", ["for example workflows, governance, ADRs,", "verifier, scripts, results, project files"])]
+            ("Hari-only paths (all but a short list)", ["expected outcomes, results, infra,", "governance, skills, workflows, builds"])]
     for xs_i, cards, kind, dash in ((xs[0], col1, "claude", False), (xs[1], col2, "warn", True), (xs[2], col3, "human", False)):
         y = 124
         for t, ls in cards:
             h = 62 if len(ls) > 1 else 54
             s.box(xs_i, y, cw, h, t, ls, kind, dash=dash)
             y += h + 10
-    s.box(30, 640, 1180, 100, "Known gaps today", [
+    s.box(30, 640, 1180, 116, "Known gaps today", [
         "Agent merges are not audited: the weekly spot-check has not started, and GitHub shows one account as the author of every pull request.",
         "The Stop hook acts only where enabled and is unverified in Actions. A dead session writes no handoff; its backup branch, if any, remains.",
         "No technical block on terraform apply was identified; the rule is text.",
-        "Nothing technical stops an agent from dispatching a run no approved plan names; the rule is text."], "warn")
+        "Nothing technical stops an agent from dispatching a run no approved plan names; the rule is text.",
+        "The verifier source can merge with no human look; the merge conditions are text."], "warn")
     s.save()
 
 
@@ -329,7 +330,7 @@ def d06():
     s.arrow([(600, 290), (600, 330)], head=False)
     s.arrow([(230, 330), (970, 330)], head=False)
     cx = [230, 600, 970]
-    checks = [("Protected path touched?", ["ruleset requires Hari", "(built)"], "human", False),
+    checks = [("Hari-only path touched?", ["ruleset requires Hari", "(built)"], "human", False),
               ("Codex silent for 60 minutes?", ["posts Review unavailable;", "waits for Hari"], "github", True),
               ("Risk classifier (on trial)", ["scores each pull request; shadow", "mode first: logs, no gating"], "github", True)]
     for x, (t, ls, k, d) in zip(cx, checks):
@@ -344,7 +345,7 @@ def d06():
     s.label(200, 510, "today", anchor="start", size=11.5)
     s.label(540, 510, "target: low score", anchor="start", size=11.5)
     s.label(890, 510, "anything flagged", anchor="start", size=11.5)
-    s.box(40, 530, 300, 70, "Agent merge today (built)", ["unprotected paths only,", "under the merge rule"], "claude")
+    s.box(40, 530, 300, 70, "Agent merge today (built)", ["all but Hari-only paths,", "under the merge rule"], "claude")
     s.box(380, 530, 300, 70, "Automatic merge", ["a low classifier score lets the", "pull request merge itself"], "target", dash=True, sw=3, badge="TARGET")
     s.box(720, 530, 320, 70, "Waits for Hari", ["any escalation; never silent"], "human")
     s.box(40, 620, 1000, 80, "Not yet reconciled with the written rules", [

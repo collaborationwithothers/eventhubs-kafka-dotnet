@@ -10,7 +10,7 @@ How the factory runs, step by step, is in docs/agents/factory.md; its [Outcome r
 
 ## GOVERNANCE (approved by Hari; agents may propose changes in a pull request, which only Hari merges)
 
-AGENTS.md is a protected path, so each governance change reaches `main` only through Hari's merge.
+AGENTS.md is a Hari-only path (GOVERNANCE "Merge rule"), so each governance change reaches `main` only through Hari's merge.
 
 ### What this repo is
 
@@ -45,13 +45,14 @@ A public portfolio repository under Hari's name. It tests Microsoft's guidance f
 
 An agent may merge its own pull request only when all of these hold:
 - every required status check passes;
-- no protected path is touched (the ruleset's required reviewers rule on `main` lists them and blocks the merge until Hari approves; `.github/CODEOWNERS` mirrors the list);
+- no Hari-only path is touched, and the pull request is not labelled `verdict`. Hari-only paths are every protected path except the closed list of agent-mergeable paths in docs/agents/factory.md "Ruleset"; the ruleset's required reviewers rule blocks the merge of any other until Hari approves;
+- when a path on that closed list is touched: the plan the pull request implements was approved by Hari's `## Approval` under docs/agents/factory.md "Item lifecycle" step 3; the control session of its issue posted a `## Control action` comment recording that the diff at the recorded head `sha` matches that plan's scope and literal text; Codex's security review completed on that head; and every commit, other than merge commits and commits authored by Hari's account, carries a `Co-Authored-By: Claude` trailer, and none carries a `Co-Authored-By: Codex` trailer;
 - Codex has completed a review of the head commit (issue #17; with no completed review within the timeout in docs/agents/factory.md "Escalation", the pull request waits for Hari; silence is not a pass);
 - Codex's review raised no P0 or P1 finding, or each finding is resolved in a later commit and Codex has re-reviewed;
 - Codex's security review raised no finding at High severity, or each is resolved and re-reviewed;
 - the pull request follows docs/agents/factory.md "Escalation" and "Sequence to start the factory".
 
-An agent may enable auto-merge on its pull request that touches a protected path when every other condition above holds on the recorded head. The required reviewers rule then holds the merge until Hari approves, so his approval is his merge decision and the last step. A push after his approval, or a change of the merge base, dismisses it (docs/agents/factory.md "Ruleset").
+An agent may enable auto-merge on its pull request that touches a Hari-only path when every other condition above holds on the recorded head. The required reviewers rule then holds the merge until Hari approves, so his approval is his merge decision and the last step. A push after his approval, or a change of the merge base, dismisses it (docs/agents/factory.md "Ruleset").
 
 Anything else waits for Hari. Never ask for the gate to be relaxed.
 

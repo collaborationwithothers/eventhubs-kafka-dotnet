@@ -11,14 +11,14 @@
 <rect x="30" y="124" width="380" height="62" rx="8" fill="#E6F0FB" stroke="#2B6CB0" stroke-width="1.6"/>
 <text x="220.0" y="144.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">Ruleset on main</text>
 <text x="220.0" y="164.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Merge queue; no direct or force pushes;</text>
-<text x="220.0" y="180.0" font-size="12.5" text-anchor="middle" fill="#1A202C">protected paths need Hari's approval</text>
+<text x="220.0" y="180.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Hari-only paths need his approval</text>
 <rect x="30" y="196" width="380" height="62" rx="8" fill="#E6F0FB" stroke="#2B6CB0" stroke-width="1.6"/>
 <text x="220.0" y="216.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">Azure access gates</text>
 <text x="220.0" y="236.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Both environments admit only main;</text>
 <text x="220.0" y="252.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Hari sets any reviewer or wait timer</text>
 <rect x="30" y="268" width="380" height="62" rx="8" fill="#E6F0FB" stroke="#2B6CB0" stroke-width="1.6"/>
 <text x="220.0" y="288.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">Workflow files</text>
-<text x="220.0" y="308.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Protected paths; runs from outside</text>
+<text x="220.0" y="308.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Hari-only paths; runs from outside</text>
 <text x="220.0" y="324.0" font-size="12.5" text-anchor="middle" fill="#1A202C">contributors need Hari's approval</text>
 <rect x="30" y="340" width="380" height="62" rx="8" fill="#E6F0FB" stroke="#2B6CB0" stroke-width="1.6"/>
 <text x="220.0" y="360.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">CI on pull requests</text>
@@ -62,13 +62,14 @@
 <text x="1020.0" y="340.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">Persistent infrastructure</text>
 <text x="1020.0" y="360.0" font-size="12.5" text-anchor="middle" fill="#1A202C">only Hari applies the persistent layer</text>
 <rect x="830" y="380" width="380" height="62" rx="8" fill="#FFF4DB" stroke="#B7791F" stroke-width="1.6"/>
-<text x="1020.0" y="400.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">Protected paths (full list: CODEOWNERS)</text>
-<text x="1020.0" y="420.0" font-size="12.5" text-anchor="middle" fill="#1A202C">for example workflows, governance, ADRs,</text>
-<text x="1020.0" y="436.0" font-size="12.5" text-anchor="middle" fill="#1A202C">verifier, scripts, results, project files</text>
-<rect x="30" y="640" width="1180" height="100" rx="8" fill="#FDECEC" stroke="#C53030" stroke-width="1.6"/>
+<text x="1020.0" y="400.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">Hari-only paths (all but a short list)</text>
+<text x="1020.0" y="420.0" font-size="12.5" text-anchor="middle" fill="#1A202C">expected outcomes, results, infra,</text>
+<text x="1020.0" y="436.0" font-size="12.5" text-anchor="middle" fill="#1A202C">governance, skills, workflows, builds</text>
+<rect x="30" y="640" width="1180" height="116" rx="8" fill="#FDECEC" stroke="#C53030" stroke-width="1.6"/>
 <text x="620.0" y="663.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">Known gaps today</text>
 <text x="620.0" y="683.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Agent merges are not audited: the weekly spot-check has not started, and GitHub shows one account as the author of every pull request.</text>
 <text x="620.0" y="699.0" font-size="12.5" text-anchor="middle" fill="#1A202C">The Stop hook acts only where enabled and is unverified in Actions. A dead session writes no handoff; its backup branch, if any, remains.</text>
 <text x="620.0" y="715.0" font-size="12.5" text-anchor="middle" fill="#1A202C">No technical block on terraform apply was identified; the rule is text.</text>
 <text x="620.0" y="731.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Nothing technical stops an agent from dispatching a run no approved plan names; the rule is text.</text>
+<text x="620.0" y="747.0" font-size="12.5" text-anchor="middle" fill="#1A202C">The verifier source can merge with no human look; the merge conditions are text.</text>
 </svg>

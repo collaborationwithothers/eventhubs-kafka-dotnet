@@ -2,7 +2,7 @@
 
 This file holds the rules for work that a pull request will publish: rules 1 to 10 of AGENTS.md "Before opening a pull request" (including the cold-review protocol and budget in rule 8) and the order of the verification gates. Read it in full before you start such work, and before you review such work cold. Rules 11 to 13 of that section bind every session, so they stay in AGENTS.md.
 
-The text moved here unchanged from AGENTS.md in the third governance pull request for issue #264 ([decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/264#issuecomment-6570202237)). `/docs/` is a protected path (GOVERNANCE "Merge rule"; `.github/CODEOWNERS` mirrors the list), so a change to this file reaches `main` only through Hari's merge, as a change to AGENTS.md does.
+The text moved here unchanged from AGENTS.md in the third governance pull request for issue #264 ([decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/264#issuecomment-6570202237)). `/docs/agents/` is a Hari-only path (GOVERNANCE "Merge rule"), so a change to this file reaches `main` only through Hari's merge, as a change to AGENTS.md does.
 
 Rule numbers are those of AGENTS.md "Before opening a pull request". A bare rule number means the rule of that number in that section: rules 1 to 10 are here, and rules 11 to 13 are in AGENTS.md. A section name with no file, such as GOVERNANCE "Merge rule" or "Code Review Rules", names a section of AGENTS.md. Where AGENTS.md says that "this file" wins a conflict, this file counts as part of AGENTS.md.
 
