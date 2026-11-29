@@ -24,6 +24,8 @@ internal sealed record ConsumerProcessingPlan
     public bool RecordsConsumerErrors { get; init; }
     // The static group member ID of C06's C1 configuration; null for a dynamic member.
     public string? GroupInstanceId { get; init; }
+    // The librdkafka debug contexts of C06's members, which make each member's log show its group role; null for every other item.
+    public string? DebugContexts { get; init; }
     public IReadOnlyDictionary<string, string> ConsumerSettings { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     public void ApplyAndValidate(ConsumerProcessingOptions options, ConsumerConfig configuration)
@@ -56,6 +58,11 @@ internal sealed record ConsumerProcessingPlan
         {
             if (!ValidInstanceId(GroupInstanceId)) throw new InvalidOperationException("consumer_plan_invalid");
             configuration.GroupInstanceId = GroupInstanceId;
+        }
+        if (DebugContexts is not null)
+        {
+            if (!StringComparer.Ordinal.Equals(DebugContexts, "cgrp")) throw new InvalidOperationException("consumer_plan_invalid");
+            configuration.Set("debug", DebugContexts);
         }
         configuration.GroupId = options.GroupId;
         configuration.ClientId = options.PodName;
