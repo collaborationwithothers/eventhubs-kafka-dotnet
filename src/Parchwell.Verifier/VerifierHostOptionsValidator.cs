@@ -25,6 +25,9 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         if (mode != VerifierMode.B10SweepLine &&
             (options.B10LastVerifierCompletedUtc is not null || options.B10LastLoadgenTerminatedUtc is not null))
             return ValidateOptionsResult.Fail("B10 lifecycle timestamps are only accepted by b10-sweep-line mode.");
+        bool stopVerify = mode == VerifierMode.ConsumerVerify && ConsumerPlanValidation.IsStopScenario(options.ScenarioId);
+        if (!stopVerify && (options.ConsumerSubjectProcessEndUtc is not null || options.ConsumerSubjectPodUid is not null))
+            return ValidateOptionsResult.Fail("The consumer subject process end and pod uid are only accepted by consumer-verify mode for C18.");
         if(mode==VerifierMode.SingleActionJudge)return ValidateSingleAction(options);
         if (mode is VerifierMode.Verify or VerifierMode.B10AbruptVerify or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep)
         {
@@ -44,7 +47,8 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         RequireText(options.ScenarioId, "Verifier:ScenarioId", errors);
         if (mode is VerifierMode.ConsumerVerify or VerifierMode.StartLine or VerifierMode.Verify or VerifierMode.Judge or VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && !(mode is VerifierMode.StartLine or VerifierMode.ConsumerVerify or VerifierMode.Judge && ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) && !ScenarioPhases.IsExecutableScenario(options.ScenarioId))
             errors.Add("Verifier:ScenarioId must be A01 or B04 for C5 modes.");
-        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C03 or C10.");
+        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C03, C10 or C18.");
+        if (stopVerify) ValidateSubjectProcessEnd(options, errors);
         if (mode is VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && options.ScenarioId != "B10")
             errors.Add("Verifier:b10-sweep mode requires ScenarioId B10.");
         if ((mode is VerifierMode.B10Sweep or VerifierMode.B10FinalSweep || mode == VerifierMode.Judge && options.ScenarioId == "B10") &&
@@ -295,6 +299,17 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         RequirePositive(options.MaxBrokerEntries, "Verifier:MaxBrokerEntries", errors);
         ValidateScenarioLoadOptions(options.ScenarioLoadOptions, errors);
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+
+    private static readonly string[] SubjectProcessEndFormats = ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"];
+
+    private static void ValidateSubjectProcessEnd(VerifierHostOptions options, List<string> errors)
+    {
+        if (!DateTimeOffset.TryParseExact(options.ConsumerSubjectProcessEndUtc, SubjectProcessEndFormats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out _))
+            errors.Add("Verifier:ConsumerSubjectProcessEndUtc must be a UTC RFC 3339 timestamp ending in Z.");
+        if (!Guid.TryParseExact(options.ConsumerSubjectPodUid, "D", out _))
+            errors.Add("Verifier:ConsumerSubjectPodUid must be a GUID.");
     }
 
     private static void ValidateLifecycleUtc(string? text, string name, List<string> errors)

@@ -2,23 +2,30 @@ namespace Parchwell.Verifier.Common.Consumer;
 
 internal sealed record ConsumerRegistration(string RunId, string ScenarioId, string ConfigurationId, string Phase,
     int RepeatNumber, string Role, string InstanceId, string JobName, string PodName, string PodUid, string NodeName,
-    string SourceCommit, string GroupId, IReadOnlyDictionary<string, string> EffectiveSettings, DateTimeOffset RegisteredUtc);
+    string SourceCommit, string GroupId, IReadOnlyDictionary<string, string> EffectiveSettings, DateTimeOffset RegisteredUtc,
+    string? ShutdownMode = null);
 internal sealed record ConsumerCompletion(string RunId, string ScenarioId, string ConfigurationId, string Phase,
     int RepeatNumber, string Role, string InstanceId, string JobName, string PodUid, string SourceCommit,
     long Rows, int RecordBlobs, long MessagesProcessed, DateTimeOffset ClosedUtc);
+/// <summary>The receipt a C18 subject writes in place of the completion receipt, after it observed its stop request and ran its shutdown.</summary>
+internal sealed record ConsumerStopReceipt(string RunId, string ScenarioId, string ConfigurationId, string Phase,
+    int RepeatNumber, string Role, string InstanceId, string JobName, string PodUid, string SourceCommit,
+    long Rows, int RecordBlobs, long MessagesProcessed, DateTimeOffset StopObservedUtc, string ShutdownMode,
+    DateTimeOffset ShutdownStartedUtc, DateTimeOffset ShutdownEndedUtc, string ShutdownOutcome, DateTimeOffset ReceiptWrittenUtc);
 internal sealed record ConsumerCommitOffset(string Topic, int Partition, long Offset, int ErrorCode = 0);
 internal sealed record ConsumerRow(string Kind, string InstanceId, long RowSequence, DateTimeOffset Time,
     int Partition = 0, long Offset = 0, string? ProducerInstanceId = null, string? AttemptId = null,
     string? Key = null, long? Sequence = null, bool Slow = false, DateTimeOffset? ProcessingStartedUtc = null,
     string? Source = null, string? Outcome = null, int ErrorCode = 0, string? ErrorReason = null,
     IReadOnlyList<ConsumerCommitOffset>? Submitted = null, IReadOnlyList<ConsumerCommitOffset>? Offsets = null,
-    string? Event = null, IReadOnlyList<int>? Partitions = null);
+    string? Event = null, IReadOnlyList<int>? Partitions = null, bool IsFatal = false);
 internal sealed record ConsumerStartSnapshot(string GroupId, DateTimeOffset FirstReadStartedUtc,
     DateTimeOffset SecondReadEndedUtc, IReadOnlyList<ConsumerSnapshotMember> Members);
 internal sealed record ConsumerSnapshotMember(string InstanceId, string Role, long FirstReadLastRowSequence, long SecondReadLastRowSequence);
 internal sealed record ConsumerDiagnostic(string Reason, string? Member = null, string? Artifact = null,
     long? RowSequence = null, string? Field = null, string? Detail = null);
 internal sealed record ConsumerMember(string Prefix, ConsumerRegistration? Registration, IReadOnlyList<ConsumerRow> Rows,
-    ConsumerCompletion? Completion, int RecordBlobs, bool RegistrationInvalid, bool RecordInvalid);
+    ConsumerCompletion? Completion, int RecordBlobs, bool RegistrationInvalid, bool RecordInvalid,
+    ConsumerStopReceipt? StopReceipt = null);
 internal sealed record ConsumerArtifacts(IReadOnlyList<ConsumerMember> Members, int RegistrationCount,
     bool Unavailable, IReadOnlyList<ConsumerDiagnostic> Diagnostics);

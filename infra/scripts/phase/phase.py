@@ -654,6 +654,18 @@ class Phase:
         self.sleep(STORAGE_READINESS_WAIT_SECONDS)
         return 0
 
+    def consumer_subject_stop(self, phase, repeat):
+        """The C18 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md)."""
+        path = self.artifacts / self.mode_job(phase, "consumer-subject", repeat) / "pod-stop.json"
+        try:
+            document = strict_json(path.read_bytes())
+            end, uid = document["terminated"]["finished_at"], document["pod_uid"]
+        except (OSError, KeyError, TypeError, ValueError, Failure) as error:
+            raise Failure("C18 subject stop evidence unreadable: " + path.name) from error
+        if not isinstance(end, str) or not end or not isinstance(uid, str) or not uid:
+            raise Failure("C18 subject stop evidence incomplete: " + path.name)
+        return {"consumer_subject_process_end_utc": end, "consumer_subject_pod_uid": uid}
+
     def values(self, mode, repeat, item=None, configuration=None, action_role=None):
         if mode == IDLE_JUDGE_MODE:
             return self.idle_observation().judge_values()
@@ -689,6 +701,8 @@ class Phase:
             runtime.update(repeat=repeat, loadgen_job_name=job_name(run_id, runtime["phase"], "loadgen", repeat))
         if mode == "b10-sweep-line":
             runtime.update(phase["b10_lifecycle_inputs"])
+        if consumer and phase["scenario"] == "C18" and mode == "verify":
+            runtime.update(self.consumer_subject_stop(phase, repeat))
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
 
@@ -697,7 +711,14 @@ class Phase:
         job = self.mode_job(phase, mode, repeat, item, configuration, action_role)
         values = self.private / f"values-{job}.json"
         rendered = self.private / f"rendered-{job}.yaml"
-        value_set = self.values(mode, repeat, item, configuration, action_role)
+        try:
+            value_set = self.values(mode, repeat, item, configuration, action_role)
+        except Failure as error:
+            if mode != "verify" or phase["scenario"] != "C18":
+                raise
+            print(f"::warning::{job} values: {error}", flush=True)
+            self.render_code = 1
+            return None
         if mode in ("loadgen-restart", "loadgen-successor"):
             if phase.get("b10_abrupt_diagnostic") is True:
                 value_set = self.b10_abrupt().values(mode, value_set)

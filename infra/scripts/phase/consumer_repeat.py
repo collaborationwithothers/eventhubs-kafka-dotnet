@@ -313,6 +313,8 @@ class ConsumerRepeats:
         directory = self.p.artifacts / job
         directory.mkdir(parents=True, exist_ok=True)
         stop["log_path"] = directory / f"{name}.containers.{SUBJECT_CONTAINER}.log"
+        # collect-job reads this marker and leaves the streamed leaf alone while it holds bytes (infra/scripts/lifecycle/lifecycle.sh collect_job).
+        self.write_text(self.p.private / f"{job}.streamed-log", stop["log_path"].name + "\n")
         stop["log"] = self.start_log(["kubectl", "logs", "-f", "-n", "parchwell", name, "-c", SUBJECT_CONTAINER,
                                       f"--limit-bytes={STOP_LOG_BYTE_LIMIT}", "--request-timeout=0"], stop["log_path"])
         stop["watch"] = self.start_watch(["kubectl", "get", "pod", name, "-n", "parchwell", "--watch", "--output-watch-events",

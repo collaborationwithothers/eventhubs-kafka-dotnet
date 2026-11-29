@@ -303,6 +303,54 @@ class LifecycleTests(unittest.TestCase):
         self.assertLess(sum(path.stat().st_size for path in directory.iterdir()), 24 * 1048576)
         self.assert_consumed()
 
+    def streamed_log_case(self, content, marker=True, logs_response=None):
+        """A C18 subject whose stop step streamed its log to the leaf that collection would write (decision 7245228638)."""
+        job = "synthetic-c2-c0-r1-consumer-subject"
+        leaf = "pod-0.containers.smoke.log"
+        directory = self.artifacts / job
+        directory.mkdir(parents=True)
+        (directory / leaf).write_bytes(content)
+        self.private.mkdir(exist_ok=True)
+        if marker:
+            (self.private / (job + ".streamed-log")).write_text(leaf + "\n")
+        responses = [response("kubectl", "get", "pods", stdout=json.dumps({"items": [pod("pod-0")]}))]
+        if logs_response is not None:
+            responses.append(logs_response)
+        self.script(*responses)
+        return job, directory, directory / leaf
+
+    def test_streamed_log_is_never_requested_or_truncated(self):
+        job, directory, leaf = self.streamed_log_case(b"streamed line\nsecond line\n")
+        self.assertEqual(0, self.run_lifecycle("collect-job", job))
+        self.assertEqual(b"streamed line\nsecond line\n", leaf.read_bytes())
+        self.assertFalse(any("logs" in call["args"] for call in self.calls()))
+        self.assertEqual({"complete": True, "smoke_marker_valid": False, "gaps": []}, json.loads((directory / "collection-status.json").read_text()))
+        self.assertEqual([], list(directory.glob("*.incomplete")))
+        self.assert_consumed()
+
+    def test_stream_marker_names_one_leaf_only(self):
+        # A leaf the marker does not name is requested as before, and its failure is still a gap.
+        job, directory, leaf = self.streamed_log_case(b"streamed\n")
+        (self.private / (job + ".streamed-log")).write_text("pod-0.containers.other.log\n")
+        self.script(response("kubectl", "get", "pods", stdout=json.dumps({"items": [pod("pod-0")]})),
+                    response("kubectl", "logs", "smoke", code=1))
+        self.assertEqual(1, self.run_lifecycle("collect-job", job))
+        self.assertEqual(b"", leaf.read_bytes())
+        self.assert_consumed()
+
+    def test_empty_streamed_log_is_collected_as_before(self):
+        job, directory, leaf = self.streamed_log_case(b"", logs_response=response("kubectl", "logs", "smoke", stdout="collected\n"))
+        self.assertEqual(0, self.run_lifecycle("collect-job", job))
+        self.assertEqual(b"collected\n", leaf.read_bytes())
+        self.assert_consumed()
+
+    def test_log_without_a_stream_marker_is_replaced_as_before(self):
+        job, directory, leaf = self.streamed_log_case(b"older\n", marker=False,
+                                                      logs_response=response("kubectl", "logs", "smoke", stdout="collected\n"))
+        self.assertEqual(0, self.run_lifecycle("collect-job", job))
+        self.assertEqual(b"collected\n", leaf.read_bytes())
+        self.assert_consumed()
+
     def test_destroy_state_read_failure_is_not_empty(self):
         self.script(response("terraform", "init"), response("terraform", "destroy"), response("terraform", "state", "list", code=5))
         self.assertEqual(5, self.run_lifecycle("destroy-ephemeral"))

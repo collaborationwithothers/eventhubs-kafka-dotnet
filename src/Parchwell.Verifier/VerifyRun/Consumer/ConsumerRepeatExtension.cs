@@ -12,6 +12,10 @@ internal sealed class ConsumerRepeatExtension(VerifierHostOptions options, Consu
     ConsumerArtifactReader reader, IVerifierArtifactStore verifierStore, ConsumerOffsetReader offsets,
     TimeProvider clock, string bootstrapServers) : IRepeatResultExtension
 {
+    private DateTimeOffset? SubjectProcessEnd() => options.ConsumerSubjectProcessEndUtc is null ? null
+        : DateTimeOffset.ParseExact(options.ConsumerSubjectProcessEndUtc, ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"],
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+
     public int CompletionDeadlineMs => plan.CompletionDeadlineMs;
 
     public async Task<RepeatResultExtension> EvaluateAsync(RepeatResultContext context, CancellationToken cancellationToken)
@@ -46,7 +50,7 @@ internal sealed class ConsumerRepeatExtension(VerifierHostOptions options, Consu
             }
         }
         var request=new ConsumerJudgementRequest(context.RootStatus,options.RunId!,options.ScenarioId!,options.ConfigurationId!,options.Phase!,options.Repeat.Value,
-            ConsumerPlanValidation.GroupId(options),plan,bootstrapServers,artifacts,snapshot,context.Window,context.LedgerRows,context.ConsumedRecords,context.DeadlineInstant);
+            ConsumerPlanValidation.GroupId(options),plan,bootstrapServers,artifacts,snapshot,context.Window,context.LedgerRows,context.ConsumedRecords,context.DeadlineInstant,SubjectProcessEnd(),options.ConsumerSubjectPodUid);
         int[] partitions=context.Window.Partitions.Select(p=>p.Partition).Order().ToArray();
         var read=new ConsumerOffsetRead("not_attempted",partitions,null,null,null,[]);
         ConsumerJudgementResult preflight=ConsumerJudgement.Evaluate(request,read,false);

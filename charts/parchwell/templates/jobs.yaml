@@ -190,6 +190,12 @@ spec:
             - name: Verifier__ConsumerRecordContainer
               value: consumer-record
             {{- end }}
+            {{- if and $consumer (eq $mode "verify") (eq $.Values.scenario_id "C18") }}
+            - name: Verifier__ConsumerSubjectProcessEndUtc
+              value: {{ $r.consumer_subject_process_end_utc | quote }}
+            - name: Verifier__ConsumerSubjectPodUid
+              value: {{ $r.consumer_subject_pod_uid | quote }}
+            {{- end }}
             - name: Verifier__VerifierClientId
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             {{- if ne $mode "judge" }}
