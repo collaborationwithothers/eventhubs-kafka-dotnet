@@ -224,6 +224,19 @@ public sealed class SeedF04Tests
         internal long Milliseconds;
         public override long TimestampFrequency => 1000;
         public override long GetTimestamp() => Milliseconds;
+        // Timers never fire, so deadlines armed on this clock follow only the elapsed time the test sets.
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return new InertTimer();
+        }
+    }
+
+    private sealed class InertTimer : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     public class RecordingProducer : DispatchProxy
