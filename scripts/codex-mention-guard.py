@@ -14,6 +14,7 @@ import json
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 
@@ -23,13 +24,16 @@ BODY_STRIP = " \t\r\n"
 SHELLS = ("bash", "sh", "zsh")
 SHELL_FLAGS = ("-c", "-lc")
 LOOKUP_SECONDS = 10
+MAX_FILE_BYTES = 1048576
+HOSTNAME = re.compile(r"^[A-Za-z0-9.-]+(:[0-9]+)?$")
+DIRECTORY_COMMANDS = ("cd", "pushd", "popd")
 
 REASONS = {
     "codex-mention-issue": "an issue write must not contain the Codex mention in any form.",
     "codex-mention-edit": "an edit must not contain the Codex mention.",
     "codex-mention-form": "on a pull request the mention is allowed only as the whole body of a review command, once.",
     "codex-mention-unreadable": "the body of this GitHub write cannot be read before it runs.",
-    "codex-mention-lookup": "the check could not tell whether this number is an issue or a pull request.",
+    "codex-mention-lookup": "the check could not tell whether this number is an issue or a pull request on the host the write uses.",
     "codex-mention-error": "the hook input could not be checked and it contains the Codex mention.",
 }
 
@@ -344,11 +348,14 @@ def split_commands(text):
 class Write:
     """One GitHub write found in a Bash command."""
 
-    def __init__(self, kind, target, simple, outer_expands):
+    def __init__(self, kind, target, simple, outer_expands, moved=False):
         self.kind = kind
         self.target = target
         self.simple = simple
         self.outer_expands = outer_expands
+        self.moved = moved  # a cd, pushd or popd came before this write in the command text
+        self.hostname = None
+        self.hostname_unknown = False
         self.lookup = None
         self.sources = []  # (type, text, word_expands); type is lit, file, inputfile or stdin*
 
@@ -378,8 +385,10 @@ def normalize(words):
     return out
 
 
-def parse_api(simple, args, outer):
+def parse_api(simple, args, outer, moved):
     method = None
+    hostname = None
+    hostname_unknown = False
     has_param = False
     endpoint = None
     sources = []
@@ -407,6 +416,10 @@ def parse_api(simple, args, outer):
             has_param = True
             sources.append(("stdinjson", "-", nxt.expands) if nxt.value == "-" else ("inputfile", nxt.value, nxt.expands))
             i += 2
+        elif a == "--hostname":
+            hostname = nxt.value
+            hostname_unknown = hostname_unknown or nxt.expands
+            i += 2
         elif a in API_VALUED_FLAGS:
             i += 2
         elif a.startswith("-") and a != "-":
@@ -425,25 +438,39 @@ def parse_api(simple, args, outer):
         return None
     ep = (endpoint or "").split("?", 1)[0].lstrip("/")
     if verb in ("PATCH", "PUT"):
-        write = Write("edit", None, simple, outer)
+        write = Write("edit", None, simple, outer, moved)
     elif verb == "POST":
         m = ISSUE_COMMENTS.match(ep)
         if m:
-            write = Write("create", "lookup", simple, outer)
+            write = Write("create", "lookup", simple, outer, moved)
             write.lookup = (m.group(1), m.group(2), m.group(3))
         elif ISSUES.match(ep):
-            write = Write("create", "issue", simple, outer)
+            write = Write("create", "issue", simple, outer, moved)
         elif any(r.match(ep) for r in PR_ROUTES):
-            write = Write("create", "pr", simple, outer)
+            write = Write("create", "pr", simple, outer, moved)
         else:
-            write = Write("create", "unknown", simple, outer)
+            write = Write("create", "unknown", simple, outer, moved)
     else:
-        write = Write("create", "unknown", simple, outer)
+        write = Write("create", "unknown", simple, outer, moved)
     write.sources = sources
+    write.hostname = hostname
+    write.hostname_unknown = hostname_unknown
     return write
 
 
-def parse_group(simple, words, outer):
+def assigned_host(simple):
+    """Return (host, unknown) from a GH_HOST=value assignment before the command, if any."""
+    host, unknown = None, False
+    for word in simple.words:
+        if not ASSIGNMENT.match(word.value):
+            break
+        name, _, value = word.value.partition("=")
+        if name == "GH_HOST":
+            host, unknown = value, word.expands
+    return host, unknown
+
+
+def parse_group(simple, words, outer, moved):
     group = words[1].value
     rest = normalize(words[2:])
     j = 0
@@ -484,7 +511,7 @@ def parse_group(simple, words, outer):
             i += 2
         else:
             i += 1
-    write = Write(kind, target, simple, outer)
+    write = Write(kind, target, simple, outer, moved)
     write.sources = sources
     return write
 
@@ -493,6 +520,7 @@ class Scan:
     def __init__(self):
         self.writes = []
         self.prefixed_gh = False
+        self.moved = False
 
 
 def heredoc_substitutions(content):
@@ -528,15 +556,25 @@ def scan_command(text, outer, scan):
         if not words:
             continue
         first = base_name(words[0].value)
+        if first in DIRECTORY_COMMANDS:
+            scan.moved = True
+            continue
         if first in SHELLS and len(words) >= 3 and words[1].value in SHELL_FLAGS:
             scan_command(words[2].value, outer or words[2].expands, scan)
             continue
         if first == "gh":
             write = None
+            tail = normalize(words[1:])
+            j = 0
+            while j + 1 < len(tail) and tail[j].value in ("-R", "--repo"):
+                j += 2
+            words = [words[0]] + tail[j:]
             if len(words) > 1 and words[1].value == "api":
-                write = parse_api(simple, normalize(words[2:]), outer)
+                write = parse_api(simple, normalize(words[2:]), outer, scan.moved)
+                if write is not None and write.hostname is None:
+                    write.hostname, write.hostname_unknown = assigned_host(simple)
             elif len(words) > 1 and words[1].value in ("issue", "pr"):
-                write = parse_group(simple, words, outer)
+                write = parse_group(simple, words, outer, scan.moved)
             if write is not None:
                 scan.writes.append(write)
             continue
@@ -546,9 +584,18 @@ def scan_command(text, outer, scan):
 
 
 def read_file(path, cwd):
+    """Read a regular file of at most MAX_FILE_BYTES. Never block on a pipe or device."""
     full = path if os.path.isabs(path) else os.path.join(cwd, path)
-    with open(full, "r", encoding="utf-8", errors="replace") as handle:
-        return handle.read()
+    fd = os.open(full, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        data = os.read(fd, MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES:
+            raise OSError("file too large")
+    finally:
+        os.close(fd)
+    return data.decode("utf-8", "replace")
 
 
 def json_body(content):
@@ -561,21 +608,38 @@ def json_body(content):
     return content
 
 
+def decoded_mentions(content):
+    """Mentions in every string value of a JSON text, after escapes are decoded. 0 if not JSON."""
+    try:
+        data = json.loads(content)
+    except ValueError:
+        return 0
+    return sum(mentions(text) for text in strings_in(data))
+
+
 def resolve_write(write, cwd):
-    """Return (body or None, texts of files read). Raise Block for an unreadable body."""
+    """Return (body or None, texts of files read, mentions only visible after decoding).
+
+    Raise Block for an unreadable body.
+    """
     body = None
     files = []
+    extra = 0
     for kind, value, word_expands in write.sources:
         if word_expands or write.outer_expands:
             raise Block("codex-mention-unreadable")
         if kind == "lit":
             body = value
         elif kind in ("file", "inputfile"):
+            if write.moved and not os.path.isabs(value):
+                raise Block("codex-mention-unreadable")
             try:
                 content = read_file(value, cwd)
             except (OSError, ValueError):
                 raise Block("codex-mention-unreadable")
             files.append(content)
+            if kind == "inputfile":
+                extra += max(0, decoded_mentions(content) - mentions(content))
             body = content if kind == "file" else json_body(content)
         else:
             heredocs = write.simple.heredocs
@@ -584,18 +648,24 @@ def resolve_write(write, cwd):
             heredoc = heredocs[-1]
             if not heredoc.quoted and ("$" in heredoc.content or "`" in heredoc.content):
                 raise Block("codex-mention-unreadable")
+            if kind == "stdinjson":
+                extra += max(0, decoded_mentions(heredoc.content) - mentions(heredoc.content))
             body = heredoc.content if kind == "stdin" else json_body(heredoc.content)
-    return body, files
+    return body, files, extra
 
 
 # ------------------------------------------------------------------ decisions
 
 
-def run_lookup(owner, repo, number, cwd):
-    """Return "pr", "issue" or None (lookup failure)."""
+def run_lookup(owner, repo, number, hostname, cwd):
+    """Return "pr", "issue" or None (lookup failure). The lookup asks the host the write uses."""
     if not all(isinstance(v, str) and SAFE_NAME.match(v) for v in (owner, repo)) or not re.match(r"^\d+$", str(number)):
         return None
+    if hostname is not None and not HOSTNAME.match(hostname):
+        return None
     command = ["gh", "api", "repos/%s/%s/issues/%s" % (owner, repo, number), "--jq", ".pull_request != null"]
+    if hostname is not None:
+        command[3:3] = ["--hostname", hostname]
     work = cwd if isinstance(cwd, str) and os.path.isdir(cwd) else None
     try:
         proc = subprocess.Popen(
@@ -681,7 +751,7 @@ def decide_mcp(tool_name, tool_input, cwd):
     count = sum(mentions(text) for text in strings_in(tool_input))
     body = tool_input.get("body")
     body = body if isinstance(body, str) else None
-    ids = (tool_input.get("owner"), tool_input.get("repo"), str(tool_input.get("issue_number")))
+    ids = (tool_input.get("owner"), tool_input.get("repo"), str(tool_input.get("issue_number")), None)
     decide_write(kind, target, body, count, ids, cwd)
 
 
@@ -710,13 +780,22 @@ def decide_bash(tool_input, cwd):
     resolved = [resolve_write(write, cwd) for write in scan.writes]
     if scan.prefixed_gh and mentions(text):
         raise Block("codex-mention-unreadable")
-    count = mentions(text) + sum(mentions(content) for _, files in resolved for content in files)
+    # Word values have their quotes removed, so a mention split across adjacent quotes shows here.
+    unquoted = sum(mentions(word.value) for write in scan.writes for word in write.simple.words)
+    count = (
+        max(mentions(text), unquoted)
+        + sum(mentions(content) for _, files, _ in resolved for content in files)
+        + sum(extra for _, _, extra in resolved)
+    )
     if len(scan.writes) > 1 and count:
         raise Block("codex-mention-form")
     if len(scan.writes) == 1:
         write = scan.writes[0]
-        body, _ = resolved[0]
-        decide_write(write.kind, write.target, body, count, write.lookup, cwd)
+        body, _, _ = resolved[0]
+        ids = write.lookup + (write.hostname,) if write.lookup else None
+        if count and write.target == "lookup" and write.hostname_unknown:
+            raise Block("codex-mention-lookup")
+        decide_write(write.kind, write.target, body, count, ids, cwd)
 
 
 def decide(data):

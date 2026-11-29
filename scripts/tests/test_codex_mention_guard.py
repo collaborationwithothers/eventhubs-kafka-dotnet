@@ -54,7 +54,7 @@ class Result:
 class GuardTest(unittest.TestCase):
     maxDiff = None
 
-    def run_guard(self, tool, tool_input, fake_pr=None, files=None, extra_env=None, stdin=None):
+    def run_guard(self, tool, tool_input, fake_pr=None, files=None, extra_env=None, stdin=None, setup=None):
         with tempfile.TemporaryDirectory() as tmp:
             case = Path(tmp) / "case"
             bin_dir = Path(tmp) / "bin"
@@ -65,6 +65,8 @@ class GuardTest(unittest.TestCase):
             gh.chmod(0o755)
             for name, content in (files or {}).items():
                 (case / name).write_text(content, encoding="utf-8")
+            if setup is not None:
+                setup(case)
             calls_file = Path(tmp) / "calls.txt"
             env = {"PATH": "%s:/usr/bin:/bin" % bin_dir, "HOME": tmp, "CALLS": str(calls_file)}
             if fake_pr is not None:
@@ -433,6 +435,66 @@ class GuardTest(unittest.TestCase):
     def test_X15(self):
         extra = {"CLAUDE_PROJECT_DIR": "/nonexistent-646", "CODEX_HOME": "/nonexistent-646"}
         self.assert_allow(self.bash("gh pr comment 7 --body '%s'" % REVIEW, extra_env=extra), 0)
+
+    # ---- Rows added for the findings of pull request 653 (Hari's three and Codex's three)
+
+    def test_X16(self):
+        command = "gh -R o/r issue comment 5 --body 'see %s'" % MENTION
+        self.assert_block(self.bash(command), "codex-mention-issue")
+
+    def test_X17(self):
+        command = "gh --repo=o/r issue comment 5 --body 'see %s'" % MENTION
+        self.assert_block(self.bash(command), "codex-mention-issue")
+
+    def test_X18(self):
+        self.assert_block(self.bash("gh issue comment 5 --body '@co''dex'"), "codex-mention-issue")
+
+    def test_X19(self):
+        body = '{"body": "\\u0040codex review"}'  # a JSON escape for the at-sign
+        command = "gh api repos/o/r/issues/5/comments --input in.json"
+        result = self.bash(command, fake_pr="false", files={"in.json": body})
+        self.assert_block(result, "codex-mention-issue", 1)
+
+    def test_X20(self):
+        command = "cd out && gh issue comment 5 --body-file body.txt"
+        self.assert_block(self.bash(command, files={"body.txt": "harmless"}), "codex-mention-unreadable")
+
+    def test_X21(self):
+        command = "cd .. && gh pr comment 7 --body '%s'" % REVIEW
+        self.assert_allow(self.bash(command), 0)
+
+    def test_X22(self):
+        command = "gh api --hostname ghe.example.com -X POST repos/o/r/issues/5/comments -f body='%s'" % REVIEW
+        result = self.bash(command, fake_pr="true")
+        self.assert_allow(result, 1)
+        self.assertEqual(
+            result.lookup_args(),
+            ["api", "repos/o/r/issues/5", "--hostname", "ghe.example.com", "--jq"] + LOOKUP_ARGS,
+        )
+
+    def test_X23(self):
+        command = "GH_HOST=ghe.example.com gh api -X POST repos/o/r/issues/5/comments -f body='%s'" % REVIEW
+        result = self.bash(command, fake_pr="true")
+        self.assert_allow(result, 1)
+        self.assertEqual(result.lookup_args()[2:4], ["--hostname", "ghe.example.com"])
+
+    def test_X24(self):
+        command = "gh api --hostname \"$H\" -X POST repos/o/r/issues/5/comments -f body='%s'" % REVIEW
+        self.assert_block(self.bash(command, fake_pr="true"), "codex-mention-lookup", 0)
+
+    def test_X25(self):
+        def make_fifo(case):
+            os.mkfifo(str(case / "pipe.txt"))
+
+        command = "gh issue comment 5 --body-file pipe.txt"
+        result = self.bash(command, setup=make_fifo)
+        self.assert_block(result, "codex-mention-unreadable")
+        self.assertLess(result.elapsed_ms, 5000)
+
+    def test_X26(self):
+        command = "gh issue comment 5 --body-file big.txt"
+        result = self.bash(command, files={"big.txt": "a" * (1048576 + 1)})
+        self.assert_block(result, "codex-mention-unreadable")
 
 
 if __name__ == "__main__":
