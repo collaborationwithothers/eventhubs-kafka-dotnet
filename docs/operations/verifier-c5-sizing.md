@@ -2,7 +2,7 @@
 
 `verifier-c5-sizing.yml` measures the 33 new consumer-verifier selections for issue 598 with the full mutation suite. Dispatch it on `main` with the default source `6263cc5dda0e619da31d01a32437edc2da6f0cfb` after the workflow change merges.
 
-The workflow checks the source commit and the SHA-256 of each target before it runs the selection. The companion campaign uses the same shard names and cuts. [Consumer target qualification](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598)
+The workflow checks the source commit and the SHA-256 of each target before it runs the selection. At the pinned measurement source, the companion campaign uses the same shard names and cuts. [Consumer target qualification](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598)
 
 Each shard has a separate standard `ubuntu-24.04` job. `local-shard` uses the committed selector and required isolation for that physical shard. Its inner deadline is 2,650 seconds, the outer deadline including the termination grace is 2,700 seconds, and the job limit is 50 minutes. The diagnostic has no aggregate acceptance step.
 
