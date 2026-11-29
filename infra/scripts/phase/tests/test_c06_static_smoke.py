@@ -449,6 +449,16 @@ class TrialTests(SmokeTestCase):
             self.assertEqual(1, len(self.job_deletes(self.witness(number))))
         self.assertEqual([], self.calls('kubectl', 'delete', 'pod'))
 
+    def test_readiness_timeout_with_one_registration_only(self):
+        self.world.witness_registers = False  # the listing never shows two registrations
+        self.assertEqual(1, self.run_smoke())
+        for number, trial in enumerate(self.trials(), 1):
+            self.assertEqual(('not_attempted', 'readiness_not_observed'), (trial['outcome'], trial['reason']))
+            self.assertEqual('member_count', trial['readiness']['last_condition'])
+            self.assertEqual(1, len(self.job_deletes(self.subject(number))))
+            self.assertEqual(1, len(self.job_deletes(self.witness(number))))
+        self.assertEqual([], self.calls('kubectl', 'delete', 'pod'))
+
     def test_readiness_conditions(self):
         cases = [('ready', {}), ('overlap', {'subject_partitions': list(range(17))}),
                  ('coverage', {'witness_partitions': list(range(16, 31))}), ('member_count', {'witness_registers': False})]
@@ -536,6 +546,34 @@ class TrialTests(SmokeTestCase):
         self.assertEqual([self.subject(1), self.witness(1)], self.applied()[:2])
         self.assertEqual(self.subject(2), self.applied()[2])  # the next trial started: there was no safety stop
         self.assertEqual(['observed'] * 2, [t['outcome'] for t in trials[1:]])
+
+    def test_early_end_keeps_what_steps_two_to_seven_recorded(self):
+        self.fake.job_present[self.subject(1)] = json.dumps({'kind': 'Job'})
+        self.fake.pod_logs[self.world.pods(1)[0]] = J1.replace('LeaderId rdkafka-mid-2', 'LeaderId rdkafka-mid-1 (me)') + '\n'
+        self.run_smoke()
+        members = self.trials()[0]['members']
+        self.assertEqual(sorted(c06.MEMBER_SHAPE), sorted(members['subject']))
+        self.assertEqual(({'row_sequence': 1, 'partitions': list(range(16))}, self.world.pods(1)[0]),
+                         (members['subject']['readiness_row'], members['subject']['pod']))
+        self.assertEqual((True, [{'generation_id': 4, 'leader': True, 'member_count': 2}]), (members['subject']['log_read'], members['subject']['joins']))
+        self.assertEqual({'row_sequence': 1, 'partitions': list(range(16, 32))}, members['witness']['readiness_row'])
+        self.assertIsNone(members['successor'])
+
+    def test_unreadable_registration_keeps_the_member(self):
+        witness = self.world.pods(1)[1]
+        original = self.smoke.read_object
+
+        def read(path, tag):
+            return None if path.endswith(witness + '/registration.json') else original(path, tag)
+
+        with patch.object(self.smoke, 'read_object', read):
+            self.run_smoke()
+        first = self.trials()[0]
+        member = first['members']['witness']
+        self.assertEqual((None, None, True), (member['pod'], member['group_instance_id'], member['log_read']))
+        self.assertTrue(member['partition_events'])  # its records and its log were still read
+        self.assertEqual((3, None, 'undetermined'), (first['member_count'], first['fidelity'], first['static_membership']))
+        self.assertEqual(0, first['kip345_notices'])
 
     def test_successor_apply_failure(self):
         self.fake.apply_failures = lambda job, count: job.endswith('subject') and count == 2
@@ -882,6 +920,13 @@ class CollectTests(SmokeTestCase):
         witness = self.document()['trials'][0]['members']['witness']
         self.assertEqual((64, True), (len(witness['partition_events']), witness['rows_truncated']))
         self.assertEqual((16, True), (len(witness['joins']), witness['joins_truncated']))
+
+    def test_labels_use_the_full_row_list(self):
+        self.world.extra_witness = [(60, line('partition_event', sequence, event='revoked', partitions=[], event_utc=iso(60))) for sequence in range(2, 71)]
+        self.run_smoke()
+        witness = self.trials()[0]['members']['witness']
+        self.assertEqual(70, len(witness['partition_events']))  # the state holds the full list; only the evidence file cuts it to 64
+        self.assertTrue(self.trials()[0]['witness_rebalanced'])
 
     def test_collect_with_a_storage_check_but_no_saved_trial_writes_null_access(self):
         state = self.saved()

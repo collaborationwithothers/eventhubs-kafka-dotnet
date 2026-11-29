@@ -49,7 +49,7 @@ QUIET_SECONDS = 60
 MINIMUM_AFTER_DELETE_SECONDS = 150
 DEADLINE_AFTER_WITNESS_APPLY_SECONDS = 350
 REBALANCE_THRESHOLD_SECONDS = 110
-GRACE_SECONDS = 30  # charts/parchwell/values.yaml terminationGracePeriodSeconds
+GRACE_SECONDS = 30  # charts/parchwell/values.yaml termination_grace_seconds, which the chart renders as the pod's terminationGracePeriodSeconds
 SUBJECT_SESSION_TIMEOUT_MS = 120000
 TERMINATION_RESERVE = 5  # equals phase.py TERMINATION_RESERVE: Phase.run refuses a command with this many seconds or fewer left
 PARTITIONS = 32  # infra/ephemeral/eventhubs.tf, document-events partition_count
@@ -193,10 +193,15 @@ def counted(value):
     return type(value) is int
 
 
+def registration_unread(member):
+    """True when none of the fields that come from a member's registration is set, so its registration was not read."""
+    return all(member.get(key) is None for key in ("pod", "pod_uid", "node", "registered_utc", "group_instance_id", "session_timeout_ms", "debug"))
+
+
 def classify(trial):
     """The labels of plan section 3.5, from the trial's members, member_count, delete.issued_at and observation. They decide nothing.
 
-    A member is None when its registration was not read. A member's partition_events is None when its record rows were not read.
+    A member is None when it was never seen; one whose registration was not read has the registration fields null. A member's partition_events is None when its record rows were not read.
     This is new code, not the C18 verifier; its unit tests cover it (decision 7260632673 point 4).
     """
     members = trial.get("members") or {}
@@ -212,9 +217,10 @@ def classify(trial):
         labels["same_node"] = (None if subject.get("node") is None or successor.get("node") is None
                                else subject["node"] == successor["node"])
     if len(present) == 3:
-        found = [(member.get("group_instance_id"), member.get("session_timeout_ms"), member.get("debug"))
-                 for member in (subject, successor, witness)]
-        labels["fidelity"] = found[0] == SUBJECT_IDENTITY and found[1] == SUBJECT_IDENTITY and found[2] == WITNESS_IDENTITY
+        if not any(registration_unread(member) for member in present):
+            found = [(member.get("group_instance_id"), member.get("session_timeout_ms"), member.get("debug"))
+                     for member in (subject, successor, witness)]
+            labels["fidelity"] = found[0] == SUBJECT_IDENTITY and found[1] == SUBJECT_IDENTITY and found[2] == WITNESS_IDENTITY
         counts = [member.get("kip345_notices") for member in present]
         labels["kip345_notices"] = sum(counts) if all(counted(count) for count in counts) else None
     if witness is not None and witness.get("partition_events") is not None and isinstance(witness.get("readiness_row"), dict):
@@ -447,6 +453,7 @@ class Smoke:
             for stage in (self.start_members, self.await_readiness, self.read_pods, self.pre_delete, self.delete_pod, self.subject_end,
                           self.check_job_absent, self.start_successor):
                 reason = stage(context)
+                self.save_partial(context)
                 if reason is not None:
                     context.trial["reason"] = reason
                     return context.trial
@@ -458,6 +465,25 @@ class Smoke:
             self.stop_streams(context)
             for job in context.pending:
                 self.consumer().delete_check_job(job)
+
+    @staticmethod
+    def blank_member(**fields):
+        """A member object with every key of the evidence file: null, or empty for the lists, where nothing was recorded."""
+        member = dict.fromkeys(MEMBER_SHAPE)
+        member.update(partition_events=[], consumer_errors=[], joins=[], log_read=False)
+        member.update(fields)
+        return member
+
+    def save_partial(self, context):
+        """Keep what steps 2 to 7 recorded for the two members, so a trial that stops before step 11 still holds it (plan 3.4)."""
+        if context.subject_ready is None and context.witness_ready is None:
+            return
+        subject = self.blank_member(pod=context.pod, pod_uid=context.pod_uid, node=context.node, readiness_row=context.subject_ready)
+        if context.subject_log is not None:
+            subject.update(context.subject_log)
+        context.trial["members"] = {"subject": subject if context.subject_ready is not None else None,
+                                    "witness": None if context.witness_ready is None else self.blank_member(readiness_row=context.witness_ready),
+                                    "successor": None}
 
     def apply(self, job):
         return self.p.run(["kubectl", "apply", "-f", str(self.p.private / f"rendered-{job}.yaml"), "--request-timeout=30s"], 60)
@@ -770,13 +796,14 @@ class Smoke:
         return read_log(path, code == 0)
 
     def member(self, context, members, directory, readiness_row, first=False):
-        """One member object of the evidence file from its registration and records, or None when its registration was not read."""
+        """One member object of the evidence file from its registration and records, or None when the member was never seen.
+
+        A member whose registration listed but could not be read keeps its records and has the registration fields null.
+        """
         info = members.get(directory) if directory is not None else None
         if info is None:
             return None
-        registration = self.read_object(f"{context.prefix}{directory}/registration.json", f"{directory}-registration")
-        if registration is None:
-            return None
+        registration = self.read_object(f"{context.prefix}{directory}/registration.json", f"{directory}-registration") or {}
         settings = registration.get("effective_settings")
         settings = settings if isinstance(settings, dict) else {}
 
@@ -789,8 +816,7 @@ class Smoke:
             "pod": text(registration.get("pod_name")), "pod_uid": text(registration.get("pod_uid")), "node": text(registration.get("node_name")),
             "registered_utc": text(registration.get("registered_utc")), "group_instance_id": text(settings.get("group.instance.id")),
             "session_timeout_ms": text(settings.get("session.timeout.ms")), "debug": text(settings.get("debug")),
-            "readiness_row": readiness_row, "partition_events": None if events is None else events[:ROW_LIMIT],
-            "consumer_errors": None if errors is None else errors[:ROW_LIMIT],
+            "readiness_row": readiness_row, "partition_events": events, "consumer_errors": errors,
             "rows_truncated": None if events is None or errors is None else len(events) > ROW_LIMIT or len(errors) > ROW_LIMIT,
             "stop_observed_utc": stops[0]["event_utc"] if stops else None,
             "stop_receipt": None if receipt is None else {key: receipt.get(key) for key in MEMBER_SHAPE["stop_receipt"]},
