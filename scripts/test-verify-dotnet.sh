@@ -159,7 +159,9 @@ check_exclusion() {
     test_lines=$(grep '^TEST Parchwell.LoadGen.Tests ' "$STUB_LOG" || true)
     [[ $(wc -l <<<"$test_lines") -eq 1 && "$test_lines" == *" $excluded_suffix" ]] || fail "$1: the LoadGen TEST line must end with the exclusion"
     # The stub logs each test call twice: as its raw arguments and as the TEST line.
-    [[ $(grep -c -- '--filter-not-method' "$STUB_LOG") -eq 2 && -z "$(grep -- '--filter-not-method' "$STUB_LOG" | grep -v -e '^TEST Parchwell.LoadGen.Tests ' -e '^test --project tests/Parchwell.LoadGen.Tests/')" ]] \
+    local other_lines
+    other_lines=$(grep -- '--filter-not-method' "$STUB_LOG" | grep -v -e '^TEST Parchwell.LoadGen.Tests ' -e '^test --project tests/Parchwell.LoadGen.Tests/' || true)
+    [[ $(grep -c -- '--filter-not-method' "$STUB_LOG") -eq 2 && -z $other_lines ]] \
         || fail "$1: only the LoadGen test call may carry --filter-not-method"
 }
 run_case e1_full --
