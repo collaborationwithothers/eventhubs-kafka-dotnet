@@ -1,6 +1,6 @@
 # C18 verdict contract-grade plan
 
-Revision: 2. Base commit: `main` at `ff68862d3e89bde9b1dad6a5a08597180fbb59f3`.
+Revision: 3. Base commit: `main` at `ff68862d3e89bde9b1dad6a5a08597180fbb59f3`.
 
 This plan covers two pull requests, in order. The first adds a manual workflow that copies, from the private evidence archive, only the consumer-record rows needed to explain the messages marked done without being processed; Hari merges it and one dispatch follows. The second publishes the C18 evidence pack and proposed verdict from run 46239450604: recomputed from the phase candidates, all four hypotheses hold, so the expected outcome selects `confirmed`, and the `committed_never_processed` finding (6 messages under `Close`, 70 under `Dispose`) is attributed per message from the extracted rows.
 
@@ -8,17 +8,16 @@ Item: C18, graceful shutdown on SIGTERM, `Close` (C0) versus `Dispose` only (C1)
 
 ## 1. What changed
 
-Revision 2 applies [decision 7255375561](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255375561) (Hari's thumbs-up reported by `scripts/decision-log.py --issue 649`, exit 0) and the [revision 1 check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255136634):
-- Decision point 1 (option A, limited variant): the plan becomes a split of two pull requests (section 3). Pull request 1, `c18-attribution-extract`, is new (sections 4A to 7A). Pull request 2, `C18 verdict`, takes its attribution inputs from that workflow's artifact (sections 4.1 and 4.3). One dispatch of the workflow on `main` is decided by that decision; the control session records it.
-- Decision point 2: the classification sentence is pinned, option (a) (section 4.4).
-- Decision point 3: `docs/operations/consumer-workflow.md` line 57 joins pull request 2's scope with a pinned sentence (sections 3 and 4.9); "Deferred work" is now empty.
-- Decision point 4: approval follows the standing decision as adopted on #649 (section 2).
-- Check finding 2 (`apply in revision`): its facts about the archive (private endpoint only, workflow identity, 90-day deletion) now sit in section 4A.1 and the deadline in section 4A.6; open question 1 of revision 1 is answered and removed.
-- Check finding 3: the section 4.6 summary now reads "when the stopped consumer called", the check's literal text.
-- Check P2-1 to P2-7, applied as written: the C01 generator is cited at `6be908bf1a46910d0ad80b574073364a1fae3e40` (section 3); `processing_started_utc` joins the `processed` fields (section 4.3); the `+ 1` boundary cites Confluent.Kafka `Consumer.cs` lines 470 to 478 (sections 4.3 and 4.6); three self-test cases are added (section 7); the mutation summary and scenario file hashes are pinned (section 4.1); the never-processed set's agreement with the verifier's is stated with its evidence (section 4.3); the override sentence is corrected (section 4.3).
-- The base commit moves to `ff68862d3e89bde9b1dad6a5a08597180fbb59f3`. `git diff 5827218da825efe2dc1489f9f3bf4d91f3dcf66d ff68862d3e89bde9b1dad6a5a08597180fbb59f3` changes only governance text (`AGENTS.md`, `docs/agents/factory.md`, `.github/CODEOWNERS`, two lines of `docs/blueprint.md` at 20 and 586, and `docs/operations/factory-overview/`); no file this plan cites by line moves, and the mutation relevance check to the new base still reports `not_applicable` (section 4.8).
+Revision 3 applies [decision 7255780033](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255780033) (Hari's thumbs-up reported by `scripts/decision-log.py --issue 649 --issue 597`, exit 0), which adopts the findings of the [revision 2 check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255629257) as that check words them. Changes since revision 2 (commit `6b69814383a7f2b6d5a0c736a5139da6c1eff11b`):
+- Decision point 1: Hari accepts by name the two live assumptions of the one extract dispatch. Section 8 records the acceptance with its link, and "Open questions for Hari" (section 15) is `None`.
+- Decision point 2 (check finding 2, fix (i)): the extract job gains the step `azure_session`, the renewable Azure CLI session wrapper of `scenario.yml` lines 137 to 150, verbatim (section 4A.2). RA1 (section 5A), `test_workflow_trigger_and_steps` (section 7A) and deployment assumption 1 (section 8) are updated with the check's literal text.
+- Decision point 3 (check finding 3): the term `C_wit(p)`, label `A`'s added condition, the field `witness_committed_before_handover`, the report column `Other member committed before handover` (sections 4.3 and 4.6), and the self-test case `attr_witness_commit` (section 7).
+- Decision point 4 (check finding 4): the reset to latest is labelled an inference in the section 4.4 sentence for `A`, the all-`A` sentence of section 4.6 paragraph 3 and the all-`A` README case (section 4.7).
+- Decision point 5 (check finding 5): the "that pattern" texts of section 4.6 paragraph 3 and section 4.7 now state the pattern, and the README case omits a zero-count clause.
+- Decision point 6: the check's P2-1 (section 7A fixtures and `test_projection`), P2-2 (section 7 commit-row shape) and P2-3 (section 3 size basis, 271 lines) are written into this revision with the check's literal text, so the implementer applies them from the plan. P2-4 and P2-5 are notes only and change nothing.
+- The base commit is unchanged: `origin/main` is still `ff68862d3e89bde9b1dad6a5a08597180fbb59f3`.
 
-This revision changes scope and adds a workflow, so it needs a new check.
+Findings 2 to 5 change a contract or pinned published wording, so this revision needs a new check (docs/agents/factory.md "Item lifecycle" step 1), as decision 7255780033 directs.
 
 ## 2. Goal and authority
 
@@ -34,6 +33,11 @@ Authority, in creation order. Files at `items/<issue>/state.md` are historical a
    - Point 3: the verdict pull request fixes `docs/operations/consumer-workflow.md` line 57 in one sentence.
    - Point 4: #649 adopts the standing decision ([#499 7234963031](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/499#issuecomment-7234963031), adopted for the batch by [#597 7235176688](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7235176688)) and the label decision ([#597 7237175612](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7237175612)): a revision whose fresh check has no blocking findings and no open questions is approved, and the control session records the `## Approval`.
    - It records the correction that mechanism B's premise on #613 was wrong (section 4.3).
+4. [Decision 7255780033](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255780033), 2026-11-29T12:23:40Z, `Confirmation: thumbs-up required`, thumbs-up reported. Hari: "yes to all", for plan revision 2 at `6b69814383a7f2b6d5a0c736a5139da6c1eff11b`.
+   - Point 1: Hari accepts by name the two live assumptions of the one extract dispatch (section 8).
+   - Points 2 to 5: check 7255629257 findings 2 (fix (i)), 3, 4 and 5 are adopted as the check words them.
+   - Point 6: the check's P2-1 to P2-3 are applied with the check's literal text; P2-4 and P2-5 are notes only.
+   - A clean fresh check of the next revision is approved under decision 7255375561 point 4.
 
 The parent [#597 decision 7254869823](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7254869823) (predecessor of this entry) is not adopted on #649; the issue body restates its predecessor, which this plan follows.
 
@@ -58,7 +62,7 @@ Implementing tool: Claude Code (issue body). Planning on `claude-opus-5-5`; impl
 | `infra/scripts/tests/test_c18_attribution_extract.py` | new | no |
 | `docs/operations/c18-attribution-extract.md` | new, the runbook | no |
 
-Size estimate (estimate, 2026-11-29; basis: `.github/workflows/c18-stop-smoke.yml` at the base commit, 230 lines by `wc -l`, which has more steps, and `infra/scripts/phase/c18_stop_smoke.py`): about 90 lines of workflow, 250 of script, 300 of tests and 60 of runbook. Four files.
+Size estimate (estimate, 2026-11-29; basis: `.github/workflows/c18-stop-smoke.yml` at the base commit, 271 lines by `wc -l`, which has more steps, and `infra/scripts/phase/c18_stop_smoke.py`): about 90 lines of workflow, 250 of script, 300 of tests and 60 of runbook. Four files.
 
 ### Pull request 2, `C18 verdict`
 
@@ -100,8 +104,9 @@ Source facts at the base commit:
   1. `guard`: the same `main` and identifier-format check as `scenario.yml` lines 85 to 92, verbatim.
   2. `checkout`: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1` with `ref: ${{ github.sha }}` and `persist-credentials: false`.
   3. `login`: `azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6` with the three secrets.
-  4. `extract`: `python3 infra/scripts/phase/c18_attribution_extract.py --out "$RUNNER_TEMP/c18-attribution"`.
-  5. `upload`: `actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02`, `if: steps.extract.outcome == 'success'`, name `c18-attribution-46239450604-${{ github.run_id }}-${{ github.run_attempt }}`, path `$RUNNER_TEMP/c18-attribution` (written as `${{ runner.temp }}/c18-attribution`), `retention-days: 90`, `if-no-files-found: error`.
+  4. `azure_session`: the step `Enable renewable serialized Azure CLI session` of `scenario.yml` lines 137 to 150, verbatim.
+  5. `extract`: `python3 infra/scripts/phase/c18_attribution_extract.py --out "$RUNNER_TEMP/c18-attribution"`.
+  6. `upload`: `actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02`, `if: steps.extract.outcome == 'success'`, name `c18-attribution-46239450604-${{ github.run_id }}-${{ github.run_attempt }}`, path `$RUNNER_TEMP/c18-attribution` (written as `${{ runner.temp }}/c18-attribution`), `retention-days: 90`, `if-no-files-found: error`.
 - The workflow has no committed copy under `docs/operations/workflows/`; hard safety rule 8 requires one only for a workflow that already has one.
 
 ### 4A.3 The script `infra/scripts/phase/c18_attribution_extract.py`
@@ -160,7 +165,7 @@ The archive deletes these objects 90 days after creation, and the run's GitHub a
 
 ## 5A. Pull request 1: requirements
 
-- RA1. WHEN the workflow file is read, THEN its only trigger is `workflow_dispatch` with no inputs, its permissions are exactly those of section 4A.2, it has one job with the runner, environment and timeout of section 4A.2, its steps are exactly the five of section 4A.2 in order, and every `uses:` is pinned to the full SHA given there.
+- RA1. WHEN the workflow file is read, THEN its only trigger is `workflow_dispatch` with no inputs, its permissions are exactly those of section 4A.2, it has one job with the runner, environment and timeout of section 4A.2, its steps are exactly the six of section 4A.2 in order, and every `uses:` is pinned to the full SHA given there.
 - RA2. WHEN a manifest member's SHA-256 differs from its constant, THEN the script fails `manifest_hash_mismatch` and writes nothing.
 - RA3. WHEN a manifest's container is not `run-evidence`, or its account host does not match the pattern, THEN `manifest_destination_invalid`.
 - RA4. WHEN a constant object is absent from its manifest, or differs in `destination_name`, `bytes` or `sha256`, or has a non-null `gap_code`, THEN `manifest_object_mismatch`.
@@ -179,11 +184,11 @@ The archive deletes these objects 90 days after creation, and the run's GitHub a
 
 ## 7A. Pull request 1: test map
 
-`infra/scripts/tests/test_c18_attribution_extract.py`, run by the required `Lifecycle verification` check (`.github/workflows/dotnet-verification.yml` line 211, `unittest discover -s infra/scripts/tests -p 'test_*.py'`). Fixtures are built in the test: a manifest ZIP whose member hash is patched into the module's constants for the test, two fake objects (one record with one row of each of the kinds `processed`, `commit`, `partition_event`, `stop_observed`, `consumer_error`, `kill_intent`, and one `result.json` with a `consumer.partitions` entry carrying an extra key), and a fake `az` that writes given bytes or exits 1.
+`infra/scripts/tests/test_c18_attribution_extract.py`, run by the required `Lifecycle verification` check (`.github/workflows/dotnet-verification.yml` line 211, `unittest discover -s infra/scripts/tests -p 'test_*.py'`). Fixtures are built in the test for one repeat, C0 repeat 1: a manifest ZIP and three fake objects, a subject record with one row of each of the kinds processed, commit, partition_event, stop_observed, consumer_error and kill_intent, a witness record with one processed row, and a result.json whose one consumer.partitions entry carries an extra key. The test patches the module's manifest hash constants and its object table to these three objects. A fake `az` writes given bytes or exits 1.
 
 | Req | Test | Input | Expected |
 |---|---|---|---|
-| RA1 | `test_workflow_trigger_and_steps` | the committed workflow file, parsed as YAML | exactly `workflow_dispatch` with no inputs; permissions `{contents: read, id-token: write, actions: read}`; job `extract` with the section 4A.2 runner, environment and `timeout-minutes` 30; step ids `guard`, `checkout`, `login`, `extract`, `upload` in order; each `uses:` equal to its pinned value |
+| RA1 | `test_workflow_trigger_and_steps` | the committed workflow file, parsed as YAML | exactly `workflow_dispatch` with no inputs; permissions `{contents: read, id-token: write, actions: read}`; job `extract` with the section 4A.2 runner, environment and `timeout-minutes` 30; step ids `guard`, `checkout`, `login`, `azure_session`, `extract`, `upload` in order; each `uses:` equal to its pinned value |
 | RA2 | `test_manifest_hash_mismatch` | manifest member with one byte changed | exit 1, `reason=manifest_hash_mismatch`, `--out` empty |
 | RA3 | `test_container_not_run_evidence` | `destination.container` `other` | `reason=manifest_destination_invalid` |
 | RA3 | `test_account_host_invalid` | `account_host` `evil.example.com` | `reason=manifest_destination_invalid` |
@@ -194,7 +199,7 @@ The archive deletes these objects 90 days after creation, and the run's GitHub a
 | RA5 | `test_object_hash_mismatch` | fake `az` writes one changed byte | `reason=object_hash_mismatch` |
 | RA5 | `test_object_size_mismatch` | fake `az` writes one extra byte | `reason=object_hash_mismatch` |
 | RA6 | `test_object_parse_failed` | a record line `{` | `reason=object_parse_failed` |
-| RA7 | `test_projection` | the fixture objects | rows of kinds `processed`, `commit`, `partition_event`, `stop_observed` only, each with exactly the listed keys in order; `consumer_error` and `kill_intent` absent; the partition entry's extra key absent; receipt `rows_read` 6 and `rows_kept` 4 for the record |
+| RA7 | `test_projection` | the fixture objects | rows of kinds `processed`, `commit`, `partition_event`, `stop_observed` only, each with exactly the listed keys in order; `consumer_error` and `kill_intent` absent; the partition entry's extra key absent; receipt `rows_read` 6 and `rows_kept` 4 for the record, and `rows_read` 1 and `rows_kept` 1 for the witness record |
 | RA7 | `test_out_contents` | the fixture objects | `--out` holds exactly `c18-attribution-rows.json` and `extract-receipt.json` |
 | RA8 | `test_az_arguments` | the fixture objects | each fake `az` call's argument list equals section 4A.3 step 3 with the fixture account and names |
 
@@ -279,14 +284,15 @@ Definitions, per repeat:
 - Handover time `H_p`: the `event_utc` of the witness's first `partition_event` row with `event` `assigned` after the subject's `stop_observed` row (by time) whose `partitions` include `p`; none when no such row exists.
 - `S_last(p)`: the largest subject `processed` offset on `p`, or none.
 - `C_sub(p)`: the largest `offset` among successful subject commit entries on `p` (row `error_code` 0, entry `error_code` 0, `offset >= 0`) with `event_utc` before `H_p` (or any, when `H_p` is none), or none. A committed offset is the next offset to read: the worker stores `result.Offset + 1` (Confluent.Kafka v2.16.0 `src/Confluent.Kafka/Consumer.cs` lines 470 to 478), and the offset store holds "the next offset to (auto-)commit" (librdkafka v2.16.0 `CONFIGURATION.md` line 140).
+- `C_wit(p)`: the largest `offset` among successful witness commit entries on `p` (row `error_code` 0, entry `error_code` 0, `offset >= 0`) with `event_utc` before `H_p`, or none.
 - `W_first(p)`: the smallest witness `processed` offset on `p` with `processing_started_utc` at or after `H_p`, or none.
 
 Each `(p, o)` in N gets exactly one label, tested in this order:
 1. `B`: `C_sub(p)` is not none and `C_sub(p) > o`. A subject commit passed a message the subject never processed.
-2. `A`: `H_p` is not none, `C_sub(p)` is none, and `W_first(p)` is none or `W_first(p) > o`. The partition had no subject commit when it changed hands, and the witness started after the message.
+2. `A`: `H_p` is not none, `C_sub(p)` is none, `C_wit(p)` is none, and `W_first(p)` is none or `W_first(p) > o`. The partition had no commit by either member when it changed hands, and the witness started after the message.
 3. `neither`: every other case.
 
-Per repeat and partition with at least one member of N, the JSON `attribution` object (section 4.5) and the report table (section 4.6) carry: `partition`, `never_processed_offsets` (`first`, `last`, `count`), `subject_last_processed`, `subject_committed_before_handover`, `witness_first_after_handover`, `handover_utc` and `label` (one label per partition when all its members share it; otherwise one entry per label). A value that does not exist is `null`, never 0. Totals per configuration and label, and over both.
+Per repeat and partition with at least one member of N, the JSON `attribution` object (section 4.5) and the report table (section 4.6) carry: `partition`, `never_processed_offsets` (`first`, `last`, `count`), `subject_last_processed`, `subject_committed_before_handover`, `witness_committed_before_handover`, `witness_first_after_handover`, `handover_utc` and `label` (one label per partition when all its members share it; otherwise one entry per label). A value that does not exist is `null`, never 0. Totals per configuration and label, and over both.
 
 Configuration fact relied on, confirmed from source: mechanism B as #613 control action 7254741536 states it needs `enable.auto.offset.store` at its default `true`. Both C18 members ran it `false`. `BaselineSettingsCatalog.cs` line 183 sets it `false` explicitly for the `EnrichmentConsumer` role, whose entries `GetEntries` returns for every enrichment consumer (lines 207 to 214); the `["C10", "C03"]` on line 183 is the `inventoryIds` argument (`KafkaSettingDefinition.cs` line 38), not a list of scenarios. `scenarios/C18/scenario.yaml` declares no override (`configurations: C0: {}`, `C1: {}`), and the only `enable.auto.offset.store` override in `ConsumerProcessingDefinitionReader.cs` is C10's C1 (line 127). `scenarios/C18/expected.yaml` `assessment_rules.stop_point` states the same value. With it `false`, the worker stores an offset only after appending the message's `processed` row (`ConsumerProcessingWorker.cs` lines 282 to 289), and it checks for the stop before each poll (lines 81 to 86), so no polled message is dropped unprocessed. Inference from the verifier's source, not read from the run: a `complete_valid` repeat passed the effective-settings comparison in `ConsumerJudgement.cs` lines 118 to 126. Decision 7255375561 records this correction.
 
@@ -297,7 +303,7 @@ Read on 2026-11-29 with the Microsoft Learn MCP tools `microsoft_docs_fetch` and
 1. `**\`enable.auto.offset.store\`.** Microsoft's [Apache Kafka client configurations for Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations) (read 2026-11-29) does not mention it. The page says: "If a configuration isn't listed here, use the Kafka client default value." The librdkafka v2.16.0 default is \`true\` ("Automatically store offset of last message provided to application", \`CONFIGURATION.md\` line 140). C18 ran \`false\` on both members, set explicitly in this repository (\`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs\` line 183, ADR-005), which differs from that default.`
 2. `**\`auto.offset.reset\`.** The same page names it only in its troubleshooting table, row "Unexpected offset reset": "Ensure \`auto.offset.reset\` is configured appropriately; increase retention or process data before offsets expire." It recommends no value. [Migrate to Azure Event Hubs for Apache Kafka](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-migration-guide) (read 2026-11-29), step 4, says "Configure \`auto.offset.reset\` based on your needs" and lists \`earliest\` and \`latest\` without recommending either. The librdkafka v2.16.0 default is \`largest\`, for which \`latest\` is an alias (\`CONFIGURATION.md\` line 206). C18 ran \`latest\` on both members, set explicitly in this repository to the default's alias (\`BaselineSettingsCatalog.cs\` line 185).`
 3. Classification (decision 7255375561 point 2, option (a)), by label:
-   - for messages labelled `A`: `The messages labelled A are against a client default that Microsoft's page does not name, although its general rule is to keep unlisted settings at their defaults: \`auto.offset.reset\` \`latest\` started the other member at the end of a partition that had no committed offset.`
+   - for messages labelled `A`: `The messages labelled A are against a client default that Microsoft's page does not name, although its general rule is to keep unlisted settings at their defaults. Inferred, not measured: with no committed offset on the partition, \`auto.offset.reset\` \`latest\` started the other member at its end (librdkafka v2.16.0 \`CONFIGURATION.md\` line 206); the run records where the other member's first message was, not the reset.`
    - for messages labelled `B`: `The messages labelled B are not explained by either setting: \`enable.auto.offset.store\` ran \`false\`, so the worker stored an offset only after processing, and \`auto.offset.reset\` applies only to a partition with no committed offset. The run does not show their cause.`
    - for messages labelled `neither`: `The messages labelled neither fit neither mechanism. The run does not show their cause.`
 
@@ -369,7 +375,7 @@ Then `## In plain words`, before any section that uses a verifier term. Paragrap
 
 1. `**What was tested.** Two consumers share a group. The subject's pod is deleted 60 s after the start line, which sends it SIGTERM with the chart's 30 s grace. It finishes the message in progress and shuts down. In the first setting (C0) it calls \`Close\`, which commits its offsets and tells the group it is leaving. In the second (C1) it calls only \`Dispose\`, which does neither, so the group waits for the session timeout of 30000 ms to remove it. "Marked done" means the group's committed offset for a partition has moved past a message, so no member will read it again.`
 2. `**What was measured.** With \`Close\`, the other member held the subject's partitions {C0 takeover} s after the stop, and no message was processed twice. With \`Dispose\` only, it held them {C1 takeover} s after the stop, and 5 messages were processed again over the five repeats. In each repeat the subject wrote its shutdown receipt {receipt margin} s after the stop and its process ended {process-end margin} s after, against the 30 s grace. Each repeat sent 600 synthetic messages over 150 s.`
-3. `**Messages marked done without being processed.** 6 such messages under \`Close\` and 70 under \`Dispose\` were traced message by message to the partition they were on, what the subject last processed and committed there, and where the other member started. {label sentence}` where `{label sentence}` is, by the case the data gives: every message `A`: `Every one fits the same pattern: the partition had no committed offset when it changed hands, so the other member started at its end and skipped them.`; otherwise `{a} fit that pattern, {b} had a commit pass them although the subject never processed them, and {n} fit neither; see the table below.`, with each zero-count clause omitted. Then the classification sentences of section 4.4 item 3.
+3. `**Messages marked done without being processed.** 6 such messages under \`Close\` and 70 under \`Dispose\` were traced message by message to the partition they were on, what the subject last processed and committed there, and where the other member started. {label sentence}` where `{label sentence}` is, by the case the data gives: every message `A`: `Every one fits the same pattern: the partition had no committed offset when it changed hands, and the other member's first message there came after them. That it started at the partition's end because of \`auto.offset.reset\` \`latest\` is inferred from the client's documented reset rule; the run does not record the reset.`; otherwise `{a} were on a partition with no committed offset when it changed hands, with the other member's first message there after them; {b} had a commit pass them although the subject never processed them; and {n} fit neither. See the table below.`, with each zero-count clause omitted. Then the classification sentences of section 4.4 item 3.
 4. `**What the verdict means and does not mean.** The 27 s and 45 s bounds come from the session timeout, the heartbeat interval and a 15 s rebalance allowance; the allowance is a policy value chosen before the run, not a measurement. The result shows how \`Close\` and \`Dispose\` hand over partitions on Event Hubs in this setup. It does not test a grace period shorter than the shutdown, so it does not show what happens when SIGKILL arrives before \`Close\` returns.`
 
 Then these sections, in order:
@@ -382,7 +388,7 @@ Then these sections, in order:
    - `- H4, Dispose skips the final commit (C1): holds. 5 messages were processed again over the five repeats.`
    - `- Early removal, a finding on its own line: none. No takeover under Dispose came before 27 s.`
    - `- Committed, never processed, a finding on its own line: present in both configurations ([6, 0, 0, 0, 0] under Close, [20, 10, 10, 10, 20] under Dispose). See "Messages marked done without being processed".`
-4. `## Messages marked done without being processed`: the attribution table (columns `Configuration`, `Repeat`, `Partition`, `Offsets`, `Count`, `Subject last processed`, `Subject committed before handover`, `Other member first after handover`, `Handover (UTC)`, `Label`), the label totals, the label rule of section 4.3 in one paragraph with its sources, the two guidance paragraphs and the classification sentences of section 4.4, and the sentence "Mechanism B's stated cause, `enable.auto.offset.store` at its default, did not apply: both members ran it `false` (`BaselineSettingsCatalog.cs` line 183)."
+4. `## Messages marked done without being processed`: the attribution table (columns `Configuration`, `Repeat`, `Partition`, `Offsets`, `Count`, `Subject last processed`, `Subject committed before handover`, `Other member committed before handover`, `Other member first after handover`, `Handover (UTC)`, `Label`), the label totals, the label rule of section 4.3 in one paragraph with its sources, the two guidance paragraphs and the classification sentences of section 4.4, and the sentence "Mechanism B's stated cause, `enable.auto.offset.store` at its default, did not apply: both members ran it `false` (`BaselineSettingsCatalog.cs` line 183)."
 5. `## Shutdown and partition events`: per repeat, the two margins against the 30 s grace; the sentence "The C18 smoke measured an idle member only; the margins here are the first measurement with a message in flight."; the consumer-error counts (0 in every repeat); the partition-event counts and subject commits after the stop; and the K-28 text of `text_must_state`, verbatim.
 6. `## Producer side and broker connections`: as in the C01 report, from each repeat's `counts` and `broker_count`.
 7. `## Run validity and evidence`: both candidates `complete_valid` with no reasons; both archive receipts `archive_complete` true with no gaps, each with its manifest SHA-256; per configuration, links to the three artifacts and the member paths of each repeat's `pod-stop.json`, `pods.stop.json` and witness `pods.json`; the extract run and artifact with its hash and the sentence "The attribution rows were copied from the run's evidence archive by the C18 attribution extract workflow, each object checked against the archive manifest's SHA-256."; the sentence "Both consumers of every repeat ran on the same `workload` node; every subject and witness container exited with code 0."; `Artifacts expire 2027-02-27T07:45:34Z.`
@@ -404,7 +410,7 @@ Replace line 47 with the row the generator prints, exactly:
 
 `| C18 | Graceful shutdown | With \`Close\` the other member took over 0.230 to 2.986 s after a SIGTERM stop and processed nothing twice; with \`Dispose\` only it took over 34.790 to 40.808 s after, once the session timeout had removed the stopped member, and 5 messages were processed again. Separately, 6 messages under \`Close\` and 70 under \`Dispose\` were marked done without being processed; {readme attribution}. Synthetic workload. | confirmed | [Report](results/C18/2026-11-29.md) |`
 
-where `{readme attribution}` is, by case: every message `A`: `each was on a partition with no committed offset when it changed hands, and \`auto.offset.reset\` \`latest\`, the client default, started the other member past it`; otherwise `{a} fit that pattern and {b + n} have no cause the run shows`. The generator prints the row; acceptance step 2 compares it with line 47 byte for byte.
+where `{readme attribution}` is, by case: every message `A`: `each was on a partition with no committed offset when it changed hands, and the other member started after it, inferred to be \`auto.offset.reset\` \`latest\`, the client default`; otherwise `{a} were on a partition with no committed offset when it changed hands, and {b + n} have no cause the run shows`, with a zero-count clause omitted. The generator prints the row; acceptance step 2 compares it with line 47 byte for byte.
 
 ### 4.8 Mutation acceptance (prerequisite)
 
@@ -478,7 +484,7 @@ The tests are the generator's `--self-test` cases; each changes one value in mem
 | R9 | `verifier_term_early` | `reassignment` inserted in the summary | `FAIL G9` |
 | R7 | `report_edit` | one table cell of the committed report, with `--check` | `FAIL G7` |
 
-Attribution cases (R11), each on a synthetic one-repeat fixture held in the generator: partition 4 with window `[10, 16)`, the subject's `stop_observed` at `2026-01-01T00:01:00.0000000Z`, the witness's `assigned` row for `[4]` at `2026-01-01T00:01:01.0000000Z`, witness `processed` rows at offset 15 starting at `2026-01-01T00:01:02.0000000Z`, and the subject and commit rows below; candidate `committed_never_processed` set to the expected `|N|`.
+Attribution cases (R11), each on a synthetic one-repeat fixture held in the generator: partition 4 with window `[10, 16)`, the subject's `stop_observed` at `2026-01-01T00:01:00.0000000Z`, the witness's `assigned` row for `[4]` at `2026-01-01T00:01:01.0000000Z`, witness `processed` rows at offset 15 starting at `2026-01-01T00:01:02.0000000Z`, and the subject and commit rows below; candidate `committed_never_processed` set to the expected `|N|`. Each subject commit in these cases, unless the table gives a time, is one commit row with event_utc 2026-01-01T00:00:59.0000000Z, row error_code 0 and one entry {topic: "document-events", partition: 4, offset: <the table's offset>, error_code: 0}.
 
 | Case | Subject `processed` on 4 | Subject successful commits on 4 before handover | Never processed | Expected labels |
 |---|---|---|---|---|
@@ -488,18 +494,19 @@ Attribution cases (R11), each on a synthetic one-repeat fixture held in the gene
 | `attr_neither` | 10, 11 | offset 12 | 12, 13, 14 | `neither` x3 |
 | `attr_no_handover` | none | none; no witness `assigned` row for 4 | 10 to 15 (witness row removed) | `neither` x6 |
 | `attr_late_commit` | 10, 11 | offset 14 at `2026-01-01T00:01:01.5000000Z`, after handover | 12, 13, 14 | `A` x3 (the late commit is not counted) |
+| `attr_witness_commit` | none | none; one successful witness commit on 4 at offset 10 at `2026-01-01T00:00:30.0000000Z` | 10 to 14 | `neither` x5 |
 
-Boundaries: H1 reads 27000000 as contradicted and 26999999 as holding; H2 reads 27000000 as inside, 26999999 as early, 44999999 as inside and 45000000 as contradicted; H3 reads `processed_again` 0 and 1; H4 reads the sum 5 (pass) and 0; the finding reads the counts as run and all 0; the count precondition reads 600 and 599; label `B` reads `C_sub = o + 1` as passed and `C_sub = o` as not (`attr_b`, `attr_b_boundary`); a commit at or after `H_p` is not counted (`attr_late_commit`); no handover gives `neither` (`attr_no_handover`).
+Boundaries: H1 reads 27000000 as contradicted and 26999999 as holding; H2 reads 27000000 as inside, 26999999 as early, 44999999 as inside and 45000000 as contradicted; H3 reads `processed_again` 0 and 1; H4 reads the sum 5 (pass) and 0; the finding reads the counts as run and all 0; the count precondition reads 600 and 599; label `B` reads `C_sub = o + 1` as passed and `C_sub = o` as not (`attr_b`, `attr_b_boundary`); a commit at or after `H_p` is not counted (`attr_late_commit`); no handover gives `neither` (`attr_no_handover`); a witness commit before `H_p` prevents `A` (`attr_witness_commit`).
 
 ## 8. Deployment assumptions
 
 Pull request 2 has none: it deploys nothing, and all its evidence is recorded output pinned by hash.
 
 Pull request 1's one dispatch relies on two live facts that no offline test covers:
-1. The `parchwell-scenarios` OIDC identity on the runner `vars.PARCHWELL_RUNNER_LABEL` can read blobs in `run-evidence` with `az storage blob download --auth-mode login`. Evidence: the role assignment in `infra/persistent/archive.tf` lines 19 to 28; and run 46239450604's own archive steps, on that runner and identity, wrote these 18 objects and verified each by an independent length and SHA-256 readback (archive receipts `archive_complete` true, every manifest object `state` `verified`; docs/operations/archive-smoke.md line 101). That evidence was taken on a fresh connection per command (each `az` call is a new process, `archive.py` lines 73 to 77), under the archive's own load, at the end of each job on 2026-11-29.
+1. The `parchwell-scenarios` OIDC identity on the runner `vars.PARCHWELL_RUNNER_LABEL` can read blobs in `run-evidence` with `az storage blob download --auth-mode login`. Evidence: the role assignment in `infra/persistent/archive.tf` lines 19 to 28; and run 46239450604's own archive steps, on that runner and identity, wrote these 18 objects and verified each by an independent length and SHA-256 readback (archive receipts `archive_complete` true, every manifest object `state` `verified`; docs/operations/archive-smoke.md line 101). That evidence was taken on a fresh connection per command (each `az` call is a new process, `archive.py` lines 73 to 77), under the archive's own load, at the end of each job on 2026-11-29. The extract uses the same renewable session wrapper as the scenario job's archive step.
 2. The objects still exist when the dispatch runs: they are deleted 90 days after creation (section 4A.6). Evidence: the lifecycle rule; no read since the run, because no session can read the account.
 
-Neither can make a published result wrong: a failure ends the job with a reason before any upload (section 4A.3), and the dispatch cap below returns it to Hari. They are listed under "Open questions for Hari" for acceptance by name, as docs/agents/factory.md "Item lifecycle" step 3 requires.
+Neither can make a published result wrong: a failure ends the job with a reason before any upload (section 4A.3), and the dispatch cap below returns it to Hari. Hari accepted both by name in [decision 7255780033](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255780033) point 1 (thumbs-up reported), so they sit here rather than under "Open questions for Hari" (docs/agents/factory.md "Item lifecycle" step 3).
 
 ## 9. Acceptance
 
@@ -566,8 +573,8 @@ None. Revision 1's one deferred item, the stale sentence, joins pull request 2 u
 
 (b) The parent split row names one verdict pull request for C18. This plan is stricter: it adds the recomputation of every `expected.yaml` rule, archive and mutation checks, the plain-words order check and the self-test, as docs/agents/pull-requests.md rules 2 and 4 and AGENTS.md "Verdict integrity" require; the attribution and guidance sections, which the issue body requires; and the extract pull request, which decision 7255375561 point 1 requires.
 
-(c) Dependencies neither on `main` nor in the pull requests: the run's artifacts and logs, recorded output pinned by hash and retained until 2027-02-27T07:45:34Z; the mutation summary of run 46235885927, pinned by hash; the 18 archived objects, pinned by the manifests' SHA-256 and checked by pull request 1's script against them, whose availability is deployment assumption 2; the archive access path, deployment assumption 1; the extract artifact, produced by the one dispatch and pinned by pull request 2's implementer; the librdkafka and Confluent.Kafka files, pinned by tag; the Microsoft pages, not versioned, read 2026-11-29.
+(c) Dependencies neither on `main` nor in the pull requests: the run's artifacts and logs, recorded output pinned by hash and retained until 2027-02-27T07:45:34Z; the mutation summary of run 46235885927, pinned by hash; the 18 archived objects, pinned by the manifests' SHA-256 and checked by pull request 1's script against them, whose availability is deployment assumption 2; the archive access path, deployment assumption 1, both accepted by name in decision 7255780033 point 1; the extract artifact, produced by the one dispatch and pinned by pull request 2's implementer; the librdkafka and Confluent.Kafka files, pinned by tag; the Microsoft pages, not versioned, read 2026-11-29.
 
 ## 15. Open questions for Hari
 
-1. **Accept by name the two live assumptions of the extract dispatch (section 8)?** (1) The `parchwell-scenarios` identity on the scenario runner can download the 18 objects from `run-evidence`; (2) the objects still exist when it runs, before 2027-02-27. Evidence for (1): the role assignment and run 46239450604's own verified readback of the same objects on the same runner and identity. A failure cannot publish a wrong result: the job fails with a reason before any upload, and the capped dispatch returns to you. Recommendation: accept both by name.
+None. Revision 2's one question, the two live assumptions of the extract dispatch, is answered by [decision 7255780033](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255780033) point 1 (section 8).
