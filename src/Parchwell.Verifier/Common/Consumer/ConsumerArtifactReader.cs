@@ -20,6 +20,7 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                 string prefix=marker[..^"registration.json".Length];
                 try { registration=ConsumerArtifactCodec.ReadRegistration(registrationBytes??[]);if(prefix.Length<=root.Length+1||prefix[root.Length..^1]!=Uri.EscapeDataString(registration.PodName)||registration.InstanceId!=registration.PodName)registrationInvalid=true; }
                 catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){registrationInvalid=true;}
+                bool stopRecords=registration?.ScenarioId==ConsumerArtifactCodec.StopScenario;
                 var rows=new List<ConsumerRow>();string[] blobs=listing.Names.Where(n=>n.StartsWith(prefix+"record/",StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
                 for(int index=0;index<blobs.Length;index++)
                 {
@@ -34,7 +35,7 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                     for(int end=0;end<bytes.Length;end++)if(bytes[end]==(byte)'\n')
                     {
                         lineCount++;
-                        try {ConsumerRow row=ConsumerArtifactCodec.ReadRow(bytes.AsMemory(start,end-start));if(row.RowSequence!=rows.Count||row.InstanceId!=registration?.InstanceId)recordInvalid=true;rows.Add(row);}
+                        try {ConsumerRow row=ConsumerArtifactCodec.ReadRow(bytes.AsMemory(start,end-start),stopRecords);if(row.RowSequence!=rows.Count||row.InstanceId!=registration?.InstanceId)recordInvalid=true;rows.Add(row);}
                         catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){recordInvalid=true;}
                         start=end+1;
                     }
@@ -48,9 +49,16 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                     if(bytes is not null)try {completion=ConsumerArtifactCodec.ReadCompletion(bytes);if(registration is null||!Matches(completion,registration)||completion.Rows!=rows.Count||completion.RecordBlobs!=blobs.Length||completion.MessagesProcessed!=rows.Count(r=>r.Kind=="processed"))recordInvalid=true;}
                     catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){recordInvalid=true;}
                 }
+                ConsumerStopReceipt? stopReceipt=null;
+                if(readCompletions&&stopRecords)
+                {
+                    artifact=prefix+"stop-receipt.json";byte[]? bytes=await Read(artifact).ConfigureAwait(false);
+                    if(bytes is not null)try {stopReceipt=ConsumerArtifactCodec.ReadStopReceipt(bytes);if(!Matches(stopReceipt,registration,rows,blobs.Length))recordInvalid=true;}
+                    catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){recordInvalid=true;}
+                }
                 if(registrationInvalid)diagnostics.Add(new("consumer_registration_invalid",registration?.InstanceId,marker));
                 if(recordInvalid)diagnostics.Add(new("consumer_record_invalid",registration?.InstanceId,prefix));
-                members.Add(new(prefix,registration,rows,completion,blobs.Length,registrationInvalid,recordInvalid));
+                members.Add(new(prefix,registration,rows,completion,blobs.Length,registrationInvalid,recordInvalid,stopReceipt));
             }
             return new(members,count,false,diagnostics);
         }
@@ -68,6 +76,18 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
     private async Task<T> Bounded<T>(Func<CancellationToken,Task<T>> action,CancellationToken token)
     {
         using var deadline=new CancellationTokenSource(timeout,clock);using var linked=CancellationTokenSource.CreateLinkedTokenSource(token,deadline.Token);long origin=clock.GetTimestamp();T value=await action(linked.Token).WaitAsync(timeout,clock,token).ConfigureAwait(false);if(clock.GetElapsedTime(origin)>timeout)throw new OperationCanceledException("consumer_blob_timeout");linked.Token.ThrowIfCancellationRequested();return value;
+    }
+    /// <summary>
+    /// A stop receipt must name its registration's identity and mode, and agree with the record it closes: its row, blob and processed-row counts,
+    /// and, when the record holds exactly one stop_observed row, that row's time. More than one such row is the judgement's stop-invalid case.
+    /// </summary>
+    private static bool Matches(ConsumerStopReceipt c,ConsumerRegistration? r,List<ConsumerRow> rows,int blobs)
+    {
+        if(r is null||c.RunId!=r.RunId||c.ScenarioId!=r.ScenarioId||c.ConfigurationId!=r.ConfigurationId||c.Phase!=r.Phase||c.RepeatNumber!=r.RepeatNumber||c.Role!=r.Role||c.InstanceId!=r.InstanceId||
+            c.JobName!=r.JobName||c.PodUid!=r.PodUid||c.SourceCommit!=r.SourceCommit||c.ShutdownMode!=r.ShutdownMode)return false;
+        if(c.Rows!=rows.Count||c.RecordBlobs!=blobs||c.MessagesProcessed!=rows.Count(x=>x.Kind=="processed"))return false;
+        ConsumerRow[] stops=rows.Where(x=>x.Kind=="stop_observed").ToArray();
+        return stops.Length!=1||stops[0].Time==c.StopObservedUtc;
     }
     private static bool Matches(ConsumerCompletion c,ConsumerRegistration r)=>c.RunId==r.RunId&&c.ScenarioId==r.ScenarioId&&c.ConfigurationId==r.ConfigurationId&&c.Phase==r.Phase&&c.RepeatNumber==r.RepeatNumber&&c.Role==r.Role&&c.InstanceId==r.InstanceId&&c.JobName==r.JobName&&c.PodUid==r.PodUid&&c.SourceCommit==r.SourceCommit;
 }

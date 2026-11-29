@@ -55,6 +55,102 @@ class ToolsOfflineTests(unittest.TestCase):
     def test_scenario_extra_pull_request_trigger_fails_check_workflows(self):
         self.scenario_workflow_fixture(lambda document: document['on'].update(pull_request=''))
 
+    def test_wait_timer_test_extra_trigger_fails_check_workflows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            shutil.copy2(ROOT / 'docs/operations/workflows/sweeper.yml.txt', mirrors / 'sweeper.yml.txt')
+            path = root / '.github/workflows/wait-timer-test.yml'
+            document = CHECKER['load_yaml'](path.read_text())
+            document['on'].update(push={'branches': ['main']})
+            path.write_text(yaml.safe_dump(document, sort_keys=False))
+            with self.assertRaisesRegex(ValueError, r'^wait-timer-test\.yml: unexpected workflow triggers$'):
+                CHECKER['check_workflows'](root)
+
+    def test_dotnet_verification_without_merge_group_fails_check_workflows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            shutil.copy2(ROOT / 'docs/operations/workflows/sweeper.yml.txt', mirrors / 'sweeper.yml.txt')
+            path = root / '.github/workflows/dotnet-verification.yml'
+            document = CHECKER['load_yaml'](path.read_text())
+            del document['on']['merge_group']
+            path.write_text(yaml.safe_dump(document, sort_keys=False))
+            with self.assertRaisesRegex(ValueError, r'^dotnet-verification\.yml: unexpected workflow triggers$'):
+                CHECKER['check_workflows'](root)
+
+    def synthetic_merge_group_workflow(self, permissions, steps):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            for mirror in ('archive-smoke.yml.txt', 'b10-abrupt-trial.yml.txt', 'sweeper.yml.txt'):
+                shutil.copy2(ROOT / 'docs/operations/workflows' / mirror, mirrors / mirror)
+            document = {'name': 'Synthetic', 'on': {'merge_group': {'types': ['checks_requested']}},
+                        'permissions': permissions,
+                        'jobs': {'run': {'runs-on': 'ubuntu-24.04', 'steps': steps}}}
+            (root / '.github/workflows/synthetic.yml').write_text(yaml.safe_dump(document, sort_keys=False))
+            CHECKER['check_workflows'](root)
+
+    def test_merge_group_workflow_with_identity_fails_check_workflows(self):
+        with self.assertRaisesRegex(ValueError, r'^synthetic\.yml: PR workflow requests Azure identity$'):
+            self.synthetic_merge_group_workflow({'id-token': 'write'}, [{'run': 'true'}])
+
+    def test_merge_group_job_with_azure_login_fails_check_workflows(self):
+        with self.assertRaisesRegex(ValueError, r'^synthetic\.yml: PR job requests Azure identity$'):
+            self.synthetic_merge_group_workflow({'contents': 'read'}, [{'run': 'true'}, {'uses': 'azure/login@v2'}])
+
+    def test_merge_group_workflow_without_identity_passes_check_workflows(self):
+        self.synthetic_merge_group_workflow({'contents': 'read'}, [{'run': 'true'}])
+
+    def synthetic_environment_workflow(self, on, environment='parchwell-scenarios'):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
+            mirrors = root / 'docs/operations/workflows'
+            mirrors.mkdir(parents=True)
+            for mirror in ('archive-smoke.yml.txt', 'b10-abrupt-trial.yml.txt', 'sweeper.yml.txt'):
+                shutil.copy2(ROOT / 'docs/operations/workflows' / mirror, mirrors / mirror)
+            document = {'name': 'Synthetic', 'on': on, 'jobs': {'run': {
+                'runs-on': 'ubuntu-24.04', 'environment': environment, 'steps': [{'run': 'true'}]}}}
+            (root / '.github/workflows/synthetic.yml').write_text(yaml.safe_dump(document, sort_keys=False))
+            CHECKER['check_workflows'](root)
+
+    def assert_scenario_environment_trigger_fails(self, on, environment='parchwell-scenarios'):
+        with self.assertRaisesRegex(ValueError, r'^synthetic\.yml: scenario environment job on a trigger other than workflow_dispatch$'):
+            self.synthetic_environment_workflow(on, environment)
+
+    def test_scenario_environment_job_on_schedule_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails({'workflow_dispatch': '', 'schedule': [{'cron': '0 0 * * *'}]})
+
+    def test_scenario_environment_job_on_push_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails({'workflow_dispatch': '', 'push': {'branches': ['main']}})
+
+    def test_scenario_environment_job_on_string_push_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails('push')
+
+    def test_scenario_environment_job_on_list_schedule_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails(['workflow_dispatch', 'schedule'])
+
+    def test_scenario_environment_mapping_on_schedule_fails_check_workflows(self):
+        self.assert_scenario_environment_trigger_fails(
+            {'workflow_dispatch': '', 'schedule': [{'cron': '0 0 * * *'}]}, {'name': 'parchwell-scenarios'})
+
+    def test_dispatch_only_scenario_environment_job_passes_check_workflows(self):
+        self.synthetic_environment_workflow({'workflow_dispatch': ''})
+
+    def test_scenario_environment_job_on_list_dispatch_passes_check_workflows(self):
+        self.synthetic_environment_workflow(['workflow_dispatch'])
+
+    def test_sweeper_environment_job_on_schedule_passes_check_workflows(self):
+        self.synthetic_environment_workflow(
+            {'workflow_dispatch': '', 'schedule': [{'cron': '0 0 * * *'}]}, 'parchwell-sweeper')
+
     def run_workflow_installer(self, directory, job, exit_status):
         document = yaml.safe_load((ROOT / '.github/workflows/dotnet-verification.yml').read_text())
         step = next(step for step in document['jobs'][job]['steps']

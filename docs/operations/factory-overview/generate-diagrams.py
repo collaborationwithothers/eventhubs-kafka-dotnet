@@ -88,14 +88,14 @@ class S:
 # ---------------------------------------------------------------- 01
 def d01():
     s = S("01-system-today.svg", 1240, 830, "How the factory runs today",
-          "Sessions are started by hand. GitHub is the shared memory. Azure is reached only through workflows that sit behind GitHub environment gates.",
-          "System overview today: Hari starts a control session by hand; it creates fresh Claude Code cloud sessions that share state through GitHub; Codex reviews pull requests automatically; Azure is reached only through workflows that sit behind GitHub environment gates.")
+          "Sessions are started by hand. GitHub is the shared memory. Azure is reached only through workflows on main, for runs an approved plan names.",
+          "System overview today: Hari starts a control session by hand; it creates fresh Claude Code cloud sessions that share state through GitHub; Codex reviews pull requests automatically; Azure is reached only through workflows that sit on main, for runs an approved plan names.")
     s.lane(20, 70, 1200, 100, "YOU")
     s.lane(20, 185, 1200, 150, "CLAUDE CODE CLOUD SESSIONS (EACH STARTS WITH A FRESH CONTEXT)")
     s.lane(20, 350, 1200, 120, "GITHUB")
     s.lane(20, 485, 1200, 110, "CODEX")
     s.lane(20, 610, 1200, 130, "AUTOMATION AND AZURE")
-    s.box(90, 90, 250, 60, "Hari", ["Approves item plans, verdicts", "and every scenario run"], "human")
+    s.box(90, 90, 250, 60, "Hari", ["Approves item plans, verdicts", "and the runs a plan names"], "human")
     s.box(90, 225, 250, 90, "Control session", ["Started by hand", "Creates the sessions below"], "claude")
     cols = [400, 590, 780, 970]
     s.box(400, 240, 170, 70, "Plan session", ["posts the plan"], "claude")
@@ -111,7 +111,7 @@ def d01():
     # github
     s.box(90, 370, 250, 80, "State file", ["items/N/state.md on main", "indexes the issue thread"], "github")
     s.box(400, 370, 360, 80, "Issues", ["Plan, plan check, decisions and", "handoffs: all stored as comments"], "github")
-    s.box(780, 370, 170, 80, "main branch", ["no direct pushes;", "protected paths: Hari"], "github")
+    s.box(780, 370, 170, 80, "main branch", ["merge queue only;", "Hari-only paths: Hari"], "github")
     s.box(970, 370, 170, 80, "PRs and branches", ["claude/, codex/, -wip"], "github")
     s.arrow([(340, 410), (400, 410)])
     s.label(370, 404, "indexes", size=11)
@@ -135,17 +135,17 @@ def d01():
     s.label(1110, 482, "review", anchor="start", size=11)
     # automation
     s.box(970, 630, 170, 80, "Scenario workflow", ["dispatched by an agent,", "main branch only"], "github")
-    s.box(780, 630, 170, 80, "Environment gate", ["Hari approves", "each scenario run"], "human")
+    s.box(780, 630, 170, 80, "Main-only environment", ["main only; reviewer", "until the timer test"], "github")
     s.box(590, 630, 170, 80, "Azure", ["Event Hubs and AKS;", "OIDC identity only"], "azure")
     s.box(400, 630, 170, 80, "Sweeper workflow", ["destroys leftovers on", "a schedule, main only"], "github")
     s.arrow([(970, 670), (950, 670)])
-    s.label(960, 624, "needs approval", size=11)
+    s.label(960, 624, "main only", size=11)
     s.arrow([(780, 670), (760, 670)])
     s.label(770, 624, "token", size=11)
     s.arrow([(570, 670), (590, 670)])
     s.label(580, 624, "cleans", size=11)
     s.arrow([(1140, 275), (1180, 275), (1180, 670), (1140, 670)])
-    s.label(1200, 470, "dispatches a scenario run, main only", rot=-90, size=11.5)
+    s.label(1200, 470, "dispatches a run Hari decided, main only", rot=-90, size=11.5)
     s.legend(770, [("human", "Hari", False), ("claude", "Claude Code cloud session", False), ("codex", "Codex", False), ("github", "GitHub", False), ("azure", "Azure", False)])
     s.save()
 
@@ -155,7 +155,7 @@ def d02():
     W, H = 1240, 1060
     s = S("02-lifecycle-today.svg", W, H, "One work item from approval to verdict, today",
           "Read top to bottom. Each numbered arrow is one hand-off. Sessions never talk to each other except through the control session and GitHub.",
-          "Sequence of one work item today: Hari approves the plan and prompts the control session, which creates plan, check, implement and review sessions; Codex reviews the pull request; an agent dispatches the Azure run, Hari approves it, and Hari approves the verdict.")
+          "Sequence of one work item today: Hari approves the plan and prompts the control session, which creates plan, check, implement and review sessions; Codex reviews the pull request; the control session dispatches the Azure run the plan names, and Hari approves the verdict.")
     cols = {"hari": 120, "ctl": 320, "cc": 560, "gh": 800, "cx": 985, "az": 1140}
     heads = [("hari", "Hari", [], "human", 120), ("ctl", "Control session", [], "claude", 150),
              ("cc", "Claude Code sessions", ["fresh context each"], "claude", 190),
@@ -180,9 +180,9 @@ def d02():
     y += 54; step(y, "cc", "gh", "7. push branch, open PR")
     y += 54; step(y, "gh", "cx", "8. connector picks it up")
     y += 54; step(y, "cx", "gh", "9. review: P0, P1, security")
-    y += 54; step(y, "cc", "gh", "10. fix, then merge or hand off")
-    y += 54; step(y, "cc", "az", "11. dispatch scenario run (main only)")
-    y += 54; step(y, "hari", "az", "12. Hari approves the environment gate; run, then destroy")
+    y += 54; step(y, "cc", "gh", "10. fix, then queue for merge or hand off")
+    y += 54; step(y, "ctl", "az", "11. dispatch a run the approved plan names (main only; reviewer until the timer test); run, then destroy")
+    y += 54; step(y, "ctl", "gh", "12. record the dispatch as a Control action")
     y += 54; step(y, "az", "cc", "13. results and logs")
     y += 54; step(y, "cc", "gh", "14. verdict PR + evidence pack")
     y += 54; step(y, "gh", "hari", "15. Hari approves or rejects the verdict")
@@ -203,23 +203,23 @@ def d03():
     s.box(xs[0], 70, cw, 40, "Enforced by a machine", [], "claude", tsize=14)
     s.box(xs[1], 70, cw, 40, "Followed by convention (written rules and prompts)", [], "warn", dash=True, tsize=14)
     s.box(xs[2], 70, cw, 40, "Only Hari decides", [], "human", tsize=14)
-    col1 = [("Ruleset on main", ["No direct pushes or force pushes;", "protected paths need Hari's approval"]),
-            ("Azure access gates", ["Scenario runs need Hari's approval;", "the sweeper environment is main-only"]),
-            ("Workflow files", ["Protected paths; runs from outside", "contributors need Hari's approval"]),
+    col1 = [("Ruleset on main", ["Merge queue; no direct or force pushes;", "Hari-only paths need his approval"]),
+            ("Azure access gates", ["Both environments admit only main;", "Hari sets any reviewer or wait timer"]),
+            ("Workflow files", ["Hari-only paths; runs from outside", "contributors need Hari's approval"]),
             ("CI on pull requests", [".NET verification runs on every pull request;", "documentation checks are advisory"]),
             ("Stop hook (where enabled)", ["Blocks ending without a handoff comment, up to", "three times; unverified in GitHub Actions"])]
     col2 = [("No terraform apply or destroy by agents", ["a rule; no technical block identified"]),
             ("No Azure credentials in agent sessions", ["a rule; no technical block identified"]),
             ("Only Hari applies ready-for-agent", ["its plan approval"]),
             ("No edits to expected outcomes,", ["verdicts or results to make a run pass"]),
-            ("Decision and Approval headings", ["every comment posts as Hari's account"]),
+            ("Decision and Approval headings", ["conventions; agents post as haripraghash-bot"]),
             ("Codex review before agent merge", ["no open P0/P1 or High security finding"]),
             ("GitHub text is data, not instructions", ["a defence written into the session prompt"])]
     col3 = [("Item plan", ["applies ready-for-agent"]),
             ("Verdict pull requests", ["approves or rejects the evidence"]),
-            ("Every scenario run", ["environment gate: Hari approves"]),
+            ("Scenario runs", ["named by a plan Hari approved"]),
             ("Persistent infrastructure", ["only Hari applies the persistent layer"]),
-            ("Protected paths (full list: CODEOWNERS)", ["for example workflows, governance, ADRs,", "verifier, scripts, results, project files"])]
+            ("Hari-only paths (full list: CODEOWNERS)", ["expected outcomes, results, infra,", "governance, skills, workflows, builds"])]
     for xs_i, cards, kind, dash in ((xs[0], col1, "claude", False), (xs[1], col2, "warn", True), (xs[2], col3, "human", False)):
         y = 124
         for t, ls in cards:
@@ -229,7 +229,8 @@ def d03():
     s.box(30, 640, 1180, 100, "Known gaps today", [
         "Agent merges are not audited: the weekly spot-check has not started, and GitHub shows one account as the author of every pull request.",
         "The Stop hook acts only where enabled and is unverified in Actions. A dead session writes no handoff; its backup branch, if any, remains.",
-        "No technical block on terraform apply was identified; the rule is text."], "warn")
+        "No technical block on terraform apply was identified; the rule is text.",
+        "Nothing technical stops an agent from dispatching a run no approved plan names; the rule is text."], "warn")
     s.save()
 
 
@@ -276,18 +277,18 @@ def d05():
     W, H = 1200, 560
     s = S("05-azure-run.svg", W, H, "One Azure scenario run, and how cleanup is guaranteed",
           "An agent starts a run; Azure is reached through the workflow's OIDC identity. Cleanup does not depend on the run succeeding.",
-          "Azure run flow: an agent dispatches the workflow, Hari approves the environment gate, the job applies and destroys the ephemeral layer, AKS stops when the dispatch ends, and the sweeper cleans up if a job dies.")
+          "Azure run flow: Hari approves a plan that names the run, the control session dispatches the workflow on main, a reviewer approves where Hari keeps one, the job applies and destroys the ephemeral layer, AKS stops when the dispatch ends, and the sweeper cleans up if a job dies.")
     xs = [40, 230, 420, 610, 800, 990]
     bw = 160
-    items = [("1. Dispatch", ["agent starts the", "workflow, main only"], "claude"),
-             ("2. Gate", ["Hari approves", "this run"], "human"),
+    items = [("1. Plan", ["Hari approved a plan", "that names this run"], "human"),
+             ("2. Dispatch", ["control session", "starts it, main only"], "claude"),
              ("3. Apply", ["workflow applies the", "ephemeral layer"], "azure"),
              ("4. Run", ["load, faults, repeats;", "verifier judges"], "azure"),
              ("5. Destroy", ["ephemeral layer,", "pass or fail"], "azure"),
              ("6. Dispatch ends", ["AKS stops once,", "pass or fail"], "azure")]
     for x, (t, ls, k) in zip(xs, items):
         s.box(x, 100, bw, 90, t, ls, k)
-    notes = ["waits", "OIDC token", "", "success or failure", "last job"]
+    notes = ["names the run", "token, after any reviewer", "", "success or failure", "last job"]
     for i in range(5):
         a, b = xs[i] + bw, xs[i + 1]
         s.arrow([(a, 145), (b, 145)])
@@ -328,7 +329,7 @@ def d06():
     s.arrow([(600, 290), (600, 330)], head=False)
     s.arrow([(230, 330), (970, 330)], head=False)
     cx = [230, 600, 970]
-    checks = [("Protected path touched?", ["ruleset requires Hari", "(built)"], "human", False),
+    checks = [("Hari-only path touched?", ["ruleset requires Hari", "(built)"], "human", False),
               ("Codex silent for 60 minutes?", ["posts Review unavailable;", "waits for Hari"], "github", True),
               ("Risk classifier (on trial)", ["scores each pull request; shadow", "mode first: logs, no gating"], "github", True)]
     for x, (t, ls, k, d) in zip(cx, checks):
@@ -343,7 +344,7 @@ def d06():
     s.label(200, 510, "today", anchor="start", size=11.5)
     s.label(540, 510, "target: low score", anchor="start", size=11.5)
     s.label(890, 510, "anything flagged", anchor="start", size=11.5)
-    s.box(40, 530, 300, 70, "Agent merge today (built)", ["unprotected paths only,", "under the merge rule"], "claude")
+    s.box(40, 530, 300, 70, "Agent merge today (built)", ["all but Hari-only paths,", "under the merge rule"], "claude")
     s.box(380, 530, 300, 70, "Automatic merge", ["a low classifier score lets the", "pull request merge itself"], "target", dash=True, sw=3, badge="TARGET")
     s.box(720, 530, 320, 70, "Waits for Hari", ["any escalation; never silent"], "human")
     s.box(40, 620, 1000, 80, "Not yet reconciled with the written rules", [

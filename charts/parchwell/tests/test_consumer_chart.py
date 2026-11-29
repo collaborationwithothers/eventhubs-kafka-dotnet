@@ -11,9 +11,15 @@ import yaml
 from test_chart import (CHART, ROOT, FIXTURE, DEFAULTS, run, with_case, expected_environment, jobname,
                         option_properties, worker_setting_errors)
 
-PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'))
+PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'))
 MEMBERS = ('subject', 'witness')
 ENRICHMENT_IMAGE = 'synthetic.azurecr.io/parchwell/enrichment@sha256:' + 'd' * 64
+# Runtime values of the C18 verify Job only (plan 5.1): the subject's process end and pod uid, from pod-stop.json.
+SUBJECT_END_UTC = '2026-11-28T10:00:02Z'
+SUBJECT_POD_UID = '00000000-0000-0000-0000-000000000018'
+SUBJECT_VALUES = {'consumer_subject_process_end_utc': SUBJECT_END_UTC, 'consumer_subject_pod_uid': SUBJECT_POD_UID}
+SUBJECT_ENV = {'Verifier__ConsumerSubjectProcessEndUtc': ('value', SUBJECT_END_UTC),
+               'Verifier__ConsumerSubjectPodUid': ('value', SUBJECT_POD_UID)}
 OPTIONS_FILE = 'src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingOptions.cs'
 PROGRAM_FILE = 'src/Parchwell.Enrichment/Program.cs'
 # Names the worker reads, in the order of plan section 3.4 rule 5.
@@ -50,6 +56,8 @@ def case(item, configuration, mode, repeat=1):
     if mode == 'judge':
         runtime.pop('repeat')
         runtime.pop('loadgen_job_name')
+    if item == 'C18' and mode == 'verify':
+        runtime.update(SUBJECT_VALUES)
     return values
 
 
@@ -189,6 +197,8 @@ def verify_verifier(document, values):
         expected['Verifier__ConsumerRecordContainer'] = ('value', 'consumer-record')
         if mode == 'verify':
             expected['Verifier__Mode'] = ('value', 'consumer-verify')
+            if values['scenario_id'] == 'C18':
+                expected.update(SUBJECT_ENV)
     assert set(env) == set(expected), set(env) ^ set(expected)
     for name, entry in env.items():
         kind, value = expected[name]
@@ -268,12 +278,21 @@ def storage_check_negatives():
     ]
 
 
+def other_scenario_verify():
+    """An A01 verify Job as the ordinary chart accepts it: no enrichment image, no enrichment-consumer account."""
+    values = case('A01', 'C0', 'verify')
+    values['runtime'].pop('enrichment_image')
+    values['runtime']['service_accounts'].pop('enrichment-consumer')
+    return values
+
+
 def negatives():
     def mutate(base, change):
         bad = deepcopy(base)
         change(bad)
         return bad
     good = case('C03', 'C0', 'consumer-subject')
+    c18 = case('C18', 'C0', 'consumer-subject')
     witness = case('C10', 'C1', 'consumer-witness', 5)
     bad_cases = [
         mutate(good, lambda d: d.update(scenario_id='A01')),
@@ -292,6 +311,7 @@ def negatives():
         mutate(good, lambda d: d['runtime'].update(repeat=6)),
         mutate(good, lambda d: d['runtime'].update(loadgen_job_name='other-c0-r1-loadgen')),
         mutate(good, lambda d: d['runtime'].update(image_smoke=True)),
+        mutate(c18, lambda d: (d.update(configuration_id='C2'), d['runtime'].update(phase='C2'))),
     ]
     # Every mode of a consumer scenario needs the enrichment image and the three service accounts.
     for mode in ('start-line', 'loadgen', 'verify', 'judge'):
@@ -301,6 +321,21 @@ def negatives():
     for mode in REJECTED_MODES:
         bad_cases.append(mutate(case('C03', 'C0', mode), lambda d: None))
     bad_cases.append(mutate(case('C03', 'C0', 'b10-sweep'), lambda d: (d['runtime'].pop('repeat'), d['runtime'].pop('loadgen_job_name'))))
+    # The two subject values belong to the C18 verify Job only (plan 5.1, V14): required there, rejected everywhere else.
+    c18_verify = case('C18', 'C0', 'verify')
+    for key in SUBJECT_VALUES:
+        bad_cases.append(mutate(c18_verify, lambda d, key=key: d['runtime'].pop(key)))
+    bad_cases.append(mutate(c18_verify, lambda d: [d['runtime'].pop(key) for key in SUBJECT_VALUES]))
+    bad_cases.append(mutate(c18_verify, lambda d: d['runtime'].update(consumer_subject_pod_uid='not-a-uid')))
+    bad_cases.append(mutate(c18_verify, lambda d: d['runtime'].update(consumer_subject_process_end_utc='yesterday')))
+    for item, configuration, mode in (('C01', 'C0', 'verify'), ('C03', 'C0', 'verify'), ('C10', 'C1', 'verify'),
+                                      ('C06', 'C0', 'verify'), ('C06', 'C1', 'verify'),
+                                      ('C18', 'C0', 'start-line'), ('C18', 'C0', 'loadgen'), ('C18', 'C0', 'judge'),
+                                      ('C18', 'C0', 'consumer-subject'), ('C18', 'C1', 'consumer-witness')):
+        bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(SUBJECT_VALUES)))
+        for key, value in SUBJECT_VALUES.items():
+            bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
+    bad_cases.append(mutate(other_scenario_verify(), lambda d: d['runtime'].update(SUBJECT_VALUES)))
     # The enrichment-consumer account stays rejected for scenarios that are not consumer scenarios.
     a01 = case('A01', 'C0', 'loadgen')
     a01['runtime'].pop('enrichment_image')
@@ -314,16 +349,43 @@ def render(directory, name, values):
     return run(['helm', 'template', 'synthetic', str(CHART), '--namespace', 'parchwell', '-f', str(fixture)])
 
 
+def c06_static_render(directory, configuration, mode):
+    # R12: a C06 member Job is the C18 Job of the same configuration with the scenario identifiers replaced.
+    renders = {}
+    for item in ('C18', 'C06'):
+        rendered = render(directory, f'equal-{item}-{configuration}-{mode}', case(item, configuration, mode))
+        assert rendered.returncode == 0, rendered.stderr
+        renders[item] = rendered.stdout
+    assert renders['C18'].replace('C18', 'C06').replace('c18', 'c06') == renders['C06'], (configuration, mode)
+
+
+def assert_c18_equals_c01(directory, configuration, mode):
+    # R8: a C18 member Job is the C01 Job of the same configuration with the scenario identifiers replaced.
+    renders = {}
+    for item in ('C01', 'C18'):
+        rendered = render(directory, f'equal-{item}-{configuration}-{mode}', case(item, configuration, mode))
+        assert rendered.returncode == 0, rendered.stderr
+        renders[item] = rendered.stdout
+    assert renders['C01'].replace('C01', 'C18').replace('c01', 'c18') == renders['C18'], (configuration, mode)
+
+
+def negatives_c18_c2():
+    values = case('C18', 'C0', 'consumer-subject')
+    values.update(configuration_id='C2')
+    values['runtime'].update(phase='C2')
+    return values
+
+
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C03', 'C10'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C03', 'C06', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
     verifiers = list(verifier_cases())
-    assert len(members) == 12 and len(verifiers) == 8
+    assert len(members) == 28 and len(verifiers) == 16
     with tempfile.TemporaryDirectory(prefix='consumer-chart-') as name:
         directory = Path(name)
         for index, values in enumerate(members + verifiers):
@@ -344,6 +406,10 @@ def main():
             output.write_text(rendered.stdout)
             checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
+        for configuration in ('C0', 'C1'):
+            for member in MEMBERS:
+                assert_c18_equals_c01(directory, configuration, f'consumer-{member}')
+                c06_static_render(directory, configuration, f'consumer-{member}')
         for index, values in enumerate(storage_check_cases()):
             rendered = render(directory, f'storage-check-{index}', values)
             assert rendered.returncode == 0, (index, rendered.stderr)
@@ -352,11 +418,18 @@ def main():
             output.write_text(rendered.stdout)
             checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
+        baseline = render(directory, 'a01-verify-baseline', other_scenario_verify())
+        assert baseline.returncode == 0, baseline.stderr  # the A01 rejection below is the two values, nothing else
         bad_cases = negatives() + storage_check_negatives()
         for index, values in enumerate(bad_cases):
             rendered = render(directory, f'negative-{index}', values)
             assert rendered.returncode != 0, index
             assert not jobs_of(rendered.stdout), index
+        # R8: C18 with configuration C2 fails on the schema, not on some other render error.
+        rejected = render(directory, 'c18-c2', negatives_c18_c2())
+        assert rejected.returncode != 0 and "values don't meet the specifications of the schema" in rejected.stderr, rejected.stderr
+        # helm 3 and helm 4 word the individual violations differently; both name the field.
+        assert 'configuration_id' in rejected.stderr, rejected.stderr
     print(f'consumer chart acceptance passed: {len(members) + len(verifiers)} positive, {len(bad_cases)} negative, '
           f'{len(worker_names)} worker names checked against the options class')
 

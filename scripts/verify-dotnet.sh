@@ -8,7 +8,7 @@ usage() {
     cat <<'USAGE'
 Usage: ./scripts/verify-dotnet.sh [--tier fast|sandbox|all] [--project <test project name>]... [--shard <name>]
 
-With no options the script runs the full gate: every test project, every test.
+With no options the script runs the full gate: every test project, every test but one (see the last line).
   --tier all      Run every test (default).
   --tier fast     Leave out tests marked with the xUnit trait Tier=Docker, Tier=Slow or Tier=CGroupV2.
   --tier sandbox  Leave out only tests marked with the xUnit trait Tier=CGroupV2, which need the host's
@@ -22,6 +22,7 @@ Environment:
                            evaluation only. Tests keep the machine's real processor count.
 A run with --tier fast, --tier sandbox or --project prints that it is not the full gate.
 Each run writes summary.json and stage-timing.tsv to its results directory.
+Every run leaves out the B10 offline image test; only .github/workflows/b10-offline-image.yml runs it.
 USAGE
 }
 
@@ -429,7 +430,7 @@ run_tests() {
     local results="$verification_results/$name"
     mkdir -p "$results" || return $?
     local test_status=0 evidence_status=0
-    local shard_test_args=()
+    local shard_test_args=() excluded_test_args=()
     if [[ -n "$shard_project" && "$name" == "$shard_project" ]]; then shard_test_args=("${shard_args[@]}"); fi
     if [[ "$name" == "Parchwell.Kafka.Tests" ]]; then
         export PARCHWELL_SPIKE_EVIDENCE_DIRECTORY="$results/spike"
@@ -439,13 +440,17 @@ run_tests() {
             src/Parchwell.LoadGen/Parchwell.LoadGen.csproj --configuration Release \
             --no-build --no-restore --output "$results/publish" || return $?
         local -x PARCHWELL_B10_ABRUPT_PUBLISHED_APPHOST="$results/publish/Parchwell.LoadGen"
+        # The B10 offline image test needs an image that only b10-offline-image.yml builds, so no run of this
+        # script runs it. The name equals that workflow's --filter-method value (decision 7244062141 on issue 435).
+        excluded_test_args=(--filter-not-method "Parchwell.LoadGen.Tests.Abrupt.B10AbruptOfflineImageTests.Given_BuiltImage_When_ParentChildAndSuccessorRunInContainers_Then_JournalExitAndResendsAreObserved")
     fi
     run_logged "$name tests" "$results/test.log" dotnet test \
         --project "$project" --configuration Release --no-build \
         --minimum-expected-tests 1 --results-directory "$results" -- \
         ${tier_args[@]+"${tier_args[@]}"} \
         ${shard_test_args[@]+"${shard_test_args[@]}"} \
-        --report-xunit-xml --report-xunit-xml-filename results.xml || test_status=$?
+        --report-xunit-xml --report-xunit-xml-filename results.xml \
+        ${excluded_test_args[@]+"${excluded_test_args[@]}"} || test_status=$?
     # The spike evidence comes from the Docker spike test, which only the fast tier leaves out.
     if [[ "$name" == "Parchwell.Kafka.Tests" && "$tier" != fast ]]; then
         dotnet msbuild scripts/dotnet-verification.proj -t:PublishSpikeEvidence \
@@ -489,6 +494,30 @@ mutation_only_test() {
     run_logged "Mutation-only Verifier tests" "$results/test.log" dotnet test \
         --project tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj --configuration Release \
         -p:RestoreLockedMode=true -p:ParchwellVerifierMutationOnly=true \
+        --minimum-expected-tests 1 --results-directory "$results" -- \
+        ${tier_args[@]+"${tier_args[@]}"} || { cat "$results/test.log" >&2; return 1; }
+}
+
+# Builds and tests the full-suite configuration of the C5 mutation run (issue 602): the mutation-only build plus
+# the files under Component/MutationExcluded, which the daily full-suite campaign compiles
+# (ParchwellVerifierMutationFullSuite in the Verifier test project). Without these stages a moved test that fails
+# or stops compiling only in that configuration would make every daily campaign incomplete unseen. Same
+# directories, filter and failure handling as the two mutation-only stages above.
+full_suite_build() {
+    local artifacts="$verification_results/full-suite-build"
+    run_logged "Full-suite mutation Verifier test build" "$verification_results/full-suite-build.log" dotnet build \
+        tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj --configuration Release \
+        --artifacts-path "$artifacts" -p:RestoreLockedMode=true -p:ParchwellVerifierMutationOnly=true \
+        -p:ParchwellVerifierMutationFullSuite=true \
+        ${build_cpu_args[@]+"${build_cpu_args[@]}"} || return $?
+}
+
+full_suite_test() {
+    local results="$verification_results/full-suite-tests"
+    mkdir -p "$results" || return $?
+    run_logged "Full-suite mutation Verifier tests" "$results/test.log" dotnet test \
+        --project tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj --configuration Release \
+        -p:RestoreLockedMode=true -p:ParchwellVerifierMutationOnly=true -p:ParchwellVerifierMutationFullSuite=true \
         --minimum-expected-tests 1 --results-directory "$results" -- \
         ${tier_args[@]+"${tier_args[@]}"} || { cat "$results/test.log" >&2; return 1; }
 }
@@ -598,6 +627,11 @@ if is_selected Parchwell.Verifier.Tests && [[ -z "$shard" || "$shard" == rest ]]
         mutation_only_test || record_failure "Mutation-only Verifier tests" $?
     else
         record_failure "Mutation-only Verifier test build" $?
+    fi
+    if full_suite_build; then
+        full_suite_test || record_failure "Full-suite mutation Verifier tests" $?
+    else
+        record_failure "Full-suite mutation Verifier test build" $?
     fi
 fi
 

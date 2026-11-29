@@ -294,14 +294,26 @@ public sealed class SingleActionHandlerTests
         public void Dispose()=>events.Add("dispose");
     }
 
-    private sealed class IoClock:TimeProvider
+    internal sealed class IoClock:TimeProvider
     {
         internal long Timestamp {get;set;}
         public override long TimestampFrequency=>1000;
         public override long GetTimestamp()=>Timestamp;
+        // Timers never fire, so only comparisons of the elapsed time the test sets can decide a budget.
+        public override ITimer CreateTimer(TimerCallback callback,object? state,TimeSpan dueTime,TimeSpan period)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return new InertTimer();
+        }
+        private sealed class InertTimer:ITimer
+        {
+            public bool Change(TimeSpan dueTime,TimeSpan period)=>true;
+            public void Dispose(){}
+            public ValueTask DisposeAsync()=>ValueTask.CompletedTask;
+        }
     }
 
-    private sealed class HandlerFixture
+    internal sealed class HandlerFixture
     {
         internal Store Store {get;}=new();
         internal VerifierCompletionState Completion {get;}=new();
@@ -346,7 +358,7 @@ public sealed class SingleActionHandlerTests
         internal Dictionary<string,byte[]> Files {get;}=new(StringComparer.Ordinal);
         public Task<byte[]?> ReadAsync(string path,CancellationToken cancellationToken)=>Task.FromResult(Files.GetValueOrDefault(path));
     }
-    private sealed class Store:IProducerArtifactStore,IVerifierArtifactStore
+    internal sealed class Store:IProducerArtifactStore,IVerifierArtifactStore
     {
         internal Dictionary<string,byte[]> Files {get;}=new(StringComparer.Ordinal);
         internal List<string> Registrations {get;set;}=[];

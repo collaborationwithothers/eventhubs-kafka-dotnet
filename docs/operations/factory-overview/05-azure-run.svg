@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="Azure run flow: an agent dispatches the workflow, Hari approves the environment gate, the job applies and destroys the ephemeral layer, AKS stops when the dispatch ends, and the sweeper cleans up if a job dies." font-family="Segoe UI, Helvetica, Arial, sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1A202C"/></marker></defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="Azure run flow: Hari approves a plan that names the run, the control session dispatches the workflow on main, a reviewer approves where Hari keeps one, the job applies and destroys the ephemeral layer, AKS stops when the dispatch ends, and the sweeper cleans up if a job dies." font-family="Segoe UI, Helvetica, Arial, sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1A202C"/></marker></defs>
 <rect x="0" y="0" width="1200" height="560" fill="#FFFFFF"/>
 <text x="24" y="30" font-size="19" font-weight="700" fill="#1A202C">One Azure scenario run, and how cleanup is guaranteed</text>
 <text x="24" y="50" font-size="13" fill="#4A5568">An agent starts a run; Azure is reached through the workflow's OIDC identity. Cleanup does not depend on the run succeeding.</text>
-<rect x="40" y="100" width="160" height="90" rx="8" fill="#E6F0FB" stroke="#2B6CB0" stroke-width="1.6"/>
-<text x="120.0" y="134.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">1. Dispatch</text>
-<text x="120.0" y="154.0" font-size="12.5" text-anchor="middle" fill="#1A202C">agent starts the</text>
-<text x="120.0" y="170.0" font-size="12.5" text-anchor="middle" fill="#1A202C">workflow, main only</text>
-<rect x="230" y="100" width="160" height="90" rx="8" fill="#FFF4DB" stroke="#B7791F" stroke-width="1.6"/>
-<text x="310.0" y="134.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">2. Gate</text>
-<text x="310.0" y="154.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Hari approves</text>
-<text x="310.0" y="170.0" font-size="12.5" text-anchor="middle" fill="#1A202C">this run</text>
+<rect x="40" y="100" width="160" height="90" rx="8" fill="#FFF4DB" stroke="#B7791F" stroke-width="1.6"/>
+<text x="120.0" y="134.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">1. Plan</text>
+<text x="120.0" y="154.0" font-size="12.5" text-anchor="middle" fill="#1A202C">Hari approved a plan</text>
+<text x="120.0" y="170.0" font-size="12.5" text-anchor="middle" fill="#1A202C">that names this run</text>
+<rect x="230" y="100" width="160" height="90" rx="8" fill="#E6F0FB" stroke="#2B6CB0" stroke-width="1.6"/>
+<text x="310.0" y="134.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">2. Dispatch</text>
+<text x="310.0" y="154.0" font-size="12.5" text-anchor="middle" fill="#1A202C">control session</text>
+<text x="310.0" y="170.0" font-size="12.5" text-anchor="middle" fill="#1A202C">starts it, main only</text>
 <rect x="420" y="100" width="160" height="90" rx="8" fill="#EDE7F8" stroke="#6B46C1" stroke-width="1.6"/>
 <text x="500.0" y="134.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#1A202C">3. Apply</text>
 <text x="500.0" y="154.0" font-size="12.5" text-anchor="middle" fill="#1A202C">workflow applies the</text>
@@ -27,9 +27,9 @@
 <text x="1070.0" y="154.0" font-size="12.5" text-anchor="middle" fill="#1A202C">AKS stops once,</text>
 <text x="1070.0" y="170.0" font-size="12.5" text-anchor="middle" fill="#1A202C">pass or fail</text>
 <path d="M200,145 L230,145" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="215.0" y="92" font-size="11" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">waits</text>
+<text x="215.0" y="92" font-size="11" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">names the run</text>
 <path d="M390,145 L420,145" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
-<text x="405.0" y="92" font-size="11" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">OIDC token</text>
+<text x="405.0" y="92" font-size="11" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">token, after any reviewer</text>
 <path d="M580,145 L610,145" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
 <path d="M770,145 L800,145" fill="none" stroke="#1A202C" stroke-width="1.6" marker-end="url(#a)"/>
 <text x="785.0" y="92" font-size="11" text-anchor="middle" fill="#1A202C" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" stroke-linejoin="round">success or failure</text>

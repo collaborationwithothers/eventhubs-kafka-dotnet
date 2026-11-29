@@ -39,6 +39,11 @@ case "$1" in
     test)
         project=$3
         name=$(basename "${project%.csproj}")
+        if [[ "$*" == *ParchwellVerifierMutationFullSuite=true* ]]; then
+            printf 'FULL_SUITE_TEST %s\n' "$*" >> "$STUB_LOG"
+            if [[ -n "${STUB_FULL_SUITE_TEST_STATUS:-}" ]]; then echo "stub failure in full-suite tests"; fi
+            exit "${STUB_FULL_SUITE_TEST_STATUS:-0}"
+        fi
         if [[ "$*" == *ParchwellVerifierMutationOnly=true* ]]; then
             printf 'MUTATION_TEST %s\n' "$*" >> "$STUB_LOG"
             if [[ -n "${STUB_MUTATION_TEST_STATUS:-}" ]]; then echo "stub failure in mutation-only tests"; fi
@@ -62,6 +67,10 @@ case "$1" in
         ;;
     build)
         if [[ "$*" == *Parchwell.slnx* ]]; then exit "${STUB_BUILD_STATUS:-0}"; fi
+        if [[ "$*" == *ParchwellVerifierMutationFullSuite=true* ]]; then
+            printf 'FULL_SUITE_BUILD %s\n' "$*" >> "$STUB_LOG"
+            exit "${STUB_FULL_SUITE_STATUS:-0}"
+        fi
         if [[ "$*" == *ParchwellVerifierMutationOnly=true* ]]; then
             printf 'MUTATION %s\n' "$*" >> "$STUB_LOG"
             exit "${STUB_MUTATION_STATUS:-0}"
@@ -140,6 +149,40 @@ jq -e --argjson cpus "$(nproc)" --argjson memory "${expected_memory:-null}" '.np
 check_summary "tier, projects, sdk and environment values" '.tier == "all" and .projects == null and .sdk_version == "10.0.402" and .dotnet_processor_count == null and .parchwell_build_max_cpu == null'
 jq -e --arg pattern "^$timestamp\$" '(.started_utc | test($pattern)) and (.ended_utc | test($pattern))' "$summary" >/dev/null || fail "started_utc and ended_utc"
 [[ "${output##*$'\n'}" == "Verification logs and reports: "* ]] || fail "the exit line must stay the last line"
+
+# The B10 offline image test is left out of every run (issue 435, decision 7244062141). Cases E1 to E6.
+excluded_test="Parchwell.LoadGen.Tests.Abrupt.B10AbruptOfflineImageTests.Given_BuiltImage_When_ParentChildAndSuccessorRunInContainers_Then_JournalExitAndResendsAreObserved"
+excluded_suffix="--report-xunit-xml --report-xunit-xml-filename results.xml --filter-not-method $excluded_test"
+# check_exclusion <label>: the one LoadGen TEST line of the last run ends with the exclusion, and no other call carries it.
+check_exclusion() {
+    local test_lines
+    test_lines=$(grep '^TEST Parchwell.LoadGen.Tests ' "$STUB_LOG" || true)
+    [[ $(wc -l <<<"$test_lines") -eq 1 && "$test_lines" == *" $excluded_suffix" ]] || fail "$1: the LoadGen TEST line must end with the exclusion"
+    # The stub logs each test call twice: as its raw arguments and as the TEST line.
+    local other_lines
+    other_lines=$(grep -- '--filter-not-method' "$STUB_LOG" | grep -v -e '^TEST Parchwell.LoadGen.Tests ' -e '^test --project tests/Parchwell.LoadGen.Tests/' || true)
+    [[ $(grep -c -- '--filter-not-method' "$STUB_LOG") -eq 2 && -z $other_lines ]] \
+        || fail "$1: only the LoadGen test call may carry --filter-not-method"
+}
+run_case e1_full --
+check_exclusion "E1 full"
+for tier_name in fast sandbox; do
+    run_case "e2_$tier_name" -- --tier "$tier_name"
+    check_exclusion "E2 $tier_name"
+done
+for shard_name in rest b10-end-to-end; do
+    run_case "e3_$shard_name" -- --project Parchwell.LoadGen.Tests --shard "$shard_name"
+    check_exclusion "E3 $shard_name"
+done
+for project_name in Parchwell.Kafka.Tests Parchwell.Verifier.Tests; do
+    run_case "e4_$project_name" -- --project "$project_name"
+    [[ "$log" != *--filter-not-method* ]] || fail "E4 $project_name: no call may carry --filter-not-method, the mutation stages included"
+done
+run_case e5_listing --
+[[ "$(grep '^RUN Parchwell.LoadGen.Tests ' "$STUB_LOG")" != *--filter-not-method* ]] || fail "E5: the test list stage must not carry the exclusion"
+run_case e6_help -- --help
+[[ "$output" == *"With no options the script runs the full gate: every test project, every test but one (see the last line)."* ]] || fail "E6: help line 11"
+[[ "$output" == *"Every run leaves out the B10 offline image test; only .github/workflows/b10-offline-image.yml runs it."* ]] || fail "E6: help last line"
 
 # Shards (issue 452). Fixture shard files use real tabs.
 verifier=Parchwell.Verifier.Tests
@@ -364,6 +407,26 @@ run_case mutation_test_fail STUB_MUTATION_TEST_STATUS=1 --
 check_summary "M9 failure" '.failed_stages == [{"label":"Mutation-only Verifier tests","exit_code":1}] and .outcome == "failed"'
 run_case mutation_build_fail_no_test STUB_MUTATION_STATUS=1 --
 [[ "$(grep -c '^MUTATION_TEST ' "$STUB_LOG")" -eq 0 ]] || fail "M10: a failed mutation-only build must not run its tests"
+
+# The full-suite configuration (issue 602) is built and tested after the mutation-only stages, in the same legs.
+run_case full_suite_all --
+[[ $status -eq 0 && "$(grep -c '^FULL_SUITE_BUILD ' "$STUB_LOG")" -eq 1 && "$(grep -c '^FULL_SUITE_TEST ' "$STUB_LOG")" -eq 1 ]] || fail "F1: a full run must build and test the full-suite configuration once each (status $status)"
+[[ "$(grep '^FULL_SUITE_BUILD ' "$STUB_LOG")" == *"tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj"*"-p:ParchwellVerifierMutationOnly=true"*"-p:ParchwellVerifierMutationFullSuite=true"* \
+    && "$(grep '^FULL_SUITE_TEST ' "$STUB_LOG")" == *"--project tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj"*"-p:ParchwellVerifierMutationOnly=true"*"-p:ParchwellVerifierMutationFullSuite=true"* ]] || fail "F1: the full-suite stages must use the Verifier test project and both properties"
+check_summary "F1 stages" '[.stages[].label] | (index("Full-suite mutation Verifier test build") != null and index("Full-suite mutation Verifier tests") != null)'
+run_case full_suite_rest -- --project Parchwell.Verifier.Tests --shard rest
+[[ "$(grep -c '^FULL_SUITE_BUILD ' "$STUB_LOG")" -eq 1 && "$(grep -c '^FULL_SUITE_TEST ' "$STUB_LOG")" -eq 1 ]] || fail "F2: the Verifier rest leg must build and test the full-suite configuration once each"
+run_case full_suite_build_fail STUB_FULL_SUITE_STATUS=1 --
+[[ $status -eq 1 && $tested -eq 6 && "$(grep -c '^FULL_SUITE_TEST ' "$STUB_LOG")" -eq 0 ]] || fail "F3: a failed full-suite build must fail the run after all tests and must not run its tests (status $status, ran $tested)"
+check_summary "F3 failure" '.failed_stages == [{"label":"Full-suite mutation Verifier test build","exit_code":1}] and .outcome == "failed"'
+run_case full_suite_test_fail STUB_FULL_SUITE_TEST_STATUS=1 --
+[[ $status -eq 1 && $tested -eq 6 ]] || fail "F3: failing full-suite tests must fail the run after all tests (status $status, ran $tested)"
+check_summary "F3 test failure" '.failed_stages == [{"label":"Full-suite mutation Verifier tests","exit_code":1}] and .outcome == "failed"'
+for skipped in "--project Parchwell.Verifier.Tests --shard b10-verify-a" "--project Parchwell.Verifier.Tests --shard b10-verify-b" "--project Parchwell.LoadGen.Tests --shard rest" "--project Parchwell.Kafka.Tests"; do
+    read -ra skipped_arguments <<<"$skipped"
+    run_case full_suite_skipped -- "${skipped_arguments[@]}"
+    [[ "$(grep -c '^FULL_SUITE_BUILD ' "$STUB_LOG")" -eq 0 && "$(grep -c '^FULL_SUITE_TEST ' "$STUB_LOG")" -eq 0 ]] || fail "F4: '$skipped' must not build or test the full-suite configuration"
+done
 
 run_case build_fail STUB_BUILD_STATUS=4 --
 [[ $status -eq 4 && $tested -eq 0 ]] || fail "a failed build must stop the run with its status (status $status, ran $tested)"

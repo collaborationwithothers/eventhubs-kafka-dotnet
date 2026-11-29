@@ -29,7 +29,9 @@
         "B07",
         "C01",
         "C03",
-        "C10"
+        "C06",
+        "C10",
+        "C18"
       ]
     },
     "configuration_id": {
@@ -125,6 +127,8 @@
         },
         "b10_last_verifier_completed_utc": { "type": "string", "format": "date-time", "minLength": 1 },
         "b10_last_loadgen_terminated_utc": { "type": "string", "format": "date-time", "minLength": 1 },
+        "consumer_subject_process_end_utc": { "type": "string", "format": "date-time", "minLength": 1 },
+        "consumer_subject_pod_uid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
         "loadgen_job_name": {
           "type": "string",
           "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
@@ -1187,7 +1191,9 @@
                       "B10",
                       "C01",
                       "C03",
-                      "C10"
+                      "C06",
+                      "C10",
+                      "C18"
                     ]
                   },
                   "configuration_id": {
@@ -1218,7 +1224,12 @@
       }
     },
     {
-      "if": { "properties": { "scenario_id": { "enum": ["C01", "C03", "C10"] } }, "required": ["scenario_id"] },
+      "if": { "properties": { "scenario_id": { "const": "C18" }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
+      "then": { "properties": { "runtime": { "required": ["consumer_subject_process_end_utc", "consumer_subject_pod_uid"] } } },
+      "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_subject_process_end_utc"] }, { "required": ["consumer_subject_pod_uid"] }] } } } }
+    },
+    {
+      "if": { "properties": { "scenario_id": { "enum": ["C01", "C03", "C06", "C10", "C18"] } }, "required": ["scenario_id"] },
       "then": {
         "properties": {
           "runtime": {

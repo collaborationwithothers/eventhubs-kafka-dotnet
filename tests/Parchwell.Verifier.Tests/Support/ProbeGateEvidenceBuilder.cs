@@ -197,6 +197,18 @@ internal sealed class ProbeGateEvidenceBuilder : IDisposable
         public override long GetTimestamp() => _ticks;
         public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(_ticks);
         internal void Advance(TimeSpan duration) => _ticks += duration.Ticks;
+        // Timers never fire, so only comparisons of the elapsed time the test sets can decide a budget.
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            ArgumentNullException.ThrowIfNull(callback);
+            return new InertTimer();
+        }
+        private sealed class InertTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     internal sealed class FaultStream : MemoryStream

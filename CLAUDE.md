@@ -26,7 +26,11 @@ Codex's review model is set in Codex's own settings, not in this repository.
 
 ## Identity
 
-In GitHub Actions, Claude acts through the factory's GitHub App, using a token minted per run with `actions/create-github-app-token`. Branch names start with `claude/` and include the issue number.
+In hosted interactive sessions, Claude acts as `haripraghash-bot` (AGENTS.md "Implementer and reviewer"), through the claude.ai GitHub connector signed in to that account; a test session confirmed the login, push, pull request and comment authorship on 2026-11-28 ([#270 test record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/270#issuecomment-7235738178)). In GitHub Actions, Claude acts through the factory's GitHub App, using a token minted per run with `actions/create-github-app-token`. Branch names start with `claude/` and include the issue number.
+
+## Merging
+
+Claude Code enables auto-merge with the GitHub MCP server's `enable_pr_auto_merge` tool, with `mergeMethod` `MERGE`, and disables it with `disable_pr_auto_merge` (AGENTS.md GOVERNANCE "Merge rule"). Source: the tools' descriptions as they appeared in one cloud session, read 2026-11-28: "Enable auto-merge for a pull request. The PR will merge automatically once all required checks pass and approvals are met. Fails gracefully if auto-merge is not enabled for the repository or if the PR is already mergeable (clean status)." and "Disable auto-merge for a pull request that currently has it enabled." It is tool metadata, not official documentation. A Codex session has no known route to auto-merge, so a Codex-implemented pull request waits for Hari to merge it ([decision 7240549272](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/618#issuecomment-7240549272) point 3).
 
 ## Before opening a pull request
 
@@ -47,7 +51,7 @@ AGENTS.md's "Before opening a pull request" applies in full, including docs/agen
 
 Start both handoff and completion comments under AGENTS.md GOVERNANCE "Handoffs" with `**Decision needed:**`. For completion, follow the marker with `None;` and the completion report required there. This keeps the report recognizable by the Stop hook.
 
-A Stop hook is a script Claude Code runs each time the agent finishes responding (https://code.claude.com/docs/en/hooks). The one in `.claude/settings.json` looks for that comment on the session's issue or on its branch's open pull request. The comment counts only if the marker is the first text in its body and it was created after the session started. The `handoff-session-start.sh` SessionStart hook records the start time. The handoff hooks `handoff-session-start.sh` and `require-handoff.sh` act only when `GITHUB_ACTIONS=true` or the session was launched with `PARCHWELL_HANDOFF=enforce`. While the comment is missing, the Stop hook blocks the stop and tells the agent what to post. After three blocks in one session, it lets the session stop with a warning. It also lets the session stop with a warning when it cannot check, or when it finds more than one marked comment.
+A Stop hook is a script Claude Code runs each time the agent finishes responding (https://code.claude.com/docs/en/hooks). The one in `.claude/settings.json` looks for that comment on the session's issue or on its branch's open pull request. The comment counts only if the marker is the first text in its body, it was created after the session started, and its `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR`. That is the trusted set of AGENTS.md hard safety rule 12 without Codex's review app, which posts no handoff. The `handoff-session-start.sh` SessionStart hook records the start time. The handoff hooks `handoff-session-start.sh` and `require-handoff.sh` act only when `GITHUB_ACTIONS=true` or the session was launched with `PARCHWELL_HANDOFF=enforce`. While the comment is missing, the Stop hook blocks the stop and tells the agent what to post. After three blocks in one session, it lets the session stop with a warning. It also lets the session stop with a warning when it cannot check, or when it finds more than one marked comment.
 
 Whether `claude-code-action` loads the hook is not yet verified (issue #31). Tests: `.claude/hooks/tests/require-handoff.test.sh` (issue #29).
 

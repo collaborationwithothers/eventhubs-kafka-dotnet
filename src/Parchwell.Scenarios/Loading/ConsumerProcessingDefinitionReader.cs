@@ -13,13 +13,19 @@ internal static class ConsumerProcessingDefinitionReader
     private const int SlowDurationMs = 90000;
     private const int C10KillCount = 110;
     private const int C01KillCount = 1;
+    private const int StopAfterStartLineMs = 60000;
+    private const int SubjectInstances = 2;
+    private const string SubjectInstanceId = "c06-subject";
+    private const string WitnessInstanceId = "c06-witness";
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership).
         var isKillItem = definition.Id is "C10" or "C01";
+        var isStopItem = definition.Id == "C18";
+        var isStaticItem = definition.Id == "C06";
         var modes = Modes(definition.Id);
-        var declares = isKillItem || modes.Count != 0;
+        var declares = isKillItem || isStopItem || isStaticItem || modes.Count != 0;
         if (node is null)
         {
             if (declares)
@@ -55,12 +61,25 @@ internal static class ConsumerProcessingDefinitionReader
         }
         var slowMessages = ImmutableDictionary.CreateBuilder<string, ConsumerSlowMessageDeclaration>(StringComparer.Ordinal);
         var killCounts = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
+        var stops = ImmutableDictionary.CreateBuilder<string, ConsumerStopDeclaration>(StringComparer.Ordinal);
+        var subjectInstances = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
+        var staticMemberships = ImmutableDictionary.CreateBuilder<string, ConsumerStaticMembershipDeclaration>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
             if (isKillItem)
             {
                 ReadKillEntry(validation, definition.Id, id, entry, path, killCounts);
+                continue;
+            }
+            if (isStopItem)
+            {
+                ReadStopEntry(validation, id, entry, path, stops);
+                continue;
+            }
+            if (isStaticItem)
+            {
+                ReadStaticEntry(validation, id, entry, path, stops, subjectInstances, staticMemberships);
                 continue;
             }
             if (entry is not MapNode entryMap || entryMap.Fields.Count != 1 || !entryMap.Fields.TryGetValue("slow_message", out var slowNode) ||
@@ -85,7 +104,12 @@ internal static class ConsumerProcessingDefinitionReader
             !definition.Roles.SequenceEqual([KafkaClientRole.LoadGenProducer, KafkaClientRole.EnrichmentConsumer, KafkaClientRole.VerifierConsumer]) ||
             !MeasuresAreFixed(definition) || !OverridesAreFixed(definition))
             validation.Error(node, Root, "consumer_processing_experiment", "Repeats, faults, gate, roles, measures and overrides must equal the fixed experiment.");
-        return new ConsumerProcessingDefinition(WindowMs, CompletionDeadlineMs, slowMessages.ToImmutable(), killCounts.ToImmutable());
+        return new ConsumerProcessingDefinition(WindowMs, CompletionDeadlineMs, slowMessages.ToImmutable(), killCounts.ToImmutable())
+        {
+            Stops = stops.ToImmutable(),
+            SubjectInstances = subjectInstances.ToImmutable(),
+            StaticMemberships = staticMemberships.ToImmutable()
+        };
     }
 
     private static bool MeasuresAreFixed(ScenarioDefinition definition)
@@ -115,6 +139,7 @@ internal static class ConsumerProcessingDefinitionReader
         ("C03", _) => ["EnrichmentConsumer:max.poll.interval.ms=60000"],
         ("C10", "C1") => ["EnrichmentConsumer:enable.auto.offset.store=true"],
         ("C01", "C1") => ["EnrichmentConsumer:session.timeout.ms=45000"],
+        ("C06", _) => ["EnrichmentConsumer:session.timeout.ms=120000"],
         _ => []
     };
 
@@ -130,6 +155,64 @@ internal static class ConsumerProcessingDefinitionReader
         if (killNode is not ScalarNode { IsPlain: true } scalar || scalar.Value != expected.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(killNode, path + ".kill_count", "consumer_processing_literal", $"The kill count must be {expected}.");
         killCounts[id] = expected;
+    }
+
+    // C18: an entry holds exactly stop, a mapping with exactly after_start_line_ms and shutdown_mode.
+    private static void ReadStopEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, ConsumerStopDeclaration>.Builder stops)
+    {
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 1 || !entryMap.Fields.TryGetValue("stop", out var stopNode) ||
+            stopNode is not MapNode stopMap || stopMap.Fields.Count != 2 ||
+            !stopMap.Fields.TryGetValue("after_start_line_ms", out var afterNode) || !stopMap.Fields.TryGetValue("shutdown_mode", out var modeNode))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly one stop with the after_start_line_ms and shutdown_mode fields.");
+            return;
+        }
+        var expectedMode = id == "C0" ? "close" : "dispose";
+        if (afterNode is not ScalarNode { IsPlain: true, Value: "60000" })
+            validation.Error(afterNode, path + ".stop.after_start_line_ms", "consumer_processing_literal", "The stop must come 60000 milliseconds after the start line.");
+        if (modeNode is not ScalarNode { IsPlain: true, Value: var mode } || !StringComparer.Ordinal.Equals(mode, expectedMode))
+            validation.Error(modeNode, path + ".stop.shutdown_mode", "consumer_processing_literal", $"The shutdown mode must be {expectedMode}.");
+        stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, expectedMode);
+    }
+
+    // C06: an entry holds exactly stop and subject_instances, and C1 also static_membership with exactly subject and witness.
+    private static void ReadStaticEntry(NodeValidation validation, string id, InputNode entry, string path,
+        ImmutableDictionary<string, ConsumerStopDeclaration>.Builder stops, ImmutableDictionary<string, int>.Builder subjectInstances,
+        ImmutableDictionary<string, ConsumerStaticMembershipDeclaration>.Builder staticMemberships)
+    {
+        var isStatic = id == "C1";
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != (isStatic ? 3 : 2) ||
+            !entryMap.Fields.TryGetValue("stop", out var stopNode) || stopNode is not MapNode stopMap || stopMap.Fields.Count != 2 ||
+            !stopMap.Fields.TryGetValue("after_start_line_ms", out var afterNode) || !stopMap.Fields.TryGetValue("shutdown_mode", out var modeNode) ||
+            !entryMap.Fields.TryGetValue("subject_instances", out var instancesNode))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly stop and subject_instances, and in C1 also static_membership with exactly subject and witness.");
+            return;
+        }
+        InputNode? subjectNode = null;
+        InputNode? witnessNode = null;
+        if (isStatic && (!entryMap.Fields.TryGetValue("static_membership", out var membershipNode) || membershipNode is not MapNode membershipMap ||
+            membershipMap.Fields.Count != 2 || !membershipMap.Fields.TryGetValue("subject", out subjectNode) || !membershipMap.Fields.TryGetValue("witness", out witnessNode)))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly stop and subject_instances, and in C1 also static_membership with exactly subject and witness.");
+            return;
+        }
+        if (afterNode is not ScalarNode { IsPlain: true, Value: "60000" })
+            validation.Error(afterNode, path + ".stop.after_start_line_ms", "consumer_processing_literal", "The stop must come 60000 milliseconds after the start line.");
+        if (modeNode is not ScalarNode { IsPlain: true, Value: "close" })
+            validation.Error(modeNode, path + ".stop.shutdown_mode", "consumer_processing_literal", "The shutdown mode must be close.");
+        if (instancesNode is not ScalarNode { IsPlain: true, Value: "2" })
+            validation.Error(instancesNode, path + ".subject_instances", "consumer_processing_literal", "The number of subject instances must be 2.");
+        if (isStatic)
+        {
+            if (subjectNode is not ScalarNode { IsPlain: true, Value: SubjectInstanceId })
+                validation.Error(subjectNode!, path + ".static_membership.subject", "consumer_processing_literal", "The subject's group.instance.id must be c06-subject.");
+            if (witnessNode is not ScalarNode { IsPlain: true, Value: WitnessInstanceId })
+                validation.Error(witnessNode!, path + ".static_membership.witness", "consumer_processing_literal", "The witness's group.instance.id must be c06-witness.");
+            staticMemberships[id] = new ConsumerStaticMembershipDeclaration(SubjectInstanceId, WitnessInstanceId);
+        }
+        stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, "close");
+        subjectInstances[id] = SubjectInstances;
     }
 
     // The slow-message mode each configuration of an item that declares consumer_processing must use.

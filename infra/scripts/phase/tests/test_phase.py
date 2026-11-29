@@ -1587,7 +1587,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan consumer-jobs T5
     def test_validate_scenario_admits_consumer_scenarios(self):
-        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C02', 2), ('c03', 2)):
+        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 2), ('c03', 2)):
             with self.subTest(scenario=selected), patch.dict(os.environ, {'PARCHWELL_SCENARIO': selected}):
                 self.assertEqual(expected, self.main('validate-scenario'))
 
@@ -1611,7 +1611,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     def test_allow_images_for_consumer_scenarios_needs_three_digests(self):
         enrichment = BATCH_DIGESTS['enrichment']
         cases = [('C03', enrichment, True), ('C03', '', False), ('C03', None, False), ('C03', 'sha256:' + 'a' * 63, False),
-                 ('C10', enrichment, True), ('C01', enrichment, True), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
+                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
         for selected, value, allowed in cases:
             with self.subTest(scenario=selected, enrichment=value):
                 self.output_file.write_text('')
@@ -1629,7 +1629,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     # Plan consumer-jobs T7a
     def test_publish_images_for_consumer_scenarios(self):
         digests = {'loadgen': 'sha256:' + '1' * 64, 'verifier': 'sha256:' + '2' * 64, 'enrichment': 'sha256:' + '3' * 64}
-        for selected, workers in (('C03', ('loadgen', 'verifier', 'enrichment')), ('B04', ('loadgen', 'verifier'))):
+        for selected, workers in (('C03', ('loadgen', 'verifier', 'enrichment')), ('C18', ('loadgen', 'verifier', 'enrichment')), ('B04', ('loadgen', 'verifier'))):
             with self.subTest(scenario=selected):
                 os.environ['PARCHWELL_SCENARIO'] = selected
                 self.prepare('C0')
@@ -1644,6 +1644,87 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                 names = {'loadgen': 'LoadGen', 'verifier': 'Verifier', 'enrichment': 'Enrichment'}
                 self.assertEqual([f'src/Parchwell.{names[w]}/Parchwell.{names[w]}.csproj' for w in workers], projects)
                 self.assertEqual(''.join(f'{w}_digest={digests[w]}\n' for w in workers), self.output_file.read_text())
+
+    # Plan c18-workflow R2
+    def test_run_repeats_for_c18_routes_to_consumer_repeats(self):
+        digests = {'loadgen': 'sha256:' + '1' * 64, 'verifier': 'sha256:' + '2' * 64, 'enrichment': 'sha256:' + '3' * 64}
+        os.environ['PARCHWELL_SCENARIO'] = 'C18'
+        self.prepare('C0')
+        self.fake = ScriptedCommands()
+        self.output_file.write_text('')
+        for worker in digests:
+            key, value = self.readback(worker, digests[worker])
+            self.fake.responses[key] = value
+        with self.mocked():
+            self.assertEqual(0, self.main('publish-images'))
+        projects = [call[0][2] for call in self.fake.calls if call[0][:2] == ['dotnet', 'publish']]
+        self.assertEqual(['src/Parchwell.LoadGen/Parchwell.LoadGen.csproj', 'src/Parchwell.Verifier/Parchwell.Verifier.csproj',
+                          'src/Parchwell.Enrichment/Parchwell.Enrichment.csproj'], projects)
+        repeats = Mock()
+        repeats.run.return_value = 0
+        with patch.object(phase.Phase, 'consumer_repeats', return_value=repeats) as route:
+            self.assertEqual(0, self.main('run-repeats'))
+        route.assert_called_once_with()
+        repeats.run.assert_called_once_with()
+
+    def prepare_consumer_values(self, selected):
+        os.environ['PARCHWELL_SCENARIO'] = selected
+        self.prepare('C0')
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['images']['enrichment'] = {'digest': BATCH_DIGESTS['enrichment'],
+                                         'reference': 'parchwellacr.azurecr.io/parchwell/enrichment@' + BATCH_DIGESTS['enrichment']}
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        accounts = {**ACCOUNTS, 'enrichment-consumer': {'name': 'enrichment-consumer', 'client_id': 'synthetic-enrichment',
+                                                        'subject': 'system:serviceaccount:parchwell:enrichment-consumer'}}
+        (self.private / 'cluster-output.json').write_text(json.dumps({'workload_identity': {'value': {'namespace': 'parchwell', 'service_accounts': accounts}}}))
+
+    # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job
+    def test_consumer_values_carry_no_consumer_subject_keys(self):
+        for selected in ('C01', 'C03', 'C10', 'C18'):
+            for mode in ('start-line', 'loadgen', 'verify'):
+                with self.subTest(scenario=selected, mode=mode):
+                    self.prepare_consumer_values(selected)
+                    carries = (selected, mode) == ('C18', 'verify')
+                    if carries:
+                        self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
+                                             'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+                    values = phase.Phase().values(mode, 1)
+                    runtime = values['runtime']
+                    self.assertEqual(selected, values['scenario_id'])
+                    # Only the C18 verify Job carries the pair (plan c18-verifier V13); every other case carries none.
+                    self.assertEqual(['consumer_subject_pod_uid', 'consumer_subject_process_end_utc'] if carries else [],
+                                     sorted(key for key in runtime if key.startswith('consumer_subject')))
+
+    def write_pod_stop(self, document):
+        subject = phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), 'consumer-subject', 1)
+        directory = self.artifacts / subject
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'pod-stop.json').write_text(document if isinstance(document, str) else json.dumps(document))
+
+    # Plan c18-verifier V13
+    def test_c18_verify_values_carry_the_subject_stop(self):
+        self.prepare_consumer_values('C18')
+        self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
+                             'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+        runtime = phase.Phase().values('verify', 1)['runtime']
+        self.assertEqual({'consumer_subject_process_end_utc': '2026-11-28T10:00:02Z',
+                          'consumer_subject_pod_uid': '00000000-0000-0000-0000-000000000018'},
+                         {key: value for key, value in runtime.items() if key.startswith('consumer_subject')})
+        for mode in ('start-line', 'loadgen'):
+            self.assertEqual([], [key for key in phase.Phase().values(mode, 1)['runtime'] if key.startswith('consumer_subject')])
+
+    # Plan c18-verifier V13: a missing or incomplete file never reaches the chart
+    def test_c18_verify_values_refuse_unreadable_subject_stop(self):
+        self.prepare_consumer_values('C18')
+        with self.assertRaises(phase.Failure):
+            phase.Phase().values('verify', 1)
+        for document in ('not json', '{"pod_uid": "u", "terminated": null}', '{"pod_uid": "u", "terminated": {"finished_at": null}}',
+                         '{"pod_uid": null, "terminated": {"finished_at": "2026-11-28T10:00:02Z"}}'):
+            with self.subTest(document=document):
+                self.write_pod_stop(document)
+                with self.assertRaises(phase.Failure):
+                    phase.Phase().values('verify', 1)
+        self.assertEqual(None, phase.Phase().render('verify', 1))
 
     # Plan consumer-jobs T7b
     def test_use_images_for_consumer_scenarios(self):

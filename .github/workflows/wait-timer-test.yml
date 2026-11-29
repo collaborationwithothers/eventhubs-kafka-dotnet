@@ -1,0 +1,25 @@
+name: Wait timer test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  first:
+    runs-on: ubuntu-24.04
+    environment: parchwell-wait-timer-test
+    timeout-minutes: 10
+    steps:
+      - name: Record start
+        run: echo "first_start_epoch=$(date -u +%s)"
+      - name: Run longer than the timer
+        run: sleep 90
+      - name: Record end
+        run: echo "first_end_epoch=$(date -u +%s)"
+  second:
+    needs: first
+    runs-on: ubuntu-24.04
+    environment: parchwell-wait-timer-test
+    timeout-minutes: 10
+    steps:
+      - name: Record start
+        run: echo "second_start_epoch=$(date -u +%s)"
