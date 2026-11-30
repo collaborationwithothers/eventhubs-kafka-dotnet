@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Parchwell.Verifier.Common.Consumer;
 using Parchwell.Verifier.Common.Kafka;
+using Parchwell.Verifier.Common.Phase;
 using Parchwell.Verifier.Common.Storage;
 using Parchwell.Verifier.Tests.Support;
 using Xunit;
@@ -215,6 +216,21 @@ public sealed class HostOptionsTests
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, scenario));
         Assert.False(result.Succeeded);
         Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_C06JudgeForAPhase_When_Validated_Then_Valid(string phase)
+    {
+        VerifierHostOptions options = VerifierHostTestOptions.ValidOptions("judge");
+        options.ScenarioId = "C06"; options.RunId = "synthetic-c5"; options.Phase = phase; options.ConfigurationId = phase;
+        options.Repeat = null; options.RepeatPrefix = null; options.ExpectedInstanceId = null;
+        options.CandidateOutputName = $"synthetic-c5/{phase}/candidate.json";
+        options.LoadGenImage = "loadgen:tag@sha256:" + new string('b', 64); options.VerifierImage = "verifier:tag@sha256:" + new string('c', 64);
+        options.JobName = PhaseIdentity.JudgeJobName("synthetic-c5", phase);
+        var result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.True(result.Succeeded, string.Join("; ", result.Failures ?? []));
     }
 
     // V13

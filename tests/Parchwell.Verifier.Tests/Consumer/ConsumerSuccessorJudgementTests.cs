@@ -238,6 +238,55 @@ public sealed class ConsumerSuccessorJudgementTests
         Assert.False(block.GetProperty("successor_same_partitions").GetBoolean());
     }
 
+    // The taker must hold every partition the first instance held, so a partial taker is no takeover.
+    [Fact]
+    public void Given_SuccessorHoldingOnlyPartOfTheFirstInstancesPartitions_When_Judged_Then_NoReassignment()
+    {
+        ConsumerRow[] first = [F.Assigned("subject", 0, [0, 1]), F.Processed("subject", 100), F.Processed("subject", 101), StopRow(), F.Commit("subject", 110)];
+        JsonElement block = Judge(Build(first: first));
+        Assert.Equal("no_reassignment", block.GetProperty("reassignment").GetProperty("unavailable_reason").GetString());
+        Assert.False(block.GetProperty("successor_same_partitions").GetBoolean());
+    }
+
+    // A first instance that held nothing at its stop is taken over by the first assigned row at or after it.
+    [Fact]
+    public void Given_FirstInstanceHoldingNothingAtTheStop_When_Judged_Then_TheNextAssignedRowIsTheReassignment()
+    {
+        ConsumerRow[] first = [F.Assigned("subject", 0, []), F.Processed("subject", 100), F.Processed("subject", 101), StopRow(), F.Commit("subject", 110)];
+        ConsumerRow[] witness = [F.Assigned("witness", 0, [0]), .. Enumerable.Range(102, 3).Select(o => F.Processed("witness", o)), Part("witness", "assigned", [1], Stop.AddSeconds(3))];
+        JsonElement block = Judge(Build(first: first, witness: witness));
+        Assert.Equal(3000000, block.GetProperty("reassignment").GetProperty("microseconds").GetInt64());
+    }
+
+    // "Exactly the same partitions": a successor that also holds another partition is not the same set.
+    [Fact]
+    public void Given_SuccessorHoldingMoreThanTheFirstInstance_When_Judged_Then_NotTheSamePartitions()
+    {
+        ConsumerRow[] successor = [F.Assigned("successor", 0, [0, 1], SuccessorAssigned), .. Enumerable.Range(105, 5).Select(o => F.Processed("successor", o))];
+        JsonElement block = Judge(Build(successor: successor));
+        Assert.Equal(6100000, block.GetProperty("reassignment").GetProperty("microseconds").GetInt64());
+        Assert.False(block.GetProperty("successor_same_partitions").GetBoolean());
+    }
+
+    // The first instance's stop-before-processing check applies to C06 as it does to C18.
+    [Fact]
+    public void Given_FirstInstanceWithNoProcessedRowBeforeItsStop_When_Judged_Then_IncompleteStopBeforeProcessing()
+    {
+        ConsumerRow[] first = [F.Assigned("subject", 0, [0]), StopRow(), F.Commit("subject", 110)];
+        JsonElement block = Judge(Build(first: first));
+        Assert.Equal("incomplete", block.GetProperty("status").GetString());
+        Assert.Equal(["consumer_stop_before_processing"], Reasons(block));
+    }
+
+    // The revoked count inside the witness interval is counted.
+    [Fact]
+    public void Given_WitnessRevokedRowInsideTheInterval_When_Judged_Then_RevokedIsCounted()
+    {
+        ConsumerRow[] witness = [F.Assigned("witness", 0, []), .. Enumerable.Range(102, 3).Select(o => F.Processed("witness", o)), Part("witness", "revoked", [], Stop.AddSeconds(1))];
+        JsonElement rebalance = Judge(Build(witness: witness)).GetProperty("witness_rebalance");
+        Assert.Equal((1, 0), (rebalance.GetProperty("revoked").GetInt32(), rebalance.GetProperty("assigned").GetInt32()));
+    }
+
     [Fact]
     public void Given_TakerOnAnotherNode_When_Judged_Then_DifferentNodes()
     {
