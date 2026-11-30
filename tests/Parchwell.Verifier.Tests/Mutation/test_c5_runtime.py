@@ -5,6 +5,7 @@ from functools import cache
 import contextlib
 import json
 import math
+import re
 from pathlib import Path
 import shlex
 import shutil
@@ -4611,20 +4612,220 @@ class TimingMarginTests(unittest.TestCase):
 
 
 class ConsumerTimingEvidenceTests(unittest.TestCase):
+    JUDGEMENT = 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs'
+    CROSSING = 'consumer-judgement-crossing'
+    P2 = 'consumer-judgement-p2'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.head = runtime.git('rev-parse', 'HEAD').decode().strip()
+        cls.ledger = json.loads((ROOT / runtime.HISTORICAL_QUALIFICATION_PATH).read_bytes())
+        cls.maps = runtime.consumer_measurement_layout(cls.head)
+        cls.paths = [runtime.workflow.TARGETS[key][0] for key in (
+            'consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')]
+
+    def linked(self, ledger, shard):
+        path = runtime.workflow.SHARDS[shard]
+        record = ledger['targets'][path]
+        item = record['shards'][shard]
+        context = ledger['timing_inputs'][item['timing_inputs_sha256']]
+        return runtime.consumer_timing_linked(self.maps, context, shard, path, record, item,
+                                              ledger['timing_evidence'][shard], {})
+
     def test_consumer_new_shards_within_ceiling(self):
-        # The hosted diagnostic checks out this exact source for every new selection.
-        source_commit = '6263cc5dda0e619da31d01a32437edc2da6f0cfb'
-        ledger = json.loads((ROOT / runtime.HISTORICAL_QUALIFICATION_PATH).read_bytes())
-        keys = ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')
-        for shard, (key, _, _) in runtime.workflow.PARTS.items():
-            if key in keys:
-                with self.subTest(shard=shard):
-                    path = runtime.workflow.TARGETS[key][0]
-                    item = ledger['targets'][path]['shards'][shard]
-                    self.assertLessEqual(item['estimated_seconds'], 2150)
-                    timing = ledger['timing_evidence'][shard]
-                    self.assertEqual('measured', timing['kind'])
-                    self.assertEqual(source_commit, timing['source_commit'])
+        self.assertIsNotNone(self.maps)
+        self.assertTrue(runtime.consumer_receipt_inventory(self.ledger, self.paths))
+        fresh = {'consumer-judgement-p2', 'consumer-judgement-p3', self.CROSSING,
+                 'consumer-phase-evidence-p4', 'consumer-phase-evidence-p5'}
+        counts = {}
+        for shard, path in runtime.workflow.SHARDS.items():
+            if path not in self.paths:
+                continue
+            with self.subTest(shard=shard):
+                source_commit = runtime.CONSUMER_S2
+                if shard in fresh:
+                    source_commit = runtime.CONSUMER_S4
+                elif shard == 'consumer-phase-evidence-crossing':
+                    source_commit = runtime.CONSUMER_S3
+                counts[source_commit] = counts.get(source_commit, 0) + 1
+                item = self.ledger['targets'][path]['shards'][shard]
+                timing = self.ledger['timing_evidence'][shard]
+                self.assertLessEqual(item['estimated_seconds'], 2150)
+                self.assertEqual('measured', timing['kind'])
+                self.assertEqual(source_commit, timing['source_commit'])
+                self.assertTrue(self.linked(self.ledger, shard))
+        self.assertEqual({runtime.CONSUMER_S2: 29, runtime.CONSUMER_S3: 1, runtime.CONSUMER_S4: 5}, counts)
+
+    def test_consumer_sources_and_their_generated_selections(self):
+        s2, s3, s4 = (runtime.consumer_sizing_descriptors(ref)
+                      for ref in (runtime.CONSUMER_S2, runtime.CONSUMER_S3, runtime.CONSUMER_S4))
+        judgement = {self.P2, self.CROSSING, 'consumer-judgement-p3'}
+        phase = {'consumer-phase-evidence-p4', 'consumer-phase-evidence-p5', 'consumer-phase-evidence-crossing'}
+        self.assertEqual(359, len(s4))
+        self.assertEqual(judgement | phase, {name for name in s2 if s2[name] != s4[name]})
+        self.assertEqual(judgement, {name for name in s3 if s3[name] != s4[name]})
+        # Both p2 reports tested the same 37 identities. The old selector fails the S4 binding.
+        old = runtime.digest(runtime.canonical(s3[self.P2][2]))
+        new = runtime.digest(runtime.canonical(s4[self.P2][2]))
+        self.assertEqual('e730fa9ded7b86aed4c89d6b5b7a87b4f952d377dc88b71b018fb056f58a34b6', old)
+        self.assertEqual('27a4c073061a44588b1515ff02fcb18f829ebe29b2bfadc52be364e0412847fc', new)
+        ledger = copy.deepcopy(self.ledger)
+        item = ledger['targets'][self.JUDGEMENT]['shards'][self.P2]
+        self.assertEqual(37, item['main_mutants'])
+        item['selection_sha256'] = old
+        self.assertFalse(self.linked(ledger, self.P2))
+        for source in (runtime.CONSUMER_S2, runtime.CONSUMER_S3):
+            with self.subTest(source=source):
+                ledger = copy.deepcopy(self.ledger)
+                timing = ledger['timing_evidence'][self.P2]
+                rows = ledger['targets'][self.JUDGEMENT]['evidence']
+                next(r for r in rows if r['sha256'] == timing['artifact_sha256'])['source_commit'] = source
+                timing['source_commit'] = source
+                self.assertFalse(self.linked(ledger, self.P2))
+
+    def test_consumer_local_command_preserves_only_its_measured_path(self):
+        data = runtime.blob(runtime.CONSUMER_S4, runtime.RUNTIME)
+        launcher = runtime.consumer_launcher(data)
+        for before, after, expected_equal in (
+                (b"r.add_argument('--basis', required=True)", b"r.add_argument('--renewal-basis')", True),
+                (b"local.add_argument('--timeout', required=True", b"local.add_argument('--seconds', required=True", False),
+                (b'return local_shard(args.shard', b'return local_shard("foreign"', False),
+                (b'ROOT = Path(__file__).resolve().parents[3]', b'ROOT = Path(__file__).resolve().parents[2]', False)):
+            with self.subTest(before=before):
+                self.assertIn(before, data)
+                self.assertEqual(expected_equal, runtime.consumer_launcher(data.replace(before, after)) == launcher)
+
+    def test_consumer_cohort_timing_binding(self):
+        left, right = 'consumer-phase-evidence-p1-a', 'consumer-phase-evidence-p1-b'
+        path = runtime.workflow.SHARDS[left]
+        for change in ('swap complete rows', 'rename sibling', 'duplicate archive', 'omit member',
+                       'bootstrap', 'report group', 'coherent over-ceiling estimate'):
+            with self.subTest(change=change):
+                ledger = copy.deepcopy(self.ledger)
+                record = ledger['targets'][path]
+                timing = ledger['timing_evidence']
+                proof = next(r for r in record['evidence'] if r['sha256'] == timing[left]['artifact_sha256'])
+                if change == 'swap complete rows':
+                    record['shards'][left], record['shards'][right] = record['shards'][right], record['shards'][left]
+                    timing[left], timing[right] = timing[right], timing[left]
+                elif change == 'rename sibling':
+                    record['shards'][left + '-foreign'] = record['shards'].pop(left)
+                    self.assertFalse(runtime.consumer_receipt_inventory(ledger, self.paths))
+                    continue
+                elif change == 'duplicate archive':
+                    record['evidence'].append(proof)
+                    self.assertFalse(runtime.consumer_receipt_inventory(ledger, self.paths))
+                elif change == 'omit member':
+                    record['evidence'].remove(proof)
+                    self.assertFalse(runtime.consumer_receipt_inventory(ledger, self.paths))
+                elif change == 'coherent over-ceiling estimate':
+                    row = record['shards'][left]
+                    row['setup_seconds'] += 2151 - row['estimated_seconds']
+                    row['estimated_seconds'] = 2151
+                else:
+                    token = 'bootstrap_selection_sha256=' if change == 'bootstrap' else 'report_group_sha256='
+                    self.assertIn(token, proof['note'])
+                    proof['note'] = re.sub(token + '[0-9a-f]{64}', token + '0' * 64, proof['note'])
+                self.assertFalse(self.linked(ledger, left))
+
+    def test_processed_row_block_and_tested_identity_binding(self):
+        # Exact Stryker replacement and location of S2 reference 19707 from the measured native reports.
+        # The seven active descendants at offset 3792 share a start; the last ends at 4008.
+        runner = runtime.workflow
+        block = {'mutatorName': 'Block removal mutation', 'replacement': '{}', 'static': False,
+                 'location': {'start': {'line': 43, 'column': 21}, 'end': {'line': 48, 'column': 22}}}
+        source = runtime.blob(runtime.CONSUMER_S4, 'src/Parchwell.Verifier/' + self.JUDGEMENT)
+        text = runner.target_text(source)
+        self.assertEqual((3310, 4077), runner.node_span(block, runner.line_starts(text), runner.utf16_length(text)))
+        s3, s4 = [runtime.consumer_sizing_descriptors(ref) for ref in (runtime.CONSUMER_S3, runtime.CONSUMER_S4)]
+        for matrix, cut, filtered in ((s3, 3800, True), (s4, 3765, False)):
+            self.assertEqual(cut, matrix[self.P2][3][1])
+            self.assertLess(3310, cut)
+            self.assertLess(cut, 4077)
+            # A nested mutation can filter this crossing block only if the nested mutation
+            # is selected by the same crossing invocation (it straddles this cut).
+            self.assertEqual(filtered, any(3792 < cut < end for end in (4008, 4008, 3913, 3874, 3845, 3829, 3807)))
+
+        # The 15 measured crossing identities, independently reconstructed from the fixed source and
+        # native S4 inventory. Relabelling a member, even with the same total, changes the binding.
+        def identity(loc, mutator, replacement):
+            l1, c1, l2, c2 = loc
+            return runner.identity_json({'mutatorName': mutator, 'replacement': replacement, 'static': False,
+                                         'location': {'start': {'line': l1, 'column': c1},
+                                                      'end': {'line': l2, 'column': c2}}})
+
+        blocks = [(119, 9, 127, 10), (138, 9, 141, 10), (162, 9, 168, 10),
+                  (105, 13, 109, 14), (43, 21, 48, 22), (76, 25, 81, 26), (185, 5, 190, 6),
+                  (199, 5, 210, 6), (214, 5, 218, 6), (221, 5, 226, 6), (240, 5, 249, 6)]
+        tested = [identity(loc, 'Block removal mutation', '{}') for loc in blocks]
+        lines = text.splitlines()
+        outer = lines[58][19:] + '\n' + lines[59][:121]
+        inner = lines[58][62:] + '\n' + lines[59][:120]
+        tested.extend((identity((89, 19, 96, 10), 'Object initializer mutation', 'new Dictionary<string,object?>\n{}'),
+                       identity((59, 20, 60, 122), 'Negate expression', '!(' + outer + ')'),
+                       identity((59, 20, 60, 122), 'Logical mutation', outer.replace('&&', '||', 1)),
+                       identity((59, 63, 60, 121), 'Logical mutation', inner.replace('||', '&&', 1))))
+        block_identity = runner.identity_json(block)
+        self.assertIn(block_identity, tested)
+        self.assertEqual(15, len(set(tested)))
+        expected = runtime.digest(runtime.canonical(sorted(tested)))
+        for changes in ([name for name in tested if name != block_identity], tested + [block_identity],
+                        [tested[0] if name == block_identity else name for name in tested]):
+            ledger = copy.deepcopy(self.ledger)
+            timing = ledger['timing_evidence'][self.CROSSING]
+            rows = ledger['targets'][self.JUDGEMENT]['evidence']
+            proof = next(r for r in rows if r['sha256'] == timing['artifact_sha256'])
+            marker = 'tested_identities_sha256=' + expected
+            self.assertIn(marker, proof['note'])
+            altered = runtime.digest(runtime.canonical(sorted(changes)))
+            proof['note'] = proof['note'].replace(marker, 'tested_identities_sha256=' + altered)
+            self.assertFalse(self.linked(ledger, self.CROSSING))
+
+
+class ConsumerRunnerTransitionTests(unittest.TestCase):
+    def test_consumer_cohort_runner_transition(self):
+        prior = runtime.blob(runtime.CONSUMER_BRIDGE[0], runtime.RUNNER)
+        measured = runtime.blob(runtime.CONSUMER_S2, runtime.RUNNER)
+        self.assertTrue(runtime.consumer_runner_transition(prior, measured))
+        changed_codec = b'RESULT_CODEC_P4_COHORT: CohortDefinition = {'
+        extra = b'COHORTS["unexpected"] = COHORTS["consumer-phase-evidence-p1-a"]\n'
+        for changed in (measured + b'# executable fingerprint changes\n',
+                        measured.replace(changed_codec, changed_codec + b'\n', 1),
+                        measured.replace(b'PARTS = {}\n', extra + b'PARTS = {}\n', 1)):
+            with self.subTest(change=runtime.digest(changed)):
+                self.assertNotEqual(measured, changed)
+                self.assertFalse(runtime.consumer_runner_transition(prior, changed))
+        expected = runtime.historical_consumer_runner()
+        for ref in (runtime.CONSUMER_S2, runtime.CONSUMER_S3, runtime.CONSUMER_S4, 'HEAD'):
+            _, actual = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER),
+                                               mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            self.assertEqual(expected, actual)
+
+    def test_committed_consumer_cohorts_use_each_tree_owners(self):
+        owner = 'consumer-phase-evidence-p1'
+        logical = '6263cc5dda0e619da31d01a32437edc2da6f0cfb'
+        for ref, siblings in ((logical, (owner,)), (runtime.CONSUMER_S2, (owner + '-a', owner + '-b'))):
+            data = runtime.blob(ref, runtime.RUNNER)
+            tables, _ = runtime.runner_literals(data)
+            matrix = runtime.workflow_layout(ref, True, runtime.campaign_limits_at(ref))
+            owners = runtime.committed_physical_owners(tables, matrix)
+            self.assertEqual(set(siblings), {name for name in owners if name == owner or name.startswith(owner + '-')})
+            for name in siblings:
+                self.assertEqual(('Judge/ConsumerPhaseEvidence.cs', ('consumer-phase-evidence', 1, 14)), owners[name])
+        for changed in (data + b'\nCONSUMER_PHASE_EVIDENCE_P1_COHORT = {}\n',
+                        data.replace(b'"7956": ((1791,', b'"7955": ((1791,', 1),
+                        data.replace(b'"7975": {"mutatorName"', b'"7976": {"mutatorName"', 1)):
+            with self.subTest(change=runtime.digest(changed)):
+                self.assertNotEqual(data, changed)
+                with self.assertRaises(ValueError):
+                    runtime.runner_literals(changed)
+
+    def test_consumer_runner_preserves_reviewed_validator_mapping(self):
+        for ref in (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, 'HEAD'):
+            with self.subTest(ref=ref):
+                tables, _ = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER))
+                inputs, _ = runtime.input_maps(ref, tables['TARGETS'])
+                self.assertEqual(runtime.CAMPAIGN_VALIDATOR_BASE, inputs[runtime.CAMPAIGN_VALIDATOR])
 
 
 class ConsumerTargetBridgeTests(unittest.TestCase):
@@ -4819,6 +5020,40 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
     def test_consumer_bridge_rejects_changed_validator(self):
         path = runtime.CAMPAIGN_VALIDATOR
         self.rejected(head=self.changed_head({path: runtime.blob(self.head, path) + b'# Edited.\n'}))
+
+    def test_consumer_validator_edits_keep_the_raw_validator_hash_and_reject(self):
+        runner, validator = runtime.RUNNER, runtime.CAMPAIGN_VALIDATOR
+        coordinator = runtime.blob(self.head, runtime.WORKFLOW)
+        variants = {runner: runtime.blob(self.head, runner) + b'# Edited.\n',
+                    validator: runtime.blob(self.head, validator) + b'\n',
+                    runtime.COMPANION_WORKFLOW: runtime.blob(self.head, runtime.COMPANION_WORKFLOW) + b'# c5_campaign\n',
+                    runtime.WORKFLOW: coordinator.replace(b'\n  aggregate:\n', b'\n # c5_campaign\n  aggregate:\n', 1)}
+        for path, changed in variants.items():
+            with self.subTest(path=path):
+                self.assertNotEqual(changed, runtime.blob(self.head, path))
+                head = self.changed_head({path: changed})
+                with runner_at(head) if path == runner else contextlib.nullcontext():
+                    inputs, _ = runtime.input_maps(head)
+                    self.assertEqual(runtime.digest(runtime.blob(head, validator)), inputs[validator])
+                    self.rejected(head=head)
+
+    def test_consumer_runner_assessment_rejects_wrong_hash_or_missing_authority(self):
+        context = next(context for context in self.config['timing_inputs'].values()
+                       if {runtime.RUNNER, runtime.CAMPAIGN_VALIDATOR} <= context['assessments']['shared_inputs'].keys())
+        assessments = context['assessments']['shared_inputs']
+        original = assessments[runtime.RUNNER]
+        variants = [{**original, 'current_sha256': runtime.RUNNER_EXECUTION_PIN}]
+        for citation in ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022'):
+            basis = [line.replace(citation, '') for line in original['basis']]
+            self.assertNotEqual(basis, original['basis'])
+            variants.append({**original, 'basis': basis})
+        for changed in variants:
+            with self.subTest(change=changed):
+                assessments[runtime.RUNNER] = changed
+                self.rejected('unaccounted_inputs')
+        assessments[runtime.RUNNER] = original
+        assessments[runtime.CAMPAIGN_VALIDATOR]['basis'].append('Unapproved validator assessment.')
+        self.rejected('unaccounted_inputs')
 
     def test_consumer_bridge_rejects_missing_move_assessment(self):
         path = 'src/Parchwell.Verifier/' + self.paths[0]

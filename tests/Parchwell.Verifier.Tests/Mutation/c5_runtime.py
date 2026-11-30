@@ -2427,13 +2427,51 @@ def consumer_descriptors_at(ref, runner):
     return {name: consumer_physical_descriptor(runner, name, sources[path]) for name, path in matrix.items()}
 
 
+@functools.lru_cache(maxsize=8)
 def consumer_launcher(data):
-    # Every child of local_shard is called through the separately pinned runner.
-    # Preserve the actual command-line entry point as well as the body it invokes.
-    begin = b'\ndef local_shard('
-    if data.count(begin) != 1:
-        raise ValueError('unknown local-shard launcher')
-    return data[data.index(begin):]
+    """Compare the local-shard entry point and its CLI path without freezing other commands."""
+    module = ast.parse(data).body
+    functions = {node.name: node for node in module if isinstance(node, ast.FunctionDef)}
+    local, main = functions['local_shard'], functions['main']
+    command = "args.command == 'local-shard'"
+    unrelated = set()
+    selected = [local]
+    for node in main.body:
+        # Each subcommand gets a distinct parser. Arguments on a different parser
+        # cannot change the invocation of local-shard.
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == 'commands.add_parser'
+                and node.value.args and isinstance(node.value.args[0], ast.Constant)
+                and node.value.args[0].value != 'local-shard'):
+            unrelated.add(node.targets[0].id)
+            continue
+        if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute) and node.value.func.attr == 'add_argument'
+                and isinstance(node.value.func.value, ast.Name) and node.value.func.value.id in unrelated):
+            continue
+        if isinstance(node, ast.If):
+            test = ast.unparse(node.test)
+            if test == command:
+                selected.append(node)
+                break
+            if not node.orelse and re.fullmatch(r"args\.command == '[a-z-]+'", test):
+                continue
+        selected.append(node)
+    else:
+        raise ValueError('missing local-shard dispatch')
+    # Include ROOT, imported dependencies and the module entry point. The measured
+    # function calls its execution helpers through workflow, whose bytes are pinned.
+    used = {n.id for stmt in selected for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+    imports = []
+    for node in module:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            imports.extend((getattr(node, 'module', None), alias.name, alias.asname)
+                           for alias in node.names if (alias.asname or alias.name.split('.')[0]) in used)
+        elif isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in used for t in node.targets):
+            selected.append(node)
+        elif isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+            selected.append(node)
+    return tuple(imports), tuple(ast.dump(node) for node in selected)
 
 
 @functools.lru_cache(maxsize=8)
@@ -2467,7 +2505,8 @@ def consumer_measurement_layout(head):
             return None
         from_s2 = {shard for shard in old if old[shard] != qualified[shard]}
         from_s3 = {shard for shard in interim if interim[shard] != qualified[shard]}
-        if (from_s2 != CONSUMER_S4_SHARDS | {CONSUMER_S3_SHARD}
+        if (from_s2 != {shard for shard in old if old[shard] != interim[shard]}
+                or from_s2 != CONSUMER_S4_SHARDS | {CONSUMER_S3_SHARD}
                 or from_s3 != {shard for shard in CONSUMER_S4_SHARDS if shard.startswith('consumer-judgement-')}):
             return None
         return maps
@@ -2480,7 +2519,7 @@ def consumer_receipt_inventory(config, paths):
     names = {name for name, path in workflow.SHARDS.items() if path in paths}
     if names != CONSUMER_RECEIPTS.keys() or len(names) != 35:
         return False
-    locators = set()
+    artifact_ids = set()
     archives = set()
     for path in paths:
         record = config['targets'].get(path, {})
@@ -2492,9 +2531,11 @@ def consumer_receipt_inventory(config, paths):
         if len(evidence) != len(required) or len(required) != len(shards) or required != {e['sha256'] for e in evidence}:
             return False
         for entry in evidence:
-            if entry['kind'] != 'hosted_complete' or entry['locator'] in locators or entry['sha256'] in archives:
+            artifact_id = entry['locator'].rsplit('/', 1)[-1]
+            if (entry['kind'] != 'hosted_complete' or not artifact_id.isdecimal()
+                    or artifact_id in artifact_ids or entry['sha256'] in archives):
                 return False
-            locators.add(entry['locator'])
+            artifact_ids.add(artifact_id)
             archives.add(entry['sha256'])
     return True
 
@@ -2685,11 +2726,9 @@ def additive_assessment_errors(bridge, context, previous, shared, targets):
         for path in assessments.keys() | old.keys() | required:
             item = assessments.get(path)
             if kind == 'shared_inputs' and path == RUNNER and bridge.consumer_runner_matches:
-                former = old.get(path, {}).get('basis', [])
                 citations = ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
                 if (item is None or item['current_sha256'] != CONSUMER_RUNNER_EXECUTION_SHA256
                         or current.get(path) != CONSUMER_RUNNER_EXECUTION_SHA256
-                        or item['basis'][:len(former)] != former
                         or not all(any(c in line for line in item['basis']) for c in citations)):
                     return {'unaccounted_inputs'}
             elif kind == 'shared_inputs' and path in moved and path not in context[kind]:
@@ -2738,7 +2777,7 @@ def validate(config, shared, targets, source, matrix, head=None):
     entry = active_additive_bridge(head)
     bridge = additive_bridge(head, entry) if entry else None
     consumer_layout = None
-    consumer_bridge = bridge is not None and entry[1] == ADDITIVE_TARGET_BRIDGES[0][1]
+    consumer_bridge = entry == CONSUMER_BRIDGE
     if consumer_bridge:
         consumer_layout = consumer_measurement_layout(head)
         if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths):

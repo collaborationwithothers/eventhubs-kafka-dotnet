@@ -3682,6 +3682,46 @@ def reference_reporter(patterns, target):
 
 
 class ProductionLayoutTests(unittest.TestCase):
+    def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
+        root = Path(__file__).resolve().parents[3]
+        source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
+        source_hash = "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+        inventory_hash = "704c57c2fdeeee32a9f8f92c01ab3a3189123344608bed7c111a5aa0f7641ebf"
+        self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
+        for owner, bounds, spans, subset_hash in (
+                ("consumer-phase-evidence-p1", (7948, 7956, 7963), ((1511, 1542), (1791, 1820)),
+                 "082fcc87a624dca6ac2e4c35f072af052a9335f4d44eb7ee442e3f4fe2de68ab"),
+                ("consumer-phase-evidence-p2", (7963, 7970, 7976), ((2107, 2115), (2193, 2207)),
+                 "e1c1918702480a1cb073bad90af46ebe482d6da18baff3746023f98e3c1bab77")):
+            with self.subTest(owner=owner):
+                definition = workflow.cohort_definition(owner)
+                self.assertEqual((source_hash, inventory_hash),
+                                 (definition["source_sha256"], definition["inventory_sha256"]))
+                rows = [dict(identity, id=str(20000 - int(ref)), **FILTERED)
+                        for ref, identity in definition["identities"].items()]
+                identities = sorted(workflow.identity_json(row) for row in rows)
+                self.assertEqual(subset_hash, hashlib.sha256(("[" + ",".join(identities) + "]").encode()).hexdigest())
+                # Exercise ID remapping with just the owner's authenticated subset of the 556-row report.
+                with patch.dict(definition, inventory_sha256=subset_hash):
+                    resolved = workflow.resolve_cohort(rows, source, owner)
+                plan = workflow.isolation_plan(rows, source, workflow.shard_static_regions(owner + "-a", source))
+                by_id = {item["mutant_id"]: item for item in plan}
+                tested = []
+                for suffix, low, high, span in zip(("a", "b"), bounds[:-1], bounds[1:], spans, strict=True):
+                    logical, refs = workflow.COHORTS[owner + "-" + suffix]
+                    self.assertEqual((owner, tuple(map(str, range(low, high)))), (logical, refs))
+                    first = resolved[refs[0]]
+                    self.assertEqual({"mutant_id": first, "span": list(span), "exclusions": []}, by_id[first])
+                    self.assertEqual(by_id[first], workflow.cohort_bootstrap(owner, refs[0], first))
+                    outcomes = rows
+                    for ref in refs:
+                        actual = resolved[ref]
+                        self.assertEqual(str(20000 - int(ref)), actual)
+                        isolated = [dict(row, status="Killed") if row["id"] == actual else row for row in rows]
+                        outcomes = workflow.merge_isolated(outcomes, by_id[actual], isolated)
+                    tested.extend(row["id"] for row in outcomes if row["status"] in workflow.TESTED)
+                self.assertCountEqual(by_id.keys(), tested)
+
     def test_exact_unmocked_layout_selectors_and_static_owners(self):
         import yaml
         root = Path(__file__).resolve().parents[3]
