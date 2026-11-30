@@ -4700,6 +4700,41 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
                     reasons = ['invalid_estimate'] if fault == 'numeric only' else ['invalid_estimate', 'missing_measurement']
                     self.assertEqual({'status': 'rejected', 'reasons': reasons}, runtime.check(None, self.head, path))
 
+    def test_check_rejects_consumer_receipt_claims_outside_its_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'qualification.json'
+            for fault in ('none', 'physical name', 'archive digest', 'provider id',
+                          'provider note', 'shard note', 'timing alias', 'historical name'):
+                with self.subTest(fault=fault):
+                    ledger = copy.deepcopy(self.ledger)
+                    consumer = ledger['targets'][self.JUDGEMENT]
+                    legacy = ledger['targets']['Common/Phase/B10FinalProjection.cs']
+                    timing = ledger['timing_evidence'][self.CROSSING]
+                    archive = next(e for e in consumer['evidence'] if e['sha256'] == timing['artifact_sha256'])
+                    provider_id = archive['locator'].rsplit('/', 1)[-1]
+                    if fault == 'physical name':
+                        legacy['shards'][self.CROSSING] = copy.deepcopy(consumer['shards'][self.CROSSING])
+                    elif fault == 'archive digest':
+                        legacy['evidence'][0]['sha256'] = archive['sha256']
+                    elif fault == 'provider id':
+                        legacy['evidence'][0]['locator'] = f'https://api.github.com/repos/example/test/actions/artifacts/{provider_id}/zip'
+                    elif fault == 'provider note':
+                        legacy['evidence'][0]['note'] = f'artifact_id={provider_id}'
+                    elif fault == 'shard note':
+                        legacy['evidence'][0]['note'] = f'shard={self.CROSSING}'
+                    elif fault == 'timing alias':
+                        ledger['timing_evidence'][self.CROSSING + '-foreign'] = timing
+                    elif fault == 'historical name':
+                        ledger['timing_evidence'][next(iter(legacy['shards']))] = timing
+                    path.write_bytes(runtime.canonical(ledger))
+                    reasons = [] if fault == 'none' else ['missing_measurement']
+                    self.assertEqual({'status': 'rejected' if reasons else 'not_applicable', 'reasons': reasons},
+                                     runtime.check(self.head, self.head, path))
+                    consumer['shards'][self.CROSSING]['estimated_seconds'] += 1
+                    path.write_bytes(runtime.canonical(ledger))
+                    self.assertEqual({'status': 'rejected', 'reasons': ['invalid_estimate', *reasons]},
+                                     runtime.check(None, self.head, path))
+
     def test_consumer_sizing_ceiling(self):
         timing = self.ledger['timing_evidence'][self.CROSSING]
         observed, workers = timing['observed_seconds'], timing['observed_workers']

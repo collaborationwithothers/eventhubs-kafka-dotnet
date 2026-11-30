@@ -2546,8 +2546,27 @@ def consumer_receipt_inventory(config, paths):
             inventory[name] = entry
     # The pinned mapping authenticates source, kind, locator/ID, digest and
     # receipt metadata for each name, including distinct artifact IDs/digests.
-    return (inventory.keys() == CONSUMER_RECEIPTS.keys()
-            and digest(canonical(inventory)) == CONSUMER_PROVIDER_INVENTORY_SHA256)
+    if (inventory.keys() != CONSUMER_RECEIPTS.keys()
+            or digest(canonical(inventory)) != CONSUMER_PROVIDER_INVENTORY_SHA256):
+        return False
+
+    # Inspect claims outside the three owning targets as well. Historical
+    # archives may be shared with each other, but none owns a consumer receipt.
+    digests = {entry['sha256'] for entry in inventory.values()}
+    artifact_ids = {entry['locator'].rsplit('/', 1)[-1] for entry in inventory.values()}
+    reserved_fields = {f'shard={name}' for name in inventory} | {f'artifact_id={n}' for n in artifact_ids}
+    for path, record in config['targets'].items():
+        if path in paths:
+            continue
+        if inventory.keys() & record['shards'].keys():
+            return False
+        for entry in record['evidence']:
+            claimed_ids = re.findall(r'\b(?:artifacts/|artifact )([0-9]+)\b', entry['locator'])
+            if (entry['sha256'] in digests or artifact_ids.intersection(claimed_ids)
+                    or reserved_fields.intersection(entry['note'].split())):
+                return False
+    return all(name in inventory or timing.get('artifact_sha256') not in digests
+               for name, timing in config['timing_evidence'].items())
 
 
 def consumer_timing_within_limits(observed, estimated, workers):
