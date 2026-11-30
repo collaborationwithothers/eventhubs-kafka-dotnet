@@ -3717,9 +3717,12 @@ class ProductionLayoutTests(unittest.TestCase):
                     for ref in refs:
                         actual = resolved[ref]
                         self.assertEqual(str(20000 - int(ref)), actual)
-                        isolated = [dict(row, status="Killed") if row["id"] == actual else row for row in rows]
+                        isolated = [dict(row, status="Killed", statusReason=None) if row["id"] == actual else row
+                                    for row in rows]
                         outcomes = workflow.merge_isolated(outcomes, by_id[actual], isolated)
-                    tested.extend(row["id"] for row in outcomes if row["status"] in workflow.TESTED)
+                    sibling = [row["id"] for row in outcomes if row["status"] in workflow.TESTED]
+                    self.assertCountEqual(sibling, [resolved[ref] for ref in refs])
+                    tested.extend(sibling)
                 self.assertCountEqual(by_id.keys(), tested)
 
     def test_exact_unmocked_layout_selectors_and_static_owners(self):
