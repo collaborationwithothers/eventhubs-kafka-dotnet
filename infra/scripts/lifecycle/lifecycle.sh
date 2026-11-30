@@ -284,12 +284,15 @@ class Lifecycle:
             time.sleep(min(5, remaining))
         raise Failure("Job deadline exceeded", 124)
 
-    def collect_job(self, job):
+    def collect_job(self, job, destination_name=None):
         label(job)
+        # A C06 successor Job has its first instance's name; its evidence goes to "<job>.successor" so that the first instance's files stay.
+        if destination_name is not None and destination_name != job + ".successor":
+            raise Failure("invalid collection destination")
         artifacts = Path(require("PARCHWELL_ARTIFACT_DIRECTORY")).resolve()
         if artifacts == self.private or artifacts in self.private.parents or self.private in artifacts.parents:
             raise Failure("artifact and private directories must be separate")
-        destination = artifacts / job
+        destination = artifacts / (job if destination_name is None else destination_name)
         destination.mkdir(parents=True, exist_ok=True)
         end = time.monotonic() + 180
         gaps = []
@@ -332,7 +335,7 @@ class Lifecycle:
         # holds bytes it is not requested or opened here: opening it would truncate the streamed log, and a failed request would
         # leave it empty. An empty leaf holds nothing to lose, so it is collected as any other log is.
         marker = self.private / (job + ".streamed-log")
-        streamed = marker.read_text().strip() if marker.is_file() else None
+        streamed = marker.read_text().strip() if destination_name is None and marker.is_file() else None
         for name, containers in selections:
             for container, kind in containers:
                 path = destination / (name + "." + kind + "." + container + ".log")
@@ -378,7 +381,7 @@ def main(argv):
             raise Failure("lifecycle command is required")
         operation, *args = argv
         expected = 2 if operation == "wait-job" else 1 if operation == "collect-job" else 0
-        if len(args) != expected:
+        if len(args) != expected and not (operation == "collect-job" and len(args) == 2):
             raise Failure("invalid command arguments")
         lifecycle = Lifecycle()
         if operation in {action + "-" + root for action in ("init", "plan", "apply") for root in ("cluster", "ephemeral")} or operation == "destroy-ephemeral":

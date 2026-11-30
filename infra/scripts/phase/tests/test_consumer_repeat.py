@@ -817,6 +817,372 @@ class C18StopTests(unittest.TestCase):
             self.assertEqual('safety_stop', records[mode]['reason'])
 
 
+SEVEN = ['consumer-subject', 'consumer-witness', 'consumer-readiness', 'start-line', 'loadgen', 'consumer-successor', 'verify']
+
+
+class C06Fake(StopFake):
+    """The stop fake plus a scripted exit code for each apply of the subject Job: the first is the member start, the second the successor."""
+    def __init__(self, test):
+        super().__init__(test)
+        self.subject_apply_codes = [0, 0]
+        self.subject_applies = 0
+
+    def __call__(self, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+        args = list(map(str, args))
+        if args[:3] == ['kubectl', 'apply', '-f'] and Path(args[3]).stem == 'rendered-' + self.test.subject:
+            self.calls.append((tuple(args), seconds, self.test.now))
+            self.subject_applies += 1
+            return self.subject_apply_codes[self.subject_applies - 1] if self.subject_applies <= len(self.subject_apply_codes) else 0
+        return super().__call__(instance, args, seconds, output, maximum)
+
+
+class C06SuccessorTests(unittest.TestCase):
+    """The C06 repeat (plan c06-run 3B.2, requirements W3 to W10 and W13 to W15): the stop, the end confirmation and the successor Job.
+
+    One repeat runs. The clock, the watch and the delete wait are fakes. The load generator's wait blocks until the stop thread has
+    ended, so the order of the two threads' commands is fixed.
+    """
+    main, name, apply, wait = (ConsumerRepeatTests.main, ConsumerRepeatTests.name, ConsumerRepeatTests.apply, ConsumerRepeatTests.wait)
+    utc, wait_until, before_delete = C18StopTests.utc, C18StopTests.wait_until, C18StopTests.before_delete
+    start_watch, start_log, records, evidence = C18StopTests.start_watch, C18StopTests.start_log, C18StopTests.records, C18StopTests.evidence
+    calls_of, terminated_script, delete_argv = C18StopTests.calls_of, C18StopTests.terminated_script, C18StopTests.delete_argv
+    SUBJECT_WAIT = 1640  # the first Job's wait at 160 s: 1800 s from its apply at 0 s
+    SUCCESSOR_WAIT = 1500  # the successor's wait at 460 s: 1800 s from its apply at 160 s
+    WITNESS_WAIT = 1340
+
+    def setUp(self):
+        ConsumerRepeatTests.setUp(self)
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'] = 'C06'
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.fake = C06Fake(self)
+        self.subject = self.name('consumer-subject', 1)
+        self.watch_script = self.terminated_script()
+        self.watches = []
+        self.logs = []
+        self.start_line_at = 100.0
+        self.thread_done = threading.Event()
+        self.s5_saw_thread = None
+        self.safety = False
+        self.fake.hooks.append(self.hook)
+
+    def hook(self, args):
+        if args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job']:
+            if args[3] == self.name('start-line', 1):
+                self.now = START + self.start_line_at
+            elif args[3] == self.name('loadgen', 1):
+                self.s5_saw_thread = self.thread_done.wait(5)  # S5 runs while the stop thread works; S6 starts only after both
+                self.now += 300
+
+    def run_repeats(self, slots=(1,), extra=()):
+        original = consumer_repeat.ConsumerRepeats.c06_stop
+
+        def stop_thread(instance, stop):
+            try:
+                original(instance, stop)
+            finally:
+                self.thread_done.set()
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(phase.Phase, 'run', autospec=True, side_effect=self.fake))
+        stack.enter_context(patch.object(phase.Phase, 'sleep', side_effect=lambda seconds: setattr(self, 'now', self.now + seconds)))
+        stack.enter_context(patch.object(time, 'monotonic', side_effect=lambda: self.now))
+        stack.enter_context(patch.object(consumer_repeat, 'SLOTS', slots))
+        stack.enter_context(patch.object(consumer_repeat, 'utc', side_effect=self.utc))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'wait_until', autospec=True, side_effect=self.wait_until))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'start_watch', autospec=True, side_effect=self.start_watch))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'start_log', autospec=True, side_effect=self.start_log))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'c06_stop', autospec=True, side_effect=stop_thread))
+        stack.enter_context(patch.object(phase.Phase, 'consumer_repeats', lambda instance: consumer_repeat.ConsumerRepeats(instance, phase.strict_json)))
+        for manager in extra:
+            stack.enter_context(manager)
+        with stack, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return phase.main(['run-repeats'])
+
+    def state(self):
+        return json.loads((self.artifacts / 'phase-status.json').read_text())
+
+    def collect(self, *destination):
+        return ('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job', self.subject, *destination)
+
+    def delete_job(self):
+        return ('kubectl', 'delete', 'job', self.subject, '-n', 'parchwell', '--ignore-not-found', '--cascade=foreground', '--wait=true',
+                '--timeout=90s', '--request-timeout=30s')
+
+    def assert_not_attempted(self, mode, reason):
+        record = self.records()[mode]
+        self.assertEqual(('not_attempted', reason), (record['outcome'], record['reason']), mode)
+
+    def assert_no_successor_apply(self):
+        self.assertEqual(1, self.fake.subject_applies)  # only the member start applied the subject Job
+
+    # W3
+    def test_order(self):
+        self.assertEqual(0, self.run_repeats())
+        self.assertTrue(self.s5_saw_thread)
+        records = [record for record in self.state()['modes'] if record['repeat'] == 1]
+        self.assertEqual(SEVEN, [record['mode'] for record in records])
+        by_mode = {record['mode']: record for record in records}
+        self.assertEqual(('complete', 0, 0, 0, 0), tuple(by_mode['consumer-subject'][key] for key in ('outcome', 'wait', 'collect', 'delete', 'confirm')))
+        successor = by_mode['consumer-successor']
+        self.assertEqual((self.subject, 'complete', 0, 0, 0), (successor['job'], successor['outcome'], successor['apply'], successor['wait'], successor['collect']))
+        calls = [call[0] for call in self.fake.calls]
+        thread = [args for args in calls if args in (self.delete_argv(), self.collect(), self.delete_job(), self.apply('consumer-subject', 1))
+                  or args == self.wait('consumer-subject', 1, self.SUBJECT_WAIT)]
+        self.assertEqual([self.apply('consumer-subject', 1), self.delete_argv(), self.wait('consumer-subject', 1, self.SUBJECT_WAIT), self.collect(),
+                          self.delete_job(), self.apply('consumer-subject', 1)], thread)
+        applied = [i for i, args in enumerate(calls) if args == self.apply('consumer-subject', 1)][1]
+        wait_successor = calls.index(self.wait('consumer-subject', 1, self.SUCCESSOR_WAIT))
+        collect_successor = calls.index(self.collect(self.subject + '.successor'))
+        wait_witness = calls.index(self.wait('consumer-witness', 1, self.WITNESS_WAIT))
+        verify = calls.index(self.apply('verify', 1))
+        self.assertTrue(applied < wait_successor < collect_successor < wait_witness < verify)
+        self.assertTrue(calls.index(self.apply('start-line', 1)) < calls.index(self.delete_argv()))
+        self.assertEqual(self.fake.calls[calls.index(self.collect(self.subject + '.successor'))][1], 210)
+        self.assertEqual(('complete', None), (by_mode['verify']['outcome'], by_mode['verify'].get('reason')))
+        evidence = self.evidence()
+        self.assertEqual('c06_pod_stop', evidence['dialect'])
+        self.assertEqual(sorted(['schema_version', 'dialect', 'pod', 'pod_uid', 'node', 'start_line_returned_at', 'scheduled_at', 'issued_at',
+                                 'delete_exit_code', 'deletion_timestamp', 'deletion_grace_period_seconds', 'watch_started', 'watch_events',
+                                 'watch_malformed', 'terminated', 'terminated_received_at', 'deleted_received_at', 'log_stream_started',
+                                 'failure_line_reason', 'end_confirmed_at']), sorted(evidence))
+        self.assertEqual(('2026-11-28T10:02:40.000Z', 0), (evidence['end_confirmed_at'], evidence['delete_exit_code']))
+        self.assertTrue(all(stream.stopped for stream in self.watches + self.logs))
+
+    # W4
+    def test_end_confirmed_at_59_seconds(self):
+        self.watch_script = self.terminated_script(received=160.0 + 59)
+        self.assertEqual(0, self.run_repeats())
+        self.assertEqual(2, self.fake.subject_applies)
+
+    def test_end_not_confirmed_at_61_seconds(self):
+        self.watch_script = self.terminated_script(received=160.0 + 61)
+        self.assertEqual(1, self.run_repeats())
+        self.assert_unconfirmed_repeat()
+
+    def test_end_never_terminated(self):
+        self.watch_script = lambda name: [('MODIFIED', stop_pod('pod-' + self.subject, deletion='2026-11-28T10:03:10Z'), 161.0)]
+        self.assertEqual(1, self.run_repeats())
+        self.assert_unconfirmed_repeat()
+
+    def assert_unconfirmed_repeat(self):
+        self.assert_no_successor_apply()
+        self.assert_not_attempted('consumer-successor', 'consumer_stop_unconfirmed')
+        self.assert_not_attempted('verify', 'consumer_stop_unconfirmed')
+        self.assertEqual(1, len(self.calls_of('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job', self.subject)))
+        self.assertIn(self.delete_job(), [call[0] for call in self.fake.calls])  # the first Job is collected, deleted and confirmed
+
+    # W5
+    def test_delete_failure_is_unconfirmed(self):
+        self.fake.delete_code = 1
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(1, self.evidence()['delete_exit_code'])
+        self.assert_unconfirmed_repeat()
+
+    # W6
+    def test_job_delete_unconfirmed(self):
+        self.fake.responses[self.delete_job()] = (1, '')
+        self.assertEqual(1, self.run_repeats())
+        self.assert_no_successor_apply()
+        self.assert_not_attempted('consumer-successor', 'consumer_delete_unconfirmed')
+        self.assertTrue(self.state()['safety_stop'])
+        self.assertEqual((1, 'complete'), (self.records()['consumer-subject']['delete'], self.records()['consumer-subject']['outcome']))
+
+    # W7 and plan check P2-2
+    def test_successor_apply_failed(self):
+        self.fake.subject_apply_codes = [0, 1]
+        self.assertEqual(1, self.run_repeats())
+        successor = self.records()['consumer-successor']
+        self.assertEqual(('apply_failed', 1, 0, 0), (successor['outcome'], successor['apply'], successor['delete'], successor['confirm']))
+        self.assert_not_attempted('verify', 'consumer_apply_failed')
+        calls = [call[0] for call in self.fake.calls]
+        failed = [i for i, args in enumerate(calls) if args == self.apply('consumer-subject', 1)][1]
+        self.assertEqual(2, calls[failed:].count(self.delete_job()) + calls[failed:].count(('kubectl', 'get', 'pods', '-n', 'parchwell', '-l',
+                                                                                              'job-name=' + self.subject, '-o', 'json', '--request-timeout=30s')))
+        self.assertNotIn(self.wait('consumer-subject', 1, self.SUCCESSOR_WAIT), calls)
+
+    def test_successor_render_failed(self):
+        original = phase.Phase.render
+        count = {'subject': 0}
+
+        def render(instance, mode, repeat, *args, **kwargs):
+            if mode == 'consumer-subject':
+                count['subject'] += 1
+                if count['subject'] == 2:
+                    instance.render_code = 1
+                    return None
+            return original(instance, mode, repeat, *args, **kwargs)
+
+        self.assertEqual(1, self.run_repeats(extra=[patch.object(phase.Phase, 'render', render)]))
+        self.assertEqual(('render_failed', 1), (self.records()['consumer-successor']['outcome'], self.records()['consumer-successor']['render']))
+        self.assert_not_attempted('verify', 'consumer_apply_failed')
+
+    # W8
+    def test_successor_wait_exhausted_wins(self):
+        self.fake.responses[self.wait('consumer-subject', 1, self.SUCCESSOR_WAIT)] = (124, '')
+        self.assertEqual(1, self.run_repeats())
+        self.assert_not_attempted('verify', 'consumer_wait_exhausted')
+        self.assertEqual('unknown', self.records()['consumer-successor']['outcome'])
+        self.assertIn(self.delete_job(), [call[0] for call in self.fake.calls][self.fake.calls.index(next(c for c in self.fake.calls if c[0] == self.collect(self.subject + '.successor'))):])
+
+    # W9
+    def test_safety_stop_before_successor(self):
+        def on_collect(args):
+            if tuple(args) == self.collect():
+                self.safety = True  # a safety stop appears during S4c
+
+        self.fake.hooks.append(on_collect)
+        self.assertEqual(1, self.run_repeats(extra=[patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop', lambda instance: self.safety)]))
+        self.assert_no_successor_apply()
+        self.assert_not_attempted('consumer-successor', 'safety_stop')
+
+    def test_a_torn_read_of_the_state_file_is_retried_and_an_unreadable_file_is_a_safety_stop(self):
+        # The main thread rewrites phase-status.json in place, so the stop thread can read it half written.
+        failures = {'left': 3}
+        saved = consumer_repeat.ConsumerRepeats.safety_stop
+
+        def torn(instance):
+            if failures['left'] > 0 and threading.current_thread() is not threading.main_thread():
+                failures['left'] -= 1
+                raise phase.Failure('torn')
+            return saved(instance)
+
+        with patch.object(consumer_repeat, 'SAFETY_READ_RETRY_SECONDS', 0):
+            self.assertEqual(0, self.run_repeats(extra=[patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop', torn)]))
+        self.assertEqual(2, self.fake.subject_applies)  # the successor was applied after the retries
+        self.assertEqual(0, failures['left'])
+        self.setUp()
+
+        def unreadable(instance):
+            if threading.current_thread() is not threading.main_thread():
+                raise phase.Failure('torn')
+            return saved(instance)
+
+        with patch.object(consumer_repeat, 'SAFETY_READ_RETRY_SECONDS', 0):
+            self.run_repeats(extra=[patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop', unreadable)])
+        self.assert_no_successor_apply()
+        self.assert_not_attempted('consumer-successor', 'safety_stop')
+
+    # W10
+    def test_successor_evidence_does_not_overwrite_first(self):
+        self.assertEqual(0, self.run_repeats())
+        collects = [call[0] for call in self.fake.calls if call[0][:3] == ('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job') and call[0][3] == self.subject]
+        self.assertEqual([self.collect(), self.collect(self.subject + '.successor')], collects)
+        self.assertTrue((self.artifacts / self.subject / 'pod-stop.json').is_file())
+        self.assertFalse((self.artifacts / (self.subject + '.successor') / 'pod-stop.json').exists())
+
+    # W14 and plan check P2-3
+    def stale_save(self):
+        """A run_mode for S5 that saves its copy of the state after the stop thread ended, as run_mode saves its own copy whole."""
+        original = phase.Phase.run_mode
+
+        def run_mode(instance, mode, repeat, *args, **kwargs):
+            if mode != 'loadgen':
+                return original(instance, mode, repeat, *args, **kwargs)
+            snapshot = json.loads(json.dumps(instance.state()))
+            record = original(instance, mode, repeat, *args, **kwargs)
+            self.thread_done.wait(5)
+            snapshot['modes'] = [r for r in snapshot['modes']] + ([record] if record not in snapshot['modes'] else [])
+            instance.save_state(snapshot)
+            return record
+
+        return patch.object(phase.Phase, 'run_mode', run_mode)
+
+    def saving_threads(self):
+        saved = phase.Phase.save_state
+        threads = []
+
+        def save_state(instance, state):
+            threads.append(threading.current_thread())
+            saved(instance, state)
+
+        return threads, patch.object(phase.Phase, 'save_state', save_state)
+
+    def test_c06_stop_thread_results_survive_loadgen_save(self):
+        for confirmed in (True, False):
+            with self.subTest(first_job_delete_confirmed=confirmed):
+                self.setUp()
+                if not confirmed:
+                    self.fake.responses[self.delete_job()] = (1, '')
+                threads, patch_save = self.saving_threads()
+                self.run_repeats(extra=[self.stale_save(), patch_save])
+                self.assertEqual({threading.main_thread()}, set(threads))  # the stop thread saved nothing
+                state = self.state()
+                self.assertEqual(SEVEN if confirmed else SEVEN, [record['mode'] for record in state['modes'] if record['repeat'] == 1])
+                subject = self.records()['consumer-subject']
+                self.assertEqual((0 if confirmed else 1, 0), (subject['delete'], subject['confirm']))
+                self.assertEqual(not confirmed, bool(state.get('safety_stop')))
+
+    # W15
+    def test_c06_first_job_wait_unknown(self):
+        self.fake.responses[self.wait('consumer-subject', 1, self.SUBJECT_WAIT)] = (124, '')
+        self.assertEqual(1, self.run_repeats())
+        self.assert_no_successor_apply()
+        self.assertEqual('unknown', self.records()['consumer-subject']['outcome'])
+        self.assertIn(self.delete_job(), [call[0] for call in self.fake.calls])
+        self.assert_not_attempted('consumer-successor', 'consumer_wait_exhausted')
+        self.assert_not_attempted('verify', 'consumer_wait_exhausted')
+
+    # The start line did not complete: no stop, so no thread and no successor; the first instance ends by itself.
+    def test_start_line_failed(self):
+        self.fake.responses[self.wait('start-line', 1, 150)] = (1, '')
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual([], self.calls_of('kubectl', 'delete', 'pod'))
+        self.assertEqual(SEVEN, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
+        self.assert_not_attempted('consumer-successor', 'consumer_stop_unconfirmed')
+
+    # W13
+    def test_c06_phase_budget(self):
+        phase_seconds, reserve = consumer_repeat.budget('C06')
+        self.assertEqual((reserve + 2800, 6600), (phase_seconds, reserve))
+        for late, reason in ((1, 'orchestration_deadline'), (0, None)):
+            with self.subTest(seconds_short=late):
+                self.setUp()
+
+                def at_verify(args, late=late):
+                    if args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job'] and args[3] == self.name('verify', 1):
+                        self.now = START + phase_seconds - reserve + late  # repeat 2 then finds `reserve - late` seconds left
+
+                self.fake.hooks.append(at_verify)
+                self.run_repeats(slots=(1, 2))
+                repeat_two = [record for record in self.state()['modes'] if record['repeat'] == 2]
+                self.assertEqual(SEVEN, [record['mode'] for record in repeat_two])
+                self.assertEqual(reason, repeat_two[0].get('reason') if reason else None)
+                if reason:
+                    self.assertTrue(all(record.get('reason') == reason for record in repeat_two))
+                else:
+                    self.assertNotEqual('not_attempted', repeat_two[0]['outcome'])
+
+    def test_worst_case_sums_and_reserve(self):
+        self.assertEqual((5042, 5042, 5042), tuple(consumer_repeat.worst_case_seconds(name) for name in ('C01', 'C03', 'C10')))
+        self.assertEqual(5097, consumer_repeat.worst_case_seconds('C18'))
+        worst = consumer_repeat.worst_case_seconds('C06')
+        self.assertEqual(6541, worst)
+        self.assertEqual(-(-worst // 100) * 100, consumer_repeat.C06_REPEAT_RESERVE_SECONDS)
+        self.assertEqual((7200, 5100), consumer_repeat.budget('C18'))
+        self.assertEqual((7200, 5100), consumer_repeat.budget('C01'))
+
+    # Every path that appends records for a C06 repeat appends the same seven.
+    def test_pod_unavailable_appends_seven_records(self):
+        self.fake.pods = lambda job: {'items': []}
+        self.assertEqual(1, self.run_repeats())
+        records = [record for record in self.state()['modes'] if record['repeat'] == 1]
+        self.assertEqual(['consumer-subject', 'consumer-witness', 'consumer-readiness', 'start-line', 'loadgen', 'consumer-successor', 'verify'],
+                         [record['mode'] for record in records])
+        self.assert_not_attempted('consumer-successor', 'consumer_stop_pod_unavailable')
+
+    def test_storage_check_exhaustion_appends_seven_records_per_repeat(self):
+        self.fake.logs = {}
+        original = Fake.check_log
+        self.fake.check_log = lambda job: 'consumer_storage_check result=failed cause=x\n'
+        with patch.object(consumer_repeat, 'STORAGE_CHECK_CAP_SECONDS', 0):
+            self.assertEqual(1, self.run_repeats(slots=(1, 2, 3, 4, 5)))
+        for repeat in range(1, 6):
+            modes = [record['mode'] for record in self.state()['modes'] if record['repeat'] == repeat]
+            self.assertEqual(SEVEN, modes, repeat)
+        self.assertIsNotNone(original)
+
+
 def call_is_stop_listing(call):
     return call[0][:3] == ('kubectl', 'get', 'pods')
 

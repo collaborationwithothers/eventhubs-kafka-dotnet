@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C03, C10, C18) with a subject and a witness member Job per repeat.
+"""Run the five repeats of a consumer scenario (C01, C03, C06, C10, C18) with a subject and a witness member Job per repeat.
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -56,14 +56,83 @@ LIST_LIMIT = 1000
 WAIT_MARGIN_SECONDS = 90
 COLLECT_SECONDS = 210
 RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
-# C18 only (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2.
-STOP_SCENARIOS = ("C18",)
+# C18 and C06 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2.
+STOP_SCENARIOS = ("C18", "C06")
+# C06 only (S4b to S4d): after the stop, the first subject instance's Job is replaced by a successor Job with the same name.
+SUCCESSOR_SCENARIOS = ("C06",)
+SUBJECT_MODE = "consumer-subject"
+SUCCESSOR_MODE = "consumer-successor"
+END_CONFIRM_SECONDS = 60  # policy values of decision 7277628363 point 4: the cap and the poll of step S4b, not measurements
+END_POLL_SECONDS = 1
+SAFETY_READ_ATTEMPTS = 20
+SAFETY_READ_RETRY_SECONDS = 0.05
+WAIT_EXHAUSTED = "consumer_wait_exhausted"
+DELETE_UNCONFIRMED = "consumer_delete_unconfirmed"
+SUCCESSOR_APPLY_FAILED = "consumer_apply_failed"
 STOP_AFTER_START_LINE_SECONDS = 60
 SUBJECT_CONTAINER = "enrichment-consumer"
 STOP_LOG_BYTE_LIMIT = 1048576
 STOP_POD_UNAVAILABLE = "consumer_stop_pod_unavailable"
 STOP_UNCONFIRMED = "consumer_stop_unconfirmed"
+# Command bounds, from phase.py (render 120 s, apply 60 s, wait deadline + WAIT_MARGIN_SECONDS, collect COLLECT_SECONDS), delete_confirm below
+# (120 s and 30 s) and the member Job deadlines of charts/parchwell/values.yaml. The worst case of a repeat is a sum of these bounds, not a measurement.
+RENDER_SECONDS = 120
+APPLY_SECONDS = 60
+DELETE_CONFIRM_SECONDS = 150
+MEMBER_DEADLINE_SECONDS = 1800
+START_LINE_DEADLINE_SECONDS = 150
+LOADGEN_DEADLINE_SECONDS = 1140
+VERIFY_DEADLINE_SECONDS = 750
+POD_READ_SECONDS = 30  # the C18 and C06 read of the subject's pod
+STREAM_STOP_SECONDS = 25  # the bounded stop of the watch (15 s) and of the log stream (10 s)
+POD_DELETE_SECONDS = 60  # the command bound of the pod delete
 FAILURE_LINE = re.compile(r"consumer_processing_failed reason=([a-z_]{1,64}) ")
+
+
+def worst_case_seconds(scenario):
+    """The configured worst case of one repeat, from command bounds: every step takes its maximum.
+
+    A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
+    Run as a script, this module prints the sums for C01, C18 and C06; docs/operations/consumer-workflow.md records them.
+    """
+    def job(deadline):  # render, apply, wait to the deadline plus the margin, collect
+        return RENDER_SECONDS + APPLY_SECONDS + deadline + WAIT_MARGIN_SECONDS + COLLECT_SECONDS
+
+    def wait_end(start, applied):
+        return start + max(1, MEMBER_DEADLINE_SECONDS - (start - applied)) + WAIT_MARGIN_SECONDS
+
+    stop = scenario in STOP_SCENARIOS
+    subject_applied = RENDER_SECONDS + APPLY_SECONDS
+    witness_applied = subject_applied + RENDER_SECONDS + APPLY_SECONDS
+    now = witness_applied + READINESS_CAP_SECONDS + (POD_READ_SECONDS if stop else 0)
+    start_line_returns = now + job(START_LINE_DEADLINE_SECONDS)
+    loadgen_ends = start_line_returns + job(LOADGEN_DEADLINE_SECONDS)
+    if scenario in SUCCESSOR_SCENARIOS:
+        # The stop thread runs beside S5: 60 s delay, the pod delete, S4b, the stream stops, S4c (wait, collect, delete_confirm) and S4d.
+        thread = start_line_returns + STOP_AFTER_START_LINE_SECONDS + POD_DELETE_SECONDS + END_CONFIRM_SECONDS + STREAM_STOP_SECONDS
+        thread = wait_end(thread, subject_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS + RENDER_SECONDS + APPLY_SECONDS
+        successor_applied = thread
+        now = max(loadgen_ends, thread)
+        for applied in (successor_applied, witness_applied):  # S6 (successor), then S7 (witness)
+            now = wait_end(now, applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+    else:
+        now = loadgen_ends + (STREAM_STOP_SECONDS if stop else 0)
+        for applied in (subject_applied, witness_applied):
+            now = wait_end(now, applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+    return now + job(VERIFY_DEADLINE_SECONDS)
+
+
+# Policy values (decision 7277628363 point 5), not measurements: the C06 reserve is worst_case_seconds("C06") rounded up to 100 s,
+# and the C06 phase budget is that reserve plus 2800 s. Every other consumer scenario keeps the two values above.
+C06_REPEAT_RESERVE_SECONDS = 6600
+C06_PHASE_SECONDS = C06_REPEAT_RESERVE_SECONDS + 2800
+
+
+def budget(scenario):
+    """(phase budget, repeat reserve) in seconds."""
+    if scenario == "C06":
+        return C06_PHASE_SECONDS, C06_REPEAT_RESERVE_SECONDS
+    return CONSUMER_PHASE_SECONDS, CONSUMER_REPEAT_RESERVE_SECONDS
 
 
 class ConsumerRepeats:
@@ -93,8 +162,27 @@ class ConsumerRepeats:
     def safety_stop(self):
         return bool(self.p.state().get("safety_stop", False))
 
+    def safety_stop_from_thread(self):
+        """safety_stop() for the C06 stop thread. The main thread rewrites phase-status.json in place (truncate, then write), so a read
+        from this thread can see a torn file; it is retried, and a file that stays unreadable counts as a safety stop (no new Job)."""
+        for _ in range(SAFETY_READ_ATTEMPTS):
+            try:
+                return self.safety_stop()
+            except Exception:  # phase.Failure from the strict JSON reader; this module cannot import it
+                time.sleep(SAFETY_READ_RETRY_SECONDS)
+        return True
+
     def job(self, mode, repeat):
         return self.p.mode_job(self.p.read("phase.json"), mode, repeat)
+
+    def scenario(self):
+        return self.p.read("phase.json")["scenario"]
+
+    def successor_record(self, repeat, **fields):
+        """The state record of a C06 successor. Its rendered Job is the subject Job of the repeat, so it has that Job's name."""
+        record = self.blank(SUCCESSOR_MODE, repeat, self.job(SUBJECT_MODE, repeat))
+        record.update(fields)
+        return record
 
     # -- the phase -------------------------------------------------------------------------------------------
 
@@ -104,10 +192,11 @@ class ConsumerRepeats:
                 self.skip_repeat(repeat, "safety_stop" if self.safety_stop() else STORAGE_CHECK_NOT_READY)
             return int(any(record["outcome"] in BAD_OUTCOMES for record in self.p.state()["modes"]))
         started = time.monotonic()  # the check above is not part of the consumer phase budget
+        phase_seconds, reserve_seconds = budget(self.scenario())
         for repeat in SLOTS:
             if self.safety_stop():
                 self.skip_repeat(repeat, "safety_stop")
-            elif started + CONSUMER_PHASE_SECONDS - time.monotonic() < CONSUMER_REPEAT_RESERVE_SECONDS:
+            elif started + phase_seconds - time.monotonic() < reserve_seconds:
                 self.skip_repeat(repeat, "orchestration_deadline")
             else:
                 self.repeat(repeat)
@@ -207,8 +296,15 @@ class ConsumerRepeats:
             record["reason"] = reason
             self.append(record)
         self.append(self.readiness_record(repeat, outcome="not_attempted", reason=reason))
-        for mode in ("start-line", "loadgen", "verify"):
+        self.skip_modes(repeat, reason)
+
+    def skip_modes(self, repeat, reason):
+        """Append the start-line, load generator and verify records as not attempted; C06 adds its successor record between the last two."""
+        for mode in ("start-line", "loadgen"):
             self.p.run_mode(mode, repeat, skip_reason=reason)
+        if self.scenario() in SUCCESSOR_SCENARIOS:
+            self.append(self.successor_record(repeat, outcome="not_attempted", reason=reason))
+        self.p.run_mode("verify", repeat, skip_reason=reason)
 
     def readiness_record(self, repeat, **fields):
         record = {"job": self.job(READINESS_MODE, repeat), "repeat": repeat, "mode": READINESS_MODE,
@@ -229,19 +325,21 @@ class ConsumerRepeats:
             return
         readiness = self.readiness(repeat, applied_at["witness"])
         if readiness != "ready":
-            for mode in ("start-line", "loadgen", "verify"):
-                self.p.run_mode(mode, repeat, skip_reason="consumer_assignment_not_observed")
+            self.skip_modes(repeat, "consumer_assignment_not_observed")
             self.stop_members(members, "consumer_assignment_not_observed")
             return
         stop = None
-        if self.p.read("phase.json")["scenario"] in STOP_SCENARIOS:
+        successor = self.scenario() in SUCCESSOR_SCENARIOS
+        if self.scenario() in STOP_SCENARIOS:
             stop = self.stop_prepare(members["subject"]["record"]["job"])
             if stop["pod"] is None:
                 self.stop_write(stop)
-                for mode in ("start-line", "loadgen", "verify"):
-                    self.p.run_mode(mode, repeat, skip_reason=STOP_POD_UNAVAILABLE)
+                self.skip_modes(repeat, STOP_POD_UNAVAILABLE)
                 self.stop_members(members, STOP_POD_UNAVAILABLE)
                 return
+            if successor:
+                stop["c06"] = {"repeat": repeat, "applied_at": applied_at["subject"], "deadline": members["subject"]["record"]["deadline"], "wait": None, "collect": None, "delete": None,
+                               "confirm": None, "delete_confirmed": None, "outcome": None, "skipped": None, "successor": None}
         try:
             start = self.p.run_mode("start-line", repeat)
             if stop is not None:
@@ -249,15 +347,19 @@ class ConsumerRepeats:
             self.p.run_mode("loadgen", repeat)
             if stop is not None and stop["thread"] is not None:
                 stop["thread"].join()
-            exhausted = False
-            for role, _ in MEMBERS:
-                after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
-                exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
+            if successor:
+                exhausted, reason = self.finish_successor_repeat(repeat, members, applied_at, stop)
+            else:
+                exhausted, reason = False, None
+                for role, _ in MEMBERS:
+                    after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
+                    exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
         finally:
             if stop is not None:
                 self.stop_end(stop)
-        skip = "consumer_wait_exhausted" if exhausted else STOP_UNCONFIRMED if stop is not None and not stop["confirmed"] else None
-        self.p.run_mode("verify", repeat, skip_reason=skip)
+        if not successor and stop is not None and not stop["confirmed"]:
+            reason = STOP_UNCONFIRMED
+        self.p.run_mode("verify", repeat, skip_reason=WAIT_EXHAUSTED if exhausted else reason)
 
     def not_started(self, repeat, members, reason):
         """Rule 2: a member did not start. Missing member records, the four later records, then stop the members."""
@@ -267,8 +369,7 @@ class ConsumerRepeats:
                 record["reason"] = reason
                 members[role] = {"index": self.append(record), "record": record, "role": role, "mode": mode}
         self.append(self.readiness_record(repeat, outcome="not_attempted", reason=reason))
-        for mode in ("start-line", "loadgen", "verify"):
-            self.p.run_mode(mode, repeat, skip_reason=reason)
+        self.skip_modes(repeat, reason)
         self.stop_members(members, reason)
 
     # -- the C18 stop (docs/operations/consumer-workflow.md "Order of one repeat", S3a, S4a and S6) ------------------------------------
@@ -294,7 +395,7 @@ class ConsumerRepeats:
         """
         stop = {"job": job, "pod": None, "pod_uid": None, "node": None, "watch": None, "log": None, "log_path": None,
                 "thread": None, "start_line_returned_at": None, "scheduled_at": None, "issued_at": None, "delete_exit_code": None,
-                "confirmed": False}
+                "confirmed": False, "end_confirmed_at": None, "written": False}
         listing = self.p.private / f"{job}-stop-pods.json"
         if self.p.run(["kubectl", "get", "pods", "-n", "parchwell", "-l", f"job-name={job}", "-o", "json", "--request-timeout=30s"],
                       30, output=listing, maximum=4 * 1024 * 1024):
@@ -327,7 +428,7 @@ class ConsumerRepeats:
         stop["scheduled_at"] = stop["start_line_returned_at"] + timedelta(seconds=STOP_AFTER_START_LINE_SECONDS)
         if not start_line_complete:
             return  # a start line that did not complete leaves the subject to end by itself; the end is then never confirmed
-        stop["thread"] = threading.Thread(target=self.stop_delete, args=(stop,))
+        stop["thread"] = threading.Thread(target=self.c06_stop if stop.get("c06") is not None else self.stop_delete, args=(stop,))
         stop["thread"].start()
 
     def stop_delete(self, stop):
@@ -348,8 +449,21 @@ class ConsumerRepeats:
         """Steps 4 to 6: stop the streams, decide whether the process end is confirmed, and write the stop evidence."""
         if stop["thread"] is not None:
             stop["thread"].join()  # an error before S6 must not leave the delete unrecorded
+        if stop.get("c06") is not None:
+            if not stop["written"]:  # the stop thread did not get as far as writing the evidence: the end is then not confirmed
+                self.stop_observe(stop)
+                self.stop_write(stop)
+            return
         if stop.get("s6_ended_at") is None:
             stop["s6_ended_at"] = utc()
+        terminated = self.stop_observe(stop)
+        issued = stop["issued_at"]
+        stop["confirmed"] = (issued is not None and stop["delete_exit_code"] == 0 and terminated is not None
+                             and issued < terminated[0]["received_at"] <= stop["s6_ended_at"])
+        self.stop_write(stop)
+
+    def stop_observe(self, stop):
+        """Stop the watch and the log stream and read the watch's events into the stop state. Returns the first terminated event, or None."""
         for stream in (stop["watch"], stop["log"]):
             if stream is not None:
                 stream.stop()
@@ -369,9 +483,7 @@ class ConsumerRepeats:
                 stop["deletion_timestamp"] = metadata["deletionTimestamp"]
                 stop["deletion_grace_period_seconds"] = metadata.get("deletionGracePeriodSeconds")
                 break
-        stop["confirmed"] = (issued is not None and stop["delete_exit_code"] == 0 and terminated is not None
-                             and issued < terminated[0]["received_at"] <= stop["s6_ended_at"])
-        self.stop_write(stop)
+        return terminated
 
     @staticmethod
     def stamp(moment):
@@ -401,7 +513,7 @@ class ConsumerRepeats:
         events = watch.events if watch is not None else []
         terminated = stop.get("terminated")
         document = {
-            "schema_version": 1, "dialect": "c18_pod_stop", "pod": stop["pod"], "pod_uid": stop["pod_uid"], "node": stop["node"],
+            "schema_version": 1, "dialect": "c06_pod_stop" if stop.get("c06") is not None else "c18_pod_stop", "pod": stop["pod"], "pod_uid": stop["pod_uid"], "node": stop["node"],
             "start_line_returned_at": self.stamp(stop["start_line_returned_at"]), "scheduled_at": self.stamp(stop["scheduled_at"]),
             "issued_at": self.stamp(stop["issued_at"]), "delete_exit_code": stop["delete_exit_code"],
             "deletion_timestamp": stop.get("deletion_timestamp"),
@@ -414,7 +526,10 @@ class ConsumerRepeats:
             "deleted_received_at": self.stamp(stop.get("deleted_received_at")),
             "log_stream_started": bool(log is not None and log.started),
             "failure_line_reason": self.failure_reason(stop["log_path"]) if log is not None and log.started else None}
+        if stop.get("c06") is not None:
+            document["end_confirmed_at"] = self.stamp(stop["end_confirmed_at"])
         self.write_text(directory / "pod-stop.json", json.dumps(document, sort_keys=True, indent=2, allow_nan=False) + "\n")
+        stop["written"] = True
         last = [event for event in events if event["type"] != "DELETED"]
         if last:
             self.write_text(directory / "pods.stop.json", json.dumps({"items": [last[-1]["object"]]}, sort_keys=True, indent=2,
@@ -426,6 +541,122 @@ class ConsumerRepeats:
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             stream.write(text)
+
+    # -- the C06 replacement of the first subject instance (docs/operations/consumer-workflow.md S4b to S4d) -----------------------
+
+    def c06_stop(self, stop):
+        """S4a to S4d on one thread: delete the pod, confirm its end, close the streams, then replace the first Job by a successor.
+
+        The thread writes nothing to phase-status.json: the main thread merges its results after S5 and the join (finish_successor_repeat).
+        """
+        try:
+            self.stop_delete(stop)
+            self.c06_confirm_end(stop)
+            self.stop_observe(stop)  # the streams stop after S4b, not at the end of the repeat
+            self.stop_write(stop)
+            if stop["confirmed"]:
+                self.c06_replace(stop)
+        except Exception as error:  # the repeat goes on without a successor; the main thread reads what the thread recorded
+            print("c06 stop thread failed: " + type(error).__name__, flush=True)
+
+    def c06_confirm_end(self, stop):
+        """S4b: poll the watch every END_POLL_SECONDS for a terminated state of the recorded pod uid, received after the delete was issued
+        and at most END_CONFIRM_SECONDS after it. The end is confirmed only when the delete's exit code was 0."""
+        issued = stop["issued_at"]
+        if issued is None or stop["delete_exit_code"] != 0:
+            return
+        limit = issued + timedelta(seconds=END_CONFIRM_SECONDS)
+        while True:
+            events = stop["watch"].events if stop["watch"] is not None else []
+            if any((event["object"].get("metadata") or {}).get("uid") == stop["pod_uid"] and terminated_state(event["object"]) is not None
+                   and issued < event["received_at"] <= limit for event in events):
+                stop["confirmed"] = True
+                stop["end_confirmed_at"] = utc()
+                return
+            if utc() >= limit:
+                return
+            self.p.sleep(END_POLL_SECONDS)
+
+    def c06_replace(self, stop):
+        """S4c and S4d: wait for the first Job, collect it, delete it and confirm it gone; then render and apply the successor."""
+        state = stop["c06"]
+        job = stop["job"]
+        remaining = max(1, math.ceil(state["applied_at"] + state["deadline"] - time.monotonic()))
+        state["wait"] = self.p.run(["bash", "infra/scripts/lifecycle/lifecycle.sh", "wait-job", job, str(remaining)], remaining + WAIT_MARGIN_SECONDS)
+        state["outcome"] = "complete" if state["wait"] == 0 else "failed" if state["wait"] == 1 else "unknown"
+        state["collect"] = self.p.run(["bash", "infra/scripts/lifecycle/lifecycle.sh", "collect-job", job], COLLECT_SECONDS)
+        scratch = {"job": job, "delete": None, "confirm": None}
+        state["delete_confirmed"] = self.delete_confirm({"record": scratch, "index": None}, persist=False)
+        state["delete"], state["confirm"] = scratch["delete"], scratch["confirm"]
+        if state["outcome"] == "unknown":
+            state["skipped"] = WAIT_EXHAUSTED
+        elif not state["delete_confirmed"]:
+            state["skipped"] = DELETE_UNCONFIRMED
+        elif self.safety_stop_from_thread():
+            state["skipped"] = "safety_stop"
+        else:
+            self.c06_apply_successor(stop)
+
+    def c06_apply_successor(self, stop):
+        """S4d: the successor is the subject Job of the repeat again, so it has the same name."""
+        state = stop["c06"]
+        job = stop["job"]
+        successor = state["successor"] = {"render": None, "deadline": None, "apply": None, "applied_at": None, "delete": None,
+                                          "confirm": None, "delete_confirmed": None}
+        successor["deadline"] = self.p.render(SUBJECT_MODE, state["repeat"])
+        successor["render"] = self.p.render_code
+        if successor["deadline"] is None:
+            return
+        successor["apply"] = self.p.run(["kubectl", "apply", "-f", str(self.p.private / f"rendered-{job}.yaml"), "--request-timeout=30s"], 60)
+        successor["applied_at"] = time.monotonic()
+        if successor["apply"]:
+            scratch = {"job": job, "delete": None, "confirm": None}
+            successor["delete_confirmed"] = self.delete_confirm({"record": scratch, "index": None}, persist=False)
+            successor["delete"], successor["confirm"] = scratch["delete"], scratch["confirm"]
+
+    def finish_successor_repeat(self, repeat, members, applied_at, stop):
+        """S6 and S7 of a C06 repeat, after S5 and the join. Returns (a wait was exhausted, the reason verify and the successor are skipped)."""
+        state = stop["c06"]
+        subject, record = members["subject"], members["subject"]["record"]
+        job = record["job"]
+        if state["wait"] is not None:  # the stop thread ran S4c: merge its results into the first instance's record
+            record.update(wait=state["wait"], collect=state["collect"], delete=state["delete"], confirm=state["confirm"], outcome=state["outcome"])
+            if state["collect"] == 1:
+                record["collect_gap"] = True
+            elif state["collect"] and record["outcome"] != "unknown":
+                record["outcome"] = "collect_error"
+            if state["delete_confirmed"]:
+                self.save(subject["index"], record)
+            else:
+                self.save(subject["index"], record, safety_stop=True)
+                print(f"safety_stop: pods of {job} may still run", flush=True)
+            exhausted = record["outcome"] == "unknown"
+        else:  # S4b did not confirm the end, or the thread did not run: the first Job is collected, deleted and confirmed as for C18
+            exhausted = self.finish_member(subject, applied_at["subject"])
+            if not exhausted and not self.safety_stop():
+                self.delete_confirm(subject)
+        reason = (WAIT_EXHAUSTED if exhausted else STOP_UNCONFIRMED if not stop["confirmed"] else DELETE_UNCONFIRMED if not state["delete_confirmed"]
+                  else state["skipped"])
+        sent = state["successor"]
+        if reason is None and sent is None:  # the thread ended before S4d finished
+            sent = {"render": None, "deadline": None, "apply": None, "applied_at": None, "delete": None, "confirm": None, "delete_confirmed": None}
+        if reason is not None:
+            self.append(self.successor_record(repeat, outcome="not_attempted", reason=reason))
+            successor = None
+        else:
+            fields = {key: sent[key] for key in ("render", "deadline", "apply", "delete", "confirm")}
+            outcome = "render_failed" if sent["deadline"] is None else "apply_failed" if sent["apply"] else "not_attempted"
+            successor = {"record": self.successor_record(repeat, outcome=outcome, **fields), "role": "successor", "mode": SUCCESSOR_MODE}
+            successor["index"] = self.append(successor["record"])
+            if outcome != "not_attempted":
+                reason = SUCCESSOR_APPLY_FAILED
+                if sent["delete_confirmed"] is False:
+                    self.save(successor["index"], successor["record"], safety_stop=True)
+                    print(f"safety_stop: pods of {job} may still run", flush=True)
+        if successor is not None and reason is None:  # S6: the successor's wait is anchored to its own apply
+            exhausted |= self.finish_member(successor, sent["applied_at"], collect_destination=job + ".successor")
+        exhausted |= self.finish_member(members["witness"], applied_at["witness"])  # S7
+        return exhausted, reason
 
     # -- members -----------------------------------------------------------------------------------------------
 
@@ -448,10 +679,11 @@ class ConsumerRepeats:
         self.save(member["index"], record)
         return member
 
-    def finish_member(self, member, applied_at, after_wait=None):
+    def finish_member(self, member, applied_at, after_wait=None, collect_destination=None):
         """S6 and S7: wait for the member Job, then collect it. Returns True when its end is not known.
 
         after_wait, when given, is called as soon as the wait has returned, before the collection.
+        collect_destination, when given, names the artifact directory the collection writes to (a C06 successor's).
         """
         record = member["record"]
         if self.safety_stop():
@@ -465,7 +697,8 @@ class ConsumerRepeats:
         self.save(member["index"], record)
         if after_wait is not None:
             after_wait()
-        record["collect"] = self.p.run(["bash", "infra/scripts/lifecycle/lifecycle.sh", "collect-job", record["job"]], COLLECT_SECONDS)
+        destination = [] if collect_destination is None else [collect_destination]
+        record["collect"] = self.p.run(["bash", "infra/scripts/lifecycle/lifecycle.sh", "collect-job", record["job"], *destination], COLLECT_SECONDS)
         if record["collect"] == 1:
             record["collect_gap"] = True
         elif record["collect"] and record["outcome"] != "unknown":
@@ -490,8 +723,13 @@ class ConsumerRepeats:
                 self.save(member["index"], record)
             self.delete_confirm(member)
 
-    def delete_confirm(self, member):
-        """Delete the member Job and confirm no pod remains; any failure sets safety_stop (as run_mode does)."""
+    def delete_confirm(self, member, persist=True):
+        """Delete the member Job and confirm no pod remains; any failure sets safety_stop (as run_mode does).
+
+        With persist=False (the C06 stop thread, which must not write phase-status.json) the two commands run with the same bounds and
+        the same emptiness check and set record["delete"] and record["confirm"] in memory only; nothing is saved or printed. Returns True
+        when the delete was confirmed and False otherwise, and the caller sets safety_stop when it is False.
+        """
         record = member["record"]
         job = record["job"]
         record["delete"] = self.p.run(["kubectl", "delete", "job", job, "-n", "parchwell", "--ignore-not-found",
@@ -506,11 +744,14 @@ class ConsumerRepeats:
                 empty = isinstance(data, dict) and data.get("items") == []
             except Exception:  # phase.strict_json raises phase.Failure, which this module cannot import
                 empty = False
-        if record["delete"] or record["confirm"] or not empty:
-            self.save(member["index"], record, safety_stop=True)
-            print(f"safety_stop: pods of {job} may still run", flush=True)
-        else:
-            self.save(member["index"], record)
+        confirmed = not (record["delete"] or record["confirm"] or not empty)
+        if persist:
+            if confirmed:
+                self.save(member["index"], record)
+            else:
+                self.save(member["index"], record, safety_stop=True)
+                print(f"safety_stop: pods of {job} may still run", flush=True)
+        return confirmed
 
     # -- readiness (S3) ------------------------------------------------------------------------------------
 
@@ -601,3 +842,8 @@ class ConsumerRepeats:
         if first | second != set(range(PARTITIONS)):
             return "coverage"
         return "ready"
+
+
+if __name__ == "__main__":
+    for name in ("C01", "C18", "C06"):
+        print(f"{name} worst_case_seconds={worst_case_seconds(name)}")

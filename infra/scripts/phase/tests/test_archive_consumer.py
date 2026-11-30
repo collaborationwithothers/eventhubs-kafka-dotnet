@@ -152,7 +152,8 @@ class ConsumerArchiveTests(unittest.TestCase):
         four, three = ('loadgen', 'verifier', 'probe', 'enrichment'), ('loadgen', 'verifier', 'probe')
         wrong = f'x.azurecr.io/parchwell/loadgen@{DIGEST}'
         cases = [(variant('C03', four), True), (variant('C03', three), False), (variant('B04', four), False),
-                 (variant('B04', three), True), (variant('C03', four, wrong), False)]
+                 (variant('B04', three), True), (variant('C03', four, wrong), False),
+                 (variant('C06', four), True), (variant('C06', three), False)]
         for index, (value, accepted) in enumerate(cases):
             with self.subTest(case=index):
                 if accepted:
@@ -930,6 +931,128 @@ class StopArchiveTests(unittest.TestCase):
         self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))
         self.assertEqual([], self.names(manifest, 'consumer_stop_receipt'))
         self.assertIn('missing job pod', [g['boundary'] for g in manifest['gaps']])
+
+
+class C06Phase(Phase):
+    """A C06 phase: every repeat has a successor Job. It has the subject Job's name, its own pod, and its files in "<job>.successor"."""
+
+    def __init__(self, phase='C0', **kwargs):
+        super().__init__('C06', phase, **kwargs)
+        for repeat in range(1, 6):
+            self.add_successor(repeat)
+
+    def job(self, repeat, mode):
+        return super().job(repeat, 'consumer-subject' if mode == 'consumer-successor' else mode)
+
+    def identity(self, repeat, mode):
+        return {**super().identity(repeat, 'consumer-subject' if mode == 'consumer-successor' else mode), 'instance_id': self.pods[(repeat, mode)]}
+
+    def add_successor(self, repeat):
+        job = self.job(repeat, 'consumer-successor')
+        pod = f'{job}-successor-pod'
+        self.pods[(repeat, 'consumer-successor')] = pod
+        self.h.status['modes'].append({'mode': 'consumer-successor', 'job': job, 'item': None, 'configuration': None, 'repeat': repeat,
+                                       'apply': 0, 'collect': 0, 'outcome': 'complete'})
+        folder = self.h.artifacts / (job + '.successor')
+        folder.mkdir()
+        (folder / 'pods.json').write_bytes(encoded({'items': [{'metadata': {'name': pod, 'uid': 'uid'}, 'spec': {'containers': [{'name': 'enrichment-consumer'}]},
+                                                               'status': {'phase': 'Succeeded', 'containerStatuses': []}}]}))
+        (folder / 'collection-status.json').write_bytes(encoded({'complete': True, 'smoke_marker_valid': False, 'gaps': []}))
+        (folder / f'{pod}.containers.enrichment-consumer.log').write_bytes(b'')
+        self.member(repeat, 'consumer-successor')
+
+
+class SuccessorArchiveTests(unittest.TestCase):
+    """Plan c06-run 3B.6, requirement W12: a C06 repeat has three consumer members, and the first instance's stop files."""
+    names = StopArchiveTests.names
+    stop = StopArchiveTests.stop
+
+    def phase(self):
+        fixture = C06Phase()
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def stopped(self, fixture, repeat=1, **kwargs):
+        return self.stop(fixture, repeat=repeat, pod_stop={'dialect': 'c06_pod_stop', 'end_confirmed_at': '2026-11-28T10:01:01.600Z', **kwargs})
+
+    def test_c06_phase_archives_three_members(self):
+        fixture = self.phase()
+        job, first = self.stopped(fixture)
+        with mock.patch.object(archive.Collector, 'consumer_member', autospec=True, side_effect=archive.Collector.consumer_member) as member:
+            code, manifest, _ = fixture.run_archive()
+        self.assertEqual([], manifest['gaps'])
+        self.assertEqual(0, code)
+        repeat_one = [call.args[3:6] for call in member.call_args_list if call.args[2] == 1]
+        successor = fixture.pods[(1, 'consumer-successor')]
+        self.assertEqual({('consumer-subject', job, first), ('consumer-successor', job, successor),
+                          ('consumer-witness', fixture.job(1, 'consumer-witness'), fixture.pods[(1, 'consumer-witness')])}, set(repeat_one))
+        names = self.names(manifest)
+        for kind, prefix in (('consumer_registration', 'registration.json'), ('consumer_completion', 'completion.json')):
+            self.assertTrue(any(n.endswith(f'{successor}/{prefix}') for n in self.names(manifest, kind)), kind)
+        self.assertTrue(any(n.endswith(f'{first}/registration.json') for n in names))
+        self.assertTrue(any('/consumer/' + successor + '/record/000000.jsonl' in n for n in names))
+        self.assertEqual([f'{job}/pod-stop.json'], [n for n in self.names(manifest, 'consumer_pod_stop') if n.startswith(job + '/')][:1])
+        self.assertIn(f'{job}/pods.stop.json', names)
+        self.assertIn(f'{job}.successor/pods.json', names)
+        self.assertIn(f'{job}.successor/collection-status.json', names)
+        self.assertIn(f'{job}.successor/{successor}.containers.enrichment-consumer.log', names)
+        self.assertEqual(len(names), len(set(names)))  # the successor's object names never repeat the first instance's
+        units = [u for u in manifest['expected_units'] if u['repeat'] == 1 and u['mode'] in ('consumer-subject', 'consumer-successor')]
+        self.assertEqual({('consumer-subject', job, first), ('consumer-successor', job, successor)}, {(u['mode'], u['job_name'], u['pod_name']) for u in units})
+
+    def test_c06_manifest_images_in_both_phases(self):
+        for phase in ('C0', 'C1'):
+            with self.subTest(phase=phase):
+                fixture = C06Phase(phase)
+                self.addCleanup(fixture.close)
+                code, manifest, _ = fixture.run_archive()
+                self.assertEqual(0, code)
+                self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
+                self.assertEqual('C06', manifest['run']['scenario_id'])
+
+    def test_c06_second_subject_record_is_invalid(self):
+        fixture = self.phase()
+        fixture.h.status['modes'].append({'mode': 'consumer-subject', 'repeat': 1, 'job': fixture.job(1, 'consumer-subject'), 'apply': 0, 'collect': 0,
+                                          'outcome': 'complete'})
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, len(gaps(manifest, 'inventory construction')))
+
+    def test_c06_second_successor_record_is_invalid(self):
+        fixture = self.phase()
+        fixture.h.status['modes'].append({'mode': 'consumer-successor', 'repeat': 1, 'job': fixture.job(1, 'consumer-subject'), 'apply': 0, 'collect': 0,
+                                          'outcome': 'complete'})
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, len(gaps(manifest, 'inventory construction')))
+
+    def test_c06_successor_record_with_another_job_is_invalid(self):
+        fixture = self.phase()
+        next(r for r in fixture.h.status['modes'] if r['mode'] == 'consumer-successor' and r['repeat'] == 1)['job'] = fixture.job(1, 'consumer-witness')
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, len(gaps(manifest, 'inventory construction')))
+
+    def test_c06_pod_stop_keys_are_closed_per_dialect(self):
+        # The C06 dialect has one more key than the C18 dialect, and each file must carry exactly its dialect's keys.
+        for label, pod_stop in (('extra key', {'extra': 1}), ('c06 dialect without end_confirmed_at', {'end_confirmed_at': None}),
+                                ('c18 dialect with end_confirmed_at', {'dialect': 'c18_pod_stop'})):
+            with self.subTest(label):
+                fixture = self.phase()
+                job, _ = self.stop(fixture, pod_stop={'dialect': 'c06_pod_stop', 'end_confirmed_at': None, **pod_stop})
+                if label.startswith('c06 dialect without'):
+                    path = fixture.h.artifacts / job / 'pod-stop.json'
+                    document = json.loads(path.read_text())
+                    del document['end_confirmed_at']
+                    path.write_bytes(encoded(document))
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))
+                self.assertIn(('monitoring_incomplete', 'consumer pod stop contract', job), [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+
+    def test_c06_first_instance_stop_receipt_is_archived(self):
+        fixture = self.phase()
+        self.stopped(fixture, repeat=2)
+        fixture.h.cli.put('consumer-record', fixture.root(2, 'consumer-subject') + 'stop-receipt.json', {
+            'schema_version': 1, 'kind': 'consumer_stop_receipt', **fixture.identity(2, 'consumer-subject')})
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([fixture.root(2, 'consumer-subject') + 'stop-receipt.json'], self.names(manifest, 'consumer_stop_receipt'))
 
 
 if __name__ == '__main__':
