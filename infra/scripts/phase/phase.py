@@ -25,9 +25,10 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C03": {"C0": "C0", "C1": "C1"},
              "C10": {"C0": "C0", "C1": "C1"},
              "C01": {"C0": "C0", "C1": "C1"},
+             "C06": {"C0": "C0", "C1": "C1"},
              "C18": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C03", "C10", "C18")
+CONSUMER_SCENARIOS = ("C01", "C03", "C06", "C10", "C18")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -1812,13 +1813,17 @@ def main(argv):
         if len(argv) == 2 and argv[0] == "resolve":
             print(json.dumps(sorted({answer[4][0] for answer in socket.getaddrinfo(argv[1], 443, type=socket.SOCK_STREAM)})))
             return 0
-        smoke = {"prepare-c18-stop-smoke": "prepare", "run-c18-stop-smoke": "run", "collect-c18-stop-smoke": "collect"}
+        smoke = {"prepare-c18-stop-smoke": ("c18_stop_smoke.py", "prepare"), "run-c18-stop-smoke": ("c18_stop_smoke.py", "run"),
+                 "collect-c18-stop-smoke": ("c18_stop_smoke.py", "collect"),
+                 "prepare-c06-static-smoke": ("c06_static_smoke.py", "prepare"), "run-c06-static-smoke": ("c06_static_smoke.py", "run"),
+                 "collect-c06-static-smoke": ("c06_static_smoke.py", "collect")}
         if len(argv) == 1 and argv[0] in smoke:
-            source = Path(__file__).with_name("c18_stop_smoke.py")
-            spec = importlib.util.spec_from_file_location("parchwell_c18_stop_smoke", source)
+            file, function = smoke[argv[0]]
+            source = Path(__file__).with_name(file)
+            spec = importlib.util.spec_from_file_location("parchwell_" + file[:-3], source)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            return getattr(module.Smoke(Phase(), Failure), smoke[argv[0]])()
+            return getattr(module.Smoke(Phase(), Failure), function)()
         if not argv or argv[0] not in commands or len(argv) != commands[argv[0]][0] + 1:
             raise Failure("unsupported command or argument count")
         return getattr(Phase(), commands[argv[0]][1])(*argv[1:])
