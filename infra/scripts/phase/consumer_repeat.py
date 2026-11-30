@@ -662,7 +662,9 @@ class ConsumerRepeats:
             successor["index"] = self.append(successor["record"])
             if outcome != "not_attempted":
                 reason = SUCCESSOR_APPLY_FAILED
-                if sent["delete_confirmed"] is False or (sent["apply"] is None and sent["deadline"] is not None):
+                # A render that failed applied nothing. After any other failure (an apply that exited non-zero or never ran) a Job may exist,
+                # so the safety stop is set unless its delete was confirmed; a delete that never ran is not confirmed either.
+                if sent["deadline"] is not None and sent["delete_confirmed"] is not True:
                     self.save(successor["index"], successor["record"], safety_stop=True)
                     print(f"safety_stop: pods of {job} may still run", flush=True)
         if successor is not None and reason is None:  # S6: the successor's wait is anchored to its own apply

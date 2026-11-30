@@ -1186,6 +1186,7 @@ class C06SuccessorTests(unittest.TestCase):
         self.assertEqual(('apply_failed', None), (successor['outcome'], successor['apply']))
         self.assertTrue(self.state()['safety_stop'])  # no Job is known to exist or to be gone
         self.assert_not_attempted('verify', 'safety_stop')  # a safety stop wins over the skip reason, as run_mode sets it
+        self.assertEqual((None, None), (successor['delete'], successor['confirm']))  # the thread stopped at the apply: no delete ran, so the safety stop covers it
         self.assertEqual('safety_stop', self.records()['consumer-witness']['reason'])  # the repeat ran on to its last record: no crash on the missing apply time
         self.assertEqual(SEVEN, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
 
