@@ -1062,6 +1062,7 @@ class C06SuccessorTests(unittest.TestCase):
             self.run_repeats(extra=[patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop', unreadable)])
         self.assert_no_successor_apply()
         self.assert_not_attempted('consumer-successor', 'safety_stop')
+        self.assertTrue(self.state()['safety_stop'])  # the main thread records the unreadable flag as a real safety stop
 
     # W10
     def test_successor_evidence_does_not_overwrite_first(self):

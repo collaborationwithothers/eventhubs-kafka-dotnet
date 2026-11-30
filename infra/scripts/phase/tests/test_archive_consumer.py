@@ -933,6 +933,9 @@ class StopArchiveTests(unittest.TestCase):
         self.assertIn('missing job pod', [g['boundary'] for g in manifest['gaps']])
 
 
+SUCCESSOR_UID = 'uid-successor'
+
+
 class C06Phase(Phase):
     """A C06 phase: every repeat has a successor Job. It has the subject Job's name, its own pod, and its files in "<job>.successor"."""
 
@@ -945,7 +948,8 @@ class C06Phase(Phase):
         return super().job(repeat, 'consumer-subject' if mode == 'consumer-successor' else mode)
 
     def identity(self, repeat, mode):
-        return {**super().identity(repeat, 'consumer-subject' if mode == 'consumer-successor' else mode), 'instance_id': self.pods[(repeat, mode)]}
+        value = {**super().identity(repeat, 'consumer-subject' if mode == 'consumer-successor' else mode), 'instance_id': self.pods[(repeat, mode)]}
+        return {**value, 'pod_uid': SUCCESSOR_UID} if mode == 'consumer-successor' else value
 
     def add_successor(self, repeat):
         job = self.job(repeat, 'consumer-successor')
@@ -955,11 +959,21 @@ class C06Phase(Phase):
                                        'apply': 0, 'collect': 0, 'outcome': 'complete'})
         folder = self.h.artifacts / (job + '.successor')
         folder.mkdir()
-        (folder / 'pods.json').write_bytes(encoded({'items': [{'metadata': {'name': pod, 'uid': 'uid'}, 'spec': {'containers': [{'name': 'enrichment-consumer'}]},
+        (folder / 'pods.json').write_bytes(encoded({'items': [{'metadata': {'name': pod, 'uid': SUCCESSOR_UID}, 'spec': {'containers': [{'name': 'enrichment-consumer'}]},
                                                                'status': {'phase': 'Succeeded', 'containerStatuses': []}}]}))
         (folder / 'collection-status.json').write_bytes(encoded({'complete': True, 'smoke_marker_valid': False, 'gaps': []}))
         (folder / f'{pod}.containers.enrichment-consumer.log').write_bytes(b'')
         self.member(repeat, 'consumer-successor')
+        # The successor is a native-client host of its own: its index is under its own pod uid, beside the first instance's.
+        identity = {'run_id': self.run, 'phase': self.phase, 'scenario_id': self.scenario, 'configuration_id': self.phase,
+                    'job_name': job, 'pod_uid': SUCCESSOR_UID, 'source_commit': 'a' * 40}
+        client = {'ordinal': 1, 'role': 'LoadGenProducer', 'client_id': job, 'native_identity': None, 'build_status': 'built', 'report_count': 0,
+                  'raw_sources': [], 'diagnostics': [], 'capture_complete': True, 'export_tail_status': 'unknown'}
+        self.h.cli.put('native-monitoring', self.index_name(repeat), {'schema_version': 1, 'identity': identity, 'clients': [client],
+                                                                     'capture_complete': True, 'diagnostics_truncated': False})
+
+    def index_name(self, repeat):
+        return f'{self.run}/{self.phase}/{self.job(repeat, "consumer-successor")}/{SUCCESSOR_UID}/native-monitoring/index.json'
 
 
 class SuccessorArchiveTests(unittest.TestCase):
@@ -1010,6 +1024,20 @@ class SuccessorArchiveTests(unittest.TestCase):
                 self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
                 self.assertEqual('C06', manifest['run']['scenario_id'])
 
+    def test_c06_successor_native_index_is_archived_and_its_absence_is_a_gap(self):
+        fixture = self.phase()
+        _, manifest, _ = fixture.run_archive()
+        self.assertIn(fixture.index_name(1), self.names(manifest, 'native_monitoring_index'))
+        self.assertEqual([], manifest['gaps'])
+        fixture = self.phase()
+        del fixture.h.cli.blobs[('source123', 'native-monitoring', fixture.index_name(1))]
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, code)
+        # The missing index is the object's own gap and the unit's gap, as for any other native-client host.
+        self.assertEqual([('monitoring_incomplete', fixture.job(1, 'consumer-successor')), ('source_missing', None)],
+                         sorted((g['code'], g['expected_unit']) for g in manifest['gaps']))
+        self.assertIn(fixture.index_name(1), [g['object_name'] for g in manifest['gaps']])
+
     def test_c06_second_subject_record_is_invalid(self):
         fixture = self.phase()
         fixture.h.status['modes'].append({'mode': 'consumer-subject', 'repeat': 1, 'job': fixture.job(1, 'consumer-subject'), 'apply': 0, 'collect': 0,
@@ -1041,6 +1069,21 @@ class SuccessorArchiveTests(unittest.TestCase):
                     path = fixture.h.artifacts / job / 'pod-stop.json'
                     document = json.loads(path.read_text())
                     del document['end_confirmed_at']
+                    path.write_bytes(encoded(document))
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))
+                self.assertIn(('monitoring_incomplete', 'consumer pod stop contract', job), [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+
+    def test_a_valid_dialect_of_the_other_scenario_is_a_gap(self):
+        # A C06 file with the C18 dialect, and a C18 file with the C06 dialect, are each not the scenario's file.
+        for scenario, pod_stop in (('C06', {'dialect': 'c18_pod_stop'}), ('C18', {'dialect': 'c06_pod_stop', 'end_confirmed_at': None})):
+            with self.subTest(scenario=scenario):
+                fixture = self.phase() if scenario == 'C06' else StopArchiveTests.phase(self)
+                job, _ = self.stop(fixture, pod_stop=pod_stop)
+                if scenario == 'C06':
+                    path = fixture.h.artifacts / job / 'pod-stop.json'
+                    document = json.loads(path.read_text())
+                    document.pop('end_confirmed_at', None)
                     path.write_bytes(encoded(document))
                 _, manifest, _ = fixture.run_archive()
                 self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))

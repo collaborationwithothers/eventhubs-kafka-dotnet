@@ -1713,11 +1713,12 @@ POD_STOP_KEYS = frozenset({'schema_version', 'dialect', 'pod', 'pod_uid', 'node'
                            'watch_started', 'watch_events', 'watch_malformed', 'terminated', 'terminated_received_at',
                            'deleted_received_at', 'log_stream_started', 'failure_line_reason'})
 POD_STOP_DIALECT_KEYS = {'c18_pod_stop': POD_STOP_KEYS, 'c06_pod_stop': POD_STOP_KEYS | {'end_confirmed_at'}}
+POD_STOP_DIALECTS = {'C18': 'c18_pod_stop', 'C06': 'c06_pod_stop'}  # each stop scenario writes exactly one dialect
 POD_STOP_TERMINATED_KEYS = frozenset({'exit_code', 'signal', 'reason', 'started_at', 'finished_at'})
 
 
-def read_pod_stop(path):
-    """Read a C18 subject's `pod-stop.json`: None when absent, the document when its keys are closed, else InvalidArchiveConfig.
+def read_pod_stop(path, dialect):
+    """Read a C18 or C06 subject's `pod-stop.json`: None when absent, the document when it has its scenario's dialect and that dialect's closed keys, else InvalidArchiveConfig.
 
     `pod_uid` is null when the stop step found no single running pod; only the binding of `pods.stop.json` needs a uid.
     """
@@ -1728,7 +1729,7 @@ def read_pod_stop(path):
     with os.fdopen(fd, 'rb') as stream:
         value = strict_control(stream.read(65537), 65536)
     terminated = value.get('terminated') if isinstance(value, dict) else None
-    if (not isinstance(value, dict) or value.get('dialect') not in POD_STOP_DIALECT_KEYS or set(value) != POD_STOP_DIALECT_KEYS[value['dialect']]
+    if (not isinstance(value, dict) or value.get('dialect') != dialect or set(value) != POD_STOP_DIALECT_KEYS[dialect]
             or type(value['schema_version']) is not int or value['schema_version'] != 1
             or (value['pod_uid'] is not None and (not isinstance(value['pod_uid'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value['pod_uid'])))
             or (terminated is not None and (not isinstance(terminated, dict) or set(terminated) != POD_STOP_TERMINATED_KEYS))):
@@ -1814,7 +1815,7 @@ def read_pod_inventory(path, job, record, v2):
     return projection, value['items'], expected
 
 
-def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False, folder_name=None):
+def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False, folder_name=None, stop_dialect=None):
     """Archive bounded diagnostics and require the collector's declared inventory.
 
     A C18 subject that its own stop deleted has no pod when the collector runs. With `stop_subject`, the pod
@@ -1830,7 +1831,7 @@ def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, 
     pod_stop = stop_pod = None
     if stop_subject:
         try:
-            pod_stop = read_pod_stop(folder / 'pod-stop.json')
+            pod_stop = read_pod_stop(folder / 'pod-stop.json', stop_dialect)
             if pod_stop is not None: collector.runner(f'{directory}/pod-stop.json', folder / 'pod-stop.json', 'consumer_pod_stop')
         except (OSError, InvalidArchiveConfig):
             collector.gap('monitoring_incomplete', 'consumer pod stop contract', unit=job)
@@ -2070,7 +2071,8 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
         elif record is not None and not started and not optional_no_kill and not diagnostic and mode in ('consumer-subject', 'consumer-witness', 'start-line', 'verify', 'b10-abrupt-verify', 'b10-final-sweep', 'judge'):
             collector.gap('monitoring_incomplete', 'required job not started', unit=job)
         pods = read_job_pods(collector, artifacts, job, record, stop_subject=scenario in STOP_SCENARIOS and mode == 'consumer-subject',
-                             folder_name=job + '.successor' if mode == 'consumer-successor' else None) if started else []
+                             folder_name=job + '.successor' if mode == 'consumer-successor' else None,
+                             stop_dialect=POD_STOP_DIALECTS.get(scenario)) if started else []
         if started and not pods: collector.gap('monitoring_incomplete', 'missing job pod', unit=job)
         unit = {'repeat': repeat, 'item': None, 'mode': mode, 'job_name': job,
                 'pod_name': None, 'pod_uid': None, 'instance_id': None,
@@ -2142,7 +2144,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
 NATIVE_MONITORING_MODES = frozenset((
     'loadgen', 'loadgen2', 'loadgen-restart', 'loadgen-successor',
     'single-action', 'single-action-seed', 'single-action-v2', 'idle-observation',
-    'consumer-subject', 'consumer-witness',
+    'consumer-subject', 'consumer-witness', 'consumer-successor',
     'consumer-verify', 'start-line', 'verify', 'b10-sweep-line', 'b10-sweep',
     'b10-final-sweep', 'b10-abrupt-verify',
 ))

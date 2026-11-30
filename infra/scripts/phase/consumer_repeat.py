@@ -163,14 +163,15 @@ class ConsumerRepeats:
         return bool(self.p.state().get("safety_stop", False))
 
     def safety_stop_from_thread(self):
-        """safety_stop() for the C06 stop thread. The main thread rewrites phase-status.json in place (truncate, then write), so a read
-        from this thread can see a torn file; it is retried, and a file that stays unreadable counts as a safety stop (no new Job)."""
+        """safety_stop() for the C06 stop thread, as (safety stop, file unreadable). The main thread rewrites phase-status.json in place
+        (truncate, then write), so a read from this thread can see a torn file; it is retried, and a file that stays unreadable counts as
+        a safety stop (no new Job). The main thread then sets the safety stop itself, so that the record and the state agree."""
         for _ in range(SAFETY_READ_ATTEMPTS):
             try:
-                return self.safety_stop()
+                return self.safety_stop(), False
             except Exception:  # phase.Failure from the strict JSON reader; this module cannot import it
                 time.sleep(SAFETY_READ_RETRY_SECONDS)
-        return True
+        return True, True
 
     def job(self, mode, repeat):
         return self.p.mode_job(self.p.read("phase.json"), mode, repeat)
@@ -209,7 +210,7 @@ class ConsumerRepeats:
 
         Each attempt is one short Job of the Enrichment image under the enrichment-consumer service account.
         The attempt number takes the place of the repeat number in the Job name. The result goes to the phase
-        state under consumer_storage_access, not to the six records of a repeat.
+        state under consumer_storage_access, not to the records of a repeat.
         """
         began = time.monotonic()
         result = {"outcome": "not_ready", "attempts": 0, "elapsed_seconds": 0, "last_failure": None, "probe_delete_failed": False}
@@ -290,7 +291,7 @@ class ConsumerRepeats:
             print(f"safety_stop: pods of {job} may still run", flush=True)
 
     def skip_repeat(self, repeat, reason):
-        """Append the six records of a repeat that runs no command."""
+        """Append the records of a repeat that runs no command: six, and seven for C06."""
         for _, mode in MEMBERS:
             record = self.blank(mode, repeat, self.job(mode, repeat))
             record["reason"] = reason
@@ -339,7 +340,8 @@ class ConsumerRepeats:
                 return
             if successor:
                 stop["c06"] = {"repeat": repeat, "applied_at": applied_at["subject"], "deadline": members["subject"]["record"]["deadline"], "wait": None, "collect": None, "delete": None,
-                               "confirm": None, "delete_confirmed": None, "outcome": None, "skipped": None, "successor": None}
+                               "confirm": None, "delete_confirmed": None, "outcome": None, "skipped": None, "safety_unreadable": False,
+                               "successor": None}
         try:
             start = self.p.run_mode("start-line", repeat)
             if stop is not None:
@@ -362,7 +364,7 @@ class ConsumerRepeats:
         self.p.run_mode("verify", repeat, skip_reason=WAIT_EXHAUSTED if exhausted else reason)
 
     def not_started(self, repeat, members, reason):
-        """Rule 2: a member did not start. Missing member records, the four later records, then stop the members."""
+        """Rule 2: a member did not start. Missing member records, the later records (four, and five for C06), then stop the members."""
         for role, mode in MEMBERS:
             if role not in members:
                 record = self.blank(mode, repeat, self.job(mode, repeat))
@@ -592,13 +594,19 @@ class ConsumerRepeats:
             state["skipped"] = WAIT_EXHAUSTED
         elif not state["delete_confirmed"]:
             state["skipped"] = DELETE_UNCONFIRMED
-        elif self.safety_stop_from_thread():
-            state["skipped"] = "safety_stop"
         else:
-            self.c06_apply_successor(stop)
+            stopped, state["safety_unreadable"] = self.safety_stop_from_thread()
+            if stopped:
+                state["skipped"] = "safety_stop"
+            else:
+                self.c06_apply_successor(stop)
 
     def c06_apply_successor(self, stop):
-        """S4d: the successor is the subject Job of the repeat again, so it has the same name."""
+        """S4d: the successor is the subject Job of the repeat again, so it has the same name.
+
+        The render shares Phase.render_code with the main thread's render of the load generator Job (S5). The two renders are about 60 s apart,
+        because this thread starts S4d only after the 60 s delay, S4b and S4c; a change that renders here earlier would need its own copy.
+        """
         state = stop["c06"]
         job = stop["job"]
         successor = state["successor"] = {"render": None, "deadline": None, "apply": None, "applied_at": None, "delete": None,
@@ -630,6 +638,9 @@ class ConsumerRepeats:
             else:
                 self.save(subject["index"], record, safety_stop=True)
                 print(f"safety_stop: pods of {job} may still run", flush=True)
+            if state["safety_unreadable"] and state["delete_confirmed"]:  # the thread could not read the flag: treat it as set, as the thread did
+                self.save(subject["index"], record, safety_stop=True)
+                print("safety_stop: the safety stop could not be read during the C06 stop", flush=True)
             exhausted = record["outcome"] == "unknown"
         else:  # S4b did not confirm the end, or the thread did not run: the first Job is collected, deleted and confirmed as for C18
             exhausted = self.finish_member(subject, applied_at["subject"])
