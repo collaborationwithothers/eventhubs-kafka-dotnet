@@ -877,7 +877,7 @@ def historical_qualification():
     data = blob(HISTORICAL_QUALIFICATION_COMMIT, HISTORICAL_QUALIFICATION_PATH)
     if digest(data) != HISTORICAL_QUALIFICATION_SHA256:
         raise ValueError('historical qualification mismatch')
-    return json.loads(data)
+    return strict_json(data)
 
 
 def timing_evidence_shape(items):
@@ -2520,30 +2520,34 @@ def consumer_measurement_layout(head):
         return None
 
 
+# Canonical {physical name: same-target hosted_complete evidence} from the
+# 35 authenticated S2/S3/S4 receipts. This pin is independent of estimates.
+CONSUMER_PROVIDER_INVENTORY_SHA256 = '8bfc26bd3ac24dba2737fef85937556397c36713cf1ec4e5cbfe801df46c97a7'
+
+
 def consumer_receipt_inventory(config, paths):
-    """Each physical name has exactly one unique archive on its own target."""
-    names = {name for name, path in workflow.SHARDS.items() if path in paths}
-    if names != CONSUMER_RECEIPTS.keys() or len(names) != 35:
-        return False
-    artifact_ids = set()
-    archives = set()
+    """Match each measured name to its original source and unique provider archive."""
+    inventory = {}
     for path in paths:
         record = config['targets'].get(path, {})
-        shards = {name for name in names if workflow.SHARDS[name] == path}
+        shards = {name for name, owner in workflow.SHARDS.items() if owner == path}
         if set(record.get('shards', ())) != shards:
             return False
         evidence = record.get('evidence', [])
-        required = {config.get('timing_evidence', {}).get(name, {}).get('artifact_sha256') for name in shards}
-        if len(evidence) != len(required) or len(required) != len(shards) or required != {e['sha256'] for e in evidence}:
+        archived = {entry['sha256']: entry for entry in evidence}
+        if len(evidence) != len(archived) or len(archived) != len(shards):
             return False
-        for entry in evidence:
-            artifact_id = entry['locator'].rsplit('/', 1)[-1]
-            if (entry['kind'] != 'hosted_complete' or not artifact_id.isdecimal()
-                    or artifact_id in artifact_ids or entry['sha256'] in archives):
+        for name in shards:
+            timing = config.get('timing_evidence', {}).get(name, {})
+            entry = archived.get(timing.get('artifact_sha256'))
+            if (entry is None or timing.get('kind') != 'measured'
+                    or timing.get('source_commit') != entry['source_commit']):
                 return False
-            artifact_ids.add(artifact_id)
-            archives.add(entry['sha256'])
-    return True
+            inventory[name] = entry
+    # The pinned mapping authenticates source, kind, locator/ID, digest and
+    # receipt metadata for each name, including distinct artifact IDs/digests.
+    return (inventory.keys() == CONSUMER_RECEIPTS.keys()
+            and digest(canonical(inventory)) == CONSUMER_PROVIDER_INVENTORY_SHA256)
 
 
 def consumer_timing_within_limits(observed, estimated, workers):
@@ -3052,12 +3056,17 @@ def check(base, head, qualification):
         if Path(workflow.__file__).read_bytes() != blob(head, RUNNER):
             raise ValueError('checker is not running the requested revision')
         config = None
+        provider_errors = set()
         try:
             config = strict_json(Path(qualification).read_text())
             shape(config)
+            if config['schema_version'] == 2 and active_additive_bridge(head) == CONSUMER_BRIDGE:
+                paths = [workflow.TARGETS[key][0] for key in CONSUMER_BRIDGE[1]]
+                if not consumer_receipt_inventory(config, paths):
+                    provider_errors.add('missing_measurement')
             numeric_errors = numeric_schema_errors(config)
             if numeric_errors:
-                return {'status': 'rejected', 'reasons': sorted(numeric_errors)}
+                return {'status': 'rejected', 'reasons': sorted(provider_errors | numeric_errors)}
         except DuplicateJSONKey as error:
             reason = 'missing_measurement' if error.key in CONSUMER_RECEIPTS else 'invalid_input'
             return {'status': 'rejected', 'reasons': [reason]}
@@ -3076,6 +3085,8 @@ def check(base, head, qualification):
                 # A newly introduced target or supported dependency cannot exist in the base.
                 relevant = True
             if not relevant:
+                if provider_errors:
+                    return {'status': 'rejected', 'reasons': sorted(provider_errors)}
                 return {'status': 'not_applicable', 'reasons': []}
         if config is None:
             return {'status': 'rejected', 'reasons': ['missing_qualification']}
@@ -3106,7 +3117,7 @@ def renew(head, qualification, basis):
     if Path(workflow.__file__).read_bytes() != blob(head, RUNNER):
         raise ValueError('checker is not running the requested revision')
     path = Path(qualification)
-    config = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError('nonfinite JSON')))
+    config = strict_json(path.read_text())
     shape(config)
     shared, targets = input_maps(head)
     if set(config['targets']) != set(targets) or any(config['targets'][p]['source_sha256'] != targets[p] for p in targets):

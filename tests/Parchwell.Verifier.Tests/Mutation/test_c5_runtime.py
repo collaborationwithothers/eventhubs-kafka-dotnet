@@ -4675,6 +4675,31 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
                     path.write_bytes(raw.replace(member, member + b',' + member))
                     self.assertEqual({'status': 'rejected', 'reasons': [reason]}, runtime.check(self.head, self.head, path))
 
+    def test_check_preserves_consumer_provider_and_numeric_reasons(self):
+        # Keep a bad estimate in every case. A provider-only error must still
+        # be visible when the arithmetic guard short-circuits the full check.
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'qualification.json'
+            for fault in ('numeric only', 'missing', 'foreign', 'duplicate', 'swap'):
+                with self.subTest(fault=fault):
+                    ledger = copy.deepcopy(self.ledger)
+                    record = ledger['targets'][self.JUDGEMENT]
+                    record['shards'][self.CROSSING]['estimated_seconds'] += 1
+                    timing = ledger['timing_evidence']
+                    archive = next(e for e in record['evidence'] if e['sha256'] == timing[self.CROSSING]['artifact_sha256'])
+                    if fault == 'missing':
+                        record['evidence'].remove(archive)
+                    elif fault == 'foreign':
+                        archive['locator'] += '0'
+                    elif fault == 'duplicate':
+                        record['evidence'].append(archive)
+                    elif fault == 'swap':
+                        first, second = timing[self.CROSSING], timing[self.P2]
+                        first['artifact_sha256'], second['artifact_sha256'] = second['artifact_sha256'], first['artifact_sha256']
+                    path.write_bytes(runtime.canonical(ledger))
+                    reasons = ['invalid_estimate'] if fault == 'numeric only' else ['invalid_estimate', 'missing_measurement']
+                    self.assertEqual({'status': 'rejected', 'reasons': reasons}, runtime.check(None, self.head, path))
+
     def test_consumer_sizing_ceiling(self):
         timing = self.ledger['timing_evidence'][self.CROSSING]
         observed, workers = timing['observed_seconds'], timing['observed_workers']
@@ -4923,6 +4948,39 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
         with mock.patch.object(runtime, 'ADDITIVE_TARGET_BRIDGES', (*runtime.ADDITIVE_TARGET_BRIDGES, second)):
             self.assertEqual(second, runtime.active_additive_bridge(self.head))
             self.rejected()
+
+    def test_consumer_renewal_preserves_rejected_raw_ledger(self):
+        changed = 'Directory.Build.props'
+        self.config['shared_inputs'][changed] = '0' * 64
+        name = 'consumer-judgement-crossing'
+        timing = self.config['timing_evidence'][name]
+        member = runtime.canonical(name) + b':' + runtime.canonical(timing)
+        raw = runtime.canonical(self.config)
+        self.assertEqual(1, raw.count(member))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'qualification.json'
+            duplicate = raw.replace(member, member + b',' + member)
+            path.write_bytes(duplicate)
+            with self.assertRaisesRegex(ValueError, 'duplicate JSON key'):
+                runtime.renew(self.head, path, 'Verify source-preserving renewal')
+            self.assertEqual(duplicate, path.read_bytes())
+
+            # With the duplicate removed, the same changed input is renewable.
+            path.write_bytes(raw)
+            self.assertEqual({'renewed': [changed], 'status': 'renewed'},
+                             runtime.renew(self.head, path, 'Verify source-preserving renewal'))
+            renewed = runtime.strict_json(path.read_bytes())
+            self.assertEqual(self.ledger['shared_inputs'], renewed['shared_inputs'])
+            self.assertEqual(self.ledger['timing_evidence'], renewed['timing_evidence'])
+
+            record = self.config['targets'][runtime.workflow.SHARDS[name]]
+            record['shards'][name]['estimated_seconds'] += 1
+            record['evidence'] = [e for e in record['evidence'] if e['sha256'] != timing['artifact_sha256']]
+            invalid = runtime.canonical(self.config)
+            path.write_bytes(invalid)
+            with self.assertRaisesRegex(ValueError, 'qualification rejected: invalid_estimate, missing_measurement'):
+                runtime.renew(self.head, path, 'Verify source-preserving renewal')
+            self.assertEqual(invalid, path.read_bytes())
 
     def test_consumer_targets_bridge_accepts_committed_layout(self):
         self.assertEqual('qualified', self.baseline['status'], self.baseline)
