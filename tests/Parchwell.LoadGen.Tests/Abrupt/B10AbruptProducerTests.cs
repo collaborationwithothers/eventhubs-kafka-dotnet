@@ -702,6 +702,41 @@ public sealed class B10AbruptProducerTests
         Assert.Equal(received.AddDays(1), fixture.Observe().ReceivedAt);
     }
 
+    [Fact]
+    public async Task Given_FlushReportCaptured_When_AnotherObserverRuns_Then_BothReportsReachStatisticsInTimestampOrder()
+    {
+        await using var fixture = new Fixture();
+        var cancellation = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(5);
+        using var started = new ManualResetEventSlim();
+        Thread? observerThread = null;
+        Task? observation = null;
+        int captures = 0;
+        fixture.TransformReport = report =>
+        {
+            if (Interlocked.Increment(ref captures) == 1)
+            {
+                observation = Task.Factory.StartNew(() =>
+                {
+                    observerThread = Thread.CurrentThread;
+                    started.Set();
+                    fixture.Observe();
+                }, cancellation, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                Assert.True(started.Wait(timeout, cancellation));
+                // Resume the captured flush report once the competing observer has published or is waiting to enter.
+                Assert.True(SpinWait.SpinUntil(() => observation.IsCompleted ||
+                    (observerThread!.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0, timeout));
+            }
+            return report;
+        };
+
+        fixture.Native.OnFlush();
+        await observation!.WaitAsync(timeout, cancellation);
+
+        Assert.Equal(2, fixture.Statistics.ReportCount);
+        fixture.Statistics.AssertAvailableGuards();
+    }
+
     [Theory]
     [InlineData("identity")]
     [InlineData("broker")]
@@ -971,6 +1006,7 @@ public sealed class B10AbruptProducerTests
         internal List<Action<DeliveryReport<byte[], byte[]>>> CrossCallbacks { get; } = [];
         internal List<int> Exits { get; } = [];
         internal Func<Task> FlushHook { get; set; } = () => Task.CompletedTask;
+        private readonly object reportGate = new();
         private readonly bool advancesReports;
         private readonly bool warmupOnSuppliedClock;
         private readonly CancellationTokenSource reportStop = new();
@@ -1036,11 +1072,15 @@ public sealed class B10AbruptProducerTests
         internal Task StartJournalAsync() => Journal.AppendAsync("child_started", B10AbruptWire.Element(new { pid = Environment.ProcessId, start_time_ticks = B10AbruptProc.ReadStartTimeTicks(B10AbruptProc.ReadBounded("/proc/self/stat")), boot_id = B10AbruptProc.ReadBootId() }), TestContext.Current.CancellationToken);
         internal KafkaStatisticsReport Observe()
         {
-            if (SuppressReports && LastReport is not null) return LastReport;
-            if (advancesReports) Advancing.Advance(TimeSpan.FromMicroseconds(1));
-            LastReport = TransformReport(StatisticsReport(statisticsIdentity, Clock));
-            if (!SuppressReports) Statistics.Observe(LastReport);
-            return LastReport;
+            // The report pump and native flush can both emit a report.
+            lock (reportGate)
+            {
+                if (SuppressReports && LastReport is not null) return LastReport;
+                if (advancesReports) Advancing.Advance(TimeSpan.FromMicroseconds(1));
+                LastReport = TransformReport(StatisticsReport(statisticsIdentity, Clock));
+                if (!SuppressReports) Statistics.Observe(LastReport);
+                return LastReport;
+            }
         }
         internal void ConfigureControl(bool terminalAfterCut = false, bool missingResendTerminal = false)
         {

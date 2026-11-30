@@ -137,7 +137,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
             self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
-        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C03', 'C10', 'C18'], sorted(phase.SCENARIOS))
+        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C03', 'C06', 'C10', 'C18'], sorted(phase.SCENARIOS))
 
     def test_job_topology_routing_and_main_guards(self):
         self.assertEqual(['probe', 'full-C0', 'full-C3'], list(self.jobs))
