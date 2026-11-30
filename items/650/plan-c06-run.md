@@ -1,10 +1,20 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`cabfdb98210ceb502ff668274a6b6b9acbe8cdc0`), applying #650 [decision 7277628363](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277628363) (confirmed by Hari's thumbs-up, `scripts/decision-log.py --issue 650`) on the [revision 1 check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7275692702):
+- Point 1: the expected outcome is approved with the check's B5 corrections. 3A.1 adds the Confluent.Kafka `IConsumer.cs` source (i), rewords the leader-role sentence (ii) and the leader-trial count (iv), and changes H1's `contradicted_when` and `successor_late`'s `when` (iii). `counted_repeats` says which repeats H1's contradiction reads. Section 9 adds S9. The hash and line count are recomputed.
+- Point 2: H2's `contradicted_when` gains the `observed_microseconds = 117000000` condition, with the two worked examples of the decision beside the rule in 3A.1, and no verifier test.
+- Points 3 to 8: the answers to questions 2 to 7. Section 11 states `None`; the questions and answers are in section 11a. Sections 2.3, 3B.5, 3C.8, 7 and 12 cite the decision.
+- The check's B1 (3B.2 stop-thread results, W14), B2 (3B.2 S4c waits for the first Job, W3 and W15), B3 (3C.2 `MemberWindowMs`, V1), B6 (the dispatch estimate, section 11a question 7) and B7 (section 14), each with the literal text the check or the handoff gave. One difference: B7's "about 230 to 290 lines" for `c06-scenario` becomes "about 237 to 297 lines", because the approved corrections make `expected.yaml` 177 lines instead of 169, and the parts listed sum to 237 to 297.
+- The check's P2-1 and P2-2 stay `apply in implementation`; this revision does not apply them.
+- Section 1 cites [control action 7277631213](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277631213), which records the level 2 reading (check note N2).
+
+This revision answers open questions and changes requirements, so it gets a fresh check, the last the cap allows (decision 7277628363, last paragraph).
 
 # c06-run: C06 scenario completion, workflow and verifier
 
-This plan covers the last three C06 pull requests of the approved five-part split, as one ordered set: `c06-scenario` (the expected outcome and the load generator admission), `c06-workflow` (the scientific workflow runs C06, including the successor subject Job) and `c06-verifier` (the verifier judges two subject instances). Together they let one dispatch of `scenario.yml` produce a judged C06 run; none of them dispatches anything or publishes a result. The expected outcome, every decision rule, every policy value, the workflow time budget, the blueprint wording and the dispatch are proposals, listed under "Open questions for Hari" with a recommendation; this plan decides none of them.
+This plan covers the last three C06 pull requests of the approved five-part split, as one ordered set: `c06-scenario` (the expected outcome and the load generator admission), `c06-workflow` (the scientific workflow runs C06, including the successor subject Job) and `c06-verifier` (the verifier judges two subject instances). Together they let one dispatch of `scenario.yml` produce a judged C06 run; none of them dispatches anything or publishes a result. The expected outcome, the decision rules, the policy values, the workflow time budget, the blueprint wording, the deployment assumptions and the dispatch were decided by Hari in [decision 7277628363](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277628363) (section 11a).
 
-Base commit: `main` at `b565e5668c6e3bc7f55e81e0202cc47f56356a7a` (the merge of #669). Every repository citation below is read at that commit unless another ref is named.
+Base commit: `main` at `b565e5668c6e3bc7f55e81e0202cc47f56356a7a` (the merge of #669). Every repository citation below is read at that commit unless another ref is named. `main` has since moved to `7d25f8769a9ce994930db28353689ee0b1ce1468` (the merge of #670), which changes only `.github/workflows/verifier-c5-sizing.yml`, its committed copy and `docs/operations/verifier-c5-sizing.md`, none of them a file this plan changes or cites, so every citation holds there too.
 
 ## 1. Goal and authority
 
@@ -23,8 +33,9 @@ Authority, in creation order:
 - #650 [decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) (confirmed) and its [approval 7271828983](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271828983), whose deferred-work line holds C06 pull requests 3 to 5 behind the leader smoke.
 - The approved plans on `claude/650-plan`: c06-static-member revision 3 at `c9c821a9d10aa461235c43cb64fe61b0372f48c0`, section 12 entries 3 to 5 (the content of these three pull requests); c06-static-smoke revision 2 at `cb6eaf1183ea4532d9af9649782f43ac19512445`, section 12 "Telemetry filter" and the paragraph that requires this plan to expect `debug` `cgrp` in every member's settings and to propose the blueprint wording for it; c06-leader-smoke revision 2 at `8327915ebc130c15f738fe682854c0b0baeab011`, section 12.
 - docs/blueprint.md ADR-022 "Amendment 1: C18, C06 and C04" (lines 804 to 845), ADR-014 (lines 478 to 499) and section 12, C06 rows (lines 1227 and 1334).
+- #650 [decision 7277628363](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277628363) (confirmed), points 1 to 8: the expected outcome with the B5 corrections, the H2 fix, `session.timeout.ms` 120000, the policy values, the C06 time budget, the blueprint sentence, D1 to D3 accepted by name for pull requests 4 and 5 and the dispatch, and the mutation campaign and dispatch after merge; and the check's B1, B2, B3, B6 and B7 fixes as literal text.
 
-Smoke evidence this plan uses, recorded by the control session (evidence, not authority): [control action 7271113925](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271113925) (run 46363532853, three trials, stopped subject a follower, `static_membership` `honoured`, stop-observed to successor assigned 6.074, 6.084 and 7.601 s, delete issued to successor assignment seen 20.5, 20.5 and 21.6 s) and [control action 7274975168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7274975168) (run 46386950289, three trials, stopped member the leader, `honoured`, `observer_rebalanced` false; subject-stop trial 6.153 s; delete issued to successor assignment seen 20.4 to 20.6 s). The second states that both roles are now observed honoured, so the "Otherwise" branch of decision 7260632673 point 6 applies: no further level 2 run, and the C06 result states the roles observed.
+Smoke evidence this plan uses, recorded by the control session (evidence, not authority): [control action 7271113925](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271113925) (run 46363532853, three trials, stopped subject a follower, `static_membership` `honoured`, stop-observed to successor assigned 6.074, 6.084 and 7.601 s, delete issued to successor assignment seen 20.5, 20.5 and 21.6 s) and [control action 7274975168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7274975168) (run 46386950289, three trials, stopped member the leader, `honoured`, `observer_rebalanced` false; subject-stop trial 6.153 s; delete issued to successor assignment seen 20.4 to 20.6 s). The second states that both roles are now observed honoured. [Control action 7277631213](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277631213) records that level 2 is done under decision 7260632673 point 6, that no further level 2 run is planned, and that the C06 result states the roles observed in the two smokes.
 
 ## 2. Scope
 
@@ -38,7 +49,7 @@ Files allowed to change:
 3. `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj`: one `Content` line for `scenarios/C06/scenario.yaml`, in the form of line 32, and nothing else (protected).
 4. `tests/Parchwell.LoadGen.Tests/Host/C03AdmissionTests.cs`: the comment at line 18 names C06; theories 1 (lines 38 to 51), 2 (lines 53 to 66) and 3 (lines 80 to 103) gain the C06 cases of section 6.
 5. `tests/Parchwell.Scenarios.Tests/StaticConsumerProcessingDefinitionTests.cs`: one new test, the hash test of section 6.
-6. `docs/operations/scenario-contract.md` line 172: the C06 sentence replaces "this is a provisional policy value, not a measurement, to be resized from the static-membership smoke (#650 decision 7255375760, point 2)" with "a policy value sized from the C06 smokes (runs 46363532853 and 46386950289), not a measurement (#650 decision `<the decision that answers question 2>`)".
+6. `docs/operations/scenario-contract.md` line 172: the C06 sentence replaces "this is a provisional policy value, not a measurement, to be resized from the static-membership smoke (#650 decision 7255375760, point 2)" with "a policy value sized from the C06 smokes (runs 46363532853 and 46386950289), not a measurement (#650 decision 7277628363 point 3)".
 7. `docs/operations/consumer-workflow.md` line 1: "C06 has its scenario and load generator input; its workflow admission and verifier come with pull requests 4 and 5 of the C06 split."
 8. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, only if acceptance command A3 reports the change relevant, and then only by what `renew` writes (section 3A.4).
 
@@ -65,7 +76,7 @@ Files allowed to change:
 6. Tests under `tests/Parchwell.Verifier.Tests/Consumer/` (new file `ConsumerSuccessorJudgementTests.cs`, and the cases of section 6) and `infra/scripts/phase/tests/test_phase.py`.
 7. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, only by what `renew` writes (3C.7).
 8. `docs/operations/verifier-contract.md` (lines 97, 128 and 136), `docs/operations/chart-contract.md` line 163, `docs/operations/consumer-workflow.md` line 57.
-9. `docs/blueprint.md` line 826 only, by the literal text of 3C.8, and only if Hari approves it (question 5). Protected.
+9. `docs/blueprint.md` line 826 only, by the literal text of 3C.8 (decision 7277628363 point 6). Protected.
 
 Paths that must not change in any of the three: `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `results/`, every `expected.yaml` other than `scenarios/C06/expected.yaml`, every `scenario.yaml`, `scenarios/profiles/`, `src/Parchwell.Kafka/`, `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, every other workflow under `.github/workflows/`, `AGENTS.md`, `CLAUDE.md`, and every mutation target source listed in `c5-runtime-qualification.json` `targets` (31 files).
 
@@ -75,7 +86,7 @@ Paths that must not change in any of the three: `infra/persistent/`, `infra/ephe
 
 #### 3A.1 Exact content of `scenarios/C06/expected.yaml`
 
-The lines between the fences, LF endings, a final newline. SHA-256 `8f5689bc5d176ec6a33f7b64c8f3a3ca4be1ecebc609dcb4114ab121cd13db0e`, 169 lines.
+The lines between the fences, LF endings, a final newline. SHA-256 `c5e262e6b6d16f1193ae7d7d76d47442498683ea741b2b7d477a652ef233159d`, 177 lines.
 
 ```yaml
 schema_version: 1
@@ -90,7 +101,9 @@ subject: >-
   leaves the group, so the group rebalances.
 
 assessment_rules:
-  counted_repeats: complete_valid only, with reassignment.microseconds not null
+  counted_repeats: >-
+    complete_valid only, with reassignment.microseconds not null; H1's
+    contradicted_when reads every complete_valid repeat
   repeats_per_configuration: 5
   replacements: 0
   evidence: >-
@@ -143,18 +156,20 @@ configurations:
         witness_rebalance.assigned, witness_rebalance.revoked and
         witness_rebalance.lost are each 0.
       contradicted_when: >-
-        All 5 repeats counted, and in at least one reassignment.microseconds
-        < 117000000 and witness_rebalance.assigned + witness_rebalance.revoked
-        + witness_rebalance.lost >= 1.
+        In at least one complete_valid repeat,
+        witness_rebalance.observed_microseconds = 117000000 and
+        witness_rebalance.assigned + witness_rebalance.revoked +
+        witness_rebalance.lost >= 1, whatever reassignment is.
       otherwise: inconclusive
     successor_late:
       mode: finding
       when: >-
         In at least one counted repeat, reassignment.microseconds >=
-        117000000.
+        117000000 and witness_rebalance.assigned, witness_rebalance.revoked
+        and witness_rebalance.lost are each 0.
       text: >-
         The successor was assigned later than the session timeout allows for,
-        so that repeat cannot show whether a static member rejoins without a
+        with no partition event at the witness, so that repeat cannot show whether a static member rejoins without a
         rebalance. It is reported on its own line with the times, and H1 is
         then inconclusive unless another repeat contradicts it.
   C0:
@@ -168,8 +183,10 @@ configurations:
         reassignment.microseconds < 117000000, and
         witness_rebalance.assigned >= 1.
       contradicted_when: >-
-        All 5 repeats counted, and in at least one witness_rebalance.assigned,
-        witness_rebalance.revoked and witness_rebalance.lost are each 0.
+        All 5 repeats counted, and in at least one
+        witness_rebalance.observed_microseconds = 117000000 and
+        witness_rebalance.assigned, witness_rebalance.revoked and
+        witness_rebalance.lost are each 0.
       otherwise: inconclusive
   both:
     committed_never_processed:
@@ -232,11 +249,12 @@ verdict:
     - Deployment versus StatefulSet, rolling update surge, node drain and AKS
       upgrade with a PDB, and duplicate group.instance.id fencing are not
       tested (docs/blueprint.md section 12, C06 row).
-    - The scientific run does not record which member led the group. The two
-      C06 smokes, runs 46363532853 and 46386950289, saw no rebalance on a
-      static restart in three trials with the stopped member a follower and
-      three with it the leader. Those are smoke observations, not this
-      verdict.
+    - The scientific run does not judge which member led the group; no step
+      reads the role from the members' logs. The two C06 smokes, runs
+      46363532853 and 46386950289, saw no rebalance on a static restart in
+      three trials with the stopped member a follower and three with the
+      stopped member the leader (once the subject, twice the witness through
+      its failure path). Those are smoke observations, not this verdict.
     - Microsoft states that Event Hubs does not use Apache Kafka code, so
       librdkafka's description of static membership describes the client,
       not the broker.
@@ -247,6 +265,7 @@ sources:
   - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-frequently-asked-questions
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/IConsumer.cs
 ```
 
 Basis for the hypotheses (section 9 sources): S1 and S2 for the claim; S3 and S4 for the client behaviour (static members rejoin within `session.timeout.ms` without a rebalance, send no leave group request on close); ADR-022 "Amendment 1" consequences for the narrowing (line 836) and the timing rule (line 825). Why each element:
@@ -256,7 +275,10 @@ Basis for the hypotheses (section 9 sources): S1 and S2 for the claim; S3 and S4
 - One workload node (`infra/cluster/aks.tf` line 44, `count_of = 1`), so the `different_nodes` reason of the timing rule is not expected; if it occurs, the repeat is not counted.
 - `successor_late` exists because a late successor is a harness delay, not evidence about Event Hubs.
 
-If Hari chooses a `session.timeout.ms` other than 120000 (question 2), every `117000000` above becomes that value minus 3000 ms in microseconds, the `stop_point` and `window_policy` values change with it, and the hash is recomputed in that revision.
+- H1's contradiction reads every `complete_valid` repeat with the full 117 s observed, whatever `reassignment` is (decision 7277628363 point 1 (iii)). If Event Hubs treated the successor as a new member, the witness would see a revoked row inside the interval, but no single assignment might cover the first instance's partitions before about 120 s; the rule still records that as a contradiction, as ADR-022 line 839 requires. `successor_late` applies only when the witness wrote no partition event.
+- H2's contradiction needs the full 117 s observed (decision 7277628363 point 2), because the witness interval can end earlier (3C.5; V10 uses 50 s). No code applies these rules: no file under `src`, `scripts`, `infra` or `tests` reads `holds_when` or `contradicted_when` (decision 7277628363 point 2; `git grep` at the base finds none). So there is no verifier test for them. Two worked examples, for the verdict session and the plan check:
+  - (a) Five counted C0 repeats; four have `witness_rebalance.assigned` >= 1; the fifth has `assigned`, `revoked` and `lost` each 0 and `observed_microseconds` 60000000. H2 does not hold (that repeat fails `assigned >= 1`) and is not contradicted (no quiet repeat was observed for 117 s): H2 is inconclusive.
+  - (b) The same, with the fifth repeat's `observed_microseconds` 117000000: H2 is contradicted.
 
 #### 3A.2 Load generator admission
 
@@ -264,7 +286,7 @@ If Hari chooses a `session.timeout.ms` other than 120000 (question 2), every `11
 
 #### 3A.3 `session.timeout.ms`
 
-Unchanged at `120000` in both configurations, which this plan proposes as the sized value (question 2). `ConsumerProcessingDefinitionReader.cs` line 145 pins it; this pull request does not change that file.
+Unchanged at `120000` in both configurations, the value sized from the smokes (decision 7277628363 point 3). `ConsumerProcessingDefinitionReader.cs` line 145 pins it; this pull request does not change that file.
 
 #### 3A.4 Mutation runtime qualification
 
@@ -289,10 +311,12 @@ No trigger, permission, environment, `timeout-minutes` or other job changes. The
 
 C06 runs the C18 steps S1 to S4a unchanged (`docs/operations/consumer-workflow.md` lines 22 to 39), reading 60 s from `STOP_AFTER_START_LINE_SECONDS` (`consumer_repeat.py` line 61), which equals C06's `after_start_line_ms: 60000` (`scenarios/C06/scenario.yaml` lines 41 and 45). Then, on the same thread that deleted the pod:
 - S4b. Confirm the end. Poll the pod watch every 1 s until it has delivered a `terminated` state for the recorded pod uid with `received_at` after `issued_at`, at most 60 s after `issued_at`. The end is confirmed when the delete was issued with exit code 0 and that event arrived within the 60 s. Record `end_confirmed_at`, the runner time of the confirmation.
-- S4c. Collect the first subject Job into `<subject job>/` (as C18), then delete that Job and confirm it gone with the existing `delete_confirm` (`consumer_repeat.py` lines 493 to 513).
+- S4c. Start with `lifecycle.sh wait-job <subject job> <remaining part of its deadline, at least 1 s>`, recorded on the first `consumer-subject` record as S6 records it (`complete`, `failed` or `unknown`); `unknown` takes the `delete_confirm` path, the successor is not applied and its record and verify are `not_attempted` with reason `consumer_wait_exhausted`. Then collect the first subject Job into `<subject job>/` (as C18), then delete that Job and confirm it gone with the existing `delete_confirm` (`consumer_repeat.py` lines 493 to 513).
 - S4d. Render and apply the successor: mode `consumer-subject`, the same repeat and the same values, so the same Job name. Record its `applied_at`.
 
-S5 (load generator) runs in parallel as for C18, and S6 waits for the stop thread before it starts. S6 waits for the successor Job, anchored to the successor's `applied_at`, and collects it into `<subject job>.successor/` (3B.4). S7 and S8 are unchanged. The watch and log stream of the first instance stop after S4b, not at the end of the repeat.
+S5 (load generator) runs in parallel as for C18, and S6 waits for the stop thread before it starts.
+
+The stop thread writes nothing to `phase-status.json`. It keeps the results of S4b to S4d in its stop state: `end_confirmed_at`; the first Job's wait outcome and its collect, delete and confirm exit codes; the successor's render and apply exit codes, deadline and `applied_at`; and whether the first Job's delete was confirmed. After S5 returns and the thread has joined, the main thread updates the `consumer-subject` record, appends the `consumer-successor` record and sets `safety_stop` when that delete was not confirmed, because `run_mode` holds its own copy of the state and saves it whole (`phase.py` lines 744 and 756 to 757). S6 waits for the successor Job, anchored to the successor's `applied_at`, and collects it into `<subject job>.successor/` (3B.4). S7 and S8 are unchanged. The watch and log stream of the first instance stop after S4b, not at the end of the repeat.
 
 If S4b does not confirm the end, S4c and S4d do not run, the first subject Job is collected, deleted and confirmed as for C18, the successor record is `not_attempted` with reason `consumer_stop_unconfirmed`, and verify is `not_attempted` with the same reason. If S4c's delete is not confirmed, the existing `delete_confirm` failure path applies, the successor is not applied, and its record is `not_attempted` with reason `consumer_delete_unconfirmed`. If S4d's render or apply fails, the successor record carries that failure (`render_failed` or `apply_failed`) and verify is `not_attempted` with reason `consumer_apply_failed`. `consumer_wait_exhausted` still takes precedence over every reason here. A safety stop set before S4d means the successor is not applied and its record is `not_attempted` with reason `safety_stop`.
 
@@ -306,7 +330,7 @@ A C06 repeat appends exactly seven records, in this order: `consumer-subject`, `
 
 #### 3B.5 Budget
 
-For C06 only, the phase budget and repeat reserve are those Hari approves under question 4. The proposal: `CONSUMER_REPEAT_RESERVE_SECONDS` for C06 equals the worst case of one C06 repeat, computed by script from command timeouts in the same way as the C18 sum (`consumer-workflow.md` line 43), rounded up to the next 100 s; the C06 phase budget equals that reserve plus 2800 s. The additions to the C18 worst case are the bounds of S4b (60 s), S4c (the `COLLECT_SECONDS` 210 s and the `delete_confirm` bounds, lines 497 to 501) and S4d (the existing render and apply timeouts), and the successor's wait anchored to its own apply. The implementer records the computed sum and the script in `consumer-workflow.md`. C01, C03, C10 and C18 keep 7200 s and 5100 s.
+For C06 only, the phase budget and repeat reserve are those of decision 7277628363 point 5: `CONSUMER_REPEAT_RESERVE_SECONDS` for C06 equals the worst case of one C06 repeat, computed by script from command timeouts in the same way as the C18 sum (`consumer-workflow.md` line 43), rounded up to the next 100 s; the C06 phase budget equals that reserve plus 2800 s. The additions to the C18 worst case are the bounds of S4b (60 s), S4c (the `COLLECT_SECONDS` 210 s and the `delete_confirm` bounds, lines 497 to 501) and S4d (the existing render and apply timeouts), and the successor's wait anchored to its own apply. The implementer records the computed sum and the script in `consumer-workflow.md`. C01, C03, C10 and C18 keep 7200 s and 5100 s.
 
 #### 3B.6 Archive
 
@@ -320,7 +344,7 @@ C06 joins C18 at: `IsConsumerScenario` and `IsStopScenario` (`ConsumerVerificati
 
 #### 3C.2 Plan
 
-`ConsumerVerificationPlan` gains `SubjectInstances` (1 unless the scenario names it; C06: 2), `SubjectInstanceId` and `WitnessInstanceId` (`group.instance.id` values, null in C0) and `DebugContexts` (C06: `cgrp`), read from the C06 declaration (`ScenarioContracts.cs` lines 167 to 169). `ConsumerPlanValidation.IsValid` accepts `SubjectInstances` 1 or 2, and 2 only with a shutdown mode. For every other scenario the plan is as on `main`.
+`ConsumerVerificationPlan` gains `SubjectInstances` (1 unless the scenario names it; C06: 2), `SubjectInstanceId` and `WitnessInstanceId` (`group.instance.id` values, null in C0) and `DebugContexts` (C06: `cgrp`), read from the C06 declaration (`ScenarioContracts.cs` lines 167 to 169). `ConsumerPlanValidation.IsValid` accepts `SubjectInstances` 1 or 2, and 2 only with a shutdown mode. `ConsumerVerificationPlan` also gains `MemberWindowMs`, the scenario's `window_ms` (C06: 360000), set only when `SubjectInstances` is 2; `IsValid` requires it then, at least 1, and leaves the `WindowMs` and `SlowMessageMode` rule unchanged. 3C.5 uses it for the interval end. For every other scenario the plan is as on `main`.
 
 #### 3C.3 Configuration fidelity
 
@@ -343,7 +367,7 @@ A complete C06 block has the C18 keys with these changes, in this order after `c
 - `reassignment`: `{microseconds, unavailable_reason, member}`. Time from the first instance's `stop_observed` row to the earliest `assigned` row, from the witness or the successor, with time at or after it, that holds every partition the first instance held at that row. `member` is `witness` or `successor`, null when `microseconds` is null. `unavailable_reason` is `different_nodes` when the taker's node differs from the first instance's node, or `no_reassignment`.
 - `consumer_errors` and `partition_events`: keys exactly `subject`, `successor`, `witness`; `subject` is the first instance. `partition_events` per member as today (`PartitionEvents`, lines 213 to 218).
 - `shutdown_margin` and `subject_commit_entries_after_stop`: of the first instance, as for C18.
-- `witness_rebalance`: `{assigned, revoked, lost, observed_microseconds}`. Interval start: the first instance's `stop_observed` time. Interval end: the earlier of that time plus `session.timeout.ms` of the subject map minus 3000 ms, and the witness's `registered_utc` plus the scenario's `window_ms`. The counts are the witness's `partition_event` rows by kind with time in [start, end). `observed_microseconds` is end minus start, floored to microseconds, and 0 when end is before start.
+- `witness_rebalance`: `{assigned, revoked, lost, observed_microseconds}`. Interval start: the first instance's `stop_observed` time. Interval end: the earlier of that time plus `session.timeout.ms` of the subject map minus 3000 ms, and the witness's `registered_utc` plus `MemberWindowMs`. The counts are the witness's `partition_event` rows by kind with time in [start, end). `observed_microseconds` is end minus start, floored to microseconds, and 0 when end is before start.
 - `successor_same_partitions`: true when the successor's first `assigned` row holds exactly the partitions the first instance held at its `stop_observed` row; false otherwise; null when the successor has no `assigned` row.
 
 C18 blocks are unchanged, byte for byte. J3 (`ConsumerPhaseEvidence.cs`) checks the C06 key names and shapes; the per-repeat projection (`ProjectedNames`, line 38) carries `witness_rebalance` and `successor_same_partitions` after `subject_commit_entries_after_stop`.
@@ -356,7 +380,7 @@ New: `consumer_successor_invalid`. Unchanged: every other reason, including `con
 
 The pull request changes no target source. It changes shared inputs and adds `scenarios/C06/scenario.yaml` as a supported dependency. The implementer runs `renew` with basis `"C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."` and commits what it writes. If `renew` refuses, the stop rule applies.
 
-#### 3C.8 Blueprint wording (question 5)
+#### 3C.8 Blueprint wording (decision 7277628363 point 6)
 
 `docs/blueprint.md` line 826, the "Configuration fidelity" bullet, appends: "In C06 every member's effective settings must also hold the `debug` contexts its scenario declares (#650 decision 7260728144 point 1)."
 
@@ -364,7 +388,7 @@ The pull request changes no target source. It changes shared inputs and adds `sc
 
 ### 4A. `c06-scenario`
 
-- S1. WHEN the committed `scenarios/C06/expected.yaml` is read, THEN its SHA-256 is `8f5689bc5d176ec6a33f7b64c8f3a3ca4be1ecebc609dcb4114ab121cd13db0e`, it has no CR byte and ends in LF.
+- S1. WHEN the committed `scenarios/C06/expected.yaml` is read, THEN its SHA-256 is `c5e262e6b6d16f1193ae7d7d76d47442498683ea741b2b7d477a652ef233159d`, it has no CR byte and ends in LF.
 - S2. WHEN the load generator gets scenario `C06` with phase `C0` and configuration `C0`, or `C1` and `C1`, THEN it accepts the pair.
 - S3. WHEN it gets `C06` with phase `probe` and configuration `C0`, or `C2` and `C2`, THEN it rejects the pair with the same failure name as for C18.
 - S4. WHEN the load generator resolves C06 C0 or C1 through the real host from the build output, THEN `LoadGenProducer` equals the baseline with no override.
@@ -385,10 +409,12 @@ The pull request changes no target source. It changes shared inputs and adds `sc
 - W11. WHEN the scenario is C01, C03, C10 or C18, THEN the order, records, evidence, budget and archive are as on `main` (existing tests pass unchanged except the superseded assertions listed in section 6).
 - W12. WHEN the archive reads a complete C06 phase, THEN each repeat archives three consumer members (first instance, successor, witness) and the first instance's stop files; a second `consumer-subject` record in a repeat is `InvalidArchiveConfig`.
 - W13. WHEN fewer seconds remain than the C06 reserve, THEN the repeat and every later one are `not_attempted` with `orchestration_deadline`, using the C06 values of 3B.5.
+- W14. WHEN `run_mode` for S5 saves its copy of the state after the stop thread has finished S4d, THEN the state still holds the seven records of 3B.3 in order, the first Job's delete and confirm codes, and `safety_stop` true when the first Job's delete was not confirmed.
+- W15. WHEN the first Job's wait in S4c returns `unknown`, THEN that Job is deleted and confirmed, the successor is not applied, and the successor and verify records are `not_attempted` with reason `consumer_wait_exhausted`.
 
 ### 4C. `c06-verifier`
 
-- V1. WHEN verify runs for C06 C0 or C1 with valid options, THEN the plan loads with `SubjectInstances` 2, `DebugContexts` `cgrp`, and in C1 `c06-subject` and `c06-witness`; in C0 both IDs are null.
+- V1. WHEN verify runs for C06 C0 or C1 with valid options, THEN the plan loads with `SubjectInstances` 2, `MemberWindowMs` 360000, `DebugContexts` `cgrp`, and in C1 `c06-subject` and `c06-witness`; in C0 both IDs are null.
 - V2. WHEN a C06 repeat has three valid registrations (one witness, two subjects), a first instance ending by its stop, a successor with its completion receipt and a witness with its own, and every other existing check passes, THEN the block status is `complete_valid` with the keys of 3C.5 in that order.
 - V3. WHEN a C06 repeat has two registrations, or four, THEN `consumer_registration_invalid`.
 - V4. WHEN the successor has no completion receipt, or has a `stop_observed` or `kill_intent` row, THEN `consumer_successor_invalid`.
@@ -422,7 +448,7 @@ Superseded assertions. Literal scenario lists and record counts in existing test
 
 | Req | Test | Inputs | Literal expectation |
 |---|---|---|---|
-| S1 | `StaticConsumerProcessingDefinitionTests.Given_ApprovedExpectedOutcome_When_ReadingTheCommittedFile_Then_BytesEqualTheApprovedText` | `scenarios/C06/expected.yaml` | no `\r`; last byte `\n`; SHA-256 `8f5689bc5d176ec6a33f7b64c8f3a3ca4be1ecebc609dcb4114ab121cd13db0e` |
+| S1 | `StaticConsumerProcessingDefinitionTests.Given_ApprovedExpectedOutcome_When_ReadingTheCommittedFile_Then_BytesEqualTheApprovedText` | `scenarios/C06/expected.yaml` | no `\r`; last byte `\n`; SHA-256 `c5e262e6b6d16f1193ae7d7d76d47442498683ea741b2b7d477a652ef233159d` |
 | S2 | `C03AdmissionTests` theory 1 | `("C06","C0")`, `("C06","C1")` | accepted |
 | S3 | theory 2 | `("C06","probe","C0")`, `("C06","C2","C2")` | the failure name the C18 cases assert |
 | S4 | theory 3 | C06 C0, C06 C1 | producer settings equal the baseline, no override |
@@ -432,7 +458,7 @@ Superseded assertions. Literal scenario lists and record counts in existing test
 | Req | Test (file) | Inputs | Literal expectation |
 |---|---|---|---|
 | W1, W2 | `test_workflow.py` C06 cases beside the C18 ones; `test_tools_offline.py` existing `check_workflows` test | the workflow file | option `C06` after `C18`; names `c06-C0-...`, `c06-C1-...`; `full-C0` skipped |
-| W3 | `test_consumer_repeat.py` new `C06SuccessorTests.test_order` | fake kubectl, all steps succeed | command order S1, S2, S3, S3a, S4, S4a, S4b, S4c, S4d, S5, S6 (successor), S7, S8; records `consumer-subject`, `consumer-witness`, `consumer-readiness`, `start-line`, `loadgen`, `consumer-successor`, `verify` |
+| W3 | `test_consumer_repeat.py` new `C06SuccessorTests.test_order` | fake kubectl, all steps succeed | command order S1, S2, S3, S3a, S4, S4a, S4b, S4c, S4d, S5, S6 (successor), S7, S8; records `consumer-subject`, `consumer-witness`, `consumer-readiness`, `start-line`, `loadgen`, `consumer-successor`, `verify`; the first `consumer-subject` record's outcome `complete` |
 | W4 | `test_end_confirmed_at_59_seconds`, `test_end_not_confirmed_at_61_seconds`, `test_end_never_terminated` | terminated event at 59 s, 61 s, none | confirmed; not confirmed, no successor apply, two `consumer_stop_unconfirmed` records, exit 1 |
 | W5 | `test_delete_failure_is_unconfirmed` | delete exit 1 | as W4 not confirmed |
 | W6 | `test_job_delete_unconfirmed` | `delete_confirm` fails | successor record `consumer_delete_unconfirmed` |
@@ -442,13 +468,15 @@ Superseded assertions. Literal scenario lists and record counts in existing test
 | W10 | `test_lifecycle.py` `test_collect_into_named_destination`; `test_consumer_repeat.py` `test_successor_evidence_does_not_overwrite_first` | two collects of one Job name | files under `<job>/` byte-equal before and after; successor under `<job>.successor/` |
 | W11 | existing C18 and C01/C03/C10 tests | unchanged inputs | pass, except listed superseded assertions |
 | W12 | `test_archive_consumer.py` `test_c06_phase_archives_three_members`, `test_c06_second_subject_record_is_invalid` | fixture phase | three members; `InvalidArchiveConfig` |
+| W14 | `test_consumer_repeat.py` `test_c06_stop_thread_results_survive_loadgen_save` | fake `run_mode` for S5 that saves its state copy after S4d; then a variant whose first Job delete is not confirmed | seven records in order; the first Job's delete and confirm codes present; `safety_stop` true in the variant |
+| W15 | `test_consumer_repeat.py` `test_c06_first_job_wait_unknown` | first Job's `wait-job` gives `unknown` | `delete_confirm` runs for that Job; no successor apply; successor and verify `not_attempted`, `consumer_wait_exhausted` |
 | W13 | `test_consumer_repeat.py` `test_c06_phase_budget` | remaining = C06 reserve minus 1 s, and exactly the reserve | `orchestration_deadline`; repeat runs |
 
 ### 6.3 `c06-verifier`
 
 | Req | Test (file) | Inputs | Literal expectation |
 |---|---|---|---|
-| V1 | `ScenarioSuccessorVerificationPlanSourceTests` (new, in `Consumer/`) | C06 C0, C06 C1 | `SubjectInstances` 2, `DebugContexts` `cgrp`; C1 IDs `c06-subject`, `c06-witness`; C0 null |
+| V1 | `ScenarioSuccessorVerificationPlanSourceTests` (new, in `Consumer/`) | C06 C0, C06 C1 | `SubjectInstances` 2, `MemberWindowMs` 360000, `DebugContexts` `cgrp`; C1 IDs `c06-subject`, `c06-witness`; C0 null |
 | V2 | `ConsumerSuccessorJudgementTests.Given_ValidSuccessorRepeat_When_Judged_Then_CompleteWithC06Keys` | three members as V2 | `complete_valid`; key order of 3C.5 |
 | V3 | `..._RegistrationCount_When_Judged_Then_ExactlyThree` | 2, 3, 4 registrations | invalid, valid, invalid |
 | V4 | `..._SuccessorEnding_When_Judged_Then_Invalid` | no completion; `stop_observed` row; `kill_intent` row | `consumer_successor_invalid` each |
@@ -464,16 +492,16 @@ Superseded assertions. Literal scenario lists and record counts in existing test
 
 ## 7. Deployment assumptions
 
-- D1. A deleted subject pod's watch delivers a `terminated` state for its uid within 60 s of the delete. Evidence: the C18 smoke and the C06 smokes (runs 46363532853 and 46386950289) confirmed each stopped pod's end, on an already-open watch, idle (no load generator in the smokes); the C18 scientific run 46239450604 completed `success` with its stop step under load, but this session did not read whether every repeat confirmed. Tested offline by W4; live by the C06 dispatch. Listed under question 6 for acceptance by name.
-- D2. A successor Job with the same name gets a new pod and its own record prefix. Evidence: both C06 smokes, `new_pod` true in all six trials, fresh connections, idle. Covered offline by W3 and W10.
-- D3. The successor's group rejoin in the scientific run takes about as long as in the smokes (stop-observed to successor assigned 6.074 to 7.601 s, idle, fresh connection). The scientific run adds load and S4c's collect and Job delete before the apply, so the time is longer by an amount not measured. `successor_late` and the inconclusive branch of H1 cover a late successor; it cannot produce a false contradiction.
+- D1. A deleted subject pod's watch delivers a `terminated` state for its uid within 60 s of the delete. Evidence: the C18 smoke and the C06 smokes (runs 46363532853 and 46386950289) confirmed each stopped pod's end, on an already-open watch, idle (no load generator in the smokes); the C18 scientific run 46239450604 completed `success` with its stop step under load, but this session did not read whether every repeat confirmed. Tested offline by W4; live by the C06 dispatch. Accepted by name for pull requests 4 and 5 and the dispatch (decision 7277628363 point 7). Further evidence under load (check note N1): all ten C18 repeats are `complete_valid` (`results/C18/2026-11-29.md` lines 39 to 53), and C18 runs verify only with a confirmed end, so the terminated state arrived under load in all ten, within S6, not shown to be within 60 s.
+- D2. A successor Job with the same name gets a new pod and its own record prefix. Evidence: both C06 smokes, `new_pod` true in all six trials, fresh connections, idle. W3 and W10 cover the workflow's commands, not the cluster; live evidence is the two smokes. Accepted by name for pull requests 4 and 5 and the dispatch (decision 7277628363 point 7).
+- D3. The successor's group rejoin in the scientific run takes about as long as in the smokes (stop-observed to successor assigned 6.074 to 7.601 s, idle, fresh connection). The scientific run adds load and S4c's collect and Job delete before the apply, so the time is longer by an amount not measured. `successor_late` and the inconclusive branch of H1 cover a late successor with a quiet witness. Accepted by name for pull requests 4 and 5 and the dispatch (decision 7277628363 point 7): the successor's rejoin under load stays inside 117 s; a miss is never counted as evidence.
 - D4. All members run on one node (`infra/cluster/aks.tf` line 44), so `different_nodes` does not occur. Configuration fact, not an assumption; a counted repeat still needs a non-null time.
 
 ## 8. Acceptance commands
 
 ### 8.1 `c06-scenario`
 - A1. `dotnet build -warnaserror` and `dotnet test` exit 0.
-- A2. `sha256sum scenarios/C06/expected.yaml` prints `8f5689bc5d176ec6a33f7b64c8f3a3ca4be1ecebc609dcb4114ab121cd13db0e`.
+- A2. `sha256sum scenarios/C06/expected.yaml` prints `c5e262e6b6d16f1193ae7d7d76d47442498683ea741b2b7d477a652ef233159d`.
 - A3. `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base <base sha> --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` accepts, after a renewal if 3A.4 needed one.
 - A4. `git diff --name-only <base>` lists only files of 2.1; an ASCII scan of them finds nothing.
 
@@ -501,6 +529,7 @@ Tools: Microsoft Learn MCP (search, 2026-11-30); `curl` of raw files from GitHub
 - S6. Repository at the base: the files and lines cited in sections 1 to 3; `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs` lines 55, 59, 73 and 136 to 142; `infra/cluster/aks.tf` line 44; `docs/operations/consumer-workflow.md` lines 22 to 43; `docs/operations/verifier-mutation.md` lines 10 and 87; `tests/Parchwell.Scenarios.Tests/StopConsumerProcessingDefinitionTests.cs` lines 85 to 93 (the C18 hash test, the model for S1).
 - S7. Run 46239450604 (C18), job times by `gh api`: step "Run all five repeat slots" 08:19:37Z to 08:52:16Z (phase C0, 1959 s) and 09:40:41Z to 10:13:00Z (phase C1, 1939 s), each including the storage check.
 - S8. The smoke evidence in control actions 7271113925 and 7274975168 (section 1).
+- S9. Confluent.Kafka v2.16.0 `src/Confluent.Kafka/IConsumer.cs` lines 669 to 689, read by the plan check on 2026-11-30 (check 7275692702, B5 (i)): `Close` "Commits offsets (if auto commit is enabled), alerts the group coordinator that the consumer is exiting the group then releases all resources". The basis of the `subject` sentence on a dynamic member that closes.
 
 ## 10. Plan-check answers
 
@@ -512,28 +541,34 @@ Tools: Microsoft Learn MCP (search, 2026-11-30); `curl` of raw files from GitHub
 
 ## 11. Open questions for Hari
 
+None.
+
+## 11a. Questions answered by Hari
+
+All seven were answered by #650 [decision 7277628363](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277628363), confirmed by Hari's thumbs-up: (1) the expected outcome approved with the check's B5 corrections (i) to (iv), applied in 3A.1, plus the H2 fix of its point 2; (2) `session.timeout.ms` stays 120000 as the value sized from the smokes; (3) the 117000000 microsecond bound, the witness interval end at registration plus 360000 ms, and the 60 s cap and 1 s poll of S4b; (4) the C06 reserve and phase budget of 3B.5; (5) the blueprint sentence of 3C.8; (6) D1 to D3 accepted by name for pull requests 4 and 5 and the dispatch, in the check's B4 wording (section 7); (7) one mutation campaign after `c06-verifier` merges, cap one, then one C06 dispatch, cap one (section 12). Its last paragraph authorizes the check's B1, B2, B3, B6 and B7 fixes as literal text. The questions as put in revision 1, for the record, with B6's corrected estimate in question 7:
+
 1. **Expected outcome.** Approve `scenarios/C06/expected.yaml` as in 3A.1: H1 (C1, static: the successor takes the same partitions within 117 s and the witness sees no partition event in the 117 s after the stop), H2 (C0, dynamic control: the witness takes over first), the verdict rule (confirmed when both hold; contradicted only when H1 is contradicted and H2 holds; otherwise no verdict), the findings `successor_late` and `committed_never_processed`, and the evidence field names. Recommendation: approve. Alternative: drop H2 as a verdict condition and record it only; I do not recommend it, because without the control a quiet witness in C1 cannot be told from a test that exercised nothing.
 2. **`session.timeout.ms` for the subject instances.** Recommendation: keep `120000` in both configurations, now as the sized value. Basis: the smokes measured stop-observed to successor assigned of 6.074 to 7.601 s and delete issued to successor assignment of 20.4 to 21.6 s (idle, section 1); 120000 is about 15 times the first and 5 times the second, inside 6000 to 300000 (S1), and librdkafka advises a larger value with static membership (S3). Keeping it changes no reader, test or mutation input. Alternatives: `60000` (about 2.8 times the slower smoke time, closer to Microsoft's 30000), or `30000` (Microsoft's recommended value; about 1.4 times the delete-to-assignment time, so a slower scientific repeat, D3, could be `successor_late`). Either alternative is a plan revision that adds `ConsumerProcessingDefinitionReader.cs` line 145, `scenarios/C06/scenario.yaml` lines 13 and 16, their tests, the docs rows and a mutation renewal to `c06-scenario`, and changes the 117000000 in 3A.1.
 3. **Policy values of the judgement and the workflow.** Approve: 117000000 microseconds (session timeout minus heartbeat interval) as the H1 and H2 bound; the witness interval end at registration plus 360000 ms; the 60 s cap and 1 s poll for the end confirmation in S4b (the C06 smokes' cap, `c06_static_smoke.py` line 47). Recommendation: approve; they are policy values, not measurements.
 4. **Workflow time budget for C06.** Approve the C06 reserve as the computed worst case rounded up to 100 s, and a C06 phase budget of that reserve plus 2800 s. Basis, an estimate dated 2026-11-30, not measured: C18's repeat step took 1959 s and 1939 s for five repeats including the storage check (S7), about 390 s a repeat; a C06 repeat adds the successor's later start (about 20 s after the delete in the smokes) and its full 360 s window from that start, plus S4c, so about 500 to 550 s. Four such repeats need about 2000 to 2200 s before the fifth starts, more than the 2100 s the 7200/5100 split allows. Job `timeout-minutes: 360` is unchanged and covers it. This is a time-limit change (standing decision point 3).
 5. **Blueprint wording.** Approve the sentence of 3C.8 for `docs/blueprint.md` line 826, which the c06-static-smoke plan section 12 asks this plan to propose. Recommendation: approve. Without it, the verifier's `debug` check in 3C.3 has no blueprint source under ADR-012's closed list (line 611).
 6. **Deployment assumption D1, by name.** Accept that the watch delivers the terminated state within 60 s under load, tested live only by the dispatch. Recommendation: accept; a miss is not a false result, because the repeat is `not_attempted` and not counted.
-7. **Dispatch and mutation campaign after merge.** Approve: one dispatch of `scenario.yml` on `main` with scenario `C06`, after all three pull requests merge and the mutation campaign of `c06-verifier` passes, by the control session, cap one; exhaustion action: if any phase has fewer than five `complete_valid` consumer blocks, the control session posts the run and its candidates on #650 and hands off to Hari, and a second dispatch is his decision. And one mutation campaign after `c06-verifier` merges, as the c06-static-member plan section 12 sets out, cap one, `record the gap and continue`. Estimate, dated 2026-11-30, not measured: about 2.5 h of environment time, from the C18 run's two jobs (66 and 60 minutes, S7) plus about 90 s per repeat, plus two 20-minute environment wait timers.
+7. **Dispatch and mutation campaign after merge.** Approve: one dispatch of `scenario.yml` on `main` with scenario `C06`, after all three pull requests merge and the mutation campaign of `c06-verifier` passes, by the control session, cap one; exhaustion action: if any phase has fewer than five `complete_valid` consumer blocks, the control session posts the run and its candidates on #650 and hands off to Hari, and a second dispatch is his decision. And one mutation campaign after `c06-verifier` merges, as the c06-static-member plan section 12 sets out, cap one, `record the gap and continue`. Estimate, dated 2026-11-30, not measured: about 2.4 to 2.6 hours of job time, from the C18 run's two jobs (3994 s and 3631 s, `gh api` job times of run 46239450604) plus 110 to 160 s for each of the ten repeats (question 4's 500 to 550 s for a C06 repeat against C18's 388 to 392 s); with the two 20-minute environment wait timers, about 3.1 to 3.2 hours from the first job's wait to the end of the second job.
 
 ## 12. Deferred work
 
-- Mutation campaign after `c06-verifier` merges. On the verdict path; it must run on `main`, so not before merge. Responsible: the control session of #650. Steps: docs/operations/verifier-mutation.md lines 38 to 41. Cap one; exhaustion `record the gap and continue`, a failed campaign recorded on #650 with a fix issue, a second campaign Hari's decision. Completion evidence: `summary.json` with `measurement_complete: true` and `break_passed: true` on a `main` commit that includes the merge, linked in a `## Control action`. Gate: the C06 evidence pack.
-- The C06 dispatch (question 7). On the verdict path; only a merged workflow on `main` may be dispatched (hard safety rule 8). Responsible: the control session, within the approved cap. Prerequisites: all three pull requests merged; no ephemeral environment or active dispatch (rule 5). Completion evidence: a `## Control action` with the run link, both phase candidates and archives. Gate: the C06 verdict pull request (#597 split entry 6).
+- Mutation campaign after `c06-verifier` merges (decision 7277628363 point 8). On the verdict path; it must run on `main`, so not before merge. Responsible: the control session of #650. Steps: docs/operations/verifier-mutation.md lines 38 to 41. Cap one; exhaustion `record the gap and continue`, a failed campaign recorded on #650 with a fix issue, a second campaign Hari's decision. Completion evidence: `summary.json` with `measurement_complete: true` and `break_passed: true` on a `main` commit that includes the merge, linked in a `## Control action`. Gate: the C06 evidence pack.
+- The C06 dispatch (decision 7277628363 point 8: cap one, after all three pull requests merge and the mutation campaign passes; a second dispatch is Hari's decision). On the verdict path; only a merged workflow on `main` may be dispatched (hard safety rule 8). Responsible: the control session, within the approved cap. Prerequisites: all three pull requests merged; no ephemeral environment or active dispatch (rule 5). Completion evidence: a `## Control action` with the run link, both phase candidates and archives. Gate: the C06 verdict pull request (#597 split entry 6).
 - Telemetry filter (c06-static-smoke plan section 12). No step of the workflow, verifier or judge queries Application Insights or Log Analytics today, so no code here filters. Any query that the C06 evidence pack or verdict plan runs filters `run_id` with the prefix `c06-`, which excludes the smoke run IDs that start `c06s-`. Responsible: the C06 verdict planning session. Gate: the C06 evidence pack.
-- Not included, optional: recording the group leader role in the scientific run. The expected outcome states the roles the smokes observed instead (decision 7260632673 point 6, "Otherwise" branch). Not on the verdict path.
+- Not included, optional: recording the group leader role in the scientific run. The expected outcome states the roles the smokes observed instead (decision 7260632673 point 6; control action 7277631213). Not on the verdict path.
 
 ## 13. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract in section 3, a requirement in section 4 or the scope in section 2. That includes one byte of the 3A.1 block, any mutation target source, `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, a workflow trigger or `timeout-minutes`, and a C18, C01, C03 or C10 behaviour. It also stops if `renew` refuses or `check` rejects the head, if the computed C06 worst case makes the approved budget fit fewer than five repeats under the question 4 estimate, or if a test cannot express a requirement with the literal values of section 6.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract in section 3, a requirement in section 4 or the scope in section 2. That includes one byte of the 3A.1 block, any mutation target source, `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, a workflow trigger or `timeout-minutes`, and a C18, C01, C03 or C10 behaviour. It also stops if `renew` refuses or `check` rejects the head, if the computed C06 worst case makes the approved budget fit fewer than five repeats under the estimate of decision 7277628363 point 5, or if a test cannot express a requirement with the literal values of section 6.
 
 ## 14. Size estimate
 
 Estimate, dated 2026-11-30, not measured; reported, not enforced. Basis: the C18 pull requests 622, 626 and 631 (`gh api` file lists).
-- `c06-scenario`: about 250 to 320 lines in 8 files (expected.yaml 169, tests about 40, admission and docs about 20, qualification 0 to 60).
-- `c06-workflow`: about 700 to 1100 lines in 14 files (C18's pull request 626 changed 1170 lines in 18 files; C06 adds the successor steps and a seventh record, and reuses the stop step).
+- `c06-scenario`: about 237 to 297 lines in 8 files (expected.yaml 177, tests about 40, admission and docs about 20, qualification 0 to 60).
+- `c06-workflow`: about 700 to 1100 lines in 14 files (C18's pull request 626 changed 1400 lines, 1114 added and 286 deleted, in 18 files; C06 adds the successor steps and a seventh record, and reuses the stop step).
 - `c06-verifier`: about 1100 to 1800 lines in 20 files (C18's pull request 631 changed about 2000 lines including a 786-line qualification change; C06 adds one member and two block keys).
