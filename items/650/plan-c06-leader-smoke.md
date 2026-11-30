@@ -1,4 +1,12 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1, applying #650 [decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) (confirmed by Hari's thumbs-up, `scripts/decision-log.py --issue 650`) on the [revision 1 plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271556902):
+- B1 to B4 answered: the design (stop whichever member leads), the 25 s threshold, one dispatch after merge, and A1 to A3 accepted by name for this smoke. Section 11 states `None`; the questions and answers are kept in section 11a. Sections 1, 3.3, 3.6, 5, 7 and 12 cite the decision.
+- B5: the basis text for 25 s in section 3.3, replaced with the check's literal text.
+- B6: section 3.1 keeps only steps 1 and 2 of the parent sequence, and its rule reference names rule 2 of `static_membership` (3.3), each with the check's literal text.
+- The check's P2-1 and P2-2 stay `apply in implementation`; this revision does not change the test map for them.
+
+This revision answers open questions, so it gets a fresh check ([decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655), last paragraph).
 
 # c06-leader-smoke: the C06 smoke stops the group leader
 
@@ -12,7 +20,7 @@ Goal. Produce live evidence of what happens on Event Hubs when a static member t
 
 Evidence that sets the need (read, not assumed):
 - [Control action 7271113925](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271113925): run [46363532853](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46363532853), three `observed` trials, each `static_membership` `honoured`, each `stopped_subject_role` `follower`; the control session recorded that the first case of decision 7260632673 point 6 applies.
-- The artifact of that run (ID 15353591940, ZIP SHA-256 `f7df6aeecdf4ef1c314f053a11dc6effe86fe281af52f79a7d9617e0b7a3ab90`, matching the digest the control action records), read by this session through the REST API on 2026-11-30. In each trial the subject registered before the witness (by 0.77 s, 0.98 s and 1.15 s: `registered_utc` 06:37:25.610 against 06:37:26.378, 06:41:10.914 against 06:41:11.891, 06:44:52.422 against 06:44:53.574), and the witness was the leader every time (its one join has `leader` true and `member_count` 2). So the earlier member was not the leader in any trial. Inference: changing the start order is not a reliable way to make the subject the leader. That is why this plan chooses the stopped member by role (section 11, question 1).
+- The artifact of that run (ID 15353591940, ZIP SHA-256 `f7df6aeecdf4ef1c314f053a11dc6effe86fe281af52f79a7d9617e0b7a3ab90`, matching the digest the control action records), read by this session through the REST API on 2026-11-30. In each trial the subject registered before the witness (by 0.77 s, 0.98 s and 1.15 s: `registered_utc` 06:37:25.610 against 06:37:26.378, 06:41:10.914 against 06:41:11.891, 06:44:52.422 against 06:44:53.574), and the witness was the leader every time (its one join has `leader` true and `member_count` 2). So the earlier member was not the leader in any trial. Inference: changing the start order is not a reliable way to make the subject the leader. That is why this plan chooses the stopped member by role (section 11a, question 1; decision 7271619655 point 1).
 - In the same file, the successor's first `assigned` row came 6.07 to 7.60 s after the first subject's `stop_observed_utc`, and the successor's first `assigned` row's `event_utc` was 7.0 to 8.3 s after `delete.issued_at` (06:38:11.859 to 06:38:18.882, 06:41:55.043 to 06:42:02.074, 06:45:36.839 to 06:45:45.123). Those are a pod clock against the runner clock, three trials, idle, on one node.
 
 Authority, in creation order:
@@ -23,8 +31,9 @@ Authority, in creation order:
 - #650 [decision 7260728144](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144) (confirmed): `debug: cgrp` on every C06 member; each member's leader line must survive its pod's deletion.
 - #650 [approval 7260997523](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260997523) of the c06-static-smoke plan, revision 2, `items/650/plan-c06-static-smoke.md` at `cb6eaf1183ea4532d9af9649782f43ac19512445`. This plan changes the module that plan's pull request 2 built. Where this plan and that plan's sections 3.3 to 3.6 differ, this plan states the new contract; that plan is not edited.
 - docs/blueprint.md ADR-022 "Amendment 1: C18, C06 and C04" (lines 804 to 845), "Subject instances", "Static membership" and "Configuration fidelity".
+- #650 [decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) (confirmed), on revision 1 at `01f9b0ce1b53fc005e02246cca14c1690847a5f4`: (1) each trial stops whichever member leads, with the witness failure path and 30 s session timeout accepted; (2) `rebalance_threshold_witness_stop_seconds` 25 s, policy, every other bound as decision 7260632673 point 2; (3) one dispatch of `c06-static-smoke.yml` on `main` after merge, by the control session, cap one, exhaustion action as section 12; (4) A1 to A3 accepted by name for this smoke only; B5 and B6 applied with the check's text.
 
-What the authorities leave open, and this plan does not decide: the design choice (stop the leader, whichever member it is), the new rebalance threshold for a witness stop, and the dispatch (section 11).
+What the authorities settle: everything this plan needs, through the decisions above. Nothing is open (section 11).
 
 ## 2. Scope
 
@@ -47,7 +56,7 @@ No C5 mutation input changes: no file is under `src/` or `tests/`, and `c5_runti
 
 ### 3.1 Trial
 
-Each trial keeps steps 1, 2 and 12 of the c06-static-smoke plan section 3.3, unchanged, with every bound of that plan's section 11a. The other steps become, with literal bounds:
+Each trial keeps steps 1 and 2 of the c06-static-smoke plan section 3.3, unchanged, with every bound of that plan's section 11a. The other steps become, with literal bounds:
 
 3. Read each Job's pods as today. Each Job must have exactly one pod, in phase `Running`; otherwise `not_attempted` with reason `pod_not_running`. Record each pod's name, UID and node.
 4. Role read (new). For each of the two pods, subject first, run `kubectl logs -n parchwell <pod> -c enrichment-consumer --limit-bytes=1048576 --request-timeout=30s` into the private file `<pod>-role.log`. Parse each file with the existing `scan_log`. A member's role is `leader` when its last join entry has `leader` true, `follower` when false, and `unknown` when the command exited nonzero, the file has 1048576 bytes or more, or it has no join entry. Record `roles_before_delete` as `{"subject": <role>, "witness": <role>}`. The stopped member is the one whose role is `leader`, when the other's role is `follower` and both last join entries have the same `generation_id`. Otherwise the trial is `not_attempted` with reason `leader_not_identified`, and nothing is deleted. Record `stopped_member` as `subject` or `witness`. The other member is the observer.
@@ -63,7 +72,7 @@ Each trial keeps steps 1, 2 and 12 of the c06-static-smoke plan section 3.3, unc
 
 What a witness stop does in the worker. The witness has no stop declared: the plan source gives a stop to the subject only (`ScenarioConsumerProcessingPlanSource.cs` line 38), and the plan check refuses a stop on any other role (`ConsumerProcessingPlan.cs` line 38). So on SIGTERM the witness's loop throws at `cancellationToken.ThrowIfCancellationRequested()` (`ConsumerProcessingWorker.cs` line 85; `Consume` waits at most 100 ms, line 234), the failure stays `consumer_fatal_error` (line 56), and the `finally` block still calls `Close` within 30 s, then `Dispose` (lines 135 to 147). It writes no `stop_observed` row and no stop receipt, prints one `consumer_processing_failed` line and exits 1 (line 187). The broker sees the same call as for a subject stop with `shutdown_mode: close`: `Close` on a static member. The nonzero exit is expected; it is recorded in `stopped_end.terminated.exit_code` and is not a trial failure. The observer of a witness stop is the subject, whose stop is armed but never fires.
 
-Why the bounds still fit for a witness stop. The witness's `session.timeout.ms` is the baseline 30000 (`BaselineSettingsCatalog.cs` line 149) and its `heartbeat.interval.ms` is 3000 (line 151). Its last heartbeat is at most about 3 s before `issued_at`, so the broker cannot evict it at its session timeout before about `issued_at` plus 27 s (librdkafka CONFIGURATION.md `session.timeout.ms`: "If no hearts are received by the broker for a group member within the session timeout, the broker will remove the consumer from the group and trigger a rebalance", S2). In the first smoke the successor's first assignment came 7.0 to 8.3 s after `issued_at` (section 1), well inside 27 s. The 150 s minimum after the delete puts any eviction inside the observation. The observer is the subject, applied before the witness, so its 360 s window can end before `witness_apply_started` plus 360 s; a revoke at its window end comes more than 300 s after the delete, so it cannot make rule 2 of 3.4 match. These are inferences from cited sources and three idle trials, not measurements.
+Why the bounds still fit for a witness stop. The witness's `session.timeout.ms` is the baseline 30000 (`BaselineSettingsCatalog.cs` line 149) and its `heartbeat.interval.ms` is 3000 (line 151). Its last heartbeat is at most about 3 s before `issued_at`, so the broker cannot evict it at its session timeout before about `issued_at` plus 27 s (librdkafka CONFIGURATION.md `session.timeout.ms`: "If no hearts are received by the broker for a group member within the session timeout, the broker will remove the consumer from the group and trigger a rebalance", S2). In the first smoke the successor's first assignment came 7.0 to 8.3 s after `issued_at` (section 1), well inside 27 s. The 150 s minimum after the delete puts any eviction inside the observation. The observer is the subject, applied before the witness, so its 360 s window can end before `witness_apply_started` plus 360 s; a revoke at its window end comes more than 300 s after the delete, so it cannot make rule 2 of `static_membership` (3.3) match. These are inferences from cited sources and three idle trials, not measurements.
 
 ### 3.2 Evidence file
 
@@ -93,7 +102,7 @@ Each `observed` trial gets these labels, recorded only, as today. "Stopped" and 
 - `static_membership`: the four rules of the c06-static-smoke plan section 3.5, with `observer_rebalanced` for `witness_rebalanced` and `observer_event_seen_at` for `witness_event_seen_at`, and rule 2's threshold T: 110 s when `stopped_member` is `subject`, 25 s when it is `witness`. With `stopped_member` null, `undetermined`.
 - `stopped_member_role` does not change `static_membership`.
 
-Basis for 25 s. A witness eviction at its session timeout cannot be seen before about `issued_at` plus 27 s (3.1). A rebalance that the successor's rejoin causes would come at about its assignment, 7.0 to 8.3 s after `issued_at` in the first smoke, and is seen at the next record poll. In that run, observation polls came about every 10.6 s (14 polls from 06:38:17 to 06:40:46 in trial 1), so such a rebalance would be seen by about 19 s. 25 s sits between. It is a policy value for Hari (section 11, question 2), not a measurement.
+Basis for 25 s. A witness eviction at its session timeout cannot be seen before about `issued_at` plus 27 s (3.1). A rebalance that the successor's rejoin causes would come at about its assignment, 7.0 to 8.3 s after `issued_at` in the first smoke, and is seen at the next record poll. In that run, the poll that first saw the successor's assignment came 20.5, 20.5 and 21.6 s after `issued_at` (`issued_to_successor_assigned_seen_seconds`), 13.4 to 13.5 s after that row's `event_utc`; the polls after it came on average 11.1 to 11.2 s apart. So a rebalance whose row is written before that poll would be seen at about 20.5 to 21.6 s, and one written after it would be seen one poll later, past 25 s, which makes the trial `undetermined`, not `not_honoured`. 25 s sits between the earlier sighting and the earliest eviction sighting. It is a policy value set by Hari ([decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) point 2), not a measurement.
 
 ### 3.4 Exit status
 
@@ -105,7 +114,7 @@ The commands, the run-ID prefix `c06s`, the identity C06 C1, the storage check, 
 
 ### 3.6 Operations page
 
-`docs/operations/c06-static-smoke.md` is rewritten to describe this sequence: its first paragraph says the smoke stops the group leader, whichever member it is; its design link points to this plan file at the commit Hari's or the control session's approval names; "Trials and bounds" lists steps 1 to 13 of 3.1 and both thresholds; "Evidence" gives the renamed keys, the new keys and reasons of 3.2 and the labels of 3.3; it states that run 46363532853 used schema version 1, which always stopped the subject, and that its evidence is read with the c06-static-smoke plan. It keeps the "not a scientific run" and telemetry sentences.
+`docs/operations/c06-static-smoke.md` is rewritten to describe this sequence: its first paragraph says the smoke stops the group leader, whichever member it is; its design link points to this plan file at the commit Hari's or the control session's approval names; "Trials and bounds" lists steps 1 to 13 of 3.1 and both thresholds; "Evidence" gives the renamed keys, the new keys and reasons of 3.2 and the labels of 3.3; it states that run 46363532853 used schema version 1, which always stopped the subject, and that its evidence is read with the c06-static-smoke plan. It keeps the "not a scientific run" and telemetry sentences. Its "Workflow" section says that one further dispatch is authorized, by the control session of issue 650, under [decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) point 3, cap one, with the exhaustion action of section 12.
 
 ## 4. Requirements
 
@@ -127,7 +136,7 @@ The commands, the run-ID prefix `c06s`, the identity C06 C1, the storage check, 
 - The workflow alone creates and deletes every Job and pod (ADR-020). The module deletes only pods and Jobs of the current trial, as today.
 - Two processes never hold the same `group.instance.id` in one group at once: the successor of either member starts only after its Job is confirmed absent (ADR-022 "Amendment 1" "Subject instances"; R2).
 - No Azure credential, secret or identifier enters the evidence file (AGENTS.md hard safety rule 7).
-- Nothing is dispatched by the pull request. The dispatch is section 12's, after merge, only if Hari decides it (section 11, question 3).
+- Nothing is dispatched by the pull request. The one dispatch is section 12's, after merge ([decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) point 3).
 - No change to the workflow, its triggers or its copy (AGENTS.md hard safety rules 8 and 9).
 
 ## 6. Test map
@@ -169,7 +178,7 @@ New tests:
 
 ## 7. Deployment assumptions
 
-Each is checked by the live run, not by an offline test, and is open until Hari accepts it by name (section 11, question 4).
+Each is checked by the live run, not by an offline test. Hari accepted A1 to A3 by name as risks for this smoke only ([decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) point 4).
 - A1. A witness that receives SIGTERM with no stop armed calls `Close` before it exits, as the code read in 3.1 shows. Evidence: code reading only; no live run has stopped a C06 witness. Offline, `ConsumerProcessingWorkerTests` asserts `CloseCalls` 1 on failure paths (line 182 and others), but no test in that file cancels the token (a search for "cancel" finds none). The evidence file records the exit code and the observer's rows, so a different behaviour is visible.
 - A2. The JoinGroup debug line of each member is in its container log by the time readiness is seen. Evidence: in run 46363532853 every member's log held one such line, read after readiness and before the delete (stream) or at the final read; fresh connection, idle. If not, the trial is `leader_not_identified`, which costs the trial and deletes nothing.
 - A3. Event Hubs keeps the leader unchanged between the role read and the delete when no partition event occurs. Evidence: none beyond the first smoke, where each member logged one join in each trial; fresh connection, idle. Step 6's rebalance check would catch a new generation that changed assignments; a leader change without any partition event is not detectable here, and `stopped_member_role`, read from the stream at the stop, records the role at the stop.
@@ -202,6 +211,12 @@ Tools: a fetch subagent of this session reading raw files at pinned tags; this s
 
 ## 11. Open questions for Hari
 
+None.
+
+## 11a. Questions answered by Hari
+
+All four were answered by [decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655), confirmed by Hari's thumbs-up, each as recommended. The questions as put in revision 1, for the record:
+
 1. Design. Stop whichever member is the leader (this plan). Alternative: keep stopping the subject, and apply the witness only after the subject alone holds partitions 0 to 31, hoping the subject stays leader; a trial whose subject is not the leader is refused. This plan recommends the first. Reason: in the first smoke the earlier-registered member was never the leader (section 1), so the alternative may produce no leader trial at all. Cost of the first: a witness stop exercises the witness's failure path and its 30 s session timeout, not the C06 stop path and 120 s, so the result says whether a leader restart rebalances the group, not how the scientific C06 subject behaves when it leads. If the witness leads in every trial, as in the first smoke, the scientific C06 runs will also stop a follower, and the C06 result would say so.
 2. Policy value: the rebalance threshold for a witness stop, 25 s (3.3). Every other bound stays as decision 7260632673 point 2 set it.
 3. Dispatch: one dispatch of `c06-static-smoke.yml` on `main` with `confirm_static_smoke: true`, after this pull request merges, by the control session, cap one, with the exhaustion action of section 12. The first smoke's one dispatch is used, so a new one needs your decision (#499 decision 7234963031 point 3).
@@ -209,7 +224,7 @@ Tools: a fetch subagent of this session reading raw files at pinned tags; this s
 
 ## 12. Deferred work
 
-Leader smoke dispatch (execution after this pull request merges, if Hari decides question 3).
+Leader smoke dispatch (execution after this pull request merges; [decision 7271619655](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271619655) point 3).
 - On the C06 verdict path: decision 7260632673 point 6 puts it before the C06 `expected.yaml` plan. It cannot run before merge: only a merged workflow on `main` may be dispatched (AGENTS.md hard safety rule 8). The job uses environment `parchwell-scenarios`, so the control session dispatches only a run an approved plan names, within its cap.
 - Prerequisites: this pull request merged; no other ephemeral environment (rule 5); no dispatch active.
 - Cap: one dispatch. Exhaustion action: if the run ends without three `observed` trials, or `run-c06-static-smoke` exits 1, the control session posts the run link and `c06-static-smoke.json` on #650 and hands off to Hari; a second dispatch is his decision.
