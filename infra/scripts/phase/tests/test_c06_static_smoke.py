@@ -142,7 +142,7 @@ class World:
                 rows += ''.join(text for offset, text in self.extra_witness if now >= zero + offset)
                 found[witness] = (self.registration(witness, False, now), rows or None, None)
         replaced = times.get('wsuccessor')
-        if replaced is not None and now >= replaced + 1:
+        if self.leader == 'witness' and replaced is not None and now >= replaced + 1:
             rows = (line('partition_event', 1, event='assigned', partitions=self.witness_partitions, event_utc=iso(replaced + self.witness_successor_assigned))
                     if now >= replaced + self.witness_successor_assigned else None)
             found[self.witness_successor(number)] = (self.registration(self.witness_successor(number), False, now), rows, None)
@@ -737,6 +737,9 @@ class TrialTests(SmokeTestCase):
                     self.assertEqual(('not_attempted', 'leader_not_identified', None), (trial['outcome'], trial['reason'], trial['stopped_member']))
                     self.assertEqual(1, len(self.job_deletes(self.subject(number))))
                     self.assertEqual(1, len(self.job_deletes(self.witness(number))))
+                    pods = self.world.pods(number)  # plan 3.1 step 3: both pods' identity is kept
+                    self.assertEqual((pods[0], 'uid-' + pods[0], 'n1'), tuple(trial['members']['subject'][key] for key in ('pod', 'pod_uid', 'node')))
+                    self.assertEqual(pods[1], trial['members']['witness']['pod'])
                 self.assertEqual([], self.calls('kubectl', 'delete', 'pod'))
 
     def test_role_read_failure_is_unknown(self):
@@ -769,10 +772,11 @@ class TrialTests(SmokeTestCase):
             self.assertEqual(('kubectl', 'logs', '-n', 'parchwell', pod, '-c', 'enrichment-consumer', '--limit-bytes=1048576', '--request-timeout=30s'),
                              calls[index][0])
         self.assertTrue((self.private / f'{pods[0]}-role.log').exists() and (self.private / f'{pods[1]}-role.log').exists())
-        start = min(index for index, call in enumerate(calls) if call[0][0] == 'START')
+        starts = [index for index, call in enumerate(calls) if call[0][0] == 'START']
         delete = next(index for index, call in enumerate(calls) if call[0][:3] == ('kubectl', 'delete', 'pod'))
-        self.assertLess(reads[1], start)
-        self.assertLess(start, delete)
+        self.assertEqual(2, len([index for index in starts if index < delete]))  # the watch and the log, both before the delete
+        self.assertLess(reads[1], starts[0])
+        self.assertLess(starts[1], delete)
 
     def test_witness_exit_code_is_kept(self):
         self.witness_leads()

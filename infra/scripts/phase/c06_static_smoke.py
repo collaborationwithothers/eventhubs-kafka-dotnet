@@ -217,7 +217,7 @@ def classify(trial):
 
     They decide nothing. A member is None when it was never seen; one whose registration was not read has the registration fields null. A
     member's partition_events is None when its record rows were not read. With stopped_member null no label that names the stopped member is
-    set, and static_membership is undetermined. This is new code, not the C18 verifier; its unit tests cover it (decision 7260632673 point 4).
+    set except stopped_member_role, which is unknown (plan check P2-2), and static_membership is undetermined. This is new code, not the C18 verifier; its unit tests cover it (decision 7260632673 point 4).
     """
     members = trial.get("members") or {}
     subject, witness, successor = members.get("subject"), members.get("witness"), members.get("successor")
@@ -500,7 +500,7 @@ class Smoke:
         return member
 
     def save_partial(self, context):
-        """Keep what steps 2 to 8 recorded for the two members, so a trial that stops before step 12 still holds it (plan c06-static-smoke 3.4)."""
+        """Keep what steps 2 to 8 recorded for the two members, including both pods' name, UID and node from step 3, so a trial that stops before step 12 still holds it (plan c06-static-smoke 3.4)."""
         if context.subject_ready is None and context.witness_ready is None:
             return
         members = {"successor": None}
@@ -508,7 +508,8 @@ class Smoke:
             if ready is None:
                 members[role] = None
                 continue
-            fields = {"pod": context.pod, "pod_uid": context.pod_uid, "node": context.node} if role == context.stopped else {}
+            pod = (context.pods or {}).get(role) or {}
+            fields = {"pod": pod.get("name"), "pod_uid": pod.get("uid"), "node": pod.get("node")}
             members[role] = self.blank_member(readiness_row=ready, **fields)
             if role == context.stopped and context.stopped_log is not None:
                 members[role].update(context.stopped_log)
