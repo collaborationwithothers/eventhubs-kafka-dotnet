@@ -85,6 +85,7 @@ public sealed class ScenarioSuccessorVerificationPlanSourceTests
     [InlineData(0, null, "close", false)]
     [InlineData(2, null, "close", false)]
     [InlineData(2, 0, "close", false)]
+    [InlineData(2, 1, "close", true)]
     [InlineData(1, 360000, "close", false)]
     [InlineData(2, 360000, null, false)]
     public void Given_SubjectInstancesAndMemberWindow_When_Validated_Then_TwoInstancesNeedAShutdownModeAndAWindow(int instances, int? window, string? mode, bool valid)

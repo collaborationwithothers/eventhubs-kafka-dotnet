@@ -133,7 +133,7 @@ public sealed class ConsumerSuccessorJudgementTests
             "kill_intent" => [F.Assigned("successor", 0, [0], SuccessorAssigned), .. Enumerable.Range(105, 5).Select(o => F.Processed("successor", o)), F.Kill("successor")],
             _ => [F.Assigned("successor", 0, [0], SuccessorAssigned), .. Enumerable.Range(105, 5).Select(o => F.Processed("successor", o))]
         };
-        JsonElement block = Judge(Build(successor: rows, successorCompletion: shape != "no_completion" && shape != "stop_observed" && shape != "kill_intent"));
+        JsonElement block = Judge(Build(successor: rows, successorCompletion: shape != "no_completion"));
         Assert.Equal("invalid", block.GetProperty("status").GetString());
         Assert.Contains("consumer_successor_invalid", Reasons(block));
     }
@@ -287,6 +287,24 @@ public sealed class ConsumerSuccessorJudgementTests
     {
         ConsumerRow[] witness = [F.Assigned("witness", 0, []), .. Enumerable.Range(102, 3).Select(o => F.Processed("witness", o)), Part("witness", "assigned", [1], Stop.AddTicks(-1))];
         Assert.Equal(0, Judge(Build(witness: witness)).GetProperty("witness_rebalance").GetProperty("assigned").GetInt32());
+    }
+
+    [Fact]
+    public void Given_WitnessRowExactlyAtTheStop_When_Judged_Then_Counted()
+    {
+        ConsumerRow[] witness = [F.Assigned("witness", 0, []), .. Enumerable.Range(102, 3).Select(o => F.Processed("witness", o)), Part("witness", "assigned", [1], Stop)];
+        Assert.Equal(1, Judge(Build(witness: witness)).GetProperty("witness_rebalance").GetProperty("assigned").GetInt32());
+    }
+
+    // The takeover is the earliest assigned row at or after the stop that covers the held partitions.
+    [Theory]
+    [InlineData(-1, 6100000)]
+    [InlineData(0, 0)]
+    [InlineData(1, 0)]
+    public void Given_SuccessorAssignedRowAroundTheStop_When_Judged_Then_OnlyAtOrAfterCounts(int ticksFromStop, long microseconds)
+    {
+        ConsumerRow[] successor = [F.Assigned("successor", 0, [0], Stop.AddTicks(ticksFromStop)), F.Assigned("successor", 0, [0], SuccessorAssigned), .. Enumerable.Range(105, 5).Select(o => F.Processed("successor", o))];
+        Assert.Equal(microseconds, Judge(Build(successor: successor)).GetProperty("reassignment").GetProperty("microseconds").GetInt64());
     }
 
     // The start snapshot names the first instance and the witness; it decides which subject is which.

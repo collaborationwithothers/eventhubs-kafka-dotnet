@@ -16,7 +16,7 @@ public sealed class ConsumerJudgeOptionsTests
         get
         {
             var cases = new TheoryData<string, string>();
-            foreach (string scenario in new[] { "C01", "C03", "C10", "C18" })
+            foreach (string scenario in new[] { "C01", "C03", "C06", "C10", "C18" })
                 foreach (string phase in new[] { "C0", "C1" })
                     cases.Add(scenario, phase);
             return cases;

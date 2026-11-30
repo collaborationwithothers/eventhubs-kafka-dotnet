@@ -2,7 +2,7 @@ namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
 /// What the verifier expects of one consumer pair. <paramref name="WindowMs"/> and <paramref name="SlowMessageMode"/> are set together,
-/// for a scenario whose subject processes one slow message, and absent for every other plan. <paramref name="ShutdownMode"/> is set for C18 alone:
+/// for a scenario whose subject processes one slow message, and absent for every other plan. <paramref name="ShutdownMode"/> is set for C18 and C06 alone:
 /// the mode (<c>close</c> or <c>dispose</c>) that the subject, and no other member, must register.
 /// C06 alone has <paramref name="SubjectInstances"/> 2: the subject is the first instance and a successor Job that replaces it, and both are held to
 /// the subject settings. <paramref name="SubjectInstanceId"/> and <paramref name="WitnessInstanceId"/> are its static <c>group.instance.id</c> values (null in C0),
