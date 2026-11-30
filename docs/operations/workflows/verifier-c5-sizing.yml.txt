@@ -7,7 +7,7 @@ on:
         description: Full lowercase commit SHA containing the diagnostic helpers
         required: true
         type: string
-        default: 23570363b49c92dffb881f2e486ad516d19155e1
+        default: db5e87e7546d6874f0234c2ed0ad6e72c79b73fa
 
 permissions:
   contents: read
@@ -36,9 +36,6 @@ jobs:
           - shard: consumer-phase-evidence-p5
             target: Judge/ConsumerPhaseEvidence.cs
             target_sha256: a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d
-          - shard: consumer-phase-evidence-crossing
-            target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       SHARD: ${{ matrix.shard }}
@@ -65,7 +62,7 @@ jobs:
             done
           } > "$DIAGNOSTIC_DIR/metadata.txt"
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$SOURCE_SHA" == 23570363b49c92dffb881f2e486ad516d19155e1 ]]
+          [[ "$SOURCE_SHA" == db5e87e7546d6874f0234c2ed0ad6e72c79b73fa ]]
       - name: Check out diagnostic source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
