@@ -268,7 +268,7 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2420, 3800, 5041, 6464, 7371, 8300, 9959, 11656, 12981, 14569, 15476, 17078, 18230, 19708, 20804, 22504),
+ 'consumer-judgement': (2420, 3765, 5041, 6464, 7371, 8300, 9959, 11656, 12981, 14569, 15476, 17078, 18230, 19708, 20804, 22504),
  'consumer-phase-evidence': (2051, 2333, 2662, 5617, 6538, 8485, 9954, 11344, 12702, 14200, 15478, 18022)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
