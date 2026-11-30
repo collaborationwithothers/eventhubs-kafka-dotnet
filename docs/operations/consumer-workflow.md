@@ -1,4 +1,4 @@
-The shared scenario workflow runs the consumer scenarios C03, C10, C01 and C18 when its scenario input is one of them. Each phase runs five repeats, and each repeat starts a subject and a witness consumer member Job before the start line, load generator and verifier. This page records workflow behaviour, not a result, and C03, C10 and C01 have their scenarios, plan sources and load generator input. C18 has its scenario and load generator input; its verifier plan source comes with pull request 5 of the C18 split.
+The shared scenario workflow runs the consumer scenarios C03, C10, C01 and C18 when its scenario input is one of them. Each phase runs five repeats, and each repeat starts a subject and a witness consumer member Job before the start line, load generator and verifier. This page records workflow behaviour, not a result, and C03, C10 and C01 have their scenarios, plan sources and load generator input. C06 has its scenario and load generator input; its workflow admission and verifier come with pull requests 4 and 5 of the C06 split.
 
 ## Route
 

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Xunit;
 
 namespace Parchwell.Scenarios.Tests;
@@ -112,6 +113,16 @@ public sealed class StaticConsumerProcessingDefinitionTests
         Assert.Empty(processing.SubjectInstances);
         Assert.Empty(processing.StaticMemberships);
         Assert.Empty(processing.DebugContexts);
+    }
+
+    [Fact]
+    public void Given_ApprovedExpectedOutcome_When_ReadingTheCommittedFile_Then_BytesEqualTheApprovedText()
+    {
+        // The hash is of the section 3A.1 block of the approved c06-run plan (revision 2), LF endings and a final newline.
+        var bytes = File.ReadAllBytes(Path.Combine(Root(), "scenarios", "C06", "expected.yaml"));
+        Assert.DoesNotContain((byte)'\r', bytes);
+        Assert.Equal((byte)'\n', bytes[^1]);
+        Assert.Equal("c5e262e6b6d16f1193ae7d7d76d47442498683ea741b2b7d477a652ef233159d", Convert.ToHexStringLower(SHA256.HashData(bytes)));
     }
 
     private static async Task AssertOnly(string code, string path, string yaml)
