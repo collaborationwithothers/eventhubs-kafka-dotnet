@@ -1128,12 +1128,18 @@ def committed_physical_owners(declarations, matrix):
     return result
 
 
+class DuplicateJSONKey(ValueError):
+    def __init__(self, key):
+        super().__init__('duplicate JSON key')
+        self.key = key
+
+
 def strict_json(data):
     def unique(pairs):
         result = {}
         for key, value in pairs:
             if key in result:
-                raise ValueError('duplicate JSON key')
+                raise DuplicateJSONKey(key)
             result[key] = value
         return result
     return json.loads(data, object_pairs_hook=unique,
@@ -1895,8 +1901,8 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
             if key == 'target_sources' and path == owner:
                 errors.add('invalid_renewal')
     if additive is not None:
-        bridge, previous = additive
-        errors.update(additive_assessment_errors(bridge, context, previous, shared, targets))
+        bridge, previous, binding = additive
+        errors.update(additive_assessment_errors(bridge, context, previous, shared, targets, binding))
     return errors
 
 
@@ -2540,12 +2546,16 @@ def consumer_receipt_inventory(config, paths):
     return True
 
 
+def consumer_timing_within_limits(observed, estimated, workers):
+    return 0 < observed <= min(2650, estimated) and estimated <= 2150 and workers in (1, 2)
+
+
 def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline):
     if (maps is None or maps != (context['shared_inputs'], context['target_sources'])
             or context.get('source_commit') != CONSUMER_S4 or timing.get('kind') != 'measured'
             or timing['source_commit'] != consumer_sizing_source(shard)
-            or not 0 < timing['observed_seconds'] <= min(2650, item['estimated_seconds'])
-            or item['estimated_seconds'] > 2150 or timing['observed_workers'] not in (1, 2)
+            or not consumer_timing_within_limits(timing['observed_seconds'], item['estimated_seconds'],
+                                                timing['observed_workers'])
             or not has_shard_timing(shard, path, record, item, timing, baseline)):
         return False
     evidence = [row for row in record['evidence'] if row['sha256'] == timing['artifact_sha256']]
@@ -2713,12 +2723,23 @@ def additive_bridge(head, entry):
     return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches)
 
 
-def additive_assessment_errors(bridge, context, previous, shared, targets):
+@functools.cache
+def consumer_preparation_renewals():
+    """The two shared-input renewals carried into the consumer sizing source under R12."""
+    prepared = strict_json(blob(CONSUMER_S4, HISTORICAL_QUALIFICATION_PATH))
+    paths = ('src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs',
+             'src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs')
+    return {binding: {p: context['assessments']['shared_inputs'][p] for p in paths}
+            for binding, context in prepared['timing_inputs'].items()}
+
+
+def additive_assessment_errors(bridge, context, previous, shared, targets, binding):
     if ({k: v for k, v in context.items() if k != 'assessments'}
             != {k: v for k, v in previous.items() if k != 'assessments'}):
         return {'unaccounted_inputs'}
     old_shared = bridge.prior.ledger['shared_inputs']
     moved = {'src/Parchwell.Verifier/' + path for path in bridge.paths}
+    prepared = consumer_preparation_renewals()[binding] if bridge.consumer_runner_matches else {}
     for kind, current in (('shared_inputs', shared), ('target_sources', targets)):
         assessments = context['assessments'][kind]
         old = previous['assessments'][kind]
@@ -2741,9 +2762,16 @@ def additive_assessment_errors(bridge, context, previous, shared, targets):
                         or (path == CONFIG_PATH and not bridge.config_matches)):
                     return {'unaccounted_inputs'}
             elif (kind == 'shared_inputs' and path not in NON_RENEWABLE
-                  and current.get(path) != old_shared.get(path)):
-                # Ordinary v2 assessments already have their current hashes checked in provenance_errors.
-                continue
+                  and (current.get(path) != old_shared.get(path) or path in prepared)):
+                if current.get(path) == context[kind].get(path):
+                    if item is not None:
+                        return {'unaccounted_inputs'}
+                    continue
+                earlier = prepared.get(path, old.get(path, {})).get('basis', [])
+                if (item is None or item['basis'][:len(earlier)] != earlier
+                        or len(item['basis']) <= len(earlier) or not bridge.citations
+                        or not all(any(c in line for line in item['basis']) for c in bridge.citations)):
+                    return {'unaccounted_inputs'}
             elif item != old.get(path) or (kind == 'shared_inputs' and current.get(path) != old_shared.get(path)):
                 return {'unaccounted_inputs'}
     return set()
@@ -2769,7 +2797,7 @@ def retained_additive_errors(bridge, config, shared, targets, path, shard, item)
     if context is None:
         return reasons | {'missing_measurement'}
     previous = prior.ledger['timing_inputs'][binding]
-    return reasons | provenance_errors(context, shared, targets, path, additive=(bridge, previous))
+    return reasons | provenance_errors(context, shared, targets, path, additive=(bridge, previous, binding))
 
 
 def validate(config, shared, targets, source, matrix, head=None):
@@ -2784,6 +2812,12 @@ def validate(config, shared, targets, source, matrix, head=None):
             reasons.add('missing_measurement')
     if bridge is not None and not bridge.layout_matches:
         reasons.add('missing_measurement')
+    if bridge is not None and bridge.prior is not None:
+        prior = bridge.prior.ledger
+        if (not prior['timing_evidence'].keys() <= config.get('timing_evidence', {}).keys()
+                or any(record['shards'].keys() != config['targets'].get(path, {}).get('shards', {}).keys()
+                       for path, record in prior['targets'].items())):
+            reasons.add('missing_measurement')
     if set(config['targets']) != set(targets):
         reasons.add('missing_qualification')
     if config['shared_inputs'] != shared:
@@ -3019,11 +3053,14 @@ def check(base, head, qualification):
             raise ValueError('checker is not running the requested revision')
         config = None
         try:
-            config = json.loads(Path(qualification).read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError('nonfinite JSON')))
+            config = strict_json(Path(qualification).read_text())
             shape(config)
             numeric_errors = numeric_schema_errors(config)
             if numeric_errors:
                 return {'status': 'rejected', 'reasons': sorted(numeric_errors)}
+        except DuplicateJSONKey as error:
+            reason = 'missing_measurement' if error.key in CONSUMER_RECEIPTS else 'invalid_input'
+            return {'status': 'rejected', 'reasons': [reason]}
         except FileNotFoundError:
             pass
         shared, targets = input_maps(head)

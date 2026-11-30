@@ -4656,6 +4656,31 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
                 self.assertTrue(self.linked(self.ledger, shard))
         self.assertEqual({runtime.CONSUMER_S2: 29, runtime.CONSUMER_S3: 1, runtime.CONSUMER_S4: 5}, counts)
 
+    def test_check_rejects_duplicate_keys_in_raw_consumer_receipts(self):
+        raw = runtime.canonical(self.ledger)
+        timing = self.ledger['timing_evidence'][self.CROSSING]
+        item = self.ledger['targets'][self.JUDGEMENT]['shards'][self.CROSSING]
+        cases = ((self.CROSSING, timing, 'missing_measurement'),
+                 (self.CROSSING, item, 'missing_measurement'),
+                 ('budget_seconds', self.ledger['budget_seconds'], 'invalid_input'))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'qualification.json'
+            path.write_bytes(raw)
+            # Even a check with no changed inputs validates the original JSON member stream.
+            self.assertEqual({'status': 'not_applicable', 'reasons': []}, runtime.check(self.head, self.head, path))
+            for key, value, reason in cases:
+                member = runtime.canonical(key) + b':' + runtime.canonical(value)
+                self.assertEqual(1, raw.count(member))
+                with self.subTest(key=key, reason=reason):
+                    path.write_bytes(raw.replace(member, member + b',' + member))
+                    self.assertEqual({'status': 'rejected', 'reasons': [reason]}, runtime.check(self.head, self.head, path))
+
+    def test_consumer_sizing_ceiling(self):
+        timing = self.ledger['timing_evidence'][self.CROSSING]
+        observed, workers = timing['observed_seconds'], timing['observed_workers']
+        self.assertTrue(runtime.consumer_timing_within_limits(observed, 2150, workers))
+        self.assertFalse(runtime.consumer_timing_within_limits(observed, 2151, workers))
+
     def test_consumer_sources_and_their_generated_selections(self):
         s2, s3, s4 = (runtime.consumer_sizing_descriptors(ref)
                       for ref in (runtime.CONSUMER_S2, runtime.CONSUMER_S3, runtime.CONSUMER_S4))
@@ -4930,6 +4955,14 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
         sibling = synthetic_commit(self.PRIOR, self.PRIOR + '^', {})
         with self.anchored_at(sibling):
             self.rejected()
+        # Both priors have the same tree. Isolate ancestry before any runner comparison.
+        qualified = runtime.prior_qualification(self.PRIOR)
+        self.assertIsNotNone(qualified)
+        with mock.patch.object(runtime, 'prior_qualification', return_value=qualified) as prove:
+            self.assertIs(qualified, runtime.additive_bridge(self.head, (self.PRIOR, self.KEYS)).prior)
+            prove.reset_mock()
+            self.assertIsNone(runtime.additive_bridge(self.head, (sibling, self.KEYS)).prior)
+            prove.assert_not_called()
 
     def test_consumer_bridge_rejects_invalid_prior_proof(self):
         old = json.loads(runtime.blob(self.PRIOR, self.QUALIFICATION))
@@ -4944,9 +4977,22 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
         head = synthetic_commit(self.head, prior, qualification(self.config))
         with self.anchored_at(prior):
             self.rejected(head=head)
+        # Both commits are ancestors of this head. Read the actual prior-check outcome
+        # before the independent measurement lineage and layout requirements.
+        self.assertIsNotNone(runtime.additive_bridge(head, (self.PRIOR, self.KEYS)).prior)
+        self.assertIsNone(runtime.additive_bridge(head, (prior, self.KEYS)).prior)
 
     def test_consumer_bridge_rejects_changed_retained_record(self):
         self.config['targets'][runtime.CODEC_TARGET]['shards'][self.RETAINED]['basis'] += ' Edited.'
+        self.rejected()
+
+    def test_consumer_bridge_requires_every_retained_shard_and_its_timing(self):
+        self.assertEqual('qualified', self.baseline['status'], self.baseline)
+        shard = 'phase-p1'
+        del self.config['targets'][self.runner.SHARDS[shard]]['shards'][shard]
+        removed = self.config['timing_evidence'].pop(shard)
+        self.assertTrue(any(row.get('timing_inputs_sha256') == removed['timing_inputs_sha256']
+                            for row in self.config['timing_evidence'].values()))
         self.rejected()
 
     def rows(self, workflow):
@@ -5001,7 +5047,10 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
     def test_consumer_bridge_rejects_reordered_companion_rows(self):
         rows = self.rows(runtime.COMPANION_WORKFLOW)
         rows[0], rows[1] = rows[1], rows[0]
-        self.rejected(head=self.changed_head({runtime.COMPANION_WORKFLOW: self.matrix(runtime.COMPANION_WORKFLOW, rows)}))
+        head = self.changed_head({runtime.COMPANION_WORKFLOW: self.matrix(runtime.COMPANION_WORKFLOW, rows)})
+        self.rejected(head=head)
+        self.assertTrue(runtime.additive_bridge(self.head, runtime.CONSUMER_BRIDGE).layout_matches)
+        self.assertFalse(runtime.additive_bridge(head, runtime.CONSUMER_BRIDGE).layout_matches)
 
     def test_consumer_bridge_rejects_wrong_companion_limit(self):
         with mock.patch.dict(runtime.CAMPAIGN_LIMITS,
@@ -5061,6 +5110,64 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
                        if path in c['shared_inputs'])
         self.assertIsNone(changes.pop(path)['current_sha256'])
         self.rejected('unaccounted_inputs')
+
+    def test_consumer_bridge_carries_the_sizing_renewal_basis_and_authority(self):
+        bridge = runtime.additive_bridge(self.head, runtime.CONSUMER_BRIDGE)
+        binding = self.config['targets'][runtime.CODEC_TARGET]['shards'][self.RETAINED]['timing_inputs_sha256']
+        context = self.config['timing_inputs'][binding]
+        previous = bridge.prior.ledger['timing_inputs'][binding]
+        shared = self.config['shared_inputs'].copy()
+        targets = {path: item['source_sha256'] for path, item in self.config['targets'].items()}
+
+        def errors():
+            return runtime.provenance_errors(context, shared, targets, runtime.CODEC_TARGET,
+                                             additive=(bridge, previous, binding))
+
+        self.assertEqual(set(), errors())
+        changes = context['assessments']['shared_inputs']
+        for path in ('src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs',
+                     'src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs'):
+            with self.subTest(path=path):
+                original = changes[path]['basis']
+                for citation in ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'):
+                    changes[path]['basis'] = [line.replace(citation, '') for line in original]
+                    self.assertNotEqual(original, changes[path]['basis'])
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                changes[path]['basis'] = original[1:]
+                self.assertEqual({'unaccounted_inputs'}, errors())
+                changes[path]['basis'] = [*original[:-2], original[-1]]
+                self.assertEqual({'unaccounted_inputs'}, errors())
+                changes[path]['basis'] = original
+
+        # A new renewable path has no prior basis, but still needs this bridge's authority.
+        path = 'src/Parchwell.Verifier/Future.cs'
+        shared[path] = '1' * 64
+        changes[path] = {'current_sha256': shared[path], 'basis': ['Synthetic evidence for this new shared input.']}
+        self.assertEqual({'unaccounted_inputs'}, errors())
+        changes[path]['basis'].append('items/598/plan-consumer-c5-targets.md issues/598#issuecomment-7185528103')
+        self.assertEqual(set(), errors())
+        del shared[path]
+        self.assertEqual({'unaccounted_inputs'}, errors())
+        del changes[path]
+        self.assertEqual(set(), errors())
+
+        # Removal of a measured path has a null hash. Restoring the measured value drops its assessment.
+        path = 'src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs'
+        earlier = changes[path]['basis']
+        for current in ('2' * 64, None):
+            with self.subTest(current=current):
+                if current is None:
+                    del shared[path]
+                else:
+                    shared[path] = current
+                changes[path] = {'current_sha256': current,
+                                 'basis': [*earlier, 'Synthetic evidence for the subsequent input change.']}
+                self.assertEqual(set(), errors())
+                changes[path]['basis'] = earlier[-1:]
+                self.assertEqual({'unaccounted_inputs'}, errors())
+        shared[path] = context['shared_inputs'][path]
+        del changes[path]
+        self.assertEqual(set(), errors())
 
     def test_consumer_bridge_rejects_missing_config_assessment(self):
         path = runtime.CONFIG_PATH

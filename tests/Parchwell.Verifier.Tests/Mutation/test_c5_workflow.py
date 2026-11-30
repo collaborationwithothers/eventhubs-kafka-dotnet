@@ -3681,6 +3681,62 @@ def reference_reporter(patterns, target):
     return bool(remaining), remaining
 
 
+def consumer_phase_aggregate(directory, owner, source, rows, subset_hash, fault=None):
+    key = "consumer-phase-evidence"
+    target = workflow.TARGETS[key][0]
+    left, right = owner + "-a", owner + "-b"
+    cohorts = {shard: workflow.COHORTS[shard] for shard in (left, right)}
+    first_refs, second_refs = cohorts[left][1], cohorts[right][1]
+    # Supply internally consistent receipts for a faulty assignment so only the sibling union detects it.
+    if fault == "duplicate":
+        cohorts[right] = (owner, (*second_refs, first_refs[-1]))
+    elif fault == "omitted":
+        cohorts[right] = (owner, second_refs[:-1])
+    if fault == "source":
+        source += b" "
+    with contextlib.ExitStack() as stack:
+        for name, value in (("TARGETS", {key: workflow.TARGETS[key]}), ("COHORTS", cohorts),
+                            ("PARTS", {s: workflow.PARTS[s] for s in cohorts}),
+                            ("SHARDS", {s: target for s in cohorts})):
+            stack.enter_context(patch.object(workflow, name, value))
+        # Keep the real source, identities and bootstrap declarations. Only the native inventory is reduced.
+        stack.enter_context(patch.dict(workflow.cohort_definition(owner), inventory_sha256=subset_hash))
+        fixture = AggregateFixture(directory, populations=[[]], sources={target: source})
+        plan = workflow.isolation_plan(rows, source, workflow.shard_static_regions(left, source))
+        by_id = {item["mutant_id"]: item for item in plan}
+        for shard, (_, refs) in cohorts.items():
+            folder = fixture.paths[shard]
+            if fault == "missing" and shard == right:
+                shutil.rmtree(folder)
+                continue
+            native = copy.deepcopy(rows)
+            if fault == "identity" and shard == right:
+                native[0]["replacement"] = "substituted"
+            for index, ref in enumerate((refs[0], *sorted(refs[1:], key=int))):
+                actual = str(20000 + int(ref))
+                executed = {actual}
+                if fault == "foreign" and shard == right and index == 1:
+                    executed.add(str(20000 + int(first_refs[0])))
+                isolated = [dict(row, status="Killed", statusReason=None) if row["id"] in executed else row
+                            for row in native]
+                fixture.isolate(shard, by_id[actual], isolated)
+                entry = fixture.receipts[shard]["isolated"][-1]
+                token = actual
+                if index == 0:
+                    token = "bootstrap-" + ref
+                    (folder / "isolated" / actual).rename(folder / "isolated" / token)
+                    entry["directory_id"] = token
+                    fixture.target_rows(shard)[:] = isolated
+                    shutil.copyfile(folder / "isolated" / token / "command.log", folder / "command.log")
+                invocation = f"/runner/.artifacts/c5-mutation/{shard}/isolated/{token}"
+                entry["argv"] = ["dotnet", "stryker", "--config-file", invocation + "/config.json",
+                                 "--output", invocation + "/stryker", "--log-to-file", "--verbosity", "debug"]
+            bootstrap = fixture.receipts[shard]["isolated"][0]
+            fixture.receipts[shard].update(argv=bootstrap["argv"], child_exit_code=bootstrap["child_exit_code"])
+            fixture.save(shard)
+        return fixture.invoke()
+
+
 class ProductionLayoutTests(unittest.TestCase):
     def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
         root = Path(__file__).resolve().parents[3]
@@ -3693,37 +3749,33 @@ class ProductionLayoutTests(unittest.TestCase):
                  "082fcc87a624dca6ac2e4c35f072af052a9335f4d44eb7ee442e3f4fe2de68ab"),
                 ("consumer-phase-evidence-p2", (7963, 7970, 7976), ((2107, 2115), (2193, 2207)),
                  "e1c1918702480a1cb073bad90af46ebe482d6da18baff3746023f98e3c1bab77")):
-            with self.subTest(owner=owner):
-                definition = workflow.cohort_definition(owner)
-                self.assertEqual((source_hash, inventory_hash),
-                                 (definition["source_sha256"], definition["inventory_sha256"]))
-                rows = [dict(identity, id=str(20000 - int(ref)), **FILTERED)
-                        for ref, identity in definition["identities"].items()]
-                identities = sorted(workflow.identity_json(row) for row in rows)
-                self.assertEqual(subset_hash, hashlib.sha256(("[" + ",".join(identities) + "]").encode()).hexdigest())
-                # Exercise ID remapping with just the owner's authenticated subset of the 556-row report.
-                with patch.dict(definition, inventory_sha256=subset_hash):
-                    resolved = workflow.resolve_cohort(rows, source, owner)
-                plan = workflow.isolation_plan(rows, source, workflow.shard_static_regions(owner + "-a", source))
-                by_id = {item["mutant_id"]: item for item in plan}
-                tested = []
-                for suffix, low, high, span in zip(("a", "b"), bounds[:-1], bounds[1:], spans, strict=True):
-                    logical, refs = workflow.COHORTS[owner + "-" + suffix]
-                    self.assertEqual((owner, tuple(map(str, range(low, high)))), (logical, refs))
-                    first = resolved[refs[0]]
-                    self.assertEqual({"mutant_id": first, "span": list(span), "exclusions": []}, by_id[first])
-                    self.assertEqual(by_id[first], workflow.cohort_bootstrap(owner, refs[0], first))
-                    outcomes = rows
-                    for ref in refs:
-                        actual = resolved[ref]
-                        self.assertEqual(str(20000 - int(ref)), actual)
-                        isolated = [dict(row, status="Killed", statusReason=None) if row["id"] == actual else row
-                                    for row in rows]
-                        outcomes = workflow.merge_isolated(outcomes, by_id[actual], isolated)
-                    sibling = [row["id"] for row in outcomes if row["status"] in workflow.TESTED]
-                    self.assertCountEqual(sibling, [resolved[ref] for ref in refs])
-                    tested.extend(sibling)
-                self.assertCountEqual(by_id.keys(), tested)
+            definition = workflow.cohort_definition(owner)
+            self.assertEqual((source_hash, inventory_hash),
+                             (definition["source_sha256"], definition["inventory_sha256"]))
+            rows = [dict(identity, id=str(20000 + int(ref)), **FILTERED)
+                    for ref, identity in definition["identities"].items()]
+            identities = sorted(workflow.identity_json(row) for row in rows)
+            self.assertEqual(subset_hash, hashlib.sha256(("[" + ",".join(identities) + "]").encode()).hexdigest())
+            for suffix, low, high, span in zip(("a", "b"), bounds[:-1], bounds[1:], spans, strict=True):
+                self.assertEqual((owner, tuple(map(str, range(low, high)))), workflow.COHORTS[owner + "-" + suffix])
+                self.assertEqual({"mutant_id": str(low), "span": list(span), "exclusions": []},
+                                 workflow.cohort_bootstrap(owner, str(low)))
+            for fault, expected in ((None, None), ("missing", f"{owner}: physical cohorts incomplete"),
+                                    ("duplicate", f"{owner}: cohort ID coverage mismatch"),
+                                    ("omitted", f"{owner}: cohort ID coverage mismatch"),
+                                    ("source", f"{owner}-b: cohort source mismatch"),
+                                    ("identity", f"{owner}-b: cohort native geometry mismatch"),
+                                    ("foreign", f"{owner}-b: mutant {20000 + bounds[0]} ran in the isolated "
+                                                f"invocation of mutant {20001 + bounds[1]}")):
+                with self.subTest(owner=owner, fault=fault), tempfile.TemporaryDirectory() as temp:
+                    result, summary = consumer_phase_aggregate(Path(temp), owner, source, rows, subset_hash, fault)
+                    if fault:
+                        self.assertEqual(1, result)
+                        self.assertIn(expected, summary["incomplete_reasons"])
+                    else:
+                        self.assertEqual(0, result, summary["incomplete_reasons"])
+                        self.assertCountEqual([row["id"] for row in rows], summary["shards"][owner]["isolated_mutants"])
+                        self.assertEqual(len(rows), summary["shards"][owner]["status_counts"]["Killed"])
 
     def test_exact_unmocked_layout_selectors_and_static_owners(self):
         import yaml
