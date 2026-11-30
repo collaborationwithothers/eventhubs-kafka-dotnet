@@ -1,0 +1,177 @@
+schema_version: 1
+id: C06
+subject: >-
+  Microsoft suggests a unique group.instance.id per consumer instance to
+  reduce rebalances from transient disconnections, and gives
+  session.timeout.ms a constraint of 6000 to 300000 on Event Hubs.
+  librdkafka v2.16.0 documents that a static member can leave and rejoin
+  within session.timeout.ms without a rebalance, keeping its assignment, and
+  sends no leave group request on close. A dynamic member that closes
+  leaves the group, so the group rebalances.
+
+assessment_rules:
+  counted_repeats: >-
+    complete_valid only, with reassignment.microseconds not null; H1's
+    contradicted_when reads every complete_valid repeat
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts,
+    reassignment, witness_rebalance, successor_same_partitions,
+    shutdown_margin, consumer_errors and partition_events
+    (docs/operations/verifier-contract.md). Reassignment runs from the first
+    subject instance's stop_observed row to the earliest assigned row, from
+    the witness or the successor, that holds every partition the first
+    instance held then; reassignment.member names which. witness_rebalance
+    counts the witness's partition_event rows by kind from that
+    stop_observed row until 117000000 microseconds after it, or until the
+    witness's registration time plus its 360000 ms window if that is
+    earlier, so the witness's own final close is never counted;
+    witness_rebalance.observed_microseconds is the length of that interval.
+    The members run on the one workload node. A repeat whose first instance
+    wrote no stop receipt is incomplete
+    (consumer_stop_receipt_missing) and is not counted.
+  stop_point: >-
+    The workflow deletes the first subject instance's pod 60000 ms after the
+    start line, with the chart's 30 s termination grace. The instance
+    finishes the message in progress, appends a stop_observed row, calls
+    Close and Dispose, and writes a stop receipt. Once the workflow has
+    confirmed that its process ended, it deletes that Job and starts the
+    successor, a new Job with the same name, whose 360000 ms window runs
+    from its own start (ADR-022 Amendment 1). In C1 the subject instances
+    share group.instance.id c06-subject and the witness uses c06-witness;
+    in C0 no member sets it. The subject instances run session.timeout.ms
+    120000; the witness runs the baseline, including session.timeout.ms
+    30000. Every member runs debug cgrp.
+  window_policy: >-
+    117000000 microseconds is the subject's session.timeout.ms minus
+    heartbeat.interval.ms 3000, because the first instance's last heartbeat
+    can precede its stop by up to 3000 ms. A successor that is assigned
+    later may have rejoined after its session ended, so that repeat neither
+    supports nor contradicts H1. The 120000 ms is a policy value sized from
+    the C06 smokes, not a measurement of this run.
+
+configurations:
+  C1:
+    H1_static_successor_rejoins_without_rebalance:
+      question: >-
+        With static membership, does the successor hold the first subject
+        instance's partitions within the session timeout, with no rebalance
+        seen by the witness?
+      holds_when: >-
+        All 5 repeats counted, and in each reassignment.member is successor,
+        reassignment.microseconds < 117000000, successor_same_partitions is
+        true, witness_rebalance.observed_microseconds = 117000000, and
+        witness_rebalance.assigned, witness_rebalance.revoked and
+        witness_rebalance.lost are each 0.
+      contradicted_when: >-
+        In at least one complete_valid repeat,
+        witness_rebalance.observed_microseconds = 117000000 and
+        witness_rebalance.assigned + witness_rebalance.revoked +
+        witness_rebalance.lost >= 1, whatever reassignment is.
+      otherwise: inconclusive
+    successor_late:
+      mode: finding
+      when: >-
+        In at least one counted repeat, reassignment.microseconds >=
+        117000000 and witness_rebalance.assigned, witness_rebalance.revoked
+        and witness_rebalance.lost are each 0.
+      text: >-
+        The successor was assigned later than the session timeout allows for,
+        with no partition event at the witness, so that repeat cannot show whether a static member rejoins without a
+        rebalance. It is reported on its own line with the times, and H1 is
+        then inconclusive unless another repeat contradicts it.
+  C0:
+    H2_dynamic_stop_rebalances:
+      question: >-
+        With dynamic membership, does the first subject instance's Close
+        make the group rebalance, so that the witness holds its partitions
+        before the successor does?
+      holds_when: >-
+        All 5 repeats counted, and in each reassignment.member is witness,
+        reassignment.microseconds < 117000000, and
+        witness_rebalance.assigned >= 1.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one
+        witness_rebalance.observed_microseconds = 117000000 and
+        witness_rebalance.assigned, witness_rebalance.revoked and
+        witness_rebalance.lost are each 0.
+      otherwise: inconclusive
+  both:
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. With
+        auto.offset.reset latest, a partition that had no committed offset
+        when the first subject instance stopped is reset to latest when
+        another member takes it, so messages that arrived in between are
+        skipped, as in C01's and C18's results (inference from the baseline).
+        It is reported on its own line, with the partitions concerned, and
+        does not change the verdict.
+    processed_again:
+      mode: recorded_only
+      value: counts.processed_again per repeat
+    reassignment:
+      mode: recorded_only
+      value: reassignment.microseconds and reassignment.member per repeat
+    shutdown_margin:
+      mode: recorded_only
+      value: >-
+        Per repeat, shutdown_margin.receipt_microseconds and
+        shutdown_margin.process_end_microseconds of the first subject
+        instance, each against the 30 s grace.
+    consumer_errors:
+      mode: recorded_only
+      value: >-
+        The number of consumer_error rows of the first subject instance, the
+        successor and the witness, per repeat.
+    partition_events:
+      mode: recorded_only
+      value: >-
+        Per repeat, the number of partition_event rows of the first subject
+        instance, the successor and the witness by kind (assigned, revoked,
+        lost), each after its own first assigned row. In C0 the successor's
+        join and the witness's own close are expected to add rebalances;
+        they are not judged.
+
+verdict:
+  confirmed_when: H1 and H2 each hold.
+  contradicted_when: H1 is contradicted and H2 holds.
+  no_verdict_when: >-
+    neither of the above, including when H2 is contradicted, because then the
+    dynamic control did not show the rebalance that static membership is
+    meant to avoid; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    the committed_never_processed and successor_late findings, the
+    reassignment values, the shutdown margins, the consumer-error counts and
+    the partition-event counts are published on their own lines and do not
+    change the verdict.
+  text_must_state:
+    - The stop point and window policy in assessment_rules.
+    - The workload is synthetic and its load lasts 150 s, the same as C01's.
+    - The result covers one stop and one rejoin of Job members, not a rolling
+      deploy. That a successor Job looks the same to the broker as a rolled
+      pod is inference.
+    - Deployment versus StatefulSet, rolling update surge, node drain and AKS
+      upgrade with a PDB, and duplicate group.instance.id fencing are not
+      tested (docs/blueprint.md section 12, C06 row).
+    - The scientific run does not judge which member led the group; no step
+      reads the role from the members' logs. The two C06 smokes, runs
+      46363532853 and 46386950289, saw no rebalance on a static restart in
+      three trials with the stopped member a follower and three with the
+      stopped member the leader (once the subject, twice the witness through
+      its failure path). Those are smoke observations, not this verdict.
+    - Microsoft states that Event Hubs does not use Apache Kafka code, so
+      librdkafka's description of static membership describes the client,
+      not the broker.
+
+sources:
+  - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations
+  - https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-features
+  - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-frequently-asked-questions
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/IConsumer.cs
