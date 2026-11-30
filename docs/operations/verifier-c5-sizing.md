@@ -1,6 +1,6 @@
 # C5 hosted timing diagnostic
 
-`verifier-c5-sizing.yml` measures the 35 new consumer-verifier selections for issue 598 with the full mutation suite. Dispatch it on `main` with the default source `fccd38839c7dfe6c9b5e17859f327a751f16e02a` after the workflow change merges.
+`verifier-c5-sizing.yml` measures six changed consumer-verifier selections for issue 598 with the full mutation suite. For judgement it measures p2, p3 and crossing. For phase evidence it measures p4, p5 and crossing. After the protected workflow change merges, the control session checks for an existing run on the pinned source and dispatches once on `main` if needed. The default source is `23570363b49c92dffb881f2e486ad516d19155e1`. [Approved recovery](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7274976314)
 
 The workflow checks the source commit and the SHA-256 of each target before it runs the selection. At the pinned measurement source, the companion campaign uses the same shard names and cuts. [Consumer target qualification](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598)
 
@@ -12,9 +12,11 @@ Artifacts expire after one day. Download and preserve the evidence needed for re
 
 On 2026-11-15, [GitHub's billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-actions) stated that standard hosted runners in public repositories are free. That establishes the compute rule, not an unconditional exemption for artifact storage. This diagnostic does not use a larger runner.
 
-## Earlier consumer-verifier sizing run
+## Earlier consumer-verifier sizing runs
 
-The first full-suite run measured 33 selections at source `6263cc5dda0e619da31d01a32437edc2da6f0cfb`. Two static fields timed out, and two other selections exceeded the 2,150-second ceiling. The new layout divides each of those static fields between two jobs and adjusts the boundaries of the other two selections. [First sizing run](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46311310509) | [Receipt analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7263684530)
+The second run measured all 35 consumer-verifier selections at source `fccd38839c7dfe6c9b5e17859f327a751f16e02a`. All 35 receipts validated. The full-suite receipt estimates from 2026-11-30 exceeded the 2,150-second ceiling for judgement p2 (2,226 seconds) and phase evidence p4 (2,332 seconds). Moving their boundaries changes the two neighboring selections and the two crossing selections. The other 29 receipts remain bound to the second run. [Second sizing run](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46372402197) | [Receipt validation](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7274593902) | [Reuse proof](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7274749858)
+
+The first full-suite run measured 33 selections at source `6263cc5dda0e619da31d01a32437edc2da6f0cfb`. Two static fields timed out, and two other selections exceeded the 2,150-second ceiling. The second run split each of those static fields between two jobs and adjusted the boundaries of the other two selections. [First sizing run](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46311310509) | [Receipt analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7263684530)
 
 ## Earlier timing margin repair
 
