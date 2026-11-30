@@ -2519,7 +2519,11 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
 
     def test_pins_match_the_committed_files(self):
         runner = Path(runtime.workflow.__file__).read_bytes()
-        self.assertEqual(runtime.RUNNER_EXECUTION_PIN, runtime.digest(runtime.execution_runner(runner)))
+        self.assertEqual(
+            (runtime.RUNNER_EXECUTION_PIN, runtime.CONSUMER_RUNNER_EXECUTION_SHA256),
+            (runtime.digest(runtime.execution_runner(runtime.blob(
+                'a346c0b320fe366f48f5d56a88285f063447b312', runtime.RUNNER))),
+             runtime.digest(runtime.execution_runner(runner))))
         committed = json.loads((ROOT / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
         self.assertEqual(runtime.CAMPAIGN_VALIDATOR_BASE, committed['shared_inputs'][runtime.CAMPAIGN_VALIDATOR])
         self.assertEqual(runtime.CAMPAIGN_VALIDATOR_PIN, runtime.digest((ROOT / runtime.CAMPAIGN_VALIDATOR).read_bytes()))

@@ -352,9 +352,13 @@ jobs:
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
           - shard: consumer-judgement-crossing
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-          - shard: consumer-phase-evidence-p1
+          - shard: consumer-phase-evidence-p1-a
             target: Judge/ConsumerPhaseEvidence.cs
-          - shard: consumer-phase-evidence-p2
+          - shard: consumer-phase-evidence-p1-b
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p2-a
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p2-b
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-p3
             target: Judge/ConsumerPhaseEvidence.cs

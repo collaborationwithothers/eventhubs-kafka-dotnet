@@ -326,7 +326,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 179}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 181}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -365,6 +365,7 @@ EXACT_TIMING_PAIRS = {
 CAMPAIGN_VALIDATOR_PIN = '47ee18cd4ee3d5dd391bd3bdc6070f8a52da462b1ba48dc42c2387082a8cab84'
 CAMPAIGN_VALIDATOR_BASE = '5dd294fcb0b3bb9ff2de8a5df5ac71242e775066a91e444091d382cb3406b46f'
 RUNNER_EXECUTION_PIN = '41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8'
+CONSUMER_RUNNER_EXECUTION_SHA256 = '048fad8071e4512f1e4345fb9c446e37193132607829ad83293470d686e52758'
 NON_RENEWABLE = {RUNNER, WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR, PROJECTION,
                  'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json', '.config/dotnet-tools.json'}
 EXCLUDED = ('Component/', 'Support/ComponentEvidenceBuilder.cs', 'Host/VerifyRunHandlerTests.cs',
@@ -612,7 +613,8 @@ def campaign_validator_is_reviewed(ref, result):
     """True when the tree holds the one reviewed validator and nothing that runs it inside a shard job."""
     # The runner before issue 602 stays reviewed, so trees that predate the full-suite mode keep their recorded hash.
     if (result.get(CAMPAIGN_VALIDATOR) != CAMPAIGN_VALIDATOR_PIN
-            or result.get(RUNNER) not in (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0])):
+            or result.get(RUNNER) not in (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0],
+                                           CONSUMER_RUNNER_EXECUTION_SHA256)):
         return False
     companion = blob(ref, COMPANION_WORKFLOW).decode('utf-8')
     coordinator = blob(ref, WORKFLOW).decode('utf-8').partition('\n  aggregate:\n')[0]
