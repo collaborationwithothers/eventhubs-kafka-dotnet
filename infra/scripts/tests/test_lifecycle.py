@@ -351,6 +351,26 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(b"collected\n", leaf.read_bytes())
         self.assert_consumed()
 
+    def test_collect_into_named_destination(self):
+        # C06 (plan c06-run, requirement W10): a successor Job has its first instance's name; its files go to "<job>.successor".
+        job, directory, leaf = self.streamed_log_case(b"first instance\n")
+        self.assertEqual(0, self.run_lifecycle("collect-job", job))
+        first = {path.name: path.read_bytes() for path in directory.iterdir()}
+        self.script(response("kubectl", "get", "pods", stdout=json.dumps({"items": [pod("pod-1")]})),
+                    response("kubectl", "logs", "smoke", stdout="successor\n"))
+        self.assertEqual(0, self.run_lifecycle("collect-job", job, job + ".successor"))
+        self.assertEqual(first, {path.name: path.read_bytes() for path in directory.iterdir()})
+        successor = self.artifacts / (job + ".successor")
+        self.assertEqual("successor\n", (successor / "pod-1.containers.smoke.log").read_text())
+        self.assertEqual({"complete": True, "smoke_marker_valid": False, "gaps": []}, json.loads((successor / "collection-status.json").read_text()))
+        self.assert_consumed()
+
+    def test_collect_destination_other_than_successor_is_refused(self):
+        self.script()
+        self.assertEqual(2, self.run_lifecycle("collect-job", "synthetic-c2-worker", "elsewhere"))
+        self.assertFalse((self.artifacts / "elsewhere").exists())
+        self.assertEqual([], self.calls())
+
     def test_destroy_state_read_failure_is_not_empty(self):
         self.script(response("terraform", "init"), response("terraform", "destroy"), response("terraform", "state", "list", code=5))
         self.assertEqual(5, self.run_lifecycle("destroy-ephemeral"))
