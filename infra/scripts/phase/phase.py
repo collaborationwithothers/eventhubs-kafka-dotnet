@@ -656,15 +656,18 @@ class Phase:
         return 0
 
     def consumer_subject_stop(self, phase, repeat):
-        """The C18 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md)."""
+        """The C18 or C06 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
+
+        For C06 the subject Job directory holds the first instance's files: its successor has the same Job name but its evidence goes to "<job>.successor".
+        """
         path = self.artifacts / self.mode_job(phase, "consumer-subject", repeat) / "pod-stop.json"
         try:
             document = strict_json(path.read_bytes())
             end, uid = document["terminated"]["finished_at"], document["pod_uid"]
         except (OSError, KeyError, TypeError, ValueError, Failure) as error:
-            raise Failure("C18 subject stop evidence unreadable: " + path.name) from error
+            raise Failure(f"{phase['scenario']} subject stop evidence unreadable: " + path.name) from error
         if not isinstance(end, str) or not end or not isinstance(uid, str) or not uid:
-            raise Failure("C18 subject stop evidence incomplete: " + path.name)
+            raise Failure(f"{phase['scenario']} subject stop evidence incomplete: " + path.name)
         return {"consumer_subject_process_end_utc": end, "consumer_subject_pod_uid": uid}
 
     def values(self, mode, repeat, item=None, configuration=None, action_role=None):
@@ -702,7 +705,7 @@ class Phase:
             runtime.update(repeat=repeat, loadgen_job_name=job_name(run_id, runtime["phase"], "loadgen", repeat))
         if mode == "b10-sweep-line":
             runtime.update(phase["b10_lifecycle_inputs"])
-        if consumer and phase["scenario"] == "C18" and mode == "verify":
+        if consumer and phase["scenario"] in ("C18", "C06") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
@@ -715,7 +718,7 @@ class Phase:
         try:
             value_set = self.values(mode, repeat, item, configuration, action_role)
         except Failure as error:
-            if mode != "verify" or phase["scenario"] != "C18":
+            if mode != "verify" or phase["scenario"] not in ("C18", "C06"):
                 raise
             print(f"::warning::{job} values: {error}", flush=True)
             self.render_code = 1

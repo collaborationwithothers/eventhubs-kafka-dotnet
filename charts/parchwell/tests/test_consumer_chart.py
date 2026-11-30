@@ -14,7 +14,7 @@ from test_chart import (CHART, ROOT, FIXTURE, DEFAULTS, run, with_case, expected
 PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'))
 MEMBERS = ('subject', 'witness')
 ENRICHMENT_IMAGE = 'synthetic.azurecr.io/parchwell/enrichment@sha256:' + 'd' * 64
-# Runtime values of the C18 verify Job only (plan 5.1): the subject's process end and pod uid, from pod-stop.json.
+# Runtime values of the C18 and C06 verify Jobs only (plan 5.1; C06: plan c06-run 3C.1): the subject's process end and pod uid, from pod-stop.json.
 SUBJECT_END_UTC = '2026-11-28T10:00:02Z'
 SUBJECT_POD_UID = '00000000-0000-0000-0000-000000000018'
 SUBJECT_VALUES = {'consumer_subject_process_end_utc': SUBJECT_END_UTC, 'consumer_subject_pod_uid': SUBJECT_POD_UID}
@@ -56,7 +56,7 @@ def case(item, configuration, mode, repeat=1):
     if mode == 'judge':
         runtime.pop('repeat')
         runtime.pop('loadgen_job_name')
-    if item == 'C18' and mode == 'verify':
+    if item in ('C18', 'C06') and mode == 'verify':
         runtime.update(SUBJECT_VALUES)
     return values
 
@@ -197,7 +197,7 @@ def verify_verifier(document, values):
         expected['Verifier__ConsumerRecordContainer'] = ('value', 'consumer-record')
         if mode == 'verify':
             expected['Verifier__Mode'] = ('value', 'consumer-verify')
-            if values['scenario_id'] == 'C18':
+            if values['scenario_id'] in ('C18', 'C06'):
                 expected.update(SUBJECT_ENV)
     assert set(env) == set(expected), set(env) ^ set(expected)
     for name, entry in env.items():
@@ -321,15 +321,17 @@ def negatives():
     for mode in REJECTED_MODES:
         bad_cases.append(mutate(case('C03', 'C0', mode), lambda d: None))
     bad_cases.append(mutate(case('C03', 'C0', 'b10-sweep'), lambda d: (d['runtime'].pop('repeat'), d['runtime'].pop('loadgen_job_name'))))
-    # The two subject values belong to the C18 verify Job only (plan 5.1, V14): required there, rejected everywhere else.
-    c18_verify = case('C18', 'C0', 'verify')
-    for key in SUBJECT_VALUES:
-        bad_cases.append(mutate(c18_verify, lambda d, key=key: d['runtime'].pop(key)))
-    bad_cases.append(mutate(c18_verify, lambda d: [d['runtime'].pop(key) for key in SUBJECT_VALUES]))
-    bad_cases.append(mutate(c18_verify, lambda d: d['runtime'].update(consumer_subject_pod_uid='not-a-uid')))
-    bad_cases.append(mutate(c18_verify, lambda d: d['runtime'].update(consumer_subject_process_end_utc='yesterday')))
+    # The two subject values belong to the C18 and C06 verify Jobs only (plan 5.1, V14; c06-run V13): required there, rejected everywhere else.
+    for item in ('C18', 'C06'):
+        stop_verify = case(item, 'C0', 'verify')
+        for key in SUBJECT_VALUES:
+            bad_cases.append(mutate(stop_verify, lambda d, key=key: d['runtime'].pop(key)))
+        bad_cases.append(mutate(stop_verify, lambda d: [d['runtime'].pop(key) for key in SUBJECT_VALUES]))
+        bad_cases.append(mutate(stop_verify, lambda d: d['runtime'].update(consumer_subject_pod_uid='not-a-uid')))
+        bad_cases.append(mutate(stop_verify, lambda d: d['runtime'].update(consumer_subject_process_end_utc='yesterday')))
     for item, configuration, mode in (('C01', 'C0', 'verify'), ('C03', 'C0', 'verify'), ('C10', 'C1', 'verify'),
-                                      ('C06', 'C0', 'verify'), ('C06', 'C1', 'verify'),
+                                      ('C06', 'C0', 'start-line'), ('C06', 'C1', 'loadgen'), ('C06', 'C0', 'judge'),
+                                      ('C06', 'C0', 'consumer-subject'), ('C06', 'C1', 'consumer-witness'),
                                       ('C18', 'C0', 'start-line'), ('C18', 'C0', 'loadgen'), ('C18', 'C0', 'judge'),
                                       ('C18', 'C0', 'consumer-subject'), ('C18', 'C1', 'consumer-witness')):
         bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(SUBJECT_VALUES)))

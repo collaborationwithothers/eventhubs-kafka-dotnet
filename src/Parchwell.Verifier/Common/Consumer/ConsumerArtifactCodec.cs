@@ -11,8 +11,8 @@ internal static class ConsumerArtifactCodec
     internal static ConsumerRegistration ReadRegistration(ReadOnlyMemory<byte> bytes)
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
-        // shutdown_mode is C18's, and only a registration of that scenario may carry it; elsewhere it is a closed-shape violation.
-        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && scenarioElement.GetString() == StopScenario;
+        // shutdown_mode is a stop scenario's (C18 or C06), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
+        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && IsStopScenario(scenarioElement.GetString());
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
         Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : ""));
         Version(x, "consumer_registration"); string role = Role(x);
@@ -22,7 +22,8 @@ internal static class ConsumerArtifactCodec
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"),hasMode?S(x,"shutdown_mode"):null);
     }
     private const int MaximumReasonUnits = 1024;
-    internal const string StopScenario = "C18";
+    /// <summary>True for a scenario whose records may carry the stop rows and a stop receipt: C18 and C06.</summary>
+    internal static bool IsStopScenario(string? scenarioId) => ConsumerPlanValidation.IsStopScenario(scenarioId);
     internal static ConsumerStopReceipt ReadStopReceipt(ReadOnlyMemory<byte> bytes)
     {
         using JsonDocument doc=Document(bytes,65536);JsonElement x=doc.RootElement;

@@ -1224,7 +1224,7 @@
       }
     },
     {
-      "if": { "properties": { "scenario_id": { "const": "C18" }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
+      "if": { "properties": { "scenario_id": { "enum": ["C18", "C06"] }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
       "then": { "properties": { "runtime": { "required": ["consumer_subject_process_end_utc", "consumer_subject_pod_uid"] } } },
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_subject_process_end_utc"] }, { "required": ["consumer_subject_pod_uid"] }] } } } }
     },

@@ -1,4 +1,4 @@
-The shared scenario workflow runs the consumer scenarios C03, C10, C01, C18 and C06 when its scenario input is one of them. Each phase runs five repeats, and each repeat starts a subject and a witness consumer member Job before the start line, load generator and verifier. This page records workflow behaviour, not a result, and C03, C10, C01 and C18 have their scenarios, plan sources and load generator input. C06 has its scenario, load generator input and workflow admission; its verifier comes with pull request 5 of the C06 split.
+The shared scenario workflow runs the consumer scenarios C03, C10, C01, C18 and C06 when its scenario input is one of them. Each phase runs five repeats, and each repeat starts a subject and a witness consumer member Job before the start line, load generator and verifier. This page records workflow behaviour, not a result, and C03, C10, C01, C18 and C06 have their scenarios, plan sources and load generator input.
 
 ## Route
 
@@ -64,4 +64,4 @@ A consumer window must not exceed 1620000 ms: the 1800 s member Job deadline, mi
 
 ## Not yet in place
 
-The `judge` step accepts C01, C03 and C10 since the consumer phase judge merged. The `judge` step and the verifier accept C01, C03, C10 and C18; C06 comes with pull request 5 of the C06 split. The evidence archive admits C01, C03, C06, C10 and C18 with their consumer records, as the [phase evidence retention](archive-smoke.md#phase-evidence-retention) section describes. A repeat whose subject kills itself writes no native-monitoring index; for C10 and C01 the archive records that as the expected absence `configured_self_kill`, as [phase evidence retention](archive-smoke.md#phase-evidence-retention) describes.
+The `judge` step accepts C01, C03 and C10 since the consumer phase judge merged. The `judge` step and the verifier accept C01, C03, C06, C10 and C18. The evidence archive admits C01, C03, C06, C10 and C18 with their consumer records, as the [phase evidence retention](archive-smoke.md#phase-evidence-retention) section describes. A repeat whose subject kills itself writes no native-monitoring index; for C10 and C01 the archive records that as the expected absence `configured_self_kill`, as [phase evidence retention](archive-smoke.md#phase-evidence-retention) describes.
