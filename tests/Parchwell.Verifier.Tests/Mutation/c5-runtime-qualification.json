@@ -260,9 +260,9 @@
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": "4d820e5da710b0de97b9a6b6da680ddc4de2f3b6be935a7d673669cbd1edac9c",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": "dae90ae6e0d9d06e8cbf638d6c64f77390dad03a7e5a64a261bcd3b8707f62ef",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": "3a4be1ac741ef23e4da96651244dd54f9d3e7950a9fd6aac712bc2288ee64c23",
-    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e",
+    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": "3eb6be4374b4b9b7a4f724cd95d8a5d09a3bf3c885f1478c1879cbe0b71fe1a9",
-    "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b",
+    "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820",
     "tests/Parchwell.Verifier.Tests/Consumer/IntegrationB04BaseFixtures.cs": "99592df6b0f7ff05dda41faa8d3cb3f1f6eb6b0a83d183af0512f0cb0ceb8d02",
     "tests/Parchwell.Verifier.Tests/Consumer/IntegrationConsumerHostTests.cs": "9c9778d93f17b3954d131e1f1f0af6cc6fdee8dfa88f2ac8d752769517f0481b",
     "tests/Parchwell.Verifier.Tests/Consumer/MalformedRecordPublicationTests.cs": "302b81bdaa39f91a681353d37e823e529fde3073d9c559ad3f4a39fc304a7a77",
@@ -293,7 +293,7 @@
     "tests/Parchwell.Verifier.Tests/Host/BrokerInventoryTests.cs": "e2ec290b2450ec05986765f7995df6703e1ba1aea0d31f72bb9282056099bc92",
     "tests/Parchwell.Verifier.Tests/Host/C3HandlerTests.cs": "cc7daabb792a37e7da99a05d32768fd83815be2fa227e094fa38c4b3d40f26b8",
     "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b",
-    "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b",
+    "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539",
     "tests/Parchwell.Verifier.Tests/Host/ImageSmokeTests.cs": "be613a4b55103a0538dddee591e47c26b10033fc972c0b56710ca18eb4a101e4",
     "tests/Parchwell.Verifier.Tests/Host/StartLineHandlerTests.cs": "0255aff534a2ae853ae813dfa1f424d69b6ea82752da1d65bf1b114f3264741a",
     "tests/Parchwell.Verifier.Tests/Host/TelemetryWiringTests.cs": "ecfc325e82f9b8c787a158eede69ebb44188082d2ddcd29e3d7465568d474262",
@@ -9126,17 +9126,19 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": {
             "basis": [
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e"
+            "current_sha256": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b"
+            "current_sha256": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
@@ -9179,9 +9181,10 @@
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b"
+            "current_sha256": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
@@ -10029,17 +10032,19 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": {
             "basis": [
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e"
+            "current_sha256": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b"
+            "current_sha256": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
@@ -10082,9 +10087,10 @@
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b"
+            "current_sha256": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
@@ -10894,17 +10900,19 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": {
             "basis": [
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e"
+            "current_sha256": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b"
+            "current_sha256": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
@@ -10947,9 +10955,10 @@
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b"
+            "current_sha256": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
@@ -11760,16 +11769,18 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": {
             "basis": [
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e"
+            "current_sha256": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b"
+            "current_sha256": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
@@ -11800,9 +11811,10 @@
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b"
+            "current_sha256": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
@@ -13023,9 +13035,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": {
             "basis": [
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e"
+            "current_sha256": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": {
             "basis": [
@@ -13044,9 +13057,10 @@
               "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision).",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b"
+            "current_sha256": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/IntegrationB04BaseFixtures.cs": {
             "basis": [
@@ -13195,9 +13209,10 @@
             "basis": [
               "#521 consumer phase judge (items/521/plan-consumer-phase-judge.md, revision 3): changes shared inputs only; every C5 target source, Judge/PhaseJudge.cs included, is unchanged. Added judge and consumer tests may raise per-mutant runtime. That risk is accepted by the approval of that plan revision, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/521#issuecomment-6926201546, pending the required post-merge mutation acceptance run on main.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b"
+            "current_sha256": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifierCompletionTests.cs": {
             "basis": [
@@ -14657,9 +14672,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": {
             "basis": [
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e"
+            "current_sha256": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": {
             "basis": [
@@ -14678,9 +14694,10 @@
               "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision).",
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b"
+            "current_sha256": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/IntegrationB04BaseFixtures.cs": {
             "basis": [
@@ -14857,9 +14874,10 @@
             "basis": [
               "#521 consumer phase judge (items/521/plan-consumer-phase-judge.md, revision 3): changes shared inputs only; every C5 target source, Judge/PhaseJudge.cs included, is unchanged. Added judge and consumer tests may raise per-mutant runtime. That risk is accepted by the approval of that plan revision, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/521#issuecomment-6926201546, pending the required post-merge mutation acceptance run on main.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b"
+            "current_sha256": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifierCompletionTests.cs": {
             "basis": [
@@ -15826,16 +15844,18 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": {
             "basis": [
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "2e8aa61a174a1431c736ff2a97ae1016b03c98a01f3cfaa440146fea3c2d048e"
+            "current_sha256": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "fca952ec12175b374290cdf6f8c8a8f8b47b2798b950511cf0ac67eacb7c0d9b"
+            "current_sha256": "0b5cb79e17963be598b57eaf36452312d9c7c9dbf0c942881cf9ed314e05e820"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
@@ -15866,9 +15886,10 @@
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
+              "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes.",
               "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."
             ],
-            "current_sha256": "29c3b02d71c55326fc520c141dbd05b216508aa5cdb1398173f1699e045ca69b"
+            "current_sha256": "d7dceecc8cf6afccc15290e50a16b518eaf1f5e704de97e9fccbfdae81dcc539"
           },
           "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": {
             "basis": [
