@@ -156,7 +156,8 @@ public sealed record IdleObservationDefinition(string Action, KafkaClientRole Ro
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
 /// for C10, C01, C18 and C06; <c>KillCounts</c> holds the subject's kill count of each configuration of C10 and C01 and is empty
 /// for C03, C18 and C06; <c>Stops</c> holds the stop of each configuration of C18 and C06 and is empty for C03, C10 and C01;
-/// <c>SubjectInstances</c> holds C06's count for each configuration; <c>StaticMemberships</c> holds C06's C1 entry only. The last two
+/// <c>SubjectInstances</c> holds C06's count for each configuration; <c>StaticMemberships</c> holds C06's C1 entry only;
+/// <c>DebugContexts</c> holds C06's librdkafka debug contexts for each configuration, applied to every member. The last three
 /// are empty for C03, C10, C01 and C18.
 /// </summary>
 public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDeadlineMs, ImmutableDictionary<string, ConsumerSlowMessageDeclaration> Configurations,
@@ -165,6 +166,7 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     public ImmutableDictionary<string, ConsumerStopDeclaration> Stops { get; init; } = ImmutableDictionary<string, ConsumerStopDeclaration>.Empty;
     public ImmutableDictionary<string, int> SubjectInstances { get; init; } = ImmutableDictionary<string, int>.Empty;
     public ImmutableDictionary<string, ConsumerStaticMembershipDeclaration> StaticMemberships { get; init; } = ImmutableDictionary<string, ConsumerStaticMembershipDeclaration>.Empty;
+    public ImmutableDictionary<string, string> DebugContexts { get; init; } = ImmutableDictionary<string, string>.Empty;
 }
 
 /// <summary>C06's static membership of a configuration: the <c>group.instance.id</c> of every subject instance and the different one of the witness (ADR-022 Amendment 1, "Static membership").</summary>

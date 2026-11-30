@@ -10,7 +10,7 @@ namespace Parchwell.Enrichment.ConsumerProcessing;
 /// Builds the worker's plan for C03, C10, C01, C18 or C06 from the packaged scenario files. The subject gets C03's slow message, the kill count
 /// of C10 and C01, or the stop and shutdown mode of C18 and C06, and the configuration's replaced settings; the witness gets the same window and delay
 /// and runs the baseline. In C18 and C06 both members record consumer errors. In a C06 configuration that declares static membership, the subject
-/// and the witness each get their own group.instance.id.
+/// and the witness each get their own group.instance.id. C06 also gives every member the debug contexts of its declaration.
 /// </summary>
 internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProcessingOptions> options, string root) : IConsumerProcessingPlanSource
 {
@@ -50,6 +50,7 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
                 GroupInstanceId = processing.StaticMemberships.TryGetValue(configurationId, out ConsumerStaticMembershipDeclaration? membership)
                     ? (subject ? membership.SubjectInstanceId : membership.WitnessInstanceId)
                     : null,
+                DebugContexts = processing.DebugContexts.GetValueOrDefault(configurationId),
                 ConsumerSettings = subject
                     ? settings.Where(pair => pair.Value.Override is not null).ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal)
                     : new Dictionary<string, string>(StringComparer.Ordinal)

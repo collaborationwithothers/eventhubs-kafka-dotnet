@@ -17,6 +17,7 @@ internal static class ConsumerProcessingDefinitionReader
     private const int SubjectInstances = 2;
     private const string SubjectInstanceId = "c06-subject";
     private const string WitnessInstanceId = "c06-witness";
+    private const string DebugContexts = "cgrp";
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
@@ -64,6 +65,7 @@ internal static class ConsumerProcessingDefinitionReader
         var stops = ImmutableDictionary.CreateBuilder<string, ConsumerStopDeclaration>(StringComparer.Ordinal);
         var subjectInstances = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         var staticMemberships = ImmutableDictionary.CreateBuilder<string, ConsumerStaticMembershipDeclaration>(StringComparer.Ordinal);
+        var debugContexts = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -79,7 +81,7 @@ internal static class ConsumerProcessingDefinitionReader
             }
             if (isStaticItem)
             {
-                ReadStaticEntry(validation, id, entry, path, stops, subjectInstances, staticMemberships);
+                ReadStaticEntry(validation, id, entry, path, stops, subjectInstances, staticMemberships, debugContexts);
                 continue;
             }
             if (entry is not MapNode entryMap || entryMap.Fields.Count != 1 || !entryMap.Fields.TryGetValue("slow_message", out var slowNode) ||
@@ -108,7 +110,8 @@ internal static class ConsumerProcessingDefinitionReader
         {
             Stops = stops.ToImmutable(),
             SubjectInstances = subjectInstances.ToImmutable(),
-            StaticMemberships = staticMemberships.ToImmutable()
+            StaticMemberships = staticMemberships.ToImmutable(),
+            DebugContexts = debugContexts.ToImmutable()
         };
     }
 
@@ -175,18 +178,18 @@ internal static class ConsumerProcessingDefinitionReader
         stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, expectedMode);
     }
 
-    // C06: an entry holds exactly stop and subject_instances, and C1 also static_membership with exactly subject and witness.
+    // C06: an entry holds exactly stop, subject_instances and debug, and C1 also static_membership with exactly subject and witness.
     private static void ReadStaticEntry(NodeValidation validation, string id, InputNode entry, string path,
         ImmutableDictionary<string, ConsumerStopDeclaration>.Builder stops, ImmutableDictionary<string, int>.Builder subjectInstances,
-        ImmutableDictionary<string, ConsumerStaticMembershipDeclaration>.Builder staticMemberships)
+        ImmutableDictionary<string, ConsumerStaticMembershipDeclaration>.Builder staticMemberships, ImmutableDictionary<string, string>.Builder debugContexts)
     {
         var isStatic = id == "C1";
-        if (entry is not MapNode entryMap || entryMap.Fields.Count != (isStatic ? 3 : 2) ||
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != (isStatic ? 4 : 3) ||
             !entryMap.Fields.TryGetValue("stop", out var stopNode) || stopNode is not MapNode stopMap || stopMap.Fields.Count != 2 ||
             !stopMap.Fields.TryGetValue("after_start_line_ms", out var afterNode) || !stopMap.Fields.TryGetValue("shutdown_mode", out var modeNode) ||
-            !entryMap.Fields.TryGetValue("subject_instances", out var instancesNode))
+            !entryMap.Fields.TryGetValue("subject_instances", out var instancesNode) || !entryMap.Fields.TryGetValue("debug", out var debugNode))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly stop and subject_instances, and in C1 also static_membership with exactly subject and witness.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly stop, subject_instances and debug, and in C1 also static_membership with exactly subject and witness.");
             return;
         }
         InputNode? subjectNode = null;
@@ -194,7 +197,7 @@ internal static class ConsumerProcessingDefinitionReader
         if (isStatic && (!entryMap.Fields.TryGetValue("static_membership", out var membershipNode) || membershipNode is not MapNode membershipMap ||
             membershipMap.Fields.Count != 2 || !membershipMap.Fields.TryGetValue("subject", out subjectNode) || !membershipMap.Fields.TryGetValue("witness", out witnessNode)))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly stop and subject_instances, and in C1 also static_membership with exactly subject and witness.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly stop, subject_instances and debug, and in C1 also static_membership with exactly subject and witness.");
             return;
         }
         if (afterNode is not ScalarNode { IsPlain: true, Value: "60000" })
@@ -203,6 +206,8 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(modeNode, path + ".stop.shutdown_mode", "consumer_processing_literal", "The shutdown mode must be close.");
         if (instancesNode is not ScalarNode { IsPlain: true, Value: "2" })
             validation.Error(instancesNode, path + ".subject_instances", "consumer_processing_literal", "The number of subject instances must be 2.");
+        if (debugNode is not ScalarNode { IsPlain: true, Value: DebugContexts })
+            validation.Error(debugNode, path + ".debug", "consumer_processing_literal", "The debug contexts must be cgrp.");
         if (isStatic)
         {
             if (subjectNode is not ScalarNode { IsPlain: true, Value: SubjectInstanceId })
@@ -213,6 +218,7 @@ internal static class ConsumerProcessingDefinitionReader
         }
         stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, "close");
         subjectInstances[id] = SubjectInstances;
+        debugContexts[id] = DebugContexts;
     }
 
     // The slow-message mode each configuration of an item that declares consumer_processing must use.

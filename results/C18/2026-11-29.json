@@ -1,0 +1,3808 @@
+{
+  "publication": {
+    "item": "C18",
+    "workload": "synthetic",
+    "run": {
+      "workflow_run_id": 46239450604,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "ref": "main",
+      "head_sha": "0f16553f64a0a636e0699c58c06b9f7f941dc2d4",
+      "created_at": "2026-11-29T07:45:33Z",
+      "conclusion": "success",
+      "run_id": "c18-46239450604-1"
+    },
+    "expected_outcome": {
+      "path": "scenarios/C18/expected.yaml",
+      "sha256": "dd5d9774e505b64fe2250ec0f7f42ee209ba6b639f7168d9572877047596acde"
+    },
+    "scenario_definition": {
+      "path": "scenarios/C18/scenario.yaml",
+      "sha256": "46a8156d23528db53064f69ac3a201ff4411f26a586a34c3f6003108ff427f72"
+    },
+    "requirement_sources": [
+      {
+        "comment_id": 7254741536,
+        "url": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/613#issuecomment-7254741536"
+      },
+      {
+        "comment_id": 7254840798,
+        "url": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/613#issuecomment-7254840798"
+      },
+      {
+        "comment_id": 7255375561,
+        "url": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/649#issuecomment-7255375561"
+      }
+    ],
+    "proposed_verdict": "confirmed",
+    "rule": "scenarios/C18/expected.yaml verdict.confirmed_when: H1, H2, H3 and H4 each hold.",
+    "stop_point": "The workflow deletes the subject's pod 60000 ms after the start line, with the chart's 30 s termination grace. The subject treats ApplicationStopping as the stop request, finishes the message in progress, appends a stop_observed row, then calls Close and Dispose (C0) or Dispose only (C1), and writes a stop receipt (ADR-022 Amendment 1). Both members run the baseline, including session.timeout.ms 30000, heartbeat.interval.ms 3000, enable.auto.commit true, auto.commit.interval.ms 5000 and enable.auto.offset.store false.",
+    "window_policy": "27000000 microseconds is session.timeout.ms minus heartbeat.interval.ms, because the subject's last heartbeat can precede its stop by up to 3000 ms. The C1 upper bound adds 15000 ms for rebalance time, the same policy value as C01, not a measurement.",
+    "hypotheses": {
+      "H1_close_hands_over_before_session_timeout": {
+        "configuration": "C0",
+        "result": "holds",
+        "below_microseconds": 27000000
+      },
+      "H3_close_commits_final_offsets": {
+        "configuration": "C0",
+        "result": "holds"
+      },
+      "H2_dispose_waits_for_session_timeout": {
+        "configuration": "C1",
+        "result": "holds",
+        "window_microseconds": [
+          27000000,
+          45000000
+        ]
+      },
+      "H4_dispose_skips_final_commit": {
+        "configuration": "C1",
+        "result": "holds",
+        "processed_again_sum": 5
+      }
+    },
+    "early_removal": {
+      "C1": {
+        "finding": false,
+        "repeats": []
+      },
+      "separate_line": true
+    },
+    "committed_never_processed": {
+      "finding": true,
+      "separate_line": true,
+      "C0": [
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
+      "C1": [
+        20,
+        10,
+        10,
+        10,
+        20
+      ]
+    },
+    "attribution": {
+      "rule": "items/649/plan-c18-verdict.md section 4.3",
+      "extract_run_id": 46281980490,
+      "entries": [
+        {
+          "phase": "C0",
+          "repeat": 1,
+          "partition": 13,
+          "never_processed_offsets": {
+            "first": 0,
+            "last": 4,
+            "count": 5
+          },
+          "subject_last_processed": null,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 5,
+          "handover_utc": "2026-11-29T08:21:28.1504400Z",
+          "label": "A"
+        },
+        {
+          "phase": "C0",
+          "repeat": 1,
+          "partition": 27,
+          "never_processed_offsets": {
+            "first": 0,
+            "last": 0,
+            "count": 1
+          },
+          "subject_last_processed": null,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 1,
+          "handover_utc": "2026-11-29T08:21:28.1504400Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 1,
+          "partition": 12,
+          "never_processed_offsets": {
+            "first": 0,
+            "last": 9,
+            "count": 10
+          },
+          "subject_last_processed": null,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 10,
+          "handover_utc": "2026-11-29T09:42:55.6639245Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 1,
+          "partition": 13,
+          "never_processed_offsets": {
+            "first": 5,
+            "last": 9,
+            "count": 5
+          },
+          "subject_last_processed": 4,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 10,
+          "handover_utc": "2026-11-29T09:42:55.6639245Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 1,
+          "partition": 14,
+          "never_processed_offsets": {
+            "first": 5,
+            "last": 9,
+            "count": 5
+          },
+          "subject_last_processed": 4,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 10,
+          "handover_utc": "2026-11-29T09:42:55.6639245Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 2,
+          "partition": 12,
+          "never_processed_offsets": {
+            "first": 15,
+            "last": 24,
+            "count": 10
+          },
+          "subject_last_processed": null,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 25,
+          "handover_utc": "2026-11-29T09:49:23.5967724Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 3,
+          "partition": 12,
+          "never_processed_offsets": {
+            "first": 30,
+            "last": 39,
+            "count": 10
+          },
+          "subject_last_processed": null,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 40,
+          "handover_utc": "2026-11-29T09:55:48.8598321Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 4,
+          "partition": 12,
+          "never_processed_offsets": {
+            "first": 45,
+            "last": 54,
+            "count": 10
+          },
+          "subject_last_processed": null,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 55,
+          "handover_utc": "2026-11-29T10:02:13.4958657Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 5,
+          "partition": 12,
+          "never_processed_offsets": {
+            "first": 60,
+            "last": 69,
+            "count": 10
+          },
+          "subject_last_processed": null,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 70,
+          "handover_utc": "2026-11-29T10:08:39.4187541Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 5,
+          "partition": 13,
+          "never_processed_offsets": {
+            "first": 65,
+            "last": 69,
+            "count": 5
+          },
+          "subject_last_processed": 64,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 70,
+          "handover_utc": "2026-11-29T10:08:39.4187541Z",
+          "label": "A"
+        },
+        {
+          "phase": "C1",
+          "repeat": 5,
+          "partition": 14,
+          "never_processed_offsets": {
+            "first": 65,
+            "last": 69,
+            "count": 5
+          },
+          "subject_last_processed": 64,
+          "subject_committed_before_handover": null,
+          "witness_committed_before_handover": null,
+          "witness_first_after_handover": 70,
+          "handover_utc": "2026-11-29T10:08:39.4187541Z",
+          "label": "A"
+        }
+      ],
+      "totals": {
+        "C0": {
+          "A": 6,
+          "B": 0,
+          "neither": 0
+        },
+        "C1": {
+          "A": 70,
+          "B": 0,
+          "neither": 0
+        },
+        "both": {
+          "A": 76,
+          "B": 0,
+          "neither": 0
+        }
+      }
+    },
+    "guidance_status": [
+      {
+        "setting": "enable.auto.offset.store",
+        "guidance_quote": null,
+        "general_rule_quote": "If a configuration isn't listed here, use the Kafka client default value.",
+        "pages": [
+          "https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations (read 2026-11-29)"
+        ],
+        "client_default": "true",
+        "value_run": "false",
+        "value_source": "src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs line 183"
+      },
+      {
+        "setting": "auto.offset.reset",
+        "guidance_quote": "Ensure `auto.offset.reset` is configured appropriately; increase retention or process data before offsets expire.",
+        "general_rule_quote": "If a configuration isn't listed here, use the Kafka client default value.",
+        "pages": [
+          "https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations (read 2026-11-29)",
+          "https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-migration-guide (read 2026-11-29)"
+        ],
+        "client_default": "largest",
+        "value_run": "latest",
+        "value_source": "src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs line 185"
+      }
+    ],
+    "classification": [
+      {
+        "label": "A",
+        "count": 76,
+        "sentence": "The messages labelled A are against a client default that Microsoft's page does not name, although its general rule is to keep unlisted settings at their defaults. Inferred, not measured: with no committed offset on the partition, `auto.offset.reset` `latest` started the other member at its end (librdkafka v2.16.0 `CONFIGURATION.md` line 206); the run records where the other member's first message was, not the reset."
+      }
+    ],
+    "reassignment_microseconds": {
+      "mode": "recorded_only",
+      "separate_line": true,
+      "C0": [
+        1340736,
+        883708,
+        1045788,
+        229922,
+        2985770
+      ],
+      "C1": [
+        37008312,
+        34790002,
+        40611114,
+        39646183,
+        40808314
+      ]
+    },
+    "shutdown_margin": {
+      "mode": "recorded_only",
+      "separate_line": true,
+      "grace_seconds": 30,
+      "C0": [
+        {
+          "repeat": 1,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 193520,
+          "process_end_microseconds": 190296
+        },
+        {
+          "repeat": 2,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 91581,
+          "process_end_microseconds": -33507
+        },
+        {
+          "repeat": 3,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 101138,
+          "process_end_microseconds": 415486
+        },
+        {
+          "repeat": 4,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 114808,
+          "process_end_microseconds": 377337
+        },
+        {
+          "repeat": 5,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 198167,
+          "process_end_microseconds": -101787
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 74534,
+          "process_end_microseconds": 344387
+        },
+        {
+          "repeat": 2,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 55547,
+          "process_end_microseconds": 193229
+        },
+        {
+          "repeat": 3,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 19649,
+          "process_end_microseconds": -248719
+        },
+        {
+          "repeat": 4,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 273695,
+          "process_end_microseconds": 150317
+        },
+        {
+          "repeat": 5,
+          "shutdown_outcome": "ok",
+          "receipt_microseconds": 78182,
+          "process_end_microseconds": 389560
+        }
+      ]
+    },
+    "consumer_errors": {
+      "C0": [
+        {
+          "repeat": 1,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 2,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 3,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 4,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 5,
+          "subject": 0,
+          "witness": 0
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 2,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 3,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 4,
+          "subject": 0,
+          "witness": 0
+        },
+        {
+          "repeat": 5,
+          "subject": 0,
+          "witness": 0
+        }
+      ]
+    },
+    "partition_events": {
+      "C0": [
+        {
+          "repeat": 1,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 1,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 14
+        },
+        {
+          "repeat": 2,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 1,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 15
+        },
+        {
+          "repeat": 3,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 1,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 15
+        },
+        {
+          "repeat": 4,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 1,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 15
+        },
+        {
+          "repeat": 5,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 1,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 15
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 0,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 0
+        },
+        {
+          "repeat": 2,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 0,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 0
+        },
+        {
+          "repeat": 3,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 0,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 0
+        },
+        {
+          "repeat": 4,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 0,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 0
+        },
+        {
+          "repeat": 5,
+          "partition_events": {
+            "subject": {
+              "assigned": 0,
+              "revoked": 0,
+              "lost": 0
+            },
+            "witness": {
+              "assigned": 1,
+              "revoked": 2,
+              "lost": 0
+            }
+          },
+          "subject_commit_entries_after_stop": 0
+        }
+      ]
+    },
+    "archives": {
+      "C0": {
+        "archive_complete": true,
+        "gaps": [],
+        "manifest_sha256": "5c1ed1f49c056fe5183a25e7813e37af51a9a66f1a5355f7400cc2d05734a274"
+      },
+      "C1": {
+        "archive_complete": true,
+        "gaps": [],
+        "manifest_sha256": "112552bff324adbd1a26131c770fcce045b5164212167948620ead5724621f21"
+      }
+    },
+    "pod_stop": {
+      "C0": [
+        {
+          "repeat": 1,
+          "issued_at": "2026-11-29T08:21:25.962Z",
+          "finished_at": "2026-11-29T08:21:27Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 2,
+          "issued_at": "2026-11-29T08:27:43.137Z",
+          "finished_at": "2026-11-29T08:27:44Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 3,
+          "issued_at": "2026-11-29T08:34:11.734Z",
+          "finished_at": "2026-11-29T08:34:13Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 4,
+          "issued_at": "2026-11-29T08:40:40.650Z",
+          "finished_at": "2026-11-29T08:40:42Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 5,
+          "issued_at": "2026-11-29T08:47:16.220Z",
+          "finished_at": "2026-11-29T08:47:17Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "issued_at": "2026-11-29T09:42:17.811Z",
+          "finished_at": "2026-11-29T09:42:19Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 2,
+          "issued_at": "2026-11-29T09:48:47.862Z",
+          "finished_at": "2026-11-29T09:48:49Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 3,
+          "issued_at": "2026-11-29T09:55:07.426Z",
+          "finished_at": "2026-11-29T09:55:08Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 4,
+          "issued_at": "2026-11-29T10:01:33.049Z",
+          "finished_at": "2026-11-29T10:01:34Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        },
+        {
+          "repeat": 5,
+          "issued_at": "2026-11-29T10:07:57.790Z",
+          "finished_at": "2026-11-29T10:07:59Z",
+          "exit_code": 0,
+          "node": "aks-workload-29100019-vmss00001m"
+        }
+      ]
+    },
+    "broker_connection_counts": {
+      "C0": [
+        {
+          "repeat": 1,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 2,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 3,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 4,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 5,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 2,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 3,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 4,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        },
+        {
+          "repeat": 5,
+          "role": "LoadGenProducer",
+          "maximum": 16,
+          "first_post_drain": 16,
+          "lower_bound": true
+        }
+      ]
+    },
+    "environment": {
+      "namespace_sku": "Premium",
+      "processing_units": 1,
+      "region": "uksouth",
+      "node_size": "Standard_D4ds_v5",
+      "node_size_source": "inferred from infra/cluster/aks.tf lines 35, 44 and 51 at the base commit; not captured by the run"
+    },
+    "versions": {
+      "confluent_kafka": "2.16.0+56ef87df3402861f0dc72ef921fcfac702ae1f16",
+      "dotnet": "10.0.13",
+      "librdkafka": "2.16.0",
+      "verifier": "1.0.0.0",
+      "workload_generator": "1"
+    },
+    "mutation_acceptance": {
+      "workflow_run_id": 46235885927,
+      "commit": "fa38b1caa7d9cd64ff6fdbb9d7f38d39e9ecd465",
+      "measurement_complete": true,
+      "break_passed": true,
+      "summary_sha256": "ace69c3296789a1ad556cb1d4873262e6b0fdf5dc8c11b6a73cbca95cf657a19",
+      "relevance_check": {
+        "base": "fa38b1caa7d9cd64ff6fdbb9d7f38d39e9ecd465",
+        "head": "0f16553f64a0a636e0699c58c06b9f7f941dc2d4",
+        "status": "not_applicable"
+      }
+    },
+    "inputs": [
+      {
+        "name": "C0 candidate artifact ZIP",
+        "source": "artifact 15303795772, c18-C0-candidate-46239450604-1",
+        "sha256": "9775ae41bcb4bb7476db53999400ec6e1452f228b34b08c1095eef2f672ac31d"
+      },
+      {
+        "name": "C0 candidate member candidate.json",
+        "source": "member candidate.json of artifact 15303795772",
+        "sha256": "abd69e3d603ec6f92e8b43977549661ab9705ba452fc0124b7db11ff4470c328"
+      },
+      {
+        "name": "C1 candidate artifact ZIP",
+        "source": "artifact 15305504614, c18-C1-candidate-46239450604-1",
+        "sha256": "6ba3be45016ebb2e0ac864d1f35edca11e0b880e40895180ea5657c5c83ea89f"
+      },
+      {
+        "name": "C1 candidate member candidate.json",
+        "source": "member candidate.json of artifact 15305504614",
+        "sha256": "24ee54646c1b5651f6b417f4e057240bd6d621bf70a8a9dd1eae8a7a044250ba"
+      },
+      {
+        "name": "C0 archive artifact ZIP",
+        "source": "artifact 15303504765, c18-C0-archive-46239450604-1",
+        "sha256": "1de85e7c720a47275162d7f18cfb4e0a92ea307bcf8608b39cd75f63f71c5424"
+      },
+      {
+        "name": "C0 archive member archive-receipt.json",
+        "source": "member archive-receipt.json of artifact 15303504765",
+        "sha256": "e30cefefc6ccd7ef817d7825c0069f1778567d6c70d7eb3dc40b70dac016ac10"
+      },
+      {
+        "name": "C0 archive member archive-manifest.json",
+        "source": "member archive-manifest.json of artifact 15303504765",
+        "sha256": "5c1ed1f49c056fe5183a25e7813e37af51a9a66f1a5355f7400cc2d05734a274"
+      },
+      {
+        "name": "C1 archive artifact ZIP",
+        "source": "artifact 15306881303, c18-C1-archive-46239450604-1",
+        "sha256": "a606592e668f0905af4132a43c86742e7e5039c8fb3a907b71e3fbde3ab3ba45"
+      },
+      {
+        "name": "C1 archive member archive-receipt.json",
+        "source": "member archive-receipt.json of artifact 15306881303",
+        "sha256": "c9a0054317a424a4bf0a1ef974ea8a0dec283a488cdb3d0c156227bd0cf05a70"
+      },
+      {
+        "name": "C1 archive member archive-manifest.json",
+        "source": "member archive-manifest.json of artifact 15306881303",
+        "sha256": "112552bff324adbd1a26131c770fcce045b5164212167948620ead5724621f21"
+      },
+      {
+        "name": "C0 pods artifact ZIP",
+        "source": "artifact 15303641709, c18-C0-pods-46239450604-1",
+        "sha256": "bf823e3386b9134b5c67af353e6a1ed6c2b09e79d6a81adf52377e15a1e2fae8"
+      },
+      {
+        "name": "C1 pods artifact ZIP",
+        "source": "artifact 15305409764, c18-C1-pods-46239450604-1",
+        "sha256": "11e938fdf10df69037355c63a37982adb87feef67159ebba59227323882024fe"
+      },
+      {
+        "name": "C0 job log",
+        "source": "job 141272716754 (probe)",
+        "sha256": "8da7fc71625e91d1e4d84d22b2b259289cdf7f2d2449351a4f004d21e3f38d72"
+      },
+      {
+        "name": "C1 job log",
+        "source": "job 141293866451 (full-C3)",
+        "sha256": "383b6a308c7e5c55d3ace93d48ec19f43a0a75d043085cf93ae147e8c254ecca"
+      },
+      {
+        "name": "mutation summary artifact ZIP",
+        "source": "artifact 15301210690, c5-summary-46235885927-1",
+        "sha256": "746bc82280530d0c99b2baff7160d6f2b82b8b45dbb20a183418c5b802e5d5e4"
+      },
+      {
+        "name": "mutation summary.json",
+        "source": "member summary.json of artifact 15301210690",
+        "sha256": "ace69c3296789a1ad556cb1d4873262e6b0fdf5dc8c11b6a73cbca95cf657a19"
+      },
+      {
+        "name": "attribution extract artifact ZIP",
+        "source": "artifact 15319471272, c18-attribution-46239450604-46281980490-1, run 46281980490 attempt 1",
+        "sha256": "7b4013218cd20056cb6bddee9e8080b394536b46b56f240cf53596ccacb69186"
+      },
+      {
+        "name": "attribution extract member c18-attribution-rows.json",
+        "source": "member c18-attribution-rows.json of artifact 15319471272",
+        "sha256": "d0210bbfbb7db5db0e88234bcdaf7ab35125e80b557a19c760ffd792c87cea26"
+      },
+      {
+        "name": "attribution extract member extract-receipt.json",
+        "source": "member extract-receipt.json of artifact 15319471272",
+        "sha256": "36c6048f68f611358707958718a1eec01131fb24ee3bbc93e7eeaa5089910924"
+      },
+      {
+        "name": "scenarios/C18/expected.yaml",
+        "source": "working tree, equal to 0f16553f64a0a636e0699c58c06b9f7f941dc2d4; the expected outcome the run was judged against",
+        "sha256": "dd5d9774e505b64fe2250ec0f7f42ee209ba6b639f7168d9572877047596acde"
+      },
+      {
+        "name": "scenarios/C18/scenario.yaml",
+        "source": "working tree, equal to 0f16553f64a0a636e0699c58c06b9f7f941dc2d4",
+        "sha256": "46a8156d23528db53064f69ac3a201ff4411f26a586a34c3f6003108ff427f72"
+      }
+    ]
+  },
+  "candidates": {
+    "C0": {
+      "schema_version": 1,
+      "synthetic": true,
+      "scenario_id": "C18",
+      "configuration_id": "C0",
+      "run_id": "c18-46239450604-1",
+      "phase": "C0",
+      "source_commit": "0f16553f64a0a636e0699c58c06b9f7f941dc2d4",
+      "status": "complete_valid",
+      "gate": null,
+      "versions": {
+        "confluent_kafka": "2.16.0+56ef87df3402861f0dc72ef921fcfac702ae1f16",
+        "dotnet": "10.0.13",
+        "librdkafka": "2.16.0",
+        "verifier": "1.0.0.0",
+        "workload_generator": "1"
+      },
+      "image_digests": {
+        "loadgen": "sha256:d61b8c02c31d80b2b9c4ee6ff91b8b8e71c1c66593de44ca2369177ceac552b6",
+        "verifier": "sha256:b6a9fb781fc87e4d75ec143a9e5869e42b44428ae46d027efe7c88b7df0e27e4"
+      },
+      "timings": {
+        "duration_seconds": 1925.031814,
+        "judge_completed_utc": "2026-11-29T08:52:19.6187784+00:00",
+        "worker_started_utc": "2026-11-29T08:20:14.5869656+00:00"
+      },
+      "diagnostics": {
+        "disconnect_increment": null,
+        "error_codes": [],
+        "max_throttle_ms": null,
+        "request_timeout_increment": null,
+        "rtt_p99_ms": null
+      },
+      "repeats": [
+        {
+          "repeat": 1,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c0-r1-loadgen-6wzkz",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c0-r1-loadgen-6wzkz",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c0-r1-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T08:26:11.6891695Z",
+              "ended_utc": "2026-11-29T08:26:12.0006001Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 10,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 10,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 594,
+              "processed_again": 0,
+              "processed_again_extra_rows": 0,
+              "committed_never_processed": 6
+            },
+            "reassignment": {
+              "microseconds": 1340736,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 193520,
+              "process_end_microseconds": 190296
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 1,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 14
+          }
+        },
+        {
+          "repeat": 2,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c0-r2-loadgen-fx6bt",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c0-r2-loadgen-fx6bt",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c0-r2-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T08:32:39.8529007Z",
+              "ended_utc": "2026-11-29T08:32:40.1068023Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 20,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 600,
+              "processed_again": 0,
+              "processed_again_extra_rows": 0,
+              "committed_never_processed": 0
+            },
+            "reassignment": {
+              "microseconds": 883708,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 91581,
+              "process_end_microseconds": -33507
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 1,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 15
+          }
+        },
+        {
+          "repeat": 3,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c0-r3-loadgen-5vscw",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c0-r3-loadgen-5vscw",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c0-r3-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T08:39:08.5536762Z",
+              "ended_utc": "2026-11-29T08:39:08.7452393Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 30,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 600,
+              "processed_again": 0,
+              "processed_again_extra_rows": 0,
+              "committed_never_processed": 0
+            },
+            "reassignment": {
+              "microseconds": 1045788,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 101138,
+              "process_end_microseconds": 415486
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 1,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 15
+          }
+        },
+        {
+          "repeat": 4,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c0-r4-loadgen-wk9fv",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c0-r4-loadgen-wk9fv",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c0-r4-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T08:45:37.3636250Z",
+              "ended_utc": "2026-11-29T08:45:37.8123271Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 40,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 600,
+              "processed_again": 0,
+              "processed_again_extra_rows": 0,
+              "committed_never_processed": 0
+            },
+            "reassignment": {
+              "microseconds": 229922,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 114808,
+              "process_end_microseconds": 377337
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 1,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 15
+          }
+        },
+        {
+          "repeat": 5,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c0-r5-loadgen-l2z9g",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c0-r5-loadgen-l2z9g",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c0-r5-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T08:52:06.6097407Z",
+              "ended_utc": "2026-11-29T08:52:06.8305996Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 50,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 600,
+              "processed_again": 0,
+              "processed_again_extra_rows": 0,
+              "committed_never_processed": 0
+            },
+            "reassignment": {
+              "microseconds": 2985770,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 198167,
+              "process_end_microseconds": -101787
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 1,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 15
+          }
+        }
+      ],
+      "counts": {
+        "ok": 3000,
+        "loss": 0,
+        "phantom": 0,
+        "reported_failure": 0,
+        "duplicate": 0,
+        "reorder": 0
+      },
+      "duplicate_breakdown": {
+        "duplicate_same_attempt": 0,
+        "duplicate_different_attempt": 0
+      },
+      "consumer": {
+        "status": "complete_valid",
+        "reasons": [],
+        "counts": {
+          "processed_once": 2994,
+          "processed_again": 0,
+          "processed_again_extra_rows": 0,
+          "committed_never_processed": 6
+        }
+      },
+      "reasons": []
+    },
+    "C1": {
+      "schema_version": 1,
+      "synthetic": true,
+      "scenario_id": "C18",
+      "configuration_id": "C1",
+      "run_id": "c18-46239450604-1",
+      "phase": "C1",
+      "source_commit": "0f16553f64a0a636e0699c58c06b9f7f941dc2d4",
+      "status": "complete_valid",
+      "gate": null,
+      "versions": {
+        "confluent_kafka": "2.16.0+56ef87df3402861f0dc72ef921fcfac702ae1f16",
+        "dotnet": "10.0.13",
+        "librdkafka": "2.16.0",
+        "verifier": "1.0.0.0",
+        "workload_generator": "1"
+      },
+      "image_digests": {
+        "loadgen": "sha256:d61b8c02c31d80b2b9c4ee6ff91b8b8e71c1c66593de44ca2369177ceac552b6",
+        "verifier": "sha256:b6a9fb781fc87e4d75ec143a9e5869e42b44428ae46d027efe7c88b7df0e27e4"
+      },
+      "timings": {
+        "duration_seconds": 1918.2276465,
+        "judge_completed_utc": "2026-11-29T10:13:04.0244228+00:00",
+        "worker_started_utc": "2026-11-29T09:41:05.7967777+00:00"
+      },
+      "diagnostics": {
+        "disconnect_increment": null,
+        "error_codes": [],
+        "max_throttle_ms": null,
+        "request_timeout_increment": null,
+        "rtt_p99_ms": null
+      },
+      "repeats": [
+        {
+          "repeat": 1,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c1-r1-loadgen-tmqfb",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c1-r1-loadgen-tmqfb",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c1-r1-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T09:47:11.4941374Z",
+              "ended_utc": "2026-11-29T09:47:11.8606753Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 10,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 15,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 25,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 10,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 579,
+              "processed_again": 1,
+              "processed_again_extra_rows": 1,
+              "committed_never_processed": 20
+            },
+            "reassignment": {
+              "microseconds": 37008312,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 74534,
+              "process_end_microseconds": 344387
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 0,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 0
+          }
+        },
+        {
+          "repeat": 2,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c1-r2-loadgen-rxv4s",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c1-r2-loadgen-rxv4s",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c1-r2-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T09:53:37.1641722Z",
+              "ended_utc": "2026-11-29T09:53:37.6455120Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 20,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 20,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 589,
+              "processed_again": 1,
+              "processed_again_extra_rows": 1,
+              "committed_never_processed": 10
+            },
+            "reassignment": {
+              "microseconds": 34790002,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 55547,
+              "process_end_microseconds": 193229
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 0,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 0
+          }
+        },
+        {
+          "repeat": 3,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c1-r3-loadgen-5p68g",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c1-r3-loadgen-5p68g",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c1-r3-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T10:00:01.1885206Z",
+              "ended_utc": "2026-11-29T10:00:01.3877036Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 30,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 45,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 30,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 590,
+              "processed_again": 0,
+              "processed_again_extra_rows": 0,
+              "committed_never_processed": 10
+            },
+            "reassignment": {
+              "microseconds": 40611114,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 19649,
+              "process_end_microseconds": -248719
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 0,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 0
+          }
+        },
+        {
+          "repeat": 4,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c1-r4-loadgen-j8f7w",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c1-r4-loadgen-j8f7w",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c1-r4-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T10:06:26.5911825Z",
+              "ended_utc": "2026-11-29T10:06:26.9503688Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 40,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 60,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 80,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 40,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 589,
+              "processed_again": 1,
+              "processed_again_extra_rows": 1,
+              "committed_never_processed": 10
+            },
+            "reassignment": {
+              "microseconds": 39646183,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 273695,
+              "process_end_microseconds": 150317
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 0,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 0
+          }
+        },
+        {
+          "repeat": 5,
+          "status": "complete_valid",
+          "reasons": [],
+          "checks": {
+            "j1_repeat_slots": true,
+            "j2_publication_unaccepted": true,
+            "j3_verifier_receipt": true,
+            "j4_producer_job_binding": true,
+            "j5_registered_producer_count": true,
+            "j6_broker_inventory_coverage": true,
+            "j8_probe_inconclusive": false
+          },
+          "identity": "c18-46239450604-1-c1-r5-loadgen-mkqmp",
+          "probe_observation": null,
+          "workload_observation": null,
+          "broker_count": {
+            "role": "LoadGenProducer",
+            "client_id": "c18-46239450604-1-c1-r5-loadgen-mkqmp",
+            "maximum": 16,
+            "first_post_drain": 16,
+            "lower_bound": true
+          },
+          "counts": {
+            "ok": 600,
+            "loss": 0,
+            "phantom": 0,
+            "reported_failure": 0,
+            "duplicate": 0,
+            "reorder": 0
+          },
+          "duplicate_breakdown": {
+            "duplicate_same_attempt": 0,
+            "duplicate_different_attempt": 0
+          },
+          "consumer": {
+            "status": "complete_valid",
+            "reasons": [],
+            "group_id": "c18-46239450604-1-c1-r5-consumers",
+            "kill_count": null,
+            "offset_read": {
+              "outcome": "success",
+              "requested_partitions": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15,
+                16,
+                17,
+                18,
+                19,
+                20,
+                21,
+                22,
+                23,
+                24,
+                25,
+                26,
+                27,
+                28,
+                29,
+                30,
+                31
+              ],
+              "started_utc": "2026-11-29T10:12:51.3050137Z",
+              "ended_utc": "2026-11-29T10:12:51.7696723Z",
+              "error_code": 0,
+              "offsets": [
+                {
+                  "partition": 0,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 1,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 2,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 3,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 4,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 5,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 6,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 7,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 8,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 9,
+                  "offset": 50,
+                  "error_code": 0
+                },
+                {
+                  "partition": 10,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 11,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 12,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 13,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 14,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 15,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 16,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 17,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 18,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 19,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 20,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 21,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 22,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 23,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 24,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 25,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 26,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 27,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 28,
+                  "offset": 75,
+                  "error_code": 0
+                },
+                {
+                  "partition": 29,
+                  "offset": 125,
+                  "error_code": 0
+                },
+                {
+                  "partition": 30,
+                  "offset": 100,
+                  "error_code": 0
+                },
+                {
+                  "partition": 31,
+                  "offset": 50,
+                  "error_code": 0
+                }
+              ]
+            },
+            "counts": {
+              "processed_once": 578,
+              "processed_again": 2,
+              "processed_again_extra_rows": 2,
+              "committed_never_processed": 20
+            },
+            "reassignment": {
+              "microseconds": 40808314,
+              "unavailable_reason": null
+            },
+            "shutdown_margin": {
+              "shutdown_outcome": "ok",
+              "receipt_microseconds": 78182,
+              "process_end_microseconds": 389560
+            },
+            "consumer_errors": {
+              "subject": 0,
+              "witness": 0
+            },
+            "partition_events": {
+              "subject": {
+                "assigned": 0,
+                "revoked": 0,
+                "lost": 0
+              },
+              "witness": {
+                "assigned": 1,
+                "revoked": 2,
+                "lost": 0
+              }
+            },
+            "subject_commit_entries_after_stop": 0
+          }
+        }
+      ],
+      "counts": {
+        "ok": 3000,
+        "loss": 0,
+        "phantom": 0,
+        "reported_failure": 0,
+        "duplicate": 0,
+        "reorder": 0
+      },
+      "duplicate_breakdown": {
+        "duplicate_same_attempt": 0,
+        "duplicate_different_attempt": 0
+      },
+      "consumer": {
+        "status": "complete_valid",
+        "reasons": [],
+        "counts": {
+          "processed_once": 2925,
+          "processed_again": 5,
+          "processed_again_extra_rows": 5,
+          "committed_never_processed": 70
+        }
+      },
+      "reasons": []
+    }
+  }
+}
