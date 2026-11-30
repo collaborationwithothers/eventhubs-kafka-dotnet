@@ -1,10 +1,11 @@
-"""The C06 static smoke: stop a static consumer member three times, start a successor with the same group.instance.id, and record what happens.
+"""The C06 static smoke: stop the group leader three times, start a successor with the same group.instance.id, and record what happens.
 
-It answers whether Event Hubs honours group.instance.id (the successor gets the stopped member's partitions and the other member sees no
-rebalance), whether librdkafka sent the ID at all, how long the takeover takes, and whether the stopped member was the group leader or a
-follower. It changes no worker, chart or scenario, judges nothing and publishes no result. The sequence, the bounds, the evidence file and
-the labels are set by plan c06-static-smoke (issue 650), pull request 2, sections 3.3 to 3.6; docs/operations/c06-static-smoke.md describes
-the evidence. The workflow alone creates and deletes every Job and pod (ADR-020).
+Each trial reads both members' group roles from their logs and stops whichever member is the leader, the subject or the witness. It
+answers whether Event Hubs honours group.instance.id (the successor gets the stopped member's partitions and the other member sees no
+rebalance), whether librdkafka sent the ID at all, and how long the takeover takes. It changes no worker, chart or scenario, judges nothing
+and publishes no result. The sequence, the bounds, the evidence file and the labels are set by plan c06-leader-smoke (issue 650), sections
+3.1 to 3.4, which changes plan c06-static-smoke, pull request 2, sections 3.3 to 3.6; docs/operations/c06-static-smoke.md describes the
+evidence. The workflow alone creates and deletes every Job and pod (ADR-020).
 """
 import importlib.util
 import json
@@ -39,6 +40,7 @@ WITNESS_MODE = "consumer-witness"
 RECORD_CONTAINER = "consumer-record"
 # Policy values set by Hari (decision 7260632673, point 2), not measurements. POLL_INTERVAL_SECONDS and SUBJECT_END_POLL_SECONDS are
 # the cadence of polls, not bounds the plan sets a value for beyond "every 5 s" and the C18 watch loop's 1 s.
+# REBALANCE_THRESHOLD_WITNESS_STOP_SECONDS is a policy value set by Hari (decision 7271619655, point 2).
 READINESS_CAP_SECONDS = 120
 POLL_INTERVAL_SECONDS = 5
 DELAY_AFTER_READY_SECONDS = 30
@@ -49,8 +51,10 @@ QUIET_SECONDS = 60
 MINIMUM_AFTER_DELETE_SECONDS = 150
 DEADLINE_AFTER_WITNESS_APPLY_SECONDS = 350
 REBALANCE_THRESHOLD_SECONDS = 110
+REBALANCE_THRESHOLD_WITNESS_STOP_SECONDS = 25
 GRACE_SECONDS = 30  # charts/parchwell/values.yaml termination_grace_seconds, which the chart renders as the pod's terminationGracePeriodSeconds
 SUBJECT_SESSION_TIMEOUT_MS = 120000
+WITNESS_SESSION_TIMEOUT_MS = 30000
 TERMINATION_RESERVE = 5  # equals phase.py TERMINATION_RESERVE: Phase.run refuses a command with this many seconds or fewer left
 PARTITIONS = 32  # infra/ephemeral/eventhubs.tf, document-events partition_count
 RECORD_BLOB_MAXIMUM = 65536 * 40000  # the worker's row cap times rows per blob (ConsumerRecordLimits.cs)
@@ -66,12 +70,14 @@ JOIN_LINE = re.compile(r"JoinGroup response: GenerationId (-?[0-9]+), Protocol [
                        r"member metadata count (-?[0-9]+): \(no error\)$")
 TIME = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,7}))?Z")
 SUBJECT_IDENTITY = ("c06-subject", str(SUBJECT_SESSION_TIMEOUT_MS), "cgrp")
-WITNESS_IDENTITY = ("c06-witness", "30000", "cgrp")
+WITNESS_IDENTITY = ("c06-witness", str(WITNESS_SESSION_TIMEOUT_MS), "cgrp")
+IDENTITIES = {"subject": SUBJECT_IDENTITY, "witness": WITNESS_IDENTITY}
 REASONS = ("run_not_started", STORAGE_NOT_READY, "safety_stop", "render_failed", "apply_failed", "readiness_not_observed", "pod_not_running",
-           "rebalanced_before_delete", "delete_failed", "subject_end_unconfirmed", "job_still_present", "successor_render_failed",
-           "successor_apply_failed")
+           "leader_not_identified", "rebalanced_before_delete", "delete_failed", "stopped_end_unconfirmed", "job_still_present",
+           "successor_render_failed", "successor_apply_failed")
 END_REASONS = ("quiet", "successor_cap", "deadline")
 ROLES = ("leader", "follower", "unknown")
+MEMBER_ROLES = ("subject", "witness")
 MEMBERSHIPS = ("not_sent", "not_honoured", "honoured", "undetermined")
 
 # Closed shapes of the evidence file (plan section 3.4). None is a leaf; a dict is a closed object; a list holds one shape.
@@ -87,25 +93,27 @@ MEMBER_SHAPE = {
     "joins": [{"generation_id": None, "leader": None, "member_count": None}], "joins_truncated": None}
 TERMINATED = {"exit_code": None, "signal": None, "reason": None, "started_at": None, "finished_at": None}
 TRIAL_SHAPE = {
-    "trial": None, "outcome": None, "reason": None, "subject_job": None, "witness_job": None,
+    "trial": None, "outcome": None, "reason": None, "subject_job": None, "witness_job": None, "stopped_member": None,
+    "roles_before_delete": {"subject": None, "witness": None},
     "readiness": {"outcome": None, "polls": None, "elapsed_seconds": None, "last_condition": None},
     "delete": {"issued_at": None, "exit_code": None, "deletion_timestamp": None, "deletion_grace_period_seconds": None},
-    "subject_end": {"watch_started": None, "terminated": TERMINATED, "terminated_received_at": None, "deleted_received_at": None,
+    "stopped_end": {"watch_started": None, "terminated": TERMINATED, "terminated_received_at": None, "deleted_received_at": None,
                     "job_confirmed_at": None, "job_absent": None},
     "successor_applied_at": None,
     "observation": {"polls": None, "end_reason": None, "ended_at": None, "successor_registered_seen_at": None,
-                    "successor_assigned_seen_at": None, "witness_event_seen_at": None},
+                    "successor_assigned_seen_at": None, "observer_event_seen_at": None},
     "members": {"subject": MEMBER_SHAPE, "witness": MEMBER_SHAPE, "successor": MEMBER_SHAPE},
-    "member_count": None, "new_pod": None, "fidelity": None, "kip345_notices": None, "witness_rebalanced": None, "same_partitions": None,
+    "member_count": None, "new_pod": None, "fidelity": None, "kip345_notices": None, "observer_rebalanced": None, "same_partitions": None,
     "same_node": None, "stop_to_successor_assigned_seconds": None, "issued_to_successor_assigned_seen_seconds": None,
-    "stopped_subject_role": None, "static_membership": None}
+    "stopped_member_role": None, "static_membership": None}
 STORAGE_SHAPE = {"outcome": None, "attempts": None, "elapsed_seconds": None, "last_failure": None, "probe_delete_failed": None}
 BOUNDS = {"trials": len(TRIALS), "readiness_cap_seconds": READINESS_CAP_SECONDS, "poll_interval_seconds": POLL_INTERVAL_SECONDS,
           "delay_after_ready_seconds": DELAY_AFTER_READY_SECONDS, "subject_end_cap_seconds": SUBJECT_END_CAP_SECONDS,
           "successor_cap_seconds": SUCCESSOR_CAP_SECONDS, "quiet_seconds": QUIET_SECONDS,
           "minimum_after_delete_seconds": MINIMUM_AFTER_DELETE_SECONDS,
           "deadline_after_witness_apply_seconds": DEADLINE_AFTER_WITNESS_APPLY_SECONDS,
-          "rebalance_threshold_seconds": REBALANCE_THRESHOLD_SECONDS}
+          "rebalance_threshold_seconds": REBALANCE_THRESHOLD_SECONDS,
+          "rebalance_threshold_witness_stop_seconds": REBALANCE_THRESHOLD_WITNESS_STOP_SECONDS}
 
 
 # -- pure helpers -------------------------------------------------------------------------------------------------------
@@ -162,7 +170,7 @@ def scan_log(text):
     """(KIP-345 notice count, JoinGroup entries, entries cut) of one member's log. Only counts and three numbers per join are kept.
 
     A join entry is generation_id, leader and member_count. A log with more than JOIN_LIMIT joins keeps the last JOIN_LIMIT, in log
-    order, so the last entry is always the member's latest join, which is the one stopped_subject_role reads.
+    order, so the last entry is always the member's latest join, which is the one a member's role reads.
     """
     notices, joins = 0, []
     for line in text.splitlines():
@@ -198,60 +206,73 @@ def registration_unread(member):
     return all(member.get(key) is None for key in ("pod", "pod_uid", "node", "registered_utc", "group_instance_id", "session_timeout_ms", "debug"))
 
 
-def classify(trial):
-    """The labels of plan section 3.5, from the trial's members, member_count, delete.issued_at and observation. They decide nothing.
+def role_of(member):
+    """leader or follower from the last join entry of a member's log, or unknown when the log was not read, was truncated or has no join."""
+    joins = member.get("joins") if member is not None and member.get("log_read") is True and member.get("log_truncated") is False else None
+    return "unknown" if not joins else "leader" if joins[-1].get("leader") is True else "follower"
 
-    A member is None when it was never seen; one whose registration was not read has the registration fields null. A member's partition_events is None when its record rows were not read.
-    This is new code, not the C18 verifier; its unit tests cover it (decision 7260632673 point 4).
+
+def classify(trial):
+    """The labels of plan c06-leader-smoke section 3.3, from the trial's members, stopped_member, member_count, delete.issued_at and observation.
+
+    They decide nothing. A member is None when it was never seen; one whose registration was not read has the registration fields null. A
+    member's partition_events is None when its record rows were not read. With stopped_member null no label that names the stopped member is
+    set, and static_membership is undetermined. This is new code, not the C18 verifier; its unit tests cover it (decision 7260632673 point 4).
     """
     members = trial.get("members") or {}
     subject, witness, successor = members.get("subject"), members.get("witness"), members.get("successor")
     observation = trial.get("observation") or {}
     issued_at = (trial.get("delete") or {}).get("issued_at")
+    stopped_role = trial.get("stopped_member") if trial.get("stopped_member") in MEMBER_ROLES else None
+    stopped = members.get(stopped_role) if stopped_role is not None else None
+    observer = members.get("witness" if stopped_role == "subject" else "subject") if stopped_role is not None else None
     present = [member for member in (subject, witness, successor) if member is not None]
-    labels = dict.fromkeys(("new_pod", "fidelity", "kip345_notices", "witness_rebalanced", "same_partitions", "same_node",
+    labels = dict.fromkeys(("new_pod", "fidelity", "kip345_notices", "observer_rebalanced", "same_partitions", "same_node",
                             "stop_to_successor_assigned_seconds", "issued_to_successor_assigned_seen_seconds"))
-    if subject is not None and successor is not None:
-        pairs = ((subject.get("pod"), successor.get("pod")), (subject.get("pod_uid"), successor.get("pod_uid")))
+    if stopped is not None and successor is not None:
+        pairs = ((stopped.get("pod"), successor.get("pod")), (stopped.get("pod_uid"), successor.get("pod_uid")))
         labels["new_pod"] = None if any(value is None for pair in pairs for value in pair) else all(a != b for a, b in pairs)
-        labels["same_node"] = (None if subject.get("node") is None or successor.get("node") is None
-                               else subject["node"] == successor["node"])
+        labels["same_node"] = (None if stopped.get("node") is None or successor.get("node") is None
+                               else stopped["node"] == successor["node"])
     if len(present) == 3:
-        if not any(registration_unread(member) for member in present):
+        if stopped_role is not None and not any(registration_unread(member) for member in present):
             found = [(member.get("group_instance_id"), member.get("session_timeout_ms"), member.get("debug"))
-                     for member in (subject, successor, witness)]
-            labels["fidelity"] = found[0] == SUBJECT_IDENTITY and found[1] == SUBJECT_IDENTITY and found[2] == WITNESS_IDENTITY
+                     for member in (subject, witness, successor)]
+            labels["fidelity"] = (found[0] == SUBJECT_IDENTITY and found[1] == WITNESS_IDENTITY
+                                  and found[2] == IDENTITIES[stopped_role])
         counts = [member.get("kip345_notices") for member in present]
         labels["kip345_notices"] = sum(counts) if all(counted(count) for count in counts) else None
-    if witness is not None and witness.get("partition_events") is not None and isinstance(witness.get("readiness_row"), dict):
-        ready = witness["readiness_row"].get("row_sequence")
+    if observer is not None and observer.get("partition_events") is not None and isinstance(observer.get("readiness_row"), dict):
+        ready = observer["readiness_row"].get("row_sequence")
         if counted(ready):
-            labels["witness_rebalanced"] = any(counted(row.get("row_sequence")) and row["row_sequence"] > ready
-                                               for row in witness["partition_events"])
+            labels["observer_rebalanced"] = any(counted(row.get("row_sequence")) and row["row_sequence"] > ready
+                                                for row in observer["partition_events"])
     assigned = None
     if successor is not None:
         assigned = next((row for row in successor.get("partition_events") or [] if row.get("event") == "assigned"), None)
-    if assigned is not None and subject is not None and isinstance(subject.get("readiness_row"), dict):
-        labels["same_partitions"] = set(assigned.get("partitions") or []) == set(subject["readiness_row"].get("partitions") or [])
-    if assigned is not None and subject is not None:
-        labels["stop_to_successor_assigned_seconds"] = seconds_between(assigned.get("event_utc"), subject.get("stop_observed_utc"), 3)
+    if assigned is not None and stopped is not None and isinstance(stopped.get("readiness_row"), dict):
+        labels["same_partitions"] = set(assigned.get("partitions") or []) == set(stopped["readiness_row"].get("partitions") or [])
+    if assigned is not None and stopped is not None:
+        labels["stop_to_successor_assigned_seconds"] = seconds_between(assigned.get("event_utc"), stopped.get("stop_observed_utc"), 3)
     labels["issued_to_successor_assigned_seen_seconds"] = seconds_between(observation.get("successor_assigned_seen_at"), issued_at, 1)
-    joins = subject.get("joins") if subject is not None and subject.get("log_read") is True and subject.get("log_truncated") is False else None
-    labels["stopped_subject_role"] = "unknown" if not joins else "leader" if joins[-1].get("leader") is True else "follower"
-    labels["static_membership"] = membership(trial, labels, observation, issued_at)
+    labels["stopped_member_role"] = role_of(stopped)
+    labels["static_membership"] = membership(trial, labels, observation, issued_at, stopped_role)
     return labels
 
 
-def membership(trial, labels, observation, issued_at):
-    """The first rule that matches, of plan 3.5."""
+def membership(trial, labels, observation, issued_at, stopped_role):
+    """The first rule that matches, of plan c06-static-smoke section 3.5 as plan c06-leader-smoke section 3.3 changes it."""
+    if stopped_role is None:
+        return "undetermined"
     notices, count, fidelity = labels["kip345_notices"], trial.get("member_count"), labels["fidelity"]
     if notices is not None and notices >= 1:
         return "not_sent"
-    seen, issued = parse_time(observation.get("witness_event_seen_at")), parse_time(issued_at)
-    early = seen is not None and issued is not None and (seen - issued).total_seconds() < REBALANCE_THRESHOLD_SECONDS
-    if fidelity is True and count == 3 and notices == 0 and labels["witness_rebalanced"] is True and early:
+    threshold = REBALANCE_THRESHOLD_SECONDS if stopped_role == "subject" else REBALANCE_THRESHOLD_WITNESS_STOP_SECONDS
+    seen, issued = parse_time(observation.get("observer_event_seen_at")), parse_time(issued_at)
+    early = seen is not None and issued is not None and (seen - issued).total_seconds() < threshold
+    if fidelity is True and count == 3 and notices == 0 and labels["observer_rebalanced"] is True and early:
         return "not_honoured"
-    if (fidelity is True and count == 3 and labels["new_pod"] is True and notices == 0 and labels["witness_rebalanced"] is False
+    if (fidelity is True and count == 3 and labels["new_pod"] is True and notices == 0 and labels["observer_rebalanced"] is False
             and labels["same_partitions"] is True and observation.get("end_reason") == "quiet"):
         return "honoured"
     return "undetermined"
@@ -366,9 +387,10 @@ class Smoke:
                 trials.append(self.not_attempted(number, phase, "run_not_started") if trial is None
                               else self.closed(clean(trial, TRIAL_SHAPE), number, phase))
             access = state.get("consumer_storage_access") if saved else None  # no saved trial: plan 3.4 says null
-            document = {"dialect": "c06_static_smoke", "schema_version": 1, "run_id": phase["run_id"],
+            document = {"dialect": "c06_static_smoke", "schema_version": 2, "run_id": phase["run_id"],
                         "source_commit": phase["source_commit"], "scenario": "C06", "configuration": "C1",
-                        "grace_seconds": GRACE_SECONDS, "subject_session_timeout_ms": SUBJECT_SESSION_TIMEOUT_MS, "bounds": BOUNDS,
+                        "grace_seconds": GRACE_SECONDS, "subject_session_timeout_ms": SUBJECT_SESSION_TIMEOUT_MS,
+                        "witness_session_timeout_ms": WITNESS_SESSION_TIMEOUT_MS, "bounds": BOUNDS,
                         "consumer_storage_access": clean(access, STORAGE_SHAPE) if isinstance(access, dict) else None,
                         "trials": trials}
             directory = self.p.artifacts / "c06-static-smoke"
@@ -397,8 +419,10 @@ class Smoke:
             trial["reason"] = None if trial["outcome"] == "observed" else "run_not_started"
         if trial["outcome"] == "observed":
             trial["reason"] = None
-        for key, allowed in (("stopped_subject_role", ROLES), ("static_membership", MEMBERSHIPS)):
+        for key, allowed in (("stopped_member", MEMBER_ROLES), ("stopped_member_role", ROLES), ("static_membership", MEMBERSHIPS)):
             trial[key] = trial[key] if trial[key] in allowed else None
+        if isinstance(trial["roles_before_delete"], dict):
+            trial["roles_before_delete"] = {role: value if value in ROLES else None for role, value in trial["roles_before_delete"].items()}
         if isinstance(trial["observation"], dict) and trial["observation"]["end_reason"] not in END_REASONS:
             trial["observation"]["end_reason"] = None
         if not isinstance(trial["members"], dict):
@@ -440,18 +464,19 @@ class Smoke:
         return LogStream(args, path, self.p.repo)
 
     def trial(self, number, phase):
-        """Run steps 1 to 12 of plan 3.3. Every Job the trial may have created is deleted and confirmed on every path out."""
+        """Run steps 1 to 13 of plan c06-leader-smoke 3.1. Every Job the trial may have created is deleted and confirmed on every path out."""
         subject_job = self.p.mode_job(phase, SUBJECT_MODE, number)
         witness_job = self.p.mode_job(phase, WITNESS_MODE, number)
         context = types.SimpleNamespace(
             number=number, trial=self.new_trial(number, subject_job, witness_job), subject_job=subject_job, witness_job=witness_job,
             prefix=f"{phase['run_id']}/{phase['phase'].upper()}/r{number}/consumer/", pending=[], watch=None, log=None,
             streams_stopped=False, witness_apply_started=None, ready_at=None, subject_dir=None, witness_dir=None, subject_ready=None,
-            witness_ready=None, pod=None, pod_uid=None, node=None, log_path=None, issued=None, issued_utc=None, subject_log=None,
-            successor_applied=None, assigned_seen=None, successor_dir=None)
+            witness_ready=None, pods=None, stopped=None, stopped_job=None, stopped_mode=None, stopped_dir=None, stopped_ready=None,
+            observer_dir=None, observer_ready=None, pod=None, pod_uid=None, node=None, log_path=None, issued=None, issued_utc=None,
+            stopped_log=None, successor_applied=None, assigned_seen=None, successor_dir=None)
         try:
-            for stage in (self.start_members, self.await_readiness, self.read_pods, self.pre_delete, self.delete_pod, self.subject_end,
-                          self.check_job_absent, self.start_successor):
+            for stage in (self.start_members, self.await_readiness, self.read_pods, self.read_roles, self.start_streams, self.pre_delete,
+                          self.delete_pod, self.stopped_end, self.check_job_absent, self.start_successor):
                 reason = stage(context)
                 self.save_partial(context)
                 if reason is not None:
@@ -475,15 +500,19 @@ class Smoke:
         return member
 
     def save_partial(self, context):
-        """Keep what steps 2 to 7 recorded for the two members, so a trial that stops before step 11 still holds it (plan 3.4)."""
+        """Keep what steps 2 to 8 recorded for the two members, so a trial that stops before step 12 still holds it (plan c06-static-smoke 3.4)."""
         if context.subject_ready is None and context.witness_ready is None:
             return
-        subject = self.blank_member(pod=context.pod, pod_uid=context.pod_uid, node=context.node, readiness_row=context.subject_ready)
-        if context.subject_log is not None:
-            subject.update(context.subject_log)
-        context.trial["members"] = {"subject": subject if context.subject_ready is not None else None,
-                                    "witness": None if context.witness_ready is None else self.blank_member(readiness_row=context.witness_ready),
-                                    "successor": None}
+        members = {"successor": None}
+        for role, ready in (("subject", context.subject_ready), ("witness", context.witness_ready)):
+            if ready is None:
+                members[role] = None
+                continue
+            fields = {"pod": context.pod, "pod_uid": context.pod_uid, "node": context.node} if role == context.stopped else {}
+            members[role] = self.blank_member(readiness_row=ready, **fields)
+            if role == context.stopped and context.stopped_log is not None:
+                members[role].update(context.stopped_log)
+        context.trial["members"] = {"subject": members["subject"], "witness": members["witness"], "successor": None}
 
     def apply(self, job):
         return self.p.run(["kubectl", "apply", "-f", str(self.p.private / f"rendered-{job}.yaml"), "--request-timeout=30s"], 60)
@@ -633,22 +662,54 @@ class Smoke:
         return {"name": name, "uid": uid, "node": node if isinstance(node, str) else None}
 
     def read_pods(self, context):
-        """Steps 3 and 4: each Job has exactly one Running pod; then start the subject's log stream and watch."""
+        """Step 3: each Job has exactly one Running pod. Records each pod's name, UID and node."""
         subject, witness = self.running_pod(context.subject_job), self.running_pod(context.witness_job)
         if subject is None or witness is None:
             return "pod_not_running"
-        context.pod, context.pod_uid, context.node = subject["name"], subject["uid"], subject["node"]
-        context.log_path = self.p.private / f"{context.subject_job}-stream.log"
+        context.pods = {"subject": subject, "witness": witness}
+        return None
+
+    def read_roles(self, context):
+        """Step 4: read each pod's log once, subject first, and stop the member that leads, only when the other follows in the same generation."""
+        roles, last = {}, {}
+        for role in MEMBER_ROLES:
+            pod = context.pods[role]["name"]
+            path = self.p.private / f"{pod}-role.log"
+            code = self.p.run(["kubectl", "logs", "-n", "parchwell", pod, "-c", CONTAINER, f"--limit-bytes={LOG_BYTE_LIMIT}",
+                               "--request-timeout=30s"], 60, output=path, maximum=LOG_BYTE_LIMIT)
+            fields = read_log(path, code == 0)
+            roles[role] = role_of(fields)
+            last[role] = fields["joins"][-1]["generation_id"] if roles[role] != "unknown" else None
+        context.trial["roles_before_delete"] = roles
+        leaders = [role for role in MEMBER_ROLES if roles[role] == "leader"]
+        other = {"subject": "witness", "witness": "subject"}
+        if len(leaders) != 1 or roles[other[leaders[0]]] != "follower" or last["subject"] != last["witness"]:
+            return "leader_not_identified"
+        stopped = leaders[0]
+        pod = context.pods[stopped]
+        context.stopped = context.trial["stopped_member"] = stopped
+        context.stopped_job = context.subject_job if stopped == "subject" else context.witness_job
+        context.stopped_mode = SUBJECT_MODE if stopped == "subject" else WITNESS_MODE
+        context.pod, context.pod_uid, context.node = pod["name"], pod["uid"], pod["node"]
+        context.stopped_dir, context.stopped_ready = ((context.subject_dir, context.subject_ready) if stopped == "subject"
+                                                      else (context.witness_dir, context.witness_ready))
+        context.observer_dir, context.observer_ready = ((context.witness_dir, context.witness_ready) if stopped == "subject"
+                                                        else (context.subject_dir, context.subject_ready))
+        return None
+
+    def start_streams(self, context):
+        """Step 5: start the stopped member's log stream and pod watch."""
+        context.log_path = self.p.private / f"{context.stopped_job}-stream.log"
         context.log = self.start_log(["kubectl", "logs", "-f", "-n", "parchwell", context.pod, "-c", CONTAINER,
                                       f"--limit-bytes={LOG_BYTE_LIMIT}", "--request-timeout=0"], context.log_path)
         context.watch = self.start_watch(["kubectl", "get", "pod", context.pod, "-n", "parchwell", "--watch", "--output-watch-events",
                                           "-o", "json", "--request-timeout=0"])
         return None
 
-    # -- steps 5 to 9 ------------------------------------------------------------------------------------------------
+    # -- steps 6 to 10 -----------------------------------------------------------------------------------------------
 
     def pre_delete(self, context):
-        """Step 5: wait 30 s after readiness, poll once, and refuse to delete if either member has a partition event after its readiness row."""
+        """Step 6: wait 30 s after readiness, poll once, and refuse to delete if either member has a partition event after its readiness row."""
         wait = context.ready_at + DELAY_AFTER_READY_SECONDS - self.monotonic()
         if wait > 0:
             self.sleep(wait)
@@ -659,7 +720,7 @@ class Smoke:
         return None
 
     def delete_pod(self, context):
-        """Step 6: delete the subject's pod with the chart's own grace (no --grace-period) and do not wait for it."""
+        """Step 7: delete the stopped member's pod with the chart's own grace (no --grace-period) and do not wait for it."""
         context.issued_utc = self.utcnow()
         context.issued = self.monotonic()
         code = self.p.run(["kubectl", "delete", "pod", context.pod, "-n", "parchwell", "--wait=false", "--request-timeout=30s"], 60)
@@ -668,14 +729,14 @@ class Smoke:
         return "delete_failed" if code else None
 
     @staticmethod
-    def subject_ended(events, uid):
+    def pod_ended(events, uid):
         return any(event["type"] == "DELETED" or ((event["object"].get("metadata") or {}).get("uid") == uid
                                                    and terminated_state(event["object"]) is not None) for event in events)
 
-    def subject_end(self, context):
-        """Step 7: wait for the subject's end, parse its log, delete and confirm its Job."""
+    def stopped_end(self, context):
+        """Step 8: wait for the stopped member's end, parse its log, delete and confirm its Job. The cap is the same for either member."""
         trial, consumer = context.trial, self.consumer()
-        while not self.subject_ended(list(context.watch.events), context.pod_uid):
+        while not self.pod_ended(list(context.watch.events), context.pod_uid):
             remaining = context.issued + SUBJECT_END_CAP_SECONDS - self.monotonic()
             if remaining <= 0:
                 break
@@ -686,60 +747,60 @@ class Smoke:
                            if (event["object"].get("metadata") or {}).get("uid") == context.pod_uid
                            and terminated_state(event["object"]) is not None), None)
         deleted = next((event for event in events if event["type"] == "DELETED"), None)
-        trial["subject_end"] = {
+        trial["stopped_end"] = {
             "watch_started": context.watch.started, "terminated": None if terminated is None else terminated[1],
             "terminated_received_at": None if terminated is None else stamp(terminated[0]["received_at"]),
             "deleted_received_at": None if deleted is None else stamp(deleted["received_at"]), "job_confirmed_at": None, "job_absent": None}
         timestamp, grace = first_deletion([(event["received_at"], event["object"]) for event in events
                                            if event["received_at"] >= context.issued_utc])
         trial["delete"].update(deletion_timestamp=timestamp, deletion_grace_period_seconds=grace)
-        context.subject_log = read_log(context.log_path, context.log.started)
-        consumer.delete_check_job(context.subject_job)
-        context.pending.remove(context.subject_job)
+        context.stopped_log = read_log(context.log_path, context.log.started)
+        consumer.delete_check_job(context.stopped_job)
+        context.pending.remove(context.stopped_job)
         if consumer.safety_stop():
-            return "subject_end_unconfirmed"
-        trial["subject_end"]["job_confirmed_at"] = stamp(self.utcnow())
+            return "stopped_end_unconfirmed"
+        trial["stopped_end"]["job_confirmed_at"] = stamp(self.utcnow())
         return None
 
     def check_job_absent(self, context):
-        """Step 8: the subject Job object must be gone before a successor with the same name starts (ADR-022 Amendment 1)."""
-        path = self.p.private / f"{context.subject_job}-job.json"
-        code = self.p.run(["kubectl", "get", "job", context.subject_job, "-n", "parchwell", "--ignore-not-found", "-o", "json",
+        """Step 9: the stopped member's Job object must be gone before a successor with the same name starts (ADR-022 Amendment 1)."""
+        path = self.p.private / f"{context.stopped_job}-job.json"
+        code = self.p.run(["kubectl", "get", "job", context.stopped_job, "-n", "parchwell", "--ignore-not-found", "-o", "json",
                            "--request-timeout=30s"], 30, output=path, maximum=4 * MIB)
         try:
             absent = code == 0 and path.read_bytes().strip() == b""
         except OSError:
             absent = False
-        context.trial["subject_end"]["job_absent"] = absent
+        context.trial["stopped_end"]["job_absent"] = absent
         return None if absent else "job_still_present"
 
     def start_successor(self, context):
-        """Step 9: render the subject Job again with the same name and apply it."""
-        if self.p.render(SUBJECT_MODE, context.number) is None:
+        """Step 10: render the stopped member's Job again with the same name and apply it."""
+        if self.p.render(context.stopped_mode, context.number) is None:
             return "successor_render_failed"
-        context.pending.insert(0, context.subject_job)
-        code = self.apply(context.subject_job)
+        context.pending.insert(0, context.stopped_job)
+        code = self.apply(context.stopped_job)
         context.successor_applied = self.monotonic()
         if code:
             return "successor_apply_failed"
         context.trial["successor_applied_at"] = stamp(self.utcnow())
         return None
 
-    # -- step 10 -----------------------------------------------------------------------------------------------------
+    # -- step 11 -----------------------------------------------------------------------------------------------------
 
     def successor_directory(self, context, members):
-        """The member whose prefix starts with the subject Job name plus a dash and is not the first subject's pod, or None."""
-        found = [name for name in sorted(members) if name.startswith(context.subject_job + "-") and name not in (context.subject_dir, context.pod)]
+        """The member whose prefix starts with the stopped Job name plus a dash and is not the stopped member's pod, or None."""
+        found = [name for name in sorted(members) if name.startswith(context.stopped_job + "-") and name not in (context.stopped_dir, context.pod)]
         return found[0] if found else None
 
     def observe(self, context):
-        """Step 10: poll every 5 s until quiet, successor_cap or deadline, and record the first sightings."""
+        """Step 11: poll every 5 s until quiet, successor_cap or deadline, and record the first sightings."""
         observation = context.trial["observation"] = {
             "polls": 0, "end_reason": None, "ended_at": None, "successor_registered_seen_at": None, "successor_assigned_seen_at": None,
-            "witness_event_seen_at": None}
+            "observer_event_seen_at": None}
         deadline = context.witness_apply_started + DEADLINE_AFTER_WITNESS_APPLY_SECONDS
         while True:
-            _, members = self.read_record(context.prefix, f"{context.subject_job}-observe")
+            _, members = self.read_record(context.prefix, f"{context.stopped_job}-observe")
             at, now = self.utcnow(), self.monotonic()
             observation["polls"] += 1
             successor_name = self.successor_directory(context, members)
@@ -751,10 +812,10 @@ class Smoke:
             if (successor is not None and context.assigned_seen is None
                     and any(row["event"] == "assigned" for row in successor["events"] or [])):
                 observation["successor_assigned_seen_at"], context.assigned_seen = stamp(at), now
-            witness = members.get(context.witness_dir)
-            if (witness is not None and observation["witness_event_seen_at"] is None
-                    and any(row["row_sequence"] > context.witness_ready["row_sequence"] for row in witness["events"] or [])):
-                observation["witness_event_seen_at"] = stamp(at)
+            observer = members.get(context.observer_dir)
+            if (observer is not None and observation["observer_event_seen_at"] is None
+                    and any(row["row_sequence"] > context.observer_ready["row_sequence"] for row in observer["events"] or [])):
+                observation["observer_event_seen_at"] = stamp(at)
             if (context.assigned_seen is not None and now - context.assigned_seen >= QUIET_SECONDS
                     and now - context.issued >= MINIMUM_AFTER_DELETE_SECONDS):
                 reason = "quiet"
@@ -772,17 +833,17 @@ class Smoke:
                    if context.assigned_seen is not None else context.successor_applied + SUCCESSOR_CAP_SECONDS]
             self.sleep(min(POLL_INTERVAL_SECONDS, min(due) - now))
 
-    # -- step 11 -----------------------------------------------------------------------------------------------------
+    # -- step 12 -----------------------------------------------------------------------------------------------------
 
     def final_read(self, context):
-        """Step 11: read the three members and the witness's and successor's logs while their pods exist, then label the trial."""
+        """Step 12: read the three members, and the observer's and successor's logs while their pods exist, then label the trial."""
         trial = context.trial
         failure, members = self.read_record(context.prefix, f"{context.subject_job}-final")
         trial["member_count"] = None if failure == "list_failed" else len(members)
         successor_directory = self.successor_directory(context, members) or context.successor_dir
         if failure == "list_failed":
             # The listing failed, so no member's records or registration can be read. Keep what steps 2 to 10 recorded, and still
-            # read the logs, because the pod names are known (plan 3.3 step 11; decision 7260728144 point 3).
+            # read the logs, because the pod names are known (plan c06-static-smoke 3.3 step 11; decision 7260728144 point 3).
             subject, witness = ((self.blank_member(**{key: value for key, value in (member or {}).items() if key in MEMBER_SHAPE})
                                  if member is not None else None) for member in (trial["members"]["subject"], trial["members"]["witness"]))
             successor = None if successor_directory is None else self.blank_member()
@@ -790,12 +851,14 @@ class Smoke:
                 if member is not None:
                     member.update(partition_events=None, consumer_errors=None, rows_truncated=None)
         else:
-            subject = self.member(context, members, context.subject_dir, context.subject_ready, first=True)
-            witness = self.member(context, members, context.witness_dir, context.witness_ready)
+            subject = self.member(context, members, context.subject_dir, context.subject_ready, first=context.stopped == "subject")
+            witness = self.member(context, members, context.witness_dir, context.witness_ready, first=context.stopped == "witness")
             successor = self.member(context, members, successor_directory, None)
-        if subject is not None:
-            subject.update(context.subject_log)
-        for member, directory in ((witness, context.witness_dir), (successor, successor_directory)):
+        stopped = subject if context.stopped == "subject" else witness
+        observer, observer_dir = (witness, context.witness_dir) if context.stopped == "subject" else (subject, context.subject_dir)
+        if stopped is not None:
+            stopped.update(context.stopped_log)
+        for member, directory in ((observer, observer_dir), (successor, successor_directory)):
             if member is not None:
                 member.update(self.pod_log(directory))
         trial["members"] = {"subject": subject, "witness": witness, "successor": successor}
@@ -810,6 +873,8 @@ class Smoke:
 
     def member(self, context, members, directory, readiness_row, first=False):
         """One member object of the evidence file from its registration and records, or None when the member was never seen.
+
+        first is true for the stopped member, whose stop-receipt.json is read when it is listed.
 
         A member whose registration listed but could not be read keeps its records and has the registration fields null.
         """
