@@ -7,7 +7,7 @@ on:
         description: Full lowercase commit SHA containing the diagnostic helpers
         required: true
         type: string
-        default: 6263cc5dda0e619da31d01a32437edc2da6f0cfb
+        default: fccd38839c7dfe6c9b5e17859f327a751f16e02a
 
 permissions:
   contents: read
@@ -75,10 +75,16 @@ jobs:
           - shard: consumer-judgement-crossing
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
             target_sha256: 4b367aa2235999848c7b467e21074e094d6b4bc42c43e2b566965c0861f03c05
-          - shard: consumer-phase-evidence-p1
+          - shard: consumer-phase-evidence-p1-a
             target: Judge/ConsumerPhaseEvidence.cs
             target_sha256: a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d
-          - shard: consumer-phase-evidence-p2
+          - shard: consumer-phase-evidence-p1-b
+            target: Judge/ConsumerPhaseEvidence.cs
+            target_sha256: a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d
+          - shard: consumer-phase-evidence-p2-a
+            target: Judge/ConsumerPhaseEvidence.cs
+            target_sha256: a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d
+          - shard: consumer-phase-evidence-p2-b
             target: Judge/ConsumerPhaseEvidence.cs
             target_sha256: a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d
           - shard: consumer-phase-evidence-p3
@@ -146,7 +152,7 @@ jobs:
             done
           } > "$DIAGNOSTIC_DIR/metadata.txt"
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$SOURCE_SHA" == 6263cc5dda0e619da31d01a32437edc2da6f0cfb ]]
+          [[ "$SOURCE_SHA" == fccd38839c7dfe6c9b5e17859f327a751f16e02a ]]
       - name: Check out diagnostic source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

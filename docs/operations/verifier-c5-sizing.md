@@ -1,6 +1,6 @@
 # C5 hosted timing diagnostic
 
-`verifier-c5-sizing.yml` measures the 33 new consumer-verifier selections for issue 598 with the full mutation suite. Dispatch it on `main` with the default source `6263cc5dda0e619da31d01a32437edc2da6f0cfb` after the workflow change merges.
+`verifier-c5-sizing.yml` measures the 35 new consumer-verifier selections for issue 598 with the full mutation suite. Dispatch it on `main` with the default source `fccd38839c7dfe6c9b5e17859f327a751f16e02a` after the workflow change merges.
 
 The workflow checks the source commit and the SHA-256 of each target before it runs the selection. At the pinned measurement source, the companion campaign uses the same shard names and cuts. [Consumer target qualification](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598)
 
@@ -11,6 +11,10 @@ Each job uploads its diagnostic directory, including raw reports, command logs, 
 Artifacts expire after one day. Download and preserve the evidence needed for review before expiry. The workflow has read-only contents permission, does not use an environment, secrets or Azure, and does not persist checkout credentials.
 
 On 2026-11-15, [GitHub's billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-actions) stated that standard hosted runners in public repositories are free. That establishes the compute rule, not an unconditional exemption for artifact storage. This diagnostic does not use a larger runner.
+
+## Earlier consumer-verifier sizing run
+
+The first full-suite run measured 33 selections at source `6263cc5dda0e619da31d01a32437edc2da6f0cfb`. Two static fields timed out, and two other selections exceeded the 2,150-second ceiling. The new layout divides each of those static fields between two jobs and adjusts the boundaries of the other two selections. [First sizing run](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46311310509) | [Receipt analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7263684530)
 
 ## Earlier timing margin repair
 
