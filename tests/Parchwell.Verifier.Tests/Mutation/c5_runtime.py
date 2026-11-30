@@ -366,6 +366,9 @@ CAMPAIGN_VALIDATOR_PIN = '47ee18cd4ee3d5dd391bd3bdc6070f8a52da462b1ba48dc42c2387
 CAMPAIGN_VALIDATOR_BASE = '5dd294fcb0b3bb9ff2de8a5df5ac71242e775066a91e444091d382cb3406b46f'
 RUNNER_EXECUTION_PIN = '41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8'
 CONSUMER_RUNNER_EXECUTION_SHA256 = '048fad8071e4512f1e4345fb9c446e37193132607829ad83293470d686e52758'
+CONSUMER_S2 = 'fccd38839c7dfe6c9b5e17859f327a751f16e02a'
+CONSUMER_S3 = '23570363b49c92dffb881f2e486ad516d19155e1'
+CONSUMER_S4 = 'db5e87e7546d6874f0234c2ed0ad6e72c79b73fa'
 NON_RENEWABLE = {RUNNER, WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR, PROJECTION,
                  'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json', '.config/dotnet-tools.json'}
 EXCLUDED = ('Component/', 'Support/ComponentEvidenceBuilder.cs', 'Host/VerifyRunHandlerTests.cs',
@@ -988,9 +991,11 @@ FOLLOWUP_EXECUTION = {
     **CAPACITY_EXECUTION,
     RUNNER: '9ba2b444dcd5e3c06e2e24bb2fe6b1bc6e6dcd67f9e7eaa3ad57c9047d9817b9',
 }
-RESULT_COHORTS = {
+TYPED_COHORTS = {
     'RESULT_CODEC_COHORT': ('verifier-result-codec-p2', range(4093, 4103), {'4093', '4098'}),
     'RESULT_CODEC_P4_COHORT': ('verifier-result-codec-p4', range(4110, 4120), {'4110', '4115'}),
+    'CONSUMER_PHASE_EVIDENCE_P1_COHORT': ('consumer-phase-evidence-p1', range(7948, 7963), {'7948', '7956'}),
+    'CONSUMER_PHASE_EVIDENCE_P2_COHORT': ('consumer-phase-evidence-p2', range(7963, 7976), {'7963', '7970'}),
 }
 
 
@@ -1006,7 +1011,7 @@ def runner_literals(data, legacy=False, mask_names=None):
             if name in assignments:
                 raise ValueError('duplicate runner declaration')
             assignments[name] = node
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in RESULT_COHORTS:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in TYPED_COHORTS:
             name = node.target.id
             if (name in codecs or not isinstance(node.annotation, ast.Name)
                     or node.annotation.id != 'CohortDefinition' or node.value is None):
@@ -1019,7 +1024,7 @@ def runner_literals(data, legacy=False, mask_names=None):
             if not any(node is assignment.targets[0] for assignment in assignments.values()):
                 raise ValueError('runner declaration rebound')
         if (isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del))
-                and node.id in RESULT_COHORTS
+                and node.id in TYPED_COHORTS
                 and (node.id not in codecs or node is not codecs[node.id].target)):
             raise ValueError('typed cohort declaration rebound')
     values = {name: ast.literal_eval(node.value) for name, node in assignments.items()}
@@ -1037,7 +1042,7 @@ def runner_literals(data, legacy=False, mask_names=None):
                        for key in ('source_sha256', 'inventory_sha256'))):
             raise ValueError('invalid typed cohort declaration')
         identities, bootstrap = declaration['identities'], declaration['bootstrap']
-        _, references, first_members = RESULT_COHORTS[name]
+        _, references, first_members = TYPED_COHORTS[name]
         if (not isinstance(identities, dict) or set(identities) != set(map(str, references))
                 or not isinstance(bootstrap, dict) or set(bootstrap) != first_members):
             raise ValueError('invalid typed cohort ownership')
@@ -1109,7 +1114,7 @@ def committed_physical_owners(declarations, matrix):
     for index in range(1, 4):
         owner = f'b10-final-projection-codec-p{index}'
         cohorts[owner] = tuple(f'{owner}-{suffix}' for suffix in ('a', 'b'))
-    for declaration, (owner, _, _) in RESULT_COHORTS.items():
+    for declaration, (owner, _, _) in TYPED_COHORTS.items():
         if declaration in declarations:
             cohorts[owner] = (f'{owner}-a', f'{owner}-b')
     result = {}
@@ -2334,11 +2339,184 @@ def measured_cut_ledger_errors(config, prior, shared, changed, receipts_sha256):
     return reasons
 
 
+# The three main-only attempts supply 29 S2 rows, one S3 row and five S4 rows.
+# The canonical digest authenticates the entire same-target {target,item,timing,evidence}
+# tuple derived from each provider ZIP, including its tested identities and report members.
+CONSUMER_RECEIPTS = {
+    'consumer-judgement-crossing': 'ce393514febdadb7d1099ac3587cdb596976d78e1a689118df0c3445879f0905',
+    'consumer-judgement-p1': 'a1165cdbeca93996dec7d9d02aa7d6765b303f696d234f5c58a6b2a7dc320c06',
+    'consumer-judgement-p10': '6c2e6365328d2f1487de43f75befdab996d6e501ea41b5b5b67ba24bcfdf56d8',
+    'consumer-judgement-p11': '5d67658805ae1fe63cbc6c628bda4be5a1234b3d82d596af31736ee62dd05fc9',
+    'consumer-judgement-p12': 'b9157e4b372be2d407ede084e23a0a16db2879d74c81faf71e4f009b056565d6',
+    'consumer-judgement-p13': '8accf4492decc0c98fd92e6a7c50ffedbec901e10786a946c15b244b1b1d0e26',
+    'consumer-judgement-p14': '66a2802ecb343efff5acc252cf6c6ef74dcb7f5e7bd0d52477e07b8412be1ade',
+    'consumer-judgement-p15': 'f6574b0dd5f9f44050212292ee3773cc6d38749f416eaf00f935afcd1adfed3e',
+    'consumer-judgement-p16': '5ea95d47c83e65de94e548c9abf646e4c753183e60a6258d4f856b287a0b6ae2',
+    'consumer-judgement-p17': 'c41610e509a91db63e04735bf2206fa5b44bbfad19d2ca9365d9d2709d4f1a1f',
+    'consumer-judgement-p2': 'e1579c1a9e9094642b1f60089df01e819cf32ae558ac2a76fc8ebe524aaff799',
+    'consumer-judgement-p3': 'e5b9e56c235c619c560c17179afde8ee453db086a6be8e575b3dd8d590d76184',
+    'consumer-judgement-p4': '97af2b81654fc3ac20e794b6f3529afb2778e8f5bf5a77fb06f17d923e72dcb0',
+    'consumer-judgement-p5': '89cf1b990793b1ae17c9340e21f0c9a74a5c88079aa3137ea4bca34f8cca3632',
+    'consumer-judgement-p6': 'f40bad85cb57960a49d3e369b915c85441abe5a73b7fdcc0da81ab4a078f8e45',
+    'consumer-judgement-p7': '4d69e3dda7a97d90c3b403400de1678a99647c19d03a2ca35ddfa03a648c7179',
+    'consumer-judgement-p8': '653462c40c4c66c87c29f47978cc8aef87a0abf8224ec3120432882deaa33770',
+    'consumer-judgement-p9': '8b8986cc6d6da886301538706341fe4c5905e2a8ea6aaa4065842eb21fa63282',
+    'consumer-phase-evidence-crossing': 'a73e2a558793a3a256317df215ba13615cfbe12026331048d3ddb79bdd42e930',
+    'consumer-phase-evidence-p1-a': '51887ee44bd8b38ab6078543a026dd530738d3b0ff8fe180565e3ff15219ee85',
+    'consumer-phase-evidence-p1-b': 'c42b22e39b42667fb41325c4f453d5d0c8c3918d2e9fb76f95c44867126e8524',
+    'consumer-phase-evidence-p10': 'f65a092b8ffc2ec8dbf23d4fef4bb62138cd0013259c092f72e91c1fb99e5184',
+    'consumer-phase-evidence-p11': 'd77809cd478a8c8d159a815885692c283bc38f4ea35c773f592d59e1fc96921c',
+    'consumer-phase-evidence-p12': 'a428df8906cb80dae1f16e40b013150d235a2180486d87b255baba8745e5e991',
+    'consumer-phase-evidence-p13': '9990a7b1bfa46a556209ab687071d5d9d01c199fc2acac599d98e40a65a1e9d1',
+    'consumer-phase-evidence-p2-a': '209cf510861e15e5086260a98d306607cb2fad17c80e9504532311d815ae4d2f',
+    'consumer-phase-evidence-p2-b': 'bf74b984eff6a28fbbf36a2513edfe6008462636eeb5d37a4482782df162fe7e',
+    'consumer-phase-evidence-p3': '4963521a2bc8ba35255a92b0c5a0a5d1dcbef8f155c142d8001e02401b58ec51',
+    'consumer-phase-evidence-p4': '395a15c077d435a52d582ae287a4e79910b937bd9935518b2af0dea058c4a5a0',
+    'consumer-phase-evidence-p5': '115b53d260c764801b1b7e837b99da8c7f702639394dc068972df00249156352',
+    'consumer-phase-evidence-p6': '0e5ca4e07592ea2e325736578d97faa0acb18ed0cd33b297e5df5427a2d65469',
+    'consumer-phase-evidence-p7': 'b1c73bb9bc92e9eb046ab84c7215997781e8e6d30df1720ca4564a876c5e95ea',
+    'consumer-phase-evidence-p8': 'aafaeca3eed072ecfdcef7f17e1ef0f68792d069acf1069cf18f5daadfbcb7ce',
+    'consumer-phase-evidence-p9': '0eb57293d5a3684f8fc65a5f5360fa21836c8aa0ea5ec1e0a04864c078ff173b',
+    'consumer-repeat-extension': 'e5b9f43ca07d772b74397942c17428d3c955356cab453af708ed51ba1ecec919',
+}
+CONSUMER_S4_SHARDS = frozenset({
+    'consumer-judgement-p2', 'consumer-judgement-p3', 'consumer-judgement-crossing',
+    'consumer-phase-evidence-p4', 'consumer-phase-evidence-p5',
+})
+CONSUMER_S3_SHARD = 'consumer-phase-evidence-crossing'
+
+
+def consumer_sizing_source(shard):
+    if shard in CONSUMER_S4_SHARDS:
+        return CONSUMER_S4
+    if shard == CONSUMER_S3_SHARD:
+        return CONSUMER_S3
+    return CONSUMER_S2
+
+
+@functools.lru_cache(maxsize=2048)
+def consumer_physical_descriptor(runner, name, source):
+    """Generate one physical invocation, including the ordered isolated bootstrap."""
+    cohort = runner.COHORTS.get(name)
+    isolated = None
+    if cohort:
+        owner, references = cohort
+        isolated = (owner, references, runner.cohort_definition(owner),
+                    runner.cohort_bootstrap(owner, references[0]))
+    return (runner.SHARDS[name], runner.PARTS[name], runner.shard_config(name, source),
+            runner.shard_span(name, source), runner.shard_static_regions(name, source), isolated)
+
+
+@functools.lru_cache(maxsize=3)
+def consumer_sizing_descriptors(ref):
+    """Only execute one of the three immutable, reviewed measurement runners."""
+    if ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4):
+        raise ValueError('unknown consumer sizing source')
+    runner = ModuleType('consumer_sizing_' + ref)
+    runner.__file__ = workflow.__file__
+    exec(compile(blob(ref, RUNNER), runner.__file__, 'exec'), runner.__dict__)
+    return consumer_descriptors_at(ref, runner)
+
+
+def consumer_descriptors_at(ref, runner):
+    declarations, _, _, _, matrix = proof_tree(ref)
+    owners = committed_physical_owners(declarations, matrix)
+    if owners != {name: (path, runner.PARTS[name]) for name, path in runner.SHARDS.items()}:
+        raise ValueError('consumer sizing physical ownership mismatch')
+    sources = {path: blob(ref, 'src/Parchwell.Verifier/' + path) for path in set(matrix.values())}
+    return {name: consumer_physical_descriptor(runner, name, sources[path]) for name, path in matrix.items()}
+
+
+def consumer_launcher(data):
+    # Every child of local_shard is called through the separately pinned runner.
+    # Preserve the actual command-line entry point as well as the body it invokes.
+    begin = b'\ndef local_shard('
+    if data.count(begin) != 1:
+        raise ValueError('unknown local-shard launcher')
+    return data[data.index(begin):]
+
+
+@functools.lru_cache(maxsize=8)
+def consumer_measurement_layout(head):
+    """Prove that each complete measured invocation still selects its physical group."""
+    try:
+        refs = CONSUMER_S2, CONSUMER_S3, CONSUMER_S4
+        for earlier, later in zip(refs, (*refs[1:], head)):
+            git('merge-base', '--is-ancestor', earlier, later)
+        trees = [proof_tree(ref) for ref in refs]
+        maps = trees[0][2]
+        if (any(tree[2] != maps for tree in trees[1:])
+                or maps[0][RUNNER] != CONSUMER_RUNNER_EXECUTION_SHA256):
+            return None
+        current = proof_tree(head)
+        if (current[4] != trees[-1][4] or current[3] != trees[-1][3]
+                or any(current[2][0].get(p) != maps[0].get(p) for p in NON_RENEWABLE)
+                or current[2][1] != maps[1]):
+            return None
+        for path in (WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR,
+                     'tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py',
+                     'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json'):
+            if len({blob(ref, path) for ref in (*refs, head)}) != 1:
+                return None
+        if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (*refs, head)}) != 1:
+            return None
+        old, interim, qualified = [consumer_sizing_descriptors(ref) for ref in refs]
+        live = consumer_descriptors_at(head, workflow)
+        if (set(old) != set(interim) or set(old) != set(qualified) or len(old) != 359
+                or qualified != live or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()):
+            return None
+        from_s2 = {shard for shard in old if old[shard] != qualified[shard]}
+        from_s3 = {shard for shard in interim if interim[shard] != qualified[shard]}
+        if (from_s2 != CONSUMER_S4_SHARDS | {CONSUMER_S3_SHARD}
+                or from_s3 != {shard for shard in CONSUMER_S4_SHARDS if shard.startswith('consumer-judgement-')}):
+            return None
+        return maps
+    except BRIDGE_ERRORS:
+        return None
+
+
+def consumer_receipt_inventory(config, paths):
+    """Each physical name has exactly one unique archive on its own target."""
+    names = {name for name, path in workflow.SHARDS.items() if path in paths}
+    if names != CONSUMER_RECEIPTS.keys() or len(names) != 35:
+        return False
+    locators = set()
+    archives = set()
+    for path in paths:
+        record = config['targets'].get(path, {})
+        shards = {name for name in names if workflow.SHARDS[name] == path}
+        if set(record.get('shards', ())) != shards:
+            return False
+        evidence = record.get('evidence', [])
+        required = {config.get('timing_evidence', {}).get(name, {}).get('artifact_sha256') for name in shards}
+        if len(evidence) != len(required) or len(required) != len(shards) or required != {e['sha256'] for e in evidence}:
+            return False
+        for entry in evidence:
+            if entry['kind'] != 'hosted_complete' or entry['locator'] in locators or entry['sha256'] in archives:
+                return False
+            locators.add(entry['locator'])
+            archives.add(entry['sha256'])
+    return True
+
+
+def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline):
+    if (maps is None or maps != (context['shared_inputs'], context['target_sources'])
+            or context.get('source_commit') != CONSUMER_S4 or timing.get('kind') != 'measured'
+            or timing['source_commit'] != consumer_sizing_source(shard)
+            or not 0 < timing['observed_seconds'] <= min(2650, item['estimated_seconds'])
+            or item['estimated_seconds'] > 2150 or timing['observed_workers'] not in (1, 2)
+            or not has_shard_timing(shard, path, record, item, timing, baseline)):
+        return False
+    evidence = [row for row in record['evidence'] if row['sha256'] == timing['artifact_sha256']]
+    return (len(evidence) == 1 and evidence[0]['kind'] == 'hosted_complete'
+            and digest(canonical({'target': path, 'item': item, 'timing': timing, 'evidence': evidence[0]}))
+            == CONSUMER_RECEIPTS[shard])
+
+
 # Each prior's checker authenticates the earlier entries in this table.
-ADDITIVE_TARGET_BRIDGES = (
-    ('a346c0b320fe366f48f5d56a88285f063447b312',
-     ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')),
-)
+CONSUMER_BRIDGE = ('a346c0b320fe366f48f5d56a88285f063447b312',
+                   ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension'))
+ADDITIVE_TARGET_BRIDGES = (CONSUMER_BRIDGE,)
 ADDITIVE_BASIS_CITATIONS = {
     ADDITIVE_TARGET_BRIDGES[0][1]: ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'),
 }
@@ -2365,7 +2543,7 @@ class PriorQualification(NamedTuple):
     ledger: dict
     runner: ModuleType
     sources: dict
-    selections: dict
+    descriptors: dict
 
 
 @functools.cache
@@ -2391,9 +2569,9 @@ def prior_qualification(prior):
                 exec(compile((checkout / RUNNER).read_bytes(), runner.__file__, 'exec'), runner.__dict__)
                 sources = {path: (checkout / 'src/Parchwell.Verifier' / path).read_bytes()
                            for path in ledger['targets']}
-                selections = {shard: digest(canonical(runner.shard_config(shard, sources[path])))
-                              for shard, path in runner.SHARDS.items()}
-                return PriorQualification(ledger, runner, sources, selections)
+                descriptors = {shard: consumer_physical_descriptor(runner, shard, sources[path])
+                               for shard, path in runner.SHARDS.items()}
+                return PriorQualification(ledger, runner, sources, descriptors)
             finally:
                 git('worktree', 'remove', '--force', str(checkout))
     except BRIDGE_ERRORS:
@@ -2406,6 +2584,47 @@ class AdditiveBridge(NamedTuple):
     prior: PriorQualification | None
     config_matches: bool
     layout_matches: bool
+    consumer_runner_matches: bool
+
+
+def consumer_runner_transition(prior, measured):
+    """Remove the two registrations, two literal definitions and two dispatch cases added at S2."""
+    if (digest(execution_runner(prior)) != RUNNER_EXECUTION_PIN
+            or digest(execution_runner(measured)) != CONSUMER_RUNNER_EXECUTION_SHA256):
+        return False
+    masks = {'TARGETS', 'PRIMARY_CUTS'}
+    _, original = runner_literals(prior, mask_names=masks)
+    _, reduced = runner_literals(measured, mask_names=masks)
+    for begin, end in (
+            (b'for suffix, identifiers in zip(("a", "b"), (range(7948,', b'PARTS = {}'),
+            (b'CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition =', b'def cohort_definition('),
+            (b'    if owner == "consumer-phase-evidence-p1":', b'    return {"source_sha256": COHORT_SOURCE_SHA256')):
+        start = reduced.index(begin)
+        reduced = reduced[:start] + reduced[reduced.index(end, start):]
+    return reduced == original
+
+
+@functools.cache
+def historical_consumer_runner():
+    """Prove the immutable measured lineage once; return its reviewed executable bytes."""
+    prior, keys = CONSUMER_BRIDGE
+    masks = {'TARGETS', 'PRIMARY_CUTS'}
+    original = blob(prior, RUNNER)
+    if not consumer_runner_transition(original, blob(CONSUMER_S2, RUNNER)):
+        raise ValueError('unreviewed consumer runner transition')
+    old, _ = runner_literals(original, mask_names=masks)
+    previous = prior
+    approved = None
+    for ref in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4):
+        git('merge-base', '--is-ancestor', previous, ref)
+        tables, executable = runner_literals(blob(ref, RUNNER), mask_names=masks)
+        if (list(tables['TARGETS'].items())[:len(old['TARGETS'])] != list(old['TARGETS'].items())
+                or list(tables['TARGETS'])[len(old['TARGETS']):] != list(keys)
+                or {k: v for k, v in tables['PRIMARY_CUTS'].items() if k not in keys} != old['PRIMARY_CUTS']
+                or (approved is not None and executable != approved)):
+            raise ValueError('changed historical consumer layout')
+        previous, approved = ref, executable
+    return approved
 
 
 def additive_bridge(head, entry):
@@ -2415,13 +2634,20 @@ def additive_bridge(head, entry):
     citations = ADDITIVE_BASIS_CITATIONS.get(keys, ())
     proof = None
     config_matches = False
+    consumer_runner_matches = False
     try:
         git('merge-base', '--is-ancestor', prior, head)
         proof = prior_qualification(prior)
         if proof is not None:
             old = proof.runner
             new, head_bytes = runner_literals(blob(head, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
-            _, prior_bytes = runner_literals(blob(prior, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            if entry == CONSUMER_BRIDGE:
+                git('merge-base', '--is-ancestor', CONSUMER_S4, head)
+                consumer_runner_matches = head_bytes == historical_consumer_runner()
+                runner_matches = consumer_runner_matches
+            else:
+                _, prior_bytes = runner_literals(blob(prior, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+                runner_matches = head_bytes == prior_bytes
             old_config = strict_json(blob(prior, CONFIG_PATH))
             old_config['stryker-config']['mutate'].extend(paths)
             config_matches = canonical(strict_json(blob(head, CONFIG_PATH))) == canonical(old_config)
@@ -2437,13 +2663,13 @@ def additive_bridge(head, entry):
                 and list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *added]
                 and CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
                                        COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(added)}
-                and head_bytes == prior_bytes
+                and runner_matches
                 and blob(head, CAMPAIGN_VALIDATOR) == blob(prior, CAMPAIGN_VALIDATOR)
                 and outside_matrix(companion) == outside_matrix(old_companion))
-            return AdditiveBridge(paths, citations, proof, config_matches, layout_matches)
+            return AdditiveBridge(paths, citations, proof, config_matches, layout_matches, consumer_runner_matches)
     except BRIDGE_ERRORS:
         pass
-    return AdditiveBridge(paths, citations, proof, config_matches, False)
+    return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches)
 
 
 def additive_assessment_errors(bridge, context, previous, shared, targets):
@@ -2458,7 +2684,15 @@ def additive_assessment_errors(bridge, context, previous, shared, targets):
         required = moved | {CONFIG_PATH} if kind == 'shared_inputs' else set(bridge.paths)
         for path in assessments.keys() | old.keys() | required:
             item = assessments.get(path)
-            if kind == 'shared_inputs' and path in moved and path not in context[kind]:
+            if kind == 'shared_inputs' and path == RUNNER and bridge.consumer_runner_matches:
+                former = old.get(path, {}).get('basis', [])
+                citations = ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
+                if (item is None or item['current_sha256'] != CONSUMER_RUNNER_EXECUTION_SHA256
+                        or current.get(path) != CONSUMER_RUNNER_EXECUTION_SHA256
+                        or item['basis'][:len(former)] != former
+                        or not all(any(c in line for line in item['basis']) for c in citations)):
+                    return {'unaccounted_inputs'}
+            elif kind == 'shared_inputs' and path in moved and path not in context[kind]:
                 if item is not None:
                     return {'unaccounted_inputs'}
             elif ((kind == 'shared_inputs' and (path in moved or path == CONFIG_PATH))
@@ -2489,7 +2723,7 @@ def retained_additive_errors(bridge, config, shared, targets, path, shard, item)
             or canonical(config['timing_evidence'].get(shard)) != canonical(prior.ledger['timing_evidence'].get(shard))):
         return {'missing_measurement'}
     if (workflow.SHARDS.get(shard) != path or
-            digest(canonical(workflow.shard_config(shard, prior.sources[path]))) != prior.selections.get(shard)):
+            consumer_physical_descriptor(workflow, shard, prior.sources[path]) != prior.descriptors.get(shard)):
         reasons.add('missing_measurement')
     binding = item['timing_inputs_sha256']
     context = config['timing_inputs'].get(binding)
@@ -2503,6 +2737,12 @@ def validate(config, shared, targets, source, matrix, head=None):
     reasons = set()
     entry = active_additive_bridge(head)
     bridge = additive_bridge(head, entry) if entry else None
+    consumer_layout = None
+    consumer_bridge = bridge is not None and entry[1] == ADDITIVE_TARGET_BRIDGES[0][1]
+    if consumer_bridge:
+        consumer_layout = consumer_measurement_layout(head)
+        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths):
+            reasons.add('missing_measurement')
     if bridge is not None and not bridge.layout_matches:
         reasons.add('missing_measurement')
     if set(config['targets']) != set(targets):
@@ -2645,7 +2885,13 @@ def validate(config, shared, targets, source, matrix, head=None):
                                 or record['evidence'][:len(prior_evidence)] != prior_evidence):
                             reasons.add('missing_measurement')
                     reasons.update(provenance_errors(context, shared, targets, path, shard, proof_head, proof_context))
-                    if 'source_commit' in context or shard in tail_changes or measurement_ref:
+                    if consumer_bridge and shard in CONSUMER_RECEIPTS:
+                        if not committed_context_matches(context):
+                            reasons.add('stale_inputs')
+                        if not consumer_timing_linked(consumer_layout, context, shard, path, proof_record,
+                                                      item, timing, baseline):
+                            reasons.add('missing_measurement')
+                    elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')
                         if measurement_ref or timing.get('source_commit') in {OBSERVED_TAIL_SOURCE, TIMING_MARGIN_SOURCE}:
