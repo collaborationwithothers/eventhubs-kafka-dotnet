@@ -832,7 +832,10 @@ class C06Fake(StopFake):
         if args[:3] == ['kubectl', 'apply', '-f'] and Path(args[3]).stem == 'rendered-' + self.test.subject:
             self.calls.append((tuple(args), seconds, self.test.now))
             self.subject_applies += 1
-            return self.subject_apply_codes[self.subject_applies - 1] if self.subject_applies <= len(self.subject_apply_codes) else 0
+            code = self.subject_apply_codes[self.subject_applies - 1] if self.subject_applies <= len(self.subject_apply_codes) else 0
+            if isinstance(code, Exception):
+                raise code  # the command itself failed to run
+            return code
         return super().__call__(instance, args, seconds, output, maximum)
 
 
@@ -1171,6 +1174,20 @@ class C06SuccessorTests(unittest.TestCase):
         self.assertEqual(['consumer-subject', 'consumer-witness', 'consumer-readiness', 'start-line', 'loadgen', 'consumer-successor', 'verify'],
                          [record['mode'] for record in records])
         self.assert_not_attempted('consumer-successor', 'consumer_stop_pod_unavailable')
+        # The evidence of the unavailable pod is a C06 file, so the archive reads it as one.
+        evidence = self.evidence()
+        self.assertEqual(('c06_pod_stop', None, None), (evidence['dialect'], evidence['pod'], evidence['end_confirmed_at']))
+        self.assertIn('end_confirmed_at', evidence)
+
+    def test_successor_apply_that_raises_is_a_failed_apply(self):
+        self.fake.subject_apply_codes = [0, OSError('apply could not run')]
+        self.assertEqual(1, self.run_repeats())
+        successor = self.records()['consumer-successor']
+        self.assertEqual(('apply_failed', None), (successor['outcome'], successor['apply']))
+        self.assertTrue(self.state()['safety_stop'])  # no Job is known to exist or to be gone
+        self.assert_not_attempted('verify', 'safety_stop')  # a safety stop wins over the skip reason, as run_mode sets it
+        self.assertEqual('safety_stop', self.records()['consumer-witness']['reason'])  # the repeat ran on to its last record: no crash on the missing apply time
+        self.assertEqual(SEVEN, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
 
     def test_storage_check_exhaustion_appends_seven_records_per_repeat(self):
         self.fake.logs = {}

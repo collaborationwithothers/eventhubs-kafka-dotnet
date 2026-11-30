@@ -333,15 +333,15 @@ class ConsumerRepeats:
         successor = self.scenario() in SUCCESSOR_SCENARIOS
         if self.scenario() in STOP_SCENARIOS:
             stop = self.stop_prepare(members["subject"]["record"]["job"])
+            if successor:  # set before the pod-unavailable path below: it writes pod-stop.json, whose dialect is C06's
+                stop["c06"] = {"repeat": repeat, "applied_at": applied_at["subject"], "deadline": members["subject"]["record"]["deadline"], "wait": None, "collect": None, "delete": None,
+                               "confirm": None, "delete_confirmed": None, "outcome": None, "skipped": None, "safety_unreadable": False,
+                               "successor": None}
             if stop["pod"] is None:
                 self.stop_write(stop)
                 self.skip_modes(repeat, STOP_POD_UNAVAILABLE)
                 self.stop_members(members, STOP_POD_UNAVAILABLE)
                 return
-            if successor:
-                stop["c06"] = {"repeat": repeat, "applied_at": applied_at["subject"], "deadline": members["subject"]["record"]["deadline"], "wait": None, "collect": None, "delete": None,
-                               "confirm": None, "delete_confirmed": None, "outcome": None, "skipped": None, "safety_unreadable": False,
-                               "successor": None}
         try:
             start = self.p.run_mode("start-line", repeat)
             if stop is not None:
@@ -441,7 +441,7 @@ class ConsumerRepeats:
             stop["delete_exit_code"] = self.p.run(["kubectl", "delete", "pod", stop["pod"], "-n", "parchwell", "--wait=false",
                                                    "--request-timeout=30s"], 60)
         except Exception as error:  # the end stays unconfirmed; the Job path below still deletes and confirms both members
-            print("c18 stop thread failed: " + type(error).__name__, flush=True)
+            print("stop thread failed: " + type(error).__name__, flush=True)
 
     def stop_s6_ended(self, stop):
         """The runner time at which the subject's wait (S6) returned: a `terminated` state after it does not confirm the end."""
@@ -656,12 +656,13 @@ class ConsumerRepeats:
             successor = None
         else:
             fields = {key: sent[key] for key in ("render", "deadline", "apply", "delete", "confirm")}
-            outcome = "render_failed" if sent["deadline"] is None else "apply_failed" if sent["apply"] else "not_attempted"
+            # An apply that returned nothing (the command raised) is a failed apply: no Job is known to exist, and none is known to be gone.
+            outcome = "render_failed" if sent["deadline"] is None else "apply_failed" if sent["apply"] != 0 else "not_attempted"
             successor = {"record": self.successor_record(repeat, outcome=outcome, **fields), "role": "successor", "mode": SUCCESSOR_MODE}
             successor["index"] = self.append(successor["record"])
             if outcome != "not_attempted":
                 reason = SUCCESSOR_APPLY_FAILED
-                if sent["delete_confirmed"] is False:
+                if sent["delete_confirmed"] is False or (sent["apply"] is None and sent["deadline"] is not None):
                     self.save(successor["index"], successor["record"], safety_stop=True)
                     print(f"safety_stop: pods of {job} may still run", flush=True)
         if successor is not None and reason is None:  # S6: the successor's wait is anchored to its own apply
