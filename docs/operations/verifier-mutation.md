@@ -362,7 +362,7 @@ The first-attempt acceptance campaign used `suite: fast` at commit `9cb8e4907db9
 | `ConsumerPhaseEvidence` | 463 | 0 | 37 | 0 | 37 | 0 | 19 | 463/500 (92.60%) |
 | `ConsumerRepeatExtension` | 26 | 0 | 18 | 0 | 4 | 0 | 6 | 26/44 (59.09%) |
 
-The following rows list each surviving mutant and compile error by Stryker ID, start and end line and column, mutator and status. The counts above also include ignored mutants.
+The following rows list each surviving mutant and compile error by Stryker ID, start and end line and column, mutator and status. Survivor statuses come from the coordinator's reconciled `survivors.json`. Compile errors come from the native shard report linked above each table. The counts above also include ignored mutants.
 
 #### ConsumerJudgement
 
