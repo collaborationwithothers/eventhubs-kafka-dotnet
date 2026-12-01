@@ -4757,6 +4757,8 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
         run, artifact = provider.split('/artifacts/')
         api = f'https://api.github.com/repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/artifacts/{artifact}'
         cases = (
+            (provider, True),
+            (provider.replace('https://', 'file://', 1), False),
             (provider + '?download=1#log', True),
             (run + ' artifact ' + artifact, True),
             (api, True),
