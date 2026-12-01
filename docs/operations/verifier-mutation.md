@@ -60,7 +60,9 @@ The focused repair carries forward timing from the previous hosted batch when th
 
 Each of the `RequiredRootFields` and `AssessmentFields` declarations in `VerifierResultCodec.cs` uses two physical cohorts with five mutations each. The complete source-bound inventory and each untouched native report bind the cohort identities. Each mutation runs in a fresh process and the aggregate reconciles each logical declaration once.
 
-The [expanded classifier decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313) allows 178 coordinator and 146 companion mutation jobs. The final classifier uses 18 primary ranges plus its crossing selector. The retained-timing proof compares the pinned balanced and expanded source trees, preserving the other targets and their exact selectors on the same workflow. It admits the exact validator change that reads those two capacities from the shared constants. The validator checks the complete matrix independently of an individual diagnostic's test work. Twelve additional shared build and test inputs match the exact [PR 572 change](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/572). The decision accepts their timing risk. The paired run measures the combined elapsed time.
+The current limit is 178 coordinator and 181 companion mutation jobs. The expanded classifier used 146 companion jobs before the 35 consumer jobs were added. [Classifier capacity](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313) | [Consumer capacity decision, point 2](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103)
+
+The final classifier uses 18 primary ranges plus its crossing selector. The retained-timing proof compares the pinned balanced and expanded source trees, preserving the other targets and their exact selectors on the same workflow. It admits the exact validator change that reads those two capacities from the shared constants. The validator checks the complete matrix independently of an individual diagnostic's test work. Twelve additional shared build and test inputs match the exact [PR 572 change](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/572). The decision accepts their timing risk. The paired run measures the combined elapsed time.
 
 The [C10 integration decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822) covers four more shared verifier and test input changes from [PR 573](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/573), which merged during sizing. The checker pins their exact combined input tree and requires matching target bytes, selectors, worker templates and configuration. The qualification keeps the actual commits and work recorded in each timing receipt.
 
@@ -326,6 +328,29 @@ Measured by script over the reports of campaign 41602164797 at `c878a9a`: 42 mut
 Estimate, 2026-11-03, not a measurement: about 127 s per isolated invocation, the sum of 95.4 s from start to first mutant test, 30.1 s for the longest test run and 1.6 s after the last, in that campaign's `single-action-configuration-p2` log. `single-action-configuration-p4` would then take about 5101 s instead of 3576 s.
 
 Limits: only `static readonly` declarations are isolated, and a mutant marked `static` elsewhere fails aggregation. Mutable static state that Stryker does not mark is not detected; at this change the seven targets declare no static field other than `static readonly` and `const` fields (checked by search). The [issue 340 receipt](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/6be908bf1a46910d0ad80b574073364a1fae3e40/docs/operations/evidence/issue-340/receipt.md) records the pre-merge proof, which is diagnostic, not acceptance.
+
+## Issue 598 consumer targets
+
+The companion runs 35 consumer jobs. Shard names identify the physical job that owns each measurement. Paths in the table are relative to `src/Parchwell.Verifier/`.
+
+| Target | Shard names | Jobs |
+| --- | --- | ---: |
+| `VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` | `consumer-judgement-p1` through `-p17`, plus `consumer-judgement-crossing` | 18 |
+| `Judge/ConsumerPhaseEvidence.cs` | `consumer-phase-evidence-p1-a`, `-p1-b`, `-p2-a`, `-p2-b`, `-p3` through `-p13`, plus `consumer-phase-evidence-crossing` | 16 |
+| `VerifyRun/Consumer/ConsumerRepeatExtension.cs` | `consumer-repeat-extension` | 1 |
+
+The full suite measured all 35 jobs. Each measurement is tied to its original source and provider archive. The S1 run showed which selections needed smaller spans or separate static-field cohorts. S2 supplies 29 accepted rows, including both pairs of static-field cohorts. S3 supplies the phase crossing row. S4 supplies judgement p2, p3 and crossing and phase p4 and p5. The maximum accepted estimate is 2,124 seconds for phase p5, below the 2,150-second sizing ceiling. [Measurements and verified receipts](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7288822662)
+
+| Source | Source commit | Sizing run, attempt 1 |
+| --- | --- | --- |
+| S1 | `6263cc5dda0e619da31d01a32437edc2da6f0cfb` | [46311310509](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46311310509) |
+| S2 | `fccd38839c7dfe6c9b5e17859f327a751f16e02a` | [46372402197](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46372402197) |
+| S3 | `23570363b49c92dffb881f2e486ad516d19155e1` | [46405186597](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46405186597) |
+| S4 | `db5e87e7546d6874f0234c2ed0ad6e72c79b73fa` | [46484390262](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46484390262) |
+
+To carry forward the 324 earlier estimates, the checker selects the approved prior commit, verifies its ancestry and runs that commit's checker against its own ledger. The records, evidence and physical selections must still match. The head may append the three targets, their mutation paths and their 35 companion jobs. It must preserve the coordinator, the ordering of existing rows, and the capacity and execution checks, including the reviewed consumer cohort additions to the runner. Every changed shared input needs its permitted assessment. For the new measurements the checker verifies the common input maps and each shard's original source, provider evidence, selector and timing against the candidate head. The full-suite check before publication runs on the publication's acceptance commit. [Approved bridge and measurement rules](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/8a9fd358b3473b8c4377da5c230ebb2f7596b70c/items/598/plan-consumer-c5-targets.md) | [Protected sizing approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7278524924)
+
+The sizing diagnostic found 1,114 killed identities and zero lost kills across 68 native reports. [Post-run diagnostic and manifest](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7288822662)
 
 ## Issue 601 test-side cached state
 

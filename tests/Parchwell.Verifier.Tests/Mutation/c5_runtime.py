@@ -309,6 +309,9 @@ def write_performance(run_file, jobs_file, output_dir, expected_shards):
 """Offline runtime qualification checks for the verifier mutation layout."""
 
 import ast
+from types import ModuleType
+from typing import NamedTuple
+from urllib.parse import urlsplit
 import functools
 import hashlib
 import json
@@ -324,7 +327,8 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 146}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 181}
+RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
 TEST_PROJECT = 'tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj'
@@ -362,6 +366,10 @@ EXACT_TIMING_PAIRS = {
 CAMPAIGN_VALIDATOR_PIN = '47ee18cd4ee3d5dd391bd3bdc6070f8a52da462b1ba48dc42c2387082a8cab84'
 CAMPAIGN_VALIDATOR_BASE = '5dd294fcb0b3bb9ff2de8a5df5ac71242e775066a91e444091d382cb3406b46f'
 RUNNER_EXECUTION_PIN = '41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8'
+CONSUMER_RUNNER_EXECUTION_SHA256 = '048fad8071e4512f1e4345fb9c446e37193132607829ad83293470d686e52758'
+CONSUMER_S2 = 'fccd38839c7dfe6c9b5e17859f327a751f16e02a'
+CONSUMER_S3 = '23570363b49c92dffb881f2e486ad516d19155e1'
+CONSUMER_S4 = 'db5e87e7546d6874f0234c2ed0ad6e72c79b73fa'
 NON_RENEWABLE = {RUNNER, WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR, PROJECTION,
                  'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json', '.config/dotnet-tools.json'}
 EXCLUDED = ('Component/', 'Support/ComponentEvidenceBuilder.cs', 'Host/VerifyRunHandlerTests.cs',
@@ -408,11 +416,15 @@ def execution_runner(data):
     return ''.join(lines).encode()
 
 
-def execution_workflow(data):
+def outside_matrix(data):
     text = data.decode('utf-8')
     start = text.index('        include:\n') + len('        include:\n')
     end = text.index('    env:\n', start)
-    worker, aggregate_header, aggregate = (text[:start] + text[end:]).partition('\n  aggregate:\n')
+    return text[:start] + text[end:]
+
+
+def execution_workflow(data):
+    worker, aggregate_header, aggregate = outside_matrix(data).partition('\n  aggregate:\n')
     # Preserve the timing fingerprint for the exact reviewed companion transport changes.
     step = ("      - name: Download companion shard evidence\n"
             "        if: always() && steps.campaign.outputs.run-id != ''\n")
@@ -455,14 +467,47 @@ def workflow_matrix(data):
     return dict(pairs)
 
 
-def workflow_layout(ref, paired):
+@functools.cache
+def campaign_limits_at(ref):
+    """Read the paired campaign's literal limits without executing its checker."""
+    try:
+        module = ast.parse(blob(ref, RUNTIME))
+    except (SyntaxError, UnicodeError, subprocess.CalledProcessError) as error:
+        raise ValueError('cannot read committed campaign limits') from error
+    declarations = []
+    for node in module.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            if any(isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store)
+                   and name.id == 'CAMPAIGN_LIMITS' for name in ast.walk(target)):
+                if not isinstance(target, ast.Name) or isinstance(node, ast.AugAssign):
+                    raise ValueError('unsupported campaign limits assignment')
+                declarations.append(node.value)
+    if len(declarations) != 1 or not isinstance(declarations[0], ast.Dict):
+        raise ValueError('expected one campaign limits dict')
+    limits = {}
+    for key, value in zip(declarations[0].keys, declarations[0].values):
+        if (not isinstance(key, ast.Name) or key.id not in {'WORKFLOW', 'COMPANION_WORKFLOW'}
+                or key.id in limits or not isinstance(value, ast.Constant) or type(value.value) is not int):
+            raise ValueError('unsupported campaign limit')
+        limits[key.id] = value.value
+    if len(limits) != 2:
+        raise ValueError('expected both campaign limits')
+    return {WORKFLOW: limits['WORKFLOW'], COMPANION_WORKFLOW: limits['COMPANION_WORKFLOW']}
+
+
+def workflow_layout(ref, paired, limits=None):
     coordinator = workflow_matrix(blob(ref, WORKFLOW))
     if not paired:
         return coordinator
     companion = workflow_matrix(blob(ref, COMPANION_WORKFLOW))
+    if limits is None:
+        limits = CAMPAIGN_LIMITS
     if (not coordinator or not companion or coordinator.keys() & companion.keys()
-            or len(coordinator) > CAMPAIGN_LIMITS[WORKFLOW]
-            or len(companion) > CAMPAIGN_LIMITS[COMPANION_WORKFLOW]):
+            or len(coordinator) > limits[WORKFLOW]
+            or len(companion) > limits[COMPANION_WORKFLOW]):
         raise ValueError('overlapping or oversized C5 campaign matrices')
     return coordinator | companion
 
@@ -572,7 +617,8 @@ def campaign_validator_is_reviewed(ref, result):
     """True when the tree holds the one reviewed validator and nothing that runs it inside a shard job."""
     # The runner before issue 602 stays reviewed, so trees that predate the full-suite mode keep their recorded hash.
     if (result.get(CAMPAIGN_VALIDATOR) != CAMPAIGN_VALIDATOR_PIN
-            or result.get(RUNNER) not in (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0])):
+            or result.get(RUNNER) not in (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0],
+                                           CONSUMER_RUNNER_EXECUTION_SHA256)):
         return False
     companion = blob(ref, COMPANION_WORKFLOW).decode('utf-8')
     coordinator = blob(ref, WORKFLOW).decode('utf-8').partition('\n  aggregate:\n')[0]
@@ -832,7 +878,7 @@ def historical_qualification():
     data = blob(HISTORICAL_QUALIFICATION_COMMIT, HISTORICAL_QUALIFICATION_PATH)
     if digest(data) != HISTORICAL_QUALIFICATION_SHA256:
         raise ValueError('historical qualification mismatch')
-    return json.loads(data)
+    return strict_json(data)
 
 
 def timing_evidence_shape(items):
@@ -946,13 +992,15 @@ FOLLOWUP_EXECUTION = {
     **CAPACITY_EXECUTION,
     RUNNER: '9ba2b444dcd5e3c06e2e24bb2fe6b1bc6e6dcd67f9e7eaa3ad57c9047d9817b9',
 }
-RESULT_COHORTS = {
+TYPED_COHORTS = {
     'RESULT_CODEC_COHORT': ('verifier-result-codec-p2', range(4093, 4103), {'4093', '4098'}),
     'RESULT_CODEC_P4_COHORT': ('verifier-result-codec-p4', range(4110, 4120), {'4110', '4115'}),
+    'CONSUMER_PHASE_EVIDENCE_P1_COHORT': ('consumer-phase-evidence-p1', range(7948, 7963), {'7948', '7956'}),
+    'CONSUMER_PHASE_EVIDENCE_P2_COHORT': ('consumer-phase-evidence-p2', range(7963, 7976), {'7963', '7970'}),
 }
 
 
-def runner_literals(data, legacy=False):
+def runner_literals(data, legacy=False, mask_names=None):
     """Extract only reviewed literal declarations, retaining every other byte of runner code."""
     tree = ast.parse(data.decode('utf-8'))
     names = ({'COHORT_BOOTSTRAP_SPANS'} if legacy else COHORT_LITERAL_NAMES) | {'TARGETS', 'PRIMARY_CUTS'}
@@ -964,7 +1012,7 @@ def runner_literals(data, legacy=False):
             if name in assignments:
                 raise ValueError('duplicate runner declaration')
             assignments[name] = node
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in RESULT_COHORTS:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in TYPED_COHORTS:
             name = node.target.id
             if (name in codecs or not isinstance(node.annotation, ast.Name)
                     or node.annotation.id != 'CohortDefinition' or node.value is None):
@@ -977,7 +1025,7 @@ def runner_literals(data, legacy=False):
             if not any(node is assignment.targets[0] for assignment in assignments.values()):
                 raise ValueError('runner declaration rebound')
         if (isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del))
-                and node.id in RESULT_COHORTS
+                and node.id in TYPED_COHORTS
                 and (node.id not in codecs or node is not codecs[node.id].target)):
             raise ValueError('typed cohort declaration rebound')
     values = {name: ast.literal_eval(node.value) for name, node in assignments.items()}
@@ -995,7 +1043,7 @@ def runner_literals(data, legacy=False):
                        for key in ('source_sha256', 'inventory_sha256'))):
             raise ValueError('invalid typed cohort declaration')
         identities, bootstrap = declaration['identities'], declaration['bootstrap']
-        _, references, first_members = RESULT_COHORTS[name]
+        _, references, first_members = TYPED_COHORTS[name]
         if (not isinstance(identities, dict) or set(identities) != set(map(str, references))
                 or not isinstance(bootstrap, dict) or set(bootstrap) != first_members):
             raise ValueError('invalid typed cohort ownership')
@@ -1049,7 +1097,9 @@ def runner_literals(data, legacy=False):
         offsets.append(offsets[-1] + len(line))
     masked = data
     edits = []
-    for node in assignments.values():
+    for name, node in assignments.items():
+        if mask_names is not None and name not in mask_names:
+            continue
         value = node.value
         edits.append((offsets[value.lineno - 1] + value.col_offset,
                       offsets[value.end_lineno - 1] + value.end_col_offset))
@@ -1065,7 +1115,7 @@ def committed_physical_owners(declarations, matrix):
     for index in range(1, 4):
         owner = f'b10-final-projection-codec-p{index}'
         cohorts[owner] = tuple(f'{owner}-{suffix}' for suffix in ('a', 'b'))
-    for declaration, (owner, _, _) in RESULT_COHORTS.items():
+    for declaration, (owner, _, _) in TYPED_COHORTS.items():
         if declaration in declarations:
             cohorts[owner] = (f'{owner}-a', f'{owner}-b')
     result = {}
@@ -1079,12 +1129,18 @@ def committed_physical_owners(declarations, matrix):
     return result
 
 
+class DuplicateJSONKey(ValueError):
+    def __init__(self, key):
+        super().__init__('duplicate JSON key')
+        self.key = key
+
+
 def strict_json(data):
     def unique(pairs):
         result = {}
         for key, value in pairs:
             if key in result:
-                raise ValueError('duplicate JSON key')
+                raise DuplicateJSONKey(key)
             result[key] = value
         return result
     return json.loads(data, object_pairs_hook=unique,
@@ -1099,8 +1155,9 @@ def proof_tree(ref):
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
     declarations, code = runner_literals(data, legacy=legacy)
     maps = input_maps(ref, declarations['TARGETS'])
+    paired = COMPANION_WORKFLOW in maps[0]
     return (declarations, code, maps, strict_json(blob(ref, CONFIG_PATH)),
-            workflow_layout(ref, COMPANION_WORKFLOW in maps[0]))
+            workflow_layout(ref, paired, campaign_limits_at(ref) if paired else None))
 
 
 def same_timing_layout(reference, current):
@@ -1652,7 +1709,7 @@ def classifier_capacity_trees(head):
         head_matrix = workflow_matrix(blob(head, path))
         pinned = workflow_matrix(blob(CI_REPAIR_CAPACITY, path))
         previous = workflow_matrix(blob(CI_REPAIR_REBALANCE, path))
-        if (head_matrix != pinned or len(head_matrix) != CAMPAIGN_LIMITS[path]
+        if (head_matrix != pinned or len(head_matrix) != campaign_limits_at(CI_REPAIR_CAPACITY)[path]
                 or {shard: owner for shard, owner in previous.items() if owner != classifier} != {
                     shard: owner for shard, owner in head_matrix.items() if owner != classifier}):
             return None
@@ -1811,7 +1868,7 @@ def committed_effective_config(context, owner, shard, head):
         return False
 
 
-def provenance_errors(context, shared, targets, owner, shard=None, head=None, proof_context=None):
+def provenance_errors(context, shared, targets, owner, shard=None, head=None, proof_context=None, additive=None):
     """Check current assessments, using the original context for anchored selector proofs."""
     errors = set()
     current_maps = {'shared_inputs': shared, 'target_sources': targets}
@@ -1830,6 +1887,8 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
         for path, item in changes.items():
             if path not in expected or item['current_sha256'] != current.get(path):
                 errors.add('unaccounted_inputs')
+            if additive is not None:
+                continue
             if key == 'shared_inputs' and measured.get(path) != current.get(path) and (
                     path in derived or (path == CAMPAIGN_VALIDATOR
                                         and retained_classifier_capacity_selection(head, owner, shard))):
@@ -1842,6 +1901,9 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                 errors.add('invalid_renewal')
             if key == 'target_sources' and path == owner:
                 errors.add('invalid_renewal')
+    if additive is not None:
+        bridge, previous, binding = additive
+        errors.update(additive_assessment_errors(bridge, context, previous, shared, targets, binding))
     return errors
 
 
@@ -2284,8 +2346,522 @@ def measured_cut_ledger_errors(config, prior, shared, changed, receipts_sha256):
     return reasons
 
 
+# The three main-only attempts supply 29 S2 rows, one S3 row and five S4 rows.
+# The canonical digest authenticates the entire same-target {target,item,timing,evidence}
+# tuple derived from each provider ZIP, including its tested identities and report members.
+CONSUMER_RECEIPTS = {
+    'consumer-judgement-crossing': 'ce393514febdadb7d1099ac3587cdb596976d78e1a689118df0c3445879f0905',
+    'consumer-judgement-p1': 'a1165cdbeca93996dec7d9d02aa7d6765b303f696d234f5c58a6b2a7dc320c06',
+    'consumer-judgement-p10': '6c2e6365328d2f1487de43f75befdab996d6e501ea41b5b5b67ba24bcfdf56d8',
+    'consumer-judgement-p11': '5d67658805ae1fe63cbc6c628bda4be5a1234b3d82d596af31736ee62dd05fc9',
+    'consumer-judgement-p12': 'b9157e4b372be2d407ede084e23a0a16db2879d74c81faf71e4f009b056565d6',
+    'consumer-judgement-p13': '8accf4492decc0c98fd92e6a7c50ffedbec901e10786a946c15b244b1b1d0e26',
+    'consumer-judgement-p14': '66a2802ecb343efff5acc252cf6c6ef74dcb7f5e7bd0d52477e07b8412be1ade',
+    'consumer-judgement-p15': 'f6574b0dd5f9f44050212292ee3773cc6d38749f416eaf00f935afcd1adfed3e',
+    'consumer-judgement-p16': '5ea95d47c83e65de94e548c9abf646e4c753183e60a6258d4f856b287a0b6ae2',
+    'consumer-judgement-p17': 'c41610e509a91db63e04735bf2206fa5b44bbfad19d2ca9365d9d2709d4f1a1f',
+    'consumer-judgement-p2': 'e1579c1a9e9094642b1f60089df01e819cf32ae558ac2a76fc8ebe524aaff799',
+    'consumer-judgement-p3': 'e5b9e56c235c619c560c17179afde8ee453db086a6be8e575b3dd8d590d76184',
+    'consumer-judgement-p4': '97af2b81654fc3ac20e794b6f3529afb2778e8f5bf5a77fb06f17d923e72dcb0',
+    'consumer-judgement-p5': '89cf1b990793b1ae17c9340e21f0c9a74a5c88079aa3137ea4bca34f8cca3632',
+    'consumer-judgement-p6': 'f40bad85cb57960a49d3e369b915c85441abe5a73b7fdcc0da81ab4a078f8e45',
+    'consumer-judgement-p7': '4d69e3dda7a97d90c3b403400de1678a99647c19d03a2ca35ddfa03a648c7179',
+    'consumer-judgement-p8': '653462c40c4c66c87c29f47978cc8aef87a0abf8224ec3120432882deaa33770',
+    'consumer-judgement-p9': '8b8986cc6d6da886301538706341fe4c5905e2a8ea6aaa4065842eb21fa63282',
+    'consumer-phase-evidence-crossing': 'a73e2a558793a3a256317df215ba13615cfbe12026331048d3ddb79bdd42e930',
+    'consumer-phase-evidence-p1-a': '51887ee44bd8b38ab6078543a026dd530738d3b0ff8fe180565e3ff15219ee85',
+    'consumer-phase-evidence-p1-b': 'c42b22e39b42667fb41325c4f453d5d0c8c3918d2e9fb76f95c44867126e8524',
+    'consumer-phase-evidence-p10': 'f65a092b8ffc2ec8dbf23d4fef4bb62138cd0013259c092f72e91c1fb99e5184',
+    'consumer-phase-evidence-p11': 'd77809cd478a8c8d159a815885692c283bc38f4ea35c773f592d59e1fc96921c',
+    'consumer-phase-evidence-p12': 'a428df8906cb80dae1f16e40b013150d235a2180486d87b255baba8745e5e991',
+    'consumer-phase-evidence-p13': '9990a7b1bfa46a556209ab687071d5d9d01c199fc2acac599d98e40a65a1e9d1',
+    'consumer-phase-evidence-p2-a': '209cf510861e15e5086260a98d306607cb2fad17c80e9504532311d815ae4d2f',
+    'consumer-phase-evidence-p2-b': 'bf74b984eff6a28fbbf36a2513edfe6008462636eeb5d37a4482782df162fe7e',
+    'consumer-phase-evidence-p3': '4963521a2bc8ba35255a92b0c5a0a5d1dcbef8f155c142d8001e02401b58ec51',
+    'consumer-phase-evidence-p4': '395a15c077d435a52d582ae287a4e79910b937bd9935518b2af0dea058c4a5a0',
+    'consumer-phase-evidence-p5': '115b53d260c764801b1b7e837b99da8c7f702639394dc068972df00249156352',
+    'consumer-phase-evidence-p6': '0e5ca4e07592ea2e325736578d97faa0acb18ed0cd33b297e5df5427a2d65469',
+    'consumer-phase-evidence-p7': 'b1c73bb9bc92e9eb046ab84c7215997781e8e6d30df1720ca4564a876c5e95ea',
+    'consumer-phase-evidence-p8': 'aafaeca3eed072ecfdcef7f17e1ef0f68792d069acf1069cf18f5daadfbcb7ce',
+    'consumer-phase-evidence-p9': '0eb57293d5a3684f8fc65a5f5360fa21836c8aa0ea5ec1e0a04864c078ff173b',
+    'consumer-repeat-extension': 'e5b9f43ca07d772b74397942c17428d3c955356cab453af708ed51ba1ecec919',
+}
+CONSUMER_S4_SHARDS = frozenset({
+    'consumer-judgement-p2', 'consumer-judgement-p3', 'consumer-judgement-crossing',
+    'consumer-phase-evidence-p4', 'consumer-phase-evidence-p5',
+})
+CONSUMER_S3_SHARD = 'consumer-phase-evidence-crossing'
+
+
+def consumer_sizing_source(shard):
+    if shard in CONSUMER_S4_SHARDS:
+        return CONSUMER_S4
+    if shard == CONSUMER_S3_SHARD:
+        return CONSUMER_S3
+    return CONSUMER_S2
+
+
+@functools.lru_cache(maxsize=2048)
+def consumer_physical_descriptor(runner, name, source):
+    """Generate one physical invocation, including the ordered isolated bootstrap."""
+    cohort = runner.COHORTS.get(name)
+    isolated = None
+    if cohort:
+        owner, references = cohort
+        isolated = (owner, references, runner.cohort_definition(owner),
+                    runner.cohort_bootstrap(owner, references[0]))
+    return (runner.SHARDS[name], runner.PARTS[name], runner.shard_config(name, source),
+            runner.shard_span(name, source), runner.shard_static_regions(name, source), isolated)
+
+
+@functools.lru_cache(maxsize=3)
+def consumer_sizing_descriptors(ref):
+    """Only execute one of the three immutable, reviewed measurement runners."""
+    if ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4):
+        raise ValueError('unknown consumer sizing source')
+    runner = ModuleType('consumer_sizing_' + ref)
+    runner.__file__ = workflow.__file__
+    exec(compile(blob(ref, RUNNER), runner.__file__, 'exec'), runner.__dict__)
+    return consumer_descriptors_at(ref, runner)
+
+
+def consumer_descriptors_at(ref, runner):
+    declarations, _, _, _, matrix = proof_tree(ref)
+    owners = committed_physical_owners(declarations, matrix)
+    if owners != {name: (path, runner.PARTS[name]) for name, path in runner.SHARDS.items()}:
+        raise ValueError('consumer sizing physical ownership mismatch')
+    sources = {path: blob(ref, 'src/Parchwell.Verifier/' + path) for path in set(matrix.values())}
+    return {name: consumer_physical_descriptor(runner, name, sources[path]) for name, path in matrix.items()}
+
+
+@functools.lru_cache(maxsize=8)
+def consumer_launcher(data):
+    """Compare the local-shard entry point and its CLI path without freezing other commands."""
+    module = ast.parse(data).body
+    functions = {node.name: node for node in module if isinstance(node, ast.FunctionDef)}
+    local, main = functions['local_shard'], functions['main']
+    command = "args.command == 'local-shard'"
+    unrelated = set()
+    selected = [local]
+    for node in main.body:
+        # Each subcommand gets a distinct parser. Arguments on a different parser
+        # cannot change the invocation of local-shard.
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == 'commands.add_parser'
+                and node.value.args and isinstance(node.value.args[0], ast.Constant)
+                and node.value.args[0].value != 'local-shard'):
+            unrelated.add(node.targets[0].id)
+            continue
+        if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute) and node.value.func.attr == 'add_argument'
+                and isinstance(node.value.func.value, ast.Name) and node.value.func.value.id in unrelated):
+            continue
+        if isinstance(node, ast.If):
+            test = ast.unparse(node.test)
+            if test == command:
+                selected.append(node)
+                break
+            if not node.orelse and re.fullmatch(r"args\.command == '[a-z-]+'", test):
+                continue
+        selected.append(node)
+    else:
+        raise ValueError('missing local-shard dispatch')
+    # Include ROOT, imported dependencies and the module entry point. The measured
+    # function calls its execution helpers through workflow, whose bytes are pinned.
+    used = {n.id for stmt in selected for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+    imports = []
+    for node in module:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            imports.extend((getattr(node, 'module', None), alias.name, alias.asname)
+                           for alias in node.names if (alias.asname or alias.name.split('.')[0]) in used)
+        elif isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in used for t in node.targets):
+            selected.append(node)
+        elif isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+            selected.append(node)
+    return tuple(imports), tuple(ast.dump(node) for node in selected)
+
+
+@functools.lru_cache(maxsize=8)
+def consumer_measurement_layout(head):
+    """Prove that each complete measured invocation still selects its physical group."""
+    try:
+        refs = CONSUMER_S2, CONSUMER_S3, CONSUMER_S4
+        for earlier, later in zip(refs, (*refs[1:], head)):
+            git('merge-base', '--is-ancestor', earlier, later)
+        trees = [proof_tree(ref) for ref in refs]
+        maps = trees[0][2]
+        if (any(tree[2] != maps for tree in trees[1:])
+                or maps[0][RUNNER] != CONSUMER_RUNNER_EXECUTION_SHA256):
+            return None
+        current = proof_tree(head)
+        if (current[4] != trees[-1][4] or current[3] != trees[-1][3]
+                or any(current[2][0].get(p) != maps[0].get(p) for p in NON_RENEWABLE)
+                or current[2][1] != maps[1]):
+            return None
+        for path in (WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR,
+                     'tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py',
+                     'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json'):
+            if len({blob(ref, path) for ref in (*refs, head)}) != 1:
+                return None
+        if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (*refs, head)}) != 1:
+            return None
+        old, interim, qualified = [consumer_sizing_descriptors(ref) for ref in refs]
+        live = consumer_descriptors_at(head, workflow)
+        if (set(old) != set(interim) or set(old) != set(qualified) or len(old) != 359
+                or qualified != live or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()):
+            return None
+        from_s2 = {shard for shard in old if old[shard] != qualified[shard]}
+        from_s3 = {shard for shard in interim if interim[shard] != qualified[shard]}
+        if (from_s2 != {shard for shard in old if old[shard] != interim[shard]}
+                or from_s2 != CONSUMER_S4_SHARDS | {CONSUMER_S3_SHARD}
+                or from_s3 != {shard for shard in CONSUMER_S4_SHARDS if shard.startswith('consumer-judgement-')}):
+            return None
+        return maps
+    except BRIDGE_ERRORS:
+        return None
+
+
+# Canonical {physical name: same-target hosted_complete evidence} from the
+# 35 authenticated S2/S3/S4 receipts. This pin is independent of estimates.
+CONSUMER_PROVIDER_INVENTORY_SHA256 = '8bfc26bd3ac24dba2737fef85937556397c36713cf1ec4e5cbfe801df46c97a7'
+
+
+def github_artifact_id(locator):
+    """Read an artifact resource ID from an Actions URL or a historical run locator."""
+    try:
+        url = urlsplit(locator)
+    except ValueError:
+        return None
+    if url.scheme != 'https':
+        return None
+    host = url.netloc.lower().removesuffix(':443')
+    repo_path = r'/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
+    if host == 'github.com':
+        run_path = repo_path + r'/actions/runs/[0-9]+'
+        match = (re.fullmatch(run_path + r'/artifacts/([0-9]+)/?', url.path)
+                 or re.fullmatch(run_path + r' artifact ([0-9]+)', url.path))
+    elif host == 'api.github.com':
+        match = re.fullmatch(r'/repos' + repo_path + r'/actions/artifacts/([0-9]+)(?:/zip)?/?', url.path)
+    else:
+        return None
+    return match.group(1) if match else None
+
+
+def consumer_receipt_inventory(config, paths):
+    """Match each measured name to its original source and unique provider archive."""
+    inventory = {}
+    for path in paths:
+        record = config['targets'].get(path, {})
+        shards = {name for name, owner in workflow.SHARDS.items() if owner == path}
+        if set(record.get('shards', ())) != shards:
+            return False
+        evidence = record.get('evidence', [])
+        archived = {entry['sha256']: entry for entry in evidence}
+        if len(evidence) != len(archived) or len(archived) != len(shards):
+            return False
+        for name in shards:
+            timing = config.get('timing_evidence', {}).get(name, {})
+            entry = archived.get(timing.get('artifact_sha256'))
+            if (entry is None or timing.get('kind') != 'measured'
+                    or timing.get('source_commit') != entry['source_commit']):
+                return False
+            inventory[name] = entry
+    # The pinned mapping authenticates source, kind, locator/ID, digest and
+    # receipt metadata for each name, including distinct artifact IDs/digests.
+    if (inventory.keys() != CONSUMER_RECEIPTS.keys()
+            or digest(canonical(inventory)) != CONSUMER_PROVIDER_INVENTORY_SHA256):
+        return False
+
+    # Inspect claims outside the three owning targets as well. Historical
+    # archives may be shared with each other, but none owns a consumer receipt.
+    digests = {entry['sha256'] for entry in inventory.values()}
+    artifact_ids = {entry['locator'].rsplit('/', 1)[-1] for entry in inventory.values()}
+    reserved_fields = {f'shard={name}' for name in inventory} | {f'artifact_id={n}' for n in artifact_ids}
+    for path, record in config['targets'].items():
+        if path in paths:
+            continue
+        if inventory.keys() & record['shards'].keys():
+            return False
+        for entry in record['evidence']:
+            if (entry['sha256'] in digests or github_artifact_id(entry['locator']) in artifact_ids
+                    or reserved_fields.intersection(entry['note'].split())):
+                return False
+    return all(name in inventory or timing.get('artifact_sha256') not in digests
+               for name, timing in config['timing_evidence'].items())
+
+
+def consumer_timing_within_limits(observed, estimated, workers):
+    return 0 < observed <= min(2650, estimated) and estimated <= 2150 and workers in (1, 2)
+
+
+def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline):
+    if (maps is None or maps != (context['shared_inputs'], context['target_sources'])
+            or context.get('source_commit') != CONSUMER_S4 or timing.get('kind') != 'measured'
+            or timing['source_commit'] != consumer_sizing_source(shard)
+            or not consumer_timing_within_limits(timing['observed_seconds'], item['estimated_seconds'],
+                                                timing['observed_workers'])
+            or not has_shard_timing(shard, path, record, item, timing, baseline)):
+        return False
+    evidence = [row for row in record['evidence'] if row['sha256'] == timing['artifact_sha256']]
+    return (len(evidence) == 1 and evidence[0]['kind'] == 'hosted_complete'
+            and digest(canonical({'target': path, 'item': item, 'timing': timing, 'evidence': evidence[0]}))
+            == CONSUMER_RECEIPTS[shard])
+
+
+# Each prior's checker authenticates the earlier entries in this table.
+CONSUMER_BRIDGE = ('a346c0b320fe366f48f5d56a88285f063447b312',
+                   ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension'))
+ADDITIVE_TARGET_BRIDGES = (CONSUMER_BRIDGE,)
+ADDITIVE_BASIS_CITATIONS = {
+    ADDITIVE_TARGET_BRIDGES[0][1]: ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'),
+}
+BRIDGE_ERRORS = (OSError, ValueError, TypeError, KeyError, IndexError, SyntaxError, OverflowError,
+                 AttributeError, ImportError, NameError, subprocess.SubprocessError)
+
+
+def active_additive_bridge(head):
+    if not head or not re.fullmatch(r'[0-9a-f]{40}', head):
+        return None
+    try:
+        data = blob(head, RUNNER)
+        # check() verifies the loaded runner's bytes. Direct callers of validate may be testing an older tree.
+        if getattr(workflow, '__file__', None) and data == Path(workflow.__file__).read_bytes():
+            targets = workflow.TARGETS
+        else:
+            targets = runner_literals(data)[0]['TARGETS']
+    except BRIDGE_ERRORS:
+        return None
+    return next((entry for entry in reversed(ADDITIVE_TARGET_BRIDGES) if all(k in targets for k in entry[1])), None)
+
+
+class PriorQualification(NamedTuple):
+    ledger: dict
+    runner: ModuleType
+    sources: dict
+    descriptors: dict
+
+
+@functools.cache
+def prior_qualification(prior):
+    """Run the pinned checker's own proof chain once and load that tree's runner in its own namespace."""
+    try:
+        parent = Path(tempfile.gettempdir()).resolve()
+        if parent.is_relative_to(REPO.resolve()):
+            parent = REPO.resolve().parent
+        with tempfile.TemporaryDirectory(prefix='c5-prior-', dir=parent) as directory:
+            checkout = Path(directory) / 'prior'
+            git('worktree', 'add', '--detach', str(checkout), prior)
+            try:
+                child = subprocess.run(
+                    ['python3', RUNTIME, 'check', '--head', prior, '--qualification', HISTORICAL_QUALIFICATION_PATH],
+                    cwd=checkout, capture_output=True, check=True)
+                result = strict_json(child.stdout)
+                if not isinstance(result, dict) or result.get('status') != 'qualified':
+                    return None
+                ledger = strict_json((checkout / HISTORICAL_QUALIFICATION_PATH).read_bytes())
+                runner = ModuleType('c5_workflow_' + prior)
+                runner.__file__ = str(checkout / RUNNER)
+                exec(compile((checkout / RUNNER).read_bytes(), runner.__file__, 'exec'), runner.__dict__)
+                sources = {path: (checkout / 'src/Parchwell.Verifier' / path).read_bytes()
+                           for path in ledger['targets']}
+                descriptors = {shard: consumer_physical_descriptor(runner, shard, sources[path])
+                               for shard, path in runner.SHARDS.items()}
+                return PriorQualification(ledger, runner, sources, descriptors)
+            finally:
+                git('worktree', 'remove', '--force', str(checkout))
+    except BRIDGE_ERRORS:
+        return None
+
+
+class AdditiveBridge(NamedTuple):
+    paths: tuple
+    citations: tuple
+    prior: PriorQualification | None
+    config_matches: bool
+    layout_matches: bool
+    consumer_runner_matches: bool
+
+
+def consumer_runner_transition(prior, measured):
+    """Remove the two registrations, two literal definitions and two dispatch cases added at S2."""
+    if (digest(execution_runner(prior)) != RUNNER_EXECUTION_PIN
+            or digest(execution_runner(measured)) != CONSUMER_RUNNER_EXECUTION_SHA256):
+        return False
+    masks = {'TARGETS', 'PRIMARY_CUTS'}
+    _, original = runner_literals(prior, mask_names=masks)
+    _, reduced = runner_literals(measured, mask_names=masks)
+    for begin, end in (
+            (b'for suffix, identifiers in zip(("a", "b"), (range(7948,', b'PARTS = {}'),
+            (b'CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition =', b'def cohort_definition('),
+            (b'    if owner == "consumer-phase-evidence-p1":', b'    return {"source_sha256": COHORT_SOURCE_SHA256')):
+        start = reduced.index(begin)
+        reduced = reduced[:start] + reduced[reduced.index(end, start):]
+    return reduced == original
+
+
+@functools.cache
+def historical_consumer_runner():
+    """Prove the immutable measured lineage once; return its reviewed executable bytes."""
+    prior, keys = CONSUMER_BRIDGE
+    masks = {'TARGETS', 'PRIMARY_CUTS'}
+    original = blob(prior, RUNNER)
+    if not consumer_runner_transition(original, blob(CONSUMER_S2, RUNNER)):
+        raise ValueError('unreviewed consumer runner transition')
+    old, _ = runner_literals(original, mask_names=masks)
+    previous = prior
+    approved = None
+    for ref in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4):
+        git('merge-base', '--is-ancestor', previous, ref)
+        tables, executable = runner_literals(blob(ref, RUNNER), mask_names=masks)
+        if (list(tables['TARGETS'].items())[:len(old['TARGETS'])] != list(old['TARGETS'].items())
+                or list(tables['TARGETS'])[len(old['TARGETS']):] != list(keys)
+                or {k: v for k, v in tables['PRIMARY_CUTS'].items() if k not in keys} != old['PRIMARY_CUTS']
+                or (approved is not None and executable != approved)):
+            raise ValueError('changed historical consumer layout')
+        previous, approved = ref, executable
+    return approved
+
+
+def additive_bridge(head, entry):
+    """Check ancestry, prior qualification, table order, configuration, placement and execution bytes."""
+    prior, keys = entry
+    paths = tuple(workflow.TARGETS[key][0] for key in keys)
+    citations = ADDITIVE_BASIS_CITATIONS.get(keys, ())
+    proof = None
+    config_matches = False
+    consumer_runner_matches = False
+    try:
+        git('merge-base', '--is-ancestor', prior, head)
+        proof = prior_qualification(prior)
+        if proof is not None:
+            old = proof.runner
+            new, head_bytes = runner_literals(blob(head, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            if entry == CONSUMER_BRIDGE:
+                git('merge-base', '--is-ancestor', CONSUMER_S4, head)
+                consumer_runner_matches = head_bytes == historical_consumer_runner()
+                runner_matches = consumer_runner_matches
+            else:
+                _, prior_bytes = runner_literals(blob(prior, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+                runner_matches = head_bytes == prior_bytes
+            old_config = strict_json(blob(prior, CONFIG_PATH))
+            old_config['stryker-config']['mutate'].extend(paths)
+            config_matches = canonical(strict_json(blob(head, CONFIG_PATH))) == canonical(old_config)
+            old_limits = campaign_limits_at(prior)
+            added = [(name, path) for name, path in workflow.SHARDS.items() if path in paths]
+            old_companion, companion = (blob(ref, COMPANION_WORKFLOW) for ref in (prior, head))
+            layout_matches = (
+                list(new['TARGETS']) == [*old.TARGETS, *keys]
+                and all(new['TARGETS'][k] == value for k, value in old.TARGETS.items())
+                and {k: v for k, v in new['PRIMARY_CUTS'].items() if k not in keys} == old.PRIMARY_CUTS
+                and config_matches
+                and blob(head, WORKFLOW) == blob(prior, WORKFLOW)
+                and list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *added]
+                and CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
+                                       COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(added)}
+                and runner_matches
+                and blob(head, CAMPAIGN_VALIDATOR) == blob(prior, CAMPAIGN_VALIDATOR)
+                and outside_matrix(companion) == outside_matrix(old_companion))
+            return AdditiveBridge(paths, citations, proof, config_matches, layout_matches, consumer_runner_matches)
+    except BRIDGE_ERRORS:
+        pass
+    return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches)
+
+
+@functools.cache
+def consumer_preparation_renewals():
+    """The two shared-input renewals carried into the consumer sizing source under R12."""
+    prepared = strict_json(blob(CONSUMER_S4, HISTORICAL_QUALIFICATION_PATH))
+    paths = ('src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs',
+             'src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs')
+    return {binding: {p: context['assessments']['shared_inputs'][p] for p in paths}
+            for binding, context in prepared['timing_inputs'].items()}
+
+
+def additive_assessment_errors(bridge, context, previous, shared, targets, binding):
+    if ({k: v for k, v in context.items() if k != 'assessments'}
+            != {k: v for k, v in previous.items() if k != 'assessments'}):
+        return {'unaccounted_inputs'}
+    old_shared = bridge.prior.ledger['shared_inputs']
+    moved = {'src/Parchwell.Verifier/' + path for path in bridge.paths}
+    prepared = consumer_preparation_renewals()[binding] if bridge.consumer_runner_matches else {}
+    for kind, current in (('shared_inputs', shared), ('target_sources', targets)):
+        assessments = context['assessments'][kind]
+        old = previous['assessments'][kind]
+        required = moved | {CONFIG_PATH} if kind == 'shared_inputs' else set(bridge.paths)
+        for path in assessments.keys() | old.keys() | required:
+            item = assessments.get(path)
+            if kind == 'shared_inputs' and path == RUNNER and bridge.consumer_runner_matches:
+                citations = ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
+                if (item is None or item['current_sha256'] != CONSUMER_RUNNER_EXECUTION_SHA256
+                        or current.get(path) != CONSUMER_RUNNER_EXECUTION_SHA256
+                        or not all(any(c in line for line in item['basis']) for c in citations)):
+                    return {'unaccounted_inputs'}
+            elif kind == 'shared_inputs' and path in moved and path not in context[kind]:
+                if item is not None:
+                    return {'unaccounted_inputs'}
+            elif ((kind == 'shared_inputs' and (path in moved or path == CONFIG_PATH))
+                  or (kind == 'target_sources' and path in bridge.paths)):
+                if (item is None or not bridge.citations or not all(
+                        any(citation in line for line in item['basis']) for citation in bridge.citations)
+                        or (path == CONFIG_PATH and not bridge.config_matches)):
+                    return {'unaccounted_inputs'}
+            elif (kind == 'shared_inputs' and path not in NON_RENEWABLE
+                  and (current.get(path) != old_shared.get(path) or path in prepared)):
+                if current.get(path) == context[kind].get(path):
+                    if item is not None:
+                        return {'unaccounted_inputs'}
+                    continue
+                earlier = prepared.get(path, old.get(path, {})).get('basis', [])
+                if (item is None or item['basis'][:len(earlier)] != earlier
+                        or len(item['basis']) <= len(earlier) or not bridge.citations
+                        or not all(any(c in line for line in item['basis']) for c in bridge.citations)):
+                    return {'unaccounted_inputs'}
+            elif item != old.get(path) or (kind == 'shared_inputs' and current.get(path) != old_shared.get(path)):
+                return {'unaccounted_inputs'}
+    return set()
+
+
+def retained_additive_errors(bridge, config, shared, targets, path, shard, item):
+    reasons = set()
+    if bridge.prior is None or config['schema_version'] != 2:
+        return {'missing_measurement'}
+    prior = bridge.prior
+    record = config['targets'][path]
+    old = prior.ledger['targets'].get(path)
+    if (old is None or record['source_sha256'] != old['source_sha256']
+            or canonical(record['evidence']) != canonical(old['evidence'])
+            or canonical(item) != canonical(old['shards'].get(shard))
+            or canonical(config['timing_evidence'].get(shard)) != canonical(prior.ledger['timing_evidence'].get(shard))):
+        return {'missing_measurement'}
+    if (workflow.SHARDS.get(shard) != path or
+            consumer_physical_descriptor(workflow, shard, prior.sources[path]) != prior.descriptors.get(shard)):
+        reasons.add('missing_measurement')
+    binding = item['timing_inputs_sha256']
+    context = config['timing_inputs'].get(binding)
+    if context is None:
+        return reasons | {'missing_measurement'}
+    previous = prior.ledger['timing_inputs'][binding]
+    return reasons | provenance_errors(context, shared, targets, path, additive=(bridge, previous, binding))
+
+
 def validate(config, shared, targets, source, matrix, head=None):
     reasons = set()
+    entry = active_additive_bridge(head)
+    bridge = additive_bridge(head, entry) if entry else None
+    consumer_layout = None
+    consumer_bridge = entry == CONSUMER_BRIDGE
+    if consumer_bridge:
+        consumer_layout = consumer_measurement_layout(head)
+        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths):
+            reasons.add('missing_measurement')
+    if bridge is not None and not bridge.layout_matches:
+        reasons.add('missing_measurement')
+    if bridge is not None and bridge.prior is not None:
+        prior = bridge.prior.ledger
+        if (not prior['timing_evidence'].keys() <= config.get('timing_evidence', {}).keys()
+                or any(record['shards'].keys() != config['targets'].get(path, {}).get('shards', {}).keys()
+                       for path, record in prior['targets'].items())):
+            reasons.add('missing_measurement')
     if set(config['targets']) != set(targets):
         reasons.add('missing_qualification')
     if config['shared_inputs'] != shared:
@@ -2400,7 +2976,12 @@ def validate(config, shared, targets, source, matrix, head=None):
                 reasons.add('invalid_estimate')
                 continue
             binding = item['timing_inputs_sha256']
-            if config['schema_version'] == 1:
+            retained = bridge is not None and path not in bridge.paths
+            if retained:
+                if binding in config.get('timing_inputs', {}):
+                    used_contexts.add(binding)
+                reasons.update(retained_additive_errors(bridge, config, shared, targets, path, shard, item))
+            elif config['schema_version'] == 1:
                 if binding != timing_hash:
                     reasons.add('stale_inputs')
             else:
@@ -2421,7 +3002,13 @@ def validate(config, shared, targets, source, matrix, head=None):
                                 or record['evidence'][:len(prior_evidence)] != prior_evidence):
                             reasons.add('missing_measurement')
                     reasons.update(provenance_errors(context, shared, targets, path, shard, proof_head, proof_context))
-                    if 'source_commit' in context or shard in tail_changes or measurement_ref:
+                    if consumer_bridge and shard in CONSUMER_RECEIPTS:
+                        if not committed_context_matches(context):
+                            reasons.add('stale_inputs')
+                        if not consumer_timing_linked(consumer_layout, context, shard, path, proof_record,
+                                                      item, timing, baseline):
+                            reasons.add('missing_measurement')
+                    elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')
                         if measurement_ref or timing.get('source_commit') in {OBSERVED_TAIL_SOURCE, TIMING_MARGIN_SOURCE}:
@@ -2454,10 +3041,12 @@ def validate(config, shared, targets, source, matrix, head=None):
                                     or approved_six_tail(path, record, shard, item, source[path])):
                 reasons.add('invalid_estimate')
             if (shard in CODEC_NEIGHBOR and not approved_codec_neighbor(path, record, shard, item, source[path])
-                    and not fresh_timing and not fresh_pinned_timing(config, path, record, shard, item, source[path], proof_head)):
+                    and not retained and not fresh_timing
+                    and not fresh_pinned_timing(config, path, record, shard, item, source[path], proof_head)):
                 reasons.add('invalid_estimate')
             if (shard in SIX_TAIL_BINDINGS and not approved_six_tail(path, record, shard, item, source[path])
-                    and not fresh_timing and not fresh_pinned_timing(config, path, record, shard, item, source[path], proof_head)):
+                    and not retained and not fresh_timing
+                    and not fresh_pinned_timing(config, path, record, shard, item, source[path], proof_head)):
                 reasons.add('invalid_estimate')
             numeric = ('main_work_seconds', 'setup_seconds', 'isolated_seconds', 'estimated_seconds')
             valid = (type(item['main_mutants']) is int and item['main_mutants'] >= 0
@@ -2507,12 +3096,20 @@ def check(base, head, qualification):
         if Path(workflow.__file__).read_bytes() != blob(head, RUNNER):
             raise ValueError('checker is not running the requested revision')
         config = None
+        provider_errors = set()
         try:
-            config = json.loads(Path(qualification).read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError('nonfinite JSON')))
+            config = strict_json(Path(qualification).read_text())
             shape(config)
+            if config['schema_version'] == 2 and active_additive_bridge(head) == CONSUMER_BRIDGE:
+                paths = [workflow.TARGETS[key][0] for key in CONSUMER_BRIDGE[1]]
+                if not consumer_receipt_inventory(config, paths):
+                    provider_errors.add('missing_measurement')
             numeric_errors = numeric_schema_errors(config)
             if numeric_errors:
-                return {'status': 'rejected', 'reasons': sorted(numeric_errors)}
+                return {'status': 'rejected', 'reasons': sorted(provider_errors | numeric_errors)}
+        except DuplicateJSONKey as error:
+            reason = 'missing_measurement' if error.key in CONSUMER_RECEIPTS else 'invalid_input'
+            return {'status': 'rejected', 'reasons': [reason]}
         except FileNotFoundError:
             pass
         shared, targets = input_maps(head)
@@ -2528,6 +3125,8 @@ def check(base, head, qualification):
                 # A newly introduced target or supported dependency cannot exist in the base.
                 relevant = True
             if not relevant:
+                if provider_errors:
+                    return {'status': 'rejected', 'reasons': sorted(provider_errors)}
                 return {'status': 'not_applicable', 'reasons': []}
         if config is None:
             return {'status': 'rejected', 'reasons': ['missing_qualification']}
@@ -2558,7 +3157,7 @@ def renew(head, qualification, basis):
     if Path(workflow.__file__).read_bytes() != blob(head, RUNNER):
         raise ValueError('checker is not running the requested revision')
     path = Path(qualification)
-    config = json.loads(path.read_text(), parse_constant=lambda value: (_ for _ in ()).throw(ValueError('nonfinite JSON')))
+    config = strict_json(path.read_text())
     shape(config)
     shared, targets = input_maps(head)
     if set(config['targets']) != set(targets) or any(config['targets'][p]['source_sha256'] != targets[p] for p in targets):
@@ -2961,8 +3560,10 @@ def local_sample(target, inventory_path, inventory_source_commit, selection_path
     return 0 if receipt['status'] == 'completed_unverified' else 1
 
 
-def local_shard(shard, output_dir, timeout, repository=ROOT):
+def local_shard(shard, output_dir, timeout, repository=ROOT, suite='fast'):
     """Measure one exact physical shard locally; the receipt is never hosted acceptance."""
+    if suite not in workflow.SUITES:
+        raise ValueError('unsupported suite')
     repository = Path(repository).resolve()
     output = Path(output_dir).resolve()
     if shard not in workflow.SHARDS:
@@ -3012,7 +3613,7 @@ def local_shard(shard, output_dir, timeout, repository=ROOT):
     start = time.monotonic()
     receipt = {'purpose': workflow.LOCAL_PURPOSE, 'shard': shard, 'target': target,
                'commit': commit, 'tree': tree, 'timeout_seconds': timeout,
-               'started_at_utc': started, 'environment_overrides': dict(workflow.OVERRIDES),
+               'started_at_utc': started, 'environment_overrides': dict(workflow.suite_overrides(suite)),
                'machine': {'platform': platform.platform(), 'machine': platform.machine(),
                            'processor': platform.processor(), 'logical_cpus': os.cpu_count()},
                'sdk_version': sdk, 'local_tools': tools, 'source_sha256_before': before,
@@ -3027,6 +3628,8 @@ def local_shard(shard, output_dir, timeout, repository=ROOT):
     def interrupted(_signum, _frame):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, interrupted)
+    previous_suite = workflow._ACTIVE_SUITE[0]
+    workflow._ACTIVE_SUITE[0] = suite
     try:
         with tempfile.TemporaryDirectory(prefix='c5-local-shard-') as temporary:
             staging = Path(temporary) / 'repository'
@@ -3103,6 +3706,7 @@ def local_shard(shard, output_dir, timeout, repository=ROOT):
         try:
             workflow.write_json(output / 'local-shard-receipt.json', receipt)
         finally:
+            workflow._ACTIVE_SUITE[0] = previous_suite
             signal.signal(signal.SIGTERM, previous_termination_handler)
     return 0 if receipt['status'] == 'completed_unverified' else 1
 
@@ -3116,6 +3720,7 @@ def main():
     local.add_argument('--shard', required=True)
     local.add_argument('--output-dir', required=True)
     local.add_argument('--timeout', required=True, type=float)
+    local.add_argument('--suite', choices=('fast', 'full'), default='fast')
     sample = commands.add_parser('local-sample')
     sample.add_argument('--target', required=True)
     sample.add_argument('--inventory', required=True)
@@ -3145,7 +3750,7 @@ def main():
             return 1
     if args.command == 'local-shard':
         try:
-            return local_shard(args.shard, args.output_dir, args.timeout)
+            return local_shard(args.shard, args.output_dir, args.timeout, suite=args.suite)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(str(error), file=sys.stderr)
             return 1
