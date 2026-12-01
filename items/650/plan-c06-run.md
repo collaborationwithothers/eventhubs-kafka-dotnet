@@ -1,4 +1,14 @@
-Revision: 2
+Revision: 3
+
+Changes since revision 2 (`4a1e0e0fbe9005c6f20098f2e8d3e199cce47387`), applying #650 [decision 7305212763](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7305212763) (confirmed by Hari's thumbs-up, `scripts/decision-log.py --issue 650`) point 2, which replaces section 3C.7 for `c06-verifier`:
+- 3C.7 is replaced: the method (hosted full-suite timing of the two changed consumer targets, as the #598 consumer qualification did), its order, its caps and exhaustion actions, and the checker bridge that pins the new receipts. It states the facts that make it necessary, including a probe of this planning session.
+- Consequences of that method, each listed so that the check can judge it against "Nothing else in the plan changes": section 2 gains pull request `c06-sizing` (2.4) before `c06-verifier`, and 2.3 gains the mutation helper files the method changes; "Paths that must not change", the invariant in section 5 and the stop rule in section 13 except the two changed targets; 4C gains V14 to V19, 6.3 their tests, 8.3 C2 and C5, and 8.4 the `c06-sizing` commands; section 10 (a), section 12 and section 14 are updated.
+- Section 11 lists three open questions for Hari (Q1 to Q3). The method adds a pull request to the approved split, changes a protected workflow and needs a dispatch that no decision names (standing decision [#499 7234963031](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/499#issuecomment-7234963031) point 3).
+- Section 1 adds decision 7305212763 to the authority list. The revision 3 base is `main` at `9cb8e4907db9a0fbe6e886b32b999ce1cfba424e` (the merge of #675) for every citation that 3C.7 and section 11 add.
+
+This revision changes a scope and the mutation qualification contract, so it gets the one further fresh check decision 7305212763 point 3 allows. A blocking finding returns to Hari.
+
+Revision 2 change list, for the record:
 
 Changes since revision 1 (`cabfdb98210ceb502ff668274a6b6b9acbe8cdc0`), applying #650 [decision 7277628363](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277628363) (confirmed by Hari's thumbs-up, `scripts/decision-log.py --issue 650`) on the [revision 1 check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7275692702):
 - Point 1: the expected outcome is approved with the check's B5 corrections. 3A.1 adds the Confluent.Kafka `IConsumer.cs` source (i), rewords the leader-role sentence (ii) and the leader-trial count (iv), and changes H1's `contradicted_when` and `successor_late`'s `when` (iii). `counted_repeats` says which repeats H1's contradiction reads. Section 9 adds S9. The hash and line count are recomputed.
@@ -34,12 +44,13 @@ Authority, in creation order:
 - The approved plans on `claude/650-plan`: c06-static-member revision 3 at `c9c821a9d10aa461235c43cb64fe61b0372f48c0`, section 12 entries 3 to 5 (the content of these three pull requests); c06-static-smoke revision 2 at `cb6eaf1183ea4532d9af9649782f43ac19512445`, section 12 "Telemetry filter" and the paragraph that requires this plan to expect `debug` `cgrp` in every member's settings and to propose the blueprint wording for it; c06-leader-smoke revision 2 at `8327915ebc130c15f738fe682854c0b0baeab011`, section 12.
 - docs/blueprint.md ADR-022 "Amendment 1: C18, C06 and C04" (lines 804 to 845), ADR-014 (lines 478 to 499) and section 12, C06 rows (lines 1227 and 1334).
 - #650 [decision 7277628363](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277628363) (confirmed), points 1 to 8: the expected outcome with the B5 corrections, the H2 fix, `session.timeout.ms` 120000, the policy values, the C06 time budget, the blueprint sentence, D1 to D3 accepted by name for pull requests 4 and 5 and the dispatch, and the mutation campaign and dispatch after merge; and the check's B1, B2, B3, B6 and B7 fixes as literal text.
+- #650 [decision 7305212763](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7305212763) (confirmed): point 1, nothing from `c06-verifier` (pull request 674) merges and its branch does not merge `main` until Hari confirms on #650 that both #598 acceptance runs are pinned; point 2, this revision replaces 3C.7, measuring the two changed targets by a method docs/operations/verifier-mutation.md accepts for a changed target; point 3, one further fresh check, and a blocking finding returns to Hari; point 4, the chart-assertion waiver for pull request 674.
 
 Smoke evidence this plan uses, recorded by the control session (evidence, not authority): [control action 7271113925](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7271113925) (run 46363532853, three trials, stopped subject a follower, `static_membership` `honoured`, stop-observed to successor assigned 6.074, 6.084 and 7.601 s, delete issued to successor assignment seen 20.5, 20.5 and 21.6 s) and [control action 7274975168](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7274975168) (run 46386950289, three trials, stopped member the leader, `honoured`, `observer_rebalanced` false; subject-stop trial 6.153 s; delete issued to successor assignment seen 20.4 to 20.6 s). The second states that both roles are now observed honoured. [Control action 7277631213](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7277631213) records that level 2 is done under decision 7260632673 point 6, that no further level 2 run is planned, and that the C06 result states the roles observed in the two smokes.
 
 ## 2. Scope
 
-An ordered set of three pull requests under docs/agents/factory.md "Item lifecycle" step 3 "Split by scope". Each merges green on its own. All three touch protected paths, so Hari merges each.
+An ordered set of three pull requests under docs/agents/factory.md "Item lifecycle" step 3 "Split by scope". Each merges green on its own. All three touch protected paths, so Hari merges each. Revision 3 inserts a fourth, `c06-sizing` (2.4), between `c06-workflow` and `c06-verifier`, subject to question Q1 (section 11). `c06-scenario` (#672) and `c06-workflow` (#673) have merged.
 
 ### 2.1 Pull request 3: `c06-scenario`
 
@@ -74,11 +85,22 @@ Files allowed to change:
 4. `src/Parchwell.Verifier/Parchwell.Verifier.csproj`: one `Content` line for `scenarios/C06/scenario.yaml`, in the form of line 31.
 5. `charts/parchwell/templates/jobs.yaml` line 193 and `charts/parchwell/values.schema.json` line 1227: C06 joins C18 for the two verify runtime values; `infra/scripts/phase/phase.py` `consumer_subject_stop` (lines 658 to 668) and its caller at lines 705 to 706 for C06; `charts/parchwell/tests/test_consumer_chart.py`.
 6. Tests under `tests/Parchwell.Verifier.Tests/Consumer/` (new file `ConsumerSuccessorJudgementTests.cs`, and the cases of section 6) and `infra/scripts/phase/tests/test_phase.py`.
-7. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, only by what `renew` writes (3C.7).
+7. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, by the merge of `main` and the records of 3C.7 steps M7 and M9, and nothing else.
 8. `docs/operations/verifier-contract.md` (lines 97, 128 and 136), `docs/operations/chart-contract.md` line 163, `docs/operations/consumer-workflow.md` line 57.
 9. `docs/blueprint.md` line 826 only, by the literal text of 3C.8 (decision 7277628363 point 6). Protected.
+10. `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py`: only the `PRIMARY_CUTS` values for `consumer-judgement` and `consumer-phase-evidence` (line 271 and 272 at `9cb8e490`) and the two consumer cohort declarations `CONSUMER_PHASE_EVIDENCE_P1_COHORT` and `CONSUMER_PHASE_EVIDENCE_P2_COHORT` (from line 1247), each as 3C.7 step M2 sets (revision 3).
+11. `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py`: the consumer cohort ranges (lines 998 to 999) and the second consumer bridge of 3C.7 step M8; `tests/Parchwell.Verifier.Tests/Mutation/test_c5_runtime.py` and `test_c5_workflow.py`: the tests of 6.3 V14 to V19 (revision 3).
+12. `docs/operations/verifier-mutation.md`: the "Issue 598 consumer targets" section gains the C06 re-measurement of the two targets, its source S and its run (revision 3). `docs/operations/verifier-c5-sizing.md` changes in `c06-sizing` only (2.4).
 
-Paths that must not change in any of the three: `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `results/`, every `expected.yaml` other than `scenarios/C06/expected.yaml`, every `scenario.yaml`, `scenarios/profiles/`, `src/Parchwell.Kafka/`, `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, every other workflow under `.github/workflows/`, `AGENTS.md`, `CLAUDE.md`, and every mutation target source listed in `c5-runtime-qualification.json` `targets` (31 files).
+### 2.4 Pull request 5a: `c06-sizing` (revision 3, subject to Q1)
+
+Files allowed to change:
+1. `.github/workflows/verifier-c5-sizing.yml` and its byte copy `docs/operations/workflows/verifier-c5-sizing.yml.txt` (protected; hard safety rule 8): the `source_sha` default (line 10 at `9cb8e490`), the pinned source check (line 65), and the matrix (lines 22 to 38), as 3C.7 step M4 sets. Nothing else: triggers, the main-only guards (lines 17 and 64), permissions, timeouts and steps stay.
+2. `docs/operations/verifier-c5-sizing.md`: the first paragraph names the C06 re-measurement, its 34 shards and the source S; the #598 paragraphs move under "Earlier consumer-verifier sizing runs".
+
+This pull request changes no mutation input: `c5_runtime.py check` does not hash the sizing workflow (it is absent from `c5-runtime-qualification.json` and from `c5_runtime.py` at `9cb8e490`).
+
+Paths that must not change in any of the three: `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `results/`, every `expected.yaml` other than `scenarios/C06/expected.yaml`, every `scenario.yaml`, `scenarios/profiles/`, `src/Parchwell.Kafka/`, `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, every other workflow under `.github/workflows/`, `AGENTS.md`, `CLAUDE.md`, and every mutation target source listed in `c5-runtime-qualification.json` `targets` (34 files at `9cb8e490`), except `src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` and `src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs` in `c06-verifier` (3C.7, revision 3). `c06-sizing` changes only the files of 2.4.
 
 ## 3. External contracts
 
@@ -376,9 +398,32 @@ C18 blocks are unchanged, byte for byte. J3 (`ConsumerPhaseEvidence.cs`) checks 
 
 New: `consumer_successor_invalid`. Unchanged: every other reason, including `consumer_stop_invalid`, `consumer_stop_receipt_missing`, `consumer_registration_invalid`.
 
-#### 3C.7 Mutation runtime qualification
+#### 3C.7 Mutation runtime qualification (revision 3, decision 7305212763 point 2)
 
-The pull request changes no target source. It changes shared inputs and adds `scenarios/C06/scenario.yaml` as a supported dependency. The implementer runs `renew` with basis `"C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys; no target source changes."` and commits what it writes. If `renew` refuses, the stop rule applies.
+Facts, read on `main` at `9cb8e4907db9a0fbe6e886b32b999ce1cfba424e` (the merge of #675) unless another ref is named:
+- `c5-runtime-qualification.json` `targets` holds 34 files. #675 added `Judge/ConsumerPhaseEvidence.cs` (16 shards), `VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` (18 shards) and `VerifyRun/Consumer/ConsumerRepeatExtension.cs` (1 shard) (`c5_workflow.py` lines 59 to 61; docs/operations/verifier-mutation.md "Issue 598 consumer targets", line 332).
+- `c06-verifier` at its head `998fdbaa33c1e3dab16ed74d8f718e740ba7c200` changes the first two and not the third. SHA-256 of `ConsumerPhaseEvidence.cs`: `a4bf71eb...` on `main` (314 lines), `db8b6604...` at the head (337 lines). `ConsumerJudgement.cs`: `4b367aa2...` (257 lines) and `1b0ab7e7...` (324 lines). The head adds one string to `ReasonNames` and two to `ProjectedNames`, both `static readonly` arrays (`ConsumerPhaseEvidence.cs` lines 29 and 38).
+- "An estimate's own target must match its measured source; an assessment of that target cannot renew it. Changed target estimates need supported new measurement", with "at least one hosted, local-probe or partial-timing evidence entry whose named Git commit contains the recorded target source" (verifier-mutation.md line 99). `renew` "refuses a changed target source" (line 91). So all 34 estimates of the two targets need new timing.
+- The checker pins each of the 35 consumer receipts by digest (`c5_runtime.py` lines 2352 to 2387, `CONSUMER_RECEIPTS`) and their provider inventory (line 2526). It accepts a consumer shard's timing only from a `hosted_complete` evidence row at the #598 sizing sources, with `observed_seconds` at most 2650 and `estimated_seconds` at most 2150 (lines 2593 to 2609). So no new measurement of the two targets qualifies without a checker change, whichever evidence kind is used.
+- Probe by this planning session on 2026-12-01, in a scratch worktree outside the repository, nothing pushed: the head above merged with `main` `9cb8e490`, `main`'s qualification file taken, then `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base origin/main --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` returned `{"reasons": ["invalid_input"], "status": "rejected"}`. The exception under it, printed by a scratch copy of the checker, was `ValueError: static field declaration crosses a span boundary` from `c5_workflow.py` line 642: a `PRIMARY_CUTS` offset (lines 271 and 272) falls inside a static field of the changed source. So the cuts must move as well as the timing.
+- The companion workflow's matrix names each consumer shard and its target only, with no cut or hash (`.github/workflows/verifier-c5-mutation-companion.yml` lines 319 to 386). New cuts that keep every shard name and count leave it unchanged.
+- `verifier-c5-sizing.yml` runs only on `main` (lines 17 and 64) and pins one source commit (line 65); it uses no environment, secret or Azure (docs/operations/verifier-c5-sizing.md line 11).
+
+Method: hosted full-suite timing of the 34 shards of the two changed targets by `verifier-c5-sizing.yml`, recorded by the rules the #598 consumer qualification used ([#598 plan at `8a9fd358`](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/8a9fd358b3473b8c4377da5c230ebb2f7596b70c/items/598/plan-consumer-c5-targets.md), R1, R4, R6 and R7), and a second consumer bridge in the checker that pins the new receipts. Local-probe timing is the alternative of question Q1; partial-timing evidence is accepted by the checker for a changed consumer target only through the same bridge change, so it saves no step. Steps, in order:
+
+- M0. Prerequisite: Hari's confirmation on #650 that both #598 acceptance runs are pinned (decision 7305212763 point 1). Until it is posted, no step below runs.
+- M1. The implementer merges current `main` into `claude/650-c06-verifier`. In `c5-runtime-qualification.json` it takes `main`'s version, keeping every #675 target, shard, evidence row, timing record and timing context. Every other conflict is resolved to keep both sides; a conflict outside that file is a stop (section 13).
+- M2. Cuts. For each of the two targets it sets new `PRIMARY_CUTS` values in `c5_workflow.py`, keeping the count (16 cuts for `consumer-judgement`, 12 for `consumer-phase-evidence`), so that no cut falls inside a static region and each shard's projected estimate is at most 2150 s. The projection is #598 R4's, an estimate: the shard's mutant count, 34.92 s per main mutant, 183 s setup and 127 s per isolated mutant. It re-derives the two phase evidence cohort declarations and the cohort ranges in `c5_runtime.py` (lines 998 to 999) from the native inventory of the new source, keeping the four physical names `consumer-phase-evidence-p1-a`, `-p1-b`, `-p2-a` and `-p2-b` and each declaration as one logical owner. No shard name, shard count, target, `mutate` entry, companion row or `CAMPAIGN_LIMITS` value changes. To choose cuts it may run at most 6 `c5_runtime.py local-shard` invocations, each with `--suite full` and `--timeout` at most 2700, on candidate commits; their receipts are diagnostic only (#598 R1). Exhaustion action: push -wip and hand off to the next session. WHEN no layout with these counts projects every shard at most 2150 s, or one static declaration alone projects above 2150 s, THEN the implementer stops and hands off to Hari with the mutant counts and projections.
+- M3. Source S. The implementer commits M1 and M2 and pushes the branch. S is that commit's full SHA. A script confirms that the generated `shard_config` of every shard of the other 32 targets at S equals its config at the merged `main`; WHEN any differs, THEN it stops.
+- M4. `c06-sizing` (2.4) pins S: the `source_sha` default and the line 65 check name S, and the matrix lists exactly the 34 shards of the two targets, each with its `target` and the SHA-256 of that target at S. The implementer opens it; Hari merges it (protected).
+- M5. Dispatch (question Q2). After Hari merges `c06-sizing`, the control session reads the workflow on `main` again, checks the pin and the 34 rows, checks for an existing run for S, and dispatches `verifier-c5-sizing.yml` once on `main` with `source_sha` S. Every artifact is downloaded before its one-day expiry. Cap: one dispatch.
+- M6. Re-cut (question Q2). WHEN a shard's job times out, has no receipt, or yields an estimate above 2150 s, THEN the implementer moves that target's cuts once, to S2, re-measuring every shard whose generated configuration changed, including the crossing shard, and every lost receipt, through one further `c06-sizing`-form pull request and one dispatch. S2 then replaces S below. Cap: one re-cut and one dispatch. Exhaustion action: push -wip and hand off to Hari, with every receipt and failure. WHEN the shard over the ceiling holds a static declaration no cut can split, THEN no re-cut runs and the implementer hands off to Hari.
+- M7. Records. In `c06-verifier`, the 34 receipts replace the measured content of the two targets' records in `c5-runtime-qualification.json`: `source_sha256` is the target's SHA-256 at S; `evidence` holds one `hosted_complete` row per shard with `source_commit` S, the run's artifact locator and the artifact ZIP's SHA-256; `timing_evidence` holds one `kind: measured` entry per shard. Each entry meets #598 R7: 0 < `observed_seconds` <= 2650, `observed_workers` 1 or 2, `observed_seconds` <= `estimated_seconds` <= 2150, and a basis that states `observed_workers=N` and `suite=full`. The 34 shards share one new `timing_inputs` context with `source_commit` S. The `consumer-repeat-extension` record and every other target's record stay as on `main`.
+- M8. Checker bridge. `c5_runtime.py` gains a second consumer bridge that authenticates the 34 new receipts by digest and their provider inventory at S, as `CONSUMER_RECEIPTS` and line 2526 do for #598's. The #598 bridge keeps authenticating `consumer-repeat-extension` and every prior qualification it covers today. The bridge accepts no other changed consumer source.
+- M9. Shared inputs. For each shared input that differs from its measured hash after M1 to M8, the implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "C06 verifier (issue 650): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at S (decision 7305212763); these shared inputs change no measured shard's selection."` with S written as its SHA, and commits what it writes (verifier-mutation.md line 91).
+- M10. `check --base <merged main SHA> --head HEAD` reports `qualified` (8.3 C2). WHEN it reports anything else, THEN the implementer stops (section 13).
+
+After merge, the mutation campaign of section 12 runs unchanged; it, not this qualification, is mutation acceptance (verifier-mutation.md line 48).
 
 #### 3C.8 Blueprint wording (decision 7277628363 point 6)
 
@@ -427,6 +472,12 @@ The pull request changes no target source. It changes shared inputs and adds `sc
 - V11. WHEN the C18 inputs of `main`'s tests are judged, THEN every C18 block is as on `main`; WHEN C01, C03 or C10 inputs are judged, THEN their blocks are as on `main`.
 - V12. WHEN J3 reads a C06 block missing `witness_rebalance` or `successor_same_partitions`, or with `consumer_errors` keys other than exactly `subject`, `successor`, `witness`, or with `reassignment.member` other than `witness`, `successor` or null, THEN J3 fails it; WHEN it reads a C18 block with a C06 key, THEN J3 fails it.
 - V13. WHEN the options carry the two stop runtime values for scenario C06 in `consumer-verify`, THEN the validator accepts them; for C01, C03 and C10 it rejects them as today.
+- V14 (revision 3). WHEN `shard_config` is generated at S for any shard of a target other than the two changed ones, THEN it equals its config at the merged `main`.
+- V15 (revision 3). WHEN `primary_spans` runs at S for `consumer-judgement` and `consumer-phase-evidence`, THEN it returns 17 and 13 spans respectively and raises no error.
+- V16 (revision 3). WHEN the qualification of M7 and the bridge of M8 are checked on the `c06-verifier` head, THEN `check` reports `qualified`.
+- V17 (revision 3). WHEN one of the 34 new receipt rows differs by one field from its pinned digest, or names a source other than S, THEN `check` rejects with `missing_measurement`.
+- V18 (revision 3). WHEN a new consumer timing entry has `estimated_seconds` 2151, or `observed_seconds` 2651, or `observed_workers` 3, THEN `check` rejects with `missing_measurement`; WHEN it has 2150, 2650 and 2, with observed at most estimated, THEN that entry is accepted.
+- V19 (revision 3). WHEN the #598 qualification at `main` `9cb8e490` is checked by the new checker against its own head, THEN it is still `qualified` (the #598 bridge is unchanged for it).
 
 ## 5. Invariants and safety rules
 
@@ -435,7 +486,8 @@ The pull request changes no target source. It changes shared inputs and adds `sc
 - `scenarios/C06/expected.yaml` is added once, with the approved bytes; no other expected outcome, verdict or `results/` file changes (Verdict integrity).
 - C01, C03, C10 and C18 behaviour stays as on `main`: workflow order, records, archive, verifier blocks and J3 shapes.
 - At most one ephemeral environment (rule 5) is untouched: the successor is a Job in the existing namespace, after the first Job is confirmed gone.
-- No mutation target source changes.
+- No mutation target source changes, except `ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` in `c06-verifier`, which are measured again under 3C.7 (revision 3).
+- No shard name, shard count, companion row or `CAMPAIGN_LIMITS` value changes (3C.7 M2).
 - ASCII only in every changed file.
 
 ## 6. Test map
@@ -489,6 +541,12 @@ Superseded assertions. Literal scenario lists and record counts in existing test
 | V11 | existing C18 and other consumer tests | unchanged | pass unchanged |
 | V12 | `ConsumerStopEvidenceTests` new C06 cases | blocks as V12 | J3 rejects each; accepts the V2 block |
 | V13 | `HostOptionsTests` C06 cases | C06 with both values; C03 with both | accepted; rejected |
+| V14 | M3 script, recorded in the PR notes | 32 other targets at S and at merged `main` | every config equal |
+| V15 | `test_c5_workflow.py` new case | the two targets' source at S | 17 and 13 spans; no `ValueError` |
+| V16 | 8.3 C2 | the `c06-verifier` head | `{"reasons": [], "status": "qualified"}` plus its `assessed_inputs` |
+| V17 | `test_c5_runtime.py` new case | one receipt row with its artifact SHA-256 changed by one hex digit; one row with `source_commit` of `main` | `missing_measurement` each |
+| V18 | `test_c5_runtime.py` new case | 2151 / 2651 / 3; then 2150 / 2650 / 2 | rejected `missing_measurement` each; accepted |
+| V19 | `test_c5_runtime.py` new case, or 8.3 C5 | qualification and head `9cb8e490` | `qualified` |
 
 ## 7. Deployment assumptions
 
@@ -514,9 +572,15 @@ Superseded assertions. Literal scenario lists and record counts in existing test
 
 ### 8.3 `c06-verifier`
 - C1. `dotnet build -warnaserror` and `dotnet test` exit 0.
-- C2. `c5_runtime.py check` as A3 accepts, after the renewal of 3C.7.
+- C2. `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base <merged main SHA> --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` prints status `qualified` (3C.7 M10). `provisional`, `not_applicable` or `rejected` fails this command.
 - C3. `python3 -m unittest discover -s infra/scripts/phase/tests` and `python3 -m pytest charts/parchwell/tests` exit 0.
 - C4. File list and ASCII scan as A4, for 2.3.
+- C5. `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py'` exits 0, and the M3 script prints no differing config (revision 3).
+
+### 8.4 `c06-sizing` (revision 3)
+- D1. `cmp .github/workflows/verifier-c5-sizing.yml docs/operations/workflows/verifier-c5-sizing.yml.txt` prints nothing.
+- D2. A script reads the matrix and prints 34 rows: the 18 `consumer-judgement` shard names and the 16 `consumer-phase-evidence` names of `c5_workflow.py` `SHARDS`, each with its target's SHA-256 at S; and the `source_sha` default and the line 65 check both equal S.
+- D3. `git diff --name-only <base>` lists only the files of 2.4; `git diff` of the workflow shows no change to `on:`, `permissions:`, `if:`, `timeout-minutes` or any step other than the pin; an ASCII scan finds nothing.
 
 ## 9. Sources
 
@@ -533,7 +597,7 @@ Tools: Microsoft Learn MCP (search, 2026-11-30); `curl` of raw files from GitHub
 
 ## 10. Plan-check answers
 
-(a) Effort that scales with a number unknown at planning time: the superseded assertions of section 6, capped at 30 per pull request, exhaustion action `push -wip and hand off to the next session`; the mutation renewals of 3A.4 and 3C.7, one command per head that changes a renewed file or merges `main`, bounded by the stop rule; after merge, the dispatch and the mutation campaign of section 12, each capped at one. Every other step names its files and cases.
+(a) Effort that scales with a number unknown at planning time: the superseded assertions of section 6, capped at 30 per pull request, exhaustion action `push -wip and hand off to the next session`; the mutation renewals of 3A.4 and 3C.7, one command per head that changes a renewed file or merges `main`, bounded by the stop rule; after merge, the dispatch and the mutation campaign of section 12, each capped at one. Revision 3 (3C.7): local `local-shard` invocations to choose cuts, capped at 6, `push -wip and hand off to the next session`; the sizing dispatch, capped at one, plus one re-cut and one dispatch, then `push -wip and hand off` to Hari; the 34 shard measurements, a fixed count. Every other step names its files and cases.
 
 (b) Stricter than the parent plans: H1 requires the witness's quiet interval to be the full 117 s (`observed_microseconds = 117000000`) and the successor to take the same partitions, which the parent's split entry does not name; the verifier adds `consumer_successor_invalid` for a successor with a `stop_observed` row, which ADR-022's list does not name. Both keep a repeat from counting on evidence that does not show the claim. Looser: none.
 
@@ -541,7 +605,11 @@ Tools: Microsoft Learn MCP (search, 2026-11-30); `curl` of raw files from GitHub
 
 ## 11. Open questions for Hari
 
-None.
+Revision 3. Decision 7305212763 point 2 asks for a method inside the plan and says "Nothing else in the plan changes". No method that docs/operations/verifier-mutation.md accepts fits that: every route needs new cuts and a checker bridge (3C.7 facts), and the hosted route also needs a protected workflow change and a dispatch. Each of these is Hari's under the standing decision's point 3 (scope, workflow changes and dispatches not already decided).
+
+- Q1. **Route and scope.** Approve the hosted route of 3C.7: the new protected pull request `c06-sizing` (2.4) before `c06-verifier`, and the added files of 2.3 items 10 to 12. Recommendation: approve. Basis: it is the route the checker already trusts for these targets (#598), it runs 34 standard hosted jobs at once instead of one after another, and docs/operations/verifier-c5-sizing.md line 13 records GitHub's statement, read 2026-11-15, that standard hosted runners in public repositories are free. Alternative: local-probe timing in the implementing session's workspace, with no workflow change and no dispatch. Estimate, dated 2026-12-01, not measured: the 34 current receipts observed 52,797 s in total (by script on `c5-runtime-qualification.json` at `9cb8e490`), so about 15 h or more of one 4-core container run one shard after another, before the source growth; the checker still needs the bridge and a `local_probe` `calibration=` note, and a local time is not a hosted time, so the post-merge campaign could still exceed a shard limit. I do not recommend it.
+- Q2. **Dispatch and caps.** Approve one dispatch of `verifier-c5-sizing.yml` on `main` with `source_sha` S by the control session after `c06-sizing` merges, cap one; and one re-cut with one further `c06-sizing`-form pull request and one dispatch, cap one, exhaustion action `push -wip and hand off` to Hari (3C.7 M5, M6). Recommendation: approve. The #598 qualification needed four sizing runs (docs/operations/verifier-mutation.md lines 342 to 349); a cap of two may end in a handoff.
+- Q3. **Policy values.** Reuse #598's per-shard ceiling of 2150 s, its R7 limits (observed at most 2650 s, 1 or 2 workers) and its cap of 6 local `local-shard` invocations to choose cuts. Recommendation: approve; they are policy values, not measurements. Risk I name: by an estimate from line counts only (`ConsumerJudgement.cs` grows from 257 to 324 lines, 26 percent; its 18 shards sum to 28,238 s of estimates now, with the largest at 2083 s), 17 primary spans may not keep every judgement shard at or below 2150 s. Then M2 stops and hands off before any pull request, because a new shard changes the companion matrix and `CAMPAIGN_LIMITS`, which this revision does not authorize.
 
 ## 11a. Questions answered by Hari
 
@@ -559,16 +627,18 @@ All seven were answered by #650 [decision 7277628363](https://github.com/collabo
 
 - Mutation campaign after `c06-verifier` merges (decision 7277628363 point 8). On the verdict path; it must run on `main`, so not before merge. Responsible: the control session of #650. Steps: docs/operations/verifier-mutation.md lines 38 to 41. Cap one; exhaustion `record the gap and continue`, a failed campaign recorded on #650 with a fix issue, a second campaign Hari's decision. Completion evidence: `summary.json` with `measurement_complete: true` and `break_passed: true` on a `main` commit that includes the merge, linked in a `## Control action`. Gate: the C06 evidence pack.
 - The C06 dispatch (decision 7277628363 point 8: cap one, after all three pull requests merge and the mutation campaign passes; a second dispatch is Hari's decision). On the verdict path; only a merged workflow on `main` may be dispatched (hard safety rule 8). Responsible: the control session, within the approved cap. Prerequisites: all three pull requests merged; no ephemeral environment or active dispatch (rule 5). Completion evidence: a `## Control action` with the run link, both phase candidates and archives. Gate: the C06 verdict pull request (#597 split entry 6).
+- The sizing dispatch of 3C.7 M5 and the re-cut of M6 (revision 3; questions Q1 and Q2). On the verdict path: `c06-verifier` cannot pass `check` without the receipts, and only a workflow on `main` can be dispatched (hard safety rule 8), so it runs after `c06-sizing` merges and before `c06-verifier` is reviewed for merge. Responsible: the control session for the dispatch, the implementer for M6 and M7. Prerequisites: M0 (Hari's confirmation), `c06-sizing` merged. Cap: one dispatch, plus one re-cut and one dispatch. Exhaustion action: push -wip and hand off to Hari. Completion evidence: 34 receipts within the R7 limits, recorded in a `## Control action` with the run link. Gate: `c06-verifier` merge.
 - Telemetry filter (c06-static-smoke plan section 12). No step of the workflow, verifier or judge queries Application Insights or Log Analytics today, so no code here filters. Any query that the C06 evidence pack or verdict plan runs filters `run_id` with the prefix `c06-`, which excludes the smoke run IDs that start `c06s-`. Responsible: the C06 verdict planning session. Gate: the C06 evidence pack.
 - Not included, optional: recording the group leader role in the scientific run. The expected outcome states the roles the smokes observed instead (decision 7260632673 point 6; control action 7277631213). Not on the verdict path.
 
 ## 13. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract in section 3, a requirement in section 4 or the scope in section 2. That includes one byte of the 3A.1 block, any mutation target source, `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, a workflow trigger or `timeout-minutes`, and a C18, C01, C03 or C10 behaviour. It also stops if `renew` refuses or `check` rejects the head, if the computed C06 worst case makes the approved budget fit fewer than five repeats under the estimate of decision 7277628363 point 5, or if a test cannot express a requirement with the literal values of section 6.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract in section 3, a requirement in section 4 or the scope in section 2. That includes one byte of the 3A.1 block, any mutation target source other than the two of 3C.7, a shard name or count, a companion row or `CAMPAIGN_LIMITS`, `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, a workflow trigger or `timeout-minutes`, and a C18, C01, C03 or C10 behaviour. It also stops if `renew` refuses or `check` rejects the head, at any stop that 3C.7 M0 to M10 names, if the computed C06 worst case makes the approved budget fit fewer than five repeats under the estimate of decision 7277628363 point 5, or if a test cannot express a requirement with the literal values of section 6.
 
 ## 14. Size estimate
 
 Estimate, dated 2026-11-30, not measured; reported, not enforced. Basis: the C18 pull requests 622, 626 and 631 (`gh api` file lists).
 - `c06-scenario`: about 237 to 297 lines in 8 files (expected.yaml 177, tests about 40, admission and docs about 20, qualification 0 to 60).
 - `c06-workflow`: about 700 to 1100 lines in 14 files (C18's pull request 626 changed 1400 lines, 1114 added and 286 deleted, in 18 files; C06 adds the successor steps and a seventh record, and reuses the stop step).
-- `c06-verifier`: about 1100 to 1800 lines in 20 files (C18's pull request 631 changed about 2000 lines including a 786-line qualification change; C06 adds one member and two block keys).
+- `c06-verifier`: about 1100 to 1800 lines in 20 files (C18's pull request 631 changed about 2000 lines including a 786-line qualification change; C06 adds one member and two block keys). Revision 3 adds, estimate dated 2026-12-01: about 600 to 1200 lines of qualification records for 34 shards and about 150 to 300 lines of checker bridge, cuts and tests, in 4 to 6 more files.
+- `c06-sizing` (revision 3): about 80 to 130 lines in 3 files (34 matrix rows of 3 lines each in the workflow and its copy, and the doc paragraph).
