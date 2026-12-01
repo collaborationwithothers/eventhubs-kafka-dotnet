@@ -4735,6 +4735,56 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
                     self.assertEqual({'status': 'rejected', 'reasons': ['invalid_estimate', *reasons]},
                                      runtime.check(None, self.head, path))
 
+    def test_github_artifact_id_recognizes_the_endpoint_boundaries(self):
+        root = 'https://github.com/owner/repo/actions/runs/17'
+        api = 'https://api.github.com/repos/owner/repo/actions/artifacts/'
+        for locator, expected in (
+                ('', None), ('https://[', None), (root + '/artifacts/', None),
+                (root + '/artifacts/42/', '42'), (root + '/artifacts/420', '420'),
+                (root + ' artifact 42-copy', None), (api + '42/zip/more', None),
+                (api.replace('api.github.com', 'api.github.com.example') + '42', None),
+                (api.replace('api.github.com', 'API.GITHUB.COM:443') + '42/zip?download=1', '42')):
+            with self.subTest(locator=locator):
+                self.assertEqual(expected, runtime.github_artifact_id(locator))
+
+    def test_consumer_artifact_locator_resolves_only_the_provider_resource(self):
+        ledger = copy.deepcopy(self.ledger)
+        archive = ledger['targets']['Common/Phase/B10FinalProjection.cs']['evidence'][0]
+        historical = archive['locator']
+        timing = ledger['timing_evidence'][self.CROSSING]
+        provider = next(e['locator'] for e in ledger['targets'][self.JUDGEMENT]['evidence']
+                        if e['sha256'] == timing['artifact_sha256'])
+        run, artifact = provider.split('/artifacts/')
+        api = f'https://api.github.com/repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/artifacts/{artifact}'
+        cases = (
+            (provider + '?download=1#log', True),
+            (run + ' artifact ' + artifact, True),
+            (api, True),
+            (api + '/zip', True),
+            (historical + '#artifacts/' + artifact, False),
+            (historical + '?next=' + provider, False),
+            (f'/tmp/artifacts/{artifact}-report.json', False),
+            (f'/tmp/historical artifact {artifact}', False),
+            (f'https://example.com/actions/runs/1/artifacts/{artifact}', False),
+            (provider + '-report.json', False),
+        )
+        shard = ledger['targets'][self.JUDGEMENT]['shards'][self.CROSSING]
+        measured_estimate = shard['estimated_seconds']
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'qualification.json'
+            for locator, duplicate in cases:
+                with self.subTest(locator=locator):
+                    archive['locator'] = locator
+                    shard['estimated_seconds'] = measured_estimate
+                    path.write_bytes(runtime.canonical(ledger))
+                    reasons = ['missing_measurement'] if duplicate else []
+                    self.assertEqual({'status': 'rejected' if duplicate else 'not_applicable', 'reasons': reasons},
+                                     runtime.check(self.head, self.head, path))
+                    shard['estimated_seconds'] += 1
+                    path.write_bytes(runtime.canonical(ledger))
+                    self.assertEqual({'status': 'rejected', 'reasons': ['invalid_estimate', *reasons]},
+                                     runtime.check(None, self.head, path))
+
     def test_consumer_sizing_ceiling(self):
         timing = self.ledger['timing_evidence'][self.CROSSING]
         observed, workers = timing['observed_seconds'], timing['observed_workers']

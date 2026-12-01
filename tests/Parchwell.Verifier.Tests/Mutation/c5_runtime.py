@@ -311,6 +311,7 @@ def write_performance(run_file, jobs_file, output_dir, expected_shards):
 import ast
 from types import ModuleType
 from typing import NamedTuple
+from urllib.parse import urlsplit
 import functools
 import hashlib
 import json
@@ -2525,6 +2526,27 @@ def consumer_measurement_layout(head):
 CONSUMER_PROVIDER_INVENTORY_SHA256 = '8bfc26bd3ac24dba2737fef85937556397c36713cf1ec4e5cbfe801df46c97a7'
 
 
+def github_artifact_id(locator):
+    """Read an artifact resource ID from an Actions URL or a historical run locator."""
+    try:
+        url = urlsplit(locator)
+    except ValueError:
+        return None
+    if url.scheme != 'https':
+        return None
+    host = url.netloc.lower().removesuffix(':443')
+    repo_path = r'/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
+    if host == 'github.com':
+        run_path = repo_path + r'/actions/runs/[0-9]+'
+        match = (re.fullmatch(run_path + r'/artifacts/([0-9]+)/?', url.path)
+                 or re.fullmatch(run_path + r' artifact ([0-9]+)', url.path))
+    elif host == 'api.github.com':
+        match = re.fullmatch(r'/repos' + repo_path + r'/actions/artifacts/([0-9]+)(?:/zip)?/?', url.path)
+    else:
+        return None
+    return match.group(1) if match else None
+
+
 def consumer_receipt_inventory(config, paths):
     """Match each measured name to its original source and unique provider archive."""
     inventory = {}
@@ -2561,8 +2583,7 @@ def consumer_receipt_inventory(config, paths):
         if inventory.keys() & record['shards'].keys():
             return False
         for entry in record['evidence']:
-            claimed_ids = re.findall(r'\b(?:artifacts/|artifact )([0-9]+)\b', entry['locator'])
-            if (entry['sha256'] in digests or artifact_ids.intersection(claimed_ids)
+            if (entry['sha256'] in digests or github_artifact_id(entry['locator']) in artifact_ids
                     or reserved_fields.intersection(entry['note'].split())):
                 return False
     return all(name in inventory or timing.get('artifact_sha256') not in digests
