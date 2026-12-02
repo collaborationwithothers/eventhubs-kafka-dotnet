@@ -5455,7 +5455,9 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
         with self.pinned():
             self.assertFalse(runtime.c06_runner_transition(self.s, self.s))
             self.assertFalse(runtime.c06_runner_transition(self.s4, self.s + b'# one byte\n'))
-        self.assertFalse(runtime.c06_runner_transition(self.s4, self.s))
+        # The S runner pin unset: no runner can be the runner at S.
+        with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None):
+            self.assertFalse(runtime.c06_runner_transition(self.s4, self.s))
 
 
 class SyntheticC06SourceTests(unittest.TestCase):
@@ -5475,7 +5477,7 @@ class SyntheticC06SourceTests(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         (cls.tmp / 'objects').mkdir()
-        real = os.path.join(runtime.git('rev-parse', '--absolute-git-dir').decode().strip(), 'objects')
+        real = os.path.join(runtime.git('rev-parse', '--path-format=absolute', '--git-common-dir').decode().strip(), 'objects')
         cls.env = {**os.environ, 'GIT_OBJECT_DIRECTORY': str(cls.tmp / 'objects'), 'GIT_ALTERNATE_OBJECT_DIRECTORIES': real,
                    'GIT_INDEX_FILE': str(cls.tmp / 'index'), 'GIT_AUTHOR_NAME': 'x', 'GIT_AUTHOR_EMAIL': 'x@example.invalid',
                    'GIT_COMMITTER_NAME': 'x', 'GIT_COMMITTER_EMAIL': 'x@example.invalid'}
@@ -5783,6 +5785,7 @@ class C06LedgerTests(unittest.TestCase):
 
     # V29
     def test_exact_runner_pair_exists_only_with_the_pin(self):
-        self.assertEqual(runtime.EXACT_TIMING_PAIRS[runtime.RUNNER], runtime.exact_timing_pairs(runtime.RUNNER))
+        with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None):
+            self.assertEqual(runtime.EXACT_TIMING_PAIRS[runtime.RUNNER], runtime.exact_timing_pairs(runtime.RUNNER))
         with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64):
             self.assertIn((runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64), runtime.exact_timing_pairs(runtime.RUNNER))
