@@ -59,6 +59,9 @@ EXPECTED_COMPANION_TARGETS = {
     "VerifyRun/Publication/PublicationAcceptance.cs",
     "VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs",
     "VerifyRun/SingleAction/SingleActionRepeatJudgement.cs",
+    "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+    "Judge/ConsumerPhaseEvidence.cs",
+    "VerifyRun/Consumer/ConsumerRepeatExtension.cs",
 }
 
 EXPECTED_PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
@@ -269,7 +272,49 @@ EXPECTED_PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            46398,
                            47533,
                            48862),
- 'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909)}
+ 'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
+ 'consumer-judgement': (2420, 3765, 5041, 6464, 7371, 8300, 9959, 11656, 12981, 14569, 15476, 17078, 18230, 19708, 20804, 22504),
+ 'consumer-phase-evidence': (2051, 2333, 2662, 5617, 6538, 8485, 9954, 11344, 12702, 14200, 15478, 18022)}
+NEW_CONSUMER_SHARDS = [
+    'consumer-judgement-p1',
+    'consumer-judgement-p2',
+    'consumer-judgement-p3',
+    'consumer-judgement-p4',
+    'consumer-judgement-p5',
+    'consumer-judgement-p6',
+    'consumer-judgement-p7',
+    'consumer-judgement-p8',
+    'consumer-judgement-p9',
+    'consumer-judgement-p10',
+    'consumer-judgement-p11',
+    'consumer-judgement-p12',
+    'consumer-judgement-p13',
+    'consumer-judgement-p14',
+    'consumer-judgement-p15',
+    'consumer-judgement-p16',
+    'consumer-judgement-p17',
+    'consumer-judgement-crossing',
+    'consumer-phase-evidence-p1-a',
+    'consumer-phase-evidence-p1-b',
+    'consumer-phase-evidence-p2-a',
+    'consumer-phase-evidence-p2-b',
+    'consumer-phase-evidence-p3',
+    'consumer-phase-evidence-p4',
+    'consumer-phase-evidence-p5',
+    'consumer-phase-evidence-p6',
+    'consumer-phase-evidence-p7',
+    'consumer-phase-evidence-p8',
+    'consumer-phase-evidence-p9',
+    'consumer-phase-evidence-p10',
+    'consumer-phase-evidence-p11',
+    'consumer-phase-evidence-p12',
+    'consumer-phase-evidence-p13',
+    'consumer-phase-evidence-crossing',
+    'consumer-repeat-extension']
+NEW_CONSUMER_MUTATE = [
+    'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+    'Judge/ConsumerPhaseEvidence.cs',
+    'VerifyRun/Consumer/ConsumerRepeatExtension.cs']
 EXPECTED_JOB_NAMES = ('phase-p1',
  'phase-p2',
  'phase-p3',
@@ -593,7 +638,42 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'verify-run-handler-p5',
  'verify-run-handler-p6',
  'verify-run-handler-p7',
- 'verify-run-handler-crossing')
+ 'verify-run-handler-crossing',
+ 'consumer-judgement-p1',
+ 'consumer-judgement-p2',
+ 'consumer-judgement-p3',
+ 'consumer-judgement-p4',
+ 'consumer-judgement-p5',
+ 'consumer-judgement-p6',
+ 'consumer-judgement-p7',
+ 'consumer-judgement-p8',
+ 'consumer-judgement-p9',
+ 'consumer-judgement-p10',
+ 'consumer-judgement-p11',
+ 'consumer-judgement-p12',
+ 'consumer-judgement-p13',
+ 'consumer-judgement-p14',
+ 'consumer-judgement-p15',
+ 'consumer-judgement-p16',
+ 'consumer-judgement-p17',
+ 'consumer-judgement-crossing',
+ 'consumer-phase-evidence-p1-a',
+ 'consumer-phase-evidence-p1-b',
+ 'consumer-phase-evidence-p2-a',
+ 'consumer-phase-evidence-p2-b',
+ 'consumer-phase-evidence-p3',
+ 'consumer-phase-evidence-p4',
+ 'consumer-phase-evidence-p5',
+ 'consumer-phase-evidence-p6',
+ 'consumer-phase-evidence-p7',
+ 'consumer-phase-evidence-p8',
+ 'consumer-phase-evidence-p9',
+ 'consumer-phase-evidence-p10',
+ 'consumer-phase-evidence-p11',
+ 'consumer-phase-evidence-p12',
+ 'consumer-phase-evidence-p13',
+ 'consumer-phase-evidence-crossing',
+ 'consumer-repeat-extension')
 
 def legacy_layout(test_case):
     counts = (1, 1, 1, 1, 3, 8, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
@@ -789,7 +869,10 @@ class CommittedContractTests(unittest.TestCase):
          'abrupt-classification': ('VerifyRun/Abrupt/AbruptClassification.cs', 5),
          'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
          'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
-         'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7)}
+         'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
+         'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 17),
+         'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 13),
+         'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
         shards = {'phase-p1': 'Judge/PhaseJudge.cs',
          'phase-p2': 'Judge/PhaseJudge.cs',
          'phase-p3': 'Judge/PhaseJudge.cs',
@@ -1113,7 +1196,42 @@ class CommittedContractTests(unittest.TestCase):
          'verify-run-handler-p5': 'VerifyRun/VerifyRunHandler.cs',
          'verify-run-handler-p6': 'VerifyRun/VerifyRunHandler.cs',
          'verify-run-handler-p7': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-crossing': 'VerifyRun/VerifyRunHandler.cs'}
+         'verify-run-handler-crossing': 'VerifyRun/VerifyRunHandler.cs',
+         'consumer-judgement-p1': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p2': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p3': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p4': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p5': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p6': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p7': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p8': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p9': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p10': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p11': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p12': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p13': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p14': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p15': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p16': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-p17': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-judgement-crossing': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'consumer-phase-evidence-p1-a': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p1-b': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p2-a': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p2-b': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p3': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p4': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p5': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p6': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p7': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p8': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p9': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p10': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p11': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p12': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p13': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-crossing': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-repeat-extension': 'VerifyRun/Consumer/ConsumerRepeatExtension.cs'}
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(targets, workflow.TARGETS)
         self.assertEqual(shards, workflow.SHARDS)
@@ -1125,7 +1243,7 @@ class CommittedContractTests(unittest.TestCase):
         matrices = [yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
                     for path in (root / ".github/workflows/verifier-c5-mutation.yml",
                                  root / ".github/workflows/verifier-c5-mutation-companion.yml")]
-        self.assertEqual([178, 146], list(map(len, matrices)))
+        self.assertEqual([178, 146 + 35], list(map(len, matrices)))
         for is_companion, matrix in enumerate(matrices):
             expected = [(name, target) for name, target in shards.items()
                         if (target in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
@@ -2690,7 +2808,13 @@ def capture_commands(module, shard, **options):
             patch.object(module, "snapshot", lambda _: {}), patch.object(projection, "prepare", fake_prepare), \
             patch.object(projection, "finish", lambda _root, _manifest, path: Path(path).write_text("{}")), patch.object(projection, "validate", lambda *args: None):
         output = Path(directory) / "output"
-        with contextlib.redirect_stdout(io.StringIO()):
+        config_patch = contextlib.nullcontext()
+        if module is not workflow:
+            # The base runner compares the committed configuration with its own, which lacks later targets.
+            base_config = Path(directory) / "base-config.json"
+            base_config.write_text(json.dumps(module.BASE_CONFIG))
+            config_patch = patch.object(module, "CONFIG_PATH", base_config)
+        with contextlib.redirect_stdout(io.StringIO()), config_patch:
             module.run_shard(shard, output, repository=root, **options)
         normalized = []
         for argv, cwd, config in calls:
@@ -2761,9 +2885,14 @@ class FullSuiteModeTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.addCleanup(sys.modules.pop, "c5_workflow_base", None)
         self.assertEqual(base.OVERRIDES, workflow.suite_overrides("fast"))
-        self.assertEqual(base.SHARDS, workflow.SHARDS)
-        self.assertEqual(base.BASE_CONFIG, workflow.BASE_CONFIG)
-        for shard in workflow.SHARDS:
+        self.assertEqual(list(base.SHARDS.items()),
+                         [(s, t) for s, t in workflow.SHARDS.items() if s in base.SHARDS])
+        self.assertEqual(NEW_CONSUMER_SHARDS, [s for s in workflow.SHARDS if s not in base.SHARDS])
+        self.assertEqual(base.BASE_CONFIG, {'stryker-config': {
+            **workflow.BASE_CONFIG['stryker-config'],
+            'mutate': [p for p in workflow.BASE_CONFIG['stryker-config']['mutate']
+                       if p not in NEW_CONSUMER_MUTATE]}})
+        for shard in base.SHARDS:
             with self.subTest(shard=shard):
                 source = real_source(shard)
                 self.assertEqual(base.shard_config(shard, source), workflow.shard_config(shard, source))
@@ -2778,7 +2907,7 @@ class FullSuiteModeTests(unittest.TestCase):
                     module.launch(["dotnet", "stryker"], Path("."), Path(tempfile.mkdtemp()) / "log", 5)
         self.assertEqual(2, popen.call_count)
         self.assertEqual(popen.call_args_list[0].kwargs["env"], popen.call_args_list[1].kwargs["env"])
-        for shard in workflow.SHARDS:
+        for shard in base.SHARDS:
             with self.subTest(command=shard):
                 expected = capture_commands(base, shard)
                 self.assertTrue(expected)
@@ -3552,15 +3681,110 @@ def reference_reporter(patterns, target):
     return bool(remaining), remaining
 
 
+def consumer_phase_aggregate(directory, owner, source, rows, subset_hash, fault=None):
+    key = "consumer-phase-evidence"
+    target = workflow.TARGETS[key][0]
+    left, right = owner + "-a", owner + "-b"
+    cohorts = {shard: workflow.COHORTS[shard] for shard in (left, right)}
+    first_refs, second_refs = cohorts[left][1], cohorts[right][1]
+    # Supply internally consistent receipts for a faulty assignment so only the sibling union detects it.
+    if fault == "duplicate":
+        cohorts[right] = (owner, (*second_refs, first_refs[-1]))
+    elif fault == "omitted":
+        cohorts[right] = (owner, second_refs[:-1])
+    if fault == "source":
+        source += b" "
+    with contextlib.ExitStack() as stack:
+        for name, value in (("TARGETS", {key: workflow.TARGETS[key]}), ("COHORTS", cohorts),
+                            ("PARTS", {s: workflow.PARTS[s] for s in cohorts}),
+                            ("SHARDS", {s: target for s in cohorts})):
+            stack.enter_context(patch.object(workflow, name, value))
+        # Keep the real source, identities and bootstrap declarations. Only the native inventory is reduced.
+        stack.enter_context(patch.dict(workflow.cohort_definition(owner), inventory_sha256=subset_hash))
+        fixture = AggregateFixture(directory, populations=[[]], sources={target: source})
+        plan = workflow.isolation_plan(rows, source, workflow.shard_static_regions(left, source))
+        by_id = {item["mutant_id"]: item for item in plan}
+        for shard, (_, refs) in cohorts.items():
+            folder = fixture.paths[shard]
+            if fault == "missing" and shard == right:
+                shutil.rmtree(folder)
+                continue
+            native = copy.deepcopy(rows)
+            if fault == "identity" and shard == right:
+                native[0]["replacement"] = "substituted"
+            for index, ref in enumerate((refs[0], *sorted(refs[1:], key=int))):
+                actual = str(20000 + int(ref))
+                executed = {actual}
+                if fault == "foreign" and shard == right and index == 1:
+                    executed.add(str(20000 + int(first_refs[0])))
+                isolated = [dict(row, status="Killed", statusReason=None) if row["id"] in executed else row
+                            for row in native]
+                fixture.isolate(shard, by_id[actual], isolated)
+                entry = fixture.receipts[shard]["isolated"][-1]
+                token = actual
+                if index == 0:
+                    token = "bootstrap-" + ref
+                    (folder / "isolated" / actual).rename(folder / "isolated" / token)
+                    entry["directory_id"] = token
+                    fixture.target_rows(shard)[:] = isolated
+                    shutil.copyfile(folder / "isolated" / token / "command.log", folder / "command.log")
+                invocation = f"/runner/.artifacts/c5-mutation/{shard}/isolated/{token}"
+                entry["argv"] = ["dotnet", "stryker", "--config-file", invocation + "/config.json",
+                                 "--output", invocation + "/stryker", "--log-to-file", "--verbosity", "debug"]
+            bootstrap = fixture.receipts[shard]["isolated"][0]
+            fixture.receipts[shard].update(argv=bootstrap["argv"], child_exit_code=bootstrap["child_exit_code"])
+            fixture.save(shard)
+        return fixture.invoke()
+
+
 class ProductionLayoutTests(unittest.TestCase):
+    def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
+        root = Path(__file__).resolve().parents[3]
+        source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
+        source_hash = "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
+        inventory_hash = "704c57c2fdeeee32a9f8f92c01ab3a3189123344608bed7c111a5aa0f7641ebf"
+        self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
+        for owner, bounds, spans, subset_hash in (
+                ("consumer-phase-evidence-p1", (7948, 7956, 7963), ((1511, 1542), (1791, 1820)),
+                 "082fcc87a624dca6ac2e4c35f072af052a9335f4d44eb7ee442e3f4fe2de68ab"),
+                ("consumer-phase-evidence-p2", (7963, 7970, 7976), ((2107, 2115), (2193, 2207)),
+                 "e1c1918702480a1cb073bad90af46ebe482d6da18baff3746023f98e3c1bab77")):
+            definition = workflow.cohort_definition(owner)
+            self.assertEqual((source_hash, inventory_hash),
+                             (definition["source_sha256"], definition["inventory_sha256"]))
+            rows = [dict(identity, id=str(20000 + int(ref)), **FILTERED)
+                    for ref, identity in definition["identities"].items()]
+            identities = sorted(workflow.identity_json(row) for row in rows)
+            self.assertEqual(subset_hash, hashlib.sha256(("[" + ",".join(identities) + "]").encode()).hexdigest())
+            for suffix, low, high, span in zip(("a", "b"), bounds[:-1], bounds[1:], spans, strict=True):
+                self.assertEqual((owner, tuple(map(str, range(low, high)))), workflow.COHORTS[owner + "-" + suffix])
+                self.assertEqual({"mutant_id": str(low), "span": list(span), "exclusions": []},
+                                 workflow.cohort_bootstrap(owner, str(low)))
+            for fault, expected in ((None, None), ("missing", f"{owner}: physical cohorts incomplete"),
+                                    ("duplicate", f"{owner}: cohort ID coverage mismatch"),
+                                    ("omitted", f"{owner}: cohort ID coverage mismatch"),
+                                    ("source", f"{owner}-b: cohort source mismatch"),
+                                    ("identity", f"{owner}-b: cohort native geometry mismatch"),
+                                    ("foreign", f"{owner}-b: mutant {20000 + bounds[0]} ran in the isolated "
+                                                f"invocation of mutant {20001 + bounds[1]}")):
+                with self.subTest(owner=owner, fault=fault), tempfile.TemporaryDirectory() as temp:
+                    result, summary = consumer_phase_aggregate(Path(temp), owner, source, rows, subset_hash, fault)
+                    if fault:
+                        self.assertEqual(1, result)
+                        self.assertIn(expected, summary["incomplete_reasons"])
+                    else:
+                        self.assertEqual(0, result, summary["incomplete_reasons"])
+                        self.assertCountEqual([row["id"] for row in rows], summary["shards"][owner]["isolated_mutants"])
+                        self.assertEqual(len(rows), summary["shards"][owner]["status_counts"]["Killed"])
+
     def test_exact_unmocked_layout_selectors_and_static_owners(self):
         import yaml
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(EXPECTED_PRIMARY_CUTS, workflow.PRIMARY_CUTS)
         self.assertEqual(EXPECTED_JOB_NAMES, tuple(workflow.SHARDS))
-        self.assertEqual(324, len(set(EXPECTED_JOB_NAMES)))
+        self.assertEqual(324 + 35, len(set(EXPECTED_JOB_NAMES)))
         original_paths = workflow.BASE_CONFIG["stryker-config"]["mutate"]
-        self.assertEqual(31, len(set(original_paths)))
+        self.assertEqual(34, len(set(original_paths)))
         self.assertEqual(original_paths, [target for target, _ in workflow.TARGETS.values()])
         coordinator, companion = (yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
                                   for path in (root / ".github/workflows/verifier-c5-mutation.yml",

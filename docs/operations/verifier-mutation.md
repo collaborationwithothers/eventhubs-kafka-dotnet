@@ -60,7 +60,9 @@ The focused repair carries forward timing from the previous hosted batch when th
 
 Each of the `RequiredRootFields` and `AssessmentFields` declarations in `VerifierResultCodec.cs` uses two physical cohorts with five mutations each. The complete source-bound inventory and each untouched native report bind the cohort identities. Each mutation runs in a fresh process and the aggregate reconciles each logical declaration once.
 
-The [expanded classifier decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313) allows 178 coordinator and 146 companion mutation jobs. The final classifier uses 18 primary ranges plus its crossing selector. The retained-timing proof compares the pinned balanced and expanded source trees, preserving the other targets and their exact selectors on the same workflow. It admits the exact validator change that reads those two capacities from the shared constants. The validator checks the complete matrix independently of an individual diagnostic's test work. Twelve additional shared build and test inputs match the exact [PR 572 change](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/572). The decision accepts their timing risk. The paired run measures the combined elapsed time.
+The current limit is 178 coordinator and 181 companion mutation jobs. The expanded classifier used 146 companion jobs before the 35 consumer jobs were added. [Classifier capacity](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313) | [Consumer capacity decision, point 2](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103)
+
+The final classifier uses 18 primary ranges plus its crossing selector. The retained-timing proof compares the pinned balanced and expanded source trees, preserving the other targets and their exact selectors on the same workflow. It admits the exact validator change that reads those two capacities from the shared constants. The validator checks the complete matrix independently of an individual diagnostic's test work. Twelve additional shared build and test inputs match the exact [PR 572 change](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/572). The decision accepts their timing risk. The paired run measures the combined elapsed time.
 
 The [C10 integration decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7061521822) covers four more shared verifier and test input changes from [PR 573](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/573), which merged during sizing. The checker pins their exact combined input tree and requires matching target bytes, selectors, worker templates and configuration. The qualification keeps the actual commits and work recorded in each timing receipt.
 
@@ -326,6 +328,298 @@ Measured by script over the reports of campaign 41602164797 at `c878a9a`: 42 mut
 Estimate, 2026-11-03, not a measurement: about 127 s per isolated invocation, the sum of 95.4 s from start to first mutant test, 30.1 s for the longest test run and 1.6 s after the last, in that campaign's `single-action-configuration-p2` log. `single-action-configuration-p4` would then take about 5101 s instead of 3576 s.
 
 Limits: only `static readonly` declarations are isolated, and a mutant marked `static` elsewhere fails aggregation. Mutable static state that Stryker does not mark is not detected; at this change the seven targets declare no static field other than `static readonly` and `const` fields (checked by search). The [issue 340 receipt](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/6be908bf1a46910d0ad80b574073364a1fae3e40/docs/operations/evidence/issue-340/receipt.md) records the pre-merge proof, which is diagnostic, not acceptance.
+
+## Issue 598 consumer targets
+
+The companion runs 35 consumer jobs. Shard names identify the physical job that owns each measurement. Paths in the table are relative to `src/Parchwell.Verifier/`.
+
+| Target | Shard names | Jobs |
+| --- | --- | ---: |
+| `VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` | `consumer-judgement-p1` through `-p17`, plus `consumer-judgement-crossing` | 18 |
+| `Judge/ConsumerPhaseEvidence.cs` | `consumer-phase-evidence-p1-a`, `-p1-b`, `-p2-a`, `-p2-b`, `-p3` through `-p13`, plus `consumer-phase-evidence-crossing` | 16 |
+| `VerifyRun/Consumer/ConsumerRepeatExtension.cs` | `consumer-repeat-extension` | 1 |
+
+The full suite measured all 35 jobs. Each measurement is tied to its original source and provider archive. The S1 run showed which selections needed smaller spans or separate static-field cohorts. S2 supplies 29 accepted rows, including both pairs of static-field cohorts. S3 supplies the phase crossing row. S4 supplies judgement p2, p3 and crossing and phase p4 and p5. The maximum accepted estimate is 2,124 seconds for phase p5, below the 2,150-second sizing ceiling. [Measurements and verified receipts](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7288822662)
+
+| Source | Source commit | Sizing run, attempt 1 |
+| --- | --- | --- |
+| S1 | `6263cc5dda0e619da31d01a32437edc2da6f0cfb` | [46311310509](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46311310509) |
+| S2 | `fccd38839c7dfe6c9b5e17859f327a751f16e02a` | [46372402197](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46372402197) |
+| S3 | `23570363b49c92dffb881f2e486ad516d19155e1` | [46405186597](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46405186597) |
+| S4 | `db5e87e7546d6874f0234c2ed0ad6e72c79b73fa` | [46484390262](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46484390262) |
+
+To carry forward the 324 earlier estimates, the checker selects the approved prior commit, verifies its ancestry and runs that commit's checker against its own ledger. The records, evidence and physical selections must still match. The head may append the three targets, their mutation paths and their 35 companion jobs. It must preserve the coordinator, the ordering of existing rows, and the capacity and execution checks, including the reviewed consumer cohort additions to the runner. Every changed shared input needs its permitted assessment. For the new measurements the checker verifies the common input maps and each shard's original source, provider evidence, selector and timing against the candidate head. The full-suite check before publication runs on the publication's acceptance commit. [Approved bridge and measurement rules](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/8a9fd358b3473b8c4377da5c230ebb2f7596b70c/items/598/plan-consumer-c5-targets.md) | [Protected sizing approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7278524924)
+
+The sizing diagnostic found 1,114 killed identities and zero lost kills across 68 native reports. [Post-run diagnostic and manifest](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7288822662)
+
+### Fast-suite acceptance results
+
+The first-attempt acceptance campaign used `suite: fast` at commit `9cb8e4907db9a0fbe6e886b32b999ce1cfba424e`. The score numerator counts killed and timed-out mutants. The denominator also includes surviving and uncovered mutants. [Campaign summary and survivors](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46609562815/artifacts/15470450479) and [Terminal acceptance record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7306560667)
+
+| Target | Killed | Timeout | Survived | NoCoverage | CompileError | RuntimeError | Ignored | Score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ConsumerJudgement` | 625 | 0 | 94 | 0 | 46 | 0 | 25 | 625/719 (86.93%) |
+| `ConsumerPhaseEvidence` | 463 | 0 | 37 | 0 | 37 | 0 | 19 | 463/500 (92.60%) |
+| `ConsumerRepeatExtension` | 26 | 0 | 18 | 0 | 4 | 0 | 6 | 26/44 (59.09%) |
+
+The following rows list each surviving mutant and compile error by Stryker ID, start and end line and column, mutator and status. Survivor statuses come from the coordinator's reconciled `survivors.json`. Compile errors come from the native shard report linked above each table. The counts above also include ignored mutants.
+
+#### ConsumerJudgement
+
+[Native report for consumer-judgement-p15](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46609545054/artifacts/15467926068)
+
+| ID | Source span | Mutator | Status |
+| ---: | --- | --- | --- |
+| 19655 | 29:36-29:129 | Logical mutation | Survived |
+| 19656 | 29:36-29:110 | Logical mutation | Survived |
+| 19658 | 29:76-29:110 | Equality mutation | CompileError |
+| 19659 | 29:76-29:107 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19664 | 29:171-29:184 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19665 | 29:188-29:219 | Equality mutation | Survived |
+| 19668 | 29:225-29:238 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19669 | 29:242-29:273 | Equality mutation | Survived |
+| 19708 | 44:49-44:89 | Linq method mutation (FirstOrDefault() to First()) | Survived |
+| 19723 | 46:43-46:176 | Conditional (false) mutation | Survived |
+| 19724 | 46:43-46:96 | Logical mutation | Survived |
+| 19732 | 47:28-47:65 | Logical mutation | Survived |
+| 19743 | 49:81-49:98 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19756 | 56:34-56:74 | Logical mutation | CompileError |
+| 19757 | 56:43-56:74 | Equality mutation | CompileError |
+| 19762 | 56:75-56:94 | Equality mutation | CompileError |
+| 19763 | 56:75-56:94 | Equality mutation | Survived |
+| 19764 | 56:75-56:92 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19770 | 56:170-56:187 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19785 | 59:63-59:116 | Linq method mutation (Sum() to Max()) | Survived |
+| 19788 | 59:120-59:132 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19792 | 60:21-60:74 | Linq method mutation (Any() to All()) | Survived |
+| 19809 | 65:31-65:50 | Equality mutation | CompileError |
+| 19811 | 65:31-65:48 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19827 | 71:40-71:104 | Logical mutation | CompileError |
+| 19849 | 77:132-77:145 | Null coalescing mutation (remove right) | Survived |
+| 19858 | 78:43-78:62 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 19878 | 80:79-80:84 | UnaryMinusExpression to UnaryPlusExpression mutation | Survived |
+| 19886 | 84:41-84:57 | Equality mutation | CompileError |
+| 19887 | 84:41-84:54 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19891 | 87:37-87:52 | Equality mutation | CompileError |
+| 19893 | 87:37-87:50 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19899 | 88:26-88:41 | Equality mutation | CompileError |
+| 19901 | 88:26-88:39 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19913 | 92:180-92:192 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19914 | 92:207-92:219 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19922 | 92:297-92:419 | Conditional (false) mutation | Survived |
+| 19924 | 92:297-92:311 | Equality mutation | CompileError |
+| 19926 | 92:297-92:309 | Linq method mutation (Count() to Sum()) | CompileError |
+| 19928 | 92:330-92:343 | String mutation | Survived |
+| 19929 | 92:344-92:357 | String mutation | Survived |
+| 19938 | 94:28-94:61 | Linq method mutation (OrderBy() to OrderByDescending()) | Survived |
+| 19939 | 94:128-94:228 | Conditional (true) mutation | Survived |
+| 19943 | 94:159-94:186 | Linq method mutation (FirstOrDefault() to First()) | Survived |
+| 19953 | 103:61-103:133 | Remove checked expression | Survived |
+| 19959 | 106:21-106:50 | Linq method mutation (Any() to All()) | Survived |
+| 19960 | 106:54-106:134 | Logical mutation | Survived |
+| 19961 | 106:54-106:111 | Logical mutation | Survived |
+| 19966 | 106:113-106:134 | Equality mutation | Survived |
+| 19996 | 117:97-117:189 | Statement mutation | Survived |
+| 19998 | 120:101-120:176 | Conditional (true) mutation | Survived |
+| 19999 | 120:101-120:176 | Conditional (false) mutation | Survived |
+| 20000 | 120:101-120:118 | Equality mutation | Survived |
+| 20001 | 120:109-120:118 | String mutation | Survived |
+| 20012 | 122:61-122:197 | Statement mutation | Survived |
+| 20013 | 122:81-122:114 | String mutation | Survived |
+| 20014 | 122:148-122:163 | String mutation | Survived |
+| 20015 | 122:171-122:194 | String mutation | Survived |
+| 20020 | 124:35-124:104 | Linq method mutation (Order() to OrderDescending()) | Survived |
+| 20022 | 125:20-125:124 | Logical mutation | CompileError |
+| 20024 | 125:20-125:113 | Logical mutation | CompileError |
+| 20032 | 126:85-126:118 | String mutation | Survived |
+| 20033 | 126:163-126:190 | String mutation | Survived |
+| 20044 | 132:60-132:78 | Null coalescing mutation (remove right) | Survived |
+| 20047 | 132:101-132:119 | Null coalescing mutation (remove right) | Survived |
+| 20055 | 136:114-136:139 | Equality mutation | CompileError |
+| 20056 | 136:114-136:136 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20062 | 139:38-139:61 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20071 | 140:71-140:117 | Logical mutation | Survived |
+| 20090 | 142:49-142:62 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20091 | 142:73-142:96 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20094 | 150:32-150:46 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20097 | 150:91-150:105 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20100 | 151:27-151:59 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20101 | 151:63-151:109 | Equality mutation | Survived |
+| 20102 | 152:27-152:58 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20103 | 152:62-152:108 | Equality mutation | Survived |
+| 20107 | 154:26-154:45 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20111 | 156:37-156:138 | Linq method mutation (OrderBy() to OrderByDescending()) | Survived |
+| 20113 | 156:59-156:112 | Logical mutation | Survived |
+| 20117 | 156:86-156:112 | Equality mutation | Survived |
+| 20122 | 158:61-158:152 | Logical mutation | Survived |
+| 20123 | 158:61-158:107 | Logical mutation | Survived |
+| 20129 | 158:110-158:126 | Null coalescing mutation (remove right) | Survived |
+| 20130 | 159:31-159:95 | Linq method mutation (MinBy() to MaxBy()) | Survived |
+| 20141 | 163:69-163:89 | Null coalescing mutation (remove right) | Survived |
+| 20142 | 164:31-164:139 | Linq method mutation (MinBy() to MaxBy()) | Survived |
+| 20144 | 164:53-164:99 | Logical mutation | Survived |
+| 20150 | 164:101-164:132 | Equality mutation | Survived |
+| 20156 | 165:122-165:124 | UnaryMinusExpression to UnaryPlusExpression mutation | Survived |
+| 20157 | 166:23-167:52 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20165 | 166:79-166:110 | Equality mutation | Survived |
+| 20169 | 167:32-167:45 | Null coalescing mutation (remove right) | Survived |
+| 20174 | 167:72-167:83 | Equality mutation | Survived |
+| 20175 | 172:31-172:66 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20177 | 172:70-172:118 | Logical mutation | Survived |
+| 20182 | 173:60-173:79 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20185 | 174:33-174:51 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20197 | 175:52-175:71 | Linq method mutation (Any() to All()) | Survived |
+| 20207 | 176:71-176:92 | Arithmetic mutation | CompileError |
+| 20233 | 189:74-189:108 | Equality mutation | Survived |
+| 20235 | 193:32-193:46 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20238 | 194:26-194:45 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20247 | 195:58-195:88 | Equality mutation | Survived |
+| 20249 | 200:32-200:46 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20252 | 200:91-200:105 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20255 | 201:26-201:45 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20262 | 204:100-204:135 | Arithmetic mutation | CompileError |
+| 20263 | 205:36-205:95 | Logical mutation | CompileError |
+| 20264 | 205:45-205:95 | Equality mutation | CompileError |
+| 20265 | 205:121-205:134 | Arithmetic mutation | CompileError |
+| 20267 | 206:46-206:64 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20270 | 206:102-206:120 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20272 | 206:132-206:148 | String mutation | Survived |
+| 20275 | 208:52-209:48 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20282 | 208:108-208:138 | Equality mutation | Survived |
+| 20284 | 209:28-209:41 | Null coalescing mutation (remove right) | Survived |
+| 20301 | 215:49-215:95 | Logical mutation | Survived |
+| 20307 | 216:29-216:136 | Conditional (false) mutation | Survived |
+| 20314 | 217:29-217:40 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20317 | 217:73-217:84 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20320 | 217:113-217:124 | Linq method mutation (Count() to Sum()) | CompileError |
+| 20329 | 224:53-224:99 | Logical mutation | Survived |
+| 20338 | 224:133-224:149 | Null coalescing mutation (remove right) | Survived |
+| 20342 | 225:81-225:104 | Arithmetic mutation | CompileError |
+| 20348 | 229:32-229:46 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20351 | 229:91-229:105 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20356 | 232:31-232:170 | Linq method mutation (MinBy() to MaxBy()) | Survived |
+| 20359 | 232:53-232:99 | Logical mutation | Survived |
+| 20366 | 232:120-232:128 | Linq method mutation (All() to Any()) | Survived |
+| 20368 | 232:133-232:149 | Null coalescing mutation (remove right) | Survived |
+| 20373 | 233:64-233:87 | Arithmetic mutation | CompileError |
+| 20379 | 241:32-241:46 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20382 | 242:20-242:52 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20384 | 244:19-244:38 | Linq method mutation (Single() to SingleOrDefault()) | Survived |
+| 20387 | 245:26-245:143 | Linq method mutation (Order() to OrderDescending()) | Survived |
+| 20400 | 246:108-246:126 | Equality mutation | Survived |
+| 20403 | 247:14-247:27 | Null coalescing mutation (remove right) | Survived |
+| 20421 | 254:47-254:53 | String mutation | Survived |
+| 20422 | 254:106-254:113 | String mutation | Survived |
+
+#### ConsumerPhaseEvidence
+
+[Native report for consumer-phase-evidence-p9](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46609545054/artifacts/15468546319)
+
+| ID | Source span | Mutator | Status |
+| ---: | --- | --- | --- |
+| 7948 | 31:29-31:60 | String mutation | Survived |
+| 7950 | 31:89-31:124 | String mutation | Survived |
+| 7951 | 32:9-32:44 | String mutation | Survived |
+| 7952 | 32:46-32:75 | String mutation | Survived |
+| 7953 | 32:77-32:100 | String mutation | Survived |
+| 7954 | 33:9-33:42 | String mutation | Survived |
+| 7955 | 33:44-33:81 | String mutation | Survived |
+| 7956 | 33:83-33:112 | String mutation | Survived |
+| 7957 | 34:9-34:47 | String mutation | Survived |
+| 7959 | 34:81-34:113 | String mutation | Survived |
+| 7960 | 35:9-35:40 | String mutation | Survived |
+| 8020 | 83:13-84:60 | Logical mutation | CompileError |
+| 8021 | 83:13-84:60 | Negate expression | CompileError |
+| 8022 | 83:13-83:110 | Logical mutation | CompileError |
+| 8038 | 89:25-89:139 | Logical mutation | CompileError |
+| 8039 | 89:25-89:104 | Logical mutation | CompileError |
+| 8043 | 89:121-89:139 | Logical mutation | CompileError |
+| 8090 | 102:17-102:113 | Logical mutation | CompileError |
+| 8092 | 102:17-102:97 | Logical mutation | CompileError |
+| 8139 | 128:62-128:67 | Boolean mutation | Survived |
+| 8142 | 132:64-132:69 | Boolean mutation | Survived |
+| 8144 | 135:29-135:49 | Equality mutation | CompileError |
+| 8146 | 135:37-135:49 | Linq method mutation (Count() to Sum()) | CompileError |
+| 8166 | 147:17-147:109 | Logical mutation | CompileError |
+| 8168 | 147:17-147:95 | Logical mutation | CompileError |
+| 8186 | 152:60-152:170 | Logical mutation | CompileError |
+| 8187 | 152:60-152:149 | Logical mutation | CompileError |
+| 8195 | 157:76-157:81 | Boolean mutation | Survived |
+| 8203 | 161:37-161:141 | Logical mutation | CompileError |
+| 8204 | 161:37-161:127 | Logical mutation | CompileError |
+| 8211 | 162:82-162:120 | Logical mutation | CompileError |
+| 8234 | 171:13-171:121 | Logical mutation | CompileError |
+| 8236 | 171:13-171:101 | Logical mutation | CompileError |
+| 8285 | 186:60-186:142 | Logical mutation | CompileError |
+| 8286 | 186:60-186:128 | Logical mutation | CompileError |
+| 8298 | 191:13-192:92 | Logical mutation | CompileError |
+| 8299 | 191:13-192:92 | Negate expression | CompileError |
+| 8310 | 203:17-203:104 | Logical mutation | CompileError |
+| 8311 | 203:17-203:104 | Negate expression | CompileError |
+| 8312 | 203:17-203:91 | Logical mutation | CompileError |
+| 8320 | 204:17-204:33 | Equality mutation | CompileError |
+| 8322 | 204:17-204:29 | Linq method mutation (Count() to Sum()) | CompileError |
+| 8336 | 213:126-213:131 | Boolean mutation | Survived |
+| 8347 | 216:54-216:71 | String mutation | Survived |
+| 8348 | 216:75-216:96 | String mutation | Survived |
+| 8349 | 216:100-216:118 | String mutation | Survived |
+| 8354 | 218:65-218:70 | Boolean mutation | Survived |
+| 8357 | 222:17-222:125 | Logical mutation | CompileError |
+| 8358 | 222:17-222:125 | Negate expression | CompileError |
+| 8359 | 222:17-222:103 | Logical mutation | CompileError |
+| 8375 | 227:55-227:123 | Logical mutation | Survived |
+| 8391 | 231:62-231:67 | Boolean mutation | Survived |
+| 8401 | 236:13-239:14 | Block removal mutation | Survived |
+| 8402 | 238:21-238:89 | Logical mutation | Survived |
+| 8406 | 238:98-238:103 | Boolean mutation | Survived |
+| 8414 | 250:57-250:62 | Boolean mutation | Survived |
+| 8430 | 288:9-288:54 | Statement mutation | Survived |
+| 8431 | 289:9-289:56 | Statement mutation | Survived |
+| 8438 | 290:77-290:97 | Equality mutation | CompileError |
+| 8439 | 290:77-290:92 | Linq method mutation (Count() to Sum()) | CompileError |
+| 8443 | 291:28-291:82 | Logical mutation | Survived |
+| 8444 | 291:28-291:56 | Equality mutation | CompileError |
+| 8445 | 291:28-291:51 | Linq method mutation (Count() to Sum()) | CompileError |
+| 8446 | 291:60-291:82 | Equality mutation | CompileError |
+| 8447 | 291:60-291:77 | Linq method mutation (Count() to Sum()) | CompileError |
+| 8462 | 300:30-300:69 | Remove checked expression | Survived |
+| 8464 | 300:71-300:111 | Remove checked expression | Survived |
+| 8466 | 301:21-301:70 | Remove checked expression | Survived |
+| 8468 | 301:72-301:121 | Remove checked expression | Survived |
+| 8469 | 301:80-301:88 | Linq method mutation (Sum() to Max()) | Survived |
+| 8470 | 303:39-303:57 | Block removal mutation | Survived |
+| 8488 | 309:43-309:52 | String mutation | Survived |
+| 8502 | 311:32-311:103 | Linq method mutation (Order() to OrderDescending()) | Survived |
+| 8503 | 311:32-311:56 | Linq method mutation (Concat() to Except()) | Survived |
+
+#### ConsumerRepeatExtension
+
+[Native report for consumer-repeat-extension](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46609545054/artifacts/15467594222)
+
+| ID | Source span | Mutator | Status |
+| ---: | --- | --- | --- |
+| 19584 | 15:52-17:172 | Conditional (true) mutation | Survived |
+| 19587 | 16:76-16:102 | String mutation | Survived |
+| 19588 | 16:104-16:138 | String mutation | Survived |
+| 19589 | 17:64-17:171 | Bitwise mutation | Survived |
+| 19591 | 24:121-24:126 | Boolean mutation | Survived |
+| 19596 | 35:100-35:105 | Boolean mutation | Survived |
+| 19601 | 36:105-36:128 | String mutation | Survived |
+| 19606 | 40:24-40:71 | Equality mutation | Survived |
+| 19608 | 40:72-40:137 | Statement mutation | Survived |
+| 19609 | 40:110-40:135 | String mutation | Survived |
+| 19613 | 43:66-43:134 | Logical mutation | CompileError |
+| 19614 | 43:66-43:105 | Logical mutation | CompileError |
+| 19616 | 44:61-44:89 | Linq method mutation (Append() to Prepend()) | Survived |
+| 19617 | 44:113-44:148 | String mutation | Survived |
+| 19618 | 44:178-44:198 | String mutation | Survived |
+| 19619 | 47:45-47:220 | Logical mutation | Survived |
+| 19622 | 47:102-47:220 | Logical mutation | CompileError |
+| 19625 | 47:102-47:154 | Logical mutation | CompileError |
+| 19628 | 49:72-49:100 | Linq method mutation (Append() to Prepend()) | Survived |
+| 19630 | 54:26-54:80 | Linq method mutation (Order() to OrderDescending()) | Survived |
+| 19632 | 56:83-56:88 | Boolean mutation | Survived |
+| 19637 | 58:101-58:106 | Boolean mutation | Survived |
 
 ## Issue 601 test-side cached state
 
