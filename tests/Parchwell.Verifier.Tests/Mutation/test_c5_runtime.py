@@ -5444,6 +5444,8 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
             'third suffix': text.replace('zip(("a", "b"), (range(7991', 'zip(("a", "b", "c"), (range(7991', 1),
             'fifth key': text[:p2] + text[p2:].replace('"identities": {', '"extra": 1, "identities": {', 1),
             'p2 start one above p1 end': text.replace('(range(8007, 8015), range(8015, 8022))', '(range(8008, 8015), range(8015, 8022))', 1),
+            # A loop body that drops one cohort identity is not a change of the places the plan allows (2.3 item 10 (b)).
+            'p1 loop body': text.replace('"consumer-phase-evidence-p1", tuple(map(str, identifiers))', '"consumer-phase-evidence-p1", tuple(map(str, identifiers))[1:]', 1),
         }
         for name, changed in changes.items():
             with self.subTest(change=name):
@@ -5691,6 +5693,11 @@ class SyntheticC06SourceTests(unittest.TestCase):
                     result = self.check(R, path)
                     self.assertEqual('rejected', result['status'])
                     self.assertIn('missing_measurement', result['reasons'])
+            # observed_seconds 0 is refused earlier, by the timing evidence shape, so `check` reports invalid_input
+            altered = copy.deepcopy(config)
+            altered['timing_evidence'][shard].update(observed_seconds=0)
+            self.write(path, altered)
+            self.assertEqual({'status': 'rejected', 'reasons': ['invalid_input']}, self.check(R, path))
 
     # V22
     def test_the_runner_assessment_needs_the_pin_and_both_citations(self):
@@ -5731,7 +5738,16 @@ class SyntheticC06SourceTests(unittest.TestCase):
             self.assertEqual(config['targets'][extension], renewed['targets'][extension])
             timing = renewed['timing_evidence']['consumer-repeat-extension']
             binding = timing['timing_inputs_sha256']
+            # The extension keeps what main records: its evidence row and timing entry were measured at the #598
+            # sizing source `consumer_sizing_source` names for it (CONSUMER_S2), its context at CONSUMER_S4, and the
+            # digest of its receipt is the pinned one. Plan 4C V30 (c) says CONSUMER_S4 for all three.
+            row = next(e for e in renewed['targets'][extension]['evidence'] if e['sha256'] == timing['artifact_sha256'])
+            self.assertEqual(runtime.consumer_sizing_source('consumer-repeat-extension'), timing['source_commit'])
+            self.assertEqual(timing['source_commit'], row['source_commit'])
             self.assertEqual(runtime.CONSUMER_S4, renewed['timing_inputs'][binding]['source_commit'])
+            item = renewed['targets'][extension]['shards']['consumer-repeat-extension']
+            self.assertEqual(runtime.CONSUMER_RECEIPTS['consumer-repeat-extension'],
+                             runtime.digest(runtime.canonical({'target': extension, 'item': item, 'timing': timing, 'evidence': row})))
             altered = copy.deepcopy(renewed)
             altered['timing_inputs'][binding]['source_commit'] = self.s2
             self.write(path, altered)

@@ -2431,7 +2431,7 @@ def consumer_physical_descriptor(runner, name, source):
 
 @functools.lru_cache(maxsize=4)
 def consumer_sizing_descriptors(ref):
-    """Only execute one of the three immutable, reviewed measurement runners."""
+    """Only execute one of the immutable, reviewed measurement runners: S2, S3, S4 and, once set, C06_S."""
     if ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4) and (C06_S is None or ref != C06_S):
         raise ValueError('unknown consumer sizing source')
     runner = ModuleType('consumer_sizing_' + ref)
@@ -2805,7 +2805,8 @@ def c06_cohort_regions(data):
     The loops are the two adjacent top-level `for suffix, identifiers in zip(("a", "b"), (range(a, b), range(b, c)),
     strict=True)` statements with integers a < b < c whose bodies name consumer-phase-evidence-p1 and then
     consumer-phase-evidence-p2, the second starting where the first ends. The literals are the two annotated
-    CohortDefinition declarations in that order (runner_literals checks their four keys and ownership).
+    CohortDefinition declarations in that order (runner_literals checks their four keys and ownership). The third
+    item is the integers of the two loops and the fourth the dumped bodies of both loops, which the caller compares.
     """
     text = data.decode('utf-8')
     tree = ast.parse(text)
@@ -2854,7 +2855,8 @@ def c06_cohort_regions(data):
     if (len(literals) != 2 or literals[1][0] != literals[0][0] + 1
             or [n.target.id for _, n in literals] != ['CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT']):
         return None
-    return (span(loops[0][1])[0], span(loops[1][1])[1]), (span(literals[0][1])[0], span(literals[1][1])[1]), triples
+    bodies = [ast.dump(statement) for _, node in loops for statement in node.body]
+    return (span(loops[0][1])[0], span(loops[1][1])[1]), (span(literals[0][1])[0], span(literals[1][1])[1]), triples, bodies
 
 
 def c06_runner_transition(prior, measured):
@@ -2878,7 +2880,8 @@ def c06_runner_transition(prior, measured):
                 return False
             for start, end in sorted(regions[:2], reverse=True):
                 data = data[:start] + data[end:]
-            remaining.append(data)
+            remaining.append((data, regions[3]))
+        # What is left outside the two removed regions, and the loop bodies inside the first, must be equal.
         return remaining[0] == remaining[1]
     except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError):
         return False
