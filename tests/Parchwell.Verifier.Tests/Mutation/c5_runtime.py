@@ -616,9 +616,11 @@ def input_maps(ref, declared_targets=None):
 def campaign_validator_is_reviewed(ref, result):
     """True when the tree holds the one reviewed validator and nothing that runs it inside a shard job."""
     # The runner before issue 602 stays reviewed, so trees that predate the full-suite mode keep their recorded hash.
-    if (result.get(CAMPAIGN_VALIDATOR) != CAMPAIGN_VALIDATOR_PIN
-            or result.get(RUNNER) not in (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0],
-                                           CONSUMER_RUNNER_EXECUTION_SHA256)):
+    # The runner at the C06 re-cut source (C06_S) is reviewed too, so a tree that descends from it keeps recording the
+    # validator's base hash, as the #598 consumer runner does (issue 650, items/650/plan-c06-run.md 3C.7 M8b).
+    reviewed_runners = (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0], CONSUMER_RUNNER_EXECUTION_SHA256,
+                        *((C06_RUNNER_EXECUTION_SHA256,) if C06_RUNNER_EXECUTION_SHA256 else ()))
+    if result.get(CAMPAIGN_VALIDATOR) != CAMPAIGN_VALIDATOR_PIN or result.get(RUNNER) not in reviewed_runners:
         return False
     companion = blob(ref, COMPANION_WORKFLOW).decode('utf-8')
     coordinator = blob(ref, WORKFLOW).decode('utf-8').partition('\n  aggregate:\n')[0]
@@ -998,6 +1000,15 @@ TYPED_COHORTS = {
     'CONSUMER_PHASE_EVIDENCE_P1_COHORT': ('consumer-phase-evidence-p1', range(7948, 7963), {'7948', '7956'}),
     'CONSUMER_PHASE_EVIDENCE_P2_COHORT': ('consumer-phase-evidence-p2', range(7963, 7976), {'7963', '7970'}),
 }
+# The ownership a runner at the C06 re-cut source declares for the same typed cohorts. A runner follows one whole
+# table, either the one above (every runner up to the #598 consumer sizing source S4) or this one, never a mixture,
+# so every older runner stays parseable (issue 650, items/650/plan-c06-run.md 3C.7 M8b).
+TYPED_COHORTS_S = {
+    **TYPED_COHORTS,
+    'CONSUMER_PHASE_EVIDENCE_P1_COHORT': ('consumer-phase-evidence-p1', range(7991, 8007), {'7991', '7999'}),
+    'CONSUMER_PHASE_EVIDENCE_P2_COHORT': ('consumer-phase-evidence-p2', range(8007, 8022), {'8007', '8015'}),
+}
+TYPED_COHORT_TABLES = (TYPED_COHORTS, TYPED_COHORTS_S)
 
 
 def runner_literals(data, legacy=False, mask_names=None):
@@ -1029,6 +1040,7 @@ def runner_literals(data, legacy=False, mask_names=None):
                 and (node.id not in codecs or node is not codecs[node.id].target)):
             raise ValueError('typed cohort declaration rebound')
     values = {name: ast.literal_eval(node.value) for name, node in assignments.items()}
+    declared = {}
     for name, codec in codecs.items():
         # literal_eval accepts duplicate keys, including in nested dictionaries.
         for node in ast.walk(codec.value):
@@ -1043,10 +1055,9 @@ def runner_literals(data, legacy=False, mask_names=None):
                        for key in ('source_sha256', 'inventory_sha256'))):
             raise ValueError('invalid typed cohort declaration')
         identities, bootstrap = declaration['identities'], declaration['bootstrap']
-        _, references, first_members = TYPED_COHORTS[name]
-        if (not isinstance(identities, dict) or set(identities) != set(map(str, references))
-                or not isinstance(bootstrap, dict) or set(bootstrap) != first_members):
+        if not isinstance(identities, dict) or not isinstance(bootstrap, dict):
             raise ValueError('invalid typed cohort ownership')
+        declared[name] = (set(identities), set(bootstrap))
         def valid_span(span):
             return (isinstance(span, tuple) and len(span) == 2
                     and all(type(n) is int and n >= 0 for n in span) and span[0] < span[1])
@@ -1065,6 +1076,10 @@ def runner_literals(data, legacy=False, mask_names=None):
                         or any(type(n) is not int or n < 1 for n in point.values())):
                     raise ValueError('invalid typed cohort location')
         values[name] = declaration
+    if codecs and not any(
+            all(name in table and declared[name] == (set(map(str, table[name][1])), table[name][2]) for name in codecs)
+            for table in TYPED_COHORT_TABLES):
+        raise ValueError('invalid typed cohort ownership')
     targets, cuts = values['TARGETS'], values['PRIMARY_CUTS']
     if (not isinstance(targets, dict) or not targets or any(
             not isinstance(k, str) or not k or not isinstance(v, tuple) or len(v) != 2
@@ -1897,7 +1912,7 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                 if equivalent:
                     continue
             if (key == 'shared_inputs' and path in NON_RENEWABLE
-                    and (measured.get(path), current.get(path)) not in EXACT_TIMING_PAIRS.get(path, ())):
+                    and (measured.get(path), current.get(path)) not in exact_timing_pairs(path)):
                 errors.add('invalid_renewal')
             if key == 'target_sources' and path == owner:
                 errors.add('invalid_renewal')
@@ -2414,10 +2429,10 @@ def consumer_physical_descriptor(runner, name, source):
             runner.shard_span(name, source), runner.shard_static_regions(name, source), isolated)
 
 
-@functools.lru_cache(maxsize=3)
+@functools.lru_cache(maxsize=4)
 def consumer_sizing_descriptors(ref):
     """Only execute one of the three immutable, reviewed measurement runners."""
-    if ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4):
+    if ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4) and (C06_S is None or ref != C06_S):
         raise ValueError('unknown consumer sizing source')
     runner = ModuleType('consumer_sizing_' + ref)
     runner.__file__ = workflow.__file__
@@ -2521,6 +2536,60 @@ def consumer_measurement_layout(head):
         return None
 
 
+C06_TARGET_PATHS = ('Judge/ConsumerPhaseEvidence.cs', 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs')
+
+
+def c06_descends(head):
+    """True when the C06 re-cut source S is set and is an ancestor of `head` (or is `head`)."""
+    if C06_S is None or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
+        return False
+    try:
+        git('merge-base', '--is-ancestor', C06_S, head)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    return True
+
+
+@functools.lru_cache(maxsize=8)
+def c06_measurement_layout(head):
+    """The measured maps of S4 (the extension record) and of C06_S (the 34 shards of the two re-cut targets), or None.
+
+    Returns (maps_at_s4, maps_at_s), each a (shared_inputs, target_sources) pair, or None. For a head that does not
+    descend from S nothing changes: the caller keeps using consumer_measurement_layout.
+    """
+    try:
+        if not c06_descends(head) or CONSUMER_S4 == C06_S:
+            return None
+        git('merge-base', '--is-ancestor', CONSUMER_S4, C06_S)
+        at_s4, at_s, current = proof_tree(CONSUMER_S4), proof_tree(C06_S), proof_tree(head)
+        old, new = at_s4[2], at_s[2]
+        if (old[0].get(RUNNER) != CONSUMER_RUNNER_EXECUTION_SHA256 or new[0].get(RUNNER) != C06_RUNNER_EXECUTION_SHA256
+                or not c06_runner_transition(blob(CONSUMER_S4, RUNNER), blob(C06_S, RUNNER))):
+            return None
+        # Every non-renewable input of S equals S4's, except the runner (proved above). The head equals S.
+        if (any(new[0].get(p) != old[0].get(p) for p in NON_RENEWABLE if p != RUNNER)
+                or any(current[2][0].get(p) != new[0].get(p) for p in NON_RENEWABLE)
+                or current[2][1] != new[1] or current[3] != at_s[3] or current[4] != at_s[4]):
+            return None
+        for path in (WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR,
+                     'tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py',
+                     'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json'):
+            if len({blob(ref, path) for ref in (CONSUMER_S4, C06_S, head)}) != 1:
+                return None
+        if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (CONSUMER_S4, C06_S, head)}) != 1:
+            return None
+        before, after = consumer_sizing_descriptors(CONSUMER_S4), consumer_sizing_descriptors(C06_S)
+        live = consumer_descriptors_at(head, workflow)
+        changed = {path for path in C06_TARGET_PATHS}
+        if (set(before) != set(after) or len(after) != 359 or after != live
+                or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
+                or any(before[name] != after[name] for name, path in workflow.SHARDS.items() if path not in changed)):
+            return None
+        return old, new
+    except BRIDGE_ERRORS:
+        return None
+
+
 # Canonical {physical name: same-target hosted_complete evidence} from the
 # 35 authenticated S2/S3/S4 receipts. This pin is independent of estimates.
 CONSUMER_PROVIDER_INVENTORY_SHA256 = '8bfc26bd3ac24dba2737fef85937556397c36713cf1ec4e5cbfe801df46c97a7'
@@ -2547,8 +2616,15 @@ def github_artifact_id(locator):
     return match.group(1) if match else None
 
 
-def consumer_receipt_inventory(config, paths):
+def c06_receipts():
+    """Receipt digests of a head that descends from S: the extension's S4 receipt and the 34 shards measured at S."""
+    return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **C06_RECEIPTS}
+
+
+def consumer_receipt_inventory(config, paths, c06=False):
     """Match each measured name to its original source and unique provider archive."""
+    receipts = c06_receipts() if c06 else CONSUMER_RECEIPTS
+    inventory_sha256 = C06_PROVIDER_INVENTORY_SHA256 if c06 else CONSUMER_PROVIDER_INVENTORY_SHA256
     inventory = {}
     for path in paths:
         record = config['targets'].get(path, {})
@@ -2568,8 +2644,7 @@ def consumer_receipt_inventory(config, paths):
             inventory[name] = entry
     # The pinned mapping authenticates source, kind, locator/ID, digest and
     # receipt metadata for each name, including distinct artifact IDs/digests.
-    if (inventory.keys() != CONSUMER_RECEIPTS.keys()
-            or digest(canonical(inventory)) != CONSUMER_PROVIDER_INVENTORY_SHA256):
+    if inventory.keys() != receipts.keys() or digest(canonical(inventory)) != inventory_sha256:
         return False
 
     # Inspect claims outside the three owning targets as well. Historical
@@ -2594,10 +2669,20 @@ def consumer_timing_within_limits(observed, estimated, workers):
     return 0 < observed <= min(2650, estimated) and estimated <= 2150 and workers in (1, 2)
 
 
-def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline):
+def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None):
+    """Link a consumer shard's timing to its receipt. `c06` is c06_measurement_layout(head) for a head that descends from S.
+
+    A shard measured at S (a key of C06_RECEIPTS) is linked through S's maps, S as the context and timing source and its
+    own receipt. The extension keeps its S4 context, maps and receipt, which the same layout supplies.
+    """
+    receipts, source, expected = CONSUMER_RECEIPTS, CONSUMER_S4, consumer_sizing_source(shard)
+    if c06 is not None:
+        maps = None if c06 is None else (c06[1] if shard in C06_RECEIPTS else c06[0])
+        if shard in C06_RECEIPTS:
+            receipts, source, expected = C06_RECEIPTS, C06_S, C06_S
     if (maps is None or maps != (context['shared_inputs'], context['target_sources'])
-            or context.get('source_commit') != CONSUMER_S4 or timing.get('kind') != 'measured'
-            or timing['source_commit'] != consumer_sizing_source(shard)
+            or context.get('source_commit') != source or timing.get('kind') != 'measured'
+            or timing['source_commit'] != expected
             or not consumer_timing_within_limits(timing['observed_seconds'], item['estimated_seconds'],
                                                 timing['observed_workers'])
             or not has_shard_timing(shard, path, record, item, timing, baseline)):
@@ -2605,7 +2690,7 @@ def consumer_timing_linked(maps, context, shard, path, record, item, timing, bas
     evidence = [row for row in record['evidence'] if row['sha256'] == timing['artifact_sha256']]
     return (len(evidence) == 1 and evidence[0]['kind'] == 'hosted_complete'
             and digest(canonical({'target': path, 'item': item, 'timing': timing, 'evidence': evidence[0]}))
-            == CONSUMER_RECEIPTS[shard])
+            == receipts[shard])
 
 
 # Each prior's checker authenticates the earlier entries in this table.
@@ -2680,6 +2765,7 @@ class AdditiveBridge(NamedTuple):
     config_matches: bool
     layout_matches: bool
     consumer_runner_matches: bool
+    c06: bool = False
 
 
 def consumer_runner_transition(prior, measured):
@@ -2697,6 +2783,105 @@ def consumer_runner_transition(prior, measured):
         start = reduced.index(begin)
         reduced = reduced[:start] + reduced[reduced.index(end, start):]
     return reduced == original
+
+
+# The C06 re-cut of the two consumer targets that C06 changes (issue 650, items/650/plan-c06-run.md 3C.7 M8b).
+# They stay unset until the hosted sizing run has produced their values, and while C06_S is None every function
+# below behaves as it did before the re-cut. C06_S is the full SHA of the source commit the 34 shards were measured at;
+# C06_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at that commit; C06_RECEIPTS maps each of the 34
+# shard names to its receipt digest, computed as CONSUMER_RECEIPTS is.
+C06_S = None
+C06_RUNNER_EXECUTION_SHA256 = None
+C06_RECEIPTS = {}
+C06_PROVIDER_INVENTORY_SHA256 = None
+C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2')
+C06_RUNNER_CITATIONS = ('items/650/plan-c06-run.md', 'issues/650#issuecomment-7336058091')
+C06_ASSESSMENT_CITATIONS = ('items/650/plan-c06-run.md', 'issues/650#issuecomment-7305212763')
+
+
+def c06_cohort_regions(data):
+    """Return the byte ranges of the two cohort loops and the two cohort literals, or None when they are not as pinned.
+
+    The loops are the two adjacent top-level `for suffix, identifiers in zip(("a", "b"), (range(a, b), range(b, c)),
+    strict=True)` statements with integers a < b < c whose bodies name consumer-phase-evidence-p1 and then
+    consumer-phase-evidence-p2, the second starting where the first ends. The literals are the two annotated
+    CohortDefinition declarations in that order (runner_literals checks their four keys and ownership).
+    """
+    text = data.decode('utf-8')
+    tree = ast.parse(text)
+    offsets = [0]
+    for line in data.decode('utf-8').splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line.encode('utf-8')))
+
+    def span(node):
+        return offsets[node.lineno - 1], offsets[node.end_lineno]
+
+    def loop_ints(node):
+        iterator = node.iter
+        if (not isinstance(node, ast.For) or not isinstance(node.target, ast.Tuple)
+                or [ast.dump(e) for e in node.target.elts] != [ast.dump(ast.Name('suffix', ast.Store())), ast.dump(ast.Name('identifiers', ast.Store()))]
+                or node.orelse or not isinstance(iterator, ast.Call) or ast.dump(iterator.func) != ast.dump(ast.Name('zip', ast.Load()))
+                or len(iterator.args) != 2 or [k.arg for k in iterator.keywords] != ['strict']
+                or ast.dump(iterator.keywords[0].value) != ast.dump(ast.Constant(True))):
+            return None
+        labels, ranges = iterator.args
+        if ast.literal_eval(labels) != ('a', 'b') or not isinstance(ranges, ast.Tuple) or len(ranges.elts) != 2:
+            return None
+        numbers = []
+        for call in ranges.elts:
+            if (not isinstance(call, ast.Call) or ast.dump(call.func) != ast.dump(ast.Name('range', ast.Load()))
+                    or call.keywords or len(call.args) != 2
+                    or any(not isinstance(a, ast.Constant) or type(a.value) is not int for a in call.args)):
+                return None
+            numbers.append((call.args[0].value, call.args[1].value))
+        (a, b), (b2, c) = numbers
+        return (a, b, c) if b == b2 and 0 <= a < b < c else None
+
+    loops = [(index, node) for index, node in enumerate(tree.body)
+             if isinstance(node, ast.For) and 'consumer-phase-evidence-p' in ast.get_source_segment(text, node)]
+    if len(loops) != 2 or loops[1][0] != loops[0][0] + 1:
+        return None
+    triples = [loop_ints(node) for _, node in loops]
+    if None in triples or triples[1][0] != triples[0][2]:
+        return None
+    for (_, node), owner in zip(loops, C06_COHORT_OWNERS):
+        body = ast.get_source_segment(text, node.body[0]) if len(node.body) == 1 else ''
+        if owner + '-{suffix}' not in body or body.count(owner) != 2:
+            return None
+    literals = [(index, node) for index, node in enumerate(tree.body)
+                if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                and node.target.id in ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT')]
+    if (len(literals) != 2 or literals[1][0] != literals[0][0] + 1
+            or [n.target.id for _, n in literals] != ['CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT']):
+        return None
+    return (span(loops[0][1])[0], span(loops[1][1])[1]), (span(literals[0][1])[0], span(literals[1][1])[1]), triples
+
+
+def c06_runner_transition(prior, measured):
+    """True only when `measured` (the runner at S) differs from `prior` (the runner at S4) in the cohort places of M8a.
+
+    Both runners must carry their pinned execution hashes. The two cohort loops and the two cohort literals are
+    removed from each, after the TARGETS and PRIMARY_CUTS tables are masked, and what remains must be byte equal.
+    """
+    try:
+        if (C06_RUNNER_EXECUTION_SHA256 is None
+                or digest(execution_runner(prior)) != CONSUMER_RUNNER_EXECUTION_SHA256
+                or digest(execution_runner(measured)) != C06_RUNNER_EXECUTION_SHA256):
+            return False
+        masks = {'TARGETS', 'PRIMARY_CUTS'}
+        _, original = runner_literals(prior, mask_names=masks)
+        _, reduced = runner_literals(measured, mask_names=masks)
+        remaining = []
+        for data in (original, reduced):
+            regions = c06_cohort_regions(data)
+            if regions is None:
+                return False
+            for start, end in sorted(regions[:2], reverse=True):
+                data = data[:start] + data[end:]
+            remaining.append(data)
+        return remaining[0] == remaining[1]
+    except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError):
+        return False
 
 
 @functools.cache
@@ -2722,6 +2907,14 @@ def historical_consumer_runner():
     return approved
 
 
+@functools.cache
+def historical_c06_runner():
+    """Prove the transition from the S4 runner to the one at S once; return S's reviewed executable bytes."""
+    if C06_S is None or not c06_runner_transition(blob(CONSUMER_S4, RUNNER), blob(C06_S, RUNNER)):
+        raise ValueError('unreviewed C06 runner transition')
+    return runner_literals(blob(C06_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
+
+
 def additive_bridge(head, entry):
     """Check ancestry, prior qualification, table order, configuration, placement and execution bytes."""
     prior, keys = entry
@@ -2738,7 +2931,8 @@ def additive_bridge(head, entry):
             new, head_bytes = runner_literals(blob(head, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
             if entry == CONSUMER_BRIDGE:
                 git('merge-base', '--is-ancestor', CONSUMER_S4, head)
-                consumer_runner_matches = head_bytes == historical_consumer_runner()
+                consumer_runner_matches = head_bytes == (
+                    historical_c06_runner() if c06_descends(head) else historical_consumer_runner())
                 runner_matches = consumer_runner_matches
             else:
                 _, prior_bytes = runner_literals(blob(prior, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
@@ -2761,10 +2955,12 @@ def additive_bridge(head, entry):
                 and runner_matches
                 and blob(head, CAMPAIGN_VALIDATOR) == blob(prior, CAMPAIGN_VALIDATOR)
                 and outside_matrix(companion) == outside_matrix(old_companion))
-            return AdditiveBridge(paths, citations, proof, config_matches, layout_matches, consumer_runner_matches)
+            return AdditiveBridge(paths, citations, proof, config_matches, layout_matches, consumer_runner_matches,
+                                  entry == CONSUMER_BRIDGE and c06_descends(head))
     except BRIDGE_ERRORS:
         pass
-    return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches)
+    return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches,
+                          entry == CONSUMER_BRIDGE and c06_descends(head))
 
 
 @functools.cache
@@ -2791,9 +2987,11 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
         for path in assessments.keys() | old.keys() | required:
             item = assessments.get(path)
             if kind == 'shared_inputs' and path == RUNNER and bridge.consumer_runner_matches:
-                citations = ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
-                if (item is None or item['current_sha256'] != CONSUMER_RUNNER_EXECUTION_SHA256
-                        or current.get(path) != CONSUMER_RUNNER_EXECUTION_SHA256
+                pin, citations = CONSUMER_RUNNER_EXECUTION_SHA256, ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
+                if bridge.c06:
+                    # The pin is the C06 runner's, and the basis cites the plan and the decision that authorize that runner.
+                    pin, citations = C06_RUNNER_EXECUTION_SHA256, citations + C06_RUNNER_CITATIONS
+                if (item is None or item['current_sha256'] != pin or current.get(path) != pin
                         or not all(any(c in line for line in item['basis']) for c in citations)):
                     return {'unaccounted_inputs'}
             elif kind == 'shared_inputs' and path in moved and path not in context[kind]:
@@ -2814,7 +3012,11 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
                 earlier = prepared.get(path, old.get(path, {})).get('basis', [])
                 if (item is None or item['basis'][:len(earlier)] != earlier
                         or len(item['basis']) <= len(earlier) or not bridge.citations
-                        or not all(any(c in line for line in item['basis']) for c in bridge.citations)):
+                        or not (all(any(c in line for line in item['basis']) for c in bridge.citations)
+                                # A head that descends from C06_S may cite the C06 plan and decision in the lines it
+                                # appends instead: a path that C06 changes first has no #598 line to carry forward.
+                                or (bridge.c06 and all(any(c in line for line in item['basis'][len(earlier):])
+                                                       for c in C06_ASSESSMENT_CITATIONS)))):
                     return {'unaccounted_inputs'}
             elif item != old.get(path) or (kind == 'shared_inputs' and current.get(path) != old_shared.get(path)):
                 return {'unaccounted_inputs'}
@@ -2850,9 +3052,11 @@ def validate(config, shared, targets, source, matrix, head=None):
     bridge = additive_bridge(head, entry) if entry else None
     consumer_layout = None
     consumer_bridge = entry == CONSUMER_BRIDGE
+    c06 = consumer_bridge and c06_descends(head)
     if consumer_bridge:
-        consumer_layout = consumer_measurement_layout(head)
-        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths):
+        # A head that descends from C06_S is linked through the two maps of c06_measurement_layout; any other head as before.
+        consumer_layout = c06_measurement_layout(head) if c06 else consumer_measurement_layout(head)
+        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths, c06):
             reasons.add('missing_measurement')
     if bridge is not None and not bridge.layout_matches:
         reasons.add('missing_measurement')
@@ -3002,11 +3206,11 @@ def validate(config, shared, targets, source, matrix, head=None):
                                 or record['evidence'][:len(prior_evidence)] != prior_evidence):
                             reasons.add('missing_measurement')
                     reasons.update(provenance_errors(context, shared, targets, path, shard, proof_head, proof_context))
-                    if consumer_bridge and shard in CONSUMER_RECEIPTS:
+                    if consumer_bridge and shard in (c06_receipts() if c06 else CONSUMER_RECEIPTS):
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')
-                        if not consumer_timing_linked(consumer_layout, context, shard, path, proof_record,
-                                                      item, timing, baseline):
+                        if not consumer_timing_linked(consumer_layout if not c06 else None, context, shard, path, proof_record,
+                                                      item, timing, baseline, consumer_layout if c06 else None):
                             reasons.add('missing_measurement')
                     elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
@@ -3102,13 +3306,13 @@ def check(base, head, qualification):
             shape(config)
             if config['schema_version'] == 2 and active_additive_bridge(head) == CONSUMER_BRIDGE:
                 paths = [workflow.TARGETS[key][0] for key in CONSUMER_BRIDGE[1]]
-                if not consumer_receipt_inventory(config, paths):
+                if not consumer_receipt_inventory(config, paths, c06_descends(head)):
                     provider_errors.add('missing_measurement')
             numeric_errors = numeric_schema_errors(config)
             if numeric_errors:
                 return {'status': 'rejected', 'reasons': sorted(provider_errors | numeric_errors)}
         except DuplicateJSONKey as error:
-            reason = 'missing_measurement' if error.key in CONSUMER_RECEIPTS else 'invalid_input'
+            reason = 'missing_measurement' if error.key in {**CONSUMER_RECEIPTS, **C06_RECEIPTS} else 'invalid_input'
             return {'status': 'rejected', 'reasons': [reason]}
         except FileNotFoundError:
             pass
@@ -3150,6 +3354,14 @@ def check(base, head, qualification):
 
 
 
+def exact_timing_pairs(path):
+    """EXACT_TIMING_PAIRS plus, once the C06 runner pin exists, the one runner pair that the C06 re-cut adds."""
+    pairs = EXACT_TIMING_PAIRS.get(path, ())
+    if path == RUNNER and C06_RUNNER_EXECUTION_SHA256:
+        pairs = (*pairs, (CONSUMER_RUNNER_EXECUTION_SHA256, C06_RUNNER_EXECUTION_SHA256))
+    return pairs
+
+
 def renew(head, qualification, basis):
     if not basis.strip():
         raise ValueError('basis must not be empty')
@@ -3165,7 +3377,7 @@ def renew(head, qualification, basis):
     old = config['shared_inputs']
     changed = sorted(p for p in old.keys() | shared.keys() if old.get(p) != shared.get(p))
     if config['schema_version'] == 2:
-        return renew_v2(head, path, config, shared, changed, basis)
+        return renew_v2(head, path, config, shared, changed, basis, targets)
     blocked = sorted(set(changed) & NON_RENEWABLE)
     if blocked:
         raise ValueError('not renewable: ' + ', '.join(blocked))
@@ -3205,11 +3417,29 @@ def write_qualification(path, config, accept=None):
             temporary.unlink(missing_ok=True)
 
 
-def renew_v2(head, path, config, shared, changed, basis):
-    """Write version 2 assessments for the changed shared inputs, only if the full-head check accepts them."""
+def c06_target_assessment_changes(head, config, targets):
+    """The (context binding, target) pairs of the two C06 re-cut targets whose assessment is missing or stale at `head`."""
+    if not c06_descends(head) or targets is None:
+        return []
+    pending = []
+    for binding, context in config['timing_inputs'].items():
+        for rel in C06_TARGET_PATHS:
+            measured, current = context['target_sources'].get(rel), targets.get(rel)
+            item = context['assessments']['target_sources'].get(rel)
+            if (item is not None) if measured == current else (item is None or item['current_sha256'] != current):
+                pending.append((binding, rel))
+    return pending
+
+
+def renew_v2(head, path, config, shared, changed, basis, targets=None):
+    """Write version 2 assessments for the changed shared inputs, only if the full-head check accepts them.
+
+    For a head that descends from the C06 re-cut source S it also writes the assessments of the two re-cut targets in
+    every context that does not hold it as its measured source.
+    """
     old = config['shared_inputs']
     blocked = sorted(p for p in set(changed) & NON_RENEWABLE
-                     if (old.get(p), shared.get(p)) not in EXACT_TIMING_PAIRS.get(p, ()))
+                     if (old.get(p), shared.get(p)) not in exact_timing_pairs(p))
     if blocked:
         raise ValueError('not renewable: ' + ', '.join(blocked))
 
@@ -3218,10 +3448,18 @@ def renew_v2(head, path, config, shared, changed, basis):
         if result['status'] == 'rejected':
             raise ValueError('qualification rejected: ' + ', '.join(sorted(result['reasons'])))
 
-    if not changed:
+    stale_targets = c06_target_assessment_changes(head, config, targets)
+    if not changed and not stale_targets:
         accept(path)
         return {'renewed': [], 'status': 'unchanged'}
     config = copy.deepcopy(config)
+    for binding, rel in stale_targets:
+        assessments = config['timing_inputs'][binding]['assessments']['target_sources']
+        if config['timing_inputs'][binding]['target_sources'].get(rel) == targets.get(rel):
+            assessments.pop(rel, None)
+        else:
+            earlier = assessments[rel]['basis'] if rel in assessments else []
+            assessments[rel] = {'current_sha256': targets.get(rel), 'basis': [*earlier, basis]}
     for context in config['timing_inputs'].values():
         assessments = context['assessments']['shared_inputs']
         for p in changed:
@@ -3233,7 +3471,7 @@ def renew_v2(head, path, config, shared, changed, basis):
                 assessments[p] = {'current_sha256': current, 'basis': [*earlier, basis]}
     config['shared_inputs'] = shared
     write_qualification(path, config, accept)
-    return {'renewed': changed, 'status': 'renewed'}
+    return {'renewed': changed + [f'{rel}@{binding[:8]}' for binding, rel in stale_targets], 'status': 'renewed'}
 
 
 def bounded_probe(target, span, output_dir, tally_path, timeout=600, launcher=workflow.local_check):
