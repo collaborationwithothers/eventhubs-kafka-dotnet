@@ -273,8 +273,8 @@ EXPECTED_PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2420, 3765, 5041, 6464, 7371, 8300, 9959, 11656, 12981, 14569, 15476, 17078, 18230, 19708, 20804, 22504),
- 'consumer-phase-evidence': (2051, 2333, 2662, 5617, 6538, 8485, 9954, 11344, 12702, 14200, 15478, 18022)}
+ 'consumer-judgement': (2552, 4350, 5661, 7125, 8357, 9484, 11731, 13648, 15541, 16960, 18468, 20380, 23042, 25100, 27123, 28880),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 5733, 6840, 8614, 10565, 12179, 13804, 15466, 16927, 19735)}
 NEW_CONSUMER_SHARDS = [
     'consumer-judgement-p1',
     'consumer-judgement-p2',
@@ -3752,14 +3752,14 @@ class ProductionLayoutTests(unittest.TestCase):
     def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
         root = Path(__file__).resolve().parents[3]
         source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
-        source_hash = "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d"
-        inventory_hash = "704c57c2fdeeee32a9f8f92c01ab3a3189123344608bed7c111a5aa0f7641ebf"
+        source_hash = "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9"
+        inventory_hash = "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021"
         self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
         for owner, bounds, spans, subset_hash in (
-                ("consumer-phase-evidence-p1", (7948, 7956, 7963), ((1511, 1542), (1791, 1820)),
-                 "082fcc87a624dca6ac2e4c35f072af052a9335f4d44eb7ee442e3f4fe2de68ab"),
-                ("consumer-phase-evidence-p2", (7963, 7970, 7976), ((2107, 2115), (2193, 2207)),
-                 "e1c1918702480a1cb073bad90af46ebe482d6da18baff3746023f98e3c1bab77")):
+                ("consumer-phase-evidence-p1", (7991, 7999, 8007), ((1511, 1542), (1791, 1820)),
+                 "a53e0975d4970122d7e7061d1280b6a09468d53d700ed30691f9e4c824061beb"),
+                ("consumer-phase-evidence-p2", (8007, 8015, 8022), ((2137, 2145), (2239, 2256)),
+                 "2ae0e7d98cf7c07b4767603b5b64e9590960717a9e41a2d5354aa9c10ee236f3")):
             definition = workflow.cohort_definition(owner)
             self.assertEqual((source_hash, inventory_hash),
                              (definition["source_sha256"], definition["inventory_sha256"]))

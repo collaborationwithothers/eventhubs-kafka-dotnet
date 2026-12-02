@@ -2528,7 +2528,10 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
             (runtime.RUNNER_EXECUTION_PIN, runtime.CONSUMER_RUNNER_EXECUTION_SHA256),
             (runtime.digest(runtime.execution_runner(runtime.blob(
                 'a346c0b320fe366f48f5d56a88285f063447b312', runtime.RUNNER))),
-             runtime.digest(runtime.execution_runner(runner))))
+             runtime.digest(runtime.execution_runner(runtime.blob(runtime.CONSUMER_S4, runtime.RUNNER)))))
+        # The runner of this commit is the C06 runner (issue 650) once its pin is set; until then no pin names it.
+        if runtime.C06_RUNNER_EXECUTION_SHA256:
+            self.assertEqual(runtime.C06_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         committed = json.loads((ROOT / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
         self.assertEqual(runtime.CAMPAIGN_VALIDATOR_BASE, committed['shared_inputs'][runtime.CAMPAIGN_VALIDATOR])
         self.assertEqual(runtime.CAMPAIGN_VALIDATOR_PIN, runtime.digest((ROOT / runtime.CAMPAIGN_VALIDATOR).read_bytes()))
@@ -4937,10 +4940,14 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
                 self.assertNotEqual(measured, changed)
                 self.assertFalse(runtime.consumer_runner_transition(prior, changed))
         expected = runtime.historical_consumer_runner()
-        for ref in (runtime.CONSUMER_S2, runtime.CONSUMER_S3, runtime.CONSUMER_S4, 'HEAD'):
+        for ref in (runtime.CONSUMER_S2, runtime.CONSUMER_S3, runtime.CONSUMER_S4):
             _, actual = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER),
                                                mask_names={'TARGETS', 'PRIMARY_CUTS'})
             self.assertEqual(expected, actual)
+        # This commit carries the C06 runner (issue 650), whose cohort places differ from the S4 runner's by design.
+        if runtime.C06_S:
+            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            self.assertEqual(runtime.historical_c06_runner(), actual)
 
     def test_committed_consumer_cohorts_use_each_tree_owners(self):
         owner = 'consumer-phase-evidence-p1'
