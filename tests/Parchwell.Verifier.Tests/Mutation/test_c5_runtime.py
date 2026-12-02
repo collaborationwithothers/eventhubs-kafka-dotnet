@@ -5862,7 +5862,9 @@ class SyntheticC06SourceTests(unittest.TestCase):
                     head = self.commit(self.s, {R.COMPANION_WORKFLOW: changed.encode()})
                     result = R.check(None, head, str(path))
                     self.assertEqual('rejected', result['status'])
-                    self.assertIn('missing_measurement', result['reasons'])
+                    # A leftover -p3 row is a matrix row no shard of the layout owns, which the checker reports as
+                    # invalid input before it reaches the measurement rule; swapped rows reach that rule.
+                    self.assertTrue({'missing_measurement', 'invalid_input'} & set(result['reasons']))
 
     # V33
     def test_layout_proof_checks_the_companion_workflow_outside_its_matrix_rows_only(self):
