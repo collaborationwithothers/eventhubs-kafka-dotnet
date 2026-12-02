@@ -1446,6 +1446,17 @@ STATIC_TEXT = ('namespace N;\n\ninternal static class C\n{\n'
                '    internal static bool F()\n    {\n        static int L() => 1;\n        return true;\n    }\n}\n')
 
 
+class ConsumerRecutSpanTests(unittest.TestCase):
+    """The two consumer targets that C06 changes keep their span counts, and no cut falls inside a static declaration."""
+
+    def test_both_re_cut_targets_have_their_planned_spans(self):
+        root = Path(__file__).resolve().parents[3] / "src/Parchwell.Verifier"
+        for key, spans in (("consumer-judgement", 17), ("consumer-phase-evidence", 13)):
+            with self.subTest(target=key):
+                source = (root / workflow.TARGETS[key][0]).read_bytes()
+                self.assertEqual(spans, len(workflow.primary_spans(key, source)))
+
+
 class StaticRegionTests(unittest.TestCase):
     def setUp(self):
         legacy_layout(self)

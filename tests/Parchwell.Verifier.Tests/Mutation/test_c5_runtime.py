@@ -5372,65 +5372,18 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
             self.rejected(head=head)
 
 
-def moved_cuts(source, cuts):
-    """Move each cut that falls inside a static field declaration to the end of that declaration (a synthetic M2)."""
-    text = runtime.workflow.target_text(source)
-    regions = runtime.workflow.static_regions(text)
-    moved = []
-    for cut in cuts:
-        for start, end in regions:
-            if start < cut < end:
-                cut = end
-        moved.append(max(cut, moved[-1] + 1) if moved else cut)
-    return tuple(moved)
-
-
-def synthetic_c06_runner(base, sources=None):
-    """A runner at a synthetic S: the S4 runner with only the places of M8a changed (p1 16 members, p2 15 members).
-
-    `sources` maps a target key of the runner to the bytes of its source at S; its PRIMARY_CUTS values are then moved
-    out of any static declaration, which is what M2 does with measured projections.
-    """
-    text = base.decode('utf-8')
-    for key, source in (sources or {}).items():
-        match = re.search(r"^ '" + re.escape(key) + r"': (\(\d[^)]*\))", text, re.M)
-        text = text[:match.start(1)] + repr(moved_cuts(source, ast.literal_eval(match.group(1)))) + text[match.end(1):]
-    tree = ast.parse(text)
-    lines = text.splitlines(keepends=True)
-    literal = {}
-    for node in tree.body:
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in (
-                'CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT'):
-            literal[node.target.id] = node
-
-    def cohort(name, identifiers, first_members):
-        old = ast.literal_eval(literal[name].value)
-        template = next(iter(old['identities'].values()))
-        body = {'source_sha256': 'c' * 64, 'inventory_sha256': 'd' * 64,
-                'bootstrap': {str(i): ((1000 + i, 1030 + i), ()) for i in first_members},
-                'identities': {str(i): template for i in identifiers}}
-        return f'{name}: CohortDefinition = {body!r}\n'
-    replacement = {
-        'CONSUMER_PHASE_EVIDENCE_P1_COHORT': cohort('CONSUMER_PHASE_EVIDENCE_P1_COHORT', range(7948, 7964), (7948, 7956)),
-        'CONSUMER_PHASE_EVIDENCE_P2_COHORT': cohort('CONSUMER_PHASE_EVIDENCE_P2_COHORT', range(7964, 7979), (7964, 7972)),
-    }
-    for name, node in sorted(literal.items(), key=lambda item: -item[1].lineno):
-        lines[node.lineno - 1:node.end_lineno] = [replacement[name]]
-    text = ''.join(lines)
-    for old, new in (('(range(7948, 7956), range(7956, 7963))', '(range(7948, 7956), range(7956, 7964))'),
-                     ('(range(7963, 7970), range(7970, 7976))', '(range(7964, 7972), range(7972, 7979))')):
-        assert text.count(old) == 1
-        text = text.replace(old, new)
-    return text.encode('utf-8')
-
 
 class ConsumerC06RunnerTransitionTests(unittest.TestCase):
-    """Revision 4 plan M8c and B3 (prototype, synthetic S): the S4 to S runner transition and typed cohort parsing."""
+    """Plan c06-run 3C.7 M8c and the typed cohort tables of M8b (V20, V21, V26).
+
+    S is the runner the checker is running, which is the runner of this commit: it carries the C06 cuts and the cohort
+    loops and literals that the re-cut derived (M2). S4 is the #598 consumer sizing source.
+    """
 
     @classmethod
     def setUpClass(cls):
         cls.s4 = runtime.blob(runtime.CONSUMER_S4, runtime.RUNNER)
-        cls.s = synthetic_c06_runner(cls.s4)
+        cls.s = Path(runtime.workflow.__file__).read_bytes()
 
     def pinned(self, data=None):
         return mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(data or self.s)))
@@ -5440,19 +5393,22 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
         with self.pinned():
             self.assertTrue(runtime.c06_runner_transition(self.s4, self.s))
 
-    # B3: both runners parse, each against the table it declares, and a mixture does not
+    # V26
     def test_each_runner_parses_against_its_own_cohort_table(self):
-        self.assertIn('range(7948, 7963)', repr(runtime.TYPED_COHORTS['CONSUMER_PHASE_EVIDENCE_P1_COHORT'][1]).replace('range(7948, 7963)', 'range(7948, 7963)'))
+        self.assertEqual(range(7948, 7963), runtime.TYPED_COHORTS['CONSUMER_PHASE_EVIDENCE_P1_COHORT'][1])
+        self.assertEqual({'7948', '7956'}, runtime.TYPED_COHORTS['CONSUMER_PHASE_EVIDENCE_P1_COHORT'][2])
+        self.assertEqual(range(7963, 7976), runtime.TYPED_COHORTS['CONSUMER_PHASE_EVIDENCE_P2_COHORT'][1])
+        self.assertEqual({'7963', '7970'}, runtime.TYPED_COHORTS['CONSUMER_PHASE_EVIDENCE_P2_COHORT'][2])
         runtime.runner_literals(self.s4)
         runtime.runner_literals(self.s)
         runtime.runner_literals(self.s4, mask_names={'TARGETS', 'PRIMARY_CUTS'})
-        mixed = self.s.replace(b'range(7964, 7979)', b'range(7963, 7976)')
         text = self.s.decode()
-        start = text.index('CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition')
-        old_p2 = self.s4.decode()
-        old_start = old_p2.index('CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition')
-        old_end = old_p2.index('\n\n\n', old_start)
-        mixed = (text[:start] + old_p2[old_start:old_end] + text[text.index('\n\n\n', start):]).encode()
+        old = self.s4.decode()
+        name = 'CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition'
+        start = text.index(name)
+        old_start = old.index(name)
+        mixed = (text[:start] + old[old_start:old.index('\n\n\n', old_start)] + text[text.index('\n\n\n', start):]).encode()
+        self.assertNotEqual(self.s, mixed)
         with self.assertRaises(ValueError):
             runtime.runner_literals(mixed)
 
@@ -5460,14 +5416,14 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
     def test_one_change_outside_the_pinned_places_is_rejected(self):
         text = self.s.decode()
         body = text.index('def resolve_cohort(')
+        p2 = text.index('CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition')
         changes = {
-            'resolve_cohort body': text[:body] + text[body:].replace('raise', 'raise', 1).replace('def resolve_cohort(', 'def resolve_cohort(', 1) + '\n# x\n',
+            'resolve_cohort body': text[:body] + text[body:].replace('cohort source mismatch', 'cohort source mismatcH', 1),
             'PARTS spacing': text.replace('PARTS = {}', 'PARTS = { }', 1),
-            'third suffix': text.replace('zip(("a", "b"), (range(7948, 7956)', 'zip(("a", "b", "c"), (range(7948, 7956)', 1),
-            'p2 start one above p1 end': text.replace('(range(7964, 7972), range(7972, 7979))', '(range(7965, 7972), range(7972, 7979))', 1),
+            'third suffix': text.replace('zip(("a", "b"), (range(7991', 'zip(("a", "b", "c"), (range(7991', 1),
+            'fifth key': text[:p2] + text[p2:].replace('"identities": {', '"extra": 1, "identities": {', 1),
+            'p2 start one above p1 end': text.replace('(range(8007, 8015), range(8015, 8022))', '(range(8008, 8015), range(8015, 8022))', 1),
         }
-        extra = text.replace('"identities": {', '"extra": 1, "identities": {', 1)
-        changes['fifth key'] = extra
         for name, changed in changes.items():
             with self.subTest(change=name):
                 self.assertNotEqual(text, changed)
@@ -5482,12 +5438,15 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
 
 
 class SyntheticC06SourceTests(unittest.TestCase):
-    """Revision 4 plan M8d and B2 (prototype): the layout proof at a synthetic S built from the current head.
+    """Plan c06-run 3C.7 M8d, M8e, M8g and V16 to V30 on a synthetic S and a synthetic re-cut S2.
 
-    S is one commit written into a temporary object directory (alternates point at the real repository), so no ref
-    or object of the repository changes. Its runner is the S4 runner with the places of M8a changed and the two
-    re-cut targets' PRIMARY_CUTS moved out of static declarations; every other byte equals the current head's.
+    The synthetic S is one commit written into a temporary object directory (alternates point at the real repository),
+    so no ref or object of the repository changes. Its tree is the current commit's, so its runner is the runner this
+    checker is running. Its receipts are synthetic: none is a hosted receipt.
     """
+
+    BASIS = ('C06 synthetic basis: items/650/plan-c06-run.md issues/650#issuecomment-7336058091 '
+             'issues/650#issuecomment-7305212763')
 
     @classmethod
     def setUpClass(cls):
@@ -5502,13 +5461,13 @@ class SyntheticC06SourceTests(unittest.TestCase):
         patched = mock.patch.dict(os.environ, {k: cls.env[k] for k in ('GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES')})
         patched.start()
         cls.addClassCleanup(patched.stop)
-        sources = {key: runtime.blob(cls.base, 'src/Parchwell.Verifier/' + value[0]) for key, value in runtime.workflow.TARGETS.items()
-                   if key in ('consumer-judgement', 'consumer-phase-evidence')}
-        cls.s4_runner = runtime.blob(runtime.CONSUMER_S4, runtime.RUNNER)
-        cls.runner = synthetic_c06_runner(cls.s4_runner, sources)
+        cls.runner = runtime.blob(cls.base, runtime.RUNNER)
         cls.pin = runtime.digest(runtime.execution_runner(cls.runner))
-        cls.s = cls.commit(cls.base, {runtime.RUNNER: cls.runner})
-        cls.same = cls.s
+        cls.s = cls.commit(cls.base, {})
+        # S2: one commit after S that moves the first cut of consumer-judgement to the end of its static declaration
+        first = re.search(r"^ 'consumer-judgement': \((\d+),", cls.runner.decode(), re.M)
+        cls.runner2 = cls.runner.decode().replace(first.group(0), first.group(0).replace(first.group(1), '1111'), 1).encode()
+        cls.s2 = cls.commit(cls.s, {runtime.RUNNER: cls.runner2})
 
     @classmethod
     def plumbing(cls, *args, data=None):
@@ -5523,8 +5482,8 @@ class SyntheticC06SourceTests(unittest.TestCase):
             cls.plumbing('update-index', '--add', '--cacheinfo', f'100644,{blob},{path}')
         return cls.plumbing('commit-tree', cls.plumbing('write-tree'), '-p', parent, '-m', 'synthetic')
 
-    def running(self, runner=None):
-        """The checker is the runner at the head, as check() requires; load the synthetic one as that module."""
+    def running(self, runner=None, source=None):
+        """The checker is the runner at the head, as check() requires; load that runner as the running module."""
         data = runner or self.runner
         path = self.tmp / 'running_runner.py'
         path.write_bytes(data)
@@ -5535,18 +5494,69 @@ class SyntheticC06SourceTests(unittest.TestCase):
         runtime.c06_measurement_layout.cache_clear()
         stack = contextlib.ExitStack()
         stack.enter_context(mock.patch.object(runtime, 'workflow', module))
-        stack.enter_context(mock.patch.object(runtime, 'C06_S', self.s))
-        stack.enter_context(mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', self.pin))
+        stack.enter_context(mock.patch.object(runtime, 'C06_S', source or self.s))
+        stack.enter_context(mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(data))))
         return stack
 
-    # V15
-    def test_both_re_cut_targets_have_valid_spans_at_s(self):
-        with self.running() as _:
-            for key, spans in (('consumer-judgement', 17), ('consumer-phase-evidence', 13)):
-                source = runtime.blob(self.s, 'src/Parchwell.Verifier/' + runtime.workflow.TARGETS[key][0])
-                self.assertEqual(spans, len(runtime.workflow.primary_spans(key, source)))
+    @contextlib.contextmanager
+    def ledger(self, source=None, runner=None, bad_shard=None):
+        """Main's qualification with the two re-cut targets replaced by 34 synthetic receipts measured at `source`.
 
-    # M8d, positive
+        `bad_shard` names one shard whose evidence row and timing entry are measured at S instead (V30 b), its digest
+        re-pinned so that only the source differs.
+        """
+        source = source or self.s
+        with self.running(runner, source) as stack:
+            R = runtime
+            module = R.workflow
+            shared, targets = R.input_maps(source)
+            config = json.loads((R.REPO / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
+            measured = {'shared_inputs': shared, 'target_sources': targets}
+            binding = R.digest(R.canonical(measured))
+            receipts = {}
+            for rel in R.C06_TARGET_PATHS:
+                text = R.blob(source, 'src/Parchwell.Verifier/' + rel)
+                record = {'source_sha256': R.digest(text), 'evidence': [], 'shards': {}}
+                for index, (shard, item) in enumerate(sorted(config['targets'][rel]['shards'].items())):
+                    commit = self.s if shard == bad_shard else source
+                    item = copy.deepcopy(item)
+                    item.update(selection_sha256=R.digest(R.canonical(module.shard_config(shard, text))), timing_inputs_sha256=binding,
+                                basis='synthetic receipt observed_workers=2 suite=full.')
+                    artifact = R.digest(f'synthetic {shard}'.encode())
+                    row = {'kind': 'hosted_complete', 'sha256': artifact, 'source_commit': commit,
+                           'locator': f'https://github.com/o/r/actions/runs/9/artifacts/{9000 + index}',
+                           'note': f'shard={shard} artifact_id={9000 + index} suite=full'}
+                    timing = {'kind': 'measured', 'source_commit': commit, 'artifact_sha256': artifact, 'timing_inputs_sha256': binding,
+                              'observed_workers': 2, 'observed_seconds': min(float(item['estimated_seconds']), 2000.0), 'method': 'synthetic'}
+                    record['evidence'].append(row)
+                    record['shards'][shard] = item
+                    config['timing_evidence'][shard] = timing
+                    receipts[shard] = R.digest(R.canonical({'target': rel, 'item': item, 'timing': timing, 'evidence': row}))
+                config['targets'][rel] = record
+            config['timing_inputs'][binding] = {**measured, 'source_commit': source,
+                                                'assessments': {'shared_inputs': {}, 'target_sources': {}}}
+            inventory = {}
+            for rel in (*R.C06_TARGET_PATHS, 'VerifyRun/Consumer/ConsumerRepeatExtension.cs'):
+                record = config['targets'][rel]
+                archive = {e['sha256']: e for e in record['evidence']}
+                inventory.update({shard: archive[config['timing_evidence'][shard]['artifact_sha256']] for shard in record['shards']})
+            stack.enter_context(mock.patch.dict(R.C06_RECEIPTS, receipts, clear=True))
+            stack.enter_context(mock.patch.object(R, 'C06_PROVIDER_INVENTORY_SHA256', R.digest(R.canonical(inventory))))
+            path = self.tmp / 'qualification.json'
+            path.write_text(json.dumps(config, indent=2, sort_keys=True) + '\n')
+            yield R, path, config, binding
+
+    def renewed(self, R, path, head=None):
+        R.renew(head or self.s, str(path), self.BASIS)
+        return json.loads(path.read_text())
+
+    def check(self, R, path, head=None):
+        return R.check(None, head or self.s, str(path))
+
+    def write(self, path, config):
+        path.write_text(json.dumps(config, indent=2, sort_keys=True) + '\n')
+
+    # V27, positive, and V25
     def test_layout_proof_returns_the_measured_maps_of_s4_and_s(self):
         with self.running():
             maps = runtime.c06_measurement_layout(self.s)
@@ -5554,11 +5564,10 @@ class SyntheticC06SourceTests(unittest.TestCase):
             old, new = maps
             self.assertEqual(runtime.CONSUMER_RUNNER_EXECUTION_SHA256, old[0][runtime.RUNNER])
             self.assertEqual(self.pin, new[0][runtime.RUNNER])
-            # check B2: the campaign validator keeps its recorded base hash in both maps
             self.assertEqual(runtime.CAMPAIGN_VALIDATOR_BASE, old[0][runtime.CAMPAIGN_VALIDATOR])
             self.assertEqual(runtime.CAMPAIGN_VALIDATOR_BASE, new[0][runtime.CAMPAIGN_VALIDATOR])
 
-    # check B2, negative: without the runner pin the validator's own hash is recorded
+    # V25, pin unset
     def test_input_maps_at_s_record_the_validators_own_hash_when_the_pin_is_unset(self):
         with self.running(), mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None):
             self.assertEqual(runtime.CAMPAIGN_VALIDATOR_PIN, runtime.input_maps(self.s)[0][runtime.CAMPAIGN_VALIDATOR])
@@ -5572,15 +5581,17 @@ class SyntheticC06SourceTests(unittest.TestCase):
             self.assertTrue(changed)
             self.assertTrue(all(runtime.workflow.SHARDS[name] in runtime.C06_TARGET_PATHS for name in changed))
 
-    # M8d, one-byte-off cases
+    # V27, one-byte-off cases
     def test_layout_proof_rejects_a_head_that_differs_from_s_outside_its_places(self):
-        companion = runtime.blob(self.s, runtime.COMPANION_WORKFLOW)
+        runtime_text = runtime.blob(self.s, runtime.RUNTIME).decode()
+        launcher = runtime_text.index('def local_shard(')
+        bound = runtime_text.index('timeout <= 16200', launcher)
+        judgement = 'src/Parchwell.Verifier/' + runtime.C06_TARGET_PATHS[1]
         cases = {
-            'companion workflow': {runtime.COMPANION_WORKFLOW: companion + b'# one byte\n'},
+            'companion workflow': {runtime.COMPANION_WORKFLOW: runtime.blob(self.s, runtime.COMPANION_WORKFLOW) + b'# one byte\n'},
             'campaign validator': {runtime.CAMPAIGN_VALIDATOR: runtime.blob(self.s, runtime.CAMPAIGN_VALIDATOR) + b'# x\n'},
-            'launcher': {runtime.RUNTIME: runtime.blob(self.s, runtime.RUNTIME).replace(b"'local-shard'", b'"local-shard"', 1)},
-            'target source': {'src/Parchwell.Verifier/' + runtime.C06_TARGET_PATHS[1]:
-                              runtime.blob(self.s, 'src/Parchwell.Verifier/' + runtime.C06_TARGET_PATHS[1]) + b'// x\n'},
+            'consumer launcher': {runtime.RUNTIME: (runtime_text[:bound] + 'timeout <= 16201' + runtime_text[bound + len('timeout <= 16200'):]).encode()},
+            'target source': {judgement: runtime.blob(self.s, judgement) + b'// x\n'},
         }
         for name, changes in cases.items():
             with self.subTest(change=name):
@@ -5589,77 +5600,27 @@ class SyntheticC06SourceTests(unittest.TestCase):
                     self.assertIsNone(runtime.c06_measurement_layout(head))
 
     def test_layout_proof_rejects_a_head_that_does_not_descend_from_s(self):
+        merged = runtime.git('merge-base', self.base, 'origin/main').decode().strip()
         with self.running():
-            self.assertIsNone(runtime.c06_measurement_layout(self.base))
-            self.assertFalse(runtime.c06_descends(self.base))
+            self.assertIsNone(runtime.c06_measurement_layout(merged))
+            self.assertFalse(runtime.c06_descends(merged))
             self.assertTrue(runtime.c06_descends(self.s))
 
     def test_layout_proof_needs_the_checker_to_run_the_head_runner(self):
         with self.running(self.runner + b'# not the head runner\n'):
             self.assertIsNone(runtime.c06_measurement_layout(self.s))
 
-
-    BASIS = ('C06 synthetic basis: items/650/plan-c06-run.md issues/650#issuecomment-7336058091 '
-             'issues/650#issuecomment-7305212763')
-
-    @contextlib.contextmanager
-    def ledger(self, runner=None):
-        """Main's qualification with the two re-cut targets replaced by 34 synthetic receipts measured at S (plan M7)."""
-        with self.running(runner) as stack:
-            R = runtime
-            module = R.workflow
-            shared, targets = R.input_maps(self.s)
-            config = json.loads((R.REPO / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
-            measured = {'shared_inputs': shared, 'target_sources': targets}
-            binding = R.digest(R.canonical(measured))
-            receipts = {}
-            for rel in R.C06_TARGET_PATHS:
-                source = R.blob(self.s, 'src/Parchwell.Verifier/' + rel)
-                record = {'source_sha256': R.digest(source), 'evidence': [], 'shards': {}}
-                for index, (shard, item) in enumerate(sorted(config['targets'][rel]['shards'].items())):
-                    item = copy.deepcopy(item)
-                    item.update(selection_sha256=R.digest(R.canonical(module.shard_config(shard, source))), timing_inputs_sha256=binding,
-                                basis='synthetic receipt observed_workers=2 suite=full.')
-                    artifact = R.digest(f'synthetic {shard}'.encode())
-                    row = {'kind': 'hosted_complete', 'sha256': artifact, 'source_commit': self.s,
-                           'locator': f'https://github.com/o/r/actions/runs/9/artifacts/{9000 + index}',
-                           'note': f'shard={shard} artifact_id={9000 + index} suite=full'}
-                    timing = {'kind': 'measured', 'source_commit': self.s, 'artifact_sha256': artifact, 'timing_inputs_sha256': binding,
-                              'observed_workers': 2, 'observed_seconds': min(float(item['estimated_seconds']), 2000.0), 'method': 'synthetic'}
-                    record['evidence'].append(row)
-                    record['shards'][shard] = item
-                    config['timing_evidence'][shard] = timing
-                    receipts[shard] = R.digest(R.canonical({'target': rel, 'item': item, 'timing': timing, 'evidence': row}))
-                config['targets'][rel] = record
-            config['timing_inputs'][binding] = {**measured, 'source_commit': self.s,
-                                                'assessments': {'shared_inputs': {}, 'target_sources': {}}}
-            inventory = {}
-            for rel in (*R.C06_TARGET_PATHS, 'VerifyRun/Consumer/ConsumerRepeatExtension.cs'):
-                record = config['targets'][rel]
-                archive = {e['sha256']: e for e in record['evidence']}
-                inventory.update({shard: archive[config['timing_evidence'][shard]['artifact_sha256']] for shard in record['shards']})
-            stack.enter_context(mock.patch.dict(R.C06_RECEIPTS, receipts, clear=True))
-            stack.enter_context(mock.patch.object(R, 'C06_PROVIDER_INVENTORY_SHA256', R.digest(R.canonical(inventory))))
-            path = self.tmp / 'qualification.json'
-            path.write_text(json.dumps(config, indent=2, sort_keys=True) + '\n')
-            yield R, path, config
-
-    def renewed(self, R, path):
-        R.renew(self.s, str(path), self.BASIS)
-        return json.loads(path.read_text())
-
-    # V16 (synthetic): renew writes the assessments of the new runner pin and of the two re-cut targets, check accepts
+    # V16 and V24 (synthetic)
     def test_renew_then_check_qualify_the_synthetic_ledger(self):
-        with self.ledger() as (R, path, _):
-            self.assertEqual('rejected', R.check(None, self.s, str(path))['status'])
+        with self.ledger() as (R, path, _, _):
+            self.assertEqual('rejected', self.check(R, path)['status'])
             self.assertEqual('renewed', R.renew(self.s, str(path), self.BASIS)['status'])
-            result = R.check(None, self.s, str(path))
+            result = self.check(R, path)
             self.assertEqual({'status': 'qualified', 'reasons': []}, {k: result[k] for k in ('status', 'reasons')})
             first = path.read_text()
             self.assertEqual('unchanged', R.renew(self.s, str(path), self.BASIS)['status'])
             self.assertEqual(first, path.read_text())
             config = json.loads(first)
-            # check B1: every old context carries the runner and the two targets with S's hashes
             _, targets = R.input_maps(self.s)
             for binding, context in config['timing_inputs'].items():
                 if context.get('source_commit') == self.s:
@@ -5668,85 +5629,128 @@ class SyntheticC06SourceTests(unittest.TestCase):
                 for rel in R.C06_TARGET_PATHS:
                     self.assertEqual(targets[rel], context['assessments']['target_sources'][rel]['current_sha256'])
 
-    # V17: one receipt row changed by one hex digit, or naming another source
+    # V17
     def test_a_receipt_row_changed_by_one_field_is_rejected(self):
-        with self.ledger() as (R, path, _):
+        main = runtime.git('merge-base', self.base, 'origin/main').decode().strip()
+        with self.ledger() as (R, path, _, _):
             config = self.renewed(R, path)
-            shard = 'consumer-judgement-p1' if 'consumer-judgement-p1' in R.C06_RECEIPTS else sorted(R.C06_RECEIPTS)[0]
-            record = config['targets'][R.workflow.SHARDS[shard]]
-            row = next(e for e in record['evidence'] if f'shard={shard} ' in e['note'])
-            for change in ({'sha256': row['sha256'][:-1] + ('0' if row['sha256'][-1] != '0' else '1')},
-                           {'source_commit': runtime.CONSUMER_S4}):
+            shard = sorted(R.C06_RECEIPTS)[0]
+            for change in ({'sha256': 'digit'}, {'source_commit': main}):
                 with self.subTest(change=list(change)):
                     altered = copy.deepcopy(config)
-                    target = next(e for e in altered['targets'][R.workflow.SHARDS[shard]]['evidence'] if f'shard={shard} ' in e['note'])
-                    target.update(change)
+                    row = next(e for e in altered['targets'][R.workflow.SHARDS[shard]]['evidence'] if f'shard={shard} ' in e['note'])
                     if 'sha256' in change:
-                        altered['timing_evidence'][shard]['artifact_sha256'] = change['sha256']
-                    path.write_text(json.dumps(altered, indent=2, sort_keys=True) + '\n')
-                    result = R.check(None, self.s, str(path))
+                        row['sha256'] = row['sha256'][:-1] + ('0' if row['sha256'][-1] != '0' else '1')
+                        altered['timing_evidence'][shard]['artifact_sha256'] = row['sha256']
+                    else:
+                        row.update(change)
+                    self.write(path, altered)
+                    result = self.check(R, path)
                     self.assertEqual('rejected', result['status'])
                     self.assertIn('missing_measurement', result['reasons'])
 
-    # V22: the runner assessment must hold the pin and cite the plan and the decision
-    def test_the_runner_assessment_needs_the_pin_and_both_citations(self):
-        with self.ledger() as (R, path, _):
+    # V18, through check
+    def test_timing_limits_through_check(self):
+        with self.ledger() as (R, path, _, _):
             config = self.renewed(R, path)
-            old_context = next(c for c in config['timing_inputs'].values() if c.get('source_commit') != self.s)
+            shard = sorted(R.C06_RECEIPTS)[0]
+            rel = R.workflow.SHARDS[shard]
+            cases = {'observed above estimated': (2151.0, 2150, 2), 'observed 2651': (2651.0, 2150, 2),
+                     'estimated 2151': (2150.0, 2151, 2), 'estimated 2650': (2650.0, 2650, 2), 'three workers': (2150.0, 2150, 3)}
+            for name, (observed, estimated, workers) in cases.items():
+                with self.subTest(case=name):
+                    altered = copy.deepcopy(config)
+                    item = altered['targets'][rel]['shards'][shard]
+                    item['estimated_seconds'] = estimated
+                    item['setup_seconds'] = estimated - -(-item['main_work_seconds'] // item['parallelism']) - item['isolated_seconds']
+                    altered['timing_evidence'][shard].update(observed_seconds=observed, observed_workers=workers)
+                    self.write(path, altered)
+                    result = self.check(R, path)
+                    self.assertEqual('rejected', result['status'])
+                    self.assertIn('missing_measurement', result['reasons'])
+
+    # V22
+    def test_the_runner_assessment_needs_the_pin_and_both_citations(self):
+        with self.ledger() as (R, path, _, _):
+            config = self.renewed(R, path)
             for name, change in (('citation', lambda a: a.update(basis=[b.replace('issues/650#issuecomment-7336058091', 'x') for b in a['basis']])),
                                  ('pin', lambda a: a.update(current_sha256=a['current_sha256'][:-1] + ('0' if a['current_sha256'][-1] != '0' else '1')))):
                 with self.subTest(change=name):
                     altered = copy.deepcopy(config)
-                    for binding, context in altered['timing_inputs'].items():
+                    for context in altered['timing_inputs'].values():
                         if context.get('source_commit') != self.s and R.RUNNER in context['assessments']['shared_inputs']:
                             change(context['assessments']['shared_inputs'][R.RUNNER])
-                    path.write_text(json.dumps(altered, indent=2, sort_keys=True) + '\n')
-                    result = R.check(None, self.s, str(path))
+                    self.write(path, altered)
+                    result = self.check(R, path)
                     self.assertEqual('rejected', result['status'])
                     self.assertIn('unaccounted_inputs', result['reasons'])
-            self.assertIsNotNone(old_context)
 
-    # V23: a head runner one byte away from S's is rejected
+    # V23
     def test_a_head_runner_one_byte_from_s_is_rejected(self):
-        with self.ledger() as (R, path, _):
+        with self.ledger() as (R, path, _, _):
             self.renewed(R, path)
-            head = self.commit(self.s, {R.RUNNER: self.runner + b'# one byte\n'})
-            result = R.check(None, head, str(path)) if False else None
+            changed = self.runner + b'# one byte\n'
+            head = self.commit(self.s, {R.RUNNER: changed})
+            (self.tmp / 'head_runner.py').write_bytes(changed)
             with mock.patch.object(R.workflow, '__file__', str(self.tmp / 'head_runner.py')):
-                (self.tmp / 'head_runner.py').write_bytes(self.runner + b'# one byte\n')
                 result = R.check(None, head, str(path))
             self.assertEqual('rejected', result['status'])
             self.assertIn('missing_measurement', result['reasons'])
 
+    # V30 (a), (c)
+    def test_a_recut_source_s2_qualifies_with_all_receipts_at_s2(self):
+        with self.ledger(self.s2, self.runner2) as (R, path, config, _):
+            self.assertEqual('renewed', R.renew(self.s2, str(path), self.BASIS)['status'])
+            result = self.check(R, path, self.s2)
+            self.assertEqual({'status': 'qualified', 'reasons': []}, {k: result[k] for k in ('status', 'reasons')})
+            renewed = json.loads(path.read_text())
+            extension = 'VerifyRun/Consumer/ConsumerRepeatExtension.cs'
+            self.assertEqual(config['targets'][extension], renewed['targets'][extension])
+            timing = renewed['timing_evidence']['consumer-repeat-extension']
+            binding = timing['timing_inputs_sha256']
+            self.assertEqual(runtime.CONSUMER_S4, renewed['timing_inputs'][binding]['source_commit'])
+            altered = copy.deepcopy(renewed)
+            altered['timing_inputs'][binding]['source_commit'] = self.s2
+            self.write(path, altered)
+            result = self.check(R, path, self.s2)
+            self.assertEqual('rejected', result['status'])
+            self.assertIn('missing_measurement', result['reasons'])
+
+    # V30 (b)
+    def test_one_receipt_measured_at_s_is_rejected_at_s2(self):
+        with self.ledger(self.s2, self.runner2, bad_shard='consumer-judgement-p1') as (R, path, _, _):
+            result = self.check(R, path, self.s2)
+            self.assertEqual('rejected', result['status'])
+            self.assertIn('missing_measurement', result['reasons'])
+            with self.assertRaisesRegex(ValueError, 'missing_measurement'):
+                R.renew(self.s2, str(path), self.BASIS)
+
+
 class ConsumerTimingLimitTests(unittest.TestCase):
-    # V18 (revision 4 check B5): the accepting case has observed at most estimated, so 2150 / 2150 / 2
+    # V18 (check B5): the accepting case has observed at most estimated
     def test_limits_accept_observed_at_most_estimated_and_reject_one_above_each_limit(self):
         within = runtime.consumer_timing_within_limits
         self.assertTrue(within(2150, 2150, 2))
         self.assertTrue(within(2149.5, 2150, 1))
-        self.assertFalse(within(2151, 2150, 2))   # observed above estimated
-        self.assertFalse(within(2150, 2151, 2))   # estimated above 2150
-        self.assertFalse(within(2650, 2650, 2))   # estimated above 2150 even when observed equals it
-        self.assertFalse(within(2150, 2150, 3))   # three workers
-        self.assertFalse(within(0, 2150, 2))
+        for rejected in ((2151, 2150, 2), (2651, 2150, 2), (2150, 2151, 2), (2650, 2650, 2), (2150, 2150, 3), (0, 2150, 2)):
+            with self.subTest(case=rejected):
+                self.assertFalse(within(*rejected))
 
 
 class C06LedgerTests(unittest.TestCase):
-    """Revision 4 check B1 (prototype): the assessments of the two re-cut targets in every timing context."""
+    """V28 and V29: the assessments that `renew` writes for the two C06 targets and the one runner pair."""
 
     def config(self):
-        main = json.loads(Path(runtime.REPO / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
-        return main
+        return json.loads((runtime.REPO / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
 
+    # V28
     def test_pending_assessments_are_found_and_written_idempotently(self):
         config = self.config()
         targets = {rel: 'e' * 64 for rel in runtime.C06_TARGET_PATHS}
         with mock.patch.object(runtime, 'c06_descends', return_value=True):
             pending = runtime.c06_target_assessment_changes('0' * 40, config, targets)
-            self.assertTrue(pending)
             self.assertEqual({rel for _, rel in pending}, set(runtime.C06_TARGET_PATHS))
-            # every context holds each of the two targets with a measured hash different from the synthetic head hash
-            self.assertEqual(len(pending), 2 * len(config['timing_inputs']))
+            self.assertEqual(2 * len(config['timing_inputs']), len(pending))
             for binding, rel in pending:
                 assessments = config['timing_inputs'][binding]['assessments']['target_sources']
                 earlier = assessments[rel]['basis'] if rel in assessments else []
@@ -5756,6 +5760,7 @@ class C06LedgerTests(unittest.TestCase):
     def test_nothing_is_pending_before_s_exists(self):
         self.assertEqual([], runtime.c06_target_assessment_changes('0' * 40, self.config(), {rel: 'e' * 64 for rel in runtime.C06_TARGET_PATHS}))
 
+    # V29
     def test_exact_runner_pair_exists_only_with_the_pin(self):
         self.assertEqual(runtime.EXACT_TIMING_PAIRS[runtime.RUNNER], runtime.exact_timing_pairs(runtime.RUNNER))
         with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64):

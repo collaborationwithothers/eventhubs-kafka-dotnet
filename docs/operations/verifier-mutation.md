@@ -352,6 +352,12 @@ To carry forward the 324 earlier estimates, the checker selects the approved pri
 
 The sizing diagnostic found 1,114 killed identities and zero lost kills across 68 native reports. [Post-run diagnostic and manifest](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7288822662)
 
+### C06 re-measurement of two consumer targets
+
+Issue 650 changes two of the three consumer targets, `ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs`, so all 34 of their estimates are measured again by `verifier-c5-sizing.yml`, at the source commit named by `C06_S` in `c5_runtime.py` (`items/650/plan-c06-run.md` 3C.7). The 324 earlier estimates and the estimate of `consumer-repeat-extension` are carried forward as before, and the extension keeps its S4 evidence and context. The checker proves the move from the #598 runner to the C06 runner (`c06_runner_transition`) and links each new receipt to its pinned digest through `c06_measurement_layout`. Both apply only to a head that descends from `C06_S`; while `C06_S` is `None`, every function behaves as it did before this re-measurement.
+
+For a head that descends from `C06_S`, `renew` also accepts the runner change from `CONSUMER_RUNNER_EXECUTION_SHA256` to the S runner pin, and in every timing context it removes the assessment of each of the two C06 target paths whose measured hash equals the head's, and otherwise writes it with the head's hash and the earlier basis followed by the new `--basis` (issue 650, `items/650/plan-c06-run.md` 3C.7 M8b and M8g).
+
 ### Fast-suite acceptance results
 
 The first-attempt acceptance campaign used `suite: fast` at commit `9cb8e4907db9a0fbe6e886b32b999ce1cfba424e`. The score numerator counts killed and timed-out mutants. The denominator also includes surviving and uncovered mutants. [Campaign summary and survivors](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46609562815/artifacts/15470450479) and [Terminal acceptance record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7306560667)
