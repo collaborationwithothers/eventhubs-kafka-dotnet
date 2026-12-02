@@ -2557,7 +2557,7 @@ def c06_descends(head):
 
 @functools.lru_cache(maxsize=8)
 def c06_measurement_layout(head):
-    """The measured maps of S4 (the extension record) and of C06_S (the 34 shards of the two re-cut targets), or None.
+    """The measured maps of S4 (the extension record) and of C06_S (the shards of the two re-cut targets), or None.
 
     Returns (maps_at_s4, maps_at_s), each a (shared_inputs, target_sources) pair, or None. For a head that does not
     descend from S nothing changes: the caller keeps using consumer_measurement_layout.
@@ -2634,7 +2634,7 @@ def github_artifact_id(locator):
 
 
 def c06_receipts():
-    """Receipt digests of a head that descends from S: the extension's S4 receipt and the 34 shards measured at S."""
+    """Receipt digests of a head that descends from S: the extension's S4 receipt and the shards measured at the re-cut source."""
     return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **C06_RECEIPTS}
 
 
@@ -2804,8 +2804,8 @@ def consumer_runner_transition(prior, measured):
 
 # The C06 re-cut of the two consumer targets that C06 changes (issue 650, items/650/plan-c06-run.md 3C.7 M8b).
 # They stay unset until the hosted sizing run has produced their values, and while C06_S is None every function
-# below behaves as it did before the re-cut. C06_S is the full SHA of the source commit the 34 shards were measured at;
-# C06_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at that commit; C06_RECEIPTS maps each of the 34
+# below behaves as it did before the re-cut. C06_S is the full SHA of the source commit the 36 shards were measured at;
+# C06_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at that commit; C06_RECEIPTS maps each of the 36
 # shard names to its receipt digest, computed as CONSUMER_RECEIPTS is.
 C06_S = None
 C06_RUNNER_EXECUTION_SHA256 = None

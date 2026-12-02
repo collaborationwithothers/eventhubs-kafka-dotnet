@@ -5461,6 +5461,60 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
         with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None):
             self.assertFalse(runtime.c06_runner_transition(self.s4, self.s))
 
+    # V31 (the runner of this commit is the runner at the re-cut source: three cohort loops, three literals and the
+    # two `cohort_definition` lines)
+    def test_three_cohort_runner_is_accepted_and_each_one_change_copy_is_rejected(self):
+        text = self.s.decode()
+        branch = runtime.C06_P3_BRANCH
+        p1_return = '        return CONSUMER_PHASE_EVIDENCE_P1_COHORT\n'
+        p2_at = text.index('CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition')
+        p3_at = text.index('CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition')
+        after = text.index('def cohort_definition(')
+        swapped = text[:p2_at] + text[p3_at:after] + text[p2_at:p3_at] + text[after:]
+        self.assertEqual(1, text.count(branch))
+        with self.pinned():
+            self.assertTrue(runtime.c06_runner_transition(self.s4, self.s))
+        changes = {
+            'without the two cohort_definition lines': text.replace(branch, '', 1),
+            'cohort_definition lines after the p1 branch': text.replace(branch, '', 1).replace(p1_return, p1_return + branch, 1),
+            'p3 first identity one above the p2 loop end': text.replace(
+                '(range(8022, 8027), range(8027, 8031))', '(range(8023, 8027), range(8027, 8031))', 1),
+            'p3 literal before the p2 literal': swapped,
+        }
+        for name, changed in changes.items():
+            with self.subTest(change=name):
+                self.assertNotEqual(text, changed)
+                with self.pinned(changed.encode()):
+                    self.assertFalse(runtime.c06_runner_transition(self.s4, changed.encode()))
+
+    def test_each_cohort_table_parses_its_own_runners(self):
+        self.assertNotIn('CONSUMER_PHASE_EVIDENCE_P3_COHORT', runtime.TYPED_COHORTS)
+        self.assertEqual(range(8022, 8031), runtime.TYPED_COHORTS_S['CONSUMER_PHASE_EVIDENCE_P3_COHORT'][1])
+        self.assertEqual({'8022', '8027'}, runtime.TYPED_COHORTS_S['CONSUMER_PHASE_EVIDENCE_P3_COHORT'][2])
+        # The runner at the re-cut source follows the second table, the runner at S4 the first.
+        self.assertIn('CONSUMER_PHASE_EVIDENCE_P3_COHORT', runtime.runner_literals(self.s)[0])
+        self.assertNotIn('CONSUMER_PHASE_EVIDENCE_P3_COHORT', runtime.runner_literals(self.s4)[0])
+        text = self.s.decode()
+        start = text.index('CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition')
+        end = text.index('def cohort_definition(')
+        literal = text[start:end]
+        other = re.sub(r'        "8030": \{.*?"static": True\},\n', '', literal, count=1, flags=re.S)
+        self.assertNotEqual(literal, other)
+        with self.assertRaisesRegex(ValueError, 'invalid typed cohort ownership'):
+            runtime.runner_literals((text[:start] + other + text[end:]).encode())
+
+    def test_committed_physical_owners_map_the_p3_pair_to_one_logical_owner(self):
+        # 6.3 V31 states the owner map as {p3-a: p3, p3-b: p3}; the function returns (target path, part) for each
+        # physical name, with part = (key, index, count), so the same property is asserted on that value (check
+        # 7360035495, P2-1).
+        declarations, _, _, _, matrix = runtime.proof_tree(runtime.git('rev-parse', 'HEAD').decode().strip())
+        owners = runtime.committed_physical_owners(declarations, matrix)
+        p3 = {name for name in owners if name == 'consumer-phase-evidence-p3' or name.startswith('consumer-phase-evidence-p3-')}
+        self.assertEqual({'consumer-phase-evidence-p3-a', 'consumer-phase-evidence-p3-b'}, p3)
+        self.assertEqual(owners['consumer-phase-evidence-p3-a'], owners['consumer-phase-evidence-p3-b'])
+        self.assertEqual('Judge/ConsumerPhaseEvidence.cs', owners['consumer-phase-evidence-p3-a'][0])
+        self.assertEqual(('consumer-phase-evidence', 3), owners['consumer-phase-evidence-p3-a'][1][:2])
+
 
 class SyntheticC06SourceTests(unittest.TestCase):
     """Plan c06-run 3C.7 M8d, M8e, M8g and V16 to V30 on a synthetic S and a synthetic re-cut S2.
@@ -5525,7 +5579,7 @@ class SyntheticC06SourceTests(unittest.TestCase):
 
     @contextlib.contextmanager
     def ledger(self, source=None, runner=None, bad_shard=None):
-        """Main's qualification with the two re-cut targets replaced by 34 synthetic receipts measured at `source`.
+        """Main's qualification with the two re-cut targets replaced by one synthetic receipt per shard measured at `source`.
 
         `bad_shard` names one shard whose evidence row and timing entry are measured at S instead (V30 b), its digest
         re-pinned so that only the source differs.
@@ -5544,9 +5598,13 @@ class SyntheticC06SourceTests(unittest.TestCase):
             for rel in R.C06_TARGET_PATHS:
                 text = R.blob(source, 'src/Parchwell.Verifier/' + rel)
                 record = {'source_sha256': R.digest(text), 'evidence': [], 'shards': {}}
-                for index, (shard, item) in enumerate(sorted(config['targets'][rel]['shards'].items())):
+                # One synthetic receipt per shard of the layout under test, each built on main's first record for
+                # the target (the layout of the re-cut source differs from main's names).
+                template = sorted(config['targets'][rel]['shards'].items())[0][1]
+                names = sorted(name for name, owner in module.SHARDS.items() if owner == rel)
+                for index, shard in enumerate(names):
                     commit = self.s if shard == bad_shard else source
-                    item = copy.deepcopy(item)
+                    item = copy.deepcopy(template)
                     item.update(selection_sha256=R.digest(R.canonical(module.shard_config(shard, text))), timing_inputs_sha256=binding,
                                 basis='synthetic receipt observed_workers=2 suite=full.')
                     artifact = R.digest(f'synthetic {shard}'.encode())
@@ -5765,6 +5823,60 @@ class SyntheticC06SourceTests(unittest.TestCase):
             self.assertIn('missing_measurement', result['reasons'])
             with self.assertRaisesRegex(ValueError, 'missing_measurement'):
                 R.renew(self.s2, str(path), self.BASIS)
+
+    # V32
+    def test_companion_matrix_and_limits_of_the_recut_layout(self):
+        companion = runtime.blob(self.s, runtime.COMPANION_WORKFLOW).decode()
+        p3a = '          - shard: consumer-phase-evidence-p3-a\n            target: Judge/ConsumerPhaseEvidence.cs\n'
+        p3b = '          - shard: consumer-phase-evidence-p3-b\n            target: Judge/ConsumerPhaseEvidence.cs\n'
+        self.assertIn(p3a + p3b, companion)
+        variants = {
+            'p3 rows swapped': companion.replace(p3a + p3b, p3b + p3a, 1),
+            'a p3 row remains': companion.replace(p3a + p3b, p3a + p3b + p3a.replace('p3-a', 'p3'), 1),
+        }
+        with self.running():
+            bridge = runtime.additive_bridge(self.s, runtime.CONSUMER_BRIDGE)
+            self.assertTrue(bridge.layout_matches)
+            self.assertEqual(361, len(runtime.workflow_layout(self.s, True)))
+            self.assertEqual(37, sum(name.startswith('consumer-') for name in runtime.workflow.SHARDS))
+            for limit in (182, 184):
+                with self.subTest(companion_limit=limit), mock.patch.object(
+                        runtime, 'CAMPAIGN_LIMITS', {runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: limit}):
+                    self.assertFalse(runtime.additive_bridge(self.s, runtime.CONSUMER_BRIDGE).layout_matches)
+            for name, changed in variants.items():
+                with self.subTest(change=name):
+                    self.assertNotEqual(companion, changed)
+                    head = self.commit(self.s, {runtime.COMPANION_WORKFLOW: changed.encode()})
+                    self.assertFalse(runtime.additive_bridge(head, runtime.CONSUMER_BRIDGE).layout_matches)
+        with self.ledger() as (R, path, _, _):
+            self.renewed(R, path)
+            for name, changed in variants.items():
+                with self.subTest(check=name):
+                    head = self.commit(self.s, {R.COMPANION_WORKFLOW: changed.encode()})
+                    result = R.check(None, head, str(path))
+                    self.assertEqual('rejected', result['status'])
+                    self.assertIn('missing_measurement', result['reasons'])
+
+    # V33
+    def test_layout_proof_checks_the_companion_workflow_outside_its_matrix_rows_only(self):
+        companion = runtime.blob(self.s, runtime.COMPANION_WORKFLOW)
+        with self.running():
+            # S4's companion has fewer rows; the proof still returns the maps because only the rows differ.
+            self.assertNotEqual(runtime.blob(runtime.CONSUMER_S4, runtime.COMPANION_WORKFLOW), companion)
+            self.assertIsNotNone(runtime.c06_measurement_layout(self.s))
+        outside = self.commit(self.s, {runtime.COMPANION_WORKFLOW: companion + b'# one byte\n'})
+        with self.running(source=outside):
+            self.assertIsNone(runtime.c06_measurement_layout(outside))
+        row = b'          - shard: consumer-judgement-p18\n            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs\n'
+        self.assertIn(row, companion)
+        one_row_off = self.commit(self.s, {runtime.COMPANION_WORKFLOW: companion.replace(row, b'', 1)})
+        with self.running():
+            self.assertIsNone(runtime.c06_measurement_layout(one_row_off))
+        other = b'          - shard: b10-final-registrations-p17\n'
+        self.assertIn(other, companion)
+        renamed = self.commit(self.s, {runtime.COMPANION_WORKFLOW: companion.replace(other, other.replace(b'p17', b'p17x'), 1)})
+        with self.running(source=renamed):
+            self.assertIsNone(runtime.c06_measurement_layout(renamed))
 
 
 class ConsumerTimingLimitTests(unittest.TestCase):
