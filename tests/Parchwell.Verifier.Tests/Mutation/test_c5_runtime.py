@@ -5480,6 +5480,13 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
             'p3 first identity one above the p2 loop end': text.replace(
                 '(range(8022, 8027), range(8027, 8031))', '(range(8023, 8027), range(8027, 8031))', 1),
             'p3 literal before the p2 literal': swapped,
+            # The third loop keeps the second one's form, so a body that drops or replaces identities is rejected
+            # (the same change to the p1 body is the V21 case).
+            'p3 loop body drops an identity': text.replace(
+                '"consumer-phase-evidence-p3", tuple(map(str, identifiers))',
+                '"consumer-phase-evidence-p3", tuple(map(str, identifiers))[1:]', 1),
+            'p3 loop body replaces the identities': text.replace(
+                '"consumer-phase-evidence-p3", tuple(map(str, identifiers))', '"consumer-phase-evidence-p3", ("8022",)', 1),
         }
         for name, changed in changes.items():
             with self.subTest(change=name):
@@ -5669,7 +5676,7 @@ class SyntheticC06SourceTests(unittest.TestCase):
             changed = {name for name in before if name in after and before[name] != after[name]}
             self.assertTrue(changed)
             self.assertTrue(all(runtime.workflow.SHARDS[name] in runtime.C06_TARGET_PATHS for name in changed))
-            self.assertEqual({'consumer-phase-evidence-p3'}, set(before) - set(after) - set())
+            self.assertEqual({'consumer-phase-evidence-p3'}, set(before) - set(after))
             self.assertEqual({'consumer-judgement-p18', 'consumer-phase-evidence-p3-a', 'consumer-phase-evidence-p3-b'},
                              set(after) - set(before))
 
@@ -5857,6 +5864,13 @@ class SyntheticC06SourceTests(unittest.TestCase):
                     self.assertFalse(runtime.additive_bridge(head, runtime.CONSUMER_BRIDGE).layout_matches)
         with self.ledger() as (R, path, _, _):
             self.renewed(R, path)
+            self.assertEqual('qualified', self.check(R, path)['status'])
+            for limit in (182, 184):
+                with self.subTest(check_companion_limit=limit), mock.patch.object(
+                        R, 'CAMPAIGN_LIMITS', {R.WORKFLOW: 178, R.COMPANION_WORKFLOW: limit}):
+                    result = self.check(R, path)
+                    self.assertEqual('rejected', result['status'])
+                    self.assertTrue({'missing_measurement', 'invalid_input'} & set(result['reasons']))
             for name, changed in variants.items():
                 with self.subTest(check=name):
                     head = self.commit(self.s, {R.COMPANION_WORKFLOW: changed.encode()})

@@ -2594,11 +2594,11 @@ def c06_measurement_layout(head):
         changed = set(C06_TARGET_PATHS)
         matrix_before, matrix_after = proof_tree(CONSUMER_S4)[4], proof_tree(C06_S)[4]
         # The names of the two C06 targets may differ (the p3 split and the extra judgement shard add two); every
-        # other name is the same at S4 and the C06 source, with an equal descriptor. The source holds 359 physical
-        # shards, or 361 after the split.
+        # other name is the same at S4 and the C06 source, with an equal descriptor. The source holds 361 physical
+        # shards (3C.7a R2).
         kept = {name for name, path in matrix_before.items() if path not in changed}
         if (kept != {name for name, path in matrix_after.items() if path not in changed}
-                or len(after) not in (359, 361) or after != live
+                or len(after) != 361 or after != live
                 or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
                 or any(before[name] != after[name] for name in kept)):
             return None
@@ -2827,7 +2827,8 @@ def c06_cohort_regions(data, counts=(2,)):
 
     The loops are adjacent top-level `for suffix, identifiers in zip(("a", "b"), (range(a, b), range(b, c)),
     strict=True)` statements with integers a < b < c whose bodies name consumer-phase-evidence-p1, then -p2 and, for
-    a runner at the re-cut source, -p3; each starts where the one before it ends. The literals are the annotated
+    a runner at the re-cut source, -p3, whose body is the second loop's with its owner renamed; each starts where the
+    one before it ends. The literals are the annotated
     CohortDefinition declarations of the same owners, adjacent and in that order (runner_literals checks their four
     keys and ownership). `counts` lists the loop counts the runner may hold: the runner at S4 holds two, the runner
     at the re-cut source three. The third item returned is the integers of the loops and the fourth the dumped
@@ -2883,6 +2884,11 @@ def c06_cohort_regions(data, counts=(2,)):
             or [n.target.id for _, n in literals] != list(names)):
         return None
     bodies = [ast.dump(statement) for _, node in loops[:2] for statement in node.body]
+    if count == 3:
+        # The third loop is the second one's form with its owner renamed, so it cannot change which identities it owns.
+        third = [ast.dump(statement) for statement in loops[2][1].body]
+        if third != [dump.replace(C06_COHORT_OWNERS[1], C06_COHORT_OWNERS[2]) for dump in bodies[len(loops[0][1].body):]]:
+            return None
     return (span(loops[0][1])[0], span(loops[-1][1])[1]), (span(literals[0][1])[0], span(literals[-1][1])[1]), triples, bodies
 
 
@@ -2891,9 +2897,9 @@ def c06_runner_transition(prior, measured):
 
     Both runners must carry their pinned execution hashes. The cohort loops and the cohort literals are removed from
     each, after the TARGETS and PRIMARY_CUTS tables are masked, and what remains must be byte equal. The runner at
-    S4 holds two loops and two literals. The measured runner holds two of each, or at the re-cut source three, and
-    then also the two lines that add the third cohort to `cohort_definition`, which must be exactly those two
-    lines directly after the second cohort's branch; they are removed before the comparison.
+    S4 holds two loops and two literals. The measured runner, the one at the re-cut source, holds three of each and
+    the two lines that add the third cohort to `cohort_definition`, which must be exactly those two lines directly
+    after the second cohort's branch; they are removed before the comparison.
     """
     try:
         if (C06_RUNNER_EXECUTION_SHA256 is None
@@ -2906,16 +2912,13 @@ def c06_runner_transition(prior, measured):
         branch = (C06_P2_BRANCH + C06_P3_BRANCH).encode()
         if C06_P3_BRANCH.encode() in original:
             return False
-        if C06_P3_BRANCH.encode() in reduced:
-            if reduced.count(branch) != 1 or reduced.count(C06_P3_BRANCH.encode()) != 1:
-                return False
-            reduced = reduced.replace(branch, C06_P2_BRANCH.encode())
+        if reduced.count(branch) != 1 or reduced.count(C06_P3_BRANCH.encode()) != 1:
+            return False
+        reduced = reduced.replace(branch, C06_P2_BRANCH.encode())
         remaining = []
-        for data, counts in ((original, (2,)), (reduced, (2, 3))):
+        for data, counts in ((original, (2,)), (reduced, (3,))):
             regions = c06_cohort_regions(data, counts)
             if regions is None:
-                return False
-            if counts == (2, 3) and (len(regions[2]) == 3) != (C06_P3_BRANCH.encode() in measured):
                 return False
             for start, end in sorted(regions[:2], reverse=True):
                 data = data[:start] + data[end:]
