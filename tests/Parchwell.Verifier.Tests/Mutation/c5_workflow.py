@@ -56,7 +56,7 @@ TARGETS = {'phase': ('Judge/PhaseJudge.cs', 6),
  'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
  'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
  'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
- 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 17),
+ 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 18),
  'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 13),
  'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
 PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
@@ -268,8 +268,8 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2552, 4350, 5661, 7125, 8357, 9484, 11731, 13648, 15541, 16960, 18468, 20380, 23042, 25100, 27123, 28880),
- 'consumer-phase-evidence': (2081, 2413, 2740, 5733, 6840, 8614, 10565, 12179, 13804, 15466, 16927, 19735)}
+ 'consumer-judgement': (2664, 4312, 5512, 6711, 7963, 9021, 10807, 12380, 14059, 15699, 17076, 18724, 21388, 23531, 26159, 27880, 29775),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 6022, 6875, 9606, 11406, 12511, 13962, 15890, 17034, 19777)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""
@@ -305,6 +305,9 @@ for suffix, identifiers in zip(("a", "b"), (range(7991, 7999), range(7999, 8007)
 for suffix, identifiers in zip(("a", "b"), (range(8007, 8015), range(8015, 8022)), strict=True):
     COHORTS[f"consumer-phase-evidence-p2-{suffix}"] = (
         "consumer-phase-evidence-p2", tuple(map(str, identifiers)))
+for suffix, identifiers in zip(("a", "b"), (range(8022, 8027), range(8027, 8031)), strict=True):
+    COHORTS[f"consumer-phase-evidence-p3-{suffix}"] = (
+        "consumer-phase-evidence-p3", tuple(map(str, identifiers)))
 PARTS = {}
 for name, part in LOGICAL_PARTS.items():
     cohorts = [physical for physical, (owner, _) in COHORTS.items() if owner == name]
@@ -1361,6 +1364,45 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 }
 
 
+CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
+    "source_sha256": "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9",
+    "inventory_sha256": "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021",
+    "bootstrap": {
+        "8022": ((2482, 2498), ()),
+        "8027": ((2583, 2606), ()),
+    },
+    "identities": {
+        "8022": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 9}, "end": {"line": 42, "column": 25}},
+                 "static": True},
+        "8023": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 27}, "end": {"line": 42, "column": 40}},
+                 "static": True},
+        "8024": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 42}, "end": {"line": 42, "column": 63}},
+                 "static": True},
+        "8025": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 65}, "end": {"line": 42, "column": 84}},
+                 "static": True},
+        "8026": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 86}, "end": {"line": 42, "column": 108}},
+                 "static": True},
+        "8027": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 110}, "end": {"line": 42, "column": 133}},
+                 "static": True},
+        "8028": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 43, "column": 9}, "end": {"line": 43, "column": 54}},
+                 "static": True},
+        "8029": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 43, "column": 56}, "end": {"line": 43, "column": 87}},
+                 "static": True},
+        "8030": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 43, "column": 89}, "end": {"line": 43, "column": 124}},
+                 "static": True},
+    },
+}
+
+
 def cohort_definition(owner: str) -> CohortDefinition:
     if owner == "verifier-result-codec-p2":
         return RESULT_CODEC_COHORT
@@ -1370,6 +1412,8 @@ def cohort_definition(owner: str) -> CohortDefinition:
         return CONSUMER_PHASE_EVIDENCE_P1_COHORT
     if owner == "consumer-phase-evidence-p2":
         return CONSUMER_PHASE_EVIDENCE_P2_COHORT
+    if owner == "consumer-phase-evidence-p3":
+        return CONSUMER_PHASE_EVIDENCE_P3_COHORT
     return {"source_sha256": COHORT_SOURCE_SHA256, "inventory_sha256": COHORT_INVENTORY_SHA256,
             "bootstrap": {key: (span, ()) for key, span in COHORT_BOOTSTRAP_SPANS.items()},
             "identities": COHORT_IDENTITIES}

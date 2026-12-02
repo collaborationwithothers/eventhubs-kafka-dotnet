@@ -327,7 +327,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 181}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 183}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -1007,8 +1007,12 @@ TYPED_COHORTS_S = {
     **TYPED_COHORTS,
     'CONSUMER_PHASE_EVIDENCE_P1_COHORT': ('consumer-phase-evidence-p1', range(7991, 8007), {'7991', '7999'}),
     'CONSUMER_PHASE_EVIDENCE_P2_COHORT': ('consumer-phase-evidence-p2', range(8007, 8022), {'8007', '8015'}),
+    # The third consumer phase evidence cohort exists only from the re-cut source, so only this table holds it.
+    'CONSUMER_PHASE_EVIDENCE_P3_COHORT': ('consumer-phase-evidence-p3', range(8022, 8031), {'8022', '8027'}),
 }
 TYPED_COHORT_TABLES = (TYPED_COHORTS, TYPED_COHORTS_S)
+# Every name a runner may declare as a typed cohort, whichever table it follows.
+TYPED_COHORT_NAMES = frozenset(name for table in TYPED_COHORT_TABLES for name in table)
 
 
 def runner_literals(data, legacy=False, mask_names=None):
@@ -1023,7 +1027,7 @@ def runner_literals(data, legacy=False, mask_names=None):
             if name in assignments:
                 raise ValueError('duplicate runner declaration')
             assignments[name] = node
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in TYPED_COHORTS:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in TYPED_COHORT_NAMES:
             name = node.target.id
             if (name in codecs or not isinstance(node.annotation, ast.Name)
                     or node.annotation.id != 'CohortDefinition' or node.value is None):
@@ -1036,7 +1040,7 @@ def runner_literals(data, legacy=False, mask_names=None):
             if not any(node is assignment.targets[0] for assignment in assignments.values()):
                 raise ValueError('runner declaration rebound')
         if (isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del))
-                and node.id in TYPED_COHORTS
+                and node.id in TYPED_COHORT_NAMES
                 and (node.id not in codecs or node is not codecs[node.id].target)):
             raise ValueError('typed cohort declaration rebound')
     values = {name: ast.literal_eval(node.value) for name, node in assignments.items()}
@@ -1130,9 +1134,10 @@ def committed_physical_owners(declarations, matrix):
     for index in range(1, 4):
         owner = f'b10-final-projection-codec-p{index}'
         cohorts[owner] = tuple(f'{owner}-{suffix}' for suffix in ('a', 'b'))
-    for declaration, (owner, _, _) in TYPED_COHORTS.items():
-        if declaration in declarations:
-            cohorts[owner] = (f'{owner}-a', f'{owner}-b')
+    for table in TYPED_COHORT_TABLES:
+        for declaration, (owner, _, _) in table.items():
+            if declaration in declarations:
+                cohorts[owner] = (f'{owner}-a', f'{owner}-b')
     result = {}
     for name, part in parts.items():
         for physical in cohorts.get(name, (name,)):
@@ -2571,19 +2576,31 @@ def c06_measurement_layout(head):
                 or any(current[2][0].get(p) != new[0].get(p) for p in NON_RENEWABLE)
                 or current[2][1] != new[1] or current[3] != at_s[3] or current[4] != at_s[4]):
             return None
-        for path in (WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR,
+        for path in (WORKFLOW, CAMPAIGN_VALIDATOR,
                      'tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py',
                      'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json'):
             if len({blob(ref, path) for ref in (CONSUMER_S4, C06_S, head)}) != 1:
                 return None
+        # The companion workflow gains the matrix rows of the re-cut layout (3C.7a R3): outside its matrix it is the
+        # same at S4, the C06 source and the head, and the head carries the source's bytes. The rows themselves are
+        # checked by the consumer rule of additive_bridge.
+        companion = [blob(ref, COMPANION_WORKFLOW) for ref in (CONSUMER_S4, C06_S, head)]
+        if len({outside_matrix(data) for data in companion}) != 1 or companion[1] != companion[2]:
+            return None
         if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (CONSUMER_S4, C06_S, head)}) != 1:
             return None
         before, after = consumer_sizing_descriptors(CONSUMER_S4), consumer_sizing_descriptors(C06_S)
         live = consumer_descriptors_at(head, workflow)
-        changed = {path for path in C06_TARGET_PATHS}
-        if (set(before) != set(after) or len(after) != 359 or after != live
+        changed = set(C06_TARGET_PATHS)
+        matrix_before, matrix_after = proof_tree(CONSUMER_S4)[4], proof_tree(C06_S)[4]
+        # The names of the two C06 targets may differ (the p3 split and the extra judgement shard add two); every
+        # other name is the same at S4 and the C06 source, with an equal descriptor. The source holds 359 physical
+        # shards, or 361 after the split.
+        kept = {name for name, path in matrix_before.items() if path not in changed}
+        if (kept != {name for name, path in matrix_after.items() if path not in changed}
+                or len(after) not in (359, 361) or after != live
                 or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
-                or any(before[name] != after[name] for name, path in workflow.SHARDS.items() if path not in changed)):
+                or any(before[name] != after[name] for name in kept)):
             return None
         return old, new
     except BRIDGE_ERRORS:
@@ -2794,19 +2811,27 @@ C06_S = None
 C06_RUNNER_EXECUTION_SHA256 = None
 C06_RECEIPTS = {}
 C06_PROVIDER_INVENTORY_SHA256 = None
-C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2')
+C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
+C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
+                       'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
+# The two lines the third cohort adds to `cohort_definition`, directly after the second cohort's branch.
+C06_P3_BRANCH = ('    if owner == "consumer-phase-evidence-p3":\n'
+                 '        return CONSUMER_PHASE_EVIDENCE_P3_COHORT\n')
+C06_P2_BRANCH = '        return CONSUMER_PHASE_EVIDENCE_P2_COHORT\n'
 C06_RUNNER_CITATIONS = ('items/650/plan-c06-run.md', 'issues/650#issuecomment-7336058091')
 C06_ASSESSMENT_CITATIONS = ('items/650/plan-c06-run.md', 'issues/650#issuecomment-7305212763')
 
 
-def c06_cohort_regions(data):
-    """Return the byte ranges of the two cohort loops and the two cohort literals, or None when they are not as pinned.
+def c06_cohort_regions(data, counts=(2,)):
+    """Return the byte ranges of the cohort loops and the cohort literals, or None when they are not as pinned.
 
-    The loops are the two adjacent top-level `for suffix, identifiers in zip(("a", "b"), (range(a, b), range(b, c)),
-    strict=True)` statements with integers a < b < c whose bodies name consumer-phase-evidence-p1 and then
-    consumer-phase-evidence-p2, the second starting where the first ends. The literals are the two annotated
-    CohortDefinition declarations in that order (runner_literals checks their four keys and ownership). The third
-    item is the integers of the two loops and the fourth the dumped bodies of both loops, which the caller compares.
+    The loops are adjacent top-level `for suffix, identifiers in zip(("a", "b"), (range(a, b), range(b, c)),
+    strict=True)` statements with integers a < b < c whose bodies name consumer-phase-evidence-p1, then -p2 and, for
+    a runner at the re-cut source, -p3; each starts where the one before it ends. The literals are the annotated
+    CohortDefinition declarations of the same owners, adjacent and in that order (runner_literals checks their four
+    keys and ownership). `counts` lists the loop counts the runner may hold: the runner at S4 holds two, the runner
+    at the re-cut source three. The third item returned is the integers of the loops and the fourth the dumped
+    bodies of the first two loops, which the caller compares.
     """
     text = data.decode('utf-8')
     tree = ast.parse(text)
@@ -2840,30 +2865,35 @@ def c06_cohort_regions(data):
 
     loops = [(index, node) for index, node in enumerate(tree.body)
              if isinstance(node, ast.For) and 'consumer-phase-evidence-p' in ast.get_source_segment(text, node)]
-    if len(loops) != 2 or loops[1][0] != loops[0][0] + 1:
+    count = len(loops)
+    if count not in counts or any(loops[i + 1][0] != loops[i][0] + 1 for i in range(count - 1)):
         return None
     triples = [loop_ints(node) for _, node in loops]
-    if None in triples or triples[1][0] != triples[0][2]:
+    if None in triples or any(triples[i + 1][0] != triples[i][2] for i in range(count - 1)):
         return None
     for (_, node), owner in zip(loops, C06_COHORT_OWNERS):
         body = ast.get_source_segment(text, node.body[0]) if len(node.body) == 1 else ''
         if owner + '-{suffix}' not in body or body.count(owner) != 2:
             return None
+    names = C06_COHORT_LITERALS[:count]
     literals = [(index, node) for index, node in enumerate(tree.body)
                 if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
-                and node.target.id in ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT')]
-    if (len(literals) != 2 or literals[1][0] != literals[0][0] + 1
-            or [n.target.id for _, n in literals] != ['CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT']):
+                and node.target.id in C06_COHORT_LITERALS]
+    if (len(literals) != count or any(literals[i + 1][0] != literals[i][0] + 1 for i in range(count - 1))
+            or [n.target.id for _, n in literals] != list(names)):
         return None
-    bodies = [ast.dump(statement) for _, node in loops for statement in node.body]
-    return (span(loops[0][1])[0], span(loops[1][1])[1]), (span(literals[0][1])[0], span(literals[1][1])[1]), triples, bodies
+    bodies = [ast.dump(statement) for _, node in loops[:2] for statement in node.body]
+    return (span(loops[0][1])[0], span(loops[-1][1])[1]), (span(literals[0][1])[0], span(literals[-1][1])[1]), triples, bodies
 
 
 def c06_runner_transition(prior, measured):
-    """True only when `measured` (the runner at S) differs from `prior` (the runner at S4) in the cohort places of M8a.
+    """True only when `measured` (the runner at the C06 source) differs from `prior` (the runner at S4) in the cohort places.
 
-    Both runners must carry their pinned execution hashes. The two cohort loops and the two cohort literals are
-    removed from each, after the TARGETS and PRIMARY_CUTS tables are masked, and what remains must be byte equal.
+    Both runners must carry their pinned execution hashes. The cohort loops and the cohort literals are removed from
+    each, after the TARGETS and PRIMARY_CUTS tables are masked, and what remains must be byte equal. The runner at
+    S4 holds two loops and two literals. The measured runner holds two of each, or at the re-cut source three, and
+    then also the two lines that add the third cohort to `cohort_definition`, which must be exactly those two
+    lines directly after the second cohort's branch; they are removed before the comparison.
     """
     try:
         if (C06_RUNNER_EXECUTION_SHA256 is None
@@ -2873,15 +2903,24 @@ def c06_runner_transition(prior, measured):
         masks = {'TARGETS', 'PRIMARY_CUTS'}
         _, original = runner_literals(prior, mask_names=masks)
         _, reduced = runner_literals(measured, mask_names=masks)
+        branch = (C06_P2_BRANCH + C06_P3_BRANCH).encode()
+        if C06_P3_BRANCH.encode() in original:
+            return False
+        if C06_P3_BRANCH.encode() in reduced:
+            if reduced.count(branch) != 1 or reduced.count(C06_P3_BRANCH.encode()) != 1:
+                return False
+            reduced = reduced.replace(branch, C06_P2_BRANCH.encode())
         remaining = []
-        for data in (original, reduced):
-            regions = c06_cohort_regions(data)
+        for data, counts in ((original, (2,)), (reduced, (2, 3))):
+            regions = c06_cohort_regions(data, counts)
             if regions is None:
+                return False
+            if counts == (2, 3) and (len(regions[2]) == 3) != (C06_P3_BRANCH.encode() in measured):
                 return False
             for start, end in sorted(regions[:2], reverse=True):
                 data = data[:start] + data[end:]
             remaining.append((data, regions[3]))
-        # What is left outside the two removed regions, and the loop bodies inside the first, must be equal.
+        # What is left outside the removed regions, and the bodies of the first two loops, must be equal.
         return remaining[0] == remaining[1]
     except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError):
         return False
