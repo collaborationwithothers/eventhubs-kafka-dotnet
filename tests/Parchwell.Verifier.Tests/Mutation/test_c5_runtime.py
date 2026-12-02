@@ -4623,10 +4623,24 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
     CROSSING = 'consumer-judgement-crossing'
     P2 = 'consumer-judgement-p2'
 
+    # The #598 receipts that these tests bind are those of `main` before issue 650 re-measured two consumer targets: the
+    # head, the ledger and the running checker are main's, so the tests exercise the #598 bridge exactly as on main.
+    MAIN_BEFORE_C06 = 'd7981f945b551e6d5427be8261fd3766b69042f0'
+
     @classmethod
     def setUpClass(cls):
-        cls.head = runtime.git('rev-parse', 'HEAD').decode().strip()
-        cls.ledger = json.loads((ROOT / runtime.HISTORICAL_QUALIFICATION_PATH).read_bytes())
+        directory = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, directory, ignore_errors=True)
+        data = runtime.blob(cls.MAIN_BEFORE_C06, runtime.RUNNER)
+        (directory / 'main_runner.py').write_bytes(data)
+        module = ModuleType('c5_workflow_main_before_c06')
+        module.__file__ = str(directory / 'main_runner.py')
+        exec(compile(data, module.__file__, 'exec'), module.__dict__)
+        patched = mock.patch.object(runtime, 'workflow', module)
+        patched.start()
+        cls.addClassCleanup(patched.stop)
+        cls.head = cls.MAIN_BEFORE_C06
+        cls.ledger = json.loads(runtime.blob(cls.head, runtime.HISTORICAL_QUALIFICATION_PATH))
         cls.maps = runtime.consumer_measurement_layout(cls.head)
         cls.paths = [runtime.workflow.TARGETS[key][0] for key in (
             'consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')]
