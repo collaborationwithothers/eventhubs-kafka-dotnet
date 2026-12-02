@@ -5535,7 +5535,9 @@ class SyntheticC06SourceTests(unittest.TestCase):
             R = runtime
             module = R.workflow
             shared, targets = R.input_maps(source)
-            config = json.loads((R.REPO / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
+            # Start from main's qualification before the C06 re-measurement, so the test does not depend on the records
+            # that a later commit of this branch writes into the committed file.
+            config = json.loads(R.blob(ConsumerTimingEvidenceTests.MAIN_BEFORE_C06, R.HISTORICAL_QUALIFICATION_PATH))
             measured = {'shared_inputs': shared, 'target_sources': targets}
             binding = R.digest(R.canonical(measured))
             receipts = {}
