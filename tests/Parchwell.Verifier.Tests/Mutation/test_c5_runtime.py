@@ -5601,6 +5601,8 @@ class SyntheticC06SourceTests(unittest.TestCase):
                 # One synthetic receipt per shard of the layout under test, each built on main's first record for
                 # the target (the layout of the re-cut source differs from main's names).
                 template = sorted(config['targets'][rel]['shards'].items())[0][1]
+                for old in config['targets'][rel]['shards']:
+                    config['timing_evidence'].pop(old, None)
                 names = sorted(name for name, owner in module.SHARDS.items() if owner == rel)
                 for index, shard in enumerate(names):
                     commit = self.s if shard == bad_shard else source
@@ -5662,9 +5664,14 @@ class SyntheticC06SourceTests(unittest.TestCase):
         with self.running():
             before = runtime.consumer_sizing_descriptors(runtime.CONSUMER_S4)
             after = runtime.consumer_sizing_descriptors(self.s)
-            changed = {name for name in before if before[name] != after[name]}
+            # The re-cut layout renames and adds shards of the two targets, so compare the names both sides hold and
+            # require that every name only one side holds belongs to a C06 target.
+            changed = {name for name in before if name in after and before[name] != after[name]}
             self.assertTrue(changed)
             self.assertTrue(all(runtime.workflow.SHARDS[name] in runtime.C06_TARGET_PATHS for name in changed))
+            self.assertEqual({'consumer-phase-evidence-p3'}, set(before) - set(after) - set())
+            self.assertEqual({'consumer-judgement-p18', 'consumer-phase-evidence-p3-a', 'consumer-phase-evidence-p3-b'},
+                             set(after) - set(before))
 
     # V27, one-byte-off cases
     def test_layout_proof_rejects_a_head_that_differs_from_s_outside_its_places(self):
