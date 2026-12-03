@@ -2593,7 +2593,7 @@ def c06_measurement_layout(head):
         live = consumer_descriptors_at(head, workflow)
         changed = set(C06_TARGET_PATHS)
         matrix_before, matrix_after = proof_tree(CONSUMER_S4)[4], proof_tree(C06_S)[4]
-        # The names of the two C06 targets may differ (the p3 split and the added spans add six); every
+        # The names of the two C06 targets may differ (the p3 split and the added spans add eight); every
         # other name is the same at S4 and the C06 source, with an equal descriptor. The source holds 367 physical
         # shards (3C.7a R2).
         kept = {name for name, path in matrix_before.items() if path not in changed}
@@ -2804,8 +2804,8 @@ def consumer_runner_transition(prior, measured):
 
 # The C06 re-cut of the two consumer targets that C06 changes (issue 650, items/650/plan-c06-run.md 3C.7 M8b).
 # They stay unset until the hosted sizing run has produced their values, and while C06_S is None every function
-# below behaves as it did before the re-cut. C06_S is the full SHA of the source commit the 36 shards were measured at;
-# C06_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at that commit; C06_RECEIPTS maps each of the 36
+# below behaves as it did before the re-cut. C06_S is the full SHA of the source commit the 42 shards were measured at;
+# C06_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at that commit; C06_RECEIPTS maps each of the 42
 # shard names to its receipt digest, computed as CONSUMER_RECEIPTS is.
 C06_S = None
 C06_RUNNER_EXECUTION_SHA256 = None
