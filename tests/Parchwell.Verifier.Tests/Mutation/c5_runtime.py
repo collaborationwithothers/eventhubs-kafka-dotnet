@@ -2803,8 +2803,8 @@ def consumer_runner_transition(prior, measured):
 
 
 # The C06 re-cut of the two consumer targets that C06 changes (issue 650, items/650/plan-c06-run.md 3C.7 M8b).
-# They stay unset until the hosted sizing run has produced their values, and while C06_S is None every function
-# below behaves as it did before the re-cut. C06_S is the full SHA of the source commit the 42 shards were measured at;
+# Hosted sizing run 47088653462 produced their values. A checker whose C06_S is None behaves as it did before the
+# re-cut. C06_S is the full SHA of the source commit the 42 shards were measured at;
 # C06_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at that commit; C06_RECEIPTS maps each of the 42
 # shard names to its receipt digest, computed as CONSUMER_RECEIPTS is.
 C06_S = 'dcce29ec7ccfe339a5a1c2277665bfd2755dc8da'
