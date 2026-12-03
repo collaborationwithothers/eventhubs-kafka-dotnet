@@ -56,8 +56,8 @@ TARGETS = {'phase': ('Judge/PhaseJudge.cs', 6),
  'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
  'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
  'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
- 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 18),
- 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 13),
+ 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 22),
+ 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 15),
  'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
 PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
  'publication': (887, 2532, 3857, 5506, 7129, 8239),
@@ -268,8 +268,8 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2664, 4312, 5512, 6711, 7963, 9021, 10807, 12380, 14059, 15699, 17076, 18724, 21388, 23531, 26159, 27880, 29775),
- 'consumer-phase-evidence': (2081, 2413, 2740, 6022, 6875, 9606, 11406, 12511, 13962, 15890, 17034, 19777)}
+ 'consumer-judgement': (2578, 4034, 5167, 5980, 7147, 8041, 9004, 10570, 11768, 13556, 14564, 16291, 17030, 18379, 19410, 21385, 23196, 24920, 26654, 28078, 29863),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 5746, 6622, 7990, 9692, 11181, 12359, 13794, 15397, 16393, 17517, 20201)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""

@@ -5851,9 +5851,9 @@ class SyntheticC06SourceTests(unittest.TestCase):
         with self.running():
             bridge = runtime.additive_bridge(self.s, runtime.CONSUMER_BRIDGE)
             self.assertTrue(bridge.layout_matches)
-            self.assertEqual(361, len(runtime.workflow_layout(self.s, True)))
-            self.assertEqual(37, sum(name.startswith('consumer-') for name in runtime.workflow.SHARDS))
-            for limit in (182, 184):
+            self.assertEqual(367, len(runtime.workflow_layout(self.s, True)))
+            self.assertEqual(43, sum(name.startswith('consumer-') for name in runtime.workflow.SHARDS))
+            for limit in (188, 190):
                 with self.subTest(companion_limit=limit), mock.patch.object(
                         runtime, 'CAMPAIGN_LIMITS', {runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: limit}):
                     self.assertFalse(runtime.additive_bridge(self.s, runtime.CONSUMER_BRIDGE).layout_matches)
@@ -5865,7 +5865,7 @@ class SyntheticC06SourceTests(unittest.TestCase):
         with self.ledger() as (R, path, _, _):
             self.renewed(R, path)
             self.assertEqual('qualified', self.check(R, path)['status'])
-            for limit in (182, 184):
+            for limit in (188, 190):
                 with self.subTest(check_companion_limit=limit), mock.patch.object(
                         R, 'CAMPAIGN_LIMITS', {R.WORKFLOW: 178, R.COMPANION_WORKFLOW: limit}):
                     result = self.check(R, path)
@@ -5890,7 +5890,7 @@ class SyntheticC06SourceTests(unittest.TestCase):
         outside = self.commit(self.s, {runtime.COMPANION_WORKFLOW: companion + b'# one byte\n'})
         with self.running(source=outside):
             self.assertIsNone(runtime.c06_measurement_layout(outside))
-        row = b'          - shard: consumer-judgement-p18\n            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs\n'
+        row = b'          - shard: consumer-judgement-p22\n            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs\n'
         self.assertIn(row, companion)
         one_row_off = self.commit(self.s, {runtime.COMPANION_WORKFLOW: companion.replace(row, b'', 1)})
         with self.running():

@@ -327,7 +327,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 183}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 189}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -2593,12 +2593,12 @@ def c06_measurement_layout(head):
         live = consumer_descriptors_at(head, workflow)
         changed = set(C06_TARGET_PATHS)
         matrix_before, matrix_after = proof_tree(CONSUMER_S4)[4], proof_tree(C06_S)[4]
-        # The names of the two C06 targets may differ (the p3 split and the extra judgement shard add two); every
-        # other name is the same at S4 and the C06 source, with an equal descriptor. The source holds 361 physical
+        # The names of the two C06 targets may differ (the p3 split and the added spans add six); every
+        # other name is the same at S4 and the C06 source, with an equal descriptor. The source holds 367 physical
         # shards (3C.7a R2).
         kept = {name for name, path in matrix_before.items() if path not in changed}
         if (kept != {name for name, path in matrix_after.items() if path not in changed}
-                or len(after) != 361 or after != live
+                or len(after) != 367 or after != live
                 or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
                 or any(before[name] != after[name] for name in kept)):
             return None
