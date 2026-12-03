@@ -38,9 +38,9 @@ internal sealed class VerifierHostOptions
     public TimeSpan? IoTimeout { get; set; }
     public string? B10LastVerifierCompletedUtc { get; set; }
     public string? B10LastLoadgenTerminatedUtc { get; set; }
-    /// <summary>C18 consumer-verify only: when the stopped subject's process ended, as the workflow read it from the pod's terminated state.</summary>
+    /// <summary>C18 and C06 consumer-verify only: when the stopped subject's process ended, as the workflow read it from the pod's terminated state.</summary>
     public string? ConsumerSubjectProcessEndUtc { get; set; }
-    /// <summary>C18 consumer-verify only: the uid of the pod whose end <see cref="ConsumerSubjectProcessEndUtc"/> is.</summary>
+    /// <summary>C18 and C06 consumer-verify only (C06: the first instance): the uid of the pod whose end <see cref="ConsumerSubjectProcessEndUtc"/> is.</summary>
     public string? ConsumerSubjectPodUid { get; set; }
     public long? B10SettleIntervalMilliseconds { get; set; }
     public long? MaxOutputBytes { get; set; }

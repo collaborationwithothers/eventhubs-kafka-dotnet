@@ -19,6 +19,115 @@ public sealed class ConsumerStopEvidenceTests
     private static ConsumerProjection? ReadBlock(JsonObject block, string scenario) =>
         ConsumerEvidenceRules.ReadBlock(JsonSerializer.SerializeToElement(block), F.Group, scenario);
 
+    private static JsonObject C06Block() =>
+        JsonNode.Parse(ConsumerJudgement.Evaluate(ConsumerSuccessorJudgementTests.Build(), F.Read()).Consumer.GetRawText())!.AsObject();
+
+    // V12 (plan c06-run 6.3)
+    [Fact]
+    public void Given_CompleteC06Block_When_Read_Then_Accepted() => Assert.NotNull(ReadBlock(C06Block(), "C06"));
+
+    [Fact]
+    public void Given_C06Block_When_Projected_Then_TheTwoSuccessorKeysFollowTheStopKeysInOrder()
+    {
+        ConsumerProjection projection = ReadBlock(C06Block(), "C06")!;
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "reassignment", .. StopKeys, "witness_rebalance", "successor_same_partitions"],
+            projection.Json.EnumerateObject().Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData("shutdown_margin")]
+    [InlineData("consumer_errors")]
+    [InlineData("partition_events")]
+    [InlineData("subject_commit_entries_after_stop")]
+    [InlineData("reassignment")]
+    [InlineData("witness_rebalance")]
+    [InlineData("successor_same_partitions")]
+    public void Given_C06BlockMissingAKey_When_Read_Then_Rejected(string key)
+    {
+        JsonObject block = C06Block();
+        block.Remove(key);
+        Assert.Null(ReadBlock(block, "C06"));
+    }
+
+    [Theory]
+    [InlineData("consumer_errors", """{"subject":0,"witness":0}""")]
+    [InlineData("consumer_errors", """{"subject":0,"successor":0,"witness":0,"extra":0}""")]
+    [InlineData("consumer_errors", """{"subject":0,"successor":-1,"witness":0}""")]
+    [InlineData("partition_events", """{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":0}}""")]
+    [InlineData("partition_events", """{"subject":{"assigned":0,"revoked":0,"lost":0},"successor":{"assigned":0,"revoked":0},"witness":{"assigned":0,"revoked":0,"lost":0}}""")]
+    [InlineData("reassignment", """{"microseconds":1,"unavailable_reason":null,"member":"subject"}""")]
+    [InlineData("reassignment", """{"microseconds":1,"unavailable_reason":null,"member":null}""")]
+    [InlineData("reassignment", """{"microseconds":null,"unavailable_reason":"no_reassignment","member":"witness"}""")]
+    [InlineData("reassignment", """{"microseconds":1,"unavailable_reason":null}""")]
+    [InlineData("witness_rebalance", """{"assigned":0,"revoked":0,"lost":0}""")]
+    [InlineData("witness_rebalance", """{"assigned":0,"revoked":0,"lost":-1,"observed_microseconds":0}""")]
+    [InlineData("witness_rebalance", """{"assigned":0,"revoked":0,"lost":0,"observed_microseconds":"1"}""")]
+    [InlineData("successor_same_partitions", "\"yes\"")]
+    [InlineData("successor_same_partitions", "1")]
+    public void Given_C06BlockWithAMalformedKey_When_Read_Then_Rejected(string key, string json)
+    {
+        JsonObject block = C06Block();
+        block[key] = JsonNode.Parse(json);
+        Assert.Null(ReadBlock(block, "C06"));
+    }
+
+    [Theory]
+    [InlineData("""{"microseconds":1,"unavailable_reason":null,"member":"witness"}""")]
+    [InlineData("""{"microseconds":1,"unavailable_reason":null,"member":"successor"}""")]
+    [InlineData("""{"microseconds":null,"unavailable_reason":"different_nodes","member":null}""")]
+    [InlineData("""{"microseconds":null,"unavailable_reason":"no_reassignment","member":null}""")]
+    public void Given_C06ReassignmentOfEachShape_When_Read_Then_Accepted(string json)
+    {
+        JsonObject block = C06Block();
+        block["reassignment"] = JsonNode.Parse(json);
+        Assert.NotNull(ReadBlock(block, "C06"));
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("null")]
+    public void Given_C06SuccessorSamePartitionsOfEachShape_When_Read_Then_Accepted(string json)
+    {
+        JsonObject block = C06Block();
+        block["successor_same_partitions"] = JsonNode.Parse(json);
+        Assert.NotNull(ReadBlock(block, "C06"));
+    }
+
+    [Theory]
+    [InlineData("witness_rebalance")]
+    [InlineData("successor_same_partitions")]
+    public void Given_C18BlockWithAC06Key_When_Read_Then_Rejected(string key)
+    {
+        JsonObject block = C18Block();
+        block[key] = key == "witness_rebalance" ? JsonNode.Parse("""{"assigned":0,"revoked":0,"lost":0,"observed_microseconds":0}""") : JsonNode.Parse("true");
+        Assert.Null(ReadBlock(block, "C18"));
+    }
+
+    [Fact]
+    public void Given_C18ReassignmentWithAMember_When_Read_Then_Rejected()
+    {
+        JsonObject block = C18Block();
+        block["reassignment"] = JsonNode.Parse("""{"microseconds":1,"unavailable_reason":null,"member":"witness"}""");
+        Assert.Null(ReadBlock(block, "C18"));
+    }
+
+    [Fact]
+    public void Given_C18ShapedBlock_When_ReadAsC06_Then_Rejected() => Assert.Null(ReadBlock(C18Block(), "C06"));
+
+    [Fact]
+    public void Given_C06ShapedBlock_When_ReadAsC18_Then_Rejected() => Assert.Null(ReadBlock(C06Block(), "C18"));
+
+    [Fact]
+    public void Given_SuccessorInvalidReason_When_Read_Then_Accepted()
+    {
+        JsonObject block = C06Block();
+        block["status"] = "invalid";
+        block["reasons"] = JsonNode.Parse("""["consumer_successor_invalid"]""");
+        foreach (string key in new[] { "counts", "reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "witness_rebalance", "successor_same_partitions" }) block.Remove(key);
+        Assert.NotNull(ReadBlock(block, "C06"));
+    }
+
     [Fact]
     public void Given_CompleteC18Block_When_Read_Then_Accepted() => Assert.NotNull(ReadBlock(C18Block(), "C18"));
 

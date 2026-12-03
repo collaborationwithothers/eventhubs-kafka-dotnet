@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Parchwell.Verifier.Common.Consumer;
 using Parchwell.Verifier.Common.Kafka;
+using Parchwell.Verifier.Common.Phase;
 using Parchwell.Verifier.Common.Storage;
 using Parchwell.Verifier.Tests.Support;
 using Xunit;
@@ -215,6 +216,70 @@ public sealed class HostOptionsTests
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, scenario));
         Assert.False(result.Succeeded);
         Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_C06JudgeForAPhase_When_Validated_Then_Valid(string phase)
+    {
+        VerifierHostOptions options = VerifierHostTestOptions.ValidOptions("judge");
+        options.ScenarioId = "C06"; options.RunId = "synthetic-c5"; options.Phase = phase; options.ConfigurationId = phase;
+        options.Repeat = null; options.RepeatPrefix = null; options.ExpectedInstanceId = null;
+        options.CandidateOutputName = $"synthetic-c5/{phase}/candidate.json";
+        options.LoadGenImage = "loadgen:tag@sha256:" + new string('b', 64); options.VerifierImage = "verifier:tag@sha256:" + new string('c', 64);
+        options.JobName = PhaseIdentity.JudgeJobName("synthetic-c5", phase);
+        var result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.True(result.Succeeded, string.Join("; ", result.Failures ?? []));
+    }
+
+    // V13
+    [Fact]
+    public void Given_C06ConsumerVerifyWithBothSubjectOptions_When_Validated_Then_Valid() =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C06")).Succeeded);
+
+    [Theory]
+    [InlineData(null, "00000000-0000-0000-0000-000000000006")]
+    [InlineData("2026-11-28T10:00:02Z", null)]
+    [InlineData("2026-11-28T10:00:02+01:00", "00000000-0000-0000-0000-000000000006")]
+    [InlineData("2026-11-28T10:00:02Z", "not-a-guid")]
+    public void Given_C06ConsumerVerifyWithMissingOrMalformedSubjectOption_When_Validated_Then_Rejected(string? end, string? uid) =>
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C06", end, uid)).Succeeded);
+
+    [Theory]
+    [InlineData("start-line", "C06")]
+    [InlineData("judge", "C06")]
+    public void Given_SubjectOptionsOutsideConsumerVerifyForC06_When_Validated_Then_RejectedNamingBothScenarios(string mode, string scenario)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, scenario));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18 or C06", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC06()
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C04", null, null));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C03, C06, C10 or C18.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_C06_with_no_test_plan_source_When_building_the_host_Then_the_production_source_supplies_the_successor_plan(string phase)
+    {
+        VerifierHostOptions options = StopOptions("consumer-verify", "C06", "2026-11-28T10:00:02Z", "00000000-0000-0000-0000-000000000006");
+        string lower = phase.ToLowerInvariant();
+        options.Phase = phase; options.ConfigurationId = phase; options.JobName = $"run-1-{lower}-r1-verify";
+        options.ExpectedInstanceId = $"run-1-{lower}-r1-loadgen"; options.RepeatPrefix = $"run-1/{phase}/r1/"; options.PhasePrefix = $"run-1/{phase}/";
+        options.ArtifactPrefix = $"run-1/{phase}/r1/producer/"; options.StartLineInputName = $"run-1/{phase}/r1/start-line.json"; options.ResultOutputName = $"run-1/{phase}/r1/result.json";
+        var constructed = 0;
+        using IHost host = Program.BuildHost([.. Arguments(options), $"--Verifier:ConsumerSubjectProcessEndUtc={options.ConsumerSubjectProcessEndUtc}", $"--Verifier:ConsumerSubjectPodUid={options.ConsumerSubjectPodUid}"],
+            services => GuardClients(services, () => constructed++));
+        ConsumerVerificationPlan plan = host.Services.GetRequiredService<ConsumerVerificationPlan>();
+        Assert.Equal(("close", 2, 360000, "cgrp"), (plan.ShutdownMode, plan.SubjectInstances, plan.MemberWindowMs, plan.DebugContexts));
+        Assert.Null(plan.KillCount);
+        Assert.Equal(0, constructed);
     }
 
     [Theory]

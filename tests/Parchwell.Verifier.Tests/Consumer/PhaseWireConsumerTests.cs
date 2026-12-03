@@ -14,7 +14,7 @@ public sealed class PhaseWireConsumerTests
         get
         {
             var cases = new TheoryData<string, string, string>();
-            foreach (string scenario in new[] { "C01", "C03", "C10", "C18" })
+            foreach (string scenario in new[] { "C01", "C03", "C06", "C10", "C18" })
                 foreach (string phase in new[] { "C0", "C1" })
                     foreach (string kind in Kinds)
                         cases.Add(scenario, phase, kind);
@@ -90,6 +90,7 @@ public sealed class PhaseWireConsumerTests
     [InlineData("C01", "C1")]
     [InlineData("C10", "C0")]
     [InlineData("C18", "C1")]
+    [InlineData("C06", "C0")]
     public void Given_ConsumerJudgeReceipt_W1_When_WrittenAndRead_Then_RoundTripsEqual(string scenario, string phase)
     {
         WorkerReceipt value = Receipt(scenario, phase, phase, "judge");

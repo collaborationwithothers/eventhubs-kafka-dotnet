@@ -32,10 +32,10 @@ internal static partial class ConsumerEvidenceRules
         "consumer_processed_outside_window", "consumer_processed_unjoined", "consumer_stop_invalid",
         "consumer_configuration_mismatch", "consumer_commit_record_disagreement", "consumer_record_unavailable",
         "consumer_commit_evidence_unavailable", "consumer_completion_deadline", "consumer_commit_frontier_short",
-        "consumer_slow_message_invalid", "consumer_stop_receipt_missing", "consumer_stop_before_processing"
+        "consumer_slow_message_invalid", "consumer_stop_receipt_missing", "consumer_stop_before_processing", "consumer_successor_invalid"
     ];
 
-    private static readonly string[] ProjectedNames = ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "membership", "reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "subject_commit_coverage"];
+    private static readonly string[] ProjectedNames = ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "membership", "reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "witness_rebalance", "successor_same_partitions", "subject_commit_coverage"];
 
     private static readonly string[] MembershipNames =
     [
@@ -46,8 +46,11 @@ internal static partial class ConsumerEvidenceRules
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
 
-    /// <summary>True for the scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count.</summary>
-    internal static bool CarriesStop(string? scenarioId) => scenarioId == "C18";
+    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18 and C06.</summary>
+    internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06";
+
+    /// <summary>True for the scenario whose subject is replaced by a successor: its stop blocks have three members and carry <c>witness_rebalance</c> and <c>successor_same_partitions</c>.</summary>
+    internal static bool CarriesSuccessor(string? scenarioId) => scenarioId == "C06";
 
     /// <summary>True for a scenario whose complete kill blocks carry <c>subject_commit_coverage</c>.</summary>
     internal static bool CarriesCommitCoverage(string? scenarioId) => scenarioId == "C10";
@@ -94,6 +97,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesMembership(scenarioId)) expected.Add("membership");
         if (complete && (hasKill || CarriesStop(scenarioId))) expected.Add("reassignment");
         if (complete && CarriesStop(scenarioId)) expected.AddRange(["shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop"]);
+        if (complete && CarriesSuccessor(scenarioId)) expected.AddRange(["witness_rebalance", "successor_same_partitions"]);
         if (complete && hasKill && CarriesCommitCoverage(scenarioId)) expected.Add("subject_commit_coverage");
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
@@ -114,8 +118,9 @@ internal static partial class ConsumerEvidenceRules
             counts = ReadCounts(e.GetProperty("counts"));
             if (counts is null) return null;
             if (CarriesMembership(scenarioId) && !ValidMembership(e.GetProperty("membership"))) return null;
-            if ((hasKill || CarriesStop(scenarioId)) && !ValidReassignment(e.GetProperty("reassignment"))) return null;
-            if (CarriesStop(scenarioId) && !ValidStopKeys(e)) return null;
+            if ((hasKill || CarriesStop(scenarioId)) && !ValidReassignment(e.GetProperty("reassignment"), CarriesSuccessor(scenarioId))) return null;
+            if (CarriesStop(scenarioId) && !ValidStopKeys(e, CarriesSuccessor(scenarioId))) return null;
+            if (CarriesSuccessor(scenarioId) && !ValidSuccessorKeys(e)) return null;
             if (hasKill && CarriesCommitCoverage(scenarioId) && !ValidCommitCoverage(e.GetProperty("subject_commit_coverage"))) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
@@ -152,18 +157,26 @@ internal static partial class ConsumerEvidenceRules
         return takeover.ValueKind == JsonValueKind.Null || takeover.ValueKind == JsonValueKind.Number && takeover.TryGetInt64(out long microseconds) && microseconds >= 0;
     }
 
-    private static bool ValidReassignment(JsonElement e)
+    private static bool ValidReassignment(JsonElement e, bool withMember = false)
     {
-        if (!HasExactly(e, ["microseconds", "unavailable_reason"])) return false;
+        if (!HasExactly(e, withMember ? ["microseconds", "unavailable_reason", "member"] : ["microseconds", "unavailable_reason"])) return false;
         JsonElement microseconds = e.GetProperty("microseconds"), reason = e.GetProperty("unavailable_reason");
         bool hasMicroseconds = microseconds.ValueKind != JsonValueKind.Null, hasReason = reason.ValueKind != JsonValueKind.Null;
         if (hasMicroseconds == hasReason) return false;
+        if (withMember)
+        {
+            // The member that took the partitions is named exactly when the time is available.
+            JsonElement member = e.GetProperty("member");
+            if (hasMicroseconds != (member.ValueKind != JsonValueKind.Null)) return false;
+            if (hasMicroseconds && (member.ValueKind != JsonValueKind.String || member.GetString() is not ("witness" or "successor"))) return false;
+        }
         if (hasMicroseconds) return microseconds.ValueKind == JsonValueKind.Number && microseconds.TryGetInt64(out long value) && value >= 0;
         return reason.ValueKind == JsonValueKind.String && reason.GetString() is "different_nodes" or "no_reassignment";
     }
 
-    private static bool ValidStopKeys(JsonElement e)
+    private static bool ValidStopKeys(JsonElement e, bool withSuccessor = false)
     {
+        string[] members = withSuccessor ? ["subject", "successor", "witness"] : ["subject", "witness"];
         JsonElement margin = e.GetProperty("shutdown_margin");
         if (!HasExactly(margin, ["shutdown_outcome", "receipt_microseconds", "process_end_microseconds"])) return false;
         JsonElement outcome = margin.GetProperty("shutdown_outcome"), receipt = margin.GetProperty("receipt_microseconds"), end = margin.GetProperty("process_end_microseconds");
@@ -171,16 +184,26 @@ internal static partial class ConsumerEvidenceRules
         if (receipt.ValueKind != JsonValueKind.Number || !receipt.TryGetInt64(out long receiptValue) || receiptValue < 0) return false;
         if (end.ValueKind != JsonValueKind.Null && (end.ValueKind != JsonValueKind.Number || !end.TryGetInt64(out _))) return false;
         JsonElement errors = e.GetProperty("consumer_errors");
-        if (!HasExactly(errors, ["subject", "witness"]) || !NonnegativeCount(errors.GetProperty("subject")) || !NonnegativeCount(errors.GetProperty("witness"))) return false;
+        if (!HasExactly(errors, members) || members.Any(member => !NonnegativeCount(errors.GetProperty(member)))) return false;
         JsonElement events = e.GetProperty("partition_events");
-        if (!HasExactly(events, ["subject", "witness"])) return false;
-        foreach (string member in new[] { "subject", "witness" })
+        if (!HasExactly(events, members)) return false;
+        foreach (string member in members)
         {
             JsonElement counts = events.GetProperty(member);
             if (!HasExactly(counts, ["assigned", "revoked", "lost"]) || !NonnegativeCount(counts.GetProperty("assigned")) ||
                 !NonnegativeCount(counts.GetProperty("revoked")) || !NonnegativeCount(counts.GetProperty("lost"))) return false;
         }
         return NonnegativeCount(e.GetProperty("subject_commit_entries_after_stop"));
+    }
+
+    /// <summary>The two keys of a stop item with a successor: the witness's partition events in its interval, and whether the successor took the first instance's partitions.</summary>
+    private static bool ValidSuccessorKeys(JsonElement e)
+    {
+        JsonElement rebalance = e.GetProperty("witness_rebalance");
+        if (!HasExactly(rebalance, ["assigned", "revoked", "lost", "observed_microseconds"]) || !NonnegativeCount(rebalance.GetProperty("assigned")) ||
+            !NonnegativeCount(rebalance.GetProperty("revoked")) || !NonnegativeCount(rebalance.GetProperty("lost")) ||
+            !NonnegativeCount(rebalance.GetProperty("observed_microseconds"))) return false;
+        return e.GetProperty("successor_same_partitions").ValueKind is JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null;
     }
 
     private static bool NonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long value) && value >= 0;

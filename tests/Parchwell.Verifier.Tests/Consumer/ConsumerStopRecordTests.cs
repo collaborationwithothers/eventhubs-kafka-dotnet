@@ -22,11 +22,11 @@ public sealed class ConsumerStopRecordTests
         ["error_code"] = -195, ["is_fatal"] = false, ["reason"] = reason ?? "synthetic", ["event_utc"] = ConsumerWireFixture.Stamp
     };
 
-    private static JsonObject Receipt(long rows, int blobs = 1, long processed = 0, string stop = ConsumerWireFixture.Stamp, string mode = "close", string outcome = "ok")
+    private static JsonObject Receipt(long rows, int blobs = 1, long processed = 0, string stop = ConsumerWireFixture.Stamp, string mode = "close", string outcome = "ok", string scenario = "C18")
     {
         JsonObject receipt = ConsumerWireFixture.Completion("subject", rows, blobs, processed);
         receipt.Remove("closed_utc");
-        receipt["scenario_id"] = "C18";
+        receipt["scenario_id"] = scenario;
         receipt["kind"] = "consumer_stop_receipt";
         receipt["stop_observed_utc"] = stop; receipt["shutdown_mode"] = mode;
         receipt["shutdown_started_utc"] = stop; receipt["shutdown_ended_utc"] = Later;
@@ -35,22 +35,22 @@ public sealed class ConsumerStopRecordTests
     }
 
     /// <summary>A C18 repeat: the subject's record holds one assignment, one error row and the stop row; the witness completes normally.</summary>
-    private static ConsumerWireFixture Fixture(Action<ConsumerWireFixture>? change = null, bool receipt = true)
+    private static ConsumerWireFixture Fixture(Action<ConsumerWireFixture>? change = null, bool receipt = true, string scenario = "C18")
     {
         var fixture = new ConsumerWireFixture();
         foreach (string role in new[] { "subject", "witness" })
         {
             JsonObject registration = ConsumerWireFixture.Registration(role);
-            registration["scenario_id"] = "C18";
+            registration["scenario_id"] = scenario;
             if (role == "subject") registration["shutdown_mode"] = "close";
             fixture.Set(role, "registration.json", registration);
         }
         JsonObject completion = ConsumerWireFixture.Completion("witness", 1, 1, 0);
-        completion["scenario_id"] = "C18";
+        completion["scenario_id"] = scenario;
         fixture.Set("witness", "completion.json", completion);
         fixture.Blobs.Remove(ConsumerWireFixture.Name("subject", "completion.json"));
         fixture.SetRows("subject", [ConsumerWireFixture.Assignment("subject", [0]), ErrorRow(1), StopRow(2)]);
-        if (receipt) fixture.Set("subject", "stop-receipt.json", Receipt(3));
+        if (receipt) fixture.Set("subject", "stop-receipt.json", Receipt(3, scenario: scenario));
         change?.Invoke(fixture);
         return fixture;
     }
@@ -70,6 +70,40 @@ public sealed class ConsumerStopRecordTests
         Assert.Equal(("consume", -195, "synthetic", false), (error.Source, error.ErrorCode, error.ErrorReason, error.IsFatal));
         Assert.Equal("ok", subject.StopReceipt!.ShutdownOutcome);
         Assert.Equal(3, subject.StopReceipt.Rows);
+    }
+
+    // C06 records its first instance like C18's subject: the registration mode, the error and stop rows, and the stop receipt.
+    [Fact]
+    public async Task Given_C06Records_When_Loaded_Then_RowsReceiptAndModeParse()
+    {
+        ConsumerMember subject = await Subject(Fixture(scenario: "C06"));
+        Assert.False(subject.RegistrationInvalid);
+        Assert.False(subject.RecordInvalid);
+        Assert.Equal("close", subject.Registration!.ShutdownMode);
+        Assert.Equal(["partition_event", "consumer_error", "stop_observed"], subject.Rows.Select(r => r.Kind));
+        Assert.Equal("ok", subject.StopReceipt!.ShutdownOutcome);
+    }
+
+    [Theory]
+    [InlineData("C01"), InlineData("C03"), InlineData("C10")]
+    public async Task Given_ScenarioWithoutAStop_When_ItsRegistrationCarriesAShutdownMode_Then_RegistrationInvalid(string scenario)
+    {
+        ConsumerMember subject = await Subject(Fixture(f =>
+        {
+            JsonObject registration = ConsumerWireFixture.Registration("subject");
+            registration["scenario_id"] = scenario;
+            registration["shutdown_mode"] = "close";
+            f.Set("subject", "registration.json", registration);
+        }, scenario: "C18"));
+        Assert.True(subject.RegistrationInvalid);
+    }
+
+    [Fact]
+    public async Task Given_C06WithoutReceipt_When_Loaded_Then_NoReceiptAndNoInvalidity()
+    {
+        ConsumerMember subject = await Subject(Fixture(receipt: false, scenario: "C06"));
+        Assert.Null(subject.StopReceipt);
+        Assert.False(subject.RecordInvalid);
     }
 
     [Fact]

@@ -56,8 +56,8 @@ TARGETS = {'phase': ('Judge/PhaseJudge.cs', 6),
  'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
  'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
  'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
- 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 17),
- 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 13),
+ 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 22),
+ 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 15),
  'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
 PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
  'publication': (887, 2532, 3857, 5506, 7129, 8239),
@@ -268,8 +268,8 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2420, 3765, 5041, 6464, 7371, 8300, 9959, 11656, 12981, 14569, 15476, 17078, 18230, 19708, 20804, 22504),
- 'consumer-phase-evidence': (2051, 2333, 2662, 5617, 6538, 8485, 9954, 11344, 12702, 14200, 15478, 18022)}
+ 'consumer-judgement': (2578, 4034, 5167, 5980, 7147, 8041, 9004, 10570, 11768, 13556, 14564, 16291, 17030, 18379, 19410, 21385, 23196, 24920, 26654, 28078, 29863),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 5746, 6622, 7990, 9692, 11181, 12359, 13794, 15397, 16393, 17517, 20201)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""
@@ -299,12 +299,15 @@ for suffix, identifiers in zip(("a", "b"), (range(4093, 4098), range(4098, 4103)
 for suffix, identifiers in zip(("a", "b"), (range(4110, 4115), range(4115, 4120)), strict=True):
     COHORTS[f"verifier-result-codec-p4-{suffix}"] = (
         "verifier-result-codec-p4", tuple(map(str, identifiers)))
-for suffix, identifiers in zip(("a", "b"), (range(7948, 7956), range(7956, 7963)), strict=True):
+for suffix, identifiers in zip(("a", "b"), (range(7991, 7999), range(7999, 8007)), strict=True):
     COHORTS[f"consumer-phase-evidence-p1-{suffix}"] = (
         "consumer-phase-evidence-p1", tuple(map(str, identifiers)))
-for suffix, identifiers in zip(("a", "b"), (range(7963, 7970), range(7970, 7976)), strict=True):
+for suffix, identifiers in zip(("a", "b"), (range(8007, 8015), range(8015, 8022)), strict=True):
     COHORTS[f"consumer-phase-evidence-p2-{suffix}"] = (
         "consumer-phase-evidence-p2", tuple(map(str, identifiers)))
+for suffix, identifiers in zip(("a", "b"), (range(8022, 8027), range(8027, 8031)), strict=True):
+    COHORTS[f"consumer-phase-evidence-p3-{suffix}"] = (
+        "consumer-phase-evidence-p3", tuple(map(str, identifiers)))
 PARTS = {}
 for name, part in LOGICAL_PARTS.items():
     cohorts = [physical for physical, (owner, _) in COHORTS.items() if owner == name]
@@ -1245,108 +1248,156 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
-    "source_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d",
-    "inventory_sha256": "704c57c2fdeeee32a9f8f92c01ab3a3189123344608bed7c111a5aa0f7641ebf",
+    "source_sha256": "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9",
+    "inventory_sha256": "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021",
     "bootstrap": {
-        "7948": ((1511, 1542), ()),
-        "7956": ((1791, 1820), ()),
+        "7991": ((1511, 1542), ()),
+        "7999": ((1791, 1820), ()),
     },
     "identities": {
-        "7948": {"mutatorName": "String mutation", "replacement": '""',
+        "7991": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 31, "column": 29}, "end": {"line": 31, "column": 60}},
                  "static": True},
-        "7949": {"mutatorName": "String mutation", "replacement": '""',
+        "7992": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 31, "column": 62}, "end": {"line": 31, "column": 87}},
                  "static": True},
-        "7950": {"mutatorName": "String mutation", "replacement": '""',
+        "7993": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 31, "column": 89}, "end": {"line": 31, "column": 124}},
                  "static": True},
-        "7951": {"mutatorName": "String mutation", "replacement": '""',
+        "7994": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 32, "column": 9}, "end": {"line": 32, "column": 44}},
                  "static": True},
-        "7952": {"mutatorName": "String mutation", "replacement": '""',
+        "7995": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 32, "column": 46}, "end": {"line": 32, "column": 75}},
                  "static": True},
-        "7953": {"mutatorName": "String mutation", "replacement": '""',
+        "7996": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 32, "column": 77}, "end": {"line": 32, "column": 100}},
                  "static": True},
-        "7954": {"mutatorName": "String mutation", "replacement": '""',
+        "7997": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 33, "column": 9}, "end": {"line": 33, "column": 42}},
                  "static": True},
-        "7955": {"mutatorName": "String mutation", "replacement": '""',
+        "7998": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 33, "column": 44}, "end": {"line": 33, "column": 81}},
                  "static": True},
-        "7956": {"mutatorName": "String mutation", "replacement": '""',
+        "7999": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 33, "column": 83}, "end": {"line": 33, "column": 112}},
                  "static": True},
-        "7957": {"mutatorName": "String mutation", "replacement": '""',
+        "8000": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 34, "column": 9}, "end": {"line": 34, "column": 47}},
                  "static": True},
-        "7958": {"mutatorName": "String mutation", "replacement": '""',
+        "8001": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 34, "column": 49}, "end": {"line": 34, "column": 79}},
                  "static": True},
-        "7959": {"mutatorName": "String mutation", "replacement": '""',
+        "8002": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 34, "column": 81}, "end": {"line": 34, "column": 113}},
                  "static": True},
-        "7960": {"mutatorName": "String mutation", "replacement": '""',
+        "8003": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 35, "column": 9}, "end": {"line": 35, "column": 40}},
                  "static": True},
-        "7961": {"mutatorName": "String mutation", "replacement": '""',
+        "8004": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 35, "column": 42}, "end": {"line": 35, "column": 73}},
                  "static": True},
-        "7962": {"mutatorName": "String mutation", "replacement": '""',
+        "8005": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 35, "column": 75}, "end": {"line": 35, "column": 108}},
+                 "static": True},
+        "8006": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 35, "column": 110}, "end": {"line": 35, "column": 138}},
                  "static": True},
     },
 }
 
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
-    "source_sha256": "a4bf71ebefc177bcfba7bdc4638ea4648ac64d042dd876b51d82c021212f857d",
-    "inventory_sha256": "704c57c2fdeeee32a9f8f92c01ab3a3189123344608bed7c111a5aa0f7641ebf",
+    "source_sha256": "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9",
+    "inventory_sha256": "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021",
     "bootstrap": {
-        "7963": ((2107, 2115), ()),
-        "7970": ((2193, 2207), ()),
+        "8007": ((2137, 2145), ()),
+        "8015": ((2239, 2256), ()),
     },
     "identities": {
-        "7963": {"mutatorName": "String mutation", "replacement": '""',
+        "8007": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 56}, "end": {"line": 38, "column": 64}},
                  "static": True},
-        "7964": {"mutatorName": "String mutation", "replacement": '""',
+        "8008": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 66}, "end": {"line": 38, "column": 75}},
                  "static": True},
-        "7965": {"mutatorName": "String mutation", "replacement": '""',
+        "8009": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 77}, "end": {"line": 38, "column": 87}},
                  "static": True},
-        "7966": {"mutatorName": "String mutation", "replacement": '""',
+        "8010": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 89}, "end": {"line": 38, "column": 101}},
                  "static": True},
-        "7967": {"mutatorName": "String mutation", "replacement": '""',
+        "8011": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 103}, "end": {"line": 38, "column": 116}},
                  "static": True},
-        "7968": {"mutatorName": "String mutation", "replacement": '""',
+        "8012": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 118}, "end": {"line": 38, "column": 126}},
                  "static": True},
-        "7969": {"mutatorName": "String mutation", "replacement": '""',
+        "8013": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 128}, "end": {"line": 38, "column": 140}},
                  "static": True},
-        "7970": {"mutatorName": "String mutation", "replacement": '""',
+        "8014": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 142}, "end": {"line": 38, "column": 156}},
                  "static": True},
-        "7971": {"mutatorName": "String mutation", "replacement": '""',
+        "8015": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 158}, "end": {"line": 38, "column": 175}},
                  "static": True},
-        "7972": {"mutatorName": "String mutation", "replacement": '""',
+        "8016": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 177}, "end": {"line": 38, "column": 194}},
                  "static": True},
-        "7973": {"mutatorName": "String mutation", "replacement": '""',
+        "8017": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 196}, "end": {"line": 38, "column": 214}},
                  "static": True},
-        "7974": {"mutatorName": "String mutation", "replacement": '""',
+        "8018": {"mutatorName": "String mutation", "replacement": '""',
                  "location": {"start": {"line": 38, "column": 216}, "end": {"line": 38, "column": 251}},
                  "static": True},
-        "7975": {"mutatorName": "String mutation", "replacement": '""',
-                 "location": {"start": {"line": 38, "column": 253}, "end": {"line": 38, "column": 278}},
+        "8019": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 38, "column": 253}, "end": {"line": 38, "column": 272}},
+                 "static": True},
+        "8020": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 38, "column": 274}, "end": {"line": 38, "column": 301}},
+                 "static": True},
+        "8021": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 38, "column": 303}, "end": {"line": 38, "column": 328}},
+                 "static": True},
+    },
+}
+
+
+CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
+    "source_sha256": "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9",
+    "inventory_sha256": "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021",
+    "bootstrap": {
+        "8022": ((2482, 2498), ()),
+        "8027": ((2583, 2606), ()),
+    },
+    "identities": {
+        "8022": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 9}, "end": {"line": 42, "column": 25}},
+                 "static": True},
+        "8023": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 27}, "end": {"line": 42, "column": 40}},
+                 "static": True},
+        "8024": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 42}, "end": {"line": 42, "column": 63}},
+                 "static": True},
+        "8025": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 65}, "end": {"line": 42, "column": 84}},
+                 "static": True},
+        "8026": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 86}, "end": {"line": 42, "column": 108}},
+                 "static": True},
+        "8027": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 42, "column": 110}, "end": {"line": 42, "column": 133}},
+                 "static": True},
+        "8028": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 43, "column": 9}, "end": {"line": 43, "column": 54}},
+                 "static": True},
+        "8029": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 43, "column": 56}, "end": {"line": 43, "column": 87}},
+                 "static": True},
+        "8030": {"mutatorName": "String mutation", "replacement": '""',
+                 "location": {"start": {"line": 43, "column": 89}, "end": {"line": 43, "column": 124}},
                  "static": True},
     },
 }
@@ -1361,6 +1412,8 @@ def cohort_definition(owner: str) -> CohortDefinition:
         return CONSUMER_PHASE_EVIDENCE_P1_COHORT
     if owner == "consumer-phase-evidence-p2":
         return CONSUMER_PHASE_EVIDENCE_P2_COHORT
+    if owner == "consumer-phase-evidence-p3":
+        return CONSUMER_PHASE_EVIDENCE_P3_COHORT
     return {"source_sha256": COHORT_SOURCE_SHA256, "inventory_sha256": COHORT_INVENTORY_SHA256,
             "bootstrap": {key: (span, ()) for key, span in COHORT_BOOTSTRAP_SPANS.items()},
             "identities": COHORT_IDENTITIES}

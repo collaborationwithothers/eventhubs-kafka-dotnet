@@ -20,7 +20,7 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                 string prefix=marker[..^"registration.json".Length];
                 try { registration=ConsumerArtifactCodec.ReadRegistration(registrationBytes??[]);if(prefix.Length<=root.Length+1||prefix[root.Length..^1]!=Uri.EscapeDataString(registration.PodName)||registration.InstanceId!=registration.PodName)registrationInvalid=true; }
                 catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){registrationInvalid=true;}
-                bool stopRecords=registration?.ScenarioId==ConsumerArtifactCodec.StopScenario;
+                bool stopRecords=ConsumerArtifactCodec.IsStopScenario(registration?.ScenarioId);
                 var rows=new List<ConsumerRow>();string[] blobs=listing.Names.Where(n=>n.StartsWith(prefix+"record/",StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
                 for(int index=0;index<blobs.Length;index++)
                 {

@@ -1678,13 +1678,13 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                                                         'subject': 'system:serviceaccount:parchwell:enrichment-consumer'}}
         (self.private / 'cluster-output.json').write_text(json.dumps({'workload_identity': {'value': {'namespace': 'parchwell', 'service_accounts': accounts}}}))
 
-    # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job
+    # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job, and c06-run 3C.1 for the C06 verify Job
     def test_consumer_values_carry_no_consumer_subject_keys(self):
-        for selected in ('C01', 'C03', 'C10', 'C18'):
+        for selected in ('C01', 'C03', 'C10', 'C18', 'C06'):
             for mode in ('start-line', 'loadgen', 'verify'):
                 with self.subTest(scenario=selected, mode=mode):
                     self.prepare_consumer_values(selected)
-                    carries = (selected, mode) == ('C18', 'verify')
+                    carries = selected in ('C18', 'C06') and mode == 'verify'
                     if carries:
                         self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
                                              'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
@@ -1712,6 +1712,30 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                          {key: value for key, value in runtime.items() if key.startswith('consumer_subject')})
         for mode in ('start-line', 'loadgen'):
             self.assertEqual([], [key for key in phase.Phase().values(mode, 1)['runtime'] if key.startswith('consumer_subject')])
+
+    # Plan c06-run 3C.1: the C06 verify Job reads the first instance's pod-stop.json, in the subject Job's own directory
+    def test_c06_verify_values_carry_the_first_instances_stop(self):
+        self.prepare_consumer_values('C06')
+        self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000006',
+                             'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+        # The successor's directory has its own pod-stop.json-free evidence; a file there is never read.
+        subject = phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), 'consumer-subject', 1)
+        (self.artifacts / (subject + '.successor')).mkdir(parents=True, exist_ok=True)
+        (self.artifacts / (subject + '.successor') / 'pod-stop.json').write_text('not json')
+        runtime = phase.Phase().values('verify', 1)['runtime']
+        self.assertEqual({'consumer_subject_process_end_utc': '2026-11-28T10:00:02Z',
+                          'consumer_subject_pod_uid': '00000000-0000-0000-0000-000000000006'},
+                         {key: value for key, value in runtime.items() if key.startswith('consumer_subject')})
+
+    # Plan c06-run, plan check P2-1: a C06 verify whose stop evidence is unreadable is a render failure, as for C18, not a crash
+    def test_c06_verify_render_without_stop_evidence_is_render_failed(self):
+        self.prepare_consumer_values('C06')
+        instance = phase.Phase()
+        with self.assertRaises(phase.Failure):
+            instance.values('verify', 1)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(instance.render('verify', 1))
+        self.assertEqual(1, instance.render_code)
 
     # Plan c18-verifier V13: a missing or incomplete file never reaches the chart
     def test_c18_verify_values_refuse_unreadable_subject_stop(self):
