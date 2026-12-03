@@ -7,7 +7,7 @@ on:
         description: Full lowercase commit SHA containing the diagnostic helpers
         required: true
         type: string
-        default: a06a55e985c86de2459301b076174cdc4230afb0
+        default: 4d129d66b2f63d5fe8810600c0d6d383f0cc3f04
 
 permissions:
   contents: read
@@ -72,6 +72,9 @@ jobs:
           - shard: consumer-judgement-p17
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
             target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+          - shard: consumer-judgement-p18
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
           - shard: consumer-judgement-crossing
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
             target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
@@ -87,7 +90,10 @@ jobs:
           - shard: consumer-phase-evidence-p2-b
             target: Judge/ConsumerPhaseEvidence.cs
             target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
-          - shard: consumer-phase-evidence-p3
+          - shard: consumer-phase-evidence-p3-a
+            target: Judge/ConsumerPhaseEvidence.cs
+            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+          - shard: consumer-phase-evidence-p3-b
             target: Judge/ConsumerPhaseEvidence.cs
             target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
           - shard: consumer-phase-evidence-p4
@@ -149,7 +155,7 @@ jobs:
             done
           } > "$DIAGNOSTIC_DIR/metadata.txt"
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$SOURCE_SHA" == a06a55e985c86de2459301b076174cdc4230afb0 ]]
+          [[ "$SOURCE_SHA" == 4d129d66b2f63d5fe8810600c0d6d383f0cc3f04 ]]
       - name: Check out diagnostic source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
