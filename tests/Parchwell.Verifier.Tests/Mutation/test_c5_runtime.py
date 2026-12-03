@@ -5677,7 +5677,9 @@ class SyntheticC06SourceTests(unittest.TestCase):
             self.assertTrue(changed)
             self.assertTrue(all(runtime.workflow.SHARDS[name] in runtime.C06_TARGET_PATHS for name in changed))
             self.assertEqual({'consumer-phase-evidence-p3'}, set(before) - set(after))
-            self.assertEqual({'consumer-judgement-p18', 'consumer-phase-evidence-p3-a', 'consumer-phase-evidence-p3-b'},
+            self.assertEqual({'consumer-judgement-p18', 'consumer-judgement-p19', 'consumer-judgement-p20',
+                              'consumer-judgement-p21', 'consumer-judgement-p22', 'consumer-phase-evidence-p3-a',
+                              'consumer-phase-evidence-p3-b', 'consumer-phase-evidence-p14', 'consumer-phase-evidence-p15'},
                              set(after) - set(before))
 
     # V27, one-byte-off cases
