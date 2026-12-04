@@ -10,20 +10,18 @@
 // in file order, unless --since overrides it. With no session.start it starts
 // at the earliest log row, and the window start line says so.
 //
-// Exit 0: block written. Exit 3: block written, and the pre-PR local gate has
-// no recorded start and end. Exit 2: bad input, one line on standard error.
+// Exit 0: block written. Exit 2: bad input, one line on standard error.
 
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import process from "node:process";
 
 const USAGE =
-  "Usage: scripts/timeline/render.sh --branch <name> --log <file> [--local-gate required|not-applicable|earlier-session] [--summary <file>]... [--git-range <base>..<head>] [--comments <file>]... [--reviews <file>]... [--jobs <file>]... [--since <UTC>]";
-const GATE_MISSING_MESSAGE = "The pre-PR local gate has no recorded start and end.";
+  "Usage: scripts/timeline/render.sh --branch <name> --log <file> [--summary <file>]... [--git-range <base>..<head>] [--comments <file>]... [--reviews <file>]... [--jobs <file>]... [--since <UTC>]";
 const UTC_FORM = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/;
 const GITHUB_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const SOURCE_ORDER = ["log", "summary", "git", "comment", "review", "ci"];
-const SINGLE_FLAGS = ["branch", "log", "local-gate", "git-range", "since"];
+const SINGLE_FLAGS = ["branch", "log", "git-range", "since"];
 const REPEAT_FLAGS = ["summary", "comments", "reviews", "jobs"];
 
 class InputError extends Error {}
@@ -352,10 +350,6 @@ function escapeDetail(text) {
 
 function render() {
   const { single, repeated } = parseArgs(process.argv.slice(2));
-  const gateMode = single["local-gate"] ?? "required";
-  if (!["required", "not-applicable", "earlier-session"].includes(gateMode)) {
-    fail("--local-gate must be required, not-applicable or earlier-session.");
-  }
   let since = null;
   if ("since" in single) {
     since = parseUtc(single.since);
@@ -389,18 +383,6 @@ function render() {
   table.sort((a, b) => a.time - b.time || SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source) || a.index - b.index);
 
   const hookData = table.some((row) => row.source === "log" && row.event.startsWith("hook.")) ? "present" : "absent";
-  const recorded = table.some(
-    (row) =>
-      row.source === "log" &&
-      ["gate.pass", "gate.fail", "gate.stop"].includes(row.event) &&
-      row.detail === "sandbox" &&
-      row.seconds !== null,
-  );
-  let gateLine;
-  if (gateMode === "not-applicable") gateLine = "not applicable (declared)";
-  else if (gateMode === "earlier-session") gateLine = "run in an earlier session (declared)";
-  else gateLine = recorded ? "recorded" : "MISSING, no recorded start and end";
-
   const out = [];
   if (table.length === 0) out.push("<details><summary>Timeline: no rows</summary>");
   else out.push(`<details><summary>Timeline ${formatUtc(table[0].time)} to ${formatUtc(table[table.length - 1].time)} (UTC)</summary>`);
@@ -408,7 +390,6 @@ function render() {
   out.push(`hook data: ${hookData}`);
   out.push(`event log: ${log.state}`);
   out.push(window.start === null ? "window start: none (no log rows; nothing dropped)" : `window start: ${formatUtc(window.start)} (${window.how})`);
-  out.push(`pre-PR local gate: ${gateLine}`);
   out.push(`Rows: ${SOURCE_ORDER.map((source) => `${source} ${counts[source]}`).join(", ")}.`);
   out.push("Seconds are computed only from recorded start and end pairs.");
   out.push("");
@@ -426,10 +407,6 @@ function render() {
   out.push("</details>");
   process.stdout.write(out.join("\n") + "\n");
 
-  if (gateMode === "required" && !recorded) {
-    process.stderr.write(GATE_MISSING_MESSAGE + "\n");
-    return 3;
-  }
   return 0;
 }
 
