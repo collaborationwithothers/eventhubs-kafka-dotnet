@@ -1,17 +1,19 @@
 # Check cap extension contract-grade plan
 
-Revision: 6. Base commit: `main` at `5962de2e648a33c482f1aec5a660c8530612184b`.
+Revision: 7. Base commit: `main` at `5962de2e648a33c482f1aec5a660c8530612184b`.
 
 This plan covers one pull request, `cap-extension`. It lets the control session of an issue allow one more plan revision and one fresh plan check at any `plan-pr` check cap, once per plan and with no thumbs-up, when every blocking finding of the capping check has literal fix text and only corrects plan text or narrows scope. The two other rules that revisions 3 to 5 carried, consequence changes and questions before the plan, left this item under decision 7408644057 point 4, as #700 and #701 (section 13).
 
 ## 1. What changed
+
+Revision 7. Changes since revision 6 (commit `56bbf0b6737d07ef3ff6faec976e7f6123b54244`):
+- Section 13 no longer says #700 and #701 each carry all four decisions; the check P2-1 found that #701 does not link 7408372134. This changes only plan text outside section 5 and no requirement, test, contract, gate or scope, so it is not design-changing and that check stays current (docs/agents/factory.md "Item lifecycle" step 1).
 
 Revision 6. Changes since revision 5 (commit `131348725c81ab358e801ea9bbd9bd79140c4ba4`):
 - [Check 7408823995](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/688#issuecomment-7408823995) of revision 5 reported a blocking finding, in pull request 2 only. Under [decision 7408644057](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/688#issuecomment-7408644057) point 4, on the control session's direction ([control action 7408851389](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/688#issuecomment-7408851389)), the plan is narrowed to pull request 1 alone. Pull requests 2 (`consequence-changes`) and 3 (`questions-first`), with their changes D1 to D15 and E1 to E3, requirements R9 to R21 and tests T8 to T16, are removed. Section 13 records where they went.
 - The literal texts C1 to C12, requirements R1 to R8 and tests T1 to T7 are unchanged from revision 5.
 - That check's P2-1: section 14 lists every decision on the issue.
 - Sections 2, 3, 8, 9, 11, 12, 13, 14 and 16 are rewritten for one pull request.
-- After check 7408998020: section 13 no longer says #700 and #701 each carry all four decisions; the check P2-1 found that #701 does not link 7408372134. This changes only plan text outside section 5 and no requirement, test, contract, gate or scope, so it is not design-changing and that check stays current (docs/agents/factory.md "Item lifecycle" step 1).
 
 The revision narrows scope, so it needs a new check (docs/agents/factory.md "Item lifecycle" step 1).
 
