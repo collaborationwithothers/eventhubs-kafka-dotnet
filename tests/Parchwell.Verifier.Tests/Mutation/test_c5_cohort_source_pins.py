@@ -37,7 +37,8 @@ def pin_failures(root, cohorts, shards):
         target = next(iter(targets))
         path = root / SOURCE_DIR / target
         if not path.is_file():
-            failures[owner] = f'{target}: missing'
+            pinned = workflow.cohort_definition(owner)['source_sha256']
+            failures[owner] = f'{target}: pinned {pinned}, actual missing'
             continue
         pinned = workflow.cohort_definition(owner)['source_sha256']
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -68,6 +69,10 @@ class CohortSourcePinTests(unittest.TestCase):
         self.assertEqual({'consumer-phase-evidence-p1', 'consumer-phase-evidence-p2',
                           'consumer-phase-evidence-p3'},
                          set(pin_failures(root, workflow.COHORTS, workflow.SHARDS)))
+        with (root / SOURCE_DIR / 'Common/Phase/B10FinalProjectionCodec.cs').open('ab') as handle:
+            handle.write(b'\n')
+        self.assertTrue({f'b10-final-projection-codec-p{index}' for index in (1, 2, 3)}
+                        <= set(pin_failures(root, workflow.COHORTS, workflow.SHARDS)))
 
     def test_missing_target_reports_its_owners(self):
         root = self.tree()
