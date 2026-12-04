@@ -81,7 +81,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V1
     [Fact]
-    public void ThreeInstancesValid()
+    public void Given_ThreeInstancesEndingAtTheirKillIntents_When_Judged_Then_CompleteValid()
     {
         JsonElement block = Judge(Build());
         Assert.Equal("complete_valid", Status(block));
@@ -92,7 +92,7 @@ public sealed class ConsumerInstanceJudgementTests
     [Theory]
     [InlineData(2)]
     [InlineData(4)]
-    public void RegistrationCount(int subjects)
+    public void Given_TwoOrFourSubjectRegistrations_When_Judged_Then_RegistrationInvalid(int subjects)
     {
         ConsumerMember[] instances = [.. Enumerable.Range(1, subjects).Select(i => Instance(i == 1 ? "subject" : "subject" + i, R.AddSeconds(20 * (i - 1)), firstOffset: 100 + 3 * (i - 1)))];
         JsonElement block = Judge(Build(instances));
@@ -105,7 +105,7 @@ public sealed class ConsumerInstanceJudgementTests
     [InlineData("receipt")]
     [InlineData("short")]
     [InlineData("row_after_kill")]
-    public void EndingInvalid(string shape)
+    public void Given_AnInvalidInstanceEnding_When_Judged_Then_StopInvalid(string shape)
     {
         ConsumerMember second = Instance("subject2", R.AddSeconds(20), firstOffset: 103, receipt: shape == "receipt");
         ConsumerMember third = Instance("subject3", R.AddSeconds(40), shape == "short" ? [F.Assigned("subject3", 0, [0], R.AddSeconds(45)), F.Processed("subject3", 106), F.Processed("subject3", 107), F.Kill("subject3")] : null, firstOffset: 106);
@@ -121,7 +121,7 @@ public sealed class ConsumerInstanceJudgementTests
     [Theory]
     [InlineData("equal_registration")]
     [InlineData("no_subject_in_snapshot")]
-    public void OrderInvalid(string shape)
+    public void Given_AnInstanceOrderThatCannotBeFixed_When_Judged_Then_StartAssignmentInvalid(string shape)
     {
         ConsumerJudgementRequest request = shape == "equal_registration"
             ? Build([Instance("subject", R), Instance("subject2", R.AddSeconds(20), firstOffset: 103), Instance("subject3", R.AddSeconds(20), firstOffset: 106)])
@@ -135,7 +135,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V6
     [Fact]
-    public void C1OneSubject()
+    public void Given_AC1RepeatWithOneSubject_When_Judged_Then_CompleteValidWithOneSubjectKey()
     {
         JsonElement block = Judge(BuildC1());
         Assert.Equal("complete_valid", Status(block));
@@ -146,7 +146,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V6
     [Fact]
-    public void C1KillIntentInvalid()
+    public void Given_AC1SubjectWithAKillIntent_When_Judged_Then_StopInvalid()
     {
         JsonElement block = Judge(BuildC1([F.Assigned("subject", 0, [0]), .. Enumerable.Range(100, 3).Select(o => F.Processed("subject", o)), F.Kill("subject")]));
         Assert.Equal("invalid", Status(block));
@@ -155,7 +155,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V7
     [Fact]
-    public void BlockKeys()
+    public void Given_AValidC0Repeat_When_Judged_Then_TheThreeKeysCarryTheMembers()
     {
         ConsumerMember witness = Witness([F.Assigned("witness", 0, []), ErrorRow("witness"), ErrorRow("witness"), F.Processed("witness", 109), F.Commit("witness", 110)]);
         ConsumerMember second = Instance("subject2", R.AddSeconds(20), [F.Assigned("subject2", 0, [0], R.AddSeconds(25)), ErrorRow("subject2"), .. Enumerable.Range(103, 3).Select(o => F.Processed("subject2", o)), F.Kill("subject2")]);
@@ -181,7 +181,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V8: boundary B is the earliest registration plus the window; the member's first assigned row is the start assignment and is not counted.
     [Fact]
-    public void RebalanceWindowBoundary()
+    public void Given_WitnessEventsAroundBoundaryB_When_Judged_Then_OnlyTheOneBeforeItIsCounted()
     {
         DateTimeOffset boundary = R.AddTicks(WindowTicks);
         ConsumerMember witness = Witness([F.Assigned("witness", 0, [], R.AddSeconds(1)), Event("witness", "revoked", [], boundary.AddTicks(-1)), Event("witness", "revoked", [], boundary),
@@ -193,7 +193,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V8: a member that registered later is bounded at the same time, not at its own registration plus the window.
     [Fact]
-    public void RebalanceWindowEarliestRegistration()
+    public void Given_ALaterRegisteringSubject_When_Judged_Then_ItIsBoundedAtTheEarliestRegistrationPlusWindow()
     {
         DateTimeOffset boundary = R.AddTicks(WindowTicks);
         ConsumerRow[] subject = [F.Assigned("subject", 0, [0], R.AddSeconds(11)), Event("subject", "revoked", [0], boundary.AddTicks(-1)), Event("subject", "revoked", [0], boundary),
@@ -205,7 +205,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V9: the witness's events from instance k's registration to its first non-empty assigned row, both ends included.
     [Fact]
-    public void RestartWindowBoundary()
+    public void Given_WitnessEventsAroundARestart_When_Judged_Then_BothEndsOfTheWindowCount()
     {
         DateTimeOffset t = R.AddSeconds(20), a = t.AddSeconds(5);
         ConsumerMember witness = Witness([F.Assigned("witness", 0, []), Event("witness", "revoked", [], t.AddTicks(-1)), Event("witness", "revoked", [], t), Event("witness", "assigned", [], a),
@@ -221,7 +221,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // V10: an instance with no non-empty assigned row has no time, and the witness's rows run to the instance's last row.
     [Fact]
-    public void RestartNoAssignment()
+    public void Given_AnInstanceWithNoNonEmptyAssignment_When_Judged_Then_TheTimeIsNullAndTheWitnessRunsToItsLastRow()
     {
         DateTimeOffset t = R.AddSeconds(40);
         ConsumerMember third = Instance("subject3", t, [Event("subject3", "assigned", [], t.AddSeconds(1)), .. Enumerable.Range(106, 3).Select(o => F.Processed("subject3", o)), F.Kill("subject3", t.AddSeconds(10))]);
@@ -237,7 +237,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // A member with no assigned row has no start assignment, so none of its partition events is counted (3D.5).
     [Fact]
-    public void MemberWithoutAnAssignedRowCountsNothing()
+    public void Given_AMemberWithoutAnAssignedRow_When_Judged_Then_NothingIsCounted()
     {
         ConsumerMember third = Instance("subject3", R.AddSeconds(40), [Event("subject3", "revoked", [0], R.AddSeconds(45)), .. Enumerable.Range(106, 3).Select(o => F.Processed("subject3", o)), F.Kill("subject3")]);
         JsonElement block = Judge(Build([Instance("subject", R), Instance("subject2", R.AddSeconds(20), firstOffset: 103), third]));
@@ -247,7 +247,7 @@ public sealed class ConsumerInstanceJudgementTests
 
     // The witness's own registration and a later registration do not change which subject is instance 1: the snapshot names it.
     [Fact]
-    public void InstanceOneIsTheSubjectTheSnapshotNames()
+    public void Given_SubjectsInAnyArtifactOrder_When_Judged_Then_InstanceOneIsTheOneTheSnapshotNames()
     {
         ConsumerJudgementRequest request = Build([Instance("subject3", R.AddSeconds(40), firstOffset: 106), Instance("subject", R), Instance("subject2", R.AddSeconds(20), firstOffset: 103)]);
         JsonElement block = Judge(request);
