@@ -327,7 +327,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 189}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 197}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
