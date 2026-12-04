@@ -1,6 +1,6 @@
 # Issue 714: `cohort-pins` contract-grade plan
 
-Revision 1. Base commit: `ce69b9afc70f21ccf00cf8d6e6001364d5866d40` (`main`).
+Revision 2. Base commit: `ce69b9afc70f21ccf00cf8d6e6001364d5866d40` (`main`).
 
 This plan adds one test that fails when a typed cohort's pinned source SHA-256 differs from its target file, and one rule that runs the mutation test folder at the new source before a first-measurement stop and before a sizing dispatch. It changes no mutation input, so it needs no runtime qualification or mutation acceptance run.
 
@@ -40,7 +40,7 @@ E1. `docs/agents/factory.md`: insert after the paragraph that starts `Retention 
 ```markdown
 ### Cohort source pins
 
-A typed cohort in `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` pins its target's SHA-256 in `source_sha256`, and `test_c5_cohort_source_pins.py` fails when a pin differs from its target file. Before an implementer stops at a mutation source commit S for a first measurement (AGENTS.md "Before opening a pull request" rule 11), and before a control session dispatches a mutation sizing run at S, the session runs `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py'` on a clean checkout of S with full history (`git fetch --unshallow` first in a shallow clone). A failure stops the step: the implementer fixes the source within its plan's scope and runs the folder again, or hands off under AGENTS.md GOVERNANCE "Handoffs" with the output; the control session does not dispatch. The test does not check `inventory_sha256` or mutant IDs; [decision 7421259390](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/714#issuecomment-7421259390) accepts that risk by name. Basis: that decision and Hari's approval of its plan.
+A typed cohort in `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` pins its target's SHA-256 in `source_sha256`, and `test_c5_cohort_source_pins.py` fails when a pin differs from its target file. Before an implementer stops at a mutation source commit S for a first measurement (AGENTS.md "Before opening a pull request" rule 11), and before a control session dispatches a mutation sizing run at S, the session runs `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py'` on a clean checkout of S with full history (`git fetch --unshallow` first in a shallow clone). A failure stops the step. The implementer fixes the source within its plan's scope and runs the folder once more; when that run fails too, or the fix is outside its scope, it pushes -wip and hands off to the next session under AGENTS.md "Before opening a pull request" rule 11, with the output. The control session does not dispatch. The test does not check `inventory_sha256` or mutant IDs; [decision 7421259390](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/714#issuecomment-7421259390) accepts that risk by name. Basis: that decision and Hari's approval of its plan.
 ```
 
 E2. `.agents/skills/implement-plan/SKILL.md`, step 2 (line 19): insert before ` Done when every requirement in the plan is met` the sentence (with its leading space):
@@ -65,7 +65,7 @@ Before a mutation sizing dispatch, apply docs/agents/factory.md "Cohort source p
 - R4. WHEN the shards of one owner name two different targets, THEN the test fails and names that owner.
 - R5. WHEN the test finds no cohort owner at all, THEN it fails, so it cannot pass vacuously.
 - R6. WHEN the pull request is read, THEN E1, E2 and E3 appear byte for byte at the places C3 names, and no other line of an existing file changes.
-- R7. WHEN `c5_runtime.py check` compares the base with the head, THEN it reports the pull request not relevant (no mutation input changed).
+- R7. WHEN `c5_runtime.py check` compares the base with the head, THEN it prints `{"reasons": [], "status": "not_applicable"}` and exits 0 (`c5_runtime.py` lines 3419 to 3422 and 4083 to 4086), because no mutation input changed.
 
 ## 5. Invariants and safety rules
 
@@ -86,16 +86,17 @@ Tests R2 to R5 run the same check against a temporary root that holds copies of 
 | R2 boundary | same test, second case | copy unchanged | no failing owner |
 | R3 | `test_missing_target_reports_its_owners` | copy without `Common/Results/VerifierResultCodec.cs` | failing owners exactly `verifier-result-codec-p2`, `verifier-result-codec-p4`, each with `missing` |
 | R4 | `test_owner_with_two_targets_fails` | `SHARDS` copy with `consumer-phase-evidence-p1-b` mapped to `Common/Results/VerifierResultCodec.cs` | failing owners include `consumer-phase-evidence-p1` |
+| R4 boundary | same test, second case | copy that adds a byte-identical `Judge/ConsumerPhaseEvidenceCopy.cs`, and a `SHARDS` copy with `consumer-phase-evidence-p1-b` mapped to it | failing owners exactly `consumer-phase-evidence-p1`, though every hash matches its pin |
 | R5 | `test_no_owner_fails` | empty `COHORTS` copy | fails |
 | R6 | A2, A3 | head vs base | as section 7 |
-| R7 | A4 | head vs base | `c5_runtime.py check` exit 0 with relevance false |
+| R7 | A4 | head vs base | `c5_runtime.py check` exit 0, printing `{"reasons": [], "status": "not_applicable"}` |
 
 ## 7. Acceptance commands
 
 - A1: `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py' -v` on a full-history checkout. Evidence: every test passes, the six new ones listed by name. The required `.NET verification` check runs the same command (line 149).
 - A2: a script reads E1, E2 and E3 from this plan file at its approved commit and checks each occurs once in its file. Evidence: one `ok` line per text.
-- A3: `git diff --name-only origin/main...HEAD` prints exactly the 4 paths of section 2. Evidence: the list.
-- A4: `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base <base> --head <head> --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, as the required check runs it. Evidence: its result in that check's log.
+- A3: `git diff --name-only origin/main...HEAD` prints exactly the 4 paths of section 2, and `git diff --numstat origin/main...HEAD -- docs/agents/factory.md .agents/skills/control-session/SKILL.md .agents/skills/implement-plan/SKILL.md` prints deletions 0, 0 and 1; the 1 is line 19 of the implement-plan skill, which E2 extends. Evidence: both outputs.
+- A4: `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base <base> --head <head> --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, as the required check runs it. Evidence: that output in the check's log.
 - A5: `npm run check:docs`, and `LC_ALL=C grep -n -P '[^\x00-\x7F]'` over the 4 files. Evidence: exit 0 and empty output.
 - A6: the verification gates of docs/agents/pull-requests.md "Verification gates".
 
@@ -113,7 +114,7 @@ Tests R2 to R5 run the same check against a temporary root that holds copies of 
 
 ## 10. Plan-check questions
 
-- (a) Effort scaling with a number unknown at planning time: none in this pull request. The rule's run is one fixed command per stop or dispatch, with one rerun after a fix before a handoff; its duration was measured in D1.
+- (a) Effort scaling with a number unknown at planning time: none in this pull request. The rule's run is one fixed command per stop or dispatch. E1 caps the implementer at one more run after a fix; exhaustion action: push -wip and hand off to the next session. One run took 768.8 s in D1.
 - (b) Stricter than the parent: no parent plan. Against the decision's wording "every typed cohort (`CohortDefinition`)", C2 also checks the default definition the three `b10-final-projection-codec` owners share, because `cohort_definition` returns it as a `CohortDefinition` (line 1417) and `resolve_cohort` checks it the same way (line 1435). R3 to R5 add failure paths the decision does not name, so the test cannot pass on a missing file or an empty table.
 - (c) Tests depending on code or data neither on `main` nor in the pull request: none. D1 is listed above.
 
@@ -128,6 +129,10 @@ Tests R2 to R5 run the same check against a temporary root that holds copies of 
 
 1. Placement. The decision places the rule "where the M3 stop and the pre-dispatch check of a sizing run are defined". Those are defined only in each item's own plan (for example #651's plan, 3D.7 M3 and M5), not in a shared file. This plan states the rule once in docs/agents/factory.md (E1) and cites it from the implementing and control skills (E2, E3), and does not amend #651's approved plan. Approving this plan accepts that placement.
 
-## 13. Stop rule
+## 13. Changes in revision 2
+
+From plan check 7422096803: E1 caps the rerun at one, with its exhaustion action, and 10(a) matches (blocking finding 1, design-changing: it changes a cap in published rule text). The three `apply in implementation` P2s are applied here: R4 gains a byte-identical-target case; R7 and A4 name the real `check` output; A3 adds a `--numstat` check for R6.
+
+## 14. Stop rule
 
 The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract (section 3), a requirement or the scope.
