@@ -44,6 +44,10 @@ Worked cases from issues #404 and #651:
 
 For a plan revision, send the revision to the planning session that wrote the current revision, or start a new planning session, as docs/agents/factory.md "Control session" "Plan revisions" sets.
 
+## Stacked pull requests
+
+When docs/agents/factory.md "Item lifecycle" step 3 "Stacked pull requests" item 2 lets a stacked build of the next pull request of a split start, you may start one with the prompt `Use the implement-plan skill on issue <number>, stacked.` After the earlier pull request merges and the stacked session has handed off, start the session that continues it under item 6 of that bullet.
+
 ## Deferred work in plans
 
 Before a plan reaches Hari, read its `Deferred work` section and anything else the plan defers: to a post-merge run, a follow-up issue, a cap exhaustion action `record the gap and continue`, or anything known only after merge. Classify each item under docs/agents/factory.md "Outcome responsibility", including its "Deferred work in plans":
