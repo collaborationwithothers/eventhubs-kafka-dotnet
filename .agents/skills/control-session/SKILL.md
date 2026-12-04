@@ -40,6 +40,10 @@ Worked cases from issues #404 and #651:
 | Mutation run failures (#469, #470) | Act: diagnose at the first failure, start the fix session, and dispatch the rerun on `main`. On `main` at c6d5676a7ce19b1fc16bcf7a577e998f674b024f, `.github/workflows/verifier-c5-mutation.yml` had no `azure/login` step and no `id-token` permission; read it again before each dispatch. |
 | Plan at the check cap whose capping check adds files and a protected path, and sets a dispatch input (#651 check 7406833029, findings 1, 2 and 4) | Ask: under the `plan-pr` skill's "Check cap extension", only finding 3, which narrows scope, qualifies. |
 
+## Plan revisions
+
+For a plan revision, send the revision to the planning session that wrote the current revision, or start a new planning session, as docs/agents/factory.md "Control session" "Plan revisions" sets.
+
 ## Deferred work in plans
 
 Before a plan reaches Hari, read its `Deferred work` section and anything else the plan defers: to a post-merge run, a follow-up issue, a cap exhaustion action `record the gap and continue`, or anything known only after merge. Classify each item under docs/agents/factory.md "Outcome responsibility", including its "Deferred work in plans":
