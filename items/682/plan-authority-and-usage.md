@@ -2,9 +2,11 @@
 
 This plan proposes a mechanical issue-reading helper and a session usage collector. The helper reports evidence; the reading session still decides authority and selects a plan. The collector must measure model steps, user requests and tokens for Claude, Codex and Antigravity in local and cloud environments, with main-agent, subagent and combined totals. Native source mappings remain unqualified; this revision records the agreed requirements without claiming that all environments can already supply them.
 
-Revision: R8. Date: 2026-12-04.
+Revision: R9. Date: 2026-12-04.
 
 Base `main`: `e59c6641598022e9530733a679f4a6cc8c275a91`.
+
+Current-main compatibility note: the evidence refresh read `76ed8fb280771ce95ebf54aebd2e6995df430860`. The role-file split leaves the planned helper insertion points and measurement paragraph in `factory.md`. Current Authority reads additionally selects the control-session check-cap-extension marker; the base-pinned helper contract below does not yet handle that marker. This is a separate compatibility gap for a future checked design revision before implementation, not an amendment silently introduced by this evidence-only revision. [Current authority selection](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/76ed8fb280771ce95ebf54aebd2e6995df430860/docs/agents/factory.md#L85), [authority meaning](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/76ed8fb280771ce95ebf54aebd2e6995df430860/docs/agents/factory.md#L124).
 
 Plan branch: `codex/682-plan`. Set name: `Authority catch-up and session usage`.
 
@@ -35,6 +37,8 @@ R6 records native Codex and Antigravity local probes, and the authorized read-on
 R7 adds the subsequent Antigravity remote-client inspection and Hari's requested independent comparison of existing observability platforms. It corrects the earlier implication that the agent-side interfaces exhaust the available client surfaces. The native CLI opened the existing hosted conversation using the hosted identifier from the app's cross-device link. It displayed rounded token labels, but its documented status interface did not supply exact request usage or an existing transcript. The platform comparison records reusable candidates, without adopting a backend, adding a service or changing the native adapter contracts or implementation scope. The R2 check remains applicable.
 
 R8 replaces the narrow platform shortlist with a broader primary-source comparison. It establishes documented prospective Claude/Codex cloud OTel routes separately from the earlier retrospective inspection limits, and distinguishes Antigravity SDK support from native hosted export. Existing Grafana, Braintrust and Trajectory integrations now lead the conditional shortlist. This revises research evidence and recommendations only; no backend is adopted, no implementation contract or permission changes, and Q1 remains unqualified. The R2 check remains applicable.
+
+R9 records Hari's actual-product testing instruction and the executed comparison below. It supersedes the documentation-only Grafana-first ranking with measured gaps and no full-six-environment winner. These are evidence and recommendation corrections only: no backend is adopted, no native input contract is qualified, and the implementation scope, gates, permissions and open questions remain unchanged. The R2 check remains applicable.
 
 The [measurement-method issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/331), [ordering-gap issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/87), and [efficiency tracker](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) are context, not automatically adopted decisions on this issue. Their unresolved interactions are listed below. This plan does not change the scenario inventory, any experiment or any verdict.
 
@@ -367,17 +371,93 @@ OpenAI Work Cloud/dots orchestration is a separate product boundary: its cloud e
 
 #### Conditional shortlist and acceptance evidence
 
-My recommendation is to evaluate Grafana Agent Observability first for the combined dashboard and metadata-only local capture requirement. Braintrust is the AI-focused alternative, especially for configuration-only Claude telemetry, but its all-three plugin path needs content-handling qualification. Trajectory is the strongest reusable collector candidate when choosing the backend independently; its documented generic OTLP publishing avoids requiring Datadog. These rankings are engineering judgments from the documented capabilities, not measured deployment results.
+R8's documentation-only Grafana-first recommendation is superseded by the executed comparison below. The earlier table remains a catalogue of documented candidates, not a record of measured support. In particular, Trajectory's generic OTLP live publishing must not be read as historical-publish support, and Grafana's Antigravity path was absent from the tested release.
 
 Use native Claude/Codex exporters for supported local and hosted surfaces, with existing collector transforms where needed. Use a maintained Antigravity integration before writing capture code. Neither this mixed route nor any single product above is established as complete across all required environments. Grafana's interruption/parent gaps, Trajectory's Antigravity ancestry gap and the unverified Antigravity hosted exporter remain visible qualification items. No custom dashboard or universal adapter is justified merely by the desired token/turn views.
 
 An agent's "turn" label must be checked against this plan's counting contract. For example, Weave renders an `invoke_agent` span as a user-agent exchange and a `chat` span as a model API call. Counting the former does not measure every model response. Human steering and automated inputs also require explicit provenance; a `user` role alone does not establish that a human supplied the message. The required checks are distinct model responses, token values, original parent-child relationships, separate main/descendant/combined totals, and coverage labels for missing data. [Weave operation semantics](https://docs.coreweave.com/products/wandb/weave/guides/tracking/trace-agents-otel)
 
-The smallest next evaluation should reuse captured evidence and existing integrations. First establish which native signals arrive with configuration alone. Then test existing plugins only where needed. Check exact response counts, usage fields, hierarchy and content suppression before making a design choice. A collector configuration or upstream integration fix should precede a custom adapter when it can close the measured gap. No monetary-cost field is required for this comparison.
+The evaluation described in R8 has now been executed to the extent recorded below. Configuration and existing integrations are still preferred where they preserve the required data. Missing fields or ancestry are measured gaps, not a reason to count another unit. No monetary-cost field is required.
 
 Remote storage and remote agent execution are separate capabilities. Hosting an instrumented CLI on our own machine in a cloud provider gives us control over its process, configuration and files. It does not establish instrumentation access inside a vendor-hosted chat. Likewise, an MCP connector that lets an agent query a dashboard does not itself trace that agent. Braintrust's documentation explicitly separates MCP access from session tracing. [Braintrust integration architecture](https://github.com/braintrustdata/braintrust-coding-agent-plugins)
 
 Products can include monetary attributes even in metadata-only mode. Metadata-only describes conversation content, not currency fields. Keep monetary fields out of the required report through documented filtering or dashboard configuration, verified during selection. This research makes no claim that remote hosting is free.
+
+### Executed product comparison, 2026-12-04
+
+None of the tested integrations satisfies the complete six-environment contract. Trajectory recovered the broadest local token coverage without parser changes, but it did not preserve the required Codex model-response count or Antigravity ancestry. This runtime evidence supersedes R8's Grafana-first recommendation; no overall least-work winner is established.
+
+Hari [requested actual tests](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7414006221). The benchmark ran released executables against the retained native main/child family for each local tool, plus bounded duplicate replay and separately labelled synthetic content/interruption fixtures. Grafana's unreleased Antigravity path was tested using unmodified pinned source. Fresh native Claude and Codex processes also exported to loopback with session-only configuration. Read-only inspections covered the existing hosted chat in each product. No retained conversation was uploaded to an external backend.
+
+A span is a timed activity record. A product's count of spans or user exchanges is not automatically the count of distinct model responses required here. Saved-history parsing, live native export, vendor-hosted export and actual backend storage are separate tests.
+
+#### Artifacts and test procedure
+
+| Candidate | Executed artifact | Procedure and evidence boundary |
+| --- | --- | --- |
+| Grafana Agent Observability | Official `agento11y` v0.58.0, source `54ecda932a93c6f553d25c890fff4fb77e5f7fe2`; unmodified main `ef60a0014b928e816a56776ebcec65f6e8313034` for the Antigravity path | Actual Claude history import; actual Codex/Antigravity hook executables with reconstructed envelopes pointing to unchanged native records. Outgoing generation/OTLP bodies captured. Actual local receiver, query API, browser viewer, duplicate replay and restart tested. Grafana Cloud untested. |
+| Braintrust | Official `bt` v0.35.0; daemon source `bac4830fe47f559de36720cf5b647ab15da5e1ce` | Actual `bt trace import`, daemon and hook pipeline to a loopback HTTP receiver. Explicit child imports and supported parent flags tested. Hosted storage and UI untested. |
+| Trajectory | Official v0.6.4, commit `e4c4f17fadbc69ba6c5c6d18ec622ad133ae23fc` | Actual `session import claude`, `session import codex --limit 2`, `session import antigravity`, repeated imports and `--force`. Native normalized files compared. Synthetic hooks exercised the shipped OTLP exporter. Actual generic-OTLP history publish attempted. Datadog storage/UI untested. |
+
+Release checksums were verified. No product parser was patched. Temporary collectors used scratch state and loopback destinations; no global agent hooks were installed. Grafana's first help invocation preceded anonymous-statistics opt-out and may have sent command metadata, with no fixture supplied. An initial Go inspection populated its standard toolchain cache before caches were redirected to scratch. All product test services were stopped after verification.
+
+#### Measured local results
+
+The expected completed response counts in the retained families are Claude main 4/child 2, Codex main 5/child 2, and Antigravity main 4/child 3. The prompts were automated, so these samples do not qualify human-input classification. Token claims below refer to the independently compared input/output/cache categories, plus Codex reasoning; additional product-derived fields are not silently treated as qualified.
+
+| Candidate | Claude local | Codex local | Antigravity local |
+| --- | --- | --- | --- |
+| Grafana | All 6 responses and measured token categories match; parent-generation links retained. | Main token categories match, but 5 responses become 2 task aggregates. Child becomes 1 aggregate with no usage, although native child usage exists. | Released binary rejects `agy`, exit 2. Pinned main exports all 4 root responses and their usage, but none of the 3 child responses. |
+| Braintrust | All 6 token-bearing responses and measured token categories match. Child discovery is automatic. An additional synthetic error span must not be counted as a provider response. | Main 5 and child 2 token-bearing responses have matching usage. Separate child import also emits 2 unavailable-usage spans. Explicit parent flags restore the child edge; root import alone does not discover it. | Main 4 and child 3 response spans match the completed sample, but every token metric is absent. Explicit parent flags restore the child edge. |
+| Trajectory | Measured token categories match for main and child. Existing role-specific usage fields recover 4/2 responses, but the displayed turn counter means something different. Parent edge retained. | Measured token categories match for main and child. Normalized records collapse 5/2 responses into 2/1 prompt turns and omit provider response identity. Parent edge retained. | Main 4 and child 3 generation events and measured token categories match. Parent edge is absent. |
+
+The matched own-only totals are:
+
+| Native family | Input | Cache read | Cache write | Output | Reasoning |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Claude main plus child | 44704 inclusive | 28966 | 15726 | 1116 | Not independently qualified |
+| Codex main plus child | 187526 inclusive | 154368 | 0 | 539 | 48, already included in output |
+| Antigravity main plus child | 41768 native input | 68579 | Unavailable | 1461 | Not independently qualified |
+
+Antigravity's native input/cache inclusion contract remains unqualified. Keep those categories separate. Grafana's mapper adds its root native input to cache read, producing 75223 input; that arithmetic does not independently establish the provider's semantics. Do not compare or sum differently defined input buckets across tools.
+
+Grafana's actual receiver deduplicated replays and preserved records across restart. Its session list/API showed missing Codex child usage as zero, while the detail page correctly showed unavailable usage. Its Claude `subagents` field counted 2 child generations for a fixture containing 1 child agent. These labels cannot be used as the required measurements without qualification.
+
+Braintrust repeated imports emitted identical row IDs. That establishes replay identity, not hosted upsert behavior. Trajectory's normal duplicate imports left all six local session files unchanged; forced imports preserved their event counts. Its actual `session publish --last 30d --destination benchmark-loopback --yes` failed with exit 2 because historical publishing requires a configured Datadog destination. A generic OTLP live-export route is not evidence of generic OTLP historical publishing.
+
+#### Content controls and measured custom work
+
+| Candidate | What worked without parser changes | Remaining work demonstrated by the tests |
+| --- | --- | --- |
+| Grafana | Metadata-only wire exports excluded the synthetic content sentinel for all three tested derivatives. Local storage/viewer needed configuration only. | Testing the Antigravity integration required an unreleased source build. Codex response granularity/child usage and Antigravity child capture need an integration change or another source. Local mode retains full content. |
+| Braintrust | Supported parent flags attached Codex/Antigravity children to their actual exported spawn spans. A 10-line supported JavaScript transform removed outgoing content sentinels and monetary metric keys while preserving available usage. | Discover children and select parent span IDs; classify response versus error/interruption spans; repair the absent Antigravity token mapping. Baseline export includes content. The transform does not remove raw local daemon state. |
+| Trajectory | Released native imports required source-path configuration and Antigravity history synchronization enabled. Minimal synthetic Codex OTLP export excluded prompt/reply/tool/path sentinels. | Query mapping for Claude responses; an additional source or integration change for Codex response identity and Antigravity ancestry. Historical generic-OTLP publishing was rejected. Full local capture remains. |
+
+The synthetic Trajectory Claude export remained pending usage, and its Antigravity fixture did not export a completed session. Observing the same persisted runtime beyond the default settlement interval and graceful shutdown produced no further request. This is an unqualified synthetic route, not proof that native live export can never work. Synthetic interruption fixtures in all products also exposed different treatment of partial responses. No candidate established complete interrupted-token accounting or accepted-human-request provenance.
+
+The measured work favors Trajectory for local token retrieval only. Braintrust requires little content-filter code but still needs descendant orchestration and an Antigravity usage correction. Grafana's tested integrations have more missing data in these fixtures. No implementation-time estimate or universal ranking follows from this small sample.
+
+#### Native OpenTelemetry and hosted observations
+
+OpenTelemetry is the standard telemetry format and export mechanism used by these tests. Fresh local Claude 2.1.331 and Codex 0.171.0-alpha.13.2 exported with native configuration alone. Claude's 5 completed request-usage events and Codex's 6 completed work-usage events matched their fresh native records, including child and resumed work. Codex's 3 own-turn spans matched root, child and resumed usage and exported spawn/result links. This demonstrates that custom transcript parsers are not necessary for those local token paths.
+
+Limits remain. Claude's quick resumed request produced usage logs but no trace span before exit; the cause is unknown. Codex emitted 4 additional two-input-token completions coincident with startup prewarming, so counting all completions overcounts the observed work. Its usage logs lacked generation response IDs and trace/span correlation. Interrupted requests had no qualified final usage. The receiver filtered content before persistence without recording original sentinel presence, so this native probe does not prove source-side content suppression.
+
+| Hosted surface actually inspected | Observed result | What remains untested |
+| --- | --- | --- |
+| Claude existing hosted chat and environment editor | Readable agent/manager processes had no user OTEL settings. The editor exposed environment variables and setup configuration. Settings were left unchanged. | Starting a hosted agent with exporter configuration and verifying delivery, source coverage and backend readback. Editing a child shell's environment does not configure the existing parent. |
+| Codex existing hosted chat | Accessible `exec-server` ancestry/configuration exposed no exporter setting or retained native usage records for this chat. Connector readback did not supply the required usage fields. | A supported control for the actual hosted model process and an end-to-end export. A separate CLI process would be a different test. |
+| Antigravity existing remote chat and app settings | Python/bash environments were readable, launcher ancestors denied inspection, and expected transcripts were absent. No exporter endpoint appeared in inspected controls. | A supported exporter/configuration surface for the native hosted agent and an end-to-end export. The product-improvement telemetry toggle is not a user destination. |
+
+These are observations from the inspected accounts and surfaces, not universal claims that cloud export is impossible. None of Grafana Cloud, Braintrust hosted storage or Datadog was tested: no usable account/destination was configured for the benchmark, and the request for existing organization identifiers remains unanswered. A loopback receiver accepting bytes does not prove SaaS ingestion, storage, dashboards or duplicate handling.
+
+The remaining prerequisite is concrete: qualify exporter access for the actual hosted model processes, then test backend ingestion and query readback with synthetic metadata. Before adoption, repair or bypass the measured local semantic gaps and run the same assertions. No full-six-environment recommendation is justified yet. This evidence closes the doc-only comparison, not Q1 source qualification or the implementation gate.
+
+#### Evidence retained outside git
+
+Private native records, wire captures and source manifests stay outside the repository. The authored reports are `grafana/REPORT.md`, `braintrust/RESULTS.md`, `trajectory/RESULTS.md`, `native-export/README.md` and `hosted-runtime-observations.md` under the local benchmark directory. Machine comparisons are the corresponding `results.json`, `evidence.json` and `reconciliation.json`. They record commands, exits, native-source hashes, observed counts and limitations. None of their raw output or conversation records is committed.
+
+Pinned product sources: [Grafana release](https://github.com/grafana/agento11y/releases/tag/v0.58.0), [Grafana tested main](https://github.com/grafana/agento11y/tree/ef60a0014b928e816a56776ebcec65f6e8313034), [Braintrust release](https://github.com/braintrustdata/bt/releases/tag/v0.35.0), [Braintrust tested daemon](https://github.com/braintrustdata/braintrust-coding-agent-plugins/tree/bac4830fe47f559de36720cf5b647ab15da5e1ce), [Trajectory release](https://github.com/datadog-labs/trajectory/releases/tag/v0.6.4). Runtime observations above are measurements of those artifacts, not claims inferred from their documentation.
 
 ### External contracts
 
