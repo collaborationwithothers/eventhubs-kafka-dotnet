@@ -804,8 +804,9 @@ class ConsumerRepeats:
     def instance_apply(self, chain, instance):
         """I4: the next instance is the subject Job of the repeat again, so it has the same name.
 
-        The render shares Phase.render_code with the main thread's render of the load generator Job (S5). That render is made when S5 starts, and
-        this one only after the previous instance ended, which needs messages that the load generator Job produces after its own render and apply.
+        The render shares Phase.render_code with the main thread's render of the load generator Job (S5), and nothing locks it. S5's render is made
+        right when S5 starts. This one comes only after the previous instance's wait, end confirmation, collection and delete, which take several
+        seconds even for an instance that ends at once, so the two renders do not normally overlap. That is a timing margin, not a guarantee.
         """
         job = chain["job"]
         state = self.new_instance()
@@ -825,7 +826,8 @@ class ConsumerRepeats:
 
     def instance_confirm_end(self, job, instance, destination):
         """I2: poll the Job's pods every END_POLL_SECONDS until the end is confirmed or END_CONFIRM_SECONDS have passed since I1 returned.
-        The last read starts at most END_CONFIRM_SECONDS after I1 returned.
+        The last read starts at most END_CONFIRM_SECONDS after I1 returned; each read has its own 30 s command bound, so I2 can take up to 30 s
+        longer than END_CONFIRM_SECONDS, which worst_case_seconds does not count (the plan fixes that sum).
 
         The end is confirmed when the list holds exactly one pod, its phase is Failed or Succeeded, and its container enrichment-consumer has a
         terminated state. Kubernetes defines both phases as every container having terminated ("Pod phase" in
