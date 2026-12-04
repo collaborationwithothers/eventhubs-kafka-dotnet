@@ -7,7 +7,7 @@ on:
         description: Full lowercase commit SHA containing the diagnostic helpers
         required: true
         type: string
-        default: dcce29ec7ccfe339a5a1c2277665bfd2755dc8da
+        default: 2e035cfeabf7c89e8fd72dcf258316675d2531a3
 
 permissions:
   contents: read
@@ -23,130 +23,130 @@ jobs:
         include:
           - shard: consumer-judgement-p1
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p2
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p3
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p4
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p5
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p6
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p7
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p8
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p9
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p10
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p11
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p12
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p13
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p14
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p15
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p16
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p17
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p18
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p19
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p20
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p21
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-p22
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-crossing
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            target_sha256: 1b0ab7e73910d710f83f4178fc250262dc2a76196e4896428a5c9b3d0eb49188
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-phase-evidence-p1-a
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p1-b
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p2-a
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p2-b
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p3-a
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p3-b
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p4
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p5
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p6
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p7
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p8
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p9
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p10
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p11
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p12
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p13
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p14
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-p15
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-crossing
             target: Judge/ConsumerPhaseEvidence.cs
-            target_sha256: db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       SHARD: ${{ matrix.shard }}
@@ -173,7 +173,7 @@ jobs:
             done
           } > "$DIAGNOSTIC_DIR/metadata.txt"
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$SOURCE_SHA" == dcce29ec7ccfe339a5a1c2277665bfd2755dc8da ]]
+          [[ "$SOURCE_SHA" == 2e035cfeabf7c89e8fd72dcf258316675d2531a3 ]]
       - name: Check out diagnostic source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
