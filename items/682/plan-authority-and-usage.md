@@ -2,7 +2,7 @@
 
 This plan proposes a mechanical issue-reading helper and a session usage collector. The helper reports evidence; the reading session still decides authority and selects a plan. The collector must measure model steps, user requests and tokens for Claude, Codex and Antigravity in local and cloud environments, with main-agent, subagent and combined totals. Native source mappings remain unqualified; this revision records the agreed requirements without claiming that all environments can already supply them.
 
-Revision: R2. Date: 2026-12-04.
+Revision: R3. Date: 2026-12-04.
 
 Base `main`: `e59c6641598022e9530733a679f4a6cc8c275a91`.
 
@@ -22,18 +22,20 @@ Authority, in creation order:
 5. [Required environments](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404828340) requires Claude, Codex and Antigravity, each local and cloud. No environment is optional.
 6. [Accepted metric definitions](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404898685) defines a turn as one model response, counts user requests separately, retains tokens and requires main-agent, subagent and combined totals.
 
-R2 revises the current unapproved R1 plan and its [check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404676503). The candidate remains the whole issue; no approved split exists. This is a design-changing revision: it changes collector scope, input/output contracts, tests and acceptance. The helper contract is unchanged. The user explicitly requested this planning session. No child issue is created here.
+7. [Delivery split decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7405355952) accepts the proposed collector-first, helper-second delivery for this tracker item. Baseline and next-item sequencing remain intact; this is not implementation approval.
+
+R3 records that decision against the unapproved R2 plan and its [check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7405114913). The candidate remains the whole issue and its two-component set. R3 changes only decision status and references: the proposed sequence, scope, contracts, gates, policy values, safety properties, tests and acceptance are unchanged. It therefore retains the R2 check under factory Item lifecycle step 1. Q3 is resolved by the decision; Q1, Q2 and Q4 remain open. The user explicitly requested this planning session. No child issue is created here.
 
 The [measurement-method issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/331), [ordering-gap issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/87), and [efficiency tracker](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) are context, not automatically adopted decisions on this issue. Their unresolved interactions are listed below. This plan does not change the scenario inventory, any experiment or any verdict.
 
 ## Ordered scope and dependencies
 
-Two components need separate implementation and review. This proposed split needs Hari's approval and resolution of Q3, because the tracker says each item lands in one pull request.
+Two components need separate implementation and review. Hari accepted the proposed split in the delivery split decision above. Both pull requests belong to the same tracker item, with no next tracker item between them; required before/after measurement remains in place.
 
 | Order | Pull request | Allowed files | Prerequisite |
 |---|---|---|---|
 | 1 | Session usage collector | New `scripts/session-usage.py`; new `scripts/tests/test_session_usage.py`; `docs/agents/factory.md`, only its closing Item lifecycle measurement paragraph | Q1 native mappings qualified; Q2 baseline selection settled; tool assignment settled |
-| 2 | Mechanical issue catch-up | New `scripts/issue-context.py`; new `scripts/tests/test_issue_context.py`; `docs/agents/factory.md`, only Authority reads and Decision log helper pointers | Collector merged and bounded pre-helper baseline preserved; Q3 settled |
+| 2 | Mechanical issue catch-up | New `scripts/issue-context.py`; new `scripts/tests/test_issue_context.py`; `docs/agents/factory.md`, only Authority reads and Decision log helper pointers | Collector merged and bounded pre-helper baseline preserved; delivery split accepted by the recorded decision |
 
 Both pull requests leave `scripts/decision-log.py` and its tests intact. The new helper extends the capability without replacing the existing confirmation authority or changing its command. Internal reuse of its transport functions is permitted; its login-only classification must not substitute for the new helper's trust marking. Private code organization is the implementer's choice within the allowed files.
 
@@ -268,7 +270,7 @@ Replace only factory Item lifecycle's closing measurement paragraph with this te
 
 No infrastructure, Kafka behavior or Azure capability changes. Fresh/established broker connections and idle/load evidence do not apply. Documentation reads are not live collection tests. Existing CLI help is evidence of flags only, not a qualified session export.
 
-The helper's existing REST and snapshot assumptions remain as in R1: successful pagination is not an atomic GitHub transaction, and current authority still requires session judgment and refresh. No helper contract changed in R2.
+The helper's existing REST and snapshot assumptions remain as in R1: successful pagination is not an atomic GitHub transaction, and current authority still requires session judgment and refresh. No helper contract changed in R2 or R3.
 
 All six collector source mappings remain unverified deployment assumptions. The planning continuation owns closing Q1 before implementation approval. For each environment, inspect at most one existing completed session, at most 8 agents and 8 exports, within the collector's per-export bounds. Use authorized read-only access; no new model run, paid service, hook installation, credential extraction or reverse-engineered private API is authorized. Required documentation/source reads retain their existing exemption. If existing data cannot be accessed or does not prove the mapping, record that specific gap and hand off; do not invent a fixture or replace the agreed metric.
 
@@ -322,7 +324,7 @@ Maximum two consolidated implementation correction passes for failing mapped tes
 ## Answers to the three plan-check questions
 
 1. **Runtime-sized work.** Authority reads remain exempt under AGENTS.md. Implemented helper reads are bounded by pages/parents/links above, and fail incomplete at the bound. Collector source sizes and baseline sessions/threads have explicit bounds. Fix dispositions are bounded above; review work keeps the repository's cumulative budget. No live runs, mutation campaign, replay, whole-repository audit or unbounded recent-session scan is planned. Every bound retains the missing gate and its stated exhaustion action.
-2. **Stricter than the parent.** There is no approved parent split. The proposal adds explicit schemas, fail-closed I/O, path/identity validation and workload limits to the issue's trust-root testing requirement. They are proposed contract choices for approval, not existing policy claims. The six-environment scope and common metric definitions follow the recorded decisions. Native adapter input contracts remain explicitly blocked under Q1 rather than delegated to implementer judgment. No verdict or merge gate is relaxed.
+2. **Stricter than the parent.** The delivery split is accepted, but the implementation plan is not approved. The proposal adds explicit schemas, fail-closed I/O, path/identity validation and workload limits to the issue's trust-root testing requirement. They are proposed contract choices for approval, not existing policy claims. The six-environment scope and common metric definitions follow the recorded decisions. Native adapter input contracts remain explicitly blocked under Q1 rather than delegated to implementer judgment. No verdict or merge gate is relaxed.
 3. **Dependencies outside main or this pull request.** Python/gh and current GitHub response contracts are the existing execution surface, with mocked offline transport tests. Collector inputs are external and not supplied by this change; the provider documentation is candidate-source evidence only. Source-readiness and baseline completion are explicit prerequisites. The second pull request depends on the first and its evidence. No test is allowed to assume future cloud API fields, hooks or a new workflow.
 
 ## Sources
@@ -337,7 +339,7 @@ Repository sources are at the full base SHA above unless stated otherwise. The c
 - [timeline/event.sh](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e59c6641598022e9530733a679f4a6cc8c275a91/scripts/timeline/event.sh): header and vocabulary show milestone-only records and an external log path. It is unchanged.
 - [Historical transcript script](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/268#issuecomment-6547449128): source read as text, not executed. It supports only the past transcript shape and deduplication method cited above.
 - [Measurement order](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/264#issuecomment-6542232891), Order of changes after the results, is historical context. The later issue-specific no-cost decision owns the metrics for this plan; broader repository policy is not amended.
-- [Tracker delivery decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7404348154): one change at a time, each tracker item in its own pull request. Its interaction with this proposed component split is Q3, not automatically resolved by this plan.
+- [Tracker delivery decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7404348154): one change at a time, each tracker item in its own pull request. The later item-specific delivery split decision accepts two pull requests for this item while preserving tracker sequencing and measurement gates.
 - Official GitHub REST documentation, read with `web.run` on 2026-12-04: [issue comments](https://docs.github.com/en/rest/issues/comments#list-issue-comments), [issue events](https://docs.github.com/en/rest/issues/events#list-issue-events), [issue-comment reactions](https://docs.github.com/en/rest/reactions/reactions#list-reactions-for-an-issue-comment). These support the named routes, pagination parameters and returned comment/event/reaction records. Synthetic fixtures pin the helper's handling of them; the docs do not establish atomic cross-page snapshots.
 
 Provider documentation read on 2026-12-04 with Context7 and `web.run`, as evidence for candidates and limitations, not proof of working adapters:
@@ -348,11 +350,14 @@ Provider documentation read on 2026-12-04 with Context7 and `web.run`, as eviden
 
 No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behavior is relied upon by this plan.
 
+## Resolved question
+
+Q3, split and tracker alignment, is settled by the delivery split decision. The collector-first and helper-second sequence is unchanged from R2. This resolution does not approve implementation or supply missing native measurements.
+
 ## Open questions for Hari
 
 1. **Native source access and unresolved input contracts.** The metrics and all six required environments are settled. Q1 now names an evidence blocker: the planning continuation needs accessible completed-session records and verified native mappings for every environment. No reduced-scope or token-only fallback is proposed. Provide access through supported exports/connectors where available; if a required hosted surface has no qualifying source, report the specific limitation before proposing any alternative. All six mappings and literal native tests must be included in a new checked revision before collector implementation can be approved.
 2. **Baseline selection.** Name the real repository item and available local/cloud session population for the bounded before/after measurement, or approve the proposed most-recent-per-environment inventory selection. Cost measurement and turn definitions are no longer questions. A sample missing an environment cannot establish full coverage.
-3. **Split and tracker alignment.** The collector-first two-pull-request split remains a proposal requiring the tracker relationship to be recorded. Recommendation: keep the two components separate with baseline evidence before helper adoption and no next tracker item in between. This revision does not silently override the tracker decision.
 4. **Implementation tool ordering.** The existing label preceded the Codex tool comment. Before implementation claims the issue, settle the intended assignment through the repository's existing process. Approval of metric definitions does not change that event history.
 
 ## Stop rule
