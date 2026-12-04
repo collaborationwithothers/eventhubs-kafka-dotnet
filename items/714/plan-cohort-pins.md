@@ -101,7 +101,7 @@ Tests R2 to R5 run the same check against a temporary root that holds copies of 
 
 ## 8. Deployment assumptions
 
-- D1. The rule assumes the test folder passes on an unchanged source in a session checkout. Evidence, from this planning session's container, idle, 2026-12-04, on the base commit: in a shallow clone the folder reported `Ran 520 tests`, `FAILED (failures=29, errors=58)` in 222.5 s, all in `test_c5_runtime` and `test_c5_workflow`, most with `invalid_input`; after `git fetch --unshallow`: RESULT_D1. The required check's job checks out with `fetch-depth: 0` (`dotnet-verification.yml` line 132). E1 therefore requires full history.
+- D1. The rule assumes the test folder passes on an unchanged source in a session checkout. Evidence, from this planning session's container, idle, 2026-12-04, on the base commit: in a shallow clone the folder reported `Ran 520 tests`, `FAILED (failures=29, errors=58)` in 222.5 s, all in `test_c5_runtime` and `test_c5_workflow`, most with `invalid_input`; after `git fetch --unshallow`, the same command reported `Ran 546 tests` and `OK` in 768.8 s, with no other heavy process running. The run started on the base commit plus this plan file, which changes no code. The required check's job checks out with `fetch-depth: 0` (`dotnet-verification.yml` line 132). E1 therefore requires full history.
 
 ## 9. Plan rules
 
