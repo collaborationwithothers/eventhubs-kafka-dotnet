@@ -1,12 +1,20 @@
 # Check cap extension contract-grade plan
 
-Revision: 1. Base commit: `main` at `5962de2e648a33c482f1aec5a660c8530612184b`.
+Revision: 2. Base commit: `main` at `5962de2e648a33c482f1aec5a660c8530612184b`.
 
 This plan covers one pull request, `check-cap-extension`. It lets the control session of an issue allow one more plan revision and one fresh plan check after the `plan-pr` check cap, with no thumbs-up, only when every blocking finding of the capping check has literal fix text and only corrects plan text or narrows scope. The case the issue cites, the #651 capping check, would not have qualified: three of its four blocking findings fall outside the rule (section 9).
 
 ## 1. What changed
 
-Revision 1. No earlier revision.
+Revision 2. Changes since revision 1 (commit `ce30a0d0d6e77bcaf060a0ff892b84631746630b`), from [check 7407519098](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/688#issuecomment-7407519098):
+- Blocking finding 1 (`apply in revision`): section 8, row T1, "Covers" cell, with the check's literal text.
+- P2-1: section 2 now attributes the file overlaps correctly: decision 7407145612 pairs #688 with #690 on the control-session skill, and #689 with #685 on docs/agents/factory.md; the overlap of #688 with #689 on docs/agents/factory.md is from control action 7407327623.
+- P2-2: in C2, a finding whose fix departs from a `## Decision` or `## Approval` that applies to the plan does not qualify. R2 and section 11 (b) change to match.
+- P2-3: in C2, the extension does not apply when the capping check came from a check subagent spawned under "Standing approval", including after a handoff to Hari. R8 and section 11 (b) change to match.
+
+P2-2 and P2-3 change the gate text the plan pins, so this revision needs a new check (docs/agents/factory.md "Item lifecycle" step 1).
+
+Revision 1, commit `ce30a0d0d6e77bcaf060a0ff892b84631746630b`. First revision.
 
 ## 2. Goal and authority
 
@@ -18,7 +26,7 @@ Authority, in creation order:
 
 The issue had no comments when read, so no decision or approval on the issue changes that authority. `scripts/decision-log.py --issue 688` printed "No decision or approval comments." (exit 0).
 
-Context, not authority on this issue (docs/agents/factory.md "Item lifecycle" step 3: a decision posted elsewhere binds only when a decision on the issue links and adopts it): the tracker #687 [decision 7407145612](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407145612) (thumbs-up from `haripraghash` reported by `scripts/decision-log.py --issue 687`, exit 0) reopened this item and lets it proceed in parallel with the tracker's ordered list. The same decision notes that #688 and #690 both edit the control-session skill, and #689 rewrites docs/agents/factory.md; their pull requests merge one after another (section 12).
+Context, not authority on this issue (docs/agents/factory.md "Item lifecycle" step 3: a decision posted elsewhere binds only when a decision on the issue links and adopts it): the tracker #687 [decision 7407145612](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407145612) (thumbs-up from `haripraghash` reported by `scripts/decision-log.py --issue 687`, exit 0) reopened this item and lets it proceed in parallel with the tracker's ordered list. The same decision notes that #688 and #690 both edit the control-session skill, and that #689 and #685 both rewrite docs/agents/factory.md. The tracker's [control action 7407327623](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407327623) adds that #689 rewrites docs/agents/factory.md, which #688 also edits, and that these pull requests merge one after another (section 12).
 
 Candidate selection: #688 has no split and no plan comment, so `plan-pr` selects the whole issue. It is one coherent piece (one governance rule and its citations), so no split.
 
@@ -82,13 +90,13 @@ A finding qualifies when it gives, for each place its fix changes, the plan file
 - (a) A plan-text correction: the fix meets every condition docs/agents/factory.md "Item lifecycle" step 1 sets for the `apply in revision` marker, whether or not the check marked it.
 - (b) A scope narrowing: the fix only removes paths from the plan's files allowed to change, adds paths to its paths that must not change, or both, and after the fix no requirement, test-map entry or acceptance command of the plan names a removed path.
 
-A finding does not qualify, whatever its marker, when its fix widens scope, adds any path to the files allowed to change, or changes a contract, a requirement, a gate, a cap, a threshold, a timeout, a test-map value, an expected outcome, a verdict rule, a dispatch or an open question. A threshold is any numeric limit, budget or count that a requirement, a test or an acceptance command uses. A dispatch is a workflow run the plan names, with its workflow, ref, inputs and number of runs.
+A finding does not qualify, whatever its marker, when its fix widens scope, adds any path to the files allowed to change, or changes a contract, a requirement, a gate, a cap, a threshold, a timeout, a test-map value, an expected outcome, a verdict rule, a dispatch or an open question, or departs from a `## Decision` or `## Approval` that applies to the plan under docs/agents/factory.md "Item lifecycle" step 3. A threshold is any numeric limit, budget or count that a requirement, a test or an acceptance command uses. A dispatch is a workflow run the plan names, with its workflow, ref, inputs and number of runs.
 
 To allow the extension, the control session posts one comment on the issue headed `## Control action`, with the line `Check cap extension: decided by the control session` on its own line. The comment links the capping check and the plan comment, names the plan revision and commit SHA, lists each blocking finding as (a) or (b) with why no item of the previous paragraph changes, and states that conditions 1 to 5 hold. The control session then starts a planning session.
 
 That planning session first checks that the control action lists every blocking finding of the capping check and that conditions 4 and 5 still hold; if not, it hands off under step 6. Otherwise it makes one revision that applies exactly the literal texts of the capping check's blocking findings, and nothing else, as a new commit on the plan branch that changes only the plan file, at the places the findings name and in its revision label and list of changes. It checks by script that the commit changes nothing else. It edits the plan comment under step 4, linking the control action, and spawns a fresh check under step 5, whether or not step 1 requires one. If the script check fails, or that check reports any blocking finding, the cap applies again: the session hands off under step 6, and no further extension is allowed for the plan.
 
-A later `## Decision` or `## Approval` that differs wins over the control action; Hari reverses an extension that way. This section does not apply under docs/agents/factory.md "Item lifecycle" step 3 "Standing approval", whose own cap is unchanged.
+A later `## Decision` or `## Approval` that differs wins over the control action; Hari reverses an extension that way. This section does not apply when the capping check came from a check subagent spawned under docs/agents/factory.md "Item lifecycle" step 3 "Standing approval", including after that plan is handed to Hari; that bullet's own cap is unchanged.
 ```
 
 ### 5.2 `.agents/skills/control-session/SKILL.md`
@@ -161,7 +169,7 @@ insert, after one space:
 
 R1. WHEN a plan's capping check exists under `plan-pr` step 5 AND conditions 1 to 5 of "Check cap extension" hold AND every blocking finding qualifies as (a) or (b), THEN the control session of the issue may post the extension control action and start a planning session, with no `## Decision` and no thumbs-up.
 
-R2. WHEN any blocking finding of the capping check does not qualify, including a finding marked `apply in revision` whose fix changes a dispatch, a threshold or a timeout, THEN no extension is allowed and the plan waits for Hari under step 6.
+R2. WHEN any blocking finding of the capping check does not qualify, including a finding marked `apply in revision` whose fix changes a dispatch, a threshold or a timeout, or a fix that departs from a `## Decision` or `## Approval` that applies to the plan, THEN no extension is allowed and the plan waits for Hari under step 6.
 
 R3. WHEN the plan's "Open questions for Hari" is not `None`, OR a deployment assumption waits for Hari's decision, OR a `## Decision` or `## Approval` was posted on the issue after the capping check, OR an extension was allowed for the plan before, THEN no extension is allowed.
 
@@ -173,7 +181,7 @@ R6. WHEN any session performs the catch-up, THEN it reads the full body of each 
 
 R7. WHEN a `## Decision` or `## Approval` that differs from an extension is posted later, THEN it wins.
 
-R8. WHEN a session runs under "Standing approval", THEN "Check cap extension" does not apply, and that bullet's cap is unchanged.
+R8. WHEN the capping check came from a check subagent spawned under "Standing approval", including after that plan is handed to Hari, THEN "Check cap extension" does not apply, and that bullet's cap is unchanged.
 
 ## 7. Invariants and safety rules
 
@@ -188,7 +196,7 @@ The change is governance text with no program, so each test is an acceptance che
 
 | Test | Covers | Input | Expected |
 |---|---|---|---|
-| T1 literal texts | C1 to C10 | a script that counts, in each file, each "with" or "insert" text of section 5 and each replaced "current" text | each new text: count 1; each replaced text in C1, C3, C4, C5, C7: count 0 |
+| T1 literal texts | C1 to C10; R1 to R8 through their literal text: R1 in C2, C3, C4 and C10; R2 to R5, R7 and R8 in C2; R6 in C7 and C9 | a script that counts, in each file, each "with" or "insert" text of section 5 and each replaced "current" text | each new text: count 1; each replaced text in C1, C3, C4, C5, C7: count 0 |
 | T2 file scope | section 3 | `git diff --name-only origin/main...HEAD` | exactly `.agents/skills/control-session/SKILL.md`, `.agents/skills/plan-pr/SKILL.md`, `docs/agents/factory.md` |
 | T3 no other lines | section 3 | `git diff --unified=0 origin/main...HEAD` hunks | only the hunks that C1 to C10 produce; any other changed line fails |
 | T4 ASCII | writing standards | `LC_ALL=C grep -nP '[^\x00-\x7F]'` on the three files | no output |
@@ -208,7 +216,7 @@ None. The change is text that sessions read; nothing is deployed.
 
 (a) Effort scaled by a runtime count: none in the implementation. The rule itself caps its own effort at one revision and one check per plan.
 
-(b) Stricter than the issue body, and why. There is no parent plan; against the issue body the plan is stricter in five places: the extension is allowed once per plan (the body says "one extra revision"); condition 5 sends the plan to Hari once he has posted any decision or approval since the capping check, so the control session never races his answer; the exclusion list adds a requirement, a timeout, a verdict rule and an open question to the body's list, because step 1's `apply in revision` conditions and the "Engineering choices" exclusions already name them; the planning session verifies the control action before revising; and "Standing approval" is left out, because the body names only the `plan-pr` step 5 cap and the control session.
+(b) Stricter than the issue body, and why. There is no parent plan; against the issue body the plan is stricter in six places: the extension is allowed once per plan (the body says "one extra revision"); condition 5 sends the plan to Hari once he has posted any decision or approval since the capping check, so the control session never races his answer; the exclusion list adds a requirement, a timeout, a verdict rule and an open question to the body's list, because step 1's `apply in revision` conditions and the "Engineering choices" exclusions already name them; the planning session verifies the control action before revising; a fix that departs from a decision or approval applying to the plan does not qualify, so a narrowing cannot undo scope Hari added; and a plan capped by a "Standing approval" check is left out, even after it reaches Hari, because the body names only the `plan-pr` step 5 cap and the control session.
 
 (c) Checks depending on code, data or behaviour neither on `main` nor in the pull request: none. T6 reads #651 check 7406833029, a comment that exists. C8 states a fact about `scripts/decision-log.py` on `main` (lines 21 to 22 and 64 to 65 match only the `Engineering choice` marker).
 
