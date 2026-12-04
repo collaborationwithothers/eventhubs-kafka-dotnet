@@ -2,7 +2,7 @@
 
 This plan proposes a mechanical issue-reading helper and a session usage collector. The helper reports evidence; the reading session still decides authority and selects a plan. The collector must measure model steps, user requests and tokens for Claude, Codex and Antigravity in local and cloud environments, with main-agent, subagent and combined totals. Native source mappings remain unqualified; this revision records the agreed requirements without claiming that all environments can already supply them.
 
-Revision: R3. Date: 2026-12-04.
+Revision: R4. Date: 2026-12-04.
 
 Base `main`: `e59c6641598022e9530733a679f4a6cc8c275a91`.
 
@@ -24,7 +24,9 @@ Authority, in creation order:
 
 7. [Delivery split decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7405355952) accepts the proposed collector-first, helper-second delivery for this tracker item. Baseline and next-item sequencing remain intact; this is not implementation approval.
 
-R3 records that decision against the unapproved R2 plan and its [check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7405114913). The candidate remains the whole issue and its two-component set. R3 changes only decision status and references: the proposed sequence, scope, contracts, gates, policy values, safety properties, tests and acceptance are unchanged. It therefore retains the R2 check under factory Item lifecycle step 1. Q3 is resolved by the decision; Q1, Q2 and Q4 remain open. The user explicitly requested this planning session. No child issue is created here.
+R3 recorded that decision against the unapproved R2 plan and its [check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7405114913). The candidate remains the whole issue and its two-component set. R3 changes only decision status and references: the proposed sequence, scope, contracts, gates, policy values, safety properties, tests and acceptance are unchanged. It therefore retains the R2 check under factory Item lifecycle step 1. Q3 is resolved by the decision; Q1, Q2 and Q4 remain open. The user explicitly requested this planning session. No child issue is created here.
+
+R4 adds source inspection, a bounded native Codex sample and an offline Claude capture probe. It corrects the earlier implication that finding an existing export is the only investigation route. The adapter contracts, implementation gate, allowed implementation files and runtime permissions remain unchanged. The prospective mechanisms below are evidence-backed candidates, not newly authorized acquisition or qualified adapters. R4 retains the R2 check under Item lifecycle step 1; it resolves none of Q1, Q2 or Q4 and adds no new question.
 
 The [measurement-method issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/331), [ordering-gap issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/87), and [efficiency tracker](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) are context, not automatically adopted decisions on this issue. Their unresolved interactions are listed below. This plan does not change the scenario inventory, any experiment or any verdict.
 
@@ -165,7 +167,7 @@ The collector has six required adapter identifiers: `claude-local`, `claude-clou
 
 This revision pins the common CLI/report contract below. It does **not** invent missing native input schemas. Q1 is a blocking source-qualification task for the planning continuation, before implementation approval. For each adapter, that continuation must add a literal native-input contract, a current source version, the exact retrieval procedure and a native fixture/test map to this plan. It must explain response identity, human-request origin, token scope, parent links, replay/compaction and completeness. A common-format test by itself cannot satisfy this gate. Implementation of the collector cannot begin while any adapter contract remains unresolved.
 
-Initial evidence, read 2026-12-04, is not qualification:
+Initial documentation evidence, read 2026-12-04, is not qualification. The deeper investigation immediately below supplies measured progress and more specific remaining gaps:
 
 | Required adapter | Current evidence | Remaining proof |
 |---|---|---|
@@ -177,6 +179,48 @@ Initial evidence, read 2026-12-04, is not qualification:
 | `antigravity-cloud` | Google-managed Remote Agents are documented, but their page explicitly excludes CLI print mode. | Establish an accessible native Remote Agents export with generation, user-origin, token and tree evidence. Local headless mode or a separate managed API agent does not prove this coverage. |
 
 No row is qualified by this planning session. This is absence of established evidence here, not a claim that collection is impossible. Hari's scope requires all six; unavailable environments stay blockers and cannot be silently deferred or labelled supported.
+
+### Source investigation completed on 2026-12-04
+
+This investigation separates existing history from capture in future native sessions. Empty or incomplete retained history does not prove that future capture is impossible. No production adapter, plugin installation, model run, telemetry endpoint or credential access was performed. The source candidates below do not amend the deployment permissions later in this plan.
+
+**Codex local: a real root and its descendants.** The desktop's supported thread inventory selected one completed repository session. Its native rollout identifies Codex Desktop and CLI `0.171.0-alpha.13`. A read-only query of the local state database followed `thread_spawn_edges` from that root. The measured inventory contains the root and 5 children, with no further descendant edges. All 6 rollout files were present and inside the source bounds. This proves the inventory observed in that database, not universal retention completeness.
+
+The root has 6 human-provenance messages and 6 matching completed `UserMessage` items, but only 4 native `task_started` events. Each child has 0 human-provenance messages. Thus native turn starts undercount the observed human requests. The private schema report distinguishes `user` provenance from `agents_md` and `harness`, rather than treating every user-role record as human.
+
+Own-thread `token_usage_record.payload.response_id` supplies 125 distinct recorded response identities for the root and 56 across its children, 181 combined. Summed `usage` fields give the following measured counters. Input includes cached input; cached input is a subset and must not be added again.
+
+| Scope | Recorded responses with usage | Input tokens | Cached input tokens | Output tokens | Reasoning output tokens |
+|---|---:|---:|---:|---:|---:|
+| Main | 125 | 14,521,865 | 14,225,664 | 28,518 | 2,299 |
+| Descendants | 56 | 3,105,233 | 2,862,720 | 17,380 | 2,454 |
+| Combined | 181 | 17,627,098 | 17,088,384 | 45,898 | 4,753 |
+
+These are source-qualification observations, not an efficiency baseline or a complete model-step count. Public Codex source at `586e656b493527bfa27338307f6fc96b1ff8af85` provides a counterexample: its [rollout test](https://github.com/openai/codex/blob/586e656b493527bfa27338307f6fc96b1ff8af85/codex-rs/core/tests/suite/token_usage_rollout.rs#L32) generates 4 responses but expects only 3 usage records. [Recording code](https://github.com/openai/codex/blob/586e656b493527bfa27338307f6fc96b1ff8af85/codex-rs/core/src/session/mod.rs#L6155) emits a response completion independently, then skips the durable usage record when usage is absent. A parser of usage records alone therefore cannot certify complete generation counts. That public source revision is separate from the installed sample version.
+
+The candidate mapping is own `thread_id`, stable `response_id`, per-response `usage`, separately observed human provenance, and the original spawn-edge inventory. Qualification still needs independent response coverage, interruption/replay semantics and source-version tests. [Telemetry source](https://github.com/openai/codex/blob/586e656b493527bfa27338307f6fc96b1ff8af85/codex-rs/otel/src/events/session_telemetry.rs#L1135) also has a generic event and a usage-bearing completion path under the same event name. Counting every event named `response.completed` without correlation is not a validated alternative.
+
+**Codex cloud: supported candidates, no accessible sample yet.** The installed CLI's supported `codex cloud list --limit 1 --json` returned an empty task list. This establishes only that query's result. Official [security documentation](https://learn.chatgpt.com/docs/agent-approvals-security#monitor-and-audit-activity) describes cloud telemetry export with collector reachability. [Hooks documentation](https://learn.chatgpt.com/docs/hooks#cloud-orchestration) distinguishes managed Work Cloud orchestration hooks from local hooks and from other cloud products. Neither establishes that the currently available account exposes a complete native generation export. Cloud product, permissions, runtime version, response identity, human origin and descendant retention still need a native capture. A local hook or local rollout cannot establish them.
+
+**Claude: a typed native capture path and an offline probe.** Installed Claude Code is `2.1.331`. Its [version-pinned declarations](https://github.com/anthropics/claude-code/blob/bd07f2a121a9d16f2b00b209bbdf50c1bc46fb91/mods/types/claude-code.d.ts) expose `prompt.submit` origin and acceptance, `turn.step` input/result, and `agent.spawn` parent/result identities. A mod is a plugin running inside native Claude Code; official [surface coverage](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) includes hosted cloud when the plugin reaches that session. This is a stronger candidate than a replacement SDK harness.
+
+A scratch mod was written outside the repository and exercised by `claude plugin test`, which [runs without a model or session](https://code.claude.com/docs/en/plugins/mods/test). Measured result: 3 tests passed, 0 failed. Static validation passed with metadata warnings. Its output also noted gating handlers without explicit catch handlers. The scratch probe is not production-ready or installed. Its synthetic cases verify:
+
+- Accepted human steering, rejected submission and task notification produce distinct metadata. Returned prompt results are preserved; stored metadata excludes prompt text.
+- Two streamed chunks and two requested tools within one synthetic response produce one step row. A response with missing usage remains observed with null usage. Uncached input 7, cache-read 11 and cache-write 13 normalize to inclusive input 31; output remains 5. These are synthetic fixture values, not session measurements.
+- A first spawn and a later resume retain separate evidence, so a later resumer need not overwrite the original parent.
+
+The candidate native mapping uses accepted `composer` or `bridge` origins for attested human input; `sdk` proves ingress from a host, not human authorship. A step exposes `turnId`, `index`, optional `agentId` and final usage; token categories are explicitly disjoint for input normalization. First successful spawn supplies the original parent edge. Stream/result evidence and token presence are separate. The offline tests prove handler behavior against stubbed native events, not actual cloud delivery, complete inventory, retries or crash recovery.
+
+[Claude monitoring](https://code.claude.com/docs/en/monitoring-usage) provides a companion source for request/response and agent correlation, including hosted export. Remaining proof includes hosted human-origin classification, generation identity across retries, auxiliary model work, and complete descendant capture. A real cloud version must be pinned independently. The default local project-directory inventory had no match for this repository; configuration overrides mean this is not proof that no historical record exists elsewhere.
+
+**Antigravity: inspect the stores before asking for exports.** Installed app metadata reports `2.37.0`. Read-only inspection found 0 rows in each native `conversation_summaries`, `conversation_parents` and conversation-search table. The checked app, IDE and migration-backup conversation stores were empty; the CLI store was absent. One project metadata record identifies this repository but supplies no conversation records. No transcript bodies were read. This establishes absence in the checked stores, not all machines or remote projects.
+
+[Native hooks](https://antigravity.google/docs/hooks/) expose conversation/invocation identifiers and a transcript path, but their documented payload does not supply exact human-message identity or token totals. [Headless output](https://antigravity.google/docs/cli/headless/) supplies cumulative usage and child conversation links, but `num_turns` is user turns and a trajectory step is not a model generation. [Remote Agents](https://antigravity.google/docs/remote-agents/) exclude print mode while supporting separately installed remote plugins. Therefore local print output is not a cloud export, and a ban on local plugins is not proof that remote plugins cannot work.
+
+A remote-installed lifecycle plugin is a specific candidate from the [plugin contract](https://antigravity.google/docs/build-plugins/). It still needs evidence that remote hooks run, expose readable retained transcripts, and preserve generation, human-origin, own-token and child identities. No such behavior is assumed. The next useful investigation is this native delivery question, not another search for an unspecified export. No installation or live run is authorized by this evidence section.
+
+**Consequence for continuation.** The existing-export-only investigation has reached concrete limits. Source qualification now has named capture candidates and precise missing semantics. The planning continuation must prepare any needed acquisition amendment before seeking approval for native plugin activation or new sessions. It must not ask Hari to design adapters or repeat settled metric decisions. The current implementation gate remains: all six literal source contracts and native test maps must be qualified before collector implementation approval.
 
 ### External contracts
 
@@ -270,7 +314,7 @@ Replace only factory Item lifecycle's closing measurement paragraph with this te
 
 No infrastructure, Kafka behavior or Azure capability changes. Fresh/established broker connections and idle/load evidence do not apply. Documentation reads are not live collection tests. Existing CLI help is evidence of flags only, not a qualified session export.
 
-The helper's existing REST and snapshot assumptions remain as in R1: successful pagination is not an atomic GitHub transaction, and current authority still requires session judgment and refresh. No helper contract changed in R2 or R3.
+The helper's existing REST and snapshot assumptions remain as in R1: successful pagination is not an atomic GitHub transaction, and current authority still requires session judgment and refresh. No helper contract changed in R2, R3 or R4.
 
 All six collector source mappings remain unverified deployment assumptions. The planning continuation owns closing Q1 before implementation approval. For each environment, inspect at most one existing completed session, at most 8 agents and 8 exports, within the collector's per-export bounds. Use authorized read-only access; no new model run, paid service, hook installation, credential extraction or reverse-engineered private API is authorized. Required documentation/source reads retain their existing exemption. If existing data cannot be accessed or does not prove the mapping, record that specific gap and hand off; do not invent a fixture or replace the agreed metric.
 
@@ -286,7 +330,7 @@ The collector's source-readiness evidence must precede its merge. Its baseline m
 
 | Deferred item | Evidence and reason | Owner, stage, bound, exhaustion and completion gate |
 |---|---|---|
-| Native source qualification and literal adapter inputs | New requirements span six environments; current documentation provides candidates but no validated native export set. This is necessary preparation, not optional scope. | Planning continuation, before implementation approval. One existing session per environment, at most 8 agents/exports per session. Exhaustion: `record the gap and continue` independent planning only. Completion is a new checked plan revision with literal mappings/tests and linked source evidence. Blocks collector implementation, not merely merge. |
+| Native source qualification and literal adapter inputs | New requirements span six environments; bounded source inspection and an offline native-plugin probe establish concrete candidates and gaps, but no complete six-environment native input set. This is necessary preparation, not optional scope. | Planning continuation, before implementation approval. One existing session per environment, at most 8 agents/exports per session. Exhaustion: `record the gap and continue` independent planning only. Completion is a new checked plan revision with literal mappings/tests and linked source evidence. Blocks collector implementation, not merely merge. |
 | Baseline and after-change measurement | Executing the collector requires its implementation; source preparation remains earlier. | Collector implementer records baseline before helper merge; agreed next item's implementer records after-change evidence before the following tracker change. At most 6 sessions per collection, one invocation per collection. Exhaustion: `record the gap and continue` independent work only. Missing evidence retains the relevant adoption/next-change gate. |
 | Approval-order policy resolution | Issue 87 tracks policy gaps outside this read-only helper. | Its assigned successor resolves policy before automated approval action. No execution workload granted here. Does not block a read-only helper but no automatic approval/merge action is authorized. |
 
@@ -356,7 +400,7 @@ Q3, split and tracker alignment, is settled by the delivery split decision. The 
 
 ## Open questions for Hari
 
-1. **Native source access and unresolved input contracts.** The metrics and all six required environments are settled. Q1 now names an evidence blocker: the planning continuation needs accessible completed-session records and verified native mappings for every environment. No reduced-scope or token-only fallback is proposed. Provide access through supported exports/connectors where available; if a required hosted surface has no qualifying source, report the specific limitation before proposing any alternative. All six mappings and literal native tests must be included in a new checked revision before collector implementation can be approved.
+1. **Native source access and unresolved input contracts.** The metrics and all six required environments are settled. Q1 now names an evidence blocker: the planning continuation needs accessible completed-session records and verified native mappings for every environment. No reduced-scope or token-only fallback is proposed. The source investigation above records what was actually inspected and tested. This is an engineering evidence gap, not a request for Hari to locate logs or choose an adapter design. The planning continuation owns the exact acquisition proposal for the named remaining gaps; any new-session or installation authority must be concrete before it asks for it. All six mappings and literal native tests must be included in a new checked revision before collector implementation can be approved.
 2. **Baseline selection.** Name the real repository item and available local/cloud session population for the bounded before/after measurement, or approve the proposed most-recent-per-environment inventory selection. Cost measurement and turn definitions are no longer questions. A sample missing an environment cannot establish full coverage.
 4. **Implementation tool ordering.** The existing label preceded the Codex tool comment. Before implementation claims the issue, settle the intended assignment through the repository's existing process. Approval of metric definitions does not change that event history.
 
