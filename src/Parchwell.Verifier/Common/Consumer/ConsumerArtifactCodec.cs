@@ -12,7 +12,8 @@ internal static class ConsumerArtifactCodec
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
         // shutdown_mode is a stop scenario's (C18 or C06), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
-        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && IsStopScenario(scenarioElement.GetString());
+        // C04 alone may also carry the key so that the reader can name it consumer_record_invalid, as the plan sets (3D.3).
+        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()));
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
         Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : ""));
         Version(x, "consumer_registration"); string role = Role(x);

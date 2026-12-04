@@ -27,8 +27,6 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         options.BlobIoTimeout = TimeSpan.FromSeconds(30);
         options.SafetyStop = TimeSpan.FromMinutes(10);
         options.ProcessLifetime = TimeSpan.FromMinutes(12);
-        options.ConsumerSubjectProcessEndUtc = "2026-11-28T10:00:02Z";
-        options.ConsumerSubjectPodUid = "00000000-0000-0000-0000-000000000006";
         return options;
     }
 
@@ -87,6 +85,7 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         Assert.False(ConsumerPlanValidation.IsValid(plan with { MemberWindowMs = 360000 }, options));
         Assert.False(ConsumerPlanValidation.IsValid(plan with { WindowMs = 360000, SlowMessageMode = "inline" }, options));
         Assert.False(ConsumerPlanValidation.IsValid(plan with { RebalanceWindowMs = 0 }, options));
+        Assert.True(ConsumerPlanValidation.IsValid(plan with { RebalanceWindowMs = 1 }, options));
     }
 
     [Fact]

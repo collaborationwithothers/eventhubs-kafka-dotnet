@@ -235,6 +235,16 @@ public sealed class ConsumerInstanceJudgementTests
         Assert.Equal((0L, 1L, 1L), (entry.GetProperty("witness_assigned").GetInt64(), entry.GetProperty("witness_revoked").GetInt64(), entry.GetProperty("witness_lost").GetInt64()));
     }
 
+    // A member with no assigned row has no start assignment, so none of its partition events is counted (3D.5).
+    [Fact]
+    public void MemberWithoutAnAssignedRowCountsNothing()
+    {
+        ConsumerMember third = Instance("subject3", R.AddSeconds(40), [Event("subject3", "revoked", [0], R.AddSeconds(45)), .. Enumerable.Range(106, 3).Select(o => F.Processed("subject3", o)), F.Kill("subject3")]);
+        JsonElement block = Judge(Build([Instance("subject", R), Instance("subject2", R.AddSeconds(20), firstOffset: 103), third]));
+        Assert.Equal("complete_valid", Status(block));
+        Assert.Equal((0L, 0L, 0L), Events(block, "subject_3"));
+    }
+
     // The witness's own registration and a later registration do not change which subject is instance 1: the snapshot names it.
     [Fact]
     public void InstanceOneIsTheSubjectTheSnapshotNames()

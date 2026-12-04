@@ -22,6 +22,8 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                 catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){registrationInvalid=true;}
                 bool stopRecords=ConsumerArtifactCodec.IsStopScenario(registration?.ScenarioId);
                 bool errorRecords=stopRecords||ConsumerPlanValidation.IsRebalanceScenario(registration?.ScenarioId);
+                // A C04 record has no stop: a shutdown mode in its registration, or a stop receipt among its artifacts, makes the record invalid.
+                if(!stopRecords&&errorRecords&&(registration?.ShutdownMode is not null||listing.Names.Contains(prefix+"stop-receipt.json")))recordInvalid=true;
                 var rows=new List<ConsumerRow>();string[] blobs=listing.Names.Where(n=>n.StartsWith(prefix+"record/",StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
                 for(int index=0;index<blobs.Length;index++)
                 {

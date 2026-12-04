@@ -99,13 +99,14 @@ public sealed class ConsumerStopRecordTests
     }
 
     // C04 records its subject instances' consumer_error rows, and nothing else of a stop: no stop_observed row, no shutdown mode, no stop receipt.
-    private static ConsumerWireFixture C04Fixture(IEnumerable<JsonObject> rows, bool shutdownMode = false) => Fixture(f =>
+    private static ConsumerWireFixture C04Fixture(IEnumerable<JsonObject> rows, bool shutdownMode = false, bool stopReceipt = false) => Fixture(f =>
     {
         JsonObject registration = ConsumerWireFixture.Registration("subject");
         registration["scenario_id"] = "C04";
         if (shutdownMode) registration["shutdown_mode"] = "close";
         f.Set("subject", "registration.json", registration);
         f.SetRows("subject", rows);
+        if (stopReceipt) f.Set("subject", "stop-receipt.json", Receipt(2, scenario: "C04"));
     }, receipt: false, scenario: "C04");
 
     [Fact]
@@ -126,10 +127,19 @@ public sealed class ConsumerStopRecordTests
     }
 
     [Fact]
-    public async Task Given_C04Records_When_ItsRegistrationCarriesAShutdownMode_Then_RegistrationInvalid()
+    public async Task Given_C04Records_When_ItsRegistrationCarriesAShutdownMode_Then_RecordInvalid()
     {
         ConsumerMember subject = await Subject(C04Fixture([ConsumerWireFixture.Assignment("subject", [0]), ErrorRow(1)], shutdownMode: true));
-        Assert.True(subject.RegistrationInvalid);
+        Assert.False(subject.RegistrationInvalid);
+        Assert.True(subject.RecordInvalid);
+    }
+
+    [Fact]
+    public async Task Given_C04Records_When_ItHoldsAStopReceipt_Then_RecordInvalid()
+    {
+        ConsumerMember subject = await Subject(C04Fixture([ConsumerWireFixture.Assignment("subject", [0]), ErrorRow(1)], stopReceipt: true));
+        Assert.False(subject.RegistrationInvalid);
+        Assert.True(subject.RecordInvalid);
     }
 
     [Fact]

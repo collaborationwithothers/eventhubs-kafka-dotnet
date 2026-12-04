@@ -224,8 +224,8 @@ internal static partial class ConsumerEvidenceRules
     {
         JsonElement errors = e.GetProperty("member_consumer_errors"), events = e.GetProperty("rebalance_events");
         if (errors.ValueKind != JsonValueKind.Object) return false;
-        int subjects = errors.EnumerateObject().Count(property => property.Name != "witness");
-        if (subjects is < 1 or > 3) return false;
+        // C0 has three subject instances and a kill count; C1 has one and none.
+        int subjects = withRestarts ? 3 : 1;
         string[] members = ["witness", .. Enumerable.Range(1, subjects).Select(index => $"subject_{index}")];
         if (!HasExactly(errors, members) || members.Any(member => !NonnegativeCount(errors.GetProperty(member)))) return false;
         if (!HasExactly(events, members)) return false;

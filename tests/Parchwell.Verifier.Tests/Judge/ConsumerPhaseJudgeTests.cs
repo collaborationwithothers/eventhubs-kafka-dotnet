@@ -742,6 +742,10 @@ public sealed class ConsumerPhaseJudgeTests
     [InlineData("C0", "negative_event_count")]
     [InlineData("C0", "extra_event_key")]
     [InlineData("C0", "restart_negative_microseconds")]
+    [InlineData("C0", "two_subjects")]
+    [InlineData("C0", "no_subject_keys")]
+    [InlineData("C0", "four_subjects")]
+    [InlineData("C1", "three_subjects")]
     [InlineData("C1", "restarts_present")]
     [InlineData("C1", "missing_rebalance_events")]
     public async Task Given_C04BlockThatBreaksItsKeyRules_When_Judged_Then_J3FailsForThatSlot(string phase, string change)
@@ -760,6 +764,17 @@ public sealed class ConsumerPhaseJudgeTests
                 case "negative_event_count": block["rebalance_events"]!["witness"]!["lost"] = -1; break;
                 case "extra_event_key": block["rebalance_events"]!["witness"]!["x"] = 0; break;
                 case "restart_negative_microseconds": block["restart_rebalance"]![0]!["registered_to_assigned_microseconds"] = -1; break;
+                case "two_subjects":
+                    block["member_consumer_errors"] = JsonNode.Parse("""{"witness":0,"subject_1":0,"subject_2":0}""");
+                    block["rebalance_events"] = JsonNode.Parse("""{"witness":{"assigned":0,"revoked":0,"lost":0},"subject_1":{"assigned":0,"revoked":0,"lost":0},"subject_2":{"assigned":0,"revoked":0,"lost":0}}""");
+                    block["restart_rebalance"] = JsonNode.Parse(C04Restarts)!.AsArray().Take(1).Aggregate(new JsonArray(), (array, item) => { array.Add(item!.DeepClone()); return array; }); break;
+                case "no_subject_keys":
+                    block["member_consumer_errors"] = JsonNode.Parse("""{"witness":0}""");
+                    block["rebalance_events"] = JsonNode.Parse("""{"witness":{"assigned":0,"revoked":0,"lost":0}}"""); block["restart_rebalance"] = new JsonArray(); break;
+                case "four_subjects":
+                    block["member_consumer_errors"] = JsonNode.Parse("""{"witness":0,"subject_1":0,"subject_2":0,"subject_3":0,"subject_4":0}"""); break;
+                case "three_subjects":
+                    block["member_consumer_errors"] = JsonNode.Parse(C04Errors); block["rebalance_events"] = JsonNode.Parse(C04Events); break;
                 case "restarts_present": block["restart_rebalance"] = JsonNode.Parse(C04Restarts); break;
                 default: throw new ArgumentOutOfRangeException(nameof(change));
             }
