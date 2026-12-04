@@ -1248,8 +1248,8 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
-    "source_sha256": "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9",
-    "inventory_sha256": "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021",
+    "source_sha256": "0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704",
+    "inventory_sha256": "7fc44bc3ff374b5eba3845950434dd57168ffeb48aa5e10f50671eaabe293256",
     "bootstrap": {
         "7991": ((1511, 1542), ()),
         "7999": ((1791, 1820), ()),
@@ -1308,8 +1308,8 @@ CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
-    "source_sha256": "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9",
-    "inventory_sha256": "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021",
+    "source_sha256": "0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704",
+    "inventory_sha256": "7fc44bc3ff374b5eba3845950434dd57168ffeb48aa5e10f50671eaabe293256",
     "bootstrap": {
         "8007": ((2137, 2145), ()),
         "8015": ((2239, 2256), ()),
@@ -1365,8 +1365,8 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
-    "source_sha256": "db8b660494376f174377d8a013b1b7f1dc1f6ce7d3aff928b7db9d2824554dc9",
-    "inventory_sha256": "3445c02e4fb9a9b727c5afb22defd3f38fdfaaa8a90c8670d750b8f54ba80021",
+    "source_sha256": "0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704",
+    "inventory_sha256": "7fc44bc3ff374b5eba3845950434dd57168ffeb48aa5e10f50671eaabe293256",
     "bootstrap": {
         "8022": ((2482, 2498), ()),
         "8027": ((2583, 2606), ()),
