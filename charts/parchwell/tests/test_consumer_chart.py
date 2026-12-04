@@ -11,7 +11,7 @@ import yaml
 from test_chart import (CHART, ROOT, FIXTURE, DEFAULTS, run, with_case, expected_environment, jobname,
                         option_properties, worker_setting_errors)
 
-PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'))
+PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'), ('C04', 'C0'), ('C04', 'C1'))
 MEMBERS = ('subject', 'witness')
 ENRICHMENT_IMAGE = 'synthetic.azurecr.io/parchwell/enrichment@sha256:' + 'd' * 64
 # Runtime values of the C18 and C06 verify Jobs only (plan 5.1; C06: plan c06-run 3C.1): the subject's process end and pod uid, from pod-stop.json.
@@ -382,12 +382,12 @@ def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C03', 'C06', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C03', 'C04', 'C06', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
     verifiers = list(verifier_cases())
-    assert len(members) == 28 and len(verifiers) == 16
+    assert len(members) == 36 and len(verifiers) == 20
     with tempfile.TemporaryDirectory(prefix='consumer-chart-') as name:
         directory = Path(name)
         for index, values in enumerate(members + verifiers):

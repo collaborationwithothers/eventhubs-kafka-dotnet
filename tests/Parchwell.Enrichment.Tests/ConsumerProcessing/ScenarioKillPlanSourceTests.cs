@@ -60,6 +60,43 @@ public sealed class ScenarioKillPlanSourceTests
     }
 
     [Theory]
+    [InlineData("C0", 20, null, null)]
+    [InlineData("C1", null, "session.timeout.ms", "6000")]
+    public void Given_C04_subject_When_asked_for_the_plan_Then_it_carries_the_kill_count_the_replaced_setting_and_the_debug_context(
+        string phase, int? killCount, string? key, string? value)
+    {
+        ConsumerProcessingPlan plan = Source(ScenarioPlanSourceTests.Options("C04", phase, "subject")).GetPlan("C04", phase)!;
+        Assert.Equal(phase, plan.ConfigurationId);
+        Assert.Equal(200, plan.ProcessingDelayMs);
+        Assert.Equal(360000, plan.WindowMs);
+        Assert.Null(plan.SlowMessage);
+        Assert.Equal(killCount, plan.KillCount);
+        Assert.False(plan.StopConfigured);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.GroupInstanceId);
+        Assert.True(plan.RecordsConsumerErrors);
+        Assert.Equal("cgrp", plan.DebugContexts);
+        Assert.Equal(key is null ? [] : [KeyValuePair.Create(key, value!)], plan.ConsumerSettings);
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_C04_witness_When_asked_for_the_plan_Then_it_runs_the_baseline_and_records_errors_and_the_debug_context(string phase)
+    {
+        ConsumerProcessingPlan plan = Source(ScenarioPlanSourceTests.Options("C04", phase, "witness")).GetPlan("C04", phase)!;
+        Assert.Equal(phase, plan.ConfigurationId);
+        Assert.Null(plan.SlowMessage);
+        Assert.Null(plan.KillCount);
+        Assert.False(plan.StopConfigured);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.GroupInstanceId);
+        Assert.True(plan.RecordsConsumerErrors);
+        Assert.Equal("cgrp", plan.DebugContexts);
+        Assert.Empty(plan.ConsumerSettings);
+    }
+
+    [Theory]
     [InlineData("C10", "C2")]
     [InlineData("C01", "C2")]
     [InlineData("C08", "C0")]

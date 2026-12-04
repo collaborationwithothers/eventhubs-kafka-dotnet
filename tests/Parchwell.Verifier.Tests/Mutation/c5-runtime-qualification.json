@@ -100,11 +100,11 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
-    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460",
+    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2",
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
@@ -10086,9 +10086,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35"
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -10096,9 +10097,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460"
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -10962,6 +10964,18 @@
             ],
             "current_sha256": "f24899c64177ec481d7cc4b14d4fb3f138319adceddab1bf0f0f71c8d2bbd83d"
           },
+          "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
+            "basis": [
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+            ],
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+          },
+          "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
+            "basis": [
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+            ],
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+          },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3)."
@@ -11567,9 +11581,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35"
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -11577,9 +11592,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460"
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -12459,9 +12475,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35"
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -12469,9 +12486,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460"
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -13327,7 +13345,20 @@
     },
     "a978bacf33f3c1576646cc475b2fea4bcf4a47475dc3ac1e2d9639a9807668c2": {
       "assessments": {
-        "shared_inputs": {},
+        "shared_inputs": {
+          "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
+            "basis": [
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+            ],
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+          },
+          "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
+            "basis": [
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+            ],
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+          }
+        },
         "target_sources": {}
       },
       "shared_inputs": {
@@ -13807,18 +13838,20 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35"
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460"
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -14768,9 +14801,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35"
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -14780,9 +14814,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460"
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
           },
           "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
             "basis": [
@@ -16352,9 +16387,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35"
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -16364,9 +16400,10 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460"
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
           },
           "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
             "basis": [
@@ -17880,18 +17917,20 @@
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "08927ceb1b5a2bb4df154f8ab66e9cbad86979970756ec2454424b2478e62c35"
+            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
-              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103."
+              "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
             ],
-            "current_sha256": "98cf050997a46c72add8ac1dbf1801cc8126acd1a0954f1b27a19f2c46331460"
+            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [

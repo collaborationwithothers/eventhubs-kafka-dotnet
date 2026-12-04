@@ -152,12 +152,12 @@ public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, s
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);
 
 /// <summary>
-/// The validated consumer-processing declaration of C03, C10, C01, C18 or C06, with its fixed literals; owning checks are in
+/// The validated consumer-processing declaration of C03, C10, C01, C18, C06 or C04, with its fixed literals; owning checks are in
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
-/// for C10, C01, C18 and C06; <c>KillCounts</c> holds the subject's kill count of each configuration of C10 and C01 and is empty
-/// for C03, C18 and C06; <c>Stops</c> holds the stop of each configuration of C18 and C06 and is empty for C03, C10 and C01;
-/// <c>SubjectInstances</c> holds C06's count for each configuration; <c>StaticMemberships</c> holds C06's C1 entry only;
-/// <c>DebugContexts</c> holds C06's librdkafka debug contexts for each configuration, applied to every member. The last three
+/// for C10, C01, C18, C06 and C04; <c>KillCounts</c> holds the subject's kill count of each configuration of C10, C01 and C04 (C0 only) and is empty
+/// for C03, C18 and C06; <c>Stops</c> holds the stop of each configuration of C18 and C06 and is empty for C03, C10, C01 and C04;
+/// <c>SubjectInstances</c> holds the count of C06 and C04 for each configuration; <c>StaticMemberships</c> holds C06's C1 entry only;
+/// <c>DebugContexts</c> holds the librdkafka debug contexts of C06 and C04 for each configuration, applied to every member. <c>StaticMemberships</c> is empty for C04 as well. The last three
 /// are empty for C03, C10, C01 and C18.
 /// </summary>
 public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDeadlineMs, ImmutableDictionary<string, ConsumerSlowMessageDeclaration> Configurations,
