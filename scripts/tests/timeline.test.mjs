@@ -34,8 +34,7 @@ function lines(path) {
 
 const USAGE_EVENT = "Usage: scripts/timeline/event.sh <event> [<detail>]\n";
 const USAGE_RENDER =
-  "Usage: scripts/timeline/render.sh --branch <name> --log <file> [--local-gate required|not-applicable|earlier-session] [--summary <file>]... [--git-range <base>..<head>] [--comments <file>]... [--reviews <file>]... [--jobs <file>]... [--since <UTC>]\n";
-const GATE_ERR = "The pre-PR local gate has no recorded start and end.\n";
+  "Usage: scripts/timeline/render.sh --branch <name> --log <file> [--summary <file>]... [--git-range <base>..<head>] [--comments <file>]... [--reviews <file>]... [--jobs <file>]... [--since <UTC>]\n";
 
 // ---------- event.sh ----------
 
@@ -298,7 +297,6 @@ test("render_full", () => {
 hook data: absent
 event log: present
 window start: 2026-11-13T10:00:00Z (earliest log row; no session.start recorded)
-pre-PR local gate: recorded
 Rows: log 9, summary 2, git 2, comment 1, review 1, ci 3.
 Seconds are computed only from recorded start and end pairs.
 
@@ -337,20 +335,22 @@ test("render_since", () => {
     "--comments", json(dir, "comments.json", commentsFixture),
   ]);
   assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
   assert.match(r.stdout, /\| 2026-11-13T10:30:00Z \| log \| focused\.run \| project \|  \|\n/);
   assert.match(r.stdout, /\| 2026-11-13T11:02:00Z \| log \| gate\.stop \| sandbox \| 60 \|\n/);
   assert.match(r.stdout, /Rows: log 4, summary absent, git absent, comment 0, review absent, ci absent\.\n/);
-  assert.match(r.stdout, /pre-PR local gate: recorded\n/);
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.equal(r.stdout.includes("10:25:00Z"), false);
 });
 
 test("render_since_default_branch_only", () => {
   const dir = tmp();
   const r = render(dir, [
-    "--branch", BRANCH, "--local-gate", "not-applicable", "--log", logFile(dir, "log.jsonl", [2, 1]),
+    "--branch", BRANCH, "--log", logFile(dir, "log.jsonl", [2, 1]),
     "--comments", json(dir, "comments.json", [{ id: 3, created_at: "2026-11-13T09:30:00Z" }]),
   ]);
   assert.equal(r.status, 0);
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.equal(r.stderr, "");
   assert.match(r.stdout, /Rows: log 1, summary absent, git absent, comment 0, review absent, ci absent\.\n/);
 });
@@ -358,38 +358,40 @@ test("render_since_default_branch_only", () => {
 test("render_missing_log", () => {
   const dir = tmp();
   const r = render(dir, ["--branch", BRANCH, "--log", join(dir, "none.jsonl"), "--comments", json(dir, "comments.json", commentsFixture)]);
-  assert.equal(r.status, 3);
-  assert.equal(r.stderr, GATE_ERR);
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
   assert.match(r.stdout, /event log: missing\n/);
-  assert.match(r.stdout, /pre-PR local gate: MISSING, no recorded start and end\n/);
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.match(r.stdout, /Rows: log absent, summary absent, git absent, comment 2, review absent, ci absent\.\n/);
   assert.match(r.stdout, /\| 2026-11-13T08:00:00Z \| comment \| comment \| 2 \|  \|\n/);
   assert.match(r.stdout, /\| 2026-11-13T10:25:00Z \| comment \| comment \| 1 \|  \|\n/);
 });
 
-const emptyBlock = (gate) => `${NO_ROWS_HEAD}event log: missing\nwindow start: none (no log rows; nothing dropped)\npre-PR local gate: ${gate}\n${NO_ROWS_TAIL}`;
+const emptyBlock = `${NO_ROWS_HEAD}event log: missing\nwindow start: none (no log rows; nothing dropped)\n${NO_ROWS_TAIL}`;
 
 test("render_empty", () => {
   const dir = tmp();
   const r = render(dir, ["--branch", "x", "--log", join(dir, "none.jsonl")]);
-  assert.equal(r.status, 3);
-  assert.equal(r.stderr, GATE_ERR);
-  assert.equal(r.stdout, emptyBlock("MISSING, no recorded start and end"));
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, emptyBlock);
 });
 
 test("render_empty_declared", () => {
   const dir = tmp();
   const r = render(dir, ["--branch", "x", "--log", join(dir, "none.jsonl"), "--local-gate", "not-applicable"]);
-  assert.equal(r.status, 0);
-  assert.equal(r.stderr, "");
-  assert.equal(r.stdout, emptyBlock("not applicable (declared)"));
+  assert.equal(r.status, 2);
+  assert.equal(r.stderr, USAGE_RENDER);
+  assert.equal(r.stdout, "");
 });
 
 test("render_log_empty_file", () => {
   const dir = tmp();
   for (const content of ["", "\n\n"]) {
-    const r = render(dir, ["--branch", BRANCH, "--local-gate", "not-applicable", "--log", json(dir, "e.jsonl", content)]);
+    const r = render(dir, ["--branch", BRANCH, "--log", json(dir, "e.jsonl", content)]);
     assert.equal(r.status, 0);
+    assert.equal(r.stderr, "");
+    assert.equal(r.stdout.includes("pre-PR local gate:"), false);
     assert.match(r.stdout, /event log: empty\n/);
     assert.match(r.stdout, /Rows: log 0, /);
     assert.match(r.stdout, /window start: none \(no log rows; nothing dropped\)\n/);
@@ -400,8 +402,10 @@ test("render_log_empty_file", () => {
 
 test("render_log_other_branch", () => {
   const dir = tmp();
-  const r = render(dir, ["--branch", BRANCH, "--local-gate", "not-applicable", "--log", logFile(dir, "log.jsonl", [2, 5])]);
+  const r = render(dir, ["--branch", BRANCH, "--log", logFile(dir, "log.jsonl", [2, 5])]);
   assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.match(r.stdout, /event log: no events for this branch\n/);
   assert.match(r.stdout, /Rows: log 0, /);
   assert.match(r.stdout, /window start: none \(no log rows; nothing dropped\)\n/);
@@ -413,21 +417,27 @@ test("render_gate_boundaries", () => {
     json(dir, "g.jsonl", rows.map(([ts, ev, d]) => JSON.stringify({ v: 1, ts, event: ev, detail: d, branch, head: null })).join("\n") + "\n");
   const start = ["2026-11-13T10:00:00Z", "gate.start", "sandbox"];
   const cases = [
-    { rows: [start], status: 3 },
-    { rows: [["2026-11-13T10:00:00Z", "gate.pass", "sandbox"]], status: 3 },
-    { rows: [["2026-11-13T10:00:00Z", "gate.start", "full"], ["2026-11-13T10:01:00Z", "gate.pass", "full"]], status: 3 },
-    { rows: [start, ["2026-11-13T10:01:00Z", "gate.fail", "sandbox"]], status: 0 },
-    { rows: [start, ["2026-11-13T10:01:00Z", "gate.stop", "sandbox"]], status: 0 },
-    { rows: [start, ["2026-11-13T10:01:00Z", "gate.fail", "sandbox"]], status: 3, since: "2026-11-13T10:00:30Z" },
-    { rows: [start, ["2026-11-13T10:01:00Z", "gate.pass", "sandbox"]], status: 3, branch: "claude/999-other" },
+    { rows: [start], status: 0, seconds: [""] },
+    { rows: [["2026-11-13T10:00:00Z", "gate.pass", "sandbox"]], status: 0, seconds: [""] },
+    { rows: [["2026-11-13T10:00:00Z", "gate.start", "full"], ["2026-11-13T10:01:00Z", "gate.pass", "full"]], status: 0, seconds: ["", "60"] },
+    { rows: [start, ["2026-11-13T10:01:00Z", "gate.fail", "sandbox"]], status: 0, seconds: ["", "60"] },
+    { rows: [start, ["2026-11-13T10:01:00Z", "gate.stop", "sandbox"]], status: 0, seconds: ["", "60"] },
+    { rows: [start, ["2026-11-13T10:01:00Z", "gate.fail", "sandbox"]], status: 0, seconds: [""], since: "2026-11-13T10:00:30Z" },
+    { rows: [start, ["2026-11-13T10:01:00Z", "gate.pass", "sandbox"]], status: 0, seconds: [], branch: "claude/999-other" },
   ];
   cases.forEach((c, i) => {
     const args = ["--branch", BRANCH, "--log", mk(c.rows, c.branch)];
     if (c.since) args.push("--since", c.since);
     const r = render(dir, args);
     assert.equal(r.status, c.status, `sub-case ${i + 1}`);
-    if (c.status === 3) assert.match(r.stdout, /pre-PR local gate: MISSING, no recorded start and end\n/);
-    else assert.match(r.stdout, /pre-PR local gate: recorded\n/);
+    assert.equal(r.stderr, "");
+    assert.equal(r.stdout.includes("pre-PR local gate:"), false);
+    const rows = c.branch ? [] : c.rows.filter(([ts]) => !c.since || ts >= c.since);
+    assert.deepEqual(
+      r.stdout.split("\n").filter((line) => line.startsWith("| 2026-")),
+      rows.map(([ts, event, detail], row) => `| ${ts} | log | ${event} | ${detail} | ${c.seconds[row]} |`),
+    );
+    assert.ok(r.stdout.includes(`Rows: log ${rows.length}, summary absent, git absent, comment absent, review absent, ci absent.\n`));
     if (c.since) {
       assert.match(r.stdout, /\| 2026-11-13T10:01:00Z \| log \| gate\.fail \| sandbox \|  \|\n/);
       assert.equal(r.stdout.includes("| gate.start |"), false);
@@ -458,7 +468,6 @@ const BLOCK_A = `<details><summary>Timeline 2026-11-13T10:00:00Z to 2026-11-13T1
 hook data: absent
 event log: present
 window start: 2026-11-13T10:00:00Z (session.start)
-pre-PR local gate: MISSING, no recorded start and end
 Rows: log 3, summary absent, git absent, comment 1, review absent, ci absent.
 Seconds are computed only from recorded start and end pairs.
 
@@ -476,7 +485,6 @@ const BLOCK_B = `<details><summary>Timeline 2026-11-13T10:00:00Z to 2026-11-13T1
 hook data: absent
 event log: present
 window start: 2026-11-13T10:00:00Z (session.start)
-pre-PR local gate: recorded
 Rows: log 4, summary absent, git absent, comment 1, review absent, ci absent.
 Seconds are computed only from recorded start and end pairs.
 
@@ -495,7 +503,6 @@ const BLOCK_C = `<details><summary>Timeline 2026-11-13T09:55:00Z to 2026-11-13T1
 hook data: absent
 event log: present
 window start: 2026-11-13T10:00:00Z (session.start)
-pre-PR local gate: MISSING, no recorded start and end
 Rows: log 2, summary absent, git absent, comment 1, review absent, ci absent.
 Seconds are computed only from recorded start and end pairs.
 
@@ -511,8 +518,8 @@ Seconds are computed only from recorded start and end pairs.
 test("render_two_sessions", () => {
   const dir = tmp();
   const r = render(dir, ["--branch", BRANCH, "--log", mkLog(dir, "l.jsonl", TWO_SESSIONS), "--comments", json(dir, "c.json", TWO_SESSIONS_COMMENTS)]);
-  assert.equal(r.status, 3);
-  assert.equal(r.stderr, GATE_ERR);
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
   assert.equal(r.stdout, BLOCK_A);
 });
 
@@ -531,9 +538,10 @@ test("render_session_start_same_second", () => {
     [day("10:00:00"), "gate.start", "sandbox"], [day("10:00:00"), "session.start", ""], [day("10:00:00"), "gate.pass", "sandbox"],
   ]);
   const r = render(dir, ["--branch", BRANCH, "--log", log]);
-  assert.equal(r.status, 3);
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
   assert.ok(r.stdout.includes("window start: 2026-11-13T10:00:00Z (session.start)\n"));
-  assert.ok(r.stdout.includes("pre-PR local gate: MISSING, no recorded start and end\n"));
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.ok(r.stdout.includes("Rows: log 2, summary absent, git absent, comment absent, review absent, ci absent.\n"));
   assert.ok(r.stdout.includes("| 2026-11-13T10:00:00Z | log | gate.pass | sandbox |  |\n"));
   assert.equal(r.stdout.includes("| gate.start |"), false);
@@ -541,7 +549,9 @@ test("render_session_start_same_second", () => {
     "--branch", BRANCH, "--log", log,
     "--comments", json(dir, "c.json", [{ id: 31, created_at: day("09:59:59") }, { id: 32, created_at: day("10:00:00") }]),
   ]);
-  assert.equal(withComments.status, 3);
+  assert.equal(withComments.status, 0);
+  assert.equal(withComments.stderr, "");
+  assert.equal(withComments.stdout.includes("pre-PR local gate:"), false);
   assert.ok(withComments.stdout.includes("Rows: log 2, summary absent, git absent, comment 1, review absent, ci absent.\n"));
   assert.ok(withComments.stdout.includes("| 2026-11-13T10:00:00Z | comment | comment | 32 |  |\n"));
   assert.equal(withComments.stdout.includes("| 31 |"), false);
@@ -555,13 +565,16 @@ test("render_since_overrides_session_start", () => {
   ]);
   const one = render(dir, ["--branch", BRANCH, "--log", log, "--since", day("10:05:00")]);
   assert.equal(one.status, 0);
+  assert.equal(one.stderr, "");
   assert.ok(one.stdout.includes("window start: 2026-11-13T10:05:00Z (--since)\n"));
-  assert.ok(one.stdout.includes("pre-PR local gate: recorded\n"));
+  assert.equal(one.stdout.includes("pre-PR local gate:"), false);
   assert.ok(one.stdout.includes("Rows: log 2, "));
   assert.ok(one.stdout.includes("| 2026-11-13T10:06:00Z | log | gate.pass | sandbox | 60 |\n"));
   assert.equal(one.stdout.includes("| session.start |"), false);
-  const two = render(dir, ["--branch", BRANCH, "--log", log, "--since", day("09:00:00"), "--local-gate", "not-applicable"]);
+  const two = render(dir, ["--branch", BRANCH, "--log", log, "--since", day("09:00:00")]);
   assert.equal(two.status, 0);
+  assert.equal(two.stderr, "");
+  assert.equal(two.stdout.includes("pre-PR local gate:"), false);
   assert.ok(two.stdout.includes("window start: 2026-11-13T09:00:00Z (--since)\n"));
   assert.ok(two.stdout.includes("Rows: log 4, "));
   assert.ok(two.stdout.includes("| 2026-11-13T09:30:00Z | log | handoff | next-session |  |\n"));
@@ -576,8 +589,8 @@ test("render_session_start_line_order", () => {
   ]);
   const comments = json(dir, "c.json", [{ id: 21, created_at: day("09:58:00") }, { id: 22, created_at: day("10:30:00") }]);
   const r = render(dir, ["--branch", BRANCH, "--log", log, "--comments", comments]);
-  assert.equal(r.status, 3);
-  assert.equal(r.stderr, GATE_ERR);
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
   assert.equal(r.stdout, BLOCK_C);
 });
 
@@ -589,8 +602,9 @@ test("render_session_start_other_branch", () => {
   ]);
   const r = render(dir, ["--branch", BRANCH, "--log", log]);
   assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
   assert.ok(r.stdout.includes("window start: 2026-11-13T09:00:00Z (earliest log row; no session.start recorded)\n"));
-  assert.ok(r.stdout.includes("pre-PR local gate: recorded\n"));
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.ok(r.stdout.includes("Rows: log 2, "));
   assert.ok(r.stdout.includes("| 2026-11-13T09:40:00Z | log | gate.pass | sandbox | 2400 |\n"));
 });
@@ -598,11 +612,13 @@ test("render_session_start_other_branch", () => {
 test("render_gate_declared", () => {
   const dir = tmp();
   let r = render(dir, ["--branch", BRANCH, "--local-gate", "earlier-session", "--log", logFile(dir, "a.jsonl", [1])]);
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /pre-PR local gate: run in an earlier session \(declared\)\n/);
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, "");
+  assert.equal(r.stderr, USAGE_RENDER);
   r = render(dir, ["--branch", BRANCH, "--local-gate", "not-applicable", "--log", logFile(dir, "b.jsonl", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])]);
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /pre-PR local gate: not applicable \(declared\)\n/);
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, "");
+  assert.equal(r.stderr, USAGE_RENDER);
 });
 
 test("render_bad_inputs", () => {
@@ -617,8 +633,12 @@ test("render_bad_inputs", () => {
     { args: [...L], err: USAGE_RENDER },
     { args: ["--branch", "a", ...L, "--frobnicate", "1"], err: USAGE_RENDER },
     { args: ["--branch", "a", "--branch", "b", ...L], err: USAGE_RENDER },
+    { args: ["--branch", "a", ...L, "--local-gate", "required"], err: USAGE_RENDER },
+    { args: ["--branch", "a", ...L, "--local-gate", "not-applicable"], err: USAGE_RENDER },
+    { args: ["--branch", "a", ...L, "--local-gate", "earlier-session"], err: USAGE_RENDER },
+    { args: ["--branch", "a", ...L, "--local-gate"], err: USAGE_RENDER },
     { args: ["--branch", "a", ...L, "--local-gate", "required", "--local-gate", "required"], err: USAGE_RENDER },
-    { args: ["--branch", "a", ...L, "--local-gate", "maybe"], err: "--local-gate must be required, not-applicable or earlier-session.\n" },
+    { args: ["--branch", "a", ...L, "--local-gate", "maybe"], err: USAGE_RENDER },
     { args: ["--branch", "a", ...L, "--since", "2026-11-13 10:00:00"], err: "--since must be a UTC time like 2026-11-13T10:00:00Z.\n" },
     { args: ["--branch", "a", ...L, "--comments", join(dir, "missing.json")], err: "The file given to --comments is not valid input.\n" },
     { args: ["--branch", "a", ...L, "--comments", notArray], err: "The file given to --comments is not valid input.\n" },
@@ -648,16 +668,19 @@ test("render_unreadable", { skip: isRoot ? "running as root: mode 000 is still r
 test("render_hook_present", () => {
   const dir = tmp();
   const line = JSON.stringify({ v: 1, ts: "2026-11-13T10:00:00Z", event: "hook.post", detail: "", branch: BRANCH, head: null });
-  const r = render(dir, ["--branch", BRANCH, "--local-gate", "not-applicable", "--log", json(dir, "h.jsonl", line + "\n")]);
+  const r = render(dir, ["--branch", BRANCH, "--log", json(dir, "h.jsonl", line + "\n")]);
   assert.equal(r.status, 0);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.match(r.stdout, /hook data: present\n/);
 });
 
 test("render_jobs_no_steps", () => {
   const dir = tmp();
   const jobs = '{"total_count":1,"jobs":[{"name":"j","started_at":"2026-11-13T10:00:00Z","completed_at":"2026-11-13T10:01:00Z","conclusion":"success"}]}';
-  const r = render(dir, ["--branch", BRANCH, "--log", join(dir, "none.jsonl"), "--local-gate", "not-applicable", "--jobs", json(dir, "jobs.json", jobs)]);
+  const r = render(dir, ["--branch", BRANCH, "--log", join(dir, "none.jsonl"), "--jobs", json(dir, "jobs.json", jobs)]);
   assert.equal(r.status, 0);
+  assert.equal(r.stdout.includes("pre-PR local gate:"), false);
   assert.equal(r.stderr, "");
   assert.match(r.stdout, /Rows: log absent, summary absent, git absent, comment absent, review absent, ci 1\.\n/);
   assert.match(r.stdout, /\| 2026-11-13T10:01:00Z \| ci \| ci\.job \| j success \| 60 \|\n/);
@@ -669,7 +692,7 @@ const SKILL_SECTION = `## Timeline record
 
 Record this session's events with \`scripts/timeline/event.sh <event> [<detail>]\`, whose header lists each event, the detail it takes and when it applies. Record \`session.start\` once, as this session's first event on its pull request branch, as soon as that branch is checked out; a resume within this session records \`agent.resumed\` instead. Record each event when it happens, not afterwards: \`gate.start\` before, and \`gate.pass\`, \`gate.fail\` or \`gate.stop\` after, each gate command it names; \`focused.run\` for each focused test run; \`review.start\` when cold-review inputs are frozen under docs/agents/pull-requests.md rule 5 and \`review.end\` when the complete report arrives; \`env.interrupted\` and \`agent.resumed\` as they occur; \`decision.received\` for each new decision or approval comment the catch-up or a refresh finds; \`handoff\` just before a handoff or completion comment. A failed \`event.sh\` call does not stop the work; note it beside this session's generated block in its PR Timeline record entry.
 
-Before each edit of the pull request description, fetch the issue's and the pull request's comments, the pull request's reviews and the jobs of each workflow run on its head with \`gh api\`, under AGENTS.md "GitHub issues and pull requests", into files outside the repository. Then run \`scripts/timeline/render.sh\` with the branch, the timeline log, each \`summary.json\` this session produced, the commit range from the merge base with \`origin/main\` to the head, and those files. Pass \`--local-gate not-applicable\` or \`--local-gate earlier-session\`, the value that names the reason, only when docs/agents/pull-requests.md "Verification gates", its last two paragraphs, does not require this session to run its step 3; otherwise leave the default. Put its output under the self-review record's "Timeline record" line, as this session's block, also when it exits 3: that exit means the pre-PR local gate has no recorded start and end, and the block shows it. State any exit 3 beside this session's generated block in its PR Timeline record entry. Each session adds or replaces only its own block and leaves earlier sessions' blocks unchanged. Commit no timeline output (docs/agents/pull-requests.md rule 8).
+Before each edit of the pull request description, fetch the issue's and the pull request's comments, the pull request's reviews and the jobs of each workflow run on its head with \`gh api\`, under AGENTS.md "GitHub issues and pull requests", into files outside the repository. Then run \`scripts/timeline/render.sh\` with the branch, the timeline log, each \`summary.json\` this session produced, the commit range from the merge base with \`origin/main\` to the head, and those files. Put its output under the self-review record's "Timeline record" line, as this session's block. Each session adds or replaces only its own block and leaves earlier sessions' blocks unchanged. Commit no timeline output (docs/agents/pull-requests.md rule 8).
 `;
 
 test("skill_section", () => {

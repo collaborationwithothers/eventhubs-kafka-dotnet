@@ -79,7 +79,7 @@ From [#347 handover 6874759569](https://github.com/collaborationwithothers/event
 - Recheck plans against merged code.
 - Ask child sessions to use the documentation tools and cite.
 - On a takeover, count caps as the `implement-plan` skill step 2 and docs/agents/pull-requests.md rule 8 set.
-- The sandbox cannot run `Tier=CGroupV2`, so hosted CI is the full gate (docs/agents/pull-requests.md "Verification gates", steps 3 and 4).
+- Apply docs/agents/pull-requests.md "Verification gates" when directing verification.
 - When challenged, check the source and give one final proposal.
 
 Sessions you start use the model CLAUDE.md "Model bindings" gives their role.
