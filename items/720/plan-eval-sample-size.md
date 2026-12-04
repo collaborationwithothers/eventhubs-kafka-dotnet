@@ -2,10 +2,17 @@
 
 This plan adds one plan rule: a plan for a model evaluation states, before any spend, how many cases it needs to separate the models at its bar, what that count costs, and that the evaluation is not run if the count is unaffordable. The plan check then recomputes that count. One pull request changes two repository-owned skill files and nothing else.
 
-Revision: 1
+Revision: 2
 Issue: [#720](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720)
-Base commit: `f055865cd10b2e1318d5679af2690188e37aba34` (`main`)
+Base commit: `78331c632831c50b7c81aadfe7529499f8082367` (`main`). Revision 1 was written against `f055865cd10b2e1318d5679af2690188e37aba34`; between the two, only `.github/workflows/verifier-c5-sizing.yml`, its copy under `docs/operations/workflows/` and `docs/operations/verifier-c5-sizing.md` changed, none of them a file this plan changes or cites.
 Pull request: one, named eval-sample-size. No split: the rule and its check are one coherent piece (docs/agents/factory.md "Item lifecycle" step 3 "Split by scope").
+
+## Changes in revision 2
+
+1. Applies [decision 7425061831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7425061831) (thumbs-up confirmed by `scripts/decision-log.py`): question 1 option (a), questions 2 and 3 adopted. Section 3 is unchanged, because the pinned text already carried the adopted answers. Section 10 now states `None`, and each answer is recorded in section 1 with the decision.
+2. Applies the three non-blocking P2s of [plan check 7424319022](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7424319022): R4 cites section 11, the stop rule; section 6 lists `items/461/plan-apply-in-revision.md` as a further search match; section 1 records the #687 measurement step and why it is not authority here.
+3. Base commit moved to the current `main`; the insertion points in both skill files are unchanged.
+4. The issue body was corrected at 2026-12-04T21:43:51Z to give 36 cases for Clopper-Pearson; the note under section 10 now says so.
 
 ## 1. Goal and authority
 
@@ -13,12 +20,13 @@ Goal: no future model evaluation spends on a case count that cannot separate the
 
 Authority, in creation order:
 
-1. The issue body of #720, author `haripraghash-bot`, `author_association` `MEMBER`, `updated_at` 2026-12-04T21:02:16Z. It quotes Hari's decision and sets scope.
+1. The issue body of #720, author `haripraghash-bot`, `author_association` `MEMBER`, `updated_at` 2026-12-04T21:43:51Z (its arithmetic note corrected; scope unchanged). It quotes Hari's decision and sets scope.
 2. [Decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) on #697, item 2, which the issue body links and quotes verbatim: "New 687 item, a rule for any future model evaluation: before spending, the plan states the number of cases needed to separate the models at its bar (for example, about 35 all-pass cases for a 90% lower bound at 95% confidence), and the evaluation is not run if that count is unaffordable." The comment carries `Confirmation: thumbs-up required`; this plan relies only on its item 2, which the issue body adopts.
 3. `ready-for-agent`, applied by `haripraghash` at 2026-12-04T21:01:21Z, with no tool-naming comment, so Claude Code implements (AGENTS.md "Implementer and reviewer").
-4. [Control action 7424144678](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7424144678), which started this planning session. It is not a decision.
+4. [Control action 7424144678](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7424144678), which started the revision 1 planning session. It is not a decision.
+5. [decision 7425061831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7425061831), Hari's answers to the open questions of revision 1, given in the #687 control session chat and recorded with `Confirmation: thumbs-up required`; `scripts/decision-log.py --issue 720` reports the thumbs-up from `haripraghash`. Question 1: option (a), the 3.2 clause as written, inside the plan-check skill. Question 2: a spend cap set by the plan's authorities binds; otherwise Hari's approval of the plan, with its stated count and cost, is the judgement of affordability. Question 3: repeated runs of one case are not extra cases.
 
-`scripts/decision-log.py --issue 720` printed no decision or approval comments (exit 0). #720 is not a child issue: its body has no `Parent items:` line. [#687](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) tracks it; its "Delivery" section asks that each item land in its own pull request and that Hari merge each one, which this plan keeps.
+`scripts/decision-log.py --issue 720` printed only [decision 7425061831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7425061831) (exit 0). #720 is not a child issue: its body has no `Parent items:` line. [#687](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) tracks it; its "Delivery" section asks that each item land in its own pull request and that Hari merge each one, which this plan keeps. The same section also says the next real item is measured with the #682 collector before the next item starts; no decision on #720 adopts that step, so it is not authority for this plan, and it binds the order of work, not this pull request's content.
 
 ## 2. Scope
 
@@ -73,7 +81,7 @@ The rest of step 3 is unchanged.
 - R1. WHEN the pull request merges, THEN `.agents/skills/plan-pr/SKILL.md` contains the text of 3.1 byte for byte, as item 6 of the "Plan rules" list, after rule 5.
 - R2. WHEN the pull request merges, THEN `.agents/skills/plan-check/SKILL.md` step 3 contains the replacement of 3.2 byte for byte, and the old sentence appears once, only as the first sentence of that replacement.
 - R3. WHEN the pull request merges, THEN no file outside section 2's list changes.
-- R4. WHEN either file's surrounding text on `main` no longer matches the base commit at the insertion points, THEN the implementer stops under section 10.
+- R4. WHEN either file's surrounding text on `main` no longer matches the base commit at the insertion points, THEN the implementer stops under section 11.
 - R5. WHEN `npm run check:docs` runs on the head, THEN it reports no warning in either changed file.
 - R6. WHEN the ASCII scan of section 8 runs on either changed file, THEN it finds no non-ASCII character.
 
@@ -85,7 +93,7 @@ The rest of step 3 is unchanged.
 
 ## 6. Test map
 
-There is no executable test: both files are prose instructions, and no test in the repository reads them (searched on the base commit for `plan-pr/SKILL` and `Plan rules`; only the two skill files themselves match). The standing fixture rule of "Plan rules" rule 2 does not apply, because the plan adds no code check. Each requirement maps to an acceptance command in section 8:
+There is no executable test: both files are prose instructions, and no test in the repository reads them (searched on the base commit for `plan-pr/SKILL` and `Plan rules`; the two skill files themselves match, and so does `items/461/plan-apply-in-revision.md` at lines 37, 41 and 191, which is a plan, not a test). The standing fixture rule of "Plan rules" rule 2 does not apply, because the plan adds no code check. Each requirement maps to an acceptance command in section 8:
 
 | Requirement | Check | Input | Literal expected result |
 |---|---|---|---|
@@ -113,22 +121,21 @@ The cold review of docs/agents/pull-requests.md rule 8 and the hosted checks run
 
 ## 9. Sources
 
-- S1: Issue #720 body, `updated_at` 2026-12-04T21:02:16Z.
+- S1: Issue #720 body, `updated_at` 2026-12-04T21:43:51Z.
 - S2: [#697 decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352), item 2.
 - S3: `.agents/skills/plan-pr/SKILL.md` lines 48 to 60, and `.agents/skills/plan-check/SKILL.md` line 20, at the base commit.
 - S4: docs/agents/factory.md "Item lifecycle" step 1 ("A plan check is read-only: it builds, runs and tests no code") and step 3, at the base commit.
 - S5: docs/agents/pull-requests.md rule 4 ("Compute counts, totals, cross-references and time differences with a script, never by hand"), at the base commit.
 - S6: docs/agents/factory-implementation.md "Ruleset", row "Required reviewers", at the base commit.
+- S7: [#720 decision 7425061831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7425061831), points 1 to 3.
 
 Plan rule 1 (external behaviour) does not apply: the plan relies on no Kafka, librdkafka, Confluent.Kafka or Event Hubs behaviour. The pinned text states no statistical formula; it quotes Hari's example verbatim and requires each future plan to cite the source of its own formula.
 
 ## 10. Open questions for Hari
 
-1. The plan check recomputes the count by script (3.2). Factory.md "Item lifecycle" step 1 says a plan check "builds, runs and tests no code", and pull-requests.md rule 4 says counts are computed by script, never by hand. The pinned text reads an arithmetic script that reads no repository code as outside the first rule. Adopt that reading, or delete the clause "with a script ... under factory.md "Item lifecycle" step 1" and have the check recompute without a script? Recommendation: adopt; a hand recomputation is what rule 4 forbids, and the #720 issue body's own Clopper-Pearson check shows why (handoff note below).
-2. Who judges "unaffordable" (3.1, paragraph after (e)). The decision does not say. The pinned text makes a spend cap set by the plan's authorities binding, and otherwise makes Hari's approval of the plan, with its stated count and cost, the affordability judgement. Adopt, or name another judge or a standing cap? Recommendation: adopt; AGENTS.md "Before opening a pull request" rule 13 sets no session budget, so no standing cap exists to cite.
-3. The pinned text says "Repeated runs of one case do not count as extra cases" (3.1 (c)). This is the plan's inference: runs of the same case are not independent samples, which the interval methods assume. The decision says "cases" and does not address repeats. Adopt, or delete that sentence?
+None. The three questions of revision 1 are answered by [decision 7425061831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7425061831) (section 1, item 5).
 
-Note for the handoff, not a question: the #720 issue body states that the exact Clopper-Pearson bound 0.025^(1/n) "also reaches 0.9 at n = 35". A script on 2026-12-04 gives 0.025^(1/35) = 0.89997, below 0.9, and 0.025^(1/36) = 0.90261; the Wilson all-pass figure n / (n + 1.96^2) gives 0.8985 at 34 and 0.9011 at 35. So under that method the count is 36, not 35. The pinned text does not repeat either computation; it quotes Hari's "about 35".
+Note, not a question: the #720 issue body first stated that the exact Clopper-Pearson bound 0.025^(1/n) "also reaches 0.9 at n = 35". A script on 2026-12-04 gives 0.025^(1/35) = 0.89997, below 0.9, and 0.025^(1/36) = 0.90261; the Wilson all-pass figure n / (n + 1.96^2) gives 0.8985 at 34 and 0.9011 at 35. So under that method the count is 36, not 35. The issue body was corrected at 2026-12-04T21:43:51Z, and [decision 7425061831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7425061831) carries the correction. The pinned text does not repeat either computation; it quotes Hari's "about 35".
 
 ## 11. Stop rule
 
@@ -141,5 +148,5 @@ Estimate, by the planning session on 2026-12-04, from the pinned text: 2 files, 
 ## 13. Plan-check questions (docs/agents/factory.md "Item lifecycle" step 1)
 
 - (a) Steps whose effort scales with a number unknown at planning time: none. The pinned text and the five acceptance commands are fixed; the documentation check scans a fixed file set.
-- (b) Where the plan is stricter than its parent plan: #720 has no parent plan. Against its issue body, the plan is stricter in two places: it applies rule 6 to item plans at check time, and it requires the check to recompute the cost estimate as well as the count. Reason: the issue scopes the rule to "where plans for model evaluations are written and checked", and an unchecked cost makes the affordability line in (e) unverifiable. Both are open to Hari through his approval.
+- (b) Where the plan is stricter than its parent plan: #720 has no parent plan. Against its issue body, the plan is stricter in two places: it applies rule 6 to item plans at check time, and it requires the check to recompute the cost estimate as well as the count. Reason: the issue scopes the rule to "where plans for model evaluations are written and checked", and an unchecked cost makes the affordability line in (e) unverifiable. Both are open to Hari through his approval; [decision 7425061831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720#issuecomment-7425061831) answered the questions that touched them without changing either.
 - (c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none. The acceptance commands read only the head files and the locked documentation-check dependencies.
