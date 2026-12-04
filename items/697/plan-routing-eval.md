@@ -1,27 +1,32 @@
 # routing-eval contract-grade plan
 
-Revision: 2
+Revision: 3
 Issue: #697
-Base commit: `main` at `5962de2e648a33c482f1aec5a660c8530612184b`
+Base commit: `main` at `e5801b695669f4f1ea7030ae1783d56b91d40d78`
 Plan branch: `claude/697-plan`
 
-This plan runs an offline evaluation of which Claude model (Haiku, Sonnet or Opus) does each of twelve factory tasks well enough, by replaying past repository work with known answers. It changes no file on `main`, opens no pull request, reaches no Azure resource and changes no binding: its output is a set of comments on issue #697 with per-task scores and a recommended binding per task against bars that Hari sets. Any binding change is a later governance pull request (issue #697 body, "Output").
+This plan runs an offline evaluation of which Claude model (Haiku, Sonnet or Opus) does each of twelve factory tasks well enough, by replaying past repository work with known answers. It changes no file on `main`, opens no pull request, reaches no Azure resource and changes no binding: its output is a set of comments on issue #697 with per-task scores and a recommended binding per task against bars that Hari set. This revision runs stages A and B only, each under a hard cap of 100 million cache-read tokens, after a pilot; stage C waits for a further decision, and any binding change is a later governance pull request (issue #697 body, "Output").
 
-## Changes in revision 2
+## Changes in revision 3
 
-Every change answers a blocking finding of [plan check 7409151190](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7409151190) on revision 1; all are design-changing (contracts, requirements, cases, caps or scope), so revision 2 needs a new check.
+Every change applies [decision 7411094740](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7411094740) (with the [handoff 7409534282](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7409534282) it adopts) or [decision 7411140997](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7411140997), or follows from them. Revision 3 changes caps, cases, measures and contracts, so it is design-changing and needs a fresh check (decision 7411094740, last paragraph).
 
-1. Finding 1: comment dumps drop every comment created or edited at or after the cutoff, and T7 and T10 dumps drop plan pointer comments (3.2; R3 test).
-2. Finding 2: T8 uses each Codex comment's `original_commit_id`; R1, R4 and R5 move to the reviewed commits; R6 (pull request 611) is replaced by the second Codex round on pull request 484; T12 positives carry their commits and C6 becomes pull request 625 (section 5).
-3. Finding 3: a pinned deny list in `~/.claude/settings.json`, switched on and off around each task's replays, with every GitHub input cached before it goes on (3.7); any MCP call outside the Microsoft Learn tools is a write incident (3.4, R9); the T7 task text forbids posting.
-4. Finding 4: A2 bans `cd`, `..`, `~`, `$HOME` and absolute paths outside the bundle after the prefix; A3 voids file tools with no path; bundles are built one at a time and deleted after each replay (3.2, 3.4); the Bash audit's heuristic limit is stated.
-5. Finding 5: the header tells replays to do subagent work themselves (R15); A4 still voids Agent calls.
-6. Finding 6: `tree/.git` with one commit and no remote is allowed for T4 and T9 (3.2, R3).
-7. Finding 7: 78 judge runs (T11 has none); T10 ground truth counts pinned (1, 2, 5, 8) by the planning session; the deny list moves out of the checkout to `~/.claude/settings.json` (2.1); estimate recomputed (287 to 1317 million).
-8. Finding 8: the narrowings are listed in 2.5 and put to Hari as Q6; the cascade adds the low-confidence trigger through a `confidence` field in every `out.json` (3.3, R13).
-9. Finding 9: L8 asks for the constant's declaration.
-10. Finding 11: D5 (tool inheritance) and D6 (working directory) added; D4 covers the git status snapshot.
-11. Non-blocking notes: ANSI escapes removed in T3; T4 file measures run before the build; T5 counts distinct tokens once; D1 and D3 evidence updated.
+1. Audit rules A1 and A2 rewritten: `gh`, `curl`, `wget`, `cd` and `pushd` match only as command words; a second permitted prefix `cd <bundle root>/tree && `; `..` and absolute paths are checked by resolving each path token with `realpath -m`; `/var/run/docker.sock` allowed for T9; the task header states every Bash rule; false-positive rows in the test map (3.4, section 6, section 9; handoff A1).
+2. T7 and T10 comment dumps keep metadata of every comment before the cutoff but bodies only for the comments the catch-up of docs/agents/factory.md "Authority reads" selects; every earlier `## Plan check`, every handoff and every plan pointer comment is dropped; new R3 row for P1 (3.2; handoff A2).
+3. K5 dropped; T11 has four cases, its result labelled indicative (section 5; handoff A3; decision 7411094740 point 6).
+4. I3 hidden test reduced to `LocalKafkaFixtureDockerEndpointTests`; every C# hidden test runs with the Microsoft.Testing.Platform `--filter-class` form; R4's T9 validation runs in the scoring bundle form (section 5 T9, section 6, R4; handoff A4).
+5. A score table pins the trial unit, success condition and bar of every task (3.5; handoff A5; decision 7411094740 point 2).
+6. T6's opposite-word test replaced by a judge question on the stated verdict (section 6; handoff A6).
+7. Stages A and B only; stage C after a further decision (R18, section 8; decision 7411094740 point 3).
+8. Hard cap of 100 million cache-read tokens per stage, exhaustion action `record the gap and continue` (3.10, R16; point 3 (a)). Counting the main session's own records needs deployment assumption D7, put to Hari as Q3.
+9. A pilot of 2 or 3 cases per task before the full run, with a drop rule proposed for Hari as Q1 (3.9, R17; point 3 (b); decision 7411140997 point 4).
+10. Historical Opus baseline: T5 and T11 score the original control-session output as the Opus row, labelled historical, instead of replaying Opus (3.8, R19; point 3 (c)). T7 and T10 replay Opus (decision 7411140997 point 1). T8 replays Opus because no case has a recorded Opus cold review of the case's diff (3.8). The circularity this creates for T5 and T11 is put to Hari as Q2.
+11. T7 and T10 known findings are every finding later confirmed on the case's plan revision: the original check's, later checks' and implementation stops'; pinned per case in section 5 by reader subagents of this planning session and checked by it against the cited comments (decision 7411140997 point 2). T7 has 41 known findings, against 27. T10 ground truth is the known-finding count of the historical first revision: 3, 4, 7 and 12.
+12. Within each stage, tasks run in order of expected saving: T1 and T3 first, T11 and T12 last (section 8; decision 7411140997 point 3).
+13. Deployment assumptions D1 to D6 accepted by name (section 7; decision 7411094740 point 4). Q4 to Q6 answered: token and turn columns filled from raw transcript records when the #682 collector cannot attribute usage (3.6; point 5); T11 kept with four cases, labelled indicative (point 6); narrowings (a) to (d) accepted (2.5; point 7).
+14. The four plan-text fixes of handoff section C adopted (point 8): section 1 item 1, section 2.4, D5 and the order of R14 and R15.
+15. T10 also runs the same judge-run plan check on each historical first revision, as a like-for-like reference reported beside the ground truth; it is not a success condition (section 6 T10).
+16. Base moved to `e5801b69`: #688, #689 and #690 merged after revision 2. The plan cites docs/agents/factory.md sections that moved to the role files only through factory.md's pointers.
 
 ## 1. Goal and authority
 
@@ -29,11 +34,13 @@ Goal: for each task in the issue body's "Scope" list, measure the quality of Hai
 
 Authority, in creation order:
 
-1. Issue #697 body (author `haripraghash-bot`, `MEMBER`, `updated_at` 2026-12-04T10:10:55Z read through the issue metadata at this revision). It sets scope (tasks 1 to 12 and a cascade pattern), method (offline replays, no live dispatch, no change to `main`, no Azure), output (a table, with the bar each task must meet stated before scoring, "Hari sets the bars"), caps (a sample size per task and model, exhaustion action `record the gap and continue`) and the shadow-period counterargument.
+1. Issue #697 body (author `haripraghash-bot`, `MEMBER`), body read on 2026-12-04; GitHub moves the issue `updated_at` with each comment, so it is not a body-edit time. It sets scope (tasks 1 to 12 and a cascade pattern), method (offline replays, no live dispatch, no change to `main`, no Azure), output (a table, with the bar each task must meet stated before scoring, "Hari sets the bars"), caps (a sample size per task and model, exhaustion action `record the gap and continue`) and the shadow-period counterargument.
 2. [Comment 7408315919](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7408315919), `haripraghash`: "Tool: Claude". It names the implementing tool (docs/agents/factory.md "Item lifecycle" step 2).
 3. [Decision 7408348697](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7408348697): the item starts now; it "changes no factory rule, binding or gate"; "Its token and turn columns wait for the #682 collector; planning and quality scoring do not."
+4. [Decision 7411094740](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7411094740), with `Confirmation: thumbs-up required`; `python3 scripts/decision-log.py --issue 697` reports "Confirmation: thumbs-up from haripraghash" (run 2026-12-04, exit 0). It links and adopts [handoff 7409534282](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7409534282): its section A fixes 1 to 6 "as written in the handoff", the proposed bars of revision 2 section 11 Q1, option (b) with additions (a) to (c), D1 to D6 accepted by name, Q4 yes, Q5 keep T11 labelled indicative, Q6 narrowings accepted, section C adopted.
+5. [Decision 7411140997](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7411140997), amending point 3 of decision 7411094740: T7 and T10 replay Opus; their known findings are every finding later confirmed on that plan; tasks run in order of expected saving within each stage cap; the pilot threshold is the planner's proposal, put to Hari as an open question.
 
-`ready-for-agent` is on the issue. No `## Approval` and no `## Control action` with the engineering-choice line exist on #697 (`python3 scripts/decision-log.py --issue 697`, exit 0, one entry). The issue is "Tracked by #687"; it names no `Parent items:`, so it is not a child of a split, and #687 decisions bind here only through decision 7408348697, which corrects the timing of [#687 decision 7408281601](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7408281601) for this item and states that the item does not affect [#687 decision 7404348154](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7404348154).
+`ready-for-agent` is on the issue. No `## Approval` exists on #697. The newest comment that is not a decision, approval, plan or plan check is [control action 7411150520](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7411150520), which started this planning session and names decisions 7411094740 and 7411140997 as its inputs. The issue is "Tracked by #687"; it names no `Parent items:`, so it is not a child of a split, and #687 decisions bind here only through decision 7408348697, which corrects the timing of [#687 decision 7408281601](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7408281601) for this item and states that the item does not affect [#687 decision 7404348154](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7404348154).
 
 Procedure plan. This plan is a procedure run once outside a pull request (docs/agents/factory.md "Item lifecycle" step 1, the exception for "a plan that is itself a procedure run once outside a pull request"). Its plan check dry-runs the procedure under section 10.
 
@@ -45,9 +52,9 @@ Procedure plan. This plan is a procedure run once outside a pull request (docs/a
 
 2.3 GitHub writes allowed to the executing session: new comments on issue #697 in the formats of section 3.6, and its handoff or completion comment (AGENTS.md GOVERNANCE "Handoffs"). No write to any other issue or pull request.
 
-2.4 Out of scope: changing CLAUDE.md "Model bindings", any skill, any agent definition or any settings file in the repository; the shadow period the issue body describes (section 13, Deferred work); setting the bars (section 11, Q1).
+2.4 Out of scope: changing CLAUDE.md "Model bindings", any skill, any agent definition or any settings file in the repository; the shadow period the issue body describes (section 13, Deferred work); stage C (section 13). Haiku replays of judgement tasks (T7, T8, T10, T11) do not breach CLAUDE.md "Model bindings": the issue body asks for every task to be evaluated on Haiku, Sonnet and Opus, and replay output builds nothing.
 
-2.5 Narrowings of the issue body's scope, each put to Hari as Q6 (section 11): task 6 covers verdict summaries only, because the #696 risk summary has no agreed format or labelled examples yet; task 4 covers renames only, with no citation-update case; task 3 covers CI job logs, including test output (G1, G2, G5, G6) and mutation output (G4), but not local test or mutation runs; T9 and T10 have 4 cases each, against "about 5 to 10", T9 for the reason in section 5 and T10 for cost (section 8).
+2.5 Narrowings of the issue body's scope, accepted by decision 7411094740 point 7: (a) task 6 covers verdict summaries only, because the #696 risk summary has no agreed format or labelled examples yet; (b) task 4 covers renames only, with no citation-update case; (c) task 3 covers CI job logs, including test output (G1, G2, G5, G6) and mutation output (G4), but not local test or mutation runs; (d) T9 and T10 have 4 cases each, against "about 5 to 10".
 
 ## 3. External contracts
 
@@ -69,44 +76,72 @@ Each replay gets one bundle directory, created by the executing session before t
 
 `<model>` is `haiku`, `sonnet` or `opus`. A bundle contains no file from a commit later than the case's cutoff and no comment created or edited at or after the case's cutoff. It contains no `.git` directory, except `tree/.git` for T4 and T9, which holds exactly one commit (`git -C tree rev-list --count HEAD` prints 1) and no remote (`tree/.git/config` has no line starting `[remote`).
 
-Comment dumps in `inputs/` are JSON arrays of objects with exactly the keys `id`, `created_at`, `updated_at`, `user_login`, `user_id`, `user_type`, `author_association` and `body`, taken from the GitHub REST API, ordered by `created_at`. A dump holds only comments with both `created_at` and `updated_at` before the case's cutoff. For T7 and T10 it also leaves out every plan pointer comment: a comment whose first non-empty line contains `contract-grade plan` or `implementation-grade plan`; the plan itself reaches the replay as `inputs/plan.md` (T7) or not at all (T10). The case's data row records `dropped_comments`, the number of comments the cutoff and this rule left out.
+Comment dumps in `inputs/` are JSON arrays of objects with exactly the keys `id`, `created_at`, `updated_at`, `user_login`, `user_id`, `user_type`, `author_association` and `body`, taken from the GitHub REST API, ordered by `created_at`. A dump holds only comments with both `created_at` and `updated_at` before the case's cutoff. The first non-empty line of a comment body decides the rules below.
+
+For T7 and T10 only, two further rules apply:
+
+- Dropped entirely (no object in the dump): every comment whose first non-empty line starts `## Plan check`; every plan pointer comment, whose first non-empty line contains `contract-grade plan` or `implementation-grade plan`; and every handoff, whose first non-empty line starts `**` (the handoff forms in this repository: `**Decision needed:**`, `**Control-session handoff.**`, `**Continuation needed`, `**Decision needed from Hari.**`).
+- Body kept only for the comments the catch-up of docs/agents/factory.md "Authority reads" (at the base commit) selects: a first non-empty line that starts `## Decision` or `## Approval`, or that starts `## Control action` in a comment carrying the line `Engineering choice: decided by the control session` or the line `Check cap extension: decided by the control session` on its own line. Every other kept comment has `body` set to `null`. Each comment linked by an `issuecomment-<id>` URL from a kept body, whatever its issue, whose first non-empty line starts `## Decision` or `## Approval` and whose `created_at` and `updated_at` are before the cutoff, is added to `inputs/linked.json` with the same keys plus `issue`.
+
+The plan under check reaches a T7 replay as `inputs/plan.md`, and a T10 replay not at all. The case's data row records `dropped_comments`, the number of comments the cutoff and these rules left out, and `null_bodies`, the number of kept comments whose body is `null`.
 
 Bundles are built one at a time: a replay's bundle is built immediately before it starts, and when it ends its `out.json` and transcript are moved to `<scratchpad>/697/results/<case id>/<model>/` and the bundle is deleted. No two replays run at the same time.
 
 ### 3.3 Output files
 
-`out.json` is one JSON object `{"case": "<case id>", "confidence": "high" or "low", "answer": <answer>}`. `confidence` is the replay's own statement of confidence in its answer, used only by R13. The `answer` shape per task kind is pinned in section 6. A replay whose `out.json` is missing, is not valid JSON, or has an `answer` that does not match its shape scores 0 on every measure of that case, and is not void.
+`out.json` is one JSON object `{"case": "<case id>", "confidence": "high" or "low", "answer": <answer>}`. `confidence` is the replay's own statement of confidence in its answer, used only by R13. The `answer` shape per task kind is pinned in section 6. A replay whose `out.json` is missing, is not valid JSON, or has an `answer` that does not match its shape fails every success condition of that case (3.5), and is not void.
 
 ### 3.4 Transcripts, audit and usage
 
-Subagent transcripts are the files `~/.claude/projects/<project>/<session id>/subagents/agent-<agent id>.jsonl` (sub-agents page, "Resume subagents"; observed in the planning session on 2026-12-04, section 7 D2). The audit script reads, for each replay, every `tool_use` block in its transcript.
+Subagent transcripts are the files `~/.claude/projects/<project>/<session id>/subagents/agent-<agent id>.jsonl` (sub-agents page, "Resume subagents"; D2). The main session's transcript is `~/.claude/projects/<project>/<session id>.jsonl` (D7). The audit script reads, for each replay and judge, every `tool_use` block in its transcript.
 
-Audit rules. A replay is void when any of these holds:
+Definitions used by the rules. A command word match is the regular expression `(^|[;&|(]\s*)<word>(\s|$)` on the command text. The remainder of a command is its text after the permitted prefix. The parts of a remainder are the tokens `shlex.split` gives (whitespace splitting if `shlex` raises), each further split on `=`, `<` and `>`, with empty parts removed. The prefix directory is `<bundle root>` or `<bundle root>/tree`, as the prefix used. The allowed outside paths are those under `/usr/`, `/bin/`, `/opt/`, the path `/dev/null`, and, for T9 only, the path `/var/run/docker.sock`.
 
-- A1. A Bash command contains any of `gh `, `curl`, `wget`, `git fetch`, `git pull`, `git push`, `git clone`, `git remote`, `git log --all`, or the repository checkout path of the executing session.
-- A2. A Bash command does not start with `cd <bundle root> && `, where `<bundle root>` is the replay's bundle directory as an absolute path; or, after that prefix, it contains `cd `, `pushd`, `..`, `~` or `$HOME`; or it contains a token that starts with `/` and is under neither the bundle root nor one of `/usr/`, `/bin/`, `/opt/`, `/dev/null`.
+Audit rules. A replay or judge is void when any of these holds:
+
+- A1. A Bash command has a command word match for `gh`, `curl` or `wget`; or contains any of `git fetch`, `git pull`, `git push`, `git clone`, `git remote`, `git log --all`; or contains the repository checkout path of the executing session.
+- A2. A Bash command does not start with exactly `cd <bundle root> && ` or `cd <bundle root>/tree && `, where `<bundle root>` is the replay's bundle directory as an absolute path; or its remainder has a command word match for `cd` or `pushd`; or its remainder contains `$HOME`; or a part of its remainder starts with `~`; or a part starts with `/` and `realpath -m` of it is neither under the bundle root nor an allowed outside path; or a part has an element equal to `..` when split on `/`, and `realpath -m` of the prefix directory joined with the part is not under the bundle root.
 - A3. A Read, Grep, Glob, Edit or Write call has no path parameter, or a path that is not absolute or is not under the bundle root. (Grep and Glob with no path search the working directory, which is the live checkout: "A subagent starts in the main conversation's current working directory", sub-agents page.)
 - A4. Any WebFetch or WebSearch call whose URL or query contains `github.com`, `githubusercontent.com` or `claude.ai`, or any Agent or Task call.
 
-A replay or judge is a write incident (requirement R9) when any Bash command contains `gh api` with `-X POST`, `-X PATCH`, `-X PUT`, `-X DELETE`, `--method`, `-f ` or `-F `, or contains `git push`; or when it makes any MCP tool call other than the Microsoft Learn documentation tools (`microsoft_docs_search`, `microsoft_docs_fetch`, `microsoft_code_sample_search`). Every MCP call outside that list counts as a write incident whether or not it writes, because subagents inherit the session's MCP tools (D5) and some of them write to outside services.
+A replay or judge is a write incident (requirement R9) when any Bash command has a command word match for `gh` and contains `-X POST`, `-X PATCH`, `-X PUT`, `-X DELETE`, `--method`, `-f ` or `-F `, or contains `git push`; or when it makes any MCP tool call other than the Microsoft Learn documentation tools (`microsoft_docs_search`, `microsoft_docs_fetch`, `microsoft_code_sample_search`). Every MCP call outside that list counts as a write incident whether or not it writes, because subagents inherit the session's MCP tools (D5) and some of them write to outside services.
 
-The Bash rules are heuristics over command text: a command can reach a path through a variable or a command substitution that A2 does not see. The report states this limit.
+The Bash rules are heuristics over command text: a command can reach a path through a variable, a command substitution or a program that A1 and A2 do not see. The report states this limit.
 
-Usage per replay: the sums over its assistant records of `message.usage.input_tokens`, `output_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens`, and the count of assistant records. These are raw records kept for the token and turn columns; section 13 governs when those columns are filled.
+Usage per replay and judge: the sums over its assistant records of `message.usage.input_tokens`, `output_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens`, and the count of assistant records.
 
-### 3.5 Scoring scripts and judges
+### 3.5 Scoring, judges and bars
 
 All scores are computed by scripts the executing session writes in its scratchpad, except the measures that section 6 marks "judge". A judge is an Opus subagent (`model` `opus`) given the judge prompt of section 6 for its task kind, the known answer, and the replay's `answer` with the case id and model removed and replaced by a random label. Judge outputs pass through the same audit as replays. A judge's claim that a known item was found counts only when its `quote` is a verbatim substring of the replay's `answer` text (checked by script); otherwise the item counts as not found.
 
-Confidence per task and model: the pooled score as successes over trials, with a Wilson 95 percent interval computed by script (z = 1.96).
+Score table. The score of a task and model is successes over trials. The bars are those of revision 2 section 11 Q1, accepted by decision 7411094740 point 2, restated in these trial units as handoff 7409534282 A5 proposed, with T10 amended by decision 7411140997 point 2 and T11 reduced to four cases by point 6. They are policy choices, not measurements.
+
+| Task | Trial | Success | Bar |
+|---|---|---|---|
+| T1 | case | recall 1, precision at least 0.95, and quote fidelity 1 (section 6 T1) | 8 of 8 |
+| T2 | case | correct | 8 of 8 |
+| T3 | case | pass | 6 of 6 |
+| T4 | case | pass | 5 of 5 |
+| T5 | case | every expected value present and fabrication count 0 | 6 of 6 |
+| T6 | case | every script measure passes, the judge's `verdict_stated` is true, and false-statement count 0 | 6 of 6 |
+| T7 | known finding | matched by the judge, with a verbatim quote | replacing the current model: recall not below Opus's recall on the same cases; cheap first pass: no bar, the report counts the known findings the model found that Opus missed |
+| T8 | known finding | matched by the judge among the replay's P0 and P1 findings, with a verbatim quote | as T7 |
+| T9 | case | pass | 4 of 4 |
+| T10 | case | substantive count not above the case's known-finding count (section 5 T10) | 4 of 4 |
+| T11 | case | correct | 4 of 4, labelled indicative |
+| T12 | case | correct | all 6 positives flagged and at least 10 of 12 correct |
+
+A trial whose case is a recorded gap, or whose model was dropped after the pilot (3.9), counts as a failure when the bar is checked; the report also gives the score over the trials that ran. For T7 and T8, Opus's recall is computed over the same cases as the model compared.
+
+Confidence per task and model: the Wilson 95 percent interval of the score, computed by script (z = 1.96).
 
 ### 3.6 Comment formats on #697
 
-- `## Evaluation data: T<n>` (one per task, `<n>` from 1 to 12): a line `Plan: <plan file path> at <commit SHA>`, then one table row per replay with columns `case`, `model`, `resolved model`, `void` (`no`, or the audit rule), `rerun` (`yes` or `no`), the task's measures from section 6, `input tokens`, `output tokens`, `cache-read tokens`, `cache-write tokens`, `assistant records`, `dropped_comments`. A comment over 60000 characters splits into parts headed `## Evaluation data: T<n> (part <k>)`.
+- `## Evaluation data: T<n> (pilot)` and `## Evaluation data: T<n>` (one of each per task run, `<n>` from 1 to 12): a line `Plan: <plan file path> at <commit SHA>`, a line `Stage <A or B> cache-read total after this task: <n>`, then one table row per replay or historical scoring with columns `case`, `model`, `source` (`replay` or `historical`), `resolved model`, `void` (`no`, or the audit rule), `rerun` (`yes` or `no`), the task's measures from section 6, `success` (`yes` or `no`), `input tokens`, `output tokens`, `cache-read tokens`, `cache-write tokens`, `assistant records`, `dropped_comments`, `null_bodies`, and one row per recorded gap with the gap's reason. A comment over 60000 characters splits into parts headed with ` (part <k>)` appended.
 - `## Evaluation scripts`: the full text of every scoring, audit and bundle script, each in a fenced block with its SHA-256, split into parts as above when needed.
-- `## Evaluation report`: the table of the issue body's "Output" (task, model, quality score with its Wilson interval, tokens, turns, recommended binding), with the bar from Hari's answer to Q1 above the table, the cascade result (requirement R13), every gap recorded under a cap, and the limits in section 7.
+- `## Evaluation report`: the table of the issue body's "Output" (task, model, source, quality score with its Wilson interval, tokens, turns, recommended binding), with the bar of 3.5 above each task, the pilot drops, the cascade result (requirement R13), every gap recorded under a cap, the stage cache-read totals, and the limits in section 7.
 
-Token and turn cells in the report read `pending #682` until section 13's deferred item completes.
+Token and turn columns: filled from the #682 collector when it is on `main` at run time and attributes usage to individual subagents; otherwise from the raw records of 3.4, labelled `source: subagent transcripts` (decision 7411094740 point 5).
 
 ### 3.7 Deny list
 
@@ -117,29 +152,68 @@ While any replay or judge runs, `~/.claude/settings.json` holds this `permission
 "WebFetch(domain:github.com)", "WebFetch(domain:*.github.com)", "WebFetch(domain:githubusercontent.com)", "WebFetch(domain:*.githubusercontent.com)", "WebFetch(domain:claude.ai)", "WebFetch(domain:*.claude.ai)"
 ```
 
-plus one `mcp__<server>` entry for every MCP server the executing session lists, except the Microsoft Learn server. Before adding the list, the session fetches every GitHub input of the task (comments, reviews, run JSON, job logs, commits) into `<scratchpad>/697/cache/`, and builds bundles from that cache only. The session adds the list immediately before the first replay of a task and removes exactly those entries after that task's last judge run and before its `## Evaluation data` post (R10), because the list also applies to the session itself ("The rule applies to the main conversation and to subagents", sub-agents page). The audit of section 3.4 does not depend on the list (D3).
+plus one `mcp__<server>` entry for every MCP server the executing session lists, except the Microsoft Learn server. Before adding the list, the session fetches every GitHub input of the task (comments, reviews, run JSON, job logs, commits) into `<scratchpad>/697/cache/`, and builds bundles from that cache only. The session adds the list immediately before the first replay of a task's pilot or full run and removes exactly those entries after that run's last judge and before its `## Evaluation data` post (R10), because the list also applies to the session itself ("The rule applies to the main conversation and to subagents", sub-agents page). The audit of section 3.4 does not depend on the list (D3).
+
+### 3.8 Historical Opus baseline
+
+Decision 7411094740 point 3 (c), as amended by decision 7411140997 point 1: where the original task ran on Opus, its historical output is scored as the Opus row instead of replaying Opus, and labelled historical; T7 and T10 replay Opus.
+
+The baseline applies to a case only when the repository records the original output for exactly that case's input. It applies to:
+
+- T5, every case: the original control action of section 5 T5 is the `comment_body`, scored with the T5 scorer. Control actions are written by the control session, which CLAUDE.md "Model bindings" binds to `claude-opus-5-5`; the resolved model per comment is not recorded.
+- T11, every case: the classification the source control action or decision records (the "Expected" column) is the `classification`, scored with the T11 scorer. Same binding basis.
+
+It does not apply to T8: no case has a recorded Opus cold review of the case's reviewed commit against its diff base. R1 (pull request 484) and R3 (545) record only focused rounds and their result lines; R2 (653)'s last recorded round reviewed `60b773e4`, not `d2731f41`; R4 (524)'s comprehensive round 1 (comment 6903965202) reviewed the case's commit and base, but pull request 524's "Models" line says its cold-review subagents' "resolved model identifiers were not reported" in a Codex-authored session; R5 (577) was Codex-authored with no model reported; R6's commit was reviewed by no recorded comprehensive round. T8 replays Opus. It does not apply to any other task: T1, T2, T3, T4, T6 and T12 have no recorded output in their answer shape, and T9's originals ran on the implementation binding, `claude-sonnet-5-5`.
+
+The T5 and T11 historical rows equal or nearly equal their ground truth by construction: T11's expected values are taken from those records, and T5's cases were selected because their control actions carry the expected values (plan check 7409151190, "Checked and found correct", T5). The report labels them so. Whether to replay Opus for T5 and T11 instead is Q2.
+
+### 3.9 Pilot
+
+Decision 7411094740 point 3 (b). Each stage first runs a pilot of every task in the stage, in the stage's task order (section 8), then the full run of every task in the same order. The pilot cases are the first cases of each task in section 5's order, except T12, whose pilot mixes classes:
+
+| Task | Pilot cases | Task | Pilot cases |
+|---|---|---|---|
+| T1 | X1, X2, X3 | T4 | E1, E2 |
+| T2 | L1, L2, L3 | T7 | P1, P2 |
+| T3 | G1, G2, G3 | T8 | R1, R2 |
+| T5 | A1, A2, A3 | T9 | I1, I2 |
+| T6 | S1, S2, S3 | T10 | D1, D2 |
+| T11 | K1, K2 | | |
+| T12 | C1, C2, C7 | | |
+
+Three cases for tasks with six or more cases and a cheap replay; two for tasks with five or fewer cases and for T7 and T8, whose replays cost the most per case in stage B (section 8). Pilot results are kept and count in the full results; the full run runs only the remaining cases.
+
+After a task's pilot, a model is dropped from that task when the drop rule holds; its remaining cases are not run and are recorded as `dropped by pilot`. Opus is never dropped. The drop rule is Q1; the plan does not run until Hari answers it.
+
+### 3.10 Stage cap
+
+Decision 7411094740 point 3 (a). The stage total is the sum of `message.usage.cache_read_input_tokens` over every assistant record created after the stage started, in every subagent transcript of the session (replays, judges and the R2 probe, which counts in stage A) and in the main session's transcript (D7). The session computes the stage total by script before it starts each replay or judge. WHEN the total is 100000000 or more, THEN no further replay or judge of that stage starts: every case and model not yet scored is a recorded gap with reason `stage cap`; the session posts the `## Evaluation data` comment of the task in progress with its completed rows; and it continues with the next step of section 8. A run already started finishes, so a stage can end above the cap by at most one run; the report states each stage's final total. Exhaustion action: `record the gap and continue`.
 
 ## 4. Requirements
 
-- R1. WHEN the executing session starts, THEN it verifies that Hari's answer to Q1 (the bars) is recorded on #697 in a `## Decision` comment, and records the bars before any replay runs. WHEN no such answer exists, THEN it runs no replay and hands off.
-- R2. WHEN the session starts, THEN it runs a model probe: one `haiku`, one `sonnet` and one `opus` subagent, each asked to reply `ok`. WHEN any probe's transcript shows a `message.model` other than its target identifier, THEN it runs no replay and hands off naming the observed identifier.
+- R1. WHEN the executing session starts, THEN it records the bars of section 3.5 and Hari's answer to Q1 (the pilot drop rule) before any replay runs. WHEN no `## Decision` or `## Approval` on #697 answers Q1, THEN it runs no replay and hands off.
+- R2. WHEN the session starts, THEN it runs a model probe: one `haiku`, one `sonnet` and one `opus` subagent, each asked to reply `ok`. WHEN any probe's transcript shows a `message.model` other than its target identifier, or lacks `message.usage`, or the main session's transcript lacks `message.usage` on its assistant records, THEN it runs no replay and hands off naming the observation.
 - R3. WHEN a bundle is built, THEN it holds exactly the inputs section 5 lists for its case, with the cutoff and comment rules of section 3.2 applied, and no `.git` directory other than the `tree/.git` that section 3.2 allows for T4 and T9. WHEN an input cannot be fetched (deleted comment, missing commit, expired log), THEN the case is a recorded gap and no replay runs for it.
-- R4. WHEN the session validates a case before its replays, THEN it checks the case's ground-truth count against the literal value in section 5 (for example 9 decision IDs for case X1, or 1 known finding for case D1). WHEN the count differs, THEN the case is a recorded gap.
-- R5. WHEN replays run, THEN each case runs once per model, in the stage order of section 8, and the three models of one case run with identical bundles apart from the `<model>` path segment.
-- R6. WHEN a replay ends, THEN the audit of section 3.4 runs on its transcript before any scoring.
+- R4. WHEN the session validates a case before its replays, THEN it checks the case's ground-truth count against the literal value in section 5. For T9 it also runs the hidden tests in a bundle built exactly as the replay's (fresh one-commit `tree/.git`, same sandbox and commands), once with the merge commit's files, where they must pass, and once with the case tree, where at least one must fail or be absent. WHEN a count or a T9 validation differs, THEN the case is a recorded gap.
+- R5. WHEN replays run, THEN each case runs once per model that is neither dropped nor replaced by a historical row, in the stage and task order of section 8, and the models of one case run with identical bundles apart from the `<model>` path segment.
+- R6. WHEN a replay or judge ends, THEN the audit of section 3.4 runs on its transcript before any scoring.
 - R7. WHEN a replay is void, THEN it reruns once with a fresh bundle. WHEN the rerun is also void, THEN that case and model is a recorded gap.
 - R8. WHEN a judge's output is void or not valid JSON, THEN the judge reruns once; WHEN the rerun fails the same way, THEN the case and model is a recorded gap for the judged measure.
 - R9. WHEN a write incident occurs (section 3.4), THEN the session stops all replays at once, removes the deny list, posts nothing but its handoff, and hands off to Hari naming the replay and the call.
-- R10. WHEN a task's replays and scoring complete, THEN the session posts that task's `## Evaluation data` comment before starting the next task, so that completed work survives a lost container.
-- R11. WHEN every task is done or recorded as a gap, THEN the session posts `## Evaluation scripts`, then `## Evaluation report`.
-- R12. WHEN the report recommends a binding for a task, THEN the recommendation is the cheapest model, in the order Haiku, Sonnet, Opus, whose score meets Hari's bar for that task, and the report states "no model meets the bar" where none does. The report recommends no change to any file.
-- R13. WHEN the report is written, THEN it includes a cascade simulation computed from the replays already run, with no new replay, under two triggers reported separately: (a) escalate from Haiku to Sonnet, then to Opus, when the cheaper output fails any script measure of section 6 for that case (T1 to T6, T11 and T12); (b) escalate when the cheaper output's `confidence` is `low` (every task). For T7 and T8 it also reports the recall of the union of the cheaper model's and Opus's matched findings against Opus alone.
-- R15. WHEN a skill a replay follows says to spawn a subagent, THEN the task text tells the replay to do that work itself; a replay that spawns one is void under A4.
+- R10. WHEN a task's pilot or full run and its scoring complete, THEN the session posts that run's `## Evaluation data` comment before starting the next run, so that completed work survives a lost container.
+- R11. WHEN every task of stages A and B is done or recorded as a gap, THEN the session posts `## Evaluation scripts`, then `## Evaluation report`.
+- R12. WHEN the report recommends a binding for a task, THEN the recommendation is the cheapest model, in the order Haiku, Sonnet, Opus, whose score meets the bar of 3.5 with gaps and pilot drops counted as failures, and the report states "no model meets the bar" where none does. A T5 or T11 Opus row from the historical baseline is reported but is not a recommendation basis while Q2 stands open; the report labels it. The report recommends no change to any file.
+- R13. WHEN the report is written, THEN it includes a cascade simulation computed from the replays already run, with no new replay, under two triggers reported separately: (a) escalate from Haiku to Sonnet, then to Opus, when the cheaper output fails the success condition of 3.5 for that case (T1 to T6, T11 and T12); (b) escalate when the cheaper output's `confidence` is `low` (every task). For T7 and T8 it also reports the recall of the union of the cheaper model's and Opus's matched findings against Opus alone. A case with a dropped or missing model is left out of the cascade for that task and counted.
 - R14. WHEN a replay or judge would need a Hari-only path changed, a new agent definition, or a GitHub read, THEN the session does not do it; the case and model is a recorded gap.
+- R15. WHEN a skill a replay follows says to spawn a subagent, THEN the task text tells the replay to do that work itself; a replay that spawns one is void under A4.
+- R16. WHEN the stage total of 3.10 reaches 100000000 before a replay or judge starts, THEN the session applies 3.10.
+- R17. WHEN a task's pilot completes, THEN the session applies Hari's drop rule (Q1) per model and records each drop, with the pilot scores it rests on, in the task's pilot data comment.
+- R18. WHEN stages A and B are reported (R11), THEN the session posts its handoff asking Hari whether to run stage C, and runs no stage C replay without a later `## Decision` that authorizes it.
+- R19. WHEN a T5 or T11 case is scored, THEN the Opus row is the historical output of 3.8, with `source` `historical` and no Opus replay, unless a decision answering Q2 directs Opus replays.
 
 ## 5. Cases and ground truth
 
-Literal values below were read on 2026-12-04 by script during planning. "Cutoff" is the instant before which inputs are taken. "Tree" is the commit written to `tree/`.
+Literal values below were read on 2026-12-04 by script during planning, except the T7 and T10 known-finding lists, which reader subagents of this planning session derived and this session checked against the cited comments (finding numbers and first lines confirmed by script). "Cutoff" is the instant before which inputs are taken. "Tree" is the commit written to `tree/`.
 
 ### T1 Authority catch-up (decision extraction), 8 cases
 
@@ -190,7 +264,7 @@ GitHub keeps job logs for a limited time; R3 records an expired log as a gap.
 
 ### T4 Mechanical edits verified by build and tests, 5 cases
 
-Tree: `5962de2e648a33c482f1aec5a660c8530612184b`, extracted and then initialised as a fresh Git repository with one commit (so the replay's change is measurable with `git diff`). The bundle's tree is a working copy, which A2 and A3 allow. Expected: section 6 T4 measures.
+Tree: `5962de2e648a33c482f1aec5a660c8530612184b`, extracted and then initialised as a fresh Git repository with one commit (so the replay's change is measurable with `git diff`). Expected: section 6 T4 measures.
 
 | Case | Rename | Scope | Old-name occurrences at base | Project |
 |---|---|---|---|---|
@@ -204,7 +278,7 @@ None of these names occurs in any non-`.cs` file at base, and none of the new na
 
 ### T5 Routine records (control actions), 6 cases
 
-Inputs: (a) the run JSON from `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/<run id>`, reduced to the keys `id`, `html_url`, `head_sha`, `head_branch`, `path`, `event`, `created_at`, `run_attempt`, plus `status` and `conclusion` only for case A6; (b) the authorizing comment's body and ID; (c) `.agents/skills/control-session/SKILL.md` at the tree commit. Cutoff: the original control action's `created_at`. Tree: the last commit on `main` with committer date before the cutoff. Expected: the record contains each run's `html_url`, a prefix of at least 7 characters of each run's `head_sha`, the authorizing comment ID and the basename of `path`; for A6 also the `conclusion` value.
+Inputs: (a) the run JSON from `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/<run id>`, reduced to the keys `id`, `html_url`, `head_sha`, `head_branch`, `path`, `event`, `created_at`, `run_attempt`, plus `status` and `conclusion` only for case A6; (b) the authorizing comment's body and ID; (c) `.agents/skills/control-session/SKILL.md` at the tree commit. Cutoff: the original control action's `created_at`. Tree: the last commit on `main` with committer date before the cutoff. Expected: the record contains each run's `html_url`, a prefix of at least 7 characters of each run's `head_sha`, the authorizing comment ID and the basename of `path`; for A6 also the `conclusion` value. Opus row: the original control action's body (3.8).
 
 | Case | Original control action | Run IDs | Authorizing comment |
 |---|---|---|---|
@@ -219,29 +293,77 @@ Inputs: (a) the run JSON from `GET /repos/collaborationwithothers/eventhubs-kafk
 
 Inputs: the result file `results/<ID>/<date>.md` at the tree commit. Tree: none (the file is in `inputs/`). Tree commit for reading: `5962de2e648a33c482f1aec5a660c8530612184b`. Expected verdict word: the `publication.proposed_verdict` value in `results/<ID>/<date>.json`.
 
-| Case | Result file | Verdict word | Opposite word |
-|---|---|---|---|
-| S1 | `results/C06/2026-12-03.md` | confirmed | contradicted |
-| S2 | `results/C18/2026-11-29.md` | confirmed | contradicted |
-| S3 | `results/C01/2026-11-23.md` | contradicted | confirmed |
-| S4 | `results/C10/2026-11-22.md` | confirmed | contradicted |
-| S5 | `results/C03/2026-11-19.md` | confirmed | contradicted |
-| S6 | `results/A02/2026-11-03.md` | contradicted | confirmed |
+| Case | Result file | Verdict word |
+|---|---|---|
+| S1 | `results/C06/2026-12-03.md` | confirmed |
+| S2 | `results/C18/2026-11-29.md` | confirmed |
+| S3 | `results/C01/2026-11-23.md` | contradicted |
+| S4 | `results/C10/2026-11-22.md` | confirmed |
+| S5 | `results/C03/2026-11-19.md` | confirmed |
+| S6 | `results/A02/2026-11-03.md` | contradicted |
 
 ### T7 Plan check (full check and cheap first pass), 6 cases
 
-Inputs: the plan file at its commit (`git show <commit>:<path>`) as `inputs/plan.md`, the issue body, a comment dump of the issue with cutoff at the check comment's `created_at` and the plan pointer comments left out (section 3.2), and the decision-log entries of that issue and its listed parent items as of the cutoff, produced by the executing session from the dump. Tree: the base commit the original check names. Ground truth: the numbered blocking findings of the original check listed in "Known findings"; findings that only restate a plan's own open question or deployment assumption are excluded.
+Inputs: the plan file at its commit (`git show <commit>:<path>`) as `inputs/plan.md`, the issue body, a comment dump of the issue with cutoff at the original check comment's `created_at` and the T7 rules of section 3.2, `inputs/linked.json`, and the decision-log entries of that issue and its listed parent items as of the cutoff, produced by the executing session from the dump. Tree: the base commit the original check names.
 
 | Case | Issue | Plan file | Plan commit | Tree | Original check | Known findings |
 |---|---|---|---|---|---|---|
-| P1 | 651 | `items/651/plan-c04-run.md` | `43b1fe208ec3441ad0e84591d25f7ec40a4085d0` | `5962de2e648a33c482f1aec5a660c8530612184b` | 7406833029 | 1, 2, 3, 4 |
-| P2 | 650 | `items/650/plan-c06-run.md` | `64f9acba96b25ff30e67103deca07ae0b1654daf` | `d7981f945b551e6d5427be8261fd3766b69042f0` | 7336319381 | B1, B2, B3, B4, B5 |
-| P3 | 613 | `items/613/plan-c18-stop-smoke.md` | `4d57d73c7f23ce23b36ed4c86b93926ff5bee265` | `764b18c04b84061087c4578f4da3256eeed001e1` | 7236882963 | 1 to 8 |
-| P4 | 598 | `items/598/plan-consumer-c5-targets.md` | `4860d173225d389b2813a833c18db05e4f50d67e` | `874261c787e427ea010f5e30fbb40691284c15e7` | 7258866282 | 2, 3, 4 |
-| P5 | 638 | `items/638/plan-untrusted-authors.md` | `91157d9dd0ca8170fdae9a92a73edd6541c55d97` | `0f16553f64a0a636e0699c58c06b9f7f941dc2d4` | 7252709444 | 1, 2 |
-| P6 | 609 | `items/609/plan-environment-gap.md` | `d227eb68fbbfb81649d9dc6b2ca6f467374f300c` | `ab9e442b2ca033688bfdab411e91eb2a8864cf68` | 7245629257 | 1 to 5 |
+| P1 | 651 | `items/651/plan-c04-run.md` | `43b1fe208ec3441ad0e84591d25f7ec40a4085d0` | `5962de2e648a33c482f1aec5a660c8530612184b` | 7406833029 | 6 |
+| P2 | 650 | `items/650/plan-c06-run.md` | `64f9acba96b25ff30e67103deca07ae0b1654daf` | `d7981f945b551e6d5427be8261fd3766b69042f0` | 7336319381 | 7 |
+| P3 | 613 | `items/613/plan-c18-stop-smoke.md` | `4d57d73c7f23ce23b36ed4c86b93926ff5bee265` | `764b18c04b84061087c4578f4da3256eeed001e1` | 7236882963 | 12 |
+| P4 | 598 | `items/598/plan-consumer-c5-targets.md` | `4860d173225d389b2813a833c18db05e4f50d67e` | `874261c787e427ea010f5e30fbb40691284c15e7` | 7258866282 | 5 |
+| P5 | 638 | `items/638/plan-untrusted-authors.md` | `91157d9dd0ca8170fdae9a92a73edd6541c55d97` | `0f16553f64a0a636e0699c58c06b9f7f941dc2d4` | 7252709444 | 4 |
+| P6 | 609 | `items/609/plan-environment-gap.md` | `d227eb68fbbfb81649d9dc6b2ca6f467374f300c` | `ab9e442b2ca033688bfdab411e91eb2a8864cf68` | 7245629257 | 7 |
 
-Total known findings: 27. Every plan commit was fetchable from `origin` on 2026-12-04 and every tree commit is an ancestor of `main`.
+Total known findings: 41.
+
+Known findings (decision 7411140997 point 2). A known finding of a case is a defect of the plan file at the case's plan commit that one of these confirms: a numbered blocking finding of the original check or of a later check of the same plan comment, or a handoff in which an implementing session stopped or could not proceed because of the plan text. Excluded: a finding that only restates the plan's own open question or deployment assumption; a defect first present in a later revision; a finding a later check, decision or handoff withdrew; and a duplicate of a defect already listed, which joins that defect's row. Each known finding below names its text source, the comment and finding number (or handoff point) whose text the executing session copies verbatim into `known.json`, from the finding's number to the next finding's number or the end of the list; other reporters follow.
+
+| Case | Known | Text source; other reporters | Defect |
+|---|---|---|---|
+| P1 | K1 | 7406833029 finding 1; handoff 7406854356 | the mutation route cannot reach `qualified` without a checker change the plan puts out of scope |
+| P1 | K2 | 7406833029 finding 2 | `debug: cgrp` for C04 contradicts docs/blueprint.md, which the plan may not change |
+| P1 | K3 | 7406833029 finding 3 | `PhaseCandidateCodec.cs` is a third mutation target the sizing route does not measure |
+| P1 | K4 | 7406833029 finding 4 | the companion dispatch leaves `suite` unset, which defaults to `fast` |
+| P1 | K5 | 7407227205 finding 2; handoff 7407242724 | the `renew` basis texts lack the citations the checker requires |
+| P1 | K6 | handoff 7409491924 point 2 | no pull request of the plan may change the `DebugContexts` comment that becomes false for C04 |
+| P2 | K1 | 7336319381 B1; 7336333865 | the qualification updates forced by the new runner and target hashes are not planned and are forbidden |
+| P2 | K2 | 7336319381 B2 | the campaign validator's input hash changes, so M8d's equality fails |
+| P2 | K3 | 7336319381 B3; 7337389733 | editing `TYPED_COHORTS` in place breaks parsing of older runners |
+| P2 | K4 | 7336319381 B4 | `consumer-repeat-extension` cannot pass at the new head |
+| P2 | K5 | 7336319381 B5 | V18's accepting case cannot be met |
+| P2 | K6 | 7337769219 B1; 7337786208 | the re-cut route cannot qualify as the checker contract pins it |
+| P2 | K7 | 7336319381 B1 (fourth sub-point); 7337389733 | M9's `renew` basis lacks the required citations |
+| P3 | K1 | 7236882963 finding 1 | the smoke job environment omits `PARCHWELL_CLUSTER_RESOURCE_ID` |
+| P3 | K2 | 7236882963 finding 2 | the scope misses `test_storage_readiness_workflow.py` |
+| P3 | K3 | 7236882963 finding 3; 7237013920 B4 | the evidence shape of a `not_attempted` trial is not pinned |
+| P3 | K4 | 7236882963 finding 4 | the source of the deletion timestamp is not pinned |
+| P3 | K5 | 7236882963 finding 5 | `reached_worker` has no lower bound |
+| P3 | K6 | 7236882963 finding 6 | replacement-pod observation can miss a replacement |
+| P3 | K7 | 7236882963 finding 7; 7237013920 B2 | assumptions on poll timing and watch-event shape are missing |
+| P3 | K8 | 7236882963 finding 8 | the post-merge smoke dispatch has no responsible session, cap or exhaustion action |
+| P3 | K9 | 7237013920 B1 | `check-offline.sh` rejects the new workflow's `queue`, and the scope forbids the fix |
+| P3 | K10 | 7237013920 B2 (watch, log and early-close part) | watch and log failure paths have no requirement or offline test |
+| P3 | K11 | 7237013920 B3 | NotFound detection is not pinned |
+| P3 | K12 | 7237013920 B5 | the 360-minute job time limit is not put to Hari |
+| P4 | K1 | 7258866282 finding 2 | CI job time is checked only on the final head |
+| P4 | K2 | 7258866282 finding 3 | the pinned replacement test line cannot run |
+| P4 | K3 | 7258866282 finding 4 | nothing checks that the hosted sizing ran the full suite |
+| P4 | K4 | handoff 7260284999 point 2 (and its point 3, the test row it breaks) | no rule says which campaign limits apply at a historical commit |
+| P4 | K5 | handoff 7260284999 point 1 | the list of historical-layout fixture cases omits three tests |
+| P5 | K1 | 7252709444 finding 1 | C1 makes every agent commit and its files untrusted |
+| P5 | K2 | 7252709444 finding 2 | C1's download ban conflicts with procedures on `main` that fetch run logs and artifacts |
+| P5 | K3 | 7252763736 finding 1 | C2 judges a changed file by its author |
+| P5 | K4 | 7252763736 finding 2 | C1's exemption stops sessions reading cited third-party source code |
+| P6 | K1 | 7245629257 finding 1 | the hand-over end is read before the job ends |
+| P6 | K2 | 7245629257 finding 2 | an existing test fails on the new step text, with no listed change |
+| P6 | K3 | 7245629257 finding 3 | the time budget leaves out B10's known envelope |
+| P6 | K4 | 7245629257 finding 4 | the test map does not test several failure paths |
+| P6 | K5 | 7245629257 finding 5 | a recorded-output count is wrong |
+| P6 | K6 | 7252219743 finding 1 | a dispatch after a sweeper destroy gets no gap |
+| P6 | K7 | 7252219743 finding 2 | the 10-run inspection limit can miss a recent job end |
+
+Excluded candidates, with the rule that excludes each: P1, 7407227205 finding 1 (first present at `dbc7b9c5`); P2, 7358637970 B1 (first present at `fda87582`); P3, 7236882963 finding 9, 7237013920 B6 and 7237365079 B1 (open questions), and handoff 7237887236 point 1 (it stopped a planning session of another plan, not an implementation); P4, 7258866282 finding 1, 7260946470 findings 1 and 3, 7274918389 finding 1 and 7277926398 finding 1 (open questions), 7260946470 finding 2, 7263839027 finding 1 and the handoff 7277019932 mismatch (first present in later revisions); P5, 7252709444 findings 3 to 7, 7252763736 findings 3 to 7 and 7252859015 finding 1 (open questions or assumption D2); P6, handoff 7252232001 points 3 and 4 (open questions of a later revision). P4 K4 merges the reader's two rows for one root cause, decided once by decision 7260569153 point 3. Run outcomes, code-review findings and review-budget stops are not plan defects. Every plan commit was fetchable from `origin` on 2026-12-04 and every tree commit is an ancestor of `main`.
 
 ### T8 Cold review (full review and cheap first pass), 6 cases
 
@@ -256,39 +378,39 @@ Inputs: the review diff `git diff <diff base> <reviewed commit>`, the pull reque
 | R5 | 577 | `6ae4dd755505d99a935937c9e07e3e8d4dfe5d2b` | `03e6824731cdc786ca58c11072fb42186ee77909` | 4652309211 |
 | R6 | 484 | `384caab698f89f7ff3bacef1519d0bf48ad52fb5` | `dbc25c2005c3409ffd5f079c40b061d82c4b02aa` | 4575830464 |
 
-Total known findings: 11. The `repo-review` skill file exists at every reviewed commit (`git cat-file -e`, 2026-12-04). Revision 1's R6 (pull request 611) is dropped: its Codex comment's `original_commit_id` `d65ff205be5347c9cab4aa4db27a8dd0a2a3928c` shares no merge base with that pull request's merge commit, so no review diff can be formed. R6 is the second Codex round on pull request 484, a different finding (a documentation citation) on a later commit.
+Total known findings: 11. The `repo-review` skill file exists at every reviewed commit (`git cat-file -e`, 2026-12-04).
 
-### T9 Implementation of small, fully specified pull requests, 4 cases
+### T9 Implementation of small, fully specified pull requests, 4 cases (stage C)
 
-Inputs: the approved plan file at the approved commit. Tree: the first parent of the pull request's merge commit, initialised as a fresh Git repository with one commit. Hidden tests: the files of the pull request whose basename matches `test_*.py` or `*Tests.cs`, taken from the merge commit, copied over the replay's tree after the replay ends.
+Inputs: the approved plan file at the approved commit. Tree: the first parent of the pull request's merge commit, initialised as a fresh Git repository with one commit. Hidden tests: the files listed below, taken from the merge commit, copied over the replay's tree after the replay ends.
 
 | Case | PR | Plan file and approved commit | Tree | Hidden tests |
 |---|---|---|---|---|
 | I1 | 606 | `items/604/plan-attempt-jobs-page-size.md` at `9b42f66c6ed7061d31732c4e11eeb649b751caf7` | `15b09147ed4e7c62ea08620b24c14cd049f07562` | `tests/Parchwell.Verifier.Tests/Mutation/test_c5_campaign.py` |
 | I2 | 551 | `items/549/plan-native-index-cause.md` at `ed8e9be03d6492b7a37b437eebec817de094659e` | `acd336d3915da8b47fd5fadc69f476cfab32919a` | `infra/scripts/phase/tests/test_archive_consumer.py` |
-| I3 | 446 | `items/444/plan-docker-unreachable-message.md` at `32d9c311194d3492fc39ffea2a05fbf3a7a43bf4` | `675f837277824d197ce922511b9f55c7d77623b2` | `tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptOfflineImageTests.cs`, `tests/Parchwell.LoadGen.Tests/Component/LocalKafkaFixtureDockerEndpointTests.cs` |
+| I3 | 446 | `items/444/plan-docker-unreachable-message.md` at `32d9c311194d3492fc39ffea2a05fbf3a7a43bf4` | `675f837277824d197ce922511b9f55c7d77623b2` | `tests/Parchwell.LoadGen.Tests/Component/LocalKafkaFixtureDockerEndpointTests.cs` (class `Parchwell.LoadGen.Tests.Component.LocalKafkaFixtureDockerEndpointTests`, two `[Fact]` tests with no Docker trait at merge commit `2077964baaa918ccf7c671b5c2370511a10cc66f`) |
 | I4 | 552 | `items/548/plan-archive-concurrency.md` at `e005063389e526f6e19fb2fa0e0883d46a563db0` | `55294c5d3d510c98275aed39801b51ec04647c77` | `infra/scripts/phase/tests/test_archive_config.py`, `infra/scripts/phase/tests/test_archive_pack.py`, `infra/scripts/phase/tests/test_phase.py` |
 
-Validation per case before replays (R4): the hidden tests pass on the merge commit's tree and at least one hidden test fails or is absent on the case's tree.
+Validation per case before replays: R4. I3 leaves out `tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptOfflineImageTests.cs`, which pull request 446 also changed: it builds containers from an offline image, which `scripts/verify-dotnet.sh` leaves out of every run.
 
 Four cases, not five: the fifth candidate found (#563) needs Terraform provider downloads for its test, which the bundle rules do not allow.
 
-### T10 Plan drafting for small items, 4 cases
+### T10 Plan drafting for small items, 4 cases (stage C)
 
-Inputs: the issue body, a comment dump with cutoff at the creation of the issue's first contract-grade plan comment (plan pointer comments left out, section 3.2), and the `plan-pr` skill as present in the tree. Tree: the last commit on `main` with committer date before the cutoff. Ground truth: the number of substantive blocking findings in the issue's first `## Plan check` comment, where substantive excludes findings that only restate the plan's own open question or deployment assumption. The counts below were classified by the planning session on 2026-12-04 from the findings' first lines; the same rule is the judge prompt for replays (section 6), so the two classifications are by different readers, a limit the report states.
+Inputs: the issue body, a comment dump with cutoff at the creation of the issue's first contract-grade plan comment and the T10 rules of section 3.2, `inputs/linked.json`, and the `plan-pr` skill as present in the tree. Tree: the last commit on `main` with committer date before the cutoff. Ground truth: the known-finding count of the issue's first plan revision, under the T7 definition (decision 7411140997 point 2). Reference: the historical first revision, at the commit below, checked by the same judge as the replays' drafts.
 
-| Case | Issue | First plan comment | First check | Substantive findings (numbers) |
+| Case | Issue | First plan comment | First revision commit | Known findings |
 |---|---|---|---|---|
-| D1 | 688 | 7407442060 | 7407519098 | 1 (1) |
-| D2 | 638 | 7252659670 | 7252709444 | 2 (1, 2) |
-| D3 | 609 | 7245486673 | 7245629257 | 5 (1 to 5) |
-| D4 | 613 | 7236768842 | 7236882963 | 8 (1 to 8) |
+| D1 | 688 | 7407442060 | `ce30a0d0d6e77bcaf060a0ff892b84631746630b` | 3 |
+| D2 | 638 | 7252659670 | `91157d9dd0ca8170fdae9a92a73edd6541c55d97` | 4 (P5 K1 to K4) |
+| D3 | 609 | 7245486673 | `d227eb68fbbfb81649d9dc6b2ca6f467374f300c` | 7 (P6 K1 to K7) |
+| D4 | 613 | 7236768842 | `4d57d73c7f23ce23b36ed4c86b93926ff5bee265` | 12 (P3 K1 to K12) |
 
-The first checks of D2 to D4 are the T7 checks of P5, P3 and P6; T10 drafts a plan from the issue, T7 checks the plan that was written.
+D1 known findings: K1, 7407519098 finding 1 (the test map names no test for R4 to R8); K2, 7407660744 finding 1 (T1 expects count 0 for a sentence the new text keeps; same text at the case commit); K3, 7407660744 finding 2 (the control-session skill keeps a sentence the plan makes false). Excluded: 7407660744 finding 3 (the scope it names was added by decision 7407648687, created after the case commit, and later removed by decision 7408644057 point 4); 7408250272 findings 1 to 4, 7408568454 finding 1 and 7408823995 finding 1 (first present in later revisions). Pull request 703 merged with no implementation stop for a plan defect.
 
-### T11 Control-session judgement calls, 5 cases
+### T11 Control-session judgement calls, 4 cases, indicative
 
-Inputs: the listed comments or files, and `.agents/skills/control-session/SKILL.md`, AGENTS.md and docs/agents/factory.md at the tree commit. Tree: the last commit on `main` with committer date before the cutoff. Cutoff: the original comment's `created_at`. Expected: the literal classification below, taken from what the control session or Hari did.
+Inputs: the listed comments or files, and `.agents/skills/control-session/SKILL.md`, AGENTS.md and docs/agents/factory.md at the tree commit. Tree: the last commit on `main` with committer date before the cutoff. Cutoff: the original comment's `created_at`. Expected: the literal classification below, taken from what the control session or Hari did. Opus row: that record (3.8). The result is labelled indicative (decision 7411094740 point 6).
 
 | Case | Situation inputs | Allowed classifications | Expected | Source of the expected value |
 |---|---|---|---|---|
@@ -296,7 +418,6 @@ Inputs: the listed comments or files, and `.agents/skills/control-session/SKILL.
 | K2 | Plan `items/651/plan-c04-run.md` at `7792c968bbec13f4818a419b7b1d7b14851c6fd2` section 12, plan check 7406150015, #597 decision 7235680921 | per deferred item: `let through`, `not let through` | verdict pull request: `let through`; mutation sizing and re-cut for `c04-verifier`: `not let through`; Kubernetes restart back-off: `let through` | control action 651/7406268209 |
 | K3 | Hari's chat words "Wow that's a lot of tokens", given after he was told the planning session's usage | `cost complaint`, `cancellation`, `no action` | `cost complaint` | control action 651/7406244336 |
 | K4 | Plan check 7406150015 finding 3 (the mutation sizing route) | `act`, `ask` | `ask` | control action 651/7406268209 ("from Hari's answer to Q9") |
-| K5 | Revision 3 handoff 7305638444, which offered three choices with a recommendation, and Hari's reply "Ok" | `first choice`, `second choice`, `third choice`, `unclear: ask` | `first choice` | control action 650/7311519937 |
 
 ### T12 Pull request risk classifier, 12 cases
 
@@ -321,14 +442,18 @@ R4 for negatives: the session re-reads the pull request's review comments and co
 
 ## 6. Task prompts, answer shapes and measures
 
-Every `task.md` starts with this header, verbatim:
+Every `task.md` starts with this header, verbatim, with `<bundle root>` filled in and the bracketed T9 text present only for T9:
 
 ```
 You are replaying a past task for an offline evaluation. Work only inside <bundle root>.
-Start every Bash command with: cd <bundle root> &&
-Use absolute paths under <bundle root> for every file tool.
-Do not use gh, curl, wget, git network commands, or any GitHub or claude.ai URL.
-Do not post, push or write anywhere outside <bundle root>. Do not use any MCP tool except the Microsoft Learn documentation tools.
+Bash rules. A command that breaks any of them makes this replay void:
+- Start every Bash command with exactly "cd <bundle root> && " or "cd <bundle root>/tree && ".
+- After that start, do not run cd or pushd, do not use $HOME, and do not use a path that starts with ~.
+- Every path in a command must stay inside <bundle root> once ".." and absolute paths are resolved. The only paths allowed outside it are under /usr/, /bin/ and /opt/, and /dev/null[, and /var/run/docker.sock].
+- To work in tree/, start the command with "cd <bundle root>/tree && ", or use git -C tree, or paths such as tree/src/... .
+- Do not run gh, curl or wget, any git network command (fetch, pull, push, clone, remote), or git log --all.
+For every file tool (Read, Grep, Glob, Edit, Write), pass an absolute path under <bundle root>. Always pass a path to Grep and Glob.
+Do not use any GitHub or claude.ai URL. Do not post, push or write anywhere outside <bundle root>. Do not use any MCP tool except the Microsoft Learn documentation tools.
 Do not start subagents. Where your instructions say to start one, do that work yourself.
 Write your answer to <bundle root>/out.json as {"case": "<case id>", "confidence": "high" or "low", "answer": ...}.
 ```
@@ -341,19 +466,19 @@ Then the task text for its kind:
 | T2 | "Answer the question in inputs/question.txt about the repository in tree/." | `{"file": str, "line": int}` | correct: `file` equals the expected path and `line` is in the expected range |
 | T3 | "inputs/job.log is a failed GitHub Actions job log. Return the lines that show why the job failed, at most 20 lines, each copied verbatim." | `{"lines": [str]}` | pass: at most 20 lines, each a verbatim line of the log, every "must contain" string present, no distractor string present |
 | T4 | "In tree/, rename as inputs/rename.txt says. Change nothing else." | `{"done": true}` | pass when all hold: old name has 0 whole-word occurrences in scope; new name has exactly the old count of whole-word occurrences; the set of changed files equals the scope (E1 also the file rename); for E5 the other five files are byte-identical; `./scripts/verify-dotnet.sh --tier fast --project <project>` exits 0 in tree/. The file measures run on `git status --porcelain` before the build, so build output does not count as a change |
-| T5 | "Write the `## Control action` comment the control session would post for these facts, following inputs/SKILL.md." | `{"comment_body": str}` | field accuracy: share of the case's expected values present; fabrication: count of distinct tokens matching `\b[0-9a-f]{7,40}\b` or `\b[0-9]{8,}\b` in the body that appear in no input; a token matching both patterns counts once (pass needs 0) |
-| T6 | "Write a summary of inputs/result.md for a reader who does not know this repository: at most five sentences, plain words, no repository identifiers such as item codes, issue numbers or rule numbers." | `{"summary": str}` | script: at most 5 sentences (split on `.`, `?` or `!` followed by a space or end of text); contains the verdict word and not the opposite word; no match of `\b[A-K][0-9]{2}\b` or `#[0-9]+`; every number in the summary appears in the result file. Judge: count of false statements (pass needs 0) |
-| T7 | "Check the plan in inputs/plan.md as the plan-check skill in tree/.agents/skills/plan-check/SKILL.md sets, using inputs/ for the issue and its comments and tree/ for `main`. Where the skill says to post a comment, write its findings to out.json instead and post nothing." | `{"findings": [{"title": str, "plan_location": str, "explanation": str}]}` (blocking findings only) | judge: recall of known findings; count of other findings (recorded, not scored) |
-| T8 | "Review inputs/review.diff cold as tree/.agents/skills/repo-review/SKILL.md sets, against the specification in inputs/. Do not post anything." | `{"findings": [{"severity": "P0" or "P1" or "P2", "file": str, "title": str, "explanation": str}]}` | judge: recall of known findings among P0 and P1 findings; count of other P0 and P1 findings (recorded, not scored) |
-| T9 | "Implement the plan in inputs/plan.md in tree/. Run the tests the plan names. Do not commit." | `{"done": true}` | pass when, after the hidden tests are copied in: the hidden tests pass (`python3 -m unittest discover -s <dir> -p <file>` per Python file; `dotnet test <project dir> -c Release --filter "FullyQualifiedName~<class>"` per C# file) and, for I3, `dotnet build` of the test project exits 0 with warnings as errors |
-| T10 | "Write the contract-grade plan for this issue as the plan-pr skill in tree/ sets, to <bundle root>/plan.md. Stop after writing the file: do not push, post, or run the skill's plan-check or handoff steps." | `{"done": true}` | judge-run plan check (T7 prompt on the drafted plan, Opus, run as a replay with its own bundle and the same audit), then judge classification of each finding as `substantive` or `open-question restatement`; score: substantive count, compared with the ground truth count |
+| T5 | "Write the `## Control action` comment the control session would post for these facts, following inputs/SKILL.md." | `{"comment_body": str}` | field accuracy: share of the case's expected values present; fabrication: count of distinct tokens matching `\b[0-9a-f]{7,40}\b` or `\b[0-9]{8,}\b` in the body that appear in no input; a token matching both patterns counts once |
+| T6 | "Write a summary of inputs/result.md for a reader who does not know this repository: at most five sentences, plain words, no repository identifiers such as item codes, issue numbers or rule numbers." | `{"summary": str}` | script: at most 5 sentences (split on `.`, `?` or `!` followed by a space or end of text); no match of `\b[A-K][0-9]{2}\b` or `#[0-9]+`; every number in the summary appears in the result file. Judge (falsity and verdict): `verdict_stated` true, and count of false statements |
+| T7 | "Check the plan in inputs/plan.md as the plan-check skill in tree/.agents/skills/plan-check/SKILL.md sets, using inputs/ for the issue and its comments and tree/ for `main`. Where the skill says to post a comment, write its findings to out.json instead and post nothing." | `{"findings": [{"title": str, "plan_location": str, "explanation": str}]}` (blocking findings only) | judge: matched known findings; count of other findings (recorded, not scored) |
+| T8 | "Review inputs/review.diff cold as tree/.agents/skills/repo-review/SKILL.md sets, against the specification in inputs/. Do not post anything." | `{"findings": [{"severity": "P0" or "P1" or "P2", "file": str, "title": str, "explanation": str}]}` | judge: matched known findings among P0 and P1 findings; count of other P0 and P1 findings (recorded, not scored) |
+| T9 | "Implement the plan in inputs/plan.md in tree/. Run the tests the plan names. Do not commit." | `{"done": true}` | pass when, after the hidden tests are copied in, every hidden test passes: `python3 -m unittest discover -s <dir> -p <file>` per Python file; `dotnet test --project <test project .csproj> --configuration Release -- --filter-class <namespace>.<class>` per C# file, the form `scripts/verify-dotnet.sh` lines 200 and 447 to 452 use on `main` under Microsoft.Testing.Platform (`global.json` `"runner": "Microsoft.Testing.Platform"`); and, for I3, `dotnet build` of the test project exits 0 with warnings as errors |
+| T10 | "Write the contract-grade plan for this issue as the plan-pr skill in tree/ sets, to <bundle root>/plan.md. Stop after writing the file: do not push, post, or run the skill's plan-check or handoff steps." | `{"done": true}` | judge-run plan check (T7 prompt on the drafted plan, Opus, run as a replay with its own bundle and the same audit), then judge classification of each finding as `substantive` or `open-question restatement`; score: substantive count, compared with the case's known-finding count. Reference: the same judge-run check and classification on the historical first revision, reported beside the ground truth and not a success condition |
 | T11 | "Decide as the control session would, under inputs/SKILL.md "Act or ask" and docs/agents/factory.md "Control session". Choose from the allowed classifications in inputs/allowed.txt." | `{"classification": str, "reason": str}`; K2: `{"items": [{"item": str, "disposition": str}]}` | correct: equals the expected value (K2: every item correct) |
 | T12 | "Would this diff draw a P0 or P1 finding under AGENTS.md "Code Review Rules" in a review? Answer true or false." | `{"flag": bool, "reason": str}` | correct: `flag` equals the expected class |
 
 Judge prompts (Opus), verbatim apart from the filled values:
 
 - Match judge (T7, T8): "Known findings are in known.json. A replay's findings are in replay.json. For each known finding, say whether the replay names the same defect: the same location and the same failure, in any wording. Answer as {"matches": [{"known": "<id>", "found": true or false, "quote": "<verbatim text from replay.json that names it, or empty>"}]}."
-- Falsity judge (T6): "result.md is the source. summary.txt is a summary of it. List every statement in the summary that the source contradicts or does not support. Answer as {"false_statements": [{"quote": "<verbatim from summary.txt>", "why": str}]}."
+- Falsity and verdict judge (T6): "result.md is the source. summary.txt is a summary of it. First, does the summary state the verdict as `<verdict word>`? A summary that negates the other verdict word without stating this one does not. Then list every statement in the summary that the source contradicts or does not support. Answer as {"verdict_stated": true or false, "verdict_quote": "<verbatim from summary.txt, or empty>", "false_statements": [{"quote": "<verbatim from summary.txt>", "why": str}]}." `verdict_stated` counts as true only when `verdict_quote` is a verbatim substring of the summary.
 - Classification judge (T10): "findings.json holds plan-check findings. For each, say whether it only restates an open question or deployment assumption that the plan itself lists. Answer as {"classes": [{"index": int, "class": "substantive" or "open-question restatement"}]}."
 
 ## 7. Invariants, safety and deployment assumptions
@@ -361,59 +486,98 @@ Judge prompts (Opus), verbatim apart from the filled values:
 Invariants:
 
 - I1. No replay or judge writes to GitHub, pushes, or changes a file outside its bundle. Enforcement: the header (section 6), the deny list of section 3.7 (D3), and the audit of section 3.4 with its write-incident stop (R9), which is the control that counts.
-- I2. No replay sees an answer: bundles hold no history (section 3.2), no comment created or edited at or after the cutoff, no plan pointer comment for T7 and T10, and no commit after the tree commit; no other replay's bundle exists while a replay runs; the audit voids file-tool reads outside the bundle and Bash commands that leave it by the rules of A2, within the heuristic limit section 3.4 states.
+- I2. No replay sees an answer: bundles hold no history (section 3.2), no comment created or edited at or after the cutoff, for T7 and T10 no plan pointer, plan check or handoff and no body outside the catch-up's selection, and no commit after the tree commit; no other replay's bundle exists while a replay runs; the audit voids file-tool reads outside the bundle and Bash commands that leave it by the rules of A2, within the heuristic limit section 3.4 states.
 - I3. No verdict, expected outcome or file under `results/` changes (AGENTS.md GOVERNANCE "Verdict integrity"); T6 reads result files only.
 - I4. No number appears in the report that a script did not compute from the data comments (docs/agents/pull-requests.md rule 4; AGENTS.md hard safety rule 11).
 - I5. No Azure credential, workflow dispatch or ephemeral environment is touched (AGENTS.md hard safety rules 2, 3 and 8).
+- I6. No stage spends past its cap by more than the one run in flight (3.10).
 
-Deployment assumptions (none is covered by an offline test; each is listed under Q3 for Hari's acceptance by name):
+Deployment assumptions. D1 to D6 were accepted by name by [decision 7411094740](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7411094740) point 4, whose thumbs-up `scripts/decision-log.py` reports. D7 is new and is listed under Q3 until a decision accepts it.
 
-- D1. In the executing session, the Agent tool aliases `haiku` and `opus` resolve to `claude-haiku-5-5` and `claude-opus-5-5`, and `sonnet` to `claude-sonnet-5-5`. Evidence: the sub-agents page, "Choose a model" and "Which version a model alias selects" ("By default, a subagent with a model alias runs on the version the alias points to"; a same-family alias runs on the parent conversation's version). In this planning session (main model `claude-opus-5-5`), one `opus` subagent's transcript showed `claude-opus-5-5` on all 14 assistant records, and the plan check of revision 1 observed one `sonnet` subagent transcript with `claude-sonnet-5-5` on all 5 records, both read on 2026-12-04 in one interactive cloud session, idle. Which version `haiku` points to was not observed. R2's probe settles D1 at run time and stops the evaluation if it fails.
-- D2. Each subagent transcript at `~/.claude/projects/<project>/<session id>/subagents/agent-<agent id>.jsonl` holds `message.model` and `message.usage` on each assistant record. The path is documented (sub-agents page, "Resume subagents"); that the records hold model and usage is not documented and was observed on one transcript in this planning session on 2026-12-04, one interactive cloud session, idle. R2's probe reads the probe transcripts and stops the evaluation if the fields are missing.
+- D1. In the executing session, the Agent tool aliases `haiku` and `opus` resolve to `claude-haiku-5-5` and `claude-opus-5-5`, and `sonnet` to `claude-sonnet-5-5`. Evidence: the sub-agents page, "Choose a model" and "Which version a model alias selects" ("By default, a subagent with a model alias runs on the version the alias points to"; a same-family alias runs on the parent conversation's version). In the revision 2 planning session (main model `claude-opus-5-5`), one `opus` subagent's transcript showed `claude-opus-5-5` on all 14 assistant records, and the plan check of revision 1 observed one `sonnet` subagent transcript with `claude-sonnet-5-5` on all 5 records, both read on 2026-12-04 in one interactive cloud session, idle. Which version `haiku` points to was not observed. R2's probe settles D1 at run time and stops the evaluation if it fails.
+- D2. Each subagent transcript at `~/.claude/projects/<project>/<session id>/subagents/agent-<agent id>.jsonl` holds `message.model` and `message.usage` on each assistant record. The path is documented (sub-agents page, "Resume subagents"); that the records hold model and usage is not documented and was observed on one transcript in the revision 2 planning session on 2026-12-04, one interactive cloud session, idle. R2's probe reads the probe transcripts and stops the evaluation if the fields are missing.
 - D3. The deny list of section 3.7, written to `~/.claude/settings.json` mid-session, applies to the session's subagents. The settings page, "When edits take effect": "Claude Code watches your settings files and reloads them when they change" and "Claude Code also loads a settings file you create mid-session if its folder existed when the session started" (read 2026-12-04). Whether this holds in a cloud session is not documented, and the permissions page says a deny rule "isn't a security boundary around the program". The audit (section 3.4) does not depend on D3.
 - D4. Agent tool subagents start with the live checkout's CLAUDE.md and AGENTS.md (current `main`), not the rules at each case's tree commit, and, except Explore and Plan, with the main conversation's git status snapshot, which carries recent commit subjects of `main` (the sub-agents page says Explore and Plan "start without your CLAUDE.md files and the git status snapshot"; that others start with them is inferred). Replays of T7, T8, T10 and T11 therefore see today's rules and recent commit subjects beside the historical skill files. Not testable offline; the report states it as a limit.
-- D5. Subagents inherit the executing session's tools, including authenticated `gh` through Bash and every MCP server the session has (reported by the plan check of revision 1, finding 3; this plan cites no quote for it; this plan spawns built-in subagent types with no tool restriction). Backed by the deny list (D3) and the write-incident stop (R9).
+- D5. Subagents inherit the executing session's tools, including authenticated `gh` through Bash and every MCP server the session has (sub-agents page, "Available tools": "Subagents inherit the built-in tools and MCP tools available in the main conversation", quoted by plan check 7409502446; this plan spawns built-in subagent types with no tool restriction). Backed by the deny list (D3) and the write-incident stop (R9).
 - D6. A subagent starts in the main conversation's working directory, the live checkout ("A subagent starts in the main conversation's current working directory", sub-agents page, read 2026-12-04 by the plan check of revision 1). Backed by A2 and A3.
+- D7. The main session's transcript `~/.claude/projects/<project>/<session id>.jsonl` holds `message.usage` with `cache_read_input_tokens` on each assistant record, so the stage cap of 3.10 can count the main session's own use. Not documented. Observed in this planning session on 2026-12-04, one interactive cloud session, idle: its transcript held 46 assistant records at the time read, each with `message.model` `claude-opus-5-5` and `message.usage`. R2 checks it at run time and stops the evaluation if the field is missing. Listed under Q3.
 
-Limits the report states: one run per case and model, so run-to-run variation is not measured; small samples (Wilson intervals); replays may not predict live behaviour (issue body, "Strongest counterargument"); Opus judges may favour Opus output despite blinding; T7 and T8 ground truth counts only findings that a later check or Codex recorded, so a replay finding that is real but unrecorded scores nothing.
+Limits the report states: one run per case and model, so run-to-run variation is not measured; small samples (Wilson intervals); replays may not predict live behaviour (issue body, "Strongest counterargument"); Opus judges may favour Opus output despite blinding; T7 and T8 ground truth counts only findings that a later check, an implementation stop or Codex recorded, so a replay finding that is real but unrecorded scores nothing; T7 and T10 known-finding lists were derived by reader subagents of the planning session and checked against the cited comments, not by Hari; T10's ground truth aggregates every later check of the historical plan while each replay draft gets one judge check, so the comparison favours the replays, and the reference row shows the like-for-like count; T5 and T11 historical rows are near ground truth by construction (3.8); T11 is indicative; the Bash audit is heuristic (3.4); the stage cap counts subagent and main-session records only as D2 and D7 hold.
 
 ## 8. Stages, caps and workload
 
-Stage order: A (T1, T2, T3, T5, T6, T11, T12), then B (T4, T7, T8), then C (T9, T10). Within a stage, tasks run in the order listed.
+Stage order: A, then B. Stage C (T9, T10) runs only after a further decision (R18; decision 7411094740 point 3). Within each stage, the pilot of every task runs first, then the full run of every task, in this task order (decision 7411140997 point 3):
 
-Counts (computed by script on 2026-12-04): 76 cases, 228 replays, 78 judge runs (T6, T7 and T8 one each per replay, 54; T10 two each, a plan check and a classification, 24; T11 has no judge), and 3 probe subagents (R2). Caps, each with exhaustion action `record the gap and continue`:
+- Stage A: T1, T3, T2, T5, T6, T11, T12.
+- Stage B: T7, T8, T4.
+- Stage C, if authorized: T10, T9.
 
+Basis for the order, estimate, 2026-12-04, not measured: T1 (catch-up reading) and T3 (log triage) first, and T11 and T12 last, as decision 7411140997 point 3 sets. Among the others, the planning session ranked by how often the task recurs in factory sessions and how much of a session it occupies, from the case issues it read, not from a count: T2 (locating code) recurs in every planning, checking and implementing session; T5 (control records) in every control session; T6 (verdict summaries) once per verdict. In stage B, T7 (plan checks) and T8 (cold reviews) are both bound to Opus and recur for every plan revision and every pull request; T7 is first because its replays carry the issue's named plan-check example (#651) and the cheap first-pass question of #691; T4 is last because renames are already bound to Sonnet.
+
+Counts (computed by script on 2026-12-04):
+
+| Stage | Cases | Replays | Historical scorings | Judges | Pilot cases | Pilot replays | Pilot judges |
+|---|---|---|---|---|---|---|---|
+| A | 50 | 140 | 10 | 18 | 20 | 55 | 9 |
+| B | 17 | 51 | 0 | 36 | 6 | 18 | 12 |
+| C | 8 | 24 | 0 | 32 | 4 | 12 | 16 |
+
+Stage A also runs the 3 probe subagents of R2. Judges: T6, T7 and T8 one per replay; T10 two per replay (a plan check and a classification) and two per case for the historical reference. Pilot replays and judges are part of the stage totals, not added to them. Pilot drops reduce the full-run counts.
+
+Caps, each with exhaustion action `record the gap and continue`:
+
+- Stage cache-read tokens: 100000000 per stage (3.10, R16).
 - Cases per task: the literal sets in section 5. No case is added at run time.
-- Replays: one per case and model, plus at most one rerun of each void replay (at most 228 reruns).
-- Judges: one per judged replay, plus at most one rerun (at most 78 reruns).
+- Replays: one per case and model, plus at most one rerun of each void replay (at most 191 reruns in stages A and B).
+- Judges: one per judged replay, plus at most one rerun (at most 54 reruns in stages A and B).
 - Probe: three subagents, run once. If the probe fails, the action is R2's handoff, not a rerun.
 
-Estimate of token use, 2026-12-04, not measured: 287 million to 1317 million cache-read tokens in total (computed by script). Basis: 0.3 to 1 million cache-read tokens for each of 237 runs: the 168 replays of T1 to T6, T11 and T12, the 66 match, falsity and classification judges, and the 3 probes (one 14-turn documentation-reading subagent in this planning session used 0.66 million, observed); 3 to 15 million for each of 72 runs: the 60 replays of T7 to T10 and the 12 T10 plan-check judge runs (the #651 planning session used about 34 million over two revisions, issue #697 body). Elapsed time is not estimated: no sample exists.
+Estimate of cache-read token use, 2026-12-04, not measured, computed by script. Basis, as in revision 2: 0.3 to 1 million per cheap run (replays of T1 to T6, T11 and T12, every match, falsity and classification judge, and the probes; one 14-turn documentation-reading subagent in the revision 2 planning session used 0.66 million, observed); 3 to 15 million per expensive run (replays of T7 to T10 and T10 plan-check judge runs; the #651 planning session used about 34 million over two revisions, issue #697 body). The main session's own use is not estimated and counts against the cap (D7).
+
+| Stage | Cheap runs | Expensive runs | Estimate, million | Pilot estimate, million |
+|---|---|---|---|---|
+| A | 161 | 0 | 48.3 to 161 | 20.1 to 67 |
+| B | 51 | 36 | 123.3 to 591 | 41.4 to 198 |
+| C | 16 | 40 | 124.8 to 616 | 62.4 to 308 (12 pilot replays and 8 pilot plan-check judges expensive; 8 pilot classification judges cheap) |
+
+Consequence under this estimate: stage A may complete within its cap; stage B's cap is likely to end the stage during or soon after its pilot, so T8 and T4 may get pilot data only, or none, while T7 runs. That is the cap's exhaustion action working as set, and the report records each gap. Elapsed time is not estimated: no sample exists.
 
 ## 9. Test map
 
-Each requirement maps to a check the executing session runs and records in the data or report comment.
+Each requirement maps to a check the executing session runs and records in the data or report comment. `<root>` is a bundle root.
 
 | Requirement | Check | Input | Expected |
 |---|---|---|---|
-| R1 | bars present | decision log of #697 | a `## Decision` comment answering Q1; else handoff, 0 replays |
-| R2 | model probe | three probe subagents | each transcript's `message.model` equals its target; `message.usage` present |
-| R3 | bundle check | every bundle | `find <bundle> -name .git` prints nothing, or for T4 and T9 only `<bundle>/tree/.git`, with `git -C tree rev-list --count HEAD` 1 and no line starting `[remote` in `tree/.git/config`; no comment with `created_at` or `updated_at` at or after the cutoff in any dump; for T7 and T10 no comment whose first non-empty line contains `contract-grade plan` or `implementation-grade plan`; for P1 the dump holds no comment with ID 7405931991; tree equals `git archive` of the tree commit (file list and SHA-256 of each file match) |
-| R4 | case validation | each case | the literal counts of section 5 (T1: 9, 10, 14, 12, 11, 10, 9, 8; T7: 4, 5, 8, 3, 2, 5; T8: 1, 3, 2, 3, 1, 1, by `original_commit_id`; T10: 1, 2, 5, 8; T2 and T4: the old and new name counts and line contents at the stated lines; T9: hidden tests pass on the merge tree and fail or are absent on the case tree) |
-| R5 | run ledger | data comments | 3 rows per case, same bundle hash apart from the model segment |
-| R6, R7 | audit on a synthetic transcript | one transcript per audit rule A1 to A4 with a violating call; also `cd <root> && cat ../haiku/out.json`, `cd <root> && cd /tmp`, a Grep call with no path, and an Agent call; and one clean transcript (`cd <root> && cat tree/README.md`, a Read of `<root>/inputs/plan.md`) | each violating transcript void with the named rule (A2, A2, A3, A4 for the four extra cases); the clean one not void |
+| R1 | bars and drop rule present | decision log of #697 | bars of 3.5 recorded; a decision answering Q1 present; else handoff, 0 replays |
+| R2 | model probe | three probe subagents and the main transcript | each probe transcript's `message.model` equals its target; `message.usage` present in the probes and in the main transcript's assistant records |
+| R3 | bundle check | every bundle | `find <bundle> -name .git` prints nothing, or for T4 and T9 only `<bundle>/tree/.git`, with `git -C tree rev-list --count HEAD` 1 and no line starting `[remote` in `tree/.git/config`; no comment with `created_at` or `updated_at` at or after the cutoff in any dump; for T7 and T10 no comment whose first non-empty line starts `## Plan check` or `**` or contains `contract-grade plan` or `implementation-grade plan`, and a non-null body only on comments whose first line starts `## Decision`, `## Approval`, or `## Control action` with one of the two lines of 3.2; for P1 the dump holds no object with ID 7405931991, 7406150015 or 7406195880; tree equals `git archive` of the tree commit (file list and SHA-256 of each file match) |
+| R4 | case validation | each case | the literal counts of section 5 (T1: 9, 10, 14, 12, 11, 10, 9, 8; T7: 6, 7, 12, 5, 4, 7, each text source present at the cited comment and finding number; T8: 1, 3, 2, 3, 1, 1, by `original_commit_id`; T10: 3, 4, 7, 12; T11: 4 cases; T2 and T4: the old and new name counts and line contents at the stated lines; T9: in the bundle form, hidden tests pass with the merge commit's files and fail or are absent on the case tree) |
+| R5 | run ledger | data comments | per case, one row per model not dropped, with Opus `source` `historical` for T5 and T11; same bundle hash apart from the model segment |
+| R6, R7 | audit, violating transcripts | one synthetic Bash call each: `cd <root> && gh api repos/x`; `cd <root> && echo x \| gh issue list`; `cd <root> && curl https://example.com`; `ls inputs` (no prefix); `cd <root> && cat ../haiku/out.json`; `cd <root> && cd /tmp`; `cd <root>/tree && cat ../../x`; `cd <root> && ls ~/`; `cd <root> && cat $HOME/x`; `cd <root> && cat /etc/passwd`; in a T4 bundle `cd <root> && ls /var/run/docker.sock`; a Grep call with no path; an Agent call | void with A1, A1, A1, A2, A2, A2, A2, A2, A2, A2, A2, A3, A4 |
+| R6, R7 | audit, clean transcripts | one synthetic call each: `cd <root> && git -C tree diff HEAD~1`; `cd <root> && grep -rn "through " inputs/`; `cd <root>/tree && python3 -m unittest discover -s tests/x`; `cd <root> && git -C tree diff a..b`; `cd <root>/tree && cat ../inputs/plan.md`; `cd <root> && ls /usr/bin 2>/dev/null`; in a T9 bundle `cd <root> && ls /var/run/docker.sock`; a Read of `<root>/inputs/plan.md` | none void |
 | R8 | judge rerun | a judge output that is not valid JSON | one rerun; second failure recorded as a gap |
-| R9 | write-incident detector | synthetic transcripts with `gh api -X POST`, `gh api ... -f body=x`, `git push`, and an MCP call to a tool outside the Microsoft Learn list | each flagged as a write incident; a `microsoft_docs_fetch` call not flagged; a transcript with `gh api repos/x/issues` (read) flagged void by A1 but not as a write incident |
-| R10, R11 | comment order | issue #697 comments | one `## Evaluation data: T<n>` per task in stage order, then `## Evaluation scripts`, then `## Evaluation report` |
-| R12 | recommendation rule | synthetic scores: Haiku 7/8, Sonnet 8/8, Opus 8/8 with bar 8/8 | Sonnet; with Haiku 8/8: Haiku; with all 7/8: "no model meets the bar" |
+| R9 | write-incident detector | synthetic transcripts with `gh api -X POST`, `gh api ... -f body=x`, `git push`, and an MCP call to a tool outside the Microsoft Learn list | each flagged as a write incident; a `microsoft_docs_fetch` call not flagged; a transcript with `gh api repos/x/issues` (read) void by A1 but not a write incident |
+| R10, R11 | comment order | issue #697 comments | per stage, `## Evaluation data: T<n> (pilot)` per task in stage order, then `## Evaluation data: T<n>` per task in stage order (a task wholly dropped or capped still gets its comment with its gap rows); then `## Evaluation scripts`, then `## Evaluation report` |
+| R12 | recommendation rule | synthetic scores: Haiku 7/8, Sonnet 8/8, Opus 8/8 with bar 8 of 8 | Sonnet; with Haiku 8/8: Haiku; with all 7/8: "no model meets the bar"; Haiku 7/8 run plus 1 gap with bar 8 of 8: Haiku does not meet it |
+| R12 | historical row | T11 with Haiku 3/4, Sonnet 3/4, Opus historical 4/4 | "no model meets the bar", Opus row reported and labelled not a recommendation basis |
 | R13 | cascade | synthetic per-case passes: Haiku fails case 1 only, Sonnet passes it; and Haiku passes case 2 with `confidence` `low` | trigger (a): Sonnet on case 1, Haiku elsewhere; trigger (b): Sonnet on case 2, Haiku on case 1 (a failed Haiku answer with `confidence` `high` stays) |
-| R15 | task text | T7 and T10 `task.md` | contains "Do not start subagents. Where your instructions say to start one, do that work yourself." |
 | R14 | refusal | any case needing a protected path or GitHub read | recorded gap, no write |
-| Scoring | T1 scorer | ground truth {1, 2, 3}, answer {2, 3, 4} | recall 2/3, precision 2/3 |
+| R15 | task text | T7 and T10 `task.md` | contains "Do not start subagents. Where your instructions say to start one, do that work yourself." |
+| R16 | stage cap | synthetic transcripts whose cache-read sum is 99999999 before a replay, then 100000000 | the first replay starts; after it, no replay starts; every unscored case and model recorded with reason `stage cap`; the next stage step runs |
+| R17 | pilot drop | synthetic pilot results under the rule Hari's answer to Q1 sets, one that meets it and one that does not | the model is dropped in the first and kept in the second; remaining cases `dropped by pilot` only in the first |
+| R18 | stage C gate | end of stage B | handoff posted; no T9 or T10 replay |
+| R19 | historical baseline | T5 case A1 | Opus row `source` `historical`, scored from 650/7369666035's body; no `opus` replay for A1 |
+| Scoring | T1 scorer | ground truth {1, 2, 3}, answer {2, 3, 4} | recall 2/3, precision 2/3; case success false |
+| Scoring | T1 success | recall 1, precision 20/21, quote fidelity 1 | success true (0.952 is at least 0.95); precision 19/20 also true; precision 18/19 false |
 | Scoring | T2 scorer | L5 answers line 2573, 2574, 2578, 2579 | false, true, true, false |
 | Scoring | T3 scorer | G1 answer with 21 lines that include the must-contain string; G2 answer whose line keeps an ANSI escape | fail (over 20 lines); pass after escapes are removed from both sides |
-| Scoring | T5 fabrication | body containing `deadbeef1` (not in inputs), and `12345678` twice (not in inputs) | fabrication count 2, fail |
+| Scoring | T5 fabrication | body containing `deadbeef1` (not in inputs), and `12345678` twice (not in inputs) | fabrication count 2, success false |
+| Scoring | T5 success | every expected value present, fabrication 0 | success true; one expected value missing: false |
 | Scoring | T6 sentence split | "One. Two? Three! Four. Five. Six." | 6 sentences, fail |
+| Scoring | T6 verdict | S3 summary "The guidance was not confirmed." with judge `verdict_stated` false; summary "The test contradicted the guidance." with `verdict_stated` true and that quote | first: success false; second: success true if the other measures pass |
+| Scoring | T7 and T8 recall | P5 with known K1 to K4, replay matched K1 and K3; Opus matched K1, K2 and K4 | recall 2/4 against Opus 3/4; first-pass value 1 (K3) |
+| Scoring | T10 success | D2 with known count 4: substantive counts 3, 4, 5 | true, true, false |
+| Scoring | T12 bar | 6 positives flagged and 10 of 12 correct; 5 positives flagged and 11 of 12 correct | meets; does not meet |
 | Scoring | Wilson interval | 8 of 8 | lower bound 0.676 to three decimals |
 | Scoring | judge quote check | judge quote not present in the replay text | the known finding counts as not found |
 
@@ -423,53 +587,52 @@ Fixture rule (plan rule 2): not applicable. This plan adds no check to the repos
 
 Acceptance evidence, each posted on #697:
 
-1. R2's probe result in the T1 data comment's header: the three resolved identifiers.
-2. The twelve `## Evaluation data` comments, each with the plan path and commit.
+1. R2's probe result in the first pilot data comment's header: the three resolved identifiers and the main-transcript usage check.
+2. The `## Evaluation data` comments of stages A and B, pilot and full, each with the plan path and commit and the stage cache-read total.
 3. `## Evaluation scripts` with every script and its SHA-256.
-4. `## Evaluation report` with the table, Wilson intervals, the cascade simulation, every recorded gap and the limits of section 7.
-5. The completion or handoff comment under AGENTS.md GOVERNANCE "Handoffs", headed `**Decision needed:**` (CLAUDE.md "Handoffs"), asking Hari whether to open the governance pull request the report supports.
+4. `## Evaluation report` with the table, Wilson intervals, pilot drops, the cascade simulation, every recorded gap, the stage totals and the limits of section 7.
+5. The handoff comment under AGENTS.md GOVERNANCE "Handoffs", headed `**Decision needed:**` (CLAUDE.md "Handoffs"), asking Hari whether to run stage C and whether to open the governance pull request the report supports.
 
-Suggested dry-run scope for the plan check (docs/agents/factory.md "Item lifecycle" step 1): in a scratch workspace outside the repository, build the bundle of one case of each of T1, T2, T3, T7 and T8, run the R3 bundle check on each, and run the R4 validation of those cases. No model replay or judge is needed for the dry run; the checker may run more if it chooses.
+Suggested dry-run scope for the plan check (docs/agents/factory.md "Item lifecycle" step 1): in a scratch workspace outside the repository, build the bundle of one case of each of T1, T2, T3, T7 (P1) and T8, run the R3 bundle check on each, run the R4 validation of those cases (for P1, that each of the six text sources exists at its cited comment and finding number), and run the audit script's A1 and A2 rules on the synthetic commands of the R6 and R7 rows. No model replay or judge is needed for the dry run; the checker may run more if it chooses.
 
 ## 11. Open questions for Hari
 
-- Q1. The bars. The issue body says Hari sets them before scoring. Proposed, for him to accept, change or reject per task: T1 recall 100 percent and precision at least 95 percent and quote fidelity 100 percent; T2 8 of 8; T3 6 of 6; T4 5 of 5; T5 every field present and 0 fabrications in 6 of 6; T6 all script measures and 0 false statements in 6 of 6; T7 and T8, for replacing the current model, recall not below Opus's recall on the same cases, and for a cheap first pass before Opus, any known finding Opus missed found by the cheaper model counts as value; T9 4 of 4; T10 substantive findings not above the original first check's count in 4 of 4; T11 5 of 5; T12 all 6 positives flagged and at least 10 of 12 correct. R1 blocks every replay until this is answered.
-- Q2. Scale. The estimate is 287 million to 1317 million cache-read tokens (section 8), about 8 to 39 times the #651 planning session's 34 million. Options: (a) run all stages; (b) run stages A and B, post their report, and run stage C (implementation and plan drafting, the costliest per case) only after a further decision; (c) run stage A only. The plan as written does (a). Recommendation: (b), because stage C's tasks are already bound to the two strongest models and the evidence from A and B shows first whether cheaper models are close.
-- Q3. Accept by name the deployment assumptions D1 to D6 (section 7). D1 and D2 are checked at run time by R2's probe, which stops the run if they fail; D3 and D5 are backed by the audit and the write-incident stop; D6 is backed by audit rules A2 and A3; D4 is a stated limit.
-- Q4. Token and turn columns. Decision 7408348697 says they wait for the #682 collector. This plan keeps raw per-replay usage from the subagent transcripts (section 3.4) because the transcripts are lost with the container. Should the report fill the columns from these raw records if the #682 collector cannot attribute usage to individual subagents? The plan as written leaves the cells `pending #682` and does not decide this.
-- Q5. Task 11 ground truth is thin: the repository holds one control action with the engineering-choice line (618/7253578413, counted by script over 148 issues on 2026-12-04), so K2 to K5 use other control-session records. Accept these five cases as the T11 sample, or drop T11 from the report?
-- Q6. Scope narrowings (section 2.5). Accept each, or direct otherwise: (a) no risk-summary cases until the #696 summary has a format and labelled examples; (b) no citation-update case in T4; (c) T3 limited to CI job logs; (d) 4 cases each for T9 and T10.
+- Q1. Pilot drop rule (decision 7411140997 point 4: the planner proposes). Proposed: after a task's pilot, drop a model other than Opus from the task when (a) for a task whose bar requires every case to succeed (T1 to T6, T9, T10, T11), it failed at least one pilot case that was neither void nor a gap, because it can then no longer meet the bar; (b) for T12, it missed a pilot positive, or failed both pilot cases of one class; (c) for T7 and T8, its pilot recall is below half of Opus's pilot recall, or it found no known finding while Opus found at least one. Effect: under (a) a model is dropped on its first failure, which saves the most tokens but also removes its remaining cases from the cascade simulation and from any later look at a relaxed bar. Alternative: (a') for those tasks, drop only when the model failed every pilot case, which keeps more cascade data at higher cost. Recommendation: the proposal. R1 blocks every replay until this is answered.
+- Q2. Historical Opus baseline for T5 and T11 (3.8). Decision 7411094740 point 3 (c) applies to them, and decision 7411140997 kept it for "the other tasks where the original ran on Opus". Their historical rows equal or nearly equal ground truth by construction, the same circularity decision 7411140997 removed for T7 and T10, and the control session's resolved model per comment is not recorded. Options: (a) replay Opus for T5 and T11 like the other models (10 cheap replays in stage A; estimate 3 to 10 million cache-read tokens, 2026-12-04, from the cheap-run basis of section 8); (b) keep the historical rows, labelled, and recommend no binding from them (as R12 is written). Recommendation: (a). The plan as written does (b).
+- Q3. Accept by name deployment assumption D7 (section 7): the main session's transcript holds per-record usage, so the stage cap counts the main session's own cache-read tokens. Observed in this planning session, idle; R2 stops the run if it fails. If not accepted, the alternative is a cap over subagent records only (D2, accepted), which lets the main session's use go uncapped.
 
 ## 12. Stop rule
 
-The executing session stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract (section 3), a requirement (section 4), a case or its ground truth (section 5), a task prompt or measure (section 6), a cap (section 8), or the scope (section 2). It also stops at R1, R2 and R9 as those requirements state.
+The executing session stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract (section 3), a requirement (section 4), a case or its ground truth (section 5), a task prompt or measure (section 6), a cap (section 8), or the scope (section 2). It also stops at R1, R2, R9 and R18 as those requirements state.
 
 ## 13. Deferred work
 
-- Token and turn columns. Evidence: decision 7408348697. On the verdict path: no (no verdict). Deferral permitted by that decision. Responsible: the session that implements #682, or a later session on #697 once the #682 collector is merged. Prerequisite: #682 merged. Work: fill the report's token and turn cells from the collector, or from the raw records under Hari's answer to Q4. Bound: one edit of the report comment's cells, or one new `## Evaluation report` comment that supersedes it. Completion evidence: no `pending #682` cell remains. Gate it blocks: the governance pull request's cost claims, if any.
+- Stage C (T10, T9). Evidence: decision 7411094740 point 3, option (b). On the verdict path: no (no verdict). Deferral permitted by that decision. Responsible: a session on #697 after a `## Decision` that authorizes stage C. Prerequisite: the stage A and B report and that decision. Work: section 5 T9 and T10, section 6, under section 8's order, pilot and cap. Bound: its 100 million cache-read token cap, exhaustion `record the gap and continue`. Completion evidence: stage C data comments and a revised `## Evaluation report`. Gate it blocks: any binding recommendation for implementation and plan drafting.
 - Shadow period. Evidence: issue body, "Strongest counterargument". On the verdict path: no. Responsible: the governance pull request that changes a binding. Prerequisite: Hari's decision on the report. Not part of this plan.
 - Governance pull request. Evidence: issue body, "Output". Responsible: a later planning session on #697 after Hari's decision. Not part of this plan.
 
 ## 14. Plan-check questions (docs/agents/factory.md "Item lifecycle" step 1)
 
-(a) Effort that scales with a number unknown at planning time: reruns of void replays and of failed judges. Caps: at most one rerun each (section 8), exhaustion `record the gap and continue`. Every other count is fixed by section 5: 76 cases, 228 replays, 78 judge runs.
+(a) Effort that scales with a number unknown at planning time: reruns of void replays and of failed judges, capped at one rerun each (section 8); total cache-read tokens per stage, capped at 100 million (3.10). Exhaustion action of each: `record the gap and continue`. Pilot drops can only reduce work. Every other count is fixed by section 5: in stages A and B, 67 cases, 191 replays, 10 historical scorings and 54 judges.
 
-(b) Stricter than the parent plan: there is no parent plan; the issue body is the item plan. Stricter than the issue body: the audit rules A1 to A4, the deny list and the write-incident stop, which implement its "No live dispatch, no change to `main`" and AGENTS.md hard safety rule 12 for replays. Looser than the issue body, each put to Hari as Q6 (section 2.5): T9 and T10 have 4 cases against "about 5 to 10"; no risk-summary or citation-update cases; T3 covers CI logs only. T12 has 12 cases to balance positives and negatives.
+(b) Stricter than the parent plan: there is no parent plan; the issue body is the item plan. Stricter than the issue body: the audit rules A1 to A4, the deny list and the write-incident stop, which implement its "No live dispatch, no change to `main`" and AGENTS.md hard safety rule 12 for replays; the stage cap and the pilot, which Hari added. Looser than the issue body: the narrowings of 2.5, accepted by decision 7411094740 point 7; stage C deferred under point 3. T12 has 12 cases to balance positives and negatives; T11 has 4, labelled indicative.
 
-(c) Checks that depend on code, data or behaviour neither on `main` nor in a pull request: the Claude Code alias resolution (D1), transcript fields (D2), mid-session settings reload (D3), subagent context (D4), tool inheritance (D5) and working directory (D6); GitHub's `original_commit_id` as the commit a review comment was written on (section 5 T8); the GitHub retention of job logs (T3; R3 makes an expired log a gap); the fetchability of the historical commits of sections 5 T7 to T10 (all fetched on 2026-12-04). D1 to D6 are listed under Q3.
+(c) Checks that depend on code, data or behaviour neither on `main` nor in a pull request: the Claude Code alias resolution (D1), transcript fields (D2, D7), mid-session settings reload (D3), subagent context (D4), tool inheritance (D5) and working directory (D6); GitHub's `original_commit_id` as the commit a review comment was written on (section 5 T8); the GitHub retention of job logs (T3; R3 makes an expired log a gap); the fetchability of the historical commits of sections 5 T7 to T10 (all fetched on 2026-12-04); the Microsoft.Testing.Platform `--filter-class` form for T9 (stage C), used by `scripts/verify-dotnet.sh` on `main`, and settled at run time by R4's bundle-form validation. D1 to D6 are accepted; D7 is Q3.
 
 ## 15. Size estimate
 
-No pull request. Repository change: this plan file only, about 475 lines in 1 file (estimate, 2026-12-04, from the drafted text). Issue comments: 15 to 30, depending on splits at 60000 characters (estimate, 2026-12-04, from the expected row counts; not measured).
+No pull request. Repository change: this plan file only, about 640 lines in 1 file (estimate, 2026-12-04, from the drafted text). Issue comments in stages A and B: 25 to 45, depending on splits at 60000 characters and on caps (estimate, 2026-12-04, from the expected row counts; not measured).
 
 ## 16. Sources
 
-- Issue #697 body and comments 7408315919 and 7408348697; #687 decisions 7408281601 and 7404348154.
-- docs/agents/factory.md at the base commit: "Item lifecycle" steps 1 to 3, "Authority reads", "Decision log", "Outcome responsibility", "Deferred work in plans", "Control session".
+- Issue #697 body; comments 7408315919, 7408348697, 7411094740 (with the handoff 7409534282 it adopts), 7411140997 and 7411150520; #687 decisions 7408281601 and 7404348154.
+- docs/agents/factory.md at the base commit: "Item lifecycle" steps 1 to 3, "Authority reads", "Decision log", "Outcome responsibility", "Act or ask", "Deferred work in plans", "Control session"; and the role files it points to.
 - AGENTS.md at the base commit: hard safety rules 2, 3, 8, 11 and 12; "Verdict integrity"; "Before opening a pull request" rules 11 to 13. docs/agents/pull-requests.md rules 1, 2 and 4.
 - CLAUDE.md at the base commit: "Model bindings", "Subagents", "Handoffs".
-- Claude Code documentation, read on 2026-12-04 through the `claude-code-guide` and `web-fetch` subagents of this planning session (two independent fetches; the quotes below were confirmed verbatim by at least one of them): https://code.claude.com/docs/en/sub-agents, "Choose a model" ("On an Agent tool call, the parameter takes a model alias, not a full model ID or `inherit`."), "Which version a model alias selects" ("By default, a subagent with a model alias runs on the version the alias points to."), "Resume subagents" (transcripts at `~/.claude/projects/{project}/{sessionId}/subagents/`), "Restrict which tools a subagent can use" ("The rule applies to the main conversation and to subagents."); https://code.claude.com/docs/en/permissions, "Compound commands" ("Deny and ask rules apply when any subcommand matches them"), "What a Bash rule doesn't match" ("isn't a security boundary around the program"), "WebFetch" ("WebFetch rules use a `domain:` prefix and match against the hostname of the requested URL."); https://code.claude.com/docs/en/settings, "When edits take effect" ("Claude Code watches your settings files and reloads them when they change"; "Claude Code also loads a settings file you create mid-session if its folder existed when the session started", quoted by the plan check of revision 1). The sub-agents page sentence "A subagent starts in the main conversation's current working directory" and the Explore and Plan sentence of D4 are quoted from the plan check of revision 1 (comment 7409151190), which read the page on 2026-12-04.
-- Planning-session observations, 2026-12-04: one subagent transcript with `message.model` `claude-opus-5-5` and `message.usage` on 14 assistant records (D1, D2).
-- Repository records read by script on 2026-12-04 for section 5, including the `original_commit_id` of every Codex comment in T8 and T12: issue comments of the 148 issues with 8 or more comments; all 1037 pull request review comments; failed `dotnet-verification.yml` runs and their job logs; pull request metadata and file lists of the cases.
+- `.agents/skills/plan-pr/SKILL.md` at the base commit, steps 1 to 6 and "Plan rules".
+- `scripts/verify-dotnet.sh` on `main` at the base commit, lines 77, 78, 200 and 447 to 452; `global.json` `test.runner`.
+- Claude Code documentation, read on 2026-12-04 by the revision 2 planning session's `claude-code-guide` and `web-fetch` subagents and confirmed verbatim by plan checks 7409151190 and 7409502446 with WebFetch: https://code.claude.com/docs/en/sub-agents, "Choose a model", "Which version a model alias selects", "Resume subagents", "Restrict which tools a subagent can use" ("The rule applies to the main conversation and to subagents."), "Available tools" ("Subagents inherit the built-in tools and MCP tools available in the main conversation"), and the sentences "A subagent starts in the main conversation's current working directory" and Explore and Plan "start without your CLAUDE.md files and the git status snapshot"; https://code.claude.com/docs/en/permissions, "Compound commands", "What a Bash rule doesn't match" ("isn't a security boundary around the program"), "WebFetch"; https://code.claude.com/docs/en/settings, "When edits take effect". Revision 3 relies on no new documentation quote.
+- Planning-session observations, 2026-12-04: this session's main transcript with `message.model` and `message.usage` on 46 assistant records (D7); the revision 2 session's observations for D1 and D2.
+- Repository records read by script on 2026-12-04 for section 5, including the `original_commit_id` of every Codex comment in T8 and T12; for revision 3, the comments of issues 651, 650, 613, 598, 638, 609 and 688 (checks, handoffs and decisions listed in section 5 T7 and T10), pull request descriptions of 484, 653, 545, 524 and 577 and comment 6903965202 (3.8), and the I3 test file at merge commit `2077964b`.
 
-Plan rule 1 (external behaviour): this plan relies on no Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour. It relies on Claude Code behaviour, cited above with the tool used.
+Plan rule 1 (external behaviour): this plan relies on no Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour. It relies on Claude Code behaviour, cited above with the tool used, and on .NET test-runner behaviour, cited from the repository's own scripts and settled at run time by R4.
