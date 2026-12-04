@@ -5299,13 +5299,21 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
                      'src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs'):
             with self.subTest(path=path):
                 original = changes[path]['basis']
-                for citation in ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'):
-                    changes[path]['basis'] = [line.replace(citation, '') for line in original]
-                    self.assertNotEqual(original, changes[path]['basis'])
-                    self.assertEqual({'unaccounted_inputs'}, errors())
+                pairs = (('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'),
+                         ('items/650/plan-c06-run.md', 'issues/650#issuecomment-7305212763'))
+                for kept, other in (pairs, pairs[::-1]):
+                    for citation in kept:
+                        # The checker accepts either complete pair, so the other pair is stripped as well.
+                        stripped = original
+                        for removed in (citation, *other):
+                            stripped = [line.replace(removed, '') for line in stripped]
+                        changes[path]['basis'] = stripped
+                        self.assertNotEqual(original, changes[path]['basis'])
+                        self.assertEqual({'unaccounted_inputs'}, errors())
                 changes[path]['basis'] = original[1:]
                 self.assertEqual({'unaccounted_inputs'}, errors())
-                changes[path]['basis'] = [*original[:-2], original[-1]]
+                # The basis now ends with the C04 renewal line, so the slice that dropped the last carried-forward line moves back by one.
+                changes[path]['basis'] = [*original[:-3], original[-2]]
                 self.assertEqual({'unaccounted_inputs'}, errors())
                 changes[path]['basis'] = original
 
