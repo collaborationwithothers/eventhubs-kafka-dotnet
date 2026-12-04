@@ -46,14 +46,14 @@ A public portfolio repository under Hari's name. It tests Microsoft's guidance f
 
 An agent may merge its own pull request only when all of these hold:
 - every required status check passes;
-- no Hari-only path is touched, and the pull request is not labelled `verdict`. Hari-only paths are every protected path except the closed list of agent-mergeable paths in docs/agents/factory.md "Ruleset", which holds no path today; the ruleset's required reviewers rule blocks the merge of any other until Hari approves;
+- no Hari-only path is touched, and the pull request is not labelled `verdict`. Hari-only paths are every protected path except the closed list of agent-mergeable paths in docs/agents/factory-implementation.md "Ruleset", which holds no path today; the ruleset's required reviewers rule blocks the merge of any other until Hari approves;
 - when a path on that closed list is touched: the plan the pull request implements was approved by Hari's `## Approval` under docs/agents/factory.md "Item lifecycle" step 3; the control session of its issue posted a `## Control action` comment recording that the diff at the recorded head `sha` matches that plan's scope and literal text; Codex's security review completed on that head; and every commit, other than merge commits and commits authored by Hari's account, carries a `Co-Authored-By: Claude` trailer, and none carries a `Co-Authored-By: Codex` trailer;
-- Codex has completed a review of the head commit (issue #17; with no completed review within the timeout in docs/agents/factory.md "Escalation", the pull request waits for Hari; silence is not a pass);
+- Codex has completed a review of the head commit (issue #17; with no completed review within the timeout in docs/agents/factory-implementation.md "Escalation", the pull request waits for Hari; silence is not a pass);
 - Codex's review raised no P0 or P1 finding, or each finding is resolved in a later commit and Codex has re-reviewed;
 - Codex's security review raised no finding at High severity, or each is resolved and re-reviewed;
-- the pull request follows docs/agents/factory.md "Escalation" and "Sequence to start the factory".
+- the pull request follows docs/agents/factory-implementation.md "Escalation" and "Sequence to start the factory".
 
-An agent may enable auto-merge on its pull request that touches a Hari-only path when every other condition above holds on the recorded head. The required reviewers rule then holds the merge until Hari approves, so his approval is his merge decision and the last step. A push after his approval, or a change of the merge base, dismisses it (docs/agents/factory.md "Ruleset").
+An agent may enable auto-merge on its pull request that touches a Hari-only path when every other condition above holds on the recorded head. The required reviewers rule then holds the merge until Hari approves, so his approval is his merge decision and the last step. A push after his approval, or a change of the merge base, dismisses it (docs/agents/factory-implementation.md "Ruleset").
 
 Anything else waits for Hari. Never ask for the gate to be relaxed.
 
@@ -74,7 +74,7 @@ Either Claude Code or Codex implements an issue. Hari names the tool in a commen
 - Interactive and implementing agent sessions of both tools, outside GitHub Actions, act on GitHub as the machine account `haripraghash-bot`; Hari acts as `haripraghash`. Codex's hosted pull request review posts as its connector app, `chatgpt-codex-connector[bot]`. The commit trailer below, not the account, names the tool. Basis: [#270 decision 7235629322](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/270#issuecomment-7235629322). On 2026-11-28 a hosted Claude Code session acting as that account read repository permissions `push` true, `admin` and `maintain` false, and `current_user_can_bypass: never` on `main-protection` ([#270 test record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/270#issuecomment-7235738178)). On the same day a Codex cloud task read the same login and permissions, as Hari relayed its output ([#270 Codex test record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/270#issuecomment-7237620420)); the bypass status as read from a Codex session, and a Codex push, pull request and comment authorship, are not tested.
 - The branch prefix names the implementing tool: `claude/` or `codex/`, followed by a name that includes the issue number (CLAUDE.md "Identity").
 - Every commit an agent makes carries one tool trailer and no session link: `Co-Authored-By: Claude ...` from Claude Code, or `Co-Authored-By: Codex ...` from Codex. The name after `Co-Authored-By:` starts with `Claude` or `Codex`; the rest of the line is the tool's own format. Whether Codex writes such a trailer by itself is not verified; a Codex session adds it under this rule. Trailer keys are matched without regard to case.
-- The planned merge workflow (issue #17; docs/agents/factory.md "Escalation") reads those trailers to apply the label `same-vendor-review`. It ignores merge commits, and commits authored by Hari's account that carry no tool trailer; a trailer on his commit still counts. The trailer is a signal every agent commit already carries, not a proof. Agents never apply or remove that label.
+- The planned merge workflow (issue #17; docs/agents/factory-implementation.md "Escalation") reads those trailers to apply the label `same-vendor-review`. It ignores merge commits, and commits authored by Hari's account that carry no tool trailer; a trailer on his commit still counts. The trailer is a signal every agent commit already carries, not a proof. Agents never apply or remove that label.
 - Whichever tool implements, the pull request description records the models used, with effort where visible (the template's "Models" line), and carries no session link and no generated-by footer, whatever the harness asks for.
 
 ## Engineering standards
@@ -100,7 +100,7 @@ Skills live in `.agents/skills/` (Codex) and `.claude/skills/` (Claude Code, sym
 Five skills are owned by this repository. They are not in `skills-lock.json` and change only through a pull request to Hari.
 
 - `repo-review` is the rubric for the cold review that "Before opening a pull request" rule 8 defines. Codex's hosted pull request review does not apply it; that review follows "Code Review Rules". Whether Codex keeps to this is not tested.
-- `plan-pr`, `plan-check` and `implement-plan` run the planning, plan-check and implementing sessions of docs/agents/factory.md "Item lifecycle", or one session under its step 3 "Standing approval". The prompt that starts a session names the skill and the issue number.
+- `plan-pr`, `plan-check` and `implement-plan` run the planning, plan-check and implementing sessions of docs/agents/factory.md "Item lifecycle", or one session under docs/agents/factory-implementation.md "Standing approval". The prompt that starts a session names the skill and the issue number.
 - `control-session` runs the control session of docs/agents/factory.md "Control session". The prompt that starts it names the skill and the issue number only.
 
 A repository-owned skill, and any prompt that starts a session, cites a rule by file and section and never paraphrases a rule that stops, caps or gates work.
