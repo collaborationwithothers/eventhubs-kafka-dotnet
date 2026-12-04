@@ -564,7 +564,7 @@ def check_g3(ctx):
         if computed != pinned:
             if isinstance(pinned, str) or pinned is None:
                 fail("G3", f"{rule} {computed}, expected {pinned}")
-            fail("G3", f"{rule}")
+            fail("G3", f"{rule} {json.dumps(computed, sort_keys=True)}, expected {json.dumps(pinned, sort_keys=True)}")
     number = check_preconditions(ctx)
     if number:
         fail("G3", f"precondition {number}")

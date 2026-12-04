@@ -20,7 +20,7 @@ Downloaded on 2026-12-04 into one scratch directory outside the repository with 
 | `full-C3.log` | job 144653711959 | `78027d978234ab051c4e85df3b0783ea940b4c6e31ad5564ac70e6203b146e7f` |
 | `c5-summary.zip` | artifact 15767051505, mutation run 47182649063 | `4d3b265a6e19c705a8b093667d7401c943035734b1e694735cf241f1aa8e3335` |
 
-The member hashes are in the generator's `MEMBER_PINS` and the JSON `inputs` list. The ZIP hashes equal the artifacts API `digest` values the plan recorded; the implementer did not re-read the API digests.
+The member hashes are in the generator's `MEMBER_PINS` and the JSON `inputs` list. On 2026-12-04 `gh api repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/artifacts/<id>` returned a `digest` equal to the SHA-256 of each of the seven ZIPs above.
 
 ## Commands and outputs
 
@@ -50,6 +50,7 @@ Run [47182649063](https://github.com/collaborationwithothers/eventhubs-kafka-dot
 - `successor_late` can never be G3's first difference: a C1 value at or above 117000000 already changes H1's row, which G3 compares first (`h1_at_bound`).
 - R10's second clause (a non-empty `P0` for every repeat with `committed_never_processed >= 1`) is unreachable as a first failure on these inputs, because the pinned table gives C0 repeat 2 a non-empty `P0` and G11 compares the table first.
 - G12 check 2's count and check 6's membership can be reached as first failures only through the constants, because G3 and G11 compare the candidate counts and `P0` first.
+- `verifier_term_early` fails at the verbatim check of the report opening, which comes before the check for verifier terms. Once the opening equals the title and summary constants, no change to rendered output can reach the term check, so it is a second guard that the self-test cannot reach on its own.
 - G6 is unused, so the numbers match the C18 generator's.
 
 ## Choices left to the implementer
