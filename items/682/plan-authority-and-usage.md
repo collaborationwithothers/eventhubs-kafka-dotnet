@@ -1,8 +1,8 @@
 # Authority catch-up and session usage contract-grade plan
 
-This plan proposes a mechanical issue-reading helper and a session usage collector. The helper reports evidence; the reading session still decides authority and selects a plan. Collector source access and the measurement interpretation remain decisions for Hari before implementation.
+This plan proposes a mechanical issue-reading helper and a session usage collector. The helper reports evidence; the reading session still decides authority and selects a plan. The collector must measure model steps, user requests and tokens for Claude, Codex and Antigravity in local and cloud environments, with main-agent, subagent and combined totals. Native source mappings remain unqualified; this revision records the agreed requirements without claiming that all environments can already supply them.
 
-Revision: R1. Date: 2026-12-04.
+Revision: R2. Date: 2026-12-04.
 
 Base `main`: `e59c6641598022e9530733a679f4a6cc8c275a91`.
 
@@ -18,7 +18,11 @@ Authority, in creation order:
 2. [Collector permission](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404363108), created `2026-12-04T07:11:05Z`, records Hari's permission for this collector only. It requires the factory's measurement paragraph to change. It does not authorize the elapsed-time collector proposed elsewhere.
 3. The [tool comment](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404383285) names Codex. It is not a decision or plan approval. The label event was `2026-12-04T07:11:50Z`; the tool comment was created `2026-12-04T07:12:03Z`. Implementation must resolve that ordering under the existing assignment rule; this planning session claims no implementation assignment.
 
-There is no existing contract-grade plan or approved split on this issue at this snapshot. The candidate is the whole issue. The user explicitly requested this planning session. No child issue is created here.
+4. [Remove costs; require turns](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404813746) removes cost fields and cost-based acceptance from this item and rejects the token-only fallback.
+5. [Required environments](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404828340) requires Claude, Codex and Antigravity, each local and cloud. No environment is optional.
+6. [Accepted metric definitions](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404898685) defines a turn as one model response, counts user requests separately, retains tokens and requires main-agent, subagent and combined totals.
+
+R2 revises the current unapproved R1 plan and its [check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404676503). The candidate remains the whole issue; no approved split exists. This is a design-changing revision: it changes collector scope, input/output contracts, tests and acceptance. The helper contract is unchanged. The user explicitly requested this planning session. No child issue is created here.
 
 The [measurement-method issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/331), [ordering-gap issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/87), and [efficiency tracker](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) are context, not automatically adopted decisions on this issue. Their unresolved interactions are listed below. This plan does not change the scenario inventory, any experiment or any verdict.
 
@@ -28,14 +32,14 @@ Two components need separate implementation and review. This proposed split need
 
 | Order | Pull request | Allowed files | Prerequisite |
 |---|---|---|---|
-| 1 | Session usage collector | New `scripts/session-usage.py`; new `scripts/tests/test_session_usage.py`; `docs/agents/factory.md`, only its closing Item lifecycle measurement paragraph | Q1 and Q2 answered; source evidence and tool assignment settled |
+| 1 | Session usage collector | New `scripts/session-usage.py`; new `scripts/tests/test_session_usage.py`; `docs/agents/factory.md`, only its closing Item lifecycle measurement paragraph | Q1 native mappings qualified; Q2 baseline selection settled; tool assignment settled |
 | 2 | Mechanical issue catch-up | New `scripts/issue-context.py`; new `scripts/tests/test_issue_context.py`; `docs/agents/factory.md`, only Authority reads and Decision log helper pointers | Collector merged and bounded pre-helper baseline preserved; Q3 settled |
 
 Both pull requests leave `scripts/decision-log.py` and its tests intact. The new helper extends the capability without replacing the existing confirmation authority or changing its command. Internal reuse of its transport functions is permitted; its login-only classification must not substitute for the new helper's trust marking. Private code organization is the implementer's choice within the allowed files.
 
-All other paths must remain unchanged, including AGENTS.md, skills, workflows, hooks, timeline scripts, package manifests, `src/`, `tests/`, `infra/`, `scenarios/`, `results/`, and historical item state files. The new Python tests live under `scripts/tests/`, not the .NET `tests/` directory. No dependency or service is added. Only the plan file is committed by this planning session.
+All other paths must remain unchanged, including AGENTS.md, skills, workflows, hooks, timeline scripts, package manifests, `src/`, `tests/`, `infra/`, `scenarios/`, `results/`, and historical item state files. The new Python tests live under `scripts/tests/`, not the .NET `tests/` directory. No dependency or service is added. Supporting collection from Antigravity does not assign it implementation or review authority in this repository. Only the plan file is committed by this planning session.
 
-Size estimates dated 2026-12-04, based on the existing decision log, its CLI tests and the contracts below: collector, 350-600 changed lines across 3 files; issue helper, 650-1,050 changed lines across 3 files. These are estimates, not limits or measured implementation sizes. The repeated factory path is intentionally changed in disjoint sections.
+Size estimates dated 2026-12-04, based on the existing decision log, its CLI tests and the proposed normalization and six source adapters below: collector, 900-1,600 changed lines across 3 files; issue helper, 650-1,050 changed lines across 3 files. These are estimates, not limits or measured implementation sizes. The repeated factory path is intentionally changed in disjoint sections.
 
 ## Common invariants and safety
 
@@ -144,13 +148,33 @@ This helper inherits policy from current factory.md. It provides the label-event
 
 ## Pull request 1: session usage collector
 
-### Proposed source boundary, subject to Q1
+### Agreed measures
 
-Use explicit local Claude transcript files as the first supported source. This is the issue's fallback, not a claim that the proposed cloud API is accessible. The historical script in the [planning measurement record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/268#issuecomment-6547449128) supplies a concrete source shape: assistant records contain `message.id`, `message.model` and `message.usage` with input, output, cache-read and cache-creation tokens. It keeps the last usage record for each message ID. This session read that script as text and did not run it.
+- `model_steps`: one distinct model response generation, including a response requesting tools. A batch of tool calls is one step; stream chunks, reasoning/text blocks and tool outputs within that response are not additional steps. A request that fails before generating any response is not a step. An interrupted generation with identifiable response evidence counts once and retains an incomplete session status with `source_incomplete`. Retries with distinct generated responses count separately; duplicate delivery of one response does not.
+- `user_requests`: distinct human-origin instructions or steering messages accepted into the session. Tool outputs, system prompts, automatic resumes and parent-agent delegation are not human requests. A human steering message within a running vendor turn is a new user request even when the vendor does not create another native turn. Approval clicks without a new instruction are not requests.
+- Tokens: retain input and output counts and any available cached-input, cache-write and reasoning-output breakdowns. Do not infer missing measurements, sum overlapping categories or convert tokens to currency. Tokenization can differ across models; preserving model identity is necessary for interpretation.
+- Main agent and every descendant subagent are reported separately. Aggregate only each agent's own work, never add a parent total that already includes its children to the children's totals. Inherited transcript history is not new work by a child. A session record covers the declared whole session, including resumes; missing pre-compaction or pre-resume history makes it incomplete.
 
-That source does not establish a provider turn count, thinking-token count, duration, list-price cost, total expected subagent count, or subscription credits. Do not manufacture those fields from assistant message counts or timestamps. The proposed first version outputs null for those unavailable measurements and explicitly states the limits. Thus it can establish a token baseline but cannot establish catch-up turns or credit savings. Accepting this narrower first version is Q1 and Q2, not an implicit decision by the planner.
+The definitions are settled. A provider's field called `turn`, `num_turns`, `step`, `message` or `invocation` is usable only after its mapping to these definitions is verified. Model step boundaries must come from recorded generation identities/boundaries, not tool counts, final-answer count, token thresholds or an agent's self-reported estimate.
 
-No cloud API adapter, hook, automatic transcript discovery, Codex transcript adapter or undocumented REST endpoint is included. If Hari requires native cloud result records now, revise this contract against an accessible, redacted source example and its field semantics before implementation. Do not reinterpret the shape below as a cloud API schema.
+### Required source coverage and qualification gate
+
+The collector has six required adapter identifiers: `claude-local`, `claude-cloud`, `codex-local`, `codex-cloud`, `antigravity-local`, `antigravity-cloud`. Local/cloud identifies where the agent executes, not where its model service runs or where its user interface is displayed. A browser remote-controlling a local agent does not prove cloud execution support. Native app/CLI sessions must be covered; a new custom SDK harness alone is not proof of coverage for the user's existing sessions.
+
+This revision pins the common CLI/report contract below. It does **not** invent missing native input schemas. Q1 is a blocking source-qualification task for the planning continuation, before implementation approval. For each adapter, that continuation must add a literal native-input contract, a current source version, the exact retrieval procedure and a native fixture/test map to this plan. It must explain response identity, human-request origin, token scope, parent links, replay/compaction and completeness. A common-format test by itself cannot satisfy this gate. Implementation of the collector cannot begin while any adapter contract remains unresolved.
+
+Initial evidence, read 2026-12-04, is not qualification:
+
+| Required adapter | Current evidence | Remaining proof |
+|---|---|---|
+| `claude-local` | Official monitoring documentation supports native telemetry with request/token and agent correlation fields. Session documentation warns that raw JSONL is internal. | Qualify the installed version, generation deduplication, final token values, human origin and complete agent inventory. Do not assume raw assistant-message output-token fields are final. |
+| `claude-cloud` | Official monitoring documentation explicitly supports telemetry from Anthropic-hosted environments through server-managed settings or environment variables and a reachable collector. | Qualify available exported data, permissions, endpoint/retention and human origin. Existing data may not have telemetry enabled. A compacted local handoff is not full history; provisioning an endpoint is not authorized by this plan. |
+| `codex-local` | Official non-interactive JSON output includes native turn events and usage. App-server documentation permits steering inside a native turn. Telemetry documentation exposes response-completion events. | A usable source with one model-response boundary per generated response, stable identity and self-only token scope, including descendants. Counting native turn events cannot substitute for this. |
+| `codex-cloud` | Current Codex cloud documentation establishes the hosted execution surface. | Accessible hosted generation events, usage, parent relationships and retention, without assuming local CLI hooks/export reach cloud history. |
+| `antigravity-local` | Native PostInvocation hooks expose invocation events; CLI headless output exposes tokens and subagent links. Its num_turns means user turns and its result usage is cumulative. | Qualify native App/CLI coverage, invocation resets/retries, human origins, token inclusion and descendants. Neither num_turns nor a trajectory step index counts model responses. |
+| `antigravity-cloud` | Google-managed Remote Agents are documented, but their page explicitly excludes CLI print mode. | Establish an accessible native Remote Agents export with generation, user-origin, token and tree evidence. Local headless mode or a separate managed API agent does not prove this coverage. |
+
+No row is qualified by this planning session. This is absence of established evidence here, not a claim that collection is impossible. Hari's scope requires all six; unavailable environments stay blockers and cannot be silently deferred or labelled supported.
 
 ### External contracts
 
@@ -158,104 +182,111 @@ No cloud API adapter, hook, automatic transcript discovery, Codex transcript ada
 python3 scripts/session-usage.py --manifest ABS
 ```
 
-No abbreviated flags. A manifest is a JSON object with exactly `version:1` and `sessions`, an array of 1 to 3 objects. Each session object has exactly:
-
-```json
-{
-  "session_id": "synthetic-session-a",
-  "role": "planning",
-  "source": "claude-transcript",
-  "threads": [
-    {"thread_id":"main","kind":"main","path":"/absolute/transcript.jsonl"},
-    {"thread_id":"reader-a","kind":"subagent","path":"/absolute/subagent.jsonl"}
-  ]
-}
-```
-
-Session and thread IDs are caller-supplied opaque nonempty ASCII strings of at most 100 characters matching `[A-Za-z0-9._-]+`. They are aliases, not filenames. Session IDs are unique; thread IDs are unique within a session. Roles are exactly `planning`, `plan-check`, `implementation`, `control` or `review`. Each session has exactly one main thread and up to 7 explicitly listed subagent threads. Paths are absolute existing regular files outside all worktrees of this repository; resolve symlinks and reject duplicate resolved paths across the manifest. Never scan `~/.claude`, infer other sessions or open a URL. The caller must list all known threads and disclose missing ones in the measurement comment; the script cannot prove all subagents were supplied.
-
-Transcript input is UTF-8 JSON Lines: one JSON object per nonempty line. Ignore non-assistant records after validating that the line is an object. For an assistant record, `message` must be an object. A message without `usage` is ignored as having no measurement. With `usage`, require a nonempty string `message.id`, nonempty string `message.model`, and an object with the four keys `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`. Each value must have Python type `int`, not `bool`, and be nonnegative. Extra source fields are ignored. Do not use a UUID fallback or treat missing counts as zero. Identical IDs within a thread replace the earlier full usage object with the later one; IDs in different threads are independent. A model change for the same ID is invalid. Do not include source prompt/message content in output.
-
-Stdout is one JSON object with exact keys `version:1`, `sessions:[...]`, `notice:"Recorded usage is not subscription cost or proof of savings."`, terminated by a newline. Each session report has exactly:
+No abbreviated flags. Read a UTF-8 JSON manifest with exactly `version:1` and `sessions`, an array of 1 to 6 session objects. Each session object has exactly `session_id`, `role`, `adapter`, `source_version`, `inventory`, and `exports`:
 
 ```json
 {
   "session_id":"synthetic-session-a",
   "role":"planning",
-  "source":"claude-transcript",
-  "coverage":"listed-transcripts-only",
-  "threads":[],
-  "totals":{
-    "api_messages":0,
-    "input_tokens":0,
-    "output_tokens":0,
-    "cache_read_input_tokens":0,
-    "cache_creation_input_tokens":0
+  "adapter":"claude-local",
+  "source_version":"qualified-version",
+  "inventory":{
+    "root_agent_id":"main",
+    "agent_ids":["main","reader"],
+    "complete":true
   },
-  "num_turns":null,
-  "thinking_tokens":null,
-  "duration_ms":null,
-  "list_price_usd":null,
-  "subscription_credits":null,
-  "subagent_count":null,
-  "listed_subagent_count":0
+  "exports":[{"path":"/absolute/export.jsonl","sha256":"64-lowercase-hex-digits"}]
 }
 ```
 
-`threads` contains `{thread_id,kind,models,api_messages,input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}`. Models are sorted unique strings from measured messages. Threads retain manifest order; sessions retain manifest order. `totals` sums threads by field, with `api_messages` the count of unique `(thread_id,message.id)` values. Input and cache categories are separate; no combined token total or double-counted thinking total is emitted. No transcript paths, prompt text, dates inferred from unrelated records, prices or rate tables appear in output.
+The example uses placeholders for path, version and hash; tests use real temporary paths and computed SHA-256 values. Session/agent aliases match `[A-Za-z0-9._-]{1,100}`. Session IDs are unique within the manifest. Roles are exactly `planning`, `plan-check`, `implementation`, `control` or `review`. Adapter IDs are exactly the six above. Each inventory lists 1 to 8 distinct agent IDs including one root. Each session has 1 to 8 exports. Export paths are absolute regular files outside all repository worktrees; resolve symlinks and reject duplicate resolved paths across the manifest. Export SHA-256 must match the bytes read. Do not scan personal directories or open URLs from a manifest.
 
-Exit `0` means the supplied bounded transcripts parsed completely, not that the session or source inventory is complete. Exit `2`, empty stdout and stderr `session-usage: invalid input` means bad arguments, manifest or paths. Exit `3`, empty stdout and stderr `session-usage: incomplete data` means unreadable/malformed transcript, invalid measurement, empty measured thread, resource-bound exhaustion or stdout write failure. Compute the whole report before emitting it; do not publish a partial total on failure. Shell redirection may create an empty destination even when the program fails, so the caller checks exit status before retaining or publishing output.
+The inventory is the caller's declaration, checked against native parent/spawn/completion evidence; `complete:true` alone does not prove completeness. All descendants named by a source must be supplied. A version is supported only when its literal native contract and tests have been qualified under Q1. Unknown versions, corrupt exports and uncovered agent relationships fail explicitly. The collector reads pre-existing native exports; acquisition happens through the qualified source procedure outside this command. Installing hooks, enabling remote telemetry or adding a hosted collector is not implicitly authorized by this plan's unchanged allowed paths.
+
+Output is one UTF-8 JSON object with exact top-level keys `version:1`, `complete`, `sessions`, and `notice:"Model steps and user requests are separate measurements."`, followed by a newline. `complete` is true only if all supplied sessions are complete. Each session output has exactly `session_id`, `role`, `adapter`, `source_version`, `complete`, `reasons`, `agents`, `main`, `subagents`, `combined`. Agents are ordered by alias; sessions retain manifest order. Each `agents` entry has `{agent_id,parent_agent_id,models,complete,reasons,metrics}`. The root has null parent; all other parent IDs resolve within the session and form an acyclic tree. `models` is a sorted unique array of recorded model identifiers; no guess from a provider name.
+
+Every `metrics` object, and the `main`, `subagents` and `combined` objects, has exactly:
+
+```json
+{
+  "model_steps":4,
+  "user_requests":1,
+  "input_tokens":100,
+  "output_tokens":20,
+  "cached_input_tokens":30,
+  "cache_write_input_tokens":null,
+  "reasoning_output_tokens":null
+}
+```
+
+These are synthetic values, not an observed session. Input includes cached/cache-write input; output includes reasoning output when the provider includes it. The three breakdowns are subsets, never added again to input/output. Normalize a provider that reports disjoint input categories by summing only those documented disjoint categories. Native usage may be attached to response or query totals; the qualified adapter must choose exactly one non-overlapping accounting basis for each agent's declared interval. No proportional splitting of a tree-wide total into agents is permitted. Missing breakdowns remain null and alone do not make an otherwise complete measurement incomplete; missing required input/output totals or model-step/user-request evidence does.
+
+`main` copies the root's metrics. `subagents` sums all descendants' own metrics, including nested descendants. `combined` sums root and descendants. For each metric, any missing constituent makes that aggregate null. When there are no descendants, subagents' count/required-token values are 0 and optional breakdowns are 0 (empty sum). A known zero is 0. Complete sessions have nonnegative integers for model steps, user requests, input and output tokens. Unknown required metrics are null, never zeros. There are no price, currency, credit, cost-estimate or cost-saving fields.
+
+Reasons are unique sorted strings from `source_incomplete`, `missing_agent`, `missing_model_steps`, `missing_user_requests`, `missing_tokens`, `unverified_mapping`, `overlapping_history`. An agent reason propagates to the session reason set. The collector does not repair or estimate a source. Output contains aliases and metrics, not raw prompts, response text, credentials or local export paths.
+
+Exit `0`: all supplied sessions are complete. Exit `2`: invalid arguments/manifest/path/hash; stdout empty and stderr `session-usage: invalid input`. Exit `3`: bounded readable exports with incomplete evidence; emit the explicit `complete:false` diagnostic report and stderr `session-usage: incomplete data`. Exit `4`: unsupported source version, malformed native records, transport/storage failure or resource-bound exhaustion prevents a reliable report; stdout empty and stderr `session-usage: source error`. A stdout write error is exit 4; output may have been partially written, so callers discard any output unless exit is 0 or a fully parsed diagnostic object accompanies exit 3. Do not publish partial numeric output as a measurement.
 
 ### Numbered requirements and enforced checks
 
-1. WHEN a manifest is read, THEN validate the exact supported shape, identifiers, role, source, paths and thread inventory above. Explicit inputs only; no network calls or automatic retrieval. Reject unsupported schema versions rather than guessing.
-2. WHEN parsing transcripts, THEN count the last complete usage record for each message ID per thread. Validate every measured record, including overwritten records. Reject invalid numeric fields, absent identity, invalid JSON and model conflicts; never silently skip damaged usage.
-3. WHEN reporting totals, THEN sum only the listed unique message identities, retain role and model identity, and expose source coverage and unavailable measurements exactly as above. A valid zero token count is 0; an unavailable measurement is null. Message count is never relabelled turn count.
-4. WHEN the source exceeds 100,000 nonempty lines or 100 MiB in any one transcript, THEN return incomplete data. Bounds are proposed workload policy, not measured runtime. No retries or unbounded directory traversal. Exhaustion action: `record the gap and continue` with independent work only; no baseline is declared complete and the adoption gate stays blocked.
-5. WHEN the collector is used for the baseline or later comparison, THEN preserve its exit status and sanitized output in the issue or pull request discussion before an ephemeral workspace disappears. Do not commit output or raw transcripts. No automatic public posting is built into the script.
+1. WHEN reading a manifest, THEN validate the exact supported keys, IDs, role, adapter, qualified version, inventory, paths and SHA-256. Use explicit files only, Python's standard library and no network. Unknown native versions cannot pass by resembling a known schema.
+2. WHEN normalizing responses, THEN count one distinct generated response as one model step. Deduplicate transport replays using qualified native identity; join blocks and chunks for the same response. Retain distinct generations on retry. Never count individual tools, completion summaries or user turns as model steps. Missing boundaries yield null and `missing_model_steps`, not an estimate.
+3. WHEN counting user requests, THEN count each distinct accepted human instruction once, including steering. Exclude system-generated user-role messages, tool outputs and parent delegation. Unknown origin yields null and `missing_user_requests`. Do not use role labels alone when a native source places nonhuman messages in that role.
+4. WHEN reading tokens, THEN use final self-only usage over the same interval as the step/request count. Replace repeated cumulative snapshots with the final snapshot; never sum cumulative snapshots. Deduplicate repeated response usage. Reject negative, boolean, floating-point or string counts as malformed; missing required usage produces null and `missing_tokens`. Record optional breakdowns only where their inclusion relationship is established.
+5. WHEN grouping agents, THEN validate the parent tree and native spawn inventory, include every descendant, exclude inherited pre-fork history, and emit separate main/subagents/combined metrics. An incomplete inventory or missing child prevents complete totals. Emit a placeholder row for each known missing agent, with its known parent, empty models, null metrics, complete=false and `missing_agent`; if parent identity itself is missing, the source is incomplete rather than a fabricated tree. A proven cyclic tree is malformed. Native totals already including children may be used only if independently recorded self-only figures establish the required partition; do not subtract unknowns or use guessed proportions.
+6. WHEN session history is truncated, compacted without retained source records, or missing on resume, THEN retain measured observed counts only where their interval is explicit, mark `source_incomplete`, and report complete false. Historical copies in several exports are deduplicated; unresolved overlap marks `overlapping_history`. Zero-work sessions require explicit complete boundaries, not merely an empty export.
+7. WHEN reporting, THEN use only the declared output keys, sorted reason sets and non-overlapping aggregation. Any incomplete required metric propagates null to the corresponding total. Emit no costs or content. An incomplete adapter cannot satisfy the six-environment coverage requirement.
+8. WHEN an export exceeds 100,000 records or 100 MiB, THEN stop with exit 4. No retries or automatic discovery. Manifest limits above are proposed operational bounds, not measurements. Exhaustion action: `record the gap and continue` with independent work only; acceptance and baseline gates remain unsatisfied.
+9. WHEN completing qualification, THEN require one source-backed native fixture and expected normalized report for each required adapter at its pinned version. Every fixture covers model responses with multiple tools, streaming duplicates, one human steering instruction, one descendant and replay/resume boundaries. Where a source cannot expose these, Q1 remains blocking. Synthetic common-format tests do not qualify an adapter.
 
 ### Test map
 
-All fixtures are synthetic. Acceptance uses temporary files and no private session data.
+Fixtures are synthetic except numeric/schema-only redacted readiness evidence retained outside the repository. Tests in the repository use synthetic native shapes derived from the qualified sources; no raw user transcript is committed.
 
-| Requirements | Named test | Inputs and literal expected result |
+| Requirements | Named test | Inputs and literal expected values |
 |---|---|---|
-| 1 | `test_manifest_contract` | One session/main thread is accepted. No sessions, 4 sessions, duplicate ID/path, relative path, repository path, missing main, 9 threads, unsupported source, unknown role, unknown version or extra manifest key gives exit 2 and empty stdout. Cases at 3 sessions and 8 threads pass. |
-| 2,3 | `test_last_usage_per_thread` | Main message m1 first `(1,2,3,4)`, then `(10,20,30,40)`; main m2 `(1,2,3,4)`; subagent m1 `(5,6,7,8)`, in input/output/cache-read/cache-creation order: main `(11,22,33,44)`, subagent `(5,6,7,8)`, totals `(16,28,40,52)`, `api_messages:3`, `listed_subagent_count:1`. |
-| 2 | `test_invalid_usage` | Each of the four fields at -1, 0 and 1: -1 fails with exit 3; 0 and 1 pass. Missing field, null, boolean, float, string, missing ID/model, model conflict, non-object line and malformed JSON each give exit 3 with no report. An invalid overwritten usage still fails. |
-| 2,3 | `test_streaming_and_empty` | Non-assistant records and assistant records without usage don't increment counts. Two identical m1 usage records count once. A thread with no measured message gives exit 3, not a zero-token session. One measured message with four zero values passes with `api_messages:1`. |
-| 3 | `test_unavailable_is_not_zero` | Valid measured transcript: `num_turns`, `thinking_tokens`, `duration_ms`, `list_price_usd`, `subscription_credits` and `subagent_count` are null; coverage is `listed-transcripts-only`. Source paths and prompt sentinel `PRIVATE_PROMPT` are absent from stdout/stderr. |
-| 4 | `test_source_bounds` | Line counts 99,999/100,000 pass; 100,001 fails. Byte counts immediately below/at 104,857,600 pass and above fail, using mocked size/read boundaries to avoid huge fixtures. Failures give exit 3 and empty stdout. |
-| 1,5 | `test_no_implicit_io` | Fake network/process entry points fail if called; only manifest-listed transcript paths are opened. A transcript read failure produces no report. Valid output round-trips through JSON with exact declared keys. |
+| 1,8 | `test_manifest_and_bounds` | Sessions 0/1/6/7: invalid/valid/valid/invalid. Agents and exports 0/1/8/9: invalid/valid/valid/invalid. Invalid shape, duplicate aliases/paths, wrong hash, relative/repository path gives exit 2 and empty stdout. Unknown adapter gives 2; unknown source version gives 4. Record counts 99,999/100,000 pass and 100,001 gives 4; bytes below/at 104,857,600 pass, above gives 4, using mocked boundaries. |
+| 2 | `test_response_identity` | One response delivered in 3 chunks with 2 tool requests, then a final response: model_steps=2. Replay the same IDs: still 2. Add a distinct generated retry: 3. Failed attempt with no generated response: unchanged. Identifiable interrupted response counts 1 and session complete=false. |
+| 3 | `test_human_origin` | Initial human instruction, one human steering message, one tool result, one synthetic system message and parent delegation: main user_requests=2, delegated child's user_requests=0. Unidentifiable origin yields null, reason `missing_user_requests`, exit 3. |
+| 4 | `test_usage_accounting` | Same agent cumulative input snapshots 10 then 30: input_tokens=30, not 40. Disjoint input uncached=10, cached=20, cache-write=5 gives input_tokens=35 and breakdowns 20,5. Native inclusive input=35 with those breakdowns also gives 35. Reasoning=3 within output=8 stays output_tokens=8. |
+| 4 | `test_usage_boundaries` | Each count -1/0/1: -1 exit 4; 0 and 1 accepted. Boolean/float/string exit 4. Missing required output count: output_tokens=null, complete=false, reason `missing_tokens`, exit 3. Missing optional cache breakdown: null with complete unchanged. |
+| 5,7 | `test_main_descendants_and_combined` | Root metrics `(steps,requests,input,output)=(4,2,100,20)`; child `(3,0,40,10)`; grandchild `(1,0,10,2)`: main `(4,2,100,20)`, subagents `(4,0,50,12)`, combined `(8,2,150,32)`. A parent total that includes children is not added again. |
+| 5,6 | `test_missing_child_and_inherited_history` | Native spawn names child but child data absent: `missing_agent`, complete=false and combined required metrics null. Child copies 4 parent responses then generates 2: child steps=2. An unresolved inherited interval gives `overlapping_history`, exit 3. Cyclic parent references are malformed and give exit 4. |
+| 6 | `test_resume_compaction_and_zero_work` | Known complete session with no generation/request and explicit boundaries yields zeros, exit 0. Empty export without boundaries yields complete=false, exit 3. Resume with retained prefix counts each response once. Compacted prefix missing yields `source_incomplete`, exit 3. |
+| 7 | `test_no_costs_or_content` | Source contains prompt sentinel `PRIVATE_PROMPT`, paths and native monetary fields: none appears in output or stderr. Report has only declared keys. No currency/credit conversion or price lookup is performed. |
+| 9 | `test_native_adapter_contracts` | Parameterize over all six adapter IDs, using each qualified literal native input and expected common report added under Q1. Missing one adapter's mapping/test prevents acceptance. Do not substitute a provider-neutral event fixture for a native input. |
+
+The last row cannot yet name native literal fields because they have not been qualified. That is an explicit blocking contract gap under Q1, not implementer discretion. The planning continuation must close it in a new checked revision before implementation approval.
 
 ### Exact documentation change
 
-Replace only the closing paragraph of factory Item lifecycle with this text after the collector choice is approved:
+Replace only factory Item lifecycle's closing measurement paragraph with this text after the plan is approved:
 
-> When an item closes, Hari records his own time in one line on its issue, for example `Hari time: 1.5 h`. The per-session usage collector permitted by [issue 682's decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404363108) is the exception to the original decision to add no measurement script now. Its supported inputs and unavailable fields are described by `scripts/session-usage.py --help`. This permission does not authorize an elapsed-time collector or routine allowance measurement. Comment history remains the record, and factory-outcome counts join the escape script planned with issue 17. Basis: [issue 85, decision 12](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/85#issuecomment-6284948629).
+> When an item closes, Hari records his own time in one line on its issue, for example `Hari time: 1.5 h`. The session collector permitted by [issue 682's decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404363108) records model steps, user requests and tokens under that issue's approved contract. It excludes cost measurement. Its supported source versions and completeness limits are described by `scripts/session-usage.py --help`. This permission does not authorize an elapsed-time collector or routine allowance measurement. Comment history remains the record, and factory-outcome counts join the escape script planned with issue 17. Basis: [issue 85, decision 12](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/85#issuecomment-6284948629).
 
 ## Deployment assumptions and premerge readiness
 
-No infrastructure, container image, Kafka behavior or Azure capability changes. Fresh versus already-open connections and idle versus load do not apply to these local scripts. GitHub reads use fresh CLI processes against the REST API; there is no load experiment.
+No infrastructure, Kafka behavior or Azure capability changes. Fresh/established broker connections and idle/load evidence do not apply. Documentation reads are not live collection tests. Existing CLI help is evidence of flags only, not a qualified session export.
 
-The helper's required response fields and pagination are supported by the official GitHub references below and exercised through mocked CLI responses. Remote access can still fail; incomplete reads are a supported failure, never evidence of approval. The snapshot does not claim an atomic GitHub transaction. A later authority change still requires the existing refresh and session judgment.
+The helper's existing REST and snapshot assumptions remain as in R1: successful pagination is not an atomic GitHub transaction, and current authority still requires session judgment and refresh. No helper contract changed in R2.
 
-Collector input availability and semantics are **unverified deployment assumptions**, not covered by synthetic tests. No accessible Claude cloud session API tool was found in this planning session. The historical transcript script establishes a past source shape, not current availability or completeness. Before the collector merges, its implementing session must validate one explicitly supplied, redacted current transcript against the contract, with the owner confirming that the known main/subagent inventory is supplied. Capture only numeric/source-shape evidence and limitations. Maximum one session and 8 listed threads for this readiness check; missing or incompatible data blocks merge and returns Q1 for decision. No schema adaptation without a plan revision.
+All six collector source mappings remain unverified deployment assumptions. The planning continuation owns closing Q1 before implementation approval. For each environment, inspect at most one existing completed session, at most 8 agents and 8 exports, within the collector's per-export bounds. Use authorized read-only access; no new model run, paid service, hook installation, credential extraction or reverse-engineered private API is authorized. Required documentation/source reads retain their existing exemption. If existing data cannot be accessed or does not prove the mapping, record that specific gap and hand off; do not invent a fixture or replace the agreed metric.
 
-The helper must not be adopted before the baseline below exists. Source access and a durable evidence location must be resolved before implementation starts, not left until the helper merges. A source that provides only tokens does not establish turns or credits; Q2 governs the limited use, and no risk is accepted by this document.
+Qualification must record the product surface/version, retrieval procedure, source identities, interval, main/descendant inventory, native-to-common field mapping and numeric expected output. A current native source sample must establish the literal contract before a revised plan names it; routine implementation testing then uses synthetic examples. Original records stay private outside git. Preserve only numeric/schema evidence and source references in the issue discussion; do not attach raw personal transcripts. No accepting-risk decision can turn an absent turn count into supported measurement.
 
 ## Measurement procedure and deferred work
 
-Proposed bounded measurement, subject to Q1-Q3: after collector merge and before helper merge, collect the most recent completed available repository session for each of planning, plan-check and implementation, at most one per role. Select by completion time from the supplied session inventory, with lexical session ID as tie-breaker. Preserve missing roles as unavailable; do not substitute a different role or scan unrelated projects. The source-owning session supplies the inventory and completion timestamps, which the transcript collector itself does not infer. Run the collector once over at most 3 sessions and 8 threads per session. No agent replay or newly paid model run is authorized.
+The old cost-baseline question is closed by Hari's measurement decision. No prices, credits, conversion rates, discount assumptions or monetary saving gate remain in this item. The tracker sequencing and requirement to measure before further efficiency changes remain. Q2 concerns the concrete baseline item/sample, not costs or the turn definition.
 
-The baseline record links the collector commit, source type, aliases, roles, inventory selection basis and sanitized output. It states collection coverage, missing roles, absence of a catch-up-specific phase measure, and unavailable turns/credits. It cannot substantiate improvement from three observational sessions. Whether that limited baseline permits helper adoption is Q2; without an answer, missing evidence blocks the helper merge. After helper adoption, apply the same bounded collection once to the next real item before starting the next tracker item. The responsible successor is that item's implementing session, with its control session coordinating the handoff if present. If no usable comparable measurement exists, record the gap and stop the next efficiency change for Hari's decision.
+Proposed workload bound for the baseline: at most one completed repository session per required environment, at most 6 sessions total, using the same export/agent bounds. Candidate selection uses a supplied repository-session inventory ordered by completion time descending, then session alias ascending. Do not scan unrelated projects. Missing required environments are recorded as gaps; they do not become zero measurements or disappear from coverage. Preserve source/version/model/role and separate main/subagent/combined metrics. There is no cross-provider grand total for comparing effectiveness, since different tasks and models are not matched experiments.
 
-| Deferred item | Evidence and reason | Owner, stage, bound and completion gate |
+The collector's source-readiness evidence must precede its merge. Its baseline measurement must precede helper merge. After helper adoption, measure the next agreed real item with the same definitions before the next tracker change; Q2 selects the item and comparable population. Compare model steps, user requests and token counts separately, and check that required authority findings were not lost. No improvement percentage is claimed from unmatched samples or from the script merely existing. Missing comparable evidence stops the next efficiency change for the existing decision route.
+
+| Deferred item | Evidence and reason | Owner, stage, bound, exhaustion and completion gate |
 |---|---|---|
-| Baseline and after-change collection | Requires the chosen source and collector, so executable measurement follows collector availability. It is not a scenario-verdict prerequisite; it is a helper-adoption/next-efficiency-change prerequisite. Source-readiness work remains premerge. | Collector implementer records the baseline before helper merge; next real item's implementer records after-change evidence. Bounds above. Exhaustion action `record the gap and continue` only for independent work, with adoption/next-change gate retained. Completion is a linked sanitized discussion record, not a claim of saving. |
-| Native cloud result import and durable automated retrieval | The issue describes an undocumented block but supplies no reproducible export schema or accessible retrieval interface here. Optional only if Q1 expressly adopts the transcript fallback; otherwise this is a blocker to resolve before implementation. | A later session explicitly authorized by Hari supplies source evidence and a revised contract. No execution or workload allowance is granted for this investigation by this plan. Missing support blocks any claim of automatic durable cloud collection or measured turn savings. |
-| Credit-based comparison and catch-up phase turns | The historical measurement decisions distinguish Codex credits from unpriced Claude tokens. A transcript message count does not establish a turn or a catch-up phase. | Q2 must set the interpretation before adopting a limited baseline. No conversion rates, discount model, new replay or saving threshold is invented. Any later adapter/measurement needs its own approved contract and bounds. |
-| Ordering-policy resolution | Issue 87 tracks policy gaps outside this helper's evidence contract. | Its assigned successor resolves them before automated approval action. No such action is authorized here; it is not a scenario-verdict or read-only-helper gate. No execution workload is included. |
+| Native source qualification and literal adapter inputs | New requirements span six environments; current documentation provides candidates but no validated native export set. This is necessary preparation, not optional scope. | Planning continuation, before implementation approval. One existing session per environment, at most 8 agents/exports per session. Exhaustion: `record the gap and continue` independent planning only. Completion is a new checked plan revision with literal mappings/tests and linked source evidence. Blocks collector implementation, not merely merge. |
+| Baseline and after-change measurement | Executing the collector requires its implementation; source preparation remains earlier. | Collector implementer records baseline before helper merge; agreed next item's implementer records after-change evidence before the following tracker change. At most 6 sessions per collection, one invocation per collection. Exhaustion: `record the gap and continue` independent work only. Missing evidence retains the relevant adoption/next-change gate. |
+| Approval-order policy resolution | Issue 87 tracks policy gaps outside this read-only helper. | Its assigned successor resolves policy before automated approval action. No execution workload granted here. Does not block a read-only helper but no automatic approval/merge action is authorized. |
 
 ## Acceptance and evidence
 
@@ -291,8 +322,8 @@ Maximum two consolidated implementation correction passes for failing mapped tes
 ## Answers to the three plan-check questions
 
 1. **Runtime-sized work.** Authority reads remain exempt under AGENTS.md. Implemented helper reads are bounded by pages/parents/links above, and fail incomplete at the bound. Collector source sizes and baseline sessions/threads have explicit bounds. Fix dispositions are bounded above; review work keeps the repository's cumulative budget. No live runs, mutation campaign, replay, whole-repository audit or unbounded recent-session scan is planned. Every bound retains the missing gate and its stated exhaustion action.
-2. **Stricter than the parent.** There is no approved parent split. The proposal adds explicit schemas, fail-closed I/O, path/identity validation and workload limits to the issue's trust-root testing requirement. They are proposed contract choices for approval, not existing policy claims. The transcript-only source is a narrower scope requiring Q1; it must not be silently treated as fulfillment of native cloud collection. No verdict or merge gate is relaxed.
-3. **Dependencies outside main or this pull request.** Python/gh and current GitHub response contracts are the existing execution surface, with mocked offline transport tests. Collector inputs are external and not supplied by this change; the historical script is source evidence only. Source-readiness and baseline completion are explicit prerequisites. The second pull request depends on the first and its evidence. No test is allowed to assume future cloud API fields, hooks or a new workflow.
+2. **Stricter than the parent.** There is no approved parent split. The proposal adds explicit schemas, fail-closed I/O, path/identity validation and workload limits to the issue's trust-root testing requirement. They are proposed contract choices for approval, not existing policy claims. The six-environment scope and common metric definitions follow the recorded decisions. Native adapter input contracts remain explicitly blocked under Q1 rather than delegated to implementer judgment. No verdict or merge gate is relaxed.
+3. **Dependencies outside main or this pull request.** Python/gh and current GitHub response contracts are the existing execution surface, with mocked offline transport tests. Collector inputs are external and not supplied by this change; the provider documentation is candidate-source evidence only. Source-readiness and baseline completion are explicit prerequisites. The second pull request depends on the first and its evidence. No test is allowed to assume future cloud API fields, hooks or a new workflow.
 
 ## Sources
 
@@ -305,18 +336,24 @@ Repository sources are at the full base SHA above unless stated otherwise. The c
 - [decision-log.py](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e59c6641598022e9530733a679f4a6cc8c275a91/scripts/decision-log.py): lines 30-66, 76-146, 149-233; its current transport, login classification, reaction evidence and exits. [Existing tests](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e59c6641598022e9530733a679f4a6cc8c275a91/scripts/tests/test_decision_log.py) supply the subprocess fixture/testing precedent.
 - [timeline/event.sh](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e59c6641598022e9530733a679f4a6cc8c275a91/scripts/timeline/event.sh): header and vocabulary show milestone-only records and an external log path. It is unchanged.
 - [Historical transcript script](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/268#issuecomment-6547449128): source read as text, not executed. It supports only the past transcript shape and deduplication method cited above.
-- [Credit repricing and amendment](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/264#issuecomment-6544062669), Rules amendment and Not priced; [measurement order](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/264#issuecomment-6542232891), Order of changes after the results. Historical prices are not copied into the collector. These linked decisions are context pending explicit adoption/interpretation on this issue.
+- [Measurement order](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/264#issuecomment-6542232891), Order of changes after the results, is historical context. The later issue-specific no-cost decision owns the metrics for this plan; broader repository policy is not amended.
 - [Tracker delivery decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7404348154): one change at a time, each tracker item in its own pull request. Its interaction with this proposed component split is Q3, not automatically resolved by this plan.
 - Official GitHub REST documentation, read with `web.run` on 2026-12-04: [issue comments](https://docs.github.com/en/rest/issues/comments#list-issue-comments), [issue events](https://docs.github.com/en/rest/issues/events#list-issue-events), [issue-comment reactions](https://docs.github.com/en/rest/reactions/reactions#list-reactions-for-an-issue-comment). These support the named routes, pagination parameters and returned comment/event/reaction records. Synthetic fixtures pin the helper's handling of them; the docs do not establish atomic cross-page snapshots.
+
+Provider documentation read on 2026-12-04 with Context7 and `web.run`, as evidence for candidates and limitations, not proof of working adapters:
+
+- Claude [native monitoring](https://code.claude.com/docs/en/monitoring-usage), especially cloud telemetry and API-event correlation; [session data](https://code.claude.com/docs/en/sessions#export-and-locate-session-data), for the raw-format warning; [agent loop](https://code.claude.com/docs/en/agent-sdk/agent-loop), for model-response boundaries; [usage accounting](https://code.claude.com/docs/en/agent-sdk/cost-tracking#track-per-step-usage), for shared response IDs and placeholder per-step output values. The last page is used only for token semantics, not monetary measurement.
+- Codex [non-interactive output](https://learn.chatgpt.com/docs/non-interactive-mode#make-output-machine-readable), [app-server](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn), [telemetry](https://learn.chatgpt.com/docs/config-file/config-advanced#observability-and-telemetry), and [cloud](https://learn.chatgpt.com/docs/cloud). Native user-turn events, response telemetry and hosted execution are distinct surfaces; no account-level cloud-export entitlement is inferred.
+- Antigravity [native hooks](https://antigravity.google/docs/hooks#postinvocation), [headless output](https://antigravity.google/docs/cli/headless/), and [Remote Agents limitations](https://antigravity.google/docs/remote-agents/#features-not-available-in-remote-agent-sessions). They establish different local and remote capabilities, not a universal export.
 
 No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behavior is relied upon by this plan.
 
 ## Open questions for Hari
 
-1. **Collector source and missing turn measurements.** Approve the pinned local-transcript fallback as a first version, with unavailable turn/duration/thinking/cost fields explicitly null, or require cloud result exports now? Recommendation: the fallback only if its limitations are acceptable and a current redacted transcript plus known thread inventory can be supplied before merge. A cloud-first choice requires an accessible sample, field meanings and a revised source contract; this session cannot verify them. This is an unverified source-availability assumption, not an accepted risk.
-2. **Meaning and timing of the baseline.** May the limited Claude token baseline permit adopting the helper while turn/credit savings remain unmeasured, and how should this apply the measurement-method decisions? Recommendation: keep tokens as diagnostic evidence only, never convert them to subscription credits or infer savings; retain a decision before the next efficiency change when comparable credit/turn evidence is absent. Approve the proposed bounded baseline/after procedure or supply the intended measurement source and method. This plan does not settle the subscription cache discount.
-3. **Split and tracker alignment.** Approve collector then helper as two pull requests for this item, with baseline before helper adoption, and record the corresponding tracker adoption/amendment; or choose one tracker pull request and require the collector/baseline to be prepared and reviewed before that combined merge. Recommendation: the component split under factory Item lifecycle, without beginning the next tracker item in between. The tracker decision is not adopted on this issue and is not silently overridden here.
-4. **Implementation tool ordering.** The label preceded the Codex comment. Before an implementation session claims the work, record the intended Codex assignment through the repository's existing approval/assignment process. The current request explicitly authorizes planning; it does not alter that historical event order.
+1. **Native source access and unresolved input contracts.** The metrics and all six required environments are settled. Q1 now names an evidence blocker: the planning continuation needs accessible completed-session records and verified native mappings for every environment. No reduced-scope or token-only fallback is proposed. Provide access through supported exports/connectors where available; if a required hosted surface has no qualifying source, report the specific limitation before proposing any alternative. All six mappings and literal native tests must be included in a new checked revision before collector implementation can be approved.
+2. **Baseline selection.** Name the real repository item and available local/cloud session population for the bounded before/after measurement, or approve the proposed most-recent-per-environment inventory selection. Cost measurement and turn definitions are no longer questions. A sample missing an environment cannot establish full coverage.
+3. **Split and tracker alignment.** The collector-first two-pull-request split remains a proposal requiring the tracker relationship to be recorded. Recommendation: keep the two components separate with baseline evidence before helper adoption and no next tracker item in between. This revision does not silently override the tracker decision.
+4. **Implementation tool ordering.** The existing label preceded the Codex tool comment. Before implementation claims the issue, settle the intended assignment through the repository's existing process. Approval of metric definitions does not change that event history.
 
 ## Stop rule
 
