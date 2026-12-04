@@ -153,7 +153,8 @@ class ConsumerArchiveTests(unittest.TestCase):
         wrong = f'x.azurecr.io/parchwell/loadgen@{DIGEST}'
         cases = [(variant('C03', four), True), (variant('C03', three), False), (variant('B04', four), False),
                  (variant('B04', three), True), (variant('C03', four, wrong), False),
-                 (variant('C06', four), True), (variant('C06', three), False)]
+                 (variant('C06', four), True), (variant('C06', three), False),
+                 (variant('C04', four), True), (variant('C04', three), False)]
         for index, (value, accepted) in enumerate(cases):
             with self.subTest(case=index):
                 if accepted:
@@ -1096,6 +1097,190 @@ class SuccessorArchiveTests(unittest.TestCase):
             'schema_version': 1, 'kind': 'consumer_stop_receipt', **fixture.identity(2, 'consumer-subject')})
         _, manifest, _ = fixture.run_archive()
         self.assertEqual([fixture.root(2, 'consumer-subject') + 'stop-receipt.json'], self.names(manifest, 'consumer_stop_receipt'))
+
+
+INSTANCE_UIDS = {'consumer-instance-2': 'uid-instance-2', 'consumer-instance-3': 'uid-instance-3'}
+
+
+class C04Phase(Phase):
+    """A C04 phase C0: every repeat has two more subject instances. They have the subject Job's name, their own pods, and their files in "<job>.i<k>"."""
+
+    def __init__(self, phase='C0', **kwargs):
+        super().__init__('C04', phase, **kwargs)
+        if phase == 'C0':
+            for repeat in range(1, 6):
+                for mode in INSTANCE_UIDS:
+                    self.add_instance(repeat, mode)
+
+    @staticmethod
+    def own(mode):
+        return 'consumer-subject' if mode in INSTANCE_UIDS else mode
+
+    def job(self, repeat, mode):
+        return super().job(repeat, self.own(mode))
+
+    def identity(self, repeat, mode):
+        value = {**super().identity(repeat, self.own(mode)), 'instance_id': self.pods[(repeat, mode)]}
+        return {**value, 'pod_uid': INSTANCE_UIDS[mode]} if mode in INSTANCE_UIDS else value
+
+    def add_instance(self, repeat, mode):
+        job = self.job(repeat, mode)
+        number = mode.rsplit('-', 1)[1]
+        pod = f'{job}-i{number}-pod'
+        self.pods[(repeat, mode)] = pod
+        self.h.status['modes'].append({'mode': mode, 'job': job, 'item': None, 'configuration': None, 'repeat': repeat,
+                                       'apply': 0, 'collect': 0, 'outcome': 'failed'})
+        folder = self.h.artifacts / f'{job}.i{number}'
+        folder.mkdir()
+        (folder / 'pods.json').write_bytes(encoded({'items': [{'metadata': {'name': pod, 'uid': INSTANCE_UIDS[mode]}, 'spec': {'containers': [{'name': 'enrichment-consumer'}]},
+                                                               'status': {'phase': 'Failed', 'containerStatuses': []}}]}))
+        (folder / 'collection-status.json').write_bytes(encoded({'complete': True, 'smoke_marker_valid': False, 'gaps': []}))
+        (folder / f'{pod}.containers.enrichment-consumer.log').write_bytes(b'')
+        self.member(repeat, mode)
+        identity = {'run_id': self.run, 'phase': self.phase, 'scenario_id': self.scenario, 'configuration_id': self.phase,
+                    'job_name': job, 'pod_uid': INSTANCE_UIDS[mode], 'source_commit': 'a' * 40}
+        client = {'ordinal': 1, 'role': 'LoadGenProducer', 'client_id': job, 'native_identity': None, 'build_status': 'built', 'report_count': 0,
+                  'raw_sources': [], 'diagnostics': [], 'capture_complete': True, 'export_tail_status': 'unknown'}
+        self.h.cli.put('native-monitoring', self.index_name(repeat, mode), {'schema_version': 1, 'identity': identity, 'clients': [client],
+                                                                           'capture_complete': True, 'diagnostics_truncated': False})
+
+    def index_name(self, repeat, mode):
+        uid = INSTANCE_UIDS.get(mode, 'uid')
+        return f'{self.run}/{self.phase}/{self.job(repeat, mode)}/{uid}/native-monitoring/index.json'
+
+    def kill(self, repeat, mode, row=PROCESSED + KILL_INTENT, index=False):
+        """Rewrite one subject instance as a killed member: no completion receipt, one record blob that ends as `row` says, and no native index."""
+        self.member(repeat, mode, blobs=0, completion=False)
+        stored = self.h.cli.blobs
+        for name in [key for key in stored if key[1] == 'consumer-record' and key[2].startswith(self.root(repeat, mode) + 'record/')]:
+            del stored[name]
+        stored[('source123', 'consumer-record', self.blob_name(repeat, mode, 0))] = row
+        stored.pop(('source123', 'consumer-record', self.root(repeat, mode) + 'completion.json'), None)
+        if not index:
+            stored.pop(('source123', 'native-monitoring', self.index_name(repeat, mode)), None)
+
+
+class InstanceArchiveTests(unittest.TestCase):
+    """Plan c04-run 3C.6, requirement W10: a C04 phase C0 repeat has three subject instances and the witness, and each instance is a configured self-kill."""
+    SUBJECTS = ('consumer-subject', *INSTANCE_UIDS)
+
+    def phase(self, factory=C04Phase, *args):
+        fixture = factory(*args)
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def names(self, manifest, kind=None):
+        return [o['source']['name'] for o in manifest['objects'] if kind is None or o['kind'] == kind]
+
+    def test_c04_phase_archives_four_members(self):
+        fixture = self.phase()
+        with mock.patch.object(archive.Collector, 'consumer_member', autospec=True, side_effect=archive.Collector.consumer_member) as member:
+            code, manifest, _ = fixture.run_archive()
+        self.assertEqual([], manifest['gaps'])
+        self.assertEqual(0, code)
+        job = fixture.job(1, 'consumer-subject')
+        repeat_one = {call.args[3:6] for call in member.call_args_list if call.args[2] == 1}
+        self.assertEqual({(mode, job, fixture.pods[(1, mode)]) for mode in self.SUBJECTS} | {('consumer-witness', fixture.job(1, 'consumer-witness'), fixture.pods[(1, 'consumer-witness')])},
+                         repeat_one)
+        names = self.names(manifest)
+        for mode in INSTANCE_UIDS:
+            pod, number = fixture.pods[(1, mode)], mode.rsplit('-', 1)[1]
+            for kind, leaf in (('consumer_registration', 'registration.json'), ('consumer_completion', 'completion.json')):
+                self.assertTrue(any(n.endswith(f'{pod}/{leaf}') for n in self.names(manifest, kind)), (mode, kind))
+            self.assertTrue(any('/consumer/' + pod + '/record/000000.jsonl' in n for n in names))
+            self.assertIn(f'{job}.i{number}/pods.json', names)
+            self.assertIn(f'{job}.i{number}/collection-status.json', names)
+            self.assertIn(f'{job}.i{number}/{pod}.containers.enrichment-consumer.log', names)
+            self.assertIn(fixture.index_name(1, mode), self.names(manifest, 'native_monitoring_index'))
+        self.assertEqual(len(names), len(set(names)))  # an instance's object names never repeat another instance's
+        units = {(u['mode'], u['job_name'], u['pod_name']) for u in manifest['expected_units'] if u['repeat'] == 1 and u['mode'] in self.SUBJECTS}
+        self.assertEqual({(mode, job, fixture.pods[(1, mode)]) for mode in self.SUBJECTS}, units)
+        self.assertEqual('C04', manifest['run']['scenario_id'])
+        self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
+
+    def test_every_subject_instance_is_a_configured_self_kill(self):
+        fixture = self.phase()
+        for repeat in range(1, 6):
+            for mode in self.SUBJECTS:
+                fixture.kill(repeat, mode)
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(0, code)
+        self.assertEqual([], manifest['gaps'])
+        for repeat in range(1, 6):
+            for mode in self.SUBJECTS:
+                name = fixture.index_name(repeat, mode)
+                index = next(o for o in manifest['objects'] if o['source']['name'] == name)
+                self.assertEqual((False, 'missing', 'configured_self_kill'), (index['required'], index['state'], index['gap_code']), (repeat, mode))
+
+    def test_a_missing_instance_index_is_a_gap_unless_the_instance_killed_itself(self):
+        fixture = self.phase()
+        for repeat in range(1, 6):
+            for mode in self.SUBJECTS:
+                fixture.kill(repeat, mode)
+        fixture.kill(2, 'consumer-instance-3', row=PROCESSED)  # its last row is not the kill-intent row
+        fixture.kill(3, 'consumer-instance-2', row=PROCESSED + KILL_INTENT + PROCESSED)  # a row follows the kill-intent row
+        fixture.member(4, 'consumer-instance-3', blobs=1, completion=True)  # it has a completion receipt
+        fixture.h.cli.blobs.pop(('source123', 'native-monitoring', fixture.index_name(4, 'consumer-instance-3')), None)
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, code)
+        missing = {g['object_name'] for g in manifest['gaps'] if g['code'] == 'source_missing'}
+        self.assertEqual({fixture.index_name(2, 'consumer-instance-3'), fixture.index_name(3, 'consumer-instance-2'),
+                          fixture.index_name(4, 'consumer-instance-3')}, missing)
+        units = {g['expected_unit'] for g in manifest['gaps'] if g['code'] == 'monitoring_incomplete' and g['boundary'] == 'native index unavailable'}
+        self.assertEqual({fixture.job(2, 'consumer-subject'), fixture.job(3, 'consumer-subject'), fixture.job(4, 'consumer-subject')}, units)
+
+    def test_the_witness_index_stays_a_gap(self):
+        fixture = self.phase()
+        for repeat in range(1, 6):
+            for mode in self.SUBJECTS:
+                fixture.kill(repeat, mode)
+        fixture.h.cli.blobs.pop(('source123', 'native-monitoring', fixture.index_name(1, 'consumer-witness')), None)
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, code)
+        self.assertEqual([fixture.index_name(1, 'consumer-witness')], [g['object_name'] for g in manifest['gaps'] if g['code'] == 'source_missing'])
+
+    def test_phase_c1_is_an_ordinary_consumer_phase_and_has_no_expected_absence(self):
+        fixture = self.phase(C04Phase, 'C1')
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(0, code)
+        self.assertEqual({'consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'verify', 'judge'}, {u['mode'] for u in manifest['expected_units']})
+        self.assertEqual('C04', manifest['run']['scenario_id'])
+        fixture = self.phase(C04Phase, 'C1')
+        fixture.kill(1, 'consumer-subject')  # a phase C1 subject has no configured kill
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, code)
+        self.assertEqual([fixture.index_name(1, 'consumer-subject')], [g['object_name'] for g in manifest['gaps'] if g['code'] == 'source_missing'])
+
+    def test_a_second_record_of_a_mode_is_invalid(self):
+        for mode in ('consumer-subject', 'consumer-instance-2', 'consumer-instance-3'):
+            with self.subTest(mode=mode):
+                fixture = self.phase()
+                fixture.h.status['modes'].append({'mode': mode, 'repeat': 1, 'job': fixture.job(1, 'consumer-subject'), 'apply': 0, 'collect': 0, 'outcome': 'complete'})
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual(1, len(gaps(manifest, 'inventory construction')))
+
+    def test_an_instance_record_with_another_job_is_invalid(self):
+        fixture = self.phase()
+        next(r for r in fixture.h.status['modes'] if r['mode'] == 'consumer-instance-2' and r['repeat'] == 1)['job'] = fixture.job(1, 'consumer-witness')
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, len(gaps(manifest, 'inventory construction')))
+
+    def test_an_instance_record_in_phase_c1_or_another_scenario_is_invalid(self):
+        for factory, args in ((C04Phase, ('C1',)), (Phase, ('C03', 'C0'))):
+            with self.subTest(scenario=factory.__name__):
+                fixture = self.phase(factory, *args)
+                fixture.h.status['modes'].append({'mode': 'consumer-instance-2', 'repeat': 1, 'job': fixture.job(1, 'consumer-subject'), 'apply': 0, 'collect': 0,
+                                                  'outcome': 'complete'})
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual(1, len(gaps(manifest, 'inventory construction')))
+
+    def test_a_missing_instance_record_is_a_gap(self):
+        fixture = self.phase()
+        fixture.h.status['modes'][:] = [r for r in fixture.h.status['modes'] if not (r['mode'] == 'consumer-instance-3' and r['repeat'] == 2)]
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, code)
+        self.assertIn(('monitoring_incomplete', 'missing job status', fixture.job(2, 'consumer-subject')),
+                      [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
 
 
 if __name__ == '__main__':
