@@ -34,7 +34,7 @@ Worked cases from issues #404 and #651:
 | Case | Action |
 |---|---|
 | Plan defers timing of new mutation targets to after merge (#467) | Before approval: act, send the plan back. After approval: the timing is acceptance, so ask Hari the same day with "revise before merge". |
-| Small sign-in fix through full process | Act on the route: use docs/agents/factory.md "Item lifecycle" step 3 "Standing approval" where its conditions hold. Ask on the timeout and retry values (ask list). Lighter routes are #419's. |
+| Small sign-in fix through full process | Act on the route: use docs/agents/factory-implementation.md "Standing approval" where its conditions hold. Ask on the timeout and retry values (ask list). Lighter routes are #419's. |
 | Merge with an unresolved P1 (#455) | Act: post a not-ready note with head, checks and Codex state on each new head. It cannot stop Hari's merge. |
 | Cold review looping on receipt wording | Ask: the cold-review budget is a gate. Ask after the first paperwork-only round, not when the budget is spent. |
 | Mutation run failures (#469, #470) | Act: diagnose at the first failure, start the fix session, and dispatch the rerun on `main`. On `main` at c6d5676a7ce19b1fc16bcf7a577e998f674b024f, `.github/workflows/verifier-c5-mutation.yml` had no `azure/login` step and no `id-token` permission; read it again before each dispatch. |
@@ -50,7 +50,7 @@ This catches no item you cannot see.
 
 ## Measures
 
-No targets are set and no speed-up will be claimed (AGENTS.md hard safety rule 11). This skill keeps no count of its own: the assessment is the one in docs/agents/factory.md "Measuring the gate", "Outcome responsibility pilot". That assessment also counts, alongside its own measures, the `## Control action` comments that Hari reversed.
+No targets are set and no speed-up will be claimed (AGENTS.md hard safety rule 11). This skill keeps no count of its own: the assessment is the one in docs/agents/factory-control.md "Measuring the gate", "Outcome responsibility pilot". That assessment also counts, alongside its own measures, the `## Control action` comments that Hari reversed.
 
 So that the assessment can count this role's part, record on the issue, with no other kind of comment:
 
