@@ -21,6 +21,7 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                 try { registration=ConsumerArtifactCodec.ReadRegistration(registrationBytes??[]);if(prefix.Length<=root.Length+1||prefix[root.Length..^1]!=Uri.EscapeDataString(registration.PodName)||registration.InstanceId!=registration.PodName)registrationInvalid=true; }
                 catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){registrationInvalid=true;}
                 bool stopRecords=ConsumerArtifactCodec.IsStopScenario(registration?.ScenarioId);
+                bool errorRecords=stopRecords||ConsumerPlanValidation.IsRebalanceScenario(registration?.ScenarioId);
                 var rows=new List<ConsumerRow>();string[] blobs=listing.Names.Where(n=>n.StartsWith(prefix+"record/",StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
                 for(int index=0;index<blobs.Length;index++)
                 {
@@ -35,7 +36,7 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                     for(int end=0;end<bytes.Length;end++)if(bytes[end]==(byte)'\n')
                     {
                         lineCount++;
-                        try {ConsumerRow row=ConsumerArtifactCodec.ReadRow(bytes.AsMemory(start,end-start),stopRecords);if(row.RowSequence!=rows.Count||row.InstanceId!=registration?.InstanceId)recordInvalid=true;rows.Add(row);}
+                        try {ConsumerRow row=ConsumerArtifactCodec.ReadRow(bytes.AsMemory(start,end-start),stopRecords,errorRecords);if(row.RowSequence!=rows.Count||row.InstanceId!=registration?.InstanceId)recordInvalid=true;rows.Add(row);}
                         catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){recordInvalid=true;}
                         start=end+1;
                     }

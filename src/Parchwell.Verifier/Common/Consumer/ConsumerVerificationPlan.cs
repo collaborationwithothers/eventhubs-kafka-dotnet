@@ -8,11 +8,14 @@ namespace Parchwell.Verifier.Common.Consumer;
 /// the subject settings. <paramref name="SubjectInstanceId"/> and <paramref name="WitnessInstanceId"/> are its static <c>group.instance.id</c> values (null in C0),
 /// <paramref name="DebugContexts"/> the <c>debug</c> contexts every member must hold, and <paramref name="MemberWindowMs"/> the member window that bounds the witness's
 /// observed interval. The last is set only with two subject instances.
+/// C04 alone sets <paramref name="RebalanceWindowMs"/>, the scenario's window that bounds each member's counted partition events, and has one to three subject instances:
+/// with more than one, each subject instance is killed by its own kill count in turn. It has no shutdown mode, no slow message and no member window.
 /// </summary>
 internal sealed record ConsumerVerificationPlan(int? KillCount, int CompletionDeadlineMs,
     IReadOnlyDictionary<string, string> SubjectSettings, IReadOnlyDictionary<string, string> WitnessSettings,
     int? WindowMs = null, string? SlowMessageMode = null, string? ShutdownMode = null,
-    int SubjectInstances = 1, string? SubjectInstanceId = null, string? WitnessInstanceId = null, string? DebugContexts = null, int? MemberWindowMs = null);
+    int SubjectInstances = 1, string? SubjectInstanceId = null, string? WitnessInstanceId = null, string? DebugContexts = null, int? MemberWindowMs = null,
+    int? RebalanceWindowMs = null);
 
 internal interface IConsumerVerificationPlanSource
 {
@@ -28,10 +31,16 @@ internal static class ConsumerPlanValidation
         if (plan.WindowMs.HasValue != (plan.SlowMessageMode is not null) || plan.WindowMs is < 1 ||
             plan.SlowMessageMode is not (null or "inline" or "pause") || plan.ShutdownMode is not (null or "close" or "dispose") ||
             plan.ShutdownMode is not null && (plan.KillCount is not null || plan.WindowMs is not null)) return false;
-        if (plan.SubjectInstances is not (1 or 2) || plan.SubjectInstances == 2 && plan.ShutdownMode is null ||
+        if (plan.RebalanceWindowMs.HasValue)
+        {
+            // C04: one to three subject instances, each killed in turn, and none of the stop, slow-message or member-window fields.
+            if (plan.RebalanceWindowMs < 1 || plan.SubjectInstances is < 1 or > 3 || plan.SubjectInstances > 1 && plan.KillCount is null ||
+                plan.ShutdownMode is not null || plan.WindowMs.HasValue || plan.MemberWindowMs.HasValue) return false;
+        }
+        else if (plan.SubjectInstances is not (1 or 2) || plan.SubjectInstances == 2 && plan.ShutdownMode is null ||
             plan.MemberWindowMs.HasValue != (plan.SubjectInstances == 2) || plan.MemberWindowMs is < 1) return false;
         // The witness interval ends at the subject's session timeout minus the heartbeat interval of 3000 ms, so it needs a usable session timeout.
-        if (plan.SubjectInstances == 2 && (!plan.SubjectSettings.TryGetValue("session.timeout.ms", out string? session) ||
+        if (plan.SubjectInstances == 2 && !plan.RebalanceWindowMs.HasValue && (!plan.SubjectSettings.TryGetValue("session.timeout.ms", out string? session) ||
             !int.TryParse(session, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int sessionMs) || sessionMs <= 3000)) return false;
         string[] reserved = ["bootstrap.servers", "client.id", "group.id"];
         if (reserved.Any(key => plan.SubjectSettings.ContainsKey(key) || plan.WitnessSettings.ContainsKey(key)) ||
@@ -45,7 +54,10 @@ internal static class ConsumerPlanValidation
     }
 
     internal static string GroupId(VerifierHostOptions options) => $"{options.RunId}-{options.Phase!.ToLowerInvariant()}-r{options.Repeat}-consumers";
-    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C03" or "C06" or "C10" or "C18";
+    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C03" or "C04" or "C06" or "C10" or "C18";
+
+    /// <summary>True for the scenario whose consumer records may hold <c>consumer_error</c> rows and whose blocks count each member's rebalance events without a stop: C04.</summary>
+    internal static bool IsRebalanceScenario(string? scenario) => scenario == "C04";
 
     /// <summary>True for a scenario whose subject is stopped by a pod delete and judged from a stop receipt.</summary>
     internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06";

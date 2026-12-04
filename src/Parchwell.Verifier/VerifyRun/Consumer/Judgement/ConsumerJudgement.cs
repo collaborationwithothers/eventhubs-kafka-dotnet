@@ -21,13 +21,15 @@ internal static class ConsumerJudgement
     {
         var invalid=new SortedSet<string>(StringComparer.Ordinal);string? incomplete=null;var diagnostics=request.Artifacts.Diagnostics.ToList();
         ConsumerMember[] members=request.Artifacts.Members.Where(m=>m.Registration is not null).ToArray();
-        bool skip=false;bool stopScenario=request.Plan.ShutdownMode is not null;bool twoSubjects=request.Plan.SubjectInstances==2;
-        ConsumerMember? first=null,successor=null;
+        bool skip=false;bool stopScenario=request.Plan.ShutdownMode is not null;bool twoSubjects=request.Plan.SubjectInstances==2&&!request.Plan.RebalanceWindowMs.HasValue;
+        // C04 has one to three subject instances, each ending at its own kill intent in C0; it has no stop and no successor.
+        bool rebalance=request.Plan.RebalanceWindowMs.HasValue;bool severalSubjects=rebalance&&request.Plan.SubjectInstances>1;
+        ConsumerMember? first=null,successor=null;ConsumerMember[] instances=[];bool instanceOrderTied=false;
         if(request.RootStatus!=VerifierResultStatus.CompleteValid){invalid.Add("producer_side_not_complete_valid");skip=true;}
         else if(request.Artifacts.Unavailable){incomplete="consumer_record_unavailable";skip=true;}
         else
         {
-            int memberCount=twoSubjects?3:2;
+            int memberCount=rebalance?1+request.Plan.SubjectInstances:twoSubjects?3:2;
             bool registrationShape=request.Artifacts.RegistrationCount==memberCount&&request.Artifacts.Members.Count==memberCount&&members.Length==memberCount&&members.All(m=>!m.RegistrationInvalid)&&members.Count(m=>m.Registration!.Role=="subject")==memberCount-1&&members.Count(m=>m.Registration!.Role=="witness")==1;
             bool registrationIdentity=members.All(m=>{ConsumerRegistration r=m.Registration!;return r.RunId==request.RunId&&r.ScenarioId==request.ScenarioId&&r.ConfigurationId==request.ConfigurationId&&r.Phase==request.Phase&&r.RepeatNumber==request.Repeat&&r.GroupId==request.GroupId&&r.PodName==r.InstanceId;});
             if(!registrationShape||!registrationIdentity)invalid.Add("consumer_registration_invalid");
@@ -36,6 +38,18 @@ internal static class ConsumerJudgement
             {
                 // With two subject instances the first is the one in the start snapshot; the other is the successor, which started later.
                 if(twoSubjects){first=FirstInstance(request,members);successor=first is null?null:members.Single(m=>m.Registration!.Role=="subject"&&!ReferenceEquals(m,first));}
+                // C04 instance 1 is the subject in the start snapshot; instances 2 to S follow in ascending registration time, and two of them registered at the same instant cannot be ordered.
+                if(rebalance)
+                {
+                    ConsumerMember[] subjects=members.Where(m=>m.Registration!.Role=="subject").ToArray();
+                    if(!severalSubjects)instances=subjects;
+                    else if((first=FirstInstance(request,members)) is not null)
+                    {
+                        ConsumerMember[] later=members.Where(m=>m.Registration!.Role=="subject"&&!ReferenceEquals(m,first)).OrderBy(m=>m.Registration!.RegisteredUtc).ToArray();
+                        instances=[first,..later];
+                        instanceOrderTied=later.Select(m=>m.Registration!.RegisteredUtc).Distinct().Count()!=later.Length;
+                    }
+                }
                 var ledgerByIdentity=new Dictionary<(string?,string?),LedgerRow>();
                 foreach(LedgerRow row in request.LedgerRows)ledgerByIdentity.TryAdd((row.Identity.InstanceId,row.Attempt.AttemptId),row);
                 var consumedIdentities=request.ConsumedRecords.Select(c=>((int?)c.Partition,(long?)c.Offset,c.InstanceId,c.AttemptId)).ToHashSet();
@@ -65,8 +79,9 @@ internal static class ConsumerJudgement
                 if(request.Plan.SlowMessageMode is not null&&(members.Where(m=>m.Registration!.Role=="subject").Sum(m=>m.Rows.Count(r=>r.Kind=="processed"&&r.Slow))!=1||
                     members.Where(m=>m.Registration!.Role=="witness").Any(m=>m.Rows.Any(r=>r.Kind=="processed"&&r.Slow))))invalid.Add("consumer_slow_message_invalid");
                 // The start snapshot holds the witness and the first instance only.
-                IReadOnlyList<ConsumerMember> startMembers=!twoSubjects?members:first is null?[]:members.Where(m=>!ReferenceEquals(m,successor)).ToArray();
-                if(!ValidStart(request,startMembers))invalid.Add("consumer_start_assignment_invalid");
+                IReadOnlyList<ConsumerMember> startMembers=severalSubjects?first is null?[]:members.Where(m=>m.Registration!.Role=="witness"||ReferenceEquals(m,first)).ToArray()
+                    :!twoSubjects?members:first is null?[]:members.Where(m=>!ReferenceEquals(m,successor)).ToArray();
+                if(!ValidStart(request,startMembers)||instanceOrderTied)invalid.Add("consumer_start_assignment_invalid");
                 foreach(ConsumerMember member in members)
                 {
                     ConsumerSnapshotMember? entry=request.Snapshot?.Members.FirstOrDefault(m=>m.InstanceId==member.Registration!.InstanceId);
@@ -117,10 +132,11 @@ internal static class ConsumerJudgement
             }
             block["counts"]=new {ProcessedOnce=once,ProcessedAgain=again,ProcessedAgainExtraRows=extra,CommittedNeverProcessed=never};
             if(request.Plan.SlowMessageMode is not null)block["membership"]=Membership(request,members);
-            if(request.Plan.KillCount is not null)block["reassignment"]=Reassignment(members);
+            if(request.Plan.KillCount is not null&&!rebalance)block["reassignment"]=Reassignment(members);
             if(twoSubjects)SuccessorBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
             else if(stopScenario)StopBlock(block,request,members);
             if(request.Plan.KillCount is not null&&request.ScenarioId=="C10")block["subject_commit_coverage"]=SubjectCommitCoverage(request,members);
+            if(rebalance)RebalanceBlock(block,request,members,instances);
         }
         return new(status,JsonSerializer.SerializeToElement(block,JsonOptions),!skip);
         void Add(string reason,ConsumerMember member,ConsumerRow? row=null){invalid.Add(reason);diagnostics.Add(new(reason,member.Registration!.InstanceId,member.Prefix,row?.RowSequence));}
@@ -274,6 +290,40 @@ internal static class ConsumerJudgement
         ConsumerRow[] inside=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Time>=start&&r.Time<end).ToArray();
         return new{Assigned=inside.Count(r=>r.Event=="assigned"),Revoked=inside.Count(r=>r.Event=="revoked"),Lost=inside.Count(r=>r.Event=="lost"),
             ObservedMicroseconds=end<start?0L:FloorMicroseconds(end-start)};
+    }
+    /// <summary>
+    /// Adds the C04 evidence keys after counts: each member's <c>consumer_error</c> rows, each member's partition events by kind, and, in C0, what the witness saw around each restart.
+    /// A member's events count after its first <c>assigned</c> row, which is its start assignment, and before boundary B, the earliest registration of any member plus the window,
+    /// the same boundary for every member because no member closes its consumer before it.
+    /// </summary>
+    private static void RebalanceBlock(Dictionary<string,object?> block,ConsumerJudgementRequest request,IReadOnlyList<ConsumerMember> members,ConsumerMember[] instances)
+    {
+        ConsumerMember witness=members.Single(m=>m.Registration!.Role=="witness");
+        DateTimeOffset boundary=members.Select(m=>m.Registration!.RegisteredUtc).Min()+TimeSpan.FromTicks(request.Plan.RebalanceWindowMs!.Value*TimeSpan.TicksPerMillisecond);
+        var named=new List<(string Name,ConsumerMember Member)>{("witness",witness)};
+        for(int index=0;index<instances.Length;index++)named.Add(($"subject_{index+1}",instances[index]));
+        var errors=new Dictionary<string,object?>(StringComparer.Ordinal);var events=new Dictionary<string,object?>(StringComparer.Ordinal);
+        foreach((string name,ConsumerMember member) in named)
+        {
+            errors[name]=(long)member.Rows.Count(r=>r.Kind=="consumer_error");
+            ConsumerRow? start=member.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned").MinBy(r=>r.RowSequence);
+            ConsumerRow[] counted=start is null?[]:member.Rows.Where(r=>r.Kind=="partition_event"&&r.RowSequence>start.RowSequence&&r.Time<boundary).ToArray();
+            events[name]=new{Assigned=counted.Count(r=>r.Event=="assigned"),Revoked=counted.Count(r=>r.Event=="revoked"),Lost=counted.Count(r=>r.Event=="lost")};
+        }
+        block["member_consumer_errors"]=errors;
+        block["rebalance_events"]=events;
+        if(request.Plan.KillCount is null)return;
+        var restarts=new List<object>();
+        for(int index=1;index<instances.Length;index++)
+        {
+            ConsumerMember instance=instances[index];DateTimeOffset registered=instance.Registration!.RegisteredUtc;
+            ConsumerRow? assigned=instance.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&(r.Partitions??[]).Count>0).MinBy(r=>r.RowSequence);
+            DateTimeOffset end=assigned?.Time??(instance.Rows.Count>0?instance.Rows[^1].Time:registered);
+            ConsumerRow[] inside=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Time>=registered&&r.Time<=end).ToArray();
+            restarts.Add(new{Instance=index+1,RegisteredToAssignedMicroseconds=assigned is null?(long?)null:FloorMicroseconds(assigned.Time-registered),
+                WitnessAssigned=inside.Count(r=>r.Event=="assigned"),WitnessRevoked=inside.Count(r=>r.Event=="revoked"),WitnessLost=inside.Count(r=>r.Event=="lost")});
+        }
+        block["restart_rebalance"]=restarts;
     }
     private static long FloorMicroseconds(TimeSpan span){long ticks=span.Ticks,whole=ticks/10;return ticks%10<0?whole-1:whole;}
     /// <summary>The member's partition events of each kind after its first assigned row, which is the start assignment and is not counted.</summary>

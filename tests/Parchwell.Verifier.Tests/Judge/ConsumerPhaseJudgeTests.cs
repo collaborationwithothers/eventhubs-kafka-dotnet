@@ -679,6 +679,109 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.Equal("incomplete", failedGate.Status);
     }
 
+    // C04's three keys (plan c04-run 3D.5 and requirement V11).
+    private const string C04Errors = """{"witness":0,"subject_1":1,"subject_2":0,"subject_3":0}""";
+    private const string C04Events = """{"witness":{"assigned":0,"revoked":1,"lost":0},"subject_1":{"assigned":0,"revoked":0,"lost":0},"subject_2":{"assigned":0,"revoked":0,"lost":0},"subject_3":{"assigned":0,"revoked":0,"lost":0}}""";
+    private const string C04Restarts = """[{"instance":2,"registered_to_assigned_microseconds":5000000,"witness_assigned":1,"witness_revoked":1,"witness_lost":0},{"instance":3,"registered_to_assigned_microseconds":null,"witness_assigned":0,"witness_revoked":0,"witness_lost":2}]""";
+    private const string C04C1Errors = """{"witness":0,"subject_1":0}""";
+    private const string C04C1Events = """{"witness":{"assigned":0,"revoked":0,"lost":0},"subject_1":{"assigned":0,"revoked":2,"lost":0}}""";
+
+    /// <summary>A C04 block: C0 has kill count 20, three subject instances and <c>restart_rebalance</c>; C1 has no kill count, one subject and no <c>restart_rebalance</c>.</summary>
+    private static JsonObject C04Block(int repeat, string phase)
+    {
+        JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+        bool c0 = phase == "C0";
+        block["kill_count"] = c0 ? 20 : null;
+        block["member_consumer_errors"] = JsonNode.Parse(c0 ? C04Errors : C04C1Errors);
+        block["rebalance_events"] = JsonNode.Parse(c0 ? C04Events : C04C1Events);
+        if (c0) block["restart_rebalance"] = JsonNode.Parse(C04Restarts);
+        return block;
+    }
+
+    private static async Task<Stores> BuildC04(string phase, Action<JsonObject>? change = null)
+    {
+        // C04 reads its committed definition: another item's text relabelled as C04 fails its consumer_processing declaration check.
+        Stores stores = await BuildAsync("C04", phase, addConsumer: false, sourceId: "C04");
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, phase, repeat, result =>
+            {
+                JsonObject block = C04Block(repeat, phase);
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            });
+        return stores;
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_ValidC04Blocks_When_Judged_Then_J3PassesAndTheProjectionCarriesTheThreeKeysAfterSubjectCommitCoverage(string phase)
+    {
+        (int exit, byte[] bytes) = await JudgeAsync(await BuildC04(phase), "C04", phase);
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        string[] names = second["consumer"]!.AsObject().Select(p => p.Key).ToArray();
+        string[] expected = phase == "C0"
+            ? ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "member_consumer_errors", "rebalance_events", "restart_rebalance"]
+            : ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "member_consumer_errors", "rebalance_events"];
+        Assert.Equal(expected, names);
+        Assert.Equal(phase == "C0" ? C04Errors : C04C1Errors, Text(second["consumer"]!["member_consumer_errors"]));
+        Assert.Equal(phase == "C0" ? C04Events : C04C1Events, Text(second["consumer"]!["rebalance_events"]));
+        if (phase == "C0") Assert.Equal(C04Restarts, Text(second["consumer"]!["restart_rebalance"]));
+    }
+
+    [Theory]
+    [InlineData("C0", "missing_rebalance_events")]
+    [InlineData("C0", "missing_errors")]
+    [InlineData("C0", "missing_restarts")]
+    [InlineData("C0", "restarts_wrong_length")]
+    [InlineData("C0", "restart_instance_out_of_order")]
+    [InlineData("C0", "reassignment_present")]
+    [InlineData("C0", "subject_key_gap")]
+    [InlineData("C0", "negative_event_count")]
+    [InlineData("C0", "extra_event_key")]
+    [InlineData("C0", "restart_negative_microseconds")]
+    [InlineData("C1", "restarts_present")]
+    [InlineData("C1", "missing_rebalance_events")]
+    public async Task Given_C04BlockThatBreaksItsKeyRules_When_Judged_Then_J3FailsForThatSlot(string phase, string change)
+    {
+        Stores stores = await BuildC04(phase, block =>
+        {
+            switch (change)
+            {
+                case "missing_rebalance_events": block.Remove("rebalance_events"); break;
+                case "missing_errors": block.Remove("member_consumer_errors"); break;
+                case "missing_restarts": block.Remove("restart_rebalance"); break;
+                case "restarts_wrong_length": block["restart_rebalance"] = JsonNode.Parse(C04Restarts)!.AsArray().Take(1).Aggregate(new JsonArray(), (array, item) => { array.Add(item!.DeepClone()); return array; }); break;
+                case "restart_instance_out_of_order": block["restart_rebalance"]![0]!["instance"] = 3; break;
+                case "reassignment_present": block["reassignment"] = Reassignment(5, null); break;
+                case "subject_key_gap": block["member_consumer_errors"] = JsonNode.Parse("""{"witness":0,"subject_1":0,"subject_3":0}"""); break;
+                case "negative_event_count": block["rebalance_events"]!["witness"]!["lost"] = -1; break;
+                case "extra_event_key": block["rebalance_events"]!["witness"]!["x"] = 0; break;
+                case "restart_negative_microseconds": block["restart_rebalance"]![0]!["registered_to_assigned_microseconds"] = -1; break;
+                case "restarts_present": block["restart_rebalance"] = JsonNode.Parse(C04Restarts); break;
+                default: throw new ArgumentOutOfRangeException(nameof(change));
+            }
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C04", phase);
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.False(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Null(second["consumer"]);
+    }
+
+    [Theory]
+    [InlineData("C03")]
+    [InlineData("C10")]
+    public async Task Given_ABlockOfAnotherScenarioWithTheC04Keys_When_Judged_Then_J3FailsForThatSlot(string scenario)
+    {
+        Stores stores = await BuildAsync(scenario, "C0");
+        Apply(stores, "C0", 2, result => { JsonObject block = result["consumer"]!.AsObject(); block["member_consumer_errors"] = JsonNode.Parse(C04C1Errors); });
+        (_, byte[] bytes) = await JudgeAsync(stores, scenario, "C0");
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.False(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
     private static (string, string) Pair(ConsumerPhaseResult result) => (result.Status, result.RootStatus);
 
     internal sealed record Stores(Dictionary<string, byte[]> Verifier, Dictionary<string, byte[]> Ledger)
@@ -726,13 +829,13 @@ public sealed class ConsumerPhaseJudgeTests
         return projection;
     }
 
-    private static async Task<Stores> BuildAsync(string scenario, string phase, bool addConsumer = true)
+    private static async Task<Stores> BuildAsync(string scenario, string phase, bool addConsumer = true, string sourceId = "B04")
     {
         var verifier = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var ledger = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         for (int repeat = 1; repeat <= 5; repeat++)
         {
-            using var fixture = new HostEvidenceBuilder(scenarioId: scenario, scenarioSourceId: "B04", phase: phase);
+            using var fixture = new HostEvidenceBuilder(scenarioId: scenario, scenarioSourceId: sourceId, phase: phase);
             fixture.ConfigureRepeat(repeat, phase);
             fixture.SetThrottleWindow(0);
             var completion = new VerifierCompletionState();
