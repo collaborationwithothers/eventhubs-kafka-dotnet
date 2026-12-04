@@ -2,7 +2,13 @@
 
 Issue: [#719](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/719). Pull request name: `code-location-binding`. This is the contract-grade plan for the issue's single pull request under docs/agents/factory.md "Item lifecycle" step 3.
 
-Revision 1. Base: `main` at f055865cd10b2e1318d5679af2690188e37aba34. Line numbers below are on that commit.
+Revision 2. Base: `main` at f055865cd10b2e1318d5679af2690188e37aba34, still `main` when this revision was written. Line numbers below are on that commit.
+
+Changes since Revision 1, each from the [plan check 7424256121](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/719#issuecomment-7424256121):
+
+- R3: the second sentence is replaced by the check's option (a), which keeps only what the decision states. Revision 1 said an error costs "a wasted read, not a wrong result"; that is false for an item the search misses. The fourth sentence drops "on the consequence of an error", which the new second sentence now states (blocking finding 1).
+- Section 2: the citing-text list adds `docs/agents/factory-implementation.md:9`, and the two `.claude/agents/` files move to a separate note, because the grep does not match them (non-blocking notes).
+- Section 1: the issue `updated_at` note explains the later value. Section 9 (b) follows the new R3.
 
 ## 1. Goal and authority
 
@@ -10,7 +16,7 @@ CLAUDE.md "Model bindings" today has no row for code-location work, so a session
 
 Authorities, in creation order (docs/agents/factory.md "Item lifecycle" step 3):
 
-1. The issue body (author `haripraghash-bot`, `MEMBER`; issue `updated_at` 2026-12-04T21:02:15Z at this revision). It quotes Hari's [decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) on #697, item 1, verbatim, and sets the scope: a row or rule in CLAUDE.md "Model bindings" binding code-location work to `claude-sonnet-5-5`, basis stated as a governance choice by Hari on 2026-12-04 in the form the Haiku row uses; the status line's amendment sentence in the existing pattern; any citing text found by search on `main`; decision extraction and control records stay on Opus. Not in scope: any other binding.
+1. The issue body (author `haripraghash-bot`, `MEMBER`; issue `updated_at` 2026-12-04T21:02:15Z when Revision 1 was written; later values come from comments posted by this planning work, and the body text quoted here was read again for this revision). It quotes Hari's [decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) on #697, item 1, verbatim, and sets the scope: a row or rule in CLAUDE.md "Model bindings" binding code-location work to `claude-sonnet-5-5`, basis stated as a governance choice by Hari on 2026-12-04 in the form the Haiku row uses; the status line's amendment sentence in the existing pattern; any citing text found by search on `main`; decision extraction and control records stay on Opus. Not in scope: any other binding.
 
 The decision comment on #697 is not linked and adopted by a decision comment on #719, so it binds here only through the issue body's quotation of it. `scripts/decision-log.py --issue 697`, run 2026-12-04, reports "thumbs-up from haripraghash" on comment 7424072352, so the decision is confirmed in any case.
 
@@ -28,8 +34,8 @@ Must not change: any other line of `CLAUDE.md`; `AGENTS.md`; everything under `d
 
 Citing text searched on `main` at the base with `grep -rnI -iE 'model bindings|haiku row|code-location|code location|claude-sonnet-5-5|Research and design subagents'` outside `.git`, `items` and `results`. Hits outside CLAUDE.md, and why each stays:
 
-- `docs/agents/factory.md:162`, `docs/agents/factory-implementation.md:63`, `docs/operations/factory-overview/receipt.md:79` and `:81`, `.agents/skills/control-session/SKILL.md:85`: each cites "Model bindings" as a whole, for session roles or its approval history. None lists the rows, so none changes.
-- `.claude/agents/plan-checker.md:5` and `.claude/agents/repo-reviewer.md:5` pin `claude-opus-5-5` for plan checks and cold review. Neither is code-location work, so neither changes.
+- `docs/agents/factory.md:162`, `docs/agents/factory-implementation.md:9` and `:63`, `docs/operations/factory-overview/receipt.md:79` and `:81`, `.agents/skills/control-session/SKILL.md:85`: each cites "Model bindings" as a whole, for session roles or its approval history. None lists the rows, so none changes.
+Not matched by that grep, but read for this plan: `.claude/agents/plan-checker.md:5` and `.claude/agents/repo-reviewer.md:5` pin `claude-opus-5-5` for plan checks and cold review. Neither is code-location work, so neither changes.
 
 Protected path: `/*.md` is in `.github/CODEOWNERS` line 8 on the base, so CLAUDE.md is a Hari-only path and Hari merges (AGENTS.md GOVERNANCE "Merge rule"). The issue body says "Hari merges".
 
@@ -59,7 +65,7 @@ R2. WHEN the pull request is merged THEN the table has this row immediately afte
 
 R3. WHEN the pull request is merged THEN a new paragraph follows the paragraph that starts `The Control session row is` (line 21), separated from it and from the next paragraph (`A session started with the`) by one blank line each, with exactly this text on one line:
 
-> The Code-location row covers finding files, symbols and call sites for a caller who then reads them. The caller reads each located file, symbol or call site before relying on it, so an error costs a wasted read, not a wrong result. Extracting decisions from issue comments and writing control records are not code-location work and stay on `claude-opus-5-5`. The Code-location row is a governance policy choice by Hari, decided on 2026-12-04 ([decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352), item 1), on the consequence of an error; it is not a measured result, because the evaluation in issue #697 could not separate the models (AGENTS.md hard safety rule 11).
+> The Code-location row covers finding files, symbols and call sites for a caller who then reads them. The basis is the consequence of an error: the caller verifies each located file, symbol or call site by reading it before relying on it. Extracting decisions from issue comments and writing control records are not code-location work and stay on `claude-opus-5-5`. The Code-location row is a governance policy choice by Hari, decided on 2026-12-04 ([decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352), item 1); it is not a measured result, because the evaluation in issue #697 could not separate the models (AGENTS.md hard safety rule 11).
 
 R4. WHEN the pull request is merged THEN the first bullet of "Subagents" (line 47) has its first sentence replaced: `Research and design subagents run on Opus.` becomes:
 
@@ -122,7 +128,7 @@ The pull request description records the models used (the template's "Models" li
 Plan-check questions (docs/agents/factory.md "Item lifecycle" step 1):
 
 - (a) Steps whose effort scales with a number unknown at planning time: none. The change and its checks are fixed in size.
-- (b) Where the plan is stricter than its parent plan: there is no parent plan; the item plan is the issue body. R3's second sentence makes the caller's reading a stated condition of the row. The decision gives that reading as the basis ("since the caller verifies by reading"), and CLAUDE.md line 49 already requires a subagent's claims to be checked before use. R3's third sentence states the decision's own words on decision extraction and control records.
+- (b) Where the plan is stricter than its parent plan: there is no parent plan; the item plan is the issue body. R3's second sentence states the decision's basis ("Basis: consequence of error, since the caller verifies by reading") and adds nothing about the cost of an error. CLAUDE.md line 49 already requires a subagent's claims to be checked before use. R3's third sentence states the decision's own words on decision extraction and control records.
 - (c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none. Every check reads CLAUDE.md and the base commit.
 
 ## 10. Open questions for Hari
