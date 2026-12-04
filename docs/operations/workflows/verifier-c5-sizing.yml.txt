@@ -7,7 +7,7 @@ on:
         description: Full lowercase commit SHA containing the diagnostic helpers
         required: true
         type: string
-        default: 2e035cfeabf7c89e8fd72dcf258316675d2531a3
+        default: e3f04e8e386767e98c721e24de95dd0b0d52088b
 
 permissions:
   contents: read
@@ -87,6 +87,18 @@ jobs:
           - shard: consumer-judgement-p22
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
             target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
+          - shard: consumer-judgement-p23
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
+          - shard: consumer-judgement-p24
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
+          - shard: consumer-judgement-p25
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
+          - shard: consumer-judgement-p26
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+            target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
           - shard: consumer-judgement-crossing
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
             target_sha256: a050f2bf4a3f5bd2b12451d3ca3aa4e4a0e263d3b005eb4c947b8c868653fab9
@@ -144,6 +156,18 @@ jobs:
           - shard: consumer-phase-evidence-p15
             target: Judge/ConsumerPhaseEvidence.cs
             target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
+          - shard: consumer-phase-evidence-p16
+            target: Judge/ConsumerPhaseEvidence.cs
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
+          - shard: consumer-phase-evidence-p17
+            target: Judge/ConsumerPhaseEvidence.cs
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
+          - shard: consumer-phase-evidence-p18
+            target: Judge/ConsumerPhaseEvidence.cs
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
+          - shard: consumer-phase-evidence-p19
+            target: Judge/ConsumerPhaseEvidence.cs
+            target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
           - shard: consumer-phase-evidence-crossing
             target: Judge/ConsumerPhaseEvidence.cs
             target_sha256: 0a3c77e33d90a72e5c4f87825e1f78eb8c600832a0ff222687394b99ca837704
@@ -173,7 +197,7 @@ jobs:
             done
           } > "$DIAGNOSTIC_DIR/metadata.txt"
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$SOURCE_SHA" == 2e035cfeabf7c89e8fd72dcf258316675d2531a3 ]]
+          [[ "$SOURCE_SHA" == e3f04e8e386767e98c721e24de95dd0b0d52088b ]]
       - name: Check out diagnostic source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
