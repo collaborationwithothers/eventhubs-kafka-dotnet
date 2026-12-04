@@ -2436,9 +2436,13 @@ def consumer_physical_descriptor(runner, name, source):
 
 @functools.lru_cache(maxsize=4)
 def consumer_sizing_descriptors(ref):
-    """Only execute one of the immutable, reviewed measurement runners: S2, S3, S4 and, once set, C06_S."""
+    """Only execute one of the immutable, reviewed measurement runners: S2, S3, S4 and, once set, C06_S and C04_S.
+
+    C04_S runs only when its runner is byte-equal to the one at C06_S (K3: no runner transition is admitted).
+    """
     if ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4) and (C06_S is None or ref != C06_S):
-        raise ValueError('unknown consumer sizing source')
+        if C04_S is None or ref != C04_S or C06_S is None or blob(ref, RUNNER) != blob(C06_S, RUNNER):
+            raise ValueError('unknown consumer sizing source')
     runner = ModuleType('consumer_sizing_' + ref)
     runner.__file__ = workflow.__file__
     exec(compile(blob(ref, RUNNER), runner.__file__, 'exec'), runner.__dict__)
@@ -2607,6 +2611,65 @@ def c06_measurement_layout(head):
         return None
 
 
+def c04_active():
+    """True when the C04 constants are all set (K1); until then the C04 rule never applies."""
+    return C04_S is not None and C04_RECEIPTS is not None and C04_PROVIDER_INVENTORY_SHA256 is not None
+
+
+def c04_descends(head):
+    """True when the C04 rule applies and `head` is C04_S or a descendant of it, with C04_S a descendant of C06_S (K2)."""
+    if not c04_active() or C06_S is None or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
+        return False
+    try:
+        git('merge-base', '--is-ancestor', C06_S, C04_S)
+        git('merge-base', '--is-ancestor', C04_S, head)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    return True
+
+
+C04_UNCHANGED_FILES = (WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR,
+                       'tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py',
+                       'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json')
+
+
+@functools.lru_cache(maxsize=8)
+def c04_measurement_layout(head):
+    """The measured maps of S4 (the extension record) and of C04_S (the shards of the two C04 targets), or None (K3).
+
+    Returns (maps_at_s4, maps_at_c04_s), each a (shared_inputs, target_sources) pair, or None. No runner transition and
+    no cut change is admitted: the layout holds only when every input that fixes the measurement is the one of C06_S.
+    """
+    try:
+        if not c04_descends(head) or CONSUMER_S4 == C06_S:
+            return None
+        at_s4, at_c06, at_s, current = (proof_tree(ref) for ref in (CONSUMER_S4, C06_S, C04_S, head))
+        # Every non-renewable input, the runner included, is byte-equal at C06_S, C04_S and the head.
+        if any(len({tree[2][0].get(path) for tree in (at_c06, at_s, current)}) != 1 for path in NON_RENEWABLE):
+            return None
+        if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
+            return None
+        for path in C04_UNCHANGED_FILES:
+            if len({blob(ref, path) for ref in (C06_S, C04_S, head)}) != 1:
+                return None
+        if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C06_S, C04_S, head)}) != 1:
+            return None
+        before, after = consumer_sizing_descriptors(C06_S), consumer_sizing_descriptors(C04_S)
+        live = consumer_descriptors_at(head, workflow)
+        changed = set(C06_TARGET_PATHS)
+        # The physical shard names at C04_S are those at C06_S; every shard outside the two targets keeps its
+        # descriptor, and the two targets' descriptors follow their sources.
+        kept = {name for name, path in at_c06[4].items() if path not in changed}
+        if (before.keys() != after.keys() or at_c06[4].keys() != at_s[4].keys() or after != live
+                or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
+                or kept != {name for name, path in at_s[4].items() if path not in changed}
+                or any(before[name] != after[name] for name in kept)):
+            return None
+        return at_s4[2], at_s[2]
+    except BRIDGE_ERRORS:
+        return None
+
+
 # Canonical {physical name: same-target hosted_complete evidence} from the
 # 35 authenticated S2/S3/S4 receipts. This pin is independent of estimates.
 CONSUMER_PROVIDER_INVENTORY_SHA256 = '8bfc26bd3ac24dba2737fef85937556397c36713cf1ec4e5cbfe801df46c97a7'
@@ -2638,10 +2701,16 @@ def c06_receipts():
     return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **C06_RECEIPTS}
 
 
-def consumer_receipt_inventory(config, paths, c06=False):
+def c04_receipts():
+    """Receipt digests of a head under the C04 rule: the extension's S4 receipt and the shards measured at C04_S (K4)."""
+    return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **(C04_RECEIPTS or {})}
+
+
+def consumer_receipt_inventory(config, paths, c06=False, c04=False):
     """Match each measured name to its original source and unique provider archive."""
-    receipts = c06_receipts() if c06 else CONSUMER_RECEIPTS
-    inventory_sha256 = C06_PROVIDER_INVENTORY_SHA256 if c06 else CONSUMER_PROVIDER_INVENTORY_SHA256
+    receipts = c04_receipts() if c04 else c06_receipts() if c06 else CONSUMER_RECEIPTS
+    inventory_sha256 = (C04_PROVIDER_INVENTORY_SHA256 if c04 else C06_PROVIDER_INVENTORY_SHA256 if c06
+                        else CONSUMER_PROVIDER_INVENTORY_SHA256)
     inventory = {}
     for path in paths:
         record = config['targets'].get(path, {})
@@ -2686,14 +2755,19 @@ def consumer_timing_within_limits(observed, estimated, workers):
     return 0 < observed <= min(2650, estimated) and estimated <= 2150 and workers in (1, 2)
 
 
-def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None):
+def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None, c04=None):
     """Link a consumer shard's timing to its receipt. `c06` is c06_measurement_layout(head) for a head that descends from S.
 
     A shard measured at S (a key of C06_RECEIPTS) is linked through S's maps, S as the context and timing source and its
     own receipt. The extension keeps its S4 context, maps and receipt, which the same layout supplies.
+    `c04` is c04_measurement_layout(head) under the C04 rule: a shard in C04_RECEIPTS links the same way through C04_S (K5).
     """
     receipts, source, expected = CONSUMER_RECEIPTS, CONSUMER_S4, consumer_sizing_source(shard)
-    if c06 is not None:
+    if c04 is not None:
+        maps = c04[1] if shard in C04_RECEIPTS else c04[0]
+        if shard in C04_RECEIPTS:
+            receipts, source, expected = C04_RECEIPTS, C04_S, C04_S
+    elif c06 is not None:
         maps = None if c06 is None else (c06[1] if shard in C06_RECEIPTS else c06[0])
         if shard in C06_RECEIPTS:
             receipts, source, expected = C06_RECEIPTS, C06_S, C06_S
@@ -2854,6 +2928,14 @@ C06_RECEIPTS = {
     'consumer-phase-evidence-p9': '7c3a1d76e3a79b024ebfa5db4ecc0d4ef4492c9ced123fae591013d393fa481b',
 }
 C06_PROVIDER_INVENTORY_SHA256 = 'a8445b95ef33b433cd77900f6d6a5762a03dc5394dcb4574e97fed961cb700af'
+# The C04 re-measurement of the two consumer targets that c04-verifier changes (issue 651, items/651/plan-c04-run.md
+# 3D.8 K1). The three constants stay None until the sizing run's receipts exist (3D.7 M7); while any of them is None
+# the C04 rule never applies and every head is judged as before. C04_S is the full SHA of the source commit the shards
+# were measured at; C04_RECEIPTS maps each shard of the two targets to its receipt digest, computed as C06_RECEIPTS is;
+# C04_PROVIDER_INVENTORY_SHA256 is the digest of the canonical inventory of those shards and consumer-repeat-extension.
+C04_S = None
+C04_RECEIPTS = None
+C04_PROVIDER_INVENTORY_SHA256 = None
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -3141,10 +3223,13 @@ def validate(config, shared, targets, source, matrix, head=None):
     consumer_layout = None
     consumer_bridge = entry == CONSUMER_BRIDGE
     c06 = consumer_bridge and c06_descends(head)
+    c04 = consumer_bridge and c04_descends(head)
     if consumer_bridge:
-        # A head that descends from C06_S is linked through the two maps of c06_measurement_layout; any other head as before.
-        consumer_layout = c06_measurement_layout(head) if c06 else consumer_measurement_layout(head)
-        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths, c06):
+        # A head that descends from C06_S is linked through the two maps of c06_measurement_layout, and one that also
+        # descends from C04_S through those of c04_measurement_layout; any other head as before.
+        consumer_layout = (c04_measurement_layout(head) if c04 else c06_measurement_layout(head) if c06
+                           else consumer_measurement_layout(head))
+        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths, c06, c04):
             reasons.add('missing_measurement')
     if bridge is not None and not bridge.layout_matches:
         reasons.add('missing_measurement')
@@ -3294,11 +3379,12 @@ def validate(config, shared, targets, source, matrix, head=None):
                                 or record['evidence'][:len(prior_evidence)] != prior_evidence):
                             reasons.add('missing_measurement')
                     reasons.update(provenance_errors(context, shared, targets, path, shard, proof_head, proof_context))
-                    if consumer_bridge and shard in (c06_receipts() if c06 else CONSUMER_RECEIPTS):
+                    if consumer_bridge and shard in (c04_receipts() if c04 else c06_receipts() if c06 else CONSUMER_RECEIPTS):
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')
                         if not consumer_timing_linked(consumer_layout if not c06 else None, context, shard, path, proof_record,
-                                                      item, timing, baseline, consumer_layout if c06 else None):
+                                                      item, timing, baseline, consumer_layout if c06 and not c04 else None,
+                                                      consumer_layout if c04 else None):
                             reasons.add('missing_measurement')
                     elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
@@ -3394,13 +3480,13 @@ def check(base, head, qualification):
             shape(config)
             if config['schema_version'] == 2 and active_additive_bridge(head) == CONSUMER_BRIDGE:
                 paths = [workflow.TARGETS[key][0] for key in CONSUMER_BRIDGE[1]]
-                if not consumer_receipt_inventory(config, paths, c06_descends(head)):
+                if not consumer_receipt_inventory(config, paths, c06_descends(head), c04_descends(head)):
                     provider_errors.add('missing_measurement')
             numeric_errors = numeric_schema_errors(config)
             if numeric_errors:
                 return {'status': 'rejected', 'reasons': sorted(provider_errors | numeric_errors)}
         except DuplicateJSONKey as error:
-            reason = 'missing_measurement' if error.key in {**CONSUMER_RECEIPTS, **C06_RECEIPTS} else 'invalid_input'
+            reason = 'missing_measurement' if error.key in {**CONSUMER_RECEIPTS, **C06_RECEIPTS, **(C04_RECEIPTS or {})} else 'invalid_input'
             return {'status': 'rejected', 'reasons': [reason]}
         except FileNotFoundError:
             pass
