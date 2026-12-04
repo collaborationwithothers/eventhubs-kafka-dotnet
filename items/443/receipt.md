@@ -12,7 +12,7 @@
 
 - Deliverable: the files of plan section 2, nothing else.
 - Authorization: the plan above; Hari merges (it touches `/scripts/` and `/.*/`).
-- Mandatory gates: docs/agents/pull-requests.md "Verification gates" steps 1 and 3 do not apply (the change touches no file under `src/` or `tests/`, `scripts/verify-dotnet.sh`, any `*.csproj`, `Directory.*.props`, `packages*.lock.json` or `global.json`); rule 8 cold review; `npm run check:docs`; step 4, the hosted `.NET verification` on the final head.
+- Mandatory gates: docs/agents/pull-requests.md "Verification gates" steps 1 and 3 do not apply (the change touches no file under `src/` or `tests/`, `scripts/verify-dotnet.sh`, any `*.csproj`, `Directory.*.props`, `packages*.lock.json` or `global.json`); rule 8 cold review; `npm run check:docs`; step 4 (now step 3), the hosted `.NET verification` on the final head.
 - Verification commands: plan section 9, commands 1 to 5.
 - Earliest authorized publication checkpoint: after a clean cold review.
 - Review budget: two comprehensive passes and two focused rounds; exhaustion action: push `-wip` and hand off to Hari (rule 8).

@@ -51,10 +51,10 @@ This section owns the order of the verification gates and what each one is. Othe
 
 1. Focused tests. Run the tests that cover the change while the change is still moving. `./scripts/verify-dotnet.sh --tier fast` and `./scripts/verify-dotnet.sh --project <name>` are partial runs for this step, and are cited as partial runs.
 2. Cold review, under rule 8.
-4. The pre-merge gate: the hosted `.NET verification` check on the pull request's final head, which runs every test, the `Tier=CGroupV2` tests included, except the B10 offline image test. Only `.github/workflows/b10-offline-image.yml` runs that test. GOVERNANCE "Merge rule" is unchanged.
+3. The pre-merge gate: the hosted `.NET verification` check on the pull request's final head, which runs every test, the `Tier=CGroupV2` tests included, except the B10 offline image test. Only `.github/workflows/b10-offline-image.yml` runs that test. GOVERNANCE "Merge rule" is unchanged.
 
-A required hosted workflow is the gate for a test suite it runs in full. Do not repeat that suite locally as a pre-PR gate. Step 1 focused tests, rule 8 cold review, plan acceptance commands and any check that no required hosted workflow runs remain required. The B10 offline image test remains outside the hosted `.NET verification` check; step 4 names its workflow.
+A required hosted workflow is the gate for a test suite it runs in full. Do not repeat that suite locally as a pre-PR gate. Step 1 focused tests, rule 8 cold review, plan acceptance commands and any check that no required hosted workflow runs remain required. The B10 offline image test remains outside the hosted `.NET verification` check; step 3 names its workflow.
 
-No local gate starts while a review round is open on the same source. A review round is open from the moment its inputs are frozen under rule 5 until its complete report arrives. Authored changes before or after the pull request opens need the cold-review coverage rule 8 requires. Step 4 remains the verification gate on the final head.
+No local gate starts while a review round is open on the same source. A review round is open from the moment its inputs are frozen under rule 5 until its complete report arrives. Authored changes before or after the pull request opens need the cold-review coverage rule 8 requires. Step 3 remains the verification gate on the final head.
 
 Step 1 applies to a pull request that changes any file under `src/` or `tests/`, `scripts/verify-dotnet.sh`, any `*.csproj` or `Directory.*.props` file, any `packages*.lock.json` file, or `global.json`. For any other change, rule 13 decides which verification suits it, and rule 8's documentation checks apply as they do to every pull request.
