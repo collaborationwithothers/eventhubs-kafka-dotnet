@@ -11,6 +11,7 @@ Revision 6. Changes since revision 5 (commit `131348725c81ab358e801ea9bbd9bd7914
 - The literal texts C1 to C12, requirements R1 to R8 and tests T1 to T7 are unchanged from revision 5.
 - That check's P2-1: section 14 lists every decision on the issue.
 - Sections 2, 3, 8, 9, 11, 12, 13, 14 and 16 are rewritten for one pull request.
+- After check 7408998020: section 13 no longer says #700 and #701 each carry all four decisions; the check P2-1 found that #701 does not link 7408372134. This changes only plan text outside section 5 and no requirement, test, contract, gate or scope, so it is not design-changing and that check stays current (docs/agents/factory.md "Item lifecycle" step 1).
 
 The revision narrows scope, so it needs a new check (docs/agents/factory.md "Item lifecycle" step 1).
 
@@ -238,7 +239,7 @@ Before writing, the implementer checks that every "current" text of section 5 st
 
 ## 13. Deferred work
 
-- Consequence changes and questions before the plan. Evidence: revisions 3 to 5 of this plan carried them as pull requests 2 and 3; check 7408823995 found a blocking gap in pull request 2. Decision 7408644057 point 4 moves both out of this item: the control session opened them as #700 (consequence changes) and #701 (questions before the plan), each tracked by #687 and carrying decisions 7407648687, 7407962773, 7408372134 and 7408644057. Not on any verdict path; they are factory-process rules. Responsible: the control session of #687, then a planning session on #700 and on #701. Their timing follows #687. Completion evidence: an approved plan on each new issue. Gate it blocks: none for this pull request. Revision 5 at `131348725c81ab358e801ea9bbd9bd79140c4ba4` holds their last literal texts and check 7408823995 their open finding, as input for those plans.
+- Consequence changes and questions before the plan. Evidence: revisions 3 to 5 of this plan carried them as pull requests 2 and 3; check 7408823995 found a blocking gap in pull request 2. Decision 7408644057 point 4 moves both out of this item: the control session opened them as #700 (consequence changes) and #701 (questions before the plan), each tracked by #687 and linking the #688 decisions that apply to it, as the control session chose in opening them. Not on any verdict path; they are factory-process rules. Responsible: the control session of #687, then a planning session on #700 and on #701. Their timing follows #687. Completion evidence: an approved plan on each new issue. Gate it blocks: none for this pull request. Revision 5 at `131348725c81ab358e801ea9bbd9bd79140c4ba4` holds their last literal texts and check 7408823995 their open finding, as input for those plans.
 - `scripts/decision-log.py` printing the new marker. Evidence: lines 21 to 22 and 64 to 65 match only `Engineering choice: decided by the control session`. Not on any verdict path: the catch-up rule (C7) is the binding read and the log is a reading aid (docs/agents/factory.md "Authority reads", first paragraph), and C8 records the gap. Deferral is permitted because `scripts/` is outside the paths the issue names and is a Hari-only path. Responsible: Hari, by a new issue if he wants it. Completion evidence: the log prints such a comment, with a test in `scripts/tests/test_decision_log.py`. Gate it blocks: none.
 
 ## 14. Sources
