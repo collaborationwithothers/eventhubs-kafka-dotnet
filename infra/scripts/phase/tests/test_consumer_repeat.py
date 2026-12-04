@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import threading
@@ -1200,6 +1201,489 @@ class C06SuccessorTests(unittest.TestCase):
             modes = [record['mode'] for record in self.state()['modes'] if record['repeat'] == repeat]
             self.assertEqual(SEVEN, modes, repeat)
         self.assertIsNotNone(original)
+
+
+EIGHT = ['consumer-subject', 'consumer-witness', 'consumer-readiness', 'start-line', 'loadgen', 'consumer-instance-2', 'consumer-instance-3', 'verify']
+LIFECYCLE = 'infra/scripts/lifecycle/lifecycle.sh'
+
+
+def c04_pod(name='pod-a', phase_name='Failed', terminated=True, exit_code=137):
+    """A subject pod as `kubectl get pods -o json` lists it, with or without a terminated container state."""
+    state = ({'terminated': {'exitCode': exit_code, 'signal': 9, 'reason': 'Error', 'startedAt': '2026-11-28T09:59:00Z', 'finishedAt': '2026-11-28T10:00:30Z'}}
+             if terminated else {'running': {'startedAt': '2026-11-28T09:59:00Z'}})
+    return {'metadata': {'name': name, 'uid': 'uid-' + name}, 'status': {'phase': phase_name, 'containerStatuses': [{'name': 'enrichment-consumer', 'state': state}]}}
+
+
+class C04Fake(Fake):
+    """The consumer fake plus the C04 instance commands. Every command on the subject Job is also appended to events, in order."""
+    def __init__(self, test):
+        super().__init__(test)
+        self.events = []
+        self.waits = []  # exit codes of the subject Job's waits, in order; a wait with no entry fails the Job (1)
+        self.wait_count = 0
+        self.apply_codes = []  # exit codes of the subject Job's applies; the first is the member start
+        self.apply_count = 0
+        self.delete_codes = []
+        self.delete_count = 0
+        self.end_pods = lambda instance, poll: [c04_pod('pod-' + str(instance))]  # the pods a poll of the instance's end lists
+        self.poll_counts = {}
+        self.poll_starts = {}  # instance -> the fake clock at the start of each poll
+        self.poll_seconds = 0.0  # how long each poll takes on the fake clock
+        self.confirm_items = lambda deletes: []  # the pods that remain after the n-th delete of the subject Job
+
+    def __call__(self, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+        args = list(map(str, args))
+        job = self.test.subject
+        if args[:3] == ['bash', LIFECYCLE, 'wait-job'] and args[3] == job:
+            self.calls.append((tuple(args), seconds, self.test.now))
+            self.wait_count += 1
+            self.events.append(('wait', self.wait_count, int(args[4]), seconds))
+            return self.waits[self.wait_count - 1] if self.wait_count <= len(self.waits) else 1
+        if args[:3] == ['bash', LIFECYCLE, 'collect-job'] and args[3] == job:
+            self.calls.append((tuple(args), seconds, self.test.now))
+            self.events.append(('collect', args[4] if len(args) > 4 else None, seconds))
+            return 0
+        if args[:3] == ['kubectl', 'apply', '-f'] and Path(args[3]).stem == 'rendered-' + job:
+            self.calls.append((tuple(args), seconds, self.test.now))
+            self.apply_count += 1
+            self.events.append(('apply', self.apply_count))
+            code = self.apply_codes[self.apply_count - 1] if self.apply_count <= len(self.apply_codes) else 0
+            if isinstance(code, Exception):
+                raise code
+            return code
+        if args[:3] == ['kubectl', 'delete', 'job'] and args[3] == job:
+            self.calls.append((tuple(args), seconds, self.test.now))
+            self.delete_count += 1
+            self.events.append(('delete', self.delete_count))
+            for hook in self.hooks:
+                hook(args)
+            return self.delete_codes[self.delete_count - 1] if self.delete_count <= len(self.delete_codes) else 0
+        if args[:3] == ['kubectl', 'get', 'pods'] and output is not None:
+            name = Path(output).name
+            ended = re.fullmatch(re.escape(job) + r'-i([0-9]+)-end-pods\.json', name)
+            if ended:
+                self.calls.append((tuple(args), seconds, self.test.now))
+                number = int(ended.group(1))
+                self.poll_counts[number] = self.poll_counts.get(number, 0) + 1
+                self.events.append(('poll', number, self.poll_counts[number]))
+                self.poll_starts.setdefault(number, []).append(self.test.now)
+                Path(output).write_text(json.dumps({'items': self.end_pods(number, self.poll_counts[number])}))
+                self.test.now += self.poll_seconds
+                return 0
+            if name == f'confirm-{job}.json':
+                self.calls.append((tuple(args), seconds, self.test.now))
+                self.events.append(('confirm', self.delete_count))
+                Path(output).write_text(json.dumps({'items': self.confirm_items(self.delete_count)}))
+                return 0
+        return super().__call__(instance, args, seconds, output, maximum)
+
+
+class C04InstanceTests(unittest.TestCase):
+    """The C04 C0 repeat (plan c04-run 3C.2 to 3C.5, requirements W2 to W10): three sequential subject instances beside the load generator.
+
+    One repeat runs. The clock is a fake that moves only when a command sleeps or a hook sets it. The load generator's wait blocks until
+    the instance thread has ended, so the order of the two threads' commands is fixed.
+    """
+    main, name, apply, wait = (ConsumerRepeatTests.main, ConsumerRepeatTests.name, ConsumerRepeatTests.apply, ConsumerRepeatTests.wait)
+    utc, records = C18StopTests.utc, C18StopTests.records
+    SECOND_WAIT = 1800  # an instance that starts at its apply waits for the whole Job deadline
+
+    def setUp(self):
+        ConsumerRepeatTests.setUp(self)
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'] = 'C04'
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.fake = C04Fake(self)
+        self.subject = self.name('consumer-subject', 1)
+        self.thread_done = threading.Event()
+        self.s5_saw_thread = None
+        self.fake.hooks.append(self.hook)
+
+    def hook(self, args):
+        if args[:3] == ['bash', LIFECYCLE, 'wait-job']:
+            if args[3] == self.name('start-line', 1):
+                self.now = START + 100.0
+            elif args[3] == self.name('loadgen', 1):
+                self.s5_saw_thread = self.thread_done.wait(5)  # S5 runs while the instance thread works; the witness wait starts only after both
+                self.now += 300
+
+    def run_repeats(self, extra=()):
+        original = consumer_repeat.ConsumerRepeats.instance_chain
+
+        def chain(instance, state):
+            try:
+                original(instance, state)
+            finally:
+                self.thread_done.set()
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(phase.Phase, 'run', autospec=True, side_effect=self.fake))
+        stack.enter_context(patch.object(phase.Phase, 'sleep', side_effect=lambda seconds: setattr(self, 'now', self.now + seconds)))
+        stack.enter_context(patch.object(time, 'monotonic', side_effect=lambda: self.now))
+        stack.enter_context(patch.object(consumer_repeat, 'SLOTS', (1,)))
+        stack.enter_context(patch.object(consumer_repeat, 'utc', side_effect=self.utc))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'instance_chain', autospec=True, side_effect=chain))
+        stack.enter_context(patch.object(phase.Phase, 'consumer_repeats', lambda instance: consumer_repeat.ConsumerRepeats(instance, phase.strict_json)))
+        for manager in extra:
+            stack.enter_context(manager)
+        with stack, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return phase.main(['run-repeats'])
+
+    def state(self):
+        return json.loads((self.artifacts / 'phase-status.json').read_text())
+
+    def end(self, instance):
+        directory = self.subject if instance == 1 else f'{self.subject}.i{instance}'
+        return json.loads((self.artifacts / directory / 'instance-end.json').read_text())
+
+    def assert_not_attempted(self, mode, reason):
+        record = self.records()[mode]
+        self.assertEqual(('not_attempted', reason), (record['outcome'], record['reason']), mode)
+
+    def kinds(self):
+        """The subject Job's commands in order, without their numbers and bounds."""
+        return [event[0] if event[0] != 'collect' else ('collect', event[1]) for event in self.fake.events]
+
+    # W2
+    def test_c04_instances_in_order(self):
+        self.assertEqual(0, self.run_repeats())
+        self.assertTrue(self.s5_saw_thread)
+        records = [record for record in self.state()['modes'] if record['repeat'] == 1]
+        self.assertEqual(EIGHT, [record['mode'] for record in records])
+        self.assertEqual(self.fake.events, [
+            ('apply', 1),
+            ('wait', 1, 1700, 1790), ('poll', 1, 1), ('collect', None, 210), ('delete', 1), ('confirm', 1), ('apply', 2),
+            ('wait', 2, 1800, 1890), ('poll', 2, 1), ('collect', self.subject + '.i2', 210), ('delete', 2), ('confirm', 2), ('apply', 3),
+            ('wait', 3, 1800, 1890), ('poll', 3, 1), ('collect', self.subject + '.i3', 210), ('delete', 3), ('confirm', 3)])
+        by_mode = {record['mode']: record for record in records}
+        for mode in ('consumer-subject', 'consumer-instance-2', 'consumer-instance-3'):
+            record = by_mode[mode]
+            self.assertEqual((self.subject, 'failed', 1, 0, 0, 0), (record['job'], record['outcome'], record['wait'], record['collect'], record['delete'], record['confirm']), mode)
+        for mode in ('consumer-instance-2', 'consumer-instance-3'):
+            self.assertEqual((0, 0, 1800), (by_mode[mode]['render'], by_mode[mode]['apply'], by_mode[mode]['deadline']), mode)
+        self.assertFalse(self.state()['safety_stop'])
+        self.assertEqual(['complete', 'complete'], [by_mode['consumer-witness']['outcome'], by_mode['verify']['outcome']])
+        calls = [call[0] for call in self.fake.calls]
+        self.assertTrue(calls.index(self.apply('start-line', 1)) < calls.index(('bash', LIFECYCLE, 'wait-job', self.subject, '1700')))
+        self.assertTrue(calls.index(('bash', LIFECYCLE, 'collect-job', self.subject, self.subject + '.i3')) < calls.index(self.apply('verify', 1)))
+
+    # 3C.4
+    def test_instance_end_json(self):
+        self.assertEqual(0, self.run_repeats())
+        keys = ['dialect', 'end_confirmed', 'end_confirmed_at', 'instance', 'job', 'phase', 'pod', 'pod_uid', 'terminated']
+        for instance in (1, 2, 3):
+            document = self.end(instance)
+            self.assertEqual(keys, sorted(document), instance)
+            self.assertEqual(['exit_code', 'finished_at', 'reason', 'signal', 'started_at'], sorted(document['terminated']))
+            self.assertEqual(('c04_instance_end', instance, self.subject, 'Failed', f'pod-{instance}', f'uid-pod-{instance}', True, '2026-11-28T10:01:40.000Z'),
+                             (document['dialect'], document['instance'], document['job'], document['phase'], document['pod'], document['pod_uid'],
+                              document['end_confirmed'], document['end_confirmed_at']))
+            self.assertEqual((137, 9, 'Error'), (document['terminated']['exit_code'], document['terminated']['signal'], document['terminated']['reason']))
+
+    def test_instance_end_json_when_unconfirmed(self):
+        self.fake.end_pods = lambda instance, poll: [c04_pod(terminated=False, phase_name='Running')]
+        self.assertEqual(1, self.run_repeats())
+        document = self.end(1)
+        self.assertEqual(('Running', 'pod-a', None, False, None), (document['phase'], document['pod'], document['terminated'], document['end_confirmed'], document['end_confirmed_at']))
+
+    # W3
+    def test_c04_end_unconfirmed(self):
+        self.fake.end_pods = lambda instance, poll: [c04_pod(terminated=False, phase_name='Running')]
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(61, self.fake.poll_counts[1])  # a poll at 0 s, then every second up to and including 60 s
+        self.assertEqual({1: 61}, self.fake.poll_counts)
+        self.assertEqual(['apply', 'wait'] + ['poll'] * 61 + [('collect', None), 'delete', 'confirm'], self.kinds())
+        self.assertEqual(1, self.fake.apply_count)  # only the member start
+        self.assert_not_attempted('consumer-instance-2', 'consumer_instance_end_unconfirmed')
+        self.assert_not_attempted('consumer-instance-3', 'consumer_instance_end_unconfirmed')
+        self.assert_not_attempted('verify', 'consumer_instance_end_unconfirmed')
+        self.assertEqual(1, self.fake.delete_count)  # the Job is deleted and confirmed
+        self.assertFalse(self.state()['safety_stop'])
+        self.assertEqual(EIGHT, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
+
+    def test_c04_end_confirmed_at_cap(self):
+        for poll in (60, 61):
+            with self.subTest(poll=poll):
+                self.setUp()
+                self.fake.end_pods = lambda instance, count, poll=poll: ([c04_pod()] if instance > 1 or count >= poll else [c04_pod(terminated=False, phase_name='Running')])
+                self.assertEqual(0, self.run_repeats())
+                self.assertEqual(poll, self.fake.poll_counts[1])
+                self.assertEqual(3, self.fake.apply_count)  # instance 2 and 3 applied
+                self.assertTrue(self.end(1)['end_confirmed'])
+
+    def test_no_poll_starts_after_the_cap_when_each_poll_takes_time(self):
+        self.fake.poll_seconds = 0.4
+        self.fake.end_pods = lambda instance, poll: [c04_pod(terminated=False, phase_name='Running')]
+        self.assertEqual(1, self.run_repeats())
+        starts = self.fake.poll_starts[1]
+        self.assertEqual(START + 100.0, starts[0])
+        self.assertLessEqual(starts[-1] - starts[0], 60.0)  # the next read would have started after 60 s: 1.4 s after the previous one
+        self.assertGreater(starts[-1] - starts[0] + 1.4, 60.0)
+        self.assertEqual(43, len(starts))  # 60 s in steps of 0.4 s of work and 1 s of sleep
+        self.assert_not_attempted('verify', 'consumer_instance_end_unconfirmed')
+
+    # W4
+    def test_c04_end_shapes(self):
+        shapes = (('two pods', lambda: [c04_pod('pod-a'), c04_pod('pod-b')], False),
+                  ('running with terminated', lambda: [c04_pod(phase_name='Running')], False),
+                  ('failed without terminated', lambda: [c04_pod(terminated=False)], False),
+                  ('succeeded with terminated', lambda: [c04_pod(phase_name='Succeeded', exit_code=0)], True),
+                  ('failed with terminated', lambda: [c04_pod()], True),
+                  ('no pod', lambda: [], False))
+        for label, pods, confirmed in shapes:
+            with self.subTest(shape=label):
+                self.setUp()
+                self.fake.end_pods = lambda instance, poll, pods=pods: pods()
+                self.run_repeats()
+                self.assertEqual(confirmed, self.end(1)['end_confirmed'])
+                self.assertEqual(3 if confirmed else 1, self.fake.apply_count)
+
+    def test_a_failed_pod_list_is_not_a_confirmation_and_the_poll_goes_on(self):
+        original = self.fake.end_pods
+        self.fake.end_pods = lambda instance, poll: [c04_pod()] if poll >= 3 else original(instance, poll)
+        reads = {'count': 0}
+        base = C04Fake.__call__
+
+        def failing(fake, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+            if output is not None and Path(output).name.endswith('-i1-end-pods.json') and reads['count'] < 2:
+                reads['count'] += 1
+                fake.calls.append((tuple(map(str, args)), seconds, self.now))
+                Path(output).write_text('not json' if reads['count'] == 1 else '')
+                return 0 if reads['count'] == 1 else 1
+            return base(fake, instance, args, seconds, output, maximum)
+
+        self.fake.__class__ = type('Failing', (C04Fake,), {'__call__': failing})
+        self.assertEqual(0, self.run_repeats())
+        self.assertTrue(self.end(1)['end_confirmed'])
+        self.assertEqual(3, self.fake.apply_count)
+
+    # W5
+    def test_c04_wait_unknown(self):
+        self.fake.waits = [1, 124]
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(2, self.fake.apply_count)  # the third instance is not applied
+        self.assertEqual(('unknown', 124, 0, 0), tuple(self.records()['consumer-instance-2'][key] for key in ('outcome', 'wait', 'delete', 'confirm')))
+        self.assertEqual(2, self.fake.delete_count)  # instance 2 takes the delete_confirm path
+        self.assert_not_attempted('consumer-instance-3', 'consumer_wait_exhausted')
+        self.assert_not_attempted('verify', 'consumer_wait_exhausted')
+
+    def test_c04_wait_unknown_wins_over_an_unconfirmed_end(self):
+        self.fake.waits = [124]
+        self.fake.end_pods = lambda instance, poll: [c04_pod(terminated=False, phase_name='Running')]
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(1, self.fake.apply_count)
+        for mode in ('consumer-instance-2', 'consumer-instance-3', 'verify'):
+            self.assert_not_attempted(mode, 'consumer_wait_exhausted')
+
+    def test_c04_witness_wait_unknown_skips_only_verify(self):
+        base = C04Fake.__call__
+
+        def witness_unknown(fake, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+            if tuple(map(str, args))[:4] == ('bash', LIFECYCLE, 'wait-job', self.name('consumer-witness', 1)):
+                fake.calls.append((tuple(map(str, args)), seconds, self.now))
+                return 124
+            return base(fake, instance, args, seconds, output, maximum)
+
+        self.fake.__class__ = type('WitnessUnknown', (C04Fake,), {'__call__': witness_unknown})
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(3, self.fake.apply_count)  # every instance ran
+        self.assertEqual('failed', self.records()['consumer-instance-3']['outcome'])
+        self.assertEqual('unknown', self.records()['consumer-witness']['outcome'])
+        self.assert_not_attempted('verify', 'consumer_wait_exhausted')
+
+    # W6, and plan check P2-2
+    def test_c04_delete_unconfirmed(self):
+        self.fake.confirm_items = lambda deletes: [c04_pod()] if deletes == 1 else []
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(1, self.fake.apply_count)
+        self.assert_not_attempted('consumer-instance-2', 'consumer_delete_unconfirmed')
+        self.assert_not_attempted('consumer-instance-3', 'consumer_delete_unconfirmed')
+        self.assert_not_attempted('verify', 'consumer_delete_unconfirmed')
+        self.assertTrue(self.state()['safety_stop'])  # the main thread sets it after the join
+        self.assertEqual('safety_stop', self.records()['consumer-witness']['reason'])
+        self.assertEqual((0, 0, 'failed'), tuple(self.records()['consumer-subject'][key] for key in ('delete', 'confirm', 'outcome')))
+        self.assertEqual(EIGHT, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
+
+    def test_c04_delete_command_failed(self):
+        self.fake.delete_codes = [1]
+        self.assertEqual(1, self.run_repeats())
+        self.assert_not_attempted('consumer-instance-2', 'consumer_delete_unconfirmed')
+        self.assertTrue(self.state()['safety_stop'])
+
+    def test_c04_last_instance_delete_is_part_of_the_chain_and_unconfirmed_sets_the_safety_stop(self):
+        self.fake.confirm_items = lambda deletes: [c04_pod()] if deletes == 3 else []
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(3, self.fake.apply_count)
+        self.assertEqual(['failed'] * 3, [self.records()[mode]['outcome'] for mode in ('consumer-subject', 'consumer-instance-2', 'consumer-instance-3')])
+        self.assert_not_attempted('verify', 'consumer_delete_unconfirmed')
+        self.assertTrue(self.state()['safety_stop'])
+
+    def test_c04_apply_failed(self):
+        self.fake.apply_codes = [0, 1]
+        self.assertEqual(1, self.run_repeats())
+        record = self.records()['consumer-instance-2']
+        self.assertEqual(('apply_failed', 1, None, 0, 0), (record['outcome'], record['apply'], record['wait'], record['delete'], record['confirm']))
+        self.assertEqual(2, self.fake.delete_count)  # the first instance's Job, and the Job of the failed apply
+        self.assertNotIn(('wait', 2), [event[:2] for event in self.fake.events])
+        self.assert_not_attempted('consumer-instance-3', 'consumer_apply_failed')
+        self.assert_not_attempted('verify', 'consumer_apply_failed')
+        self.assertFalse(self.state()['safety_stop'])  # the failed instance's Job delete was confirmed
+
+    def test_c04_apply_that_raises_is_a_failed_apply_and_sets_the_safety_stop(self):
+        self.fake.apply_codes = [0, RuntimeError('no kubectl')]
+        self.assertEqual(1, self.run_repeats())
+        record = self.records()['consumer-instance-2']
+        self.assertEqual(('apply_failed', None, None, None), (record['outcome'], record['apply'], record['delete'], record['confirm']))
+        self.assert_not_attempted('consumer-instance-3', 'consumer_apply_failed')
+        self.assert_not_attempted('verify', 'consumer_apply_failed')
+        self.assertTrue(self.state()['safety_stop'])  # a Job may exist and none is known to be gone
+
+    def test_c04_render_failed(self):
+        original = phase.Phase.render
+        count = {'subject': 0}
+
+        def render(instance, mode, repeat, *args, **kwargs):
+            if mode == 'consumer-subject':
+                count['subject'] += 1
+                if count['subject'] == 2:
+                    instance.render_code = 1
+                    return None
+            return original(instance, mode, repeat, *args, **kwargs)
+
+        self.assertEqual(1, self.run_repeats(extra=(patch.object(phase.Phase, 'render', autospec=True, side_effect=render),)))
+        record = self.records()['consumer-instance-2']
+        self.assertEqual(('render_failed', 1, None, None), (record['outcome'], record['render'], record['apply'], record['deadline']))
+        self.assertEqual(1, self.fake.apply_count)
+        self.assert_not_attempted('consumer-instance-3', 'consumer_apply_failed')
+        self.assert_not_attempted('verify', 'consumer_apply_failed')
+
+    def test_c04_safety_stop_before_the_next_instance(self):
+        # The load generator's own save rewrites the state file from its earlier copy, so the flag is given to the thread directly.
+        stopped = patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop_from_thread', return_value=(True, False))
+        self.assertEqual(1, self.run_repeats(extra=(stopped,)))
+        self.assertEqual(1, self.fake.apply_count)
+        self.assertEqual(1, self.fake.delete_count)
+        self.assert_not_attempted('consumer-instance-2', 'safety_stop')
+        self.assert_not_attempted('consumer-instance-3', 'safety_stop')
+        self.assert_not_attempted('verify', 'safety_stop')
+
+    def test_c04_unreadable_safety_stop_counts_as_set(self):
+        stopped = patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop_from_thread', return_value=(True, True))
+        self.assertEqual(1, self.run_repeats(extra=(stopped,)))
+        self.assertEqual(1, self.fake.apply_count)
+        self.assertTrue(self.state()['safety_stop'])  # the main thread sets it, so that the state and the thread agree
+        self.assertEqual('safety_stop', self.records()['consumer-witness']['reason'])
+        self.assert_not_attempted('verify', 'safety_stop')
+
+    def test_c04_instance_thread_failure_before_the_apply(self):
+        def raising(instance, chain, number):
+            raise RuntimeError('synthetic')
+
+        self.assertEqual(1, self.run_repeats(extra=(patch.object(consumer_repeat.ConsumerRepeats, 'instance_apply', autospec=True, side_effect=raising),)))
+        self.assertEqual(1, self.fake.apply_count)
+        self.assert_not_attempted('consumer-instance-2', 'consumer_apply_failed')
+        self.assert_not_attempted('consumer-instance-3', 'consumer_apply_failed')
+        self.assert_not_attempted('verify', 'consumer_apply_failed')
+        self.assertFalse(self.state()['safety_stop'])  # the first Job's delete was confirmed
+
+    def test_c04_instance_thread_failure_after_an_apply_sets_the_safety_stop(self):
+        original = consumer_repeat.ConsumerRepeats.instance_confirm_end
+
+        def end(instance, job, number, destination):
+            if number == 2:
+                raise RuntimeError('synthetic')
+            return original(instance, job, number, destination)
+
+        self.assertEqual(1, self.run_repeats(extra=(patch.object(consumer_repeat.ConsumerRepeats, 'instance_confirm_end', autospec=True, side_effect=end),)))
+        self.assertEqual(2, self.fake.apply_count)
+        record = self.records()['consumer-instance-2']
+        self.assertEqual(('failed', 1, None, None), (record['outcome'], record['wait'], record['collect'], record['delete']))
+        self.assert_not_attempted('consumer-instance-3', 'consumer_apply_failed')
+        self.assertTrue(self.state()['safety_stop'])  # instance 2's Job was applied and no delete was confirmed
+
+    def test_each_instance_wait_is_anchored_to_its_own_apply(self):
+        self.fake.end_pods = lambda instance, poll: [c04_pod()] if poll >= 11 else [c04_pod(terminated=False, phase_name='Running')]
+        self.assertEqual(0, self.run_repeats())
+        waits = [event for event in self.fake.events if event[0] == 'wait']
+        self.assertEqual([1700, 1800, 1800], [event[2] for event in waits])
+        self.assertEqual([1790, 1890, 1890], [event[3] for event in waits])
+        self.assertEqual([11, 11, 11], [self.fake.poll_counts[number] for number in (1, 2, 3)])
+
+    # W7
+    def test_c04_c1_generic(self):
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['phase'] = 'C1'
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.assertEqual(0, self.run_repeats())
+        self.assertEqual(SIX, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
+        self.assertEqual([], self.fake.events)  # no instance thread: no subject command is the C04 chain's
+        self.assertEqual((7200, 5100), consumer_repeat.budget('C04', 'C1'))
+        self.assertEqual(0, self.records()['consumer-subject']['wait'])
+
+    # W9
+    def test_worst_case(self):
+        self.assertEqual((5042, 5097, 6541), tuple(consumer_repeat.worst_case_seconds(name) for name in ('C01', 'C18', 'C06')))
+        worst = consumer_repeat.worst_case_seconds('C04')
+        self.assertEqual(9151, worst)
+        self.assertEqual(-(-worst // 100) * 100, consumer_repeat.C04_REPEAT_RESERVE_SECONDS)
+        self.assertEqual((12000, 9200), consumer_repeat.budget('C04'))
+        self.assertEqual((12000, 9200), consumer_repeat.budget('C04', 'C0'))
+        self.assertEqual((7200, 5100), consumer_repeat.budget('C04', 'C1'))
+        self.assertEqual((9400, 6600), consumer_repeat.budget('C06', 'C1'))
+        for name in ('C01', 'C03', 'C10', 'C18'):
+            self.assertEqual((7200, 5100), consumer_repeat.budget(name))
+
+    def test_c04_phase_budget_starts_a_repeat_only_with_the_reserve_left(self):
+        phase_seconds, reserve = consumer_repeat.budget('C04')
+        for late, reason in ((1, 'orchestration_deadline'), (0, None)):
+            with self.subTest(seconds_short=late):
+                self.setUp()
+
+                def at_verify(args, late=late):
+                    if args[:3] == ['bash', LIFECYCLE, 'wait-job'] and args[3] == self.name('verify', 1):
+                        self.now = START + phase_seconds - reserve + late  # repeat 2 then finds `reserve - late` seconds left
+
+                self.fake.hooks.append(at_verify)
+                self.run_repeats(extra=(patch.object(consumer_repeat, 'SLOTS', (1, 2)),))
+                repeat_two = [record for record in self.state()['modes'] if record['repeat'] == 2]
+                self.assertEqual(EIGHT, [record['mode'] for record in repeat_two])
+                self.assertEqual(reason, repeat_two[0].get('reason') if reason else None)
+                if reason:
+                    self.assertTrue(all(record.get('reason') == reason for record in repeat_two))
+                else:
+                    self.assertNotEqual('not_attempted', repeat_two[0]['outcome'])
+
+    # Every path that appends records for a C04 C0 repeat appends the same eight.
+    def test_paths_that_run_no_instance_append_eight_records(self):
+        self.fake.layout = lambda poll: {PODS[0]: [event(list(range(16)))]}  # readiness is never observed
+        with patch.object(consumer_repeat, 'READINESS_CAP_SECONDS', 10):
+            self.assertEqual(1, self.run_repeats())
+        records = [record for record in self.state()['modes'] if record['repeat'] == 1]
+        self.assertEqual(EIGHT, [record['mode'] for record in records])
+        self.assertTrue(all(record['outcome'] == 'not_attempted' for record in records[3:]))
+
+    def test_a_member_apply_failure_appends_eight_records(self):
+        self.fake.apply_codes = [1]
+        self.assertEqual(1, self.run_repeats())
+        records = [record for record in self.state()['modes'] if record['repeat'] == 1]
+        self.assertEqual(EIGHT, [record['mode'] for record in records])
+        self.assertEqual(['consumer_apply_failed'] * 3, [record['reason'] for record in records[5:]])
+
+    def test_storage_check_exhaustion_appends_eight_records_per_repeat(self):
+        self.fake.check_log = lambda job: 'consumer_storage_check result=failed cause=x\n'
+        with patch.object(consumer_repeat, 'STORAGE_CHECK_CAP_SECONDS', 0):
+            self.assertEqual(1, self.run_repeats(extra=(patch.object(consumer_repeat, 'SLOTS', (1, 2, 3, 4, 5)),)))
+        for repeat in range(1, 6):
+            self.assertEqual(EIGHT, [record['mode'] for record in self.state()['modes'] if record['repeat'] == repeat], repeat)
+
+    def test_instance_count_matches_the_scenario_and_the_collector(self):
+        import yaml
+        document = yaml.safe_load((REPO / 'scenarios/C04/scenario.yaml').read_text())
+        self.assertEqual(3, document['consumer_processing']['configurations']['C0']['subject_instances'])
+        self.assertEqual(consumer_repeat.SUBJECT_INSTANCES, document['consumer_processing']['configurations']['C0']['subject_instances'])
+        collector = (REPO / 'infra/scripts/lifecycle/lifecycle.sh').read_text()
+        self.assertIn(f'C04_SUBJECT_INSTANCES = {consumer_repeat.SUBJECT_INSTANCES}\n', collector)
+        self.assertEqual(1, document['consumer_processing']['configurations']['C1']['subject_instances'])
 
 
 def call_is_stop_listing(call):
