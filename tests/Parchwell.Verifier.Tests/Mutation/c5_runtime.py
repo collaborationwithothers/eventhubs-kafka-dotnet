@@ -2963,9 +2963,9 @@ C06_RECEIPTS = {
 }
 C06_PROVIDER_INVENTORY_SHA256 = 'a8445b95ef33b433cd77900f6d6a5762a03dc5394dcb4574e97fed961cb700af'
 # The C04 re-measurement of the two consumer targets that c04-verifier changes (issue 651, items/651/plan-c04-run.md
-# 3D.8 K1). The three constants stay None until the sizing run's receipts exist (3D.7 M7); while any of them is None
-# the C04 rule never applies and every head is judged as before. C04_S is the full SHA of the source commit the shards
-# were measured at; C04_RECEIPTS maps each shard of the two targets to its receipt digest, computed as C06_RECEIPTS is;
+# 3D.8 K1). The three constants are the receipts of sizing run 47430837251 (3D.7 M7); while any of them is None the
+# C04 rule never applies and every head is judged as before. C04_S is the full SHA of the source commit the shards
+# were measured at, the re-cut source of decisions 7421973120 and 7425773824; C04_RECEIPTS maps each shard of the two targets to its receipt digest, computed as C06_RECEIPTS is;
 # C04_PROVIDER_INVENTORY_SHA256 is the digest of the canonical inventory of those shards and consumer-repeat-extension.
 C04_S = 'e3f04e8e386767e98c721e24de95dd0b0d52088b'
 C04_RECEIPTS = {
