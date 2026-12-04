@@ -212,6 +212,10 @@ Before merge, changes affecting the verifier mutation workload require runtime q
 
 Retention follows docs/blueprint.md ADR-020. The candidate carries checked results and diagnostics; links to Actions logs and public pod artifacts do not make those logs authoritative outcome counts.
 
+### Cohort source pins
+
+A typed cohort in `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` pins its target's SHA-256 in `source_sha256`, and `test_c5_cohort_source_pins.py` fails when a pin differs from its target file. Before an implementer stops at a mutation source commit S for a first measurement (AGENTS.md "Before opening a pull request" rule 11), and before a control session dispatches a mutation sizing run at S, the session fetches full git history (`git fetch --unshallow` in a shallow clone) and runs `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py'` on a clean checkout of S. A failure stops the step. The implementer fixes the source within its plan's scope and runs the folder once more; when that run fails too, it pushes -wip and hands off to the next session under AGENTS.md "Before opening a pull request" rule 11, with the output. A pin fix outside the plan's scope stops the implementer, which hands off to the issue's control session under AGENTS.md GOVERNANCE "Handoffs", with the output. The control session may approve that fix when it is the test or literal of a value an existing decision already allows changing; a fix that touches a protected path or a cut, and any other fix, goes to Hari. The control session does not dispatch while the folder fails. The test does not check `inventory_sha256` or mutant IDs; [decision 7421259390](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/714#issuecomment-7421259390) accepts that risk by name. Basis: that decision and [Hari's approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/714#issuecomment-7422706476) of its plan.
+
 ## Escalation
 
 Moved to [factory-implementation.md "Escalation"](factory-implementation.md#escalation).

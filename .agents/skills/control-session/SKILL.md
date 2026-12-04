@@ -67,6 +67,10 @@ So that the assessment can count this role's part, record on the issue, with no 
 - each deferral you let through: its classification under "Deferred work in plans" above, one line per item, in the comment that brings the plan to Hari, or in a `## Control action` comment when no comment does;
 - each intervention Hari makes in chat: a `## Control action` comment that quotes his words and states that it records his intervention, in place of stating that he has not seen it. A decision or approval Hari gives in chat is recorded under the `implement-plan` skill's "Decisions given in chat"; use `## Control action` for interventions that are not decisions.
 
+## Sizing dispatch
+
+Before a mutation sizing dispatch, apply docs/agents/factory.md "Cohort source pins".
+
 ## Working method
 
 From [#347 handover 6874759569](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/347#issuecomment-6874759569) section 3, as method, not new gates:
