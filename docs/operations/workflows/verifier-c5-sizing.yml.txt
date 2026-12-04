@@ -7,7 +7,7 @@ on:
         description: Full lowercase commit SHA containing the diagnostic helpers
         required: true
         type: string
-        default: 2e035cfeabf7c89e8fd72dcf258316675d2531a3
+        default: 9ad3968c34d8aad1cc01aeca030741161b0db58b
 
 permissions:
   contents: read
@@ -173,7 +173,7 @@ jobs:
             done
           } > "$DIAGNOSTIC_DIR/metadata.txt"
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          [[ "$SOURCE_SHA" == 2e035cfeabf7c89e8fd72dcf258316675d2531a3 ]]
+          [[ "$SOURCE_SHA" == 9ad3968c34d8aad1cc01aeca030741161b0db58b ]]
       - name: Check out diagnostic source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
