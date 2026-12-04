@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C03, C06, C10, C18) with a subject and a witness member Job per repeat.
+"""Run the five repeats of a consumer scenario (C01, C03, C04, C06, C10, C18) with a subject and a witness member Job per repeat.
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -60,6 +60,14 @@ RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
 STOP_SCENARIOS = ("C18", "C06")
 # C06 only (S4b to S4d): after the stop, the first subject instance's Job is replaced by a successor Job with the same name.
 SUCCESSOR_SCENARIOS = ("C06",)
+# C04 in phase C0 only (docs/operations/consumer-workflow.md "C04 C0 repeat"): the subject runs as SUBJECT_INSTANCES sequential instances. Every
+# instance is the subject Job of the repeat, started again under the same name after the previous instance ended and its Job was deleted.
+INSTANCE_SCENARIOS = ("C04",)
+INSTANCE_PHASE = "C0"
+SUBJECT_INSTANCES = 3  # scenarios/C04/scenario.yaml, consumer_processing.configurations.C0.subject_instances; a test compares the two
+INSTANCE_MODE = "consumer-instance-{}"  # the state record of instance k, for k from 2
+INSTANCE_END_UNCONFIRMED = "consumer_instance_end_unconfirmed"
+INSTANCE_END_DIALECT = "c04_instance_end"
 SUBJECT_MODE = "consumer-subject"
 SUCCESSOR_MODE = "consumer-successor"
 END_CONFIRM_SECONDS = 60  # policy values of decision 7277628363 point 4: the cap and the poll of step S4b, not measurements
@@ -93,7 +101,8 @@ def worst_case_seconds(scenario):
     """The configured worst case of one repeat, from command bounds: every step takes its maximum.
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
-    Run as a script, this module prints the sums for C01, C18 and C06; docs/operations/consumer-workflow.md records them.
+    Run as a script, this module prints the sums for C01, C18, C06 and C04; docs/operations/consumer-workflow.md records them.
+    The C04 sum is the C0 repeat; the C04 C1 repeat is a C01 repeat.
     """
     def job(deadline):  # render, apply, wait to the deadline plus the margin, collect
         return RENDER_SECONDS + APPLY_SECONDS + deadline + WAIT_MARGIN_SECONDS + COLLECT_SECONDS
@@ -107,7 +116,20 @@ def worst_case_seconds(scenario):
     now = witness_applied + READINESS_CAP_SECONDS + (POD_READ_SECONDS if stop else 0)
     start_line_returns = now + job(START_LINE_DEADLINE_SECONDS)
     loadgen_ends = start_line_returns + job(LOADGEN_DEADLINE_SECONDS)
-    if scenario in SUCCESSOR_SCENARIOS:
+    if scenario in INSTANCE_SCENARIOS:
+        # The instance thread starts when the start line returns and runs beside S5: for each instance I1 (the wait, anchored to that
+        # instance's apply), I2 (the end confirmation), I3 (the collection) and the delete and confirm; before the next instance it also renders
+        # and applies. The main thread then continues at the later of the two, with the witness.
+        thread = start_line_returns
+        applied = subject_applied
+        for instance in range(1, SUBJECT_INSTANCES + 1):
+            thread = wait_end(thread, applied) + END_CONFIRM_SECONDS + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+            if instance < SUBJECT_INSTANCES:
+                thread += RENDER_SECONDS + APPLY_SECONDS
+                applied = thread
+        now = max(loadgen_ends, thread)
+        now = wait_end(now, witness_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+    elif scenario in SUCCESSOR_SCENARIOS:
         # The stop thread runs beside S5: 60 s delay, the pod delete, S4b, the stream stops, S4c (wait, collect, delete_confirm) and S4d.
         thread = start_line_returns + STOP_AFTER_START_LINE_SECONDS + POD_DELETE_SECONDS + END_CONFIRM_SECONDS + STREAM_STOP_SECONDS
         thread = wait_end(thread, subject_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS + RENDER_SECONDS + APPLY_SECONDS
@@ -126,12 +148,18 @@ def worst_case_seconds(scenario):
 # and the C06 phase budget is that reserve plus 2800 s. Every other consumer scenario keeps the two values above.
 C06_REPEAT_RESERVE_SECONDS = 6600
 C06_PHASE_SECONDS = C06_REPEAT_RESERVE_SECONDS + 2800
+# C04 phase C0 (decision 7406390957, Q6), not measurements: the reserve is worst_case_seconds("C04") rounded up to 100 s, and the phase budget is
+# that reserve plus 2800 s. C04 phase C1 and every other consumer scenario keep the two values above.
+C04_REPEAT_RESERVE_SECONDS = 9200
+C04_PHASE_SECONDS = C04_REPEAT_RESERVE_SECONDS + 2800
 
 
-def budget(scenario):
+def budget(scenario, phase="C0"):
     """(phase budget, repeat reserve) in seconds."""
     if scenario == "C06":
         return C06_PHASE_SECONDS, C06_REPEAT_RESERVE_SECONDS
+    if scenario in INSTANCE_SCENARIOS and phase == INSTANCE_PHASE:
+        return C04_PHASE_SECONDS, C04_REPEAT_RESERVE_SECONDS
     return CONSUMER_PHASE_SECONDS, CONSUMER_REPEAT_RESERVE_SECONDS
 
 
@@ -179,6 +207,17 @@ class ConsumerRepeats:
     def scenario(self):
         return self.p.read("phase.json")["scenario"]
 
+    def instance_repeat(self):
+        """True for a repeat that runs the subject as sequential instances: C04 in phase C0."""
+        phase = self.p.read("phase.json")
+        return phase["scenario"] in INSTANCE_SCENARIOS and phase["phase"] == INSTANCE_PHASE
+
+    def instance_record(self, repeat, instance, **fields):
+        """The state record of subject instance 2 or later. Its rendered Job is the subject Job of the repeat, so it has that Job's name."""
+        record = self.blank(INSTANCE_MODE.format(instance), repeat, self.job(SUBJECT_MODE, repeat))
+        record.update(fields)
+        return record
+
     def successor_record(self, repeat, **fields):
         """The state record of a C06 successor. Its rendered Job is the subject Job of the repeat, so it has that Job's name."""
         record = self.blank(SUCCESSOR_MODE, repeat, self.job(SUBJECT_MODE, repeat))
@@ -193,7 +232,8 @@ class ConsumerRepeats:
                 self.skip_repeat(repeat, "safety_stop" if self.safety_stop() else STORAGE_CHECK_NOT_READY)
             return int(any(record["outcome"] in BAD_OUTCOMES for record in self.p.state()["modes"]))
         started = time.monotonic()  # the check above is not part of the consumer phase budget
-        phase_seconds, reserve_seconds = budget(self.scenario())
+        phase = self.p.read("phase.json")
+        phase_seconds, reserve_seconds = budget(phase["scenario"], phase["phase"])
         for repeat in SLOTS:
             if self.safety_stop():
                 self.skip_repeat(repeat, "safety_stop")
@@ -291,7 +331,7 @@ class ConsumerRepeats:
             print(f"safety_stop: pods of {job} may still run", flush=True)
 
     def skip_repeat(self, repeat, reason):
-        """Append the records of a repeat that runs no command: six, and seven for C06."""
+        """Append the records of a repeat that runs no command: six, seven for C06 and eight for C04 in phase C0."""
         for _, mode in MEMBERS:
             record = self.blank(mode, repeat, self.job(mode, repeat))
             record["reason"] = reason
@@ -300,11 +340,15 @@ class ConsumerRepeats:
         self.skip_modes(repeat, reason)
 
     def skip_modes(self, repeat, reason):
-        """Append the start-line, load generator and verify records as not attempted; C06 adds its successor record between the last two."""
+        """Append the start-line, load generator and verify records as not attempted; C06 adds its successor record between the last two,
+        and C04 in phase C0 adds the records of subject instances 2 and later."""
         for mode in ("start-line", "loadgen"):
             self.p.run_mode(mode, repeat, skip_reason=reason)
         if self.scenario() in SUCCESSOR_SCENARIOS:
             self.append(self.successor_record(repeat, outcome="not_attempted", reason=reason))
+        if self.instance_repeat():
+            for instance in range(2, SUBJECT_INSTANCES + 1):
+                self.append(self.instance_record(repeat, instance, outcome="not_attempted", reason=reason))
         self.p.run_mode("verify", repeat, skip_reason=reason)
 
     def readiness_record(self, repeat, **fields):
@@ -330,6 +374,8 @@ class ConsumerRepeats:
             self.stop_members(members, "consumer_assignment_not_observed")
             return
         stop = None
+        chain = None
+        instances = self.instance_repeat()
         successor = self.scenario() in SUCCESSOR_SCENARIOS
         if self.scenario() in STOP_SCENARIOS:
             stop = self.stop_prepare(members["subject"]["record"]["job"])
@@ -346,10 +392,14 @@ class ConsumerRepeats:
             start = self.p.run_mode("start-line", repeat)
             if stop is not None:
                 self.stop_schedule(stop, start["outcome"] == "complete")
+            if instances:
+                chain = self.instance_start(repeat, members, applied_at)
             self.p.run_mode("loadgen", repeat)
             if stop is not None and stop["thread"] is not None:
                 stop["thread"].join()
-            if successor:
+            if chain is not None:
+                exhausted, reason = self.finish_instance_repeat(repeat, members, applied_at, chain)
+            elif successor:
                 exhausted, reason = self.finish_successor_repeat(repeat, members, applied_at, stop)
             else:
                 exhausted, reason = False, None
@@ -357,14 +407,23 @@ class ConsumerRepeats:
                     after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
                     exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
         finally:
+            if chain is not None:
+                chain["thread"].join()  # an error before the join above must not leave the thread running
             if stop is not None:
                 self.stop_end(stop)
         if not successor and stop is not None and not stop["confirmed"]:
             reason = STOP_UNCONFIRMED
-        self.p.run_mode("verify", repeat, skip_reason=WAIT_EXHAUSTED if exhausted else reason)
+        reason = WAIT_EXHAUSTED if exhausted else reason
+        if chain is not None and reason is not None:
+            # A delete that was not confirmed has set the safety stop, and run_mode would then record "safety_stop" in place of this reason.
+            record = self.blank("verify", repeat, self.job("verify", repeat))
+            record["reason"] = reason
+            self.append(record)
+        else:
+            self.p.run_mode("verify", repeat, skip_reason=reason)
 
     def not_started(self, repeat, members, reason):
-        """Rule 2: a member did not start. Missing member records, the later records (four, and five for C06), then stop the members."""
+        """Rule 2: a member did not start. Missing member records, the later records (four, five for C06, six for C04 in phase C0), then stop the members."""
         for role, mode in MEMBERS:
             if role not in members:
                 record = self.blank(mode, repeat, self.job(mode, repeat))
@@ -672,6 +731,192 @@ class ConsumerRepeats:
         exhausted |= self.finish_member(members["witness"], applied_at["witness"])  # S7
         return exhausted, reason
 
+    # -- the C04 sequence of subject instances (docs/operations/consumer-workflow.md "C04 C0 repeat") -----------------------------------
+
+    @staticmethod
+    def instance_destination(job, instance):
+        """The artifact directory of subject instance k: the Job name for the first instance, then "<job>.i<k>"."""
+        return job if instance == 1 else f"{job}.i{instance}"
+
+    @staticmethod
+    def new_instance(**fields):
+        return {"render": None, "deadline": None, "apply": None, "applied_at": None, "wait": None, "outcome": None, "collect": None,
+                "collect_gap": False, "delete": None, "confirm": None, "delete_confirmed": None, "end_confirmed": None, **fields}
+
+    def instance_start(self, repeat, members, applied_at):
+        """Start the thread that runs I1 to I4 for each subject instance beside S5. The thread writes nothing to phase-status.json:
+        the main thread merges its results after S5 and the join (finish_instance_repeat), as for C06."""
+        record = members["subject"]["record"]
+        chain = {"repeat": repeat, "job": record["job"], "reason": None, "exhausted": False, "crashed": False, "safety_unreadable": False,
+                 "instances": [self.new_instance(render=record["render"], deadline=record["deadline"], apply=record["apply"],
+                                                 applied_at=applied_at["subject"])], "thread": None}
+        chain["thread"] = threading.Thread(target=self.instance_chain, args=(chain,))
+        chain["thread"].start()
+        return chain
+
+    def instance_chain(self, chain):
+        try:
+            for instance in range(1, SUBJECT_INSTANCES + 1):
+                if not self.instance_run(chain, instance):
+                    break
+        except Exception as error:  # the repeat goes on without the later instances; the main thread reads what the thread recorded
+            chain["crashed"] = True
+            print("instance thread failed: " + type(error).__name__, flush=True)
+
+    def instance_run(self, chain, instance):
+        """I1 to I4 for one instance. Returns True when the next instance was applied."""
+        job = chain["job"]
+        state = chain["instances"][instance - 1]
+        last = instance == SUBJECT_INSTANCES
+        remaining = max(1, math.ceil(state["applied_at"] + state["deadline"] - time.monotonic()))  # I1
+        state["wait"] = self.p.run(["bash", "infra/scripts/lifecycle/lifecycle.sh", "wait-job", job, str(remaining)], remaining + WAIT_MARGIN_SECONDS)
+        state["outcome"] = "complete" if state["wait"] == 0 else "failed" if state["wait"] == 1 else "unknown"
+        destination = self.instance_destination(job, instance)
+        state["end_confirmed"] = self.instance_confirm_end(job, instance, destination)  # I2
+        state["collect"] = self.p.run(["bash", "infra/scripts/lifecycle/lifecycle.sh", "collect-job", job, *([] if instance == 1 else [destination])],
+                                      COLLECT_SECONDS)  # I3
+        if state["collect"] == 1:
+            state["collect_gap"] = True
+        elif state["collect"] and state["outcome"] != "unknown":
+            state["outcome"] = "collect_error"
+        deleted = self.instance_delete(job, state)  # I4's delete, and the end-of-repeat delete of the last instance
+        if state["outcome"] == "unknown":
+            chain["exhausted"], chain["reason"] = True, WAIT_EXHAUSTED
+        elif not state["end_confirmed"]:
+            chain["reason"] = INSTANCE_END_UNCONFIRMED
+        elif not deleted:
+            chain["reason"] = DELETE_UNCONFIRMED
+        elif not last:
+            stopped, chain["safety_unreadable"] = self.safety_stop_from_thread()
+            if stopped:
+                chain["reason"] = "safety_stop"
+            else:
+                return self.instance_apply(chain, instance + 1)
+        return False
+
+    def instance_delete(self, job, state):
+        """Delete the Job and confirm it gone, in memory only (delete_confirm with persist=False). Returns True when confirmed."""
+        scratch = {"job": job, "delete": None, "confirm": None}
+        state["delete_confirmed"] = self.delete_confirm({"record": scratch, "index": None}, persist=False)
+        state["delete"], state["confirm"] = scratch["delete"], scratch["confirm"]
+        return state["delete_confirmed"]
+
+    def instance_apply(self, chain, instance):
+        """I4: the next instance is the subject Job of the repeat again, so it has the same name.
+
+        The render shares Phase.render_code with the main thread's render of the load generator Job (S5). That render is made when S5 starts, and
+        this one only after the previous instance ended, which needs messages that the load generator Job produces after its own render and apply.
+        """
+        job = chain["job"]
+        state = self.new_instance()
+        chain["instances"].append(state)
+        state["deadline"] = self.p.render(SUBJECT_MODE, chain["repeat"])
+        state["render"] = self.p.render_code
+        if state["deadline"] is None:
+            chain["reason"] = SUCCESSOR_APPLY_FAILED
+            return False
+        state["apply"] = self.p.run(["kubectl", "apply", "-f", str(self.p.private / f"rendered-{job}.yaml"), "--request-timeout=30s"], 60)
+        state["applied_at"] = time.monotonic()
+        if state["apply"]:
+            self.instance_delete(job, state)  # a Job may exist after a failed apply
+            chain["reason"] = SUCCESSOR_APPLY_FAILED
+            return False
+        return True
+
+    def instance_confirm_end(self, job, instance, destination):
+        """I2: poll the Job's pods every END_POLL_SECONDS until the end is confirmed or END_CONFIRM_SECONDS have passed since I1 returned.
+        The last read starts at most END_CONFIRM_SECONDS after I1 returned.
+
+        The end is confirmed when the list holds exactly one pod, its phase is Failed or Succeeded, and its container enrichment-consumer has a
+        terminated state. Kubernetes defines both phases as every container having terminated ("Pod phase" in
+        https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/, checked at kubernetes/website commit 38552b318453cbf9e282f36262a6f163bb7a8017).
+        The workflow does not require a particular exit code: whether the instance ended at its kill-intent row is the verifier's judgement.
+        instance-end.json is written whether or not the end is confirmed. Returns True when it is.
+        """
+        listing = self.p.private / f"{job}-i{instance}-end-pods.json"
+        began = time.monotonic()
+        pod = None
+        confirmed = False
+        confirmed_at = None
+        while True:
+            polled = self.instance_end_poll(job, listing)
+            if polled is not None:
+                pod = polled
+            confirmed = polled is not None and (polled.get("status") or {}).get("phase") in ("Failed", "Succeeded") and terminated_state(polled) is not None
+            if confirmed:
+                confirmed_at = utc()
+                break
+            if time.monotonic() - began + END_POLL_SECONDS > END_CONFIRM_SECONDS:  # the next read would start after the cap
+                break
+            self.p.sleep(END_POLL_SECONDS)
+        metadata = (pod or {}).get("metadata") or {}
+        document = {"dialect": INSTANCE_END_DIALECT, "instance": instance, "job": job, "pod": metadata.get("name"), "pod_uid": metadata.get("uid"),
+                    "phase": ((pod or {}).get("status") or {}).get("phase"), "terminated": terminated_state(pod) if pod else None,
+                    "end_confirmed": confirmed, "end_confirmed_at": self.stamp(confirmed_at)}
+        directory = self.p.artifacts / destination
+        directory.mkdir(parents=True, exist_ok=True)
+        self.write_text(directory / "instance-end.json", json.dumps(document, sort_keys=True, indent=2, allow_nan=False) + "\n")
+        return confirmed
+
+    def instance_end_poll(self, job, listing):
+        """One read of the Job's pods. Returns the pod object when the list holds exactly one pod, else None (also for a failed read)."""
+        if self.p.run(["kubectl", "get", "pods", "-n", "parchwell", "-l", f"job-name={job}", "-o", "json", "--request-timeout=30s"],
+                      30, output=listing, maximum=4 * 1024 * 1024):
+            return None
+        try:
+            items = self.strict_json(listing.read_bytes())["items"]
+        except Exception:  # phase.strict_json raises phase.Failure, which this module cannot import
+            return None
+        return items[0] if isinstance(items, list) and len(items) == 1 and isinstance(items[0], dict) else None
+
+    def finish_instance_repeat(self, repeat, members, applied_at, chain):
+        """S6 and S7 of a C04 C0 repeat, after S5 and the join. Returns (a wait was exhausted, the reason verify is skipped).
+
+        The first instance's results go to its `consumer-subject` record; each later instance has a `consumer-instance-<k>` record, appended
+        in order, with its reason when it was not started. A Job whose delete was not confirmed, or that a thread failure left unconfirmed,
+        sets the safety stop here, before the witness, as for C06.
+        """
+        chain["thread"].join()
+        subject, record = members["subject"], members["subject"]["record"]
+        job = record["job"]
+        instances = chain["instances"]
+        reason = chain["reason"]
+        if reason is None and chain["crashed"]:
+            reason = chain["reason"] = SUCCESSOR_APPLY_FAILED  # the thread ended before it finished: the instances it did not reach are not attempted
+        first = instances[0]
+        if first["wait"] is not None:
+            record.update(wait=first["wait"], collect=first["collect"], delete=first["delete"], confirm=first["confirm"], outcome=first["outcome"])
+            if first["collect_gap"]:
+                record["collect_gap"] = True
+        self.instance_save(subject["index"], record, first, job)
+        for instance in range(2, SUBJECT_INSTANCES + 1):
+            if instance > len(instances):
+                self.append(self.instance_record(repeat, instance, outcome="not_attempted", reason=reason))
+                continue
+            state = instances[instance - 1]
+            outcome = ("render_failed" if state["deadline"] is None else "apply_failed" if state["apply"] != 0
+                       else state["outcome"] if state["outcome"] is not None else "not_attempted")
+            fields = {key: state[key] for key in ("render", "deadline", "apply", "wait", "collect", "delete", "confirm")}
+            if state["collect_gap"]:
+                fields["collect_gap"] = True
+            later = self.instance_record(repeat, instance, outcome=outcome, **fields)
+            index = self.append(later)
+            self.instance_save(index, later, state, job)
+        exhausted = chain["exhausted"]
+        if chain["safety_unreadable"]:  # the thread could not read the flag: it treated it as set, so the state is set to agree
+            self.save(subject["index"], record, safety_stop=True)
+            print("safety_stop: the safety stop could not be read during the C04 instances", flush=True)
+        exhausted |= self.finish_member(members["witness"], applied_at["witness"])  # S7
+        return exhausted, reason
+
+    def instance_save(self, index, record, state, job):
+        """Save a record, with the safety stop when its Job was rendered and its delete was not confirmed."""
+        if state["deadline"] is not None and state["delete_confirmed"] is not True:
+            self.save(index, record, safety_stop=True)
+            print(f"safety_stop: pods of {job} may still run", flush=True)
+        else:
+            self.save(index, record)
+
     # -- members -----------------------------------------------------------------------------------------------
 
     def start_member(self, role, mode, repeat, applied_at):
@@ -859,5 +1104,5 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06"):
+    for name in ("C01", "C18", "C06", "C04"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")

@@ -371,6 +371,24 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse((self.artifacts / "elsewhere").exists())
         self.assertEqual([], self.calls())
 
+    # C04 (plan c04-run, requirement W8): the second and third subject instances go to "<job>.i2" and "<job>.i3"; no other name is accepted.
+    def test_collect_into_c04_instance_destinations(self):
+        job = "synthetic-c2-worker"
+        for instance in (2, 3):
+            self.script(response("kubectl", "get", "pods", stdout=json.dumps({"items": [pod(f"pod-{instance}")]})),
+                        response("kubectl", "logs", "smoke", stdout=f"instance {instance}\n"))
+            self.assertEqual(0, self.run_lifecycle("collect-job", job, f"{job}.i{instance}"))
+            self.assertEqual(f"instance {instance}\n", (self.artifacts / f"{job}.i{instance}" / f"pod-{instance}.containers.smoke.log").read_text())
+            self.assert_consumed()
+
+    def test_collect_destinations_outside_the_c04_instances_are_refused(self):
+        job = "synthetic-c2-worker"
+        for destination in (job + ".i1", job + ".i4", job + ".x", job + ".i2.x", "../" + job, "other.i2"):
+            with self.subTest(destination=destination):
+                self.script()
+                self.assertEqual(2, self.run_lifecycle("collect-job", job, destination))
+                self.assertEqual([], self.calls())
+
     def test_destroy_state_read_failure_is_not_empty(self):
         self.script(response("terraform", "init"), response("terraform", "destroy"), response("terraform", "state", "list", code=5))
         self.assertEqual(5, self.run_lifecycle("destroy-ephemeral"))

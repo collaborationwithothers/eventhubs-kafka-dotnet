@@ -26,9 +26,10 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C10": {"C0": "C0", "C1": "C1"},
              "C01": {"C0": "C0", "C1": "C1"},
              "C06": {"C0": "C0", "C1": "C1"},
+             "C04": {"C0": "C0", "C1": "C1"},
              "C18": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C03", "C06", "C10", "C18")
+CONSUMER_SCENARIOS = ("C01", "C03", "C04", "C06", "C10", "C18")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
