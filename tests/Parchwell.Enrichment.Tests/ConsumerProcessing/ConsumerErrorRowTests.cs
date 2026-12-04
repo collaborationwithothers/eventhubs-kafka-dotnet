@@ -24,6 +24,21 @@ public sealed class ConsumerErrorRowTests
     }
 
     [Fact]
+    public async Task Given_C04_C1_subject_plan_When_non_fatal_consume_error_Then_one_row_and_the_member_continues()
+    {
+        using var harness = new ConsumerTestHarness();
+        var source = new ScenarioConsumerProcessingPlanSource(Microsoft.Extensions.Options.Options.Create(ScenarioPlanSourceTests.Options("C04", "C1", "subject")), AppContext.BaseDirectory);
+        harness.Plan = source.GetPlan("C04", "C1")!;
+        Assert.True(harness.Plan.RecordsConsumerErrors);
+        harness.Recorded.Polls.Enqueue(() => throw new ConsumeException(new ConsumeResult<byte[], byte[]>(), new Error(ErrorCode.Local_Transport, "synthetic transport", false)));
+        Assert.Equal(0, await harness.RunAsync());
+        JsonElement row = Assert.Single(ErrorRows(harness));
+        Assert.Equal("consume", row.GetProperty("source").GetString());
+        Assert.False(row.GetProperty("is_fatal").GetBoolean());
+        Assert.NotNull(harness.Store.Completion);
+    }
+
+    [Fact]
     public async Task Fatal_consume_error()
     {
         using var harness = new ConsumerTestHarness();

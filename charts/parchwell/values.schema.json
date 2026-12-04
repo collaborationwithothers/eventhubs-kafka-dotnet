@@ -29,6 +29,7 @@
         "B07",
         "C01",
         "C03",
+        "C04",
         "C06",
         "C10",
         "C18"
@@ -1191,6 +1192,7 @@
                       "B10",
                       "C01",
                       "C03",
+                      "C04",
                       "C06",
                       "C10",
                       "C18"
@@ -1229,7 +1231,7 @@
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_subject_process_end_utc"] }, { "required": ["consumer_subject_pod_uid"] }] } } } }
     },
     {
-      "if": { "properties": { "scenario_id": { "enum": ["C01", "C03", "C06", "C10", "C18"] } }, "required": ["scenario_id"] },
+      "if": { "properties": { "scenario_id": { "enum": ["C01", "C03", "C04", "C06", "C10", "C18"] } }, "required": ["scenario_id"] },
       "then": {
         "properties": {
           "runtime": {

@@ -18,15 +18,18 @@ internal static class ConsumerProcessingDefinitionReader
     private const string SubjectInstanceId = "c06-subject";
     private const string WitnessInstanceId = "c06-witness";
     private const string DebugContexts = "cgrp";
+    private const int C04KillCount = 20;
+    private const int C04CrashInstances = 3;
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances and debug contexts).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id == "C18";
         var isStaticItem = definition.Id == "C06";
+        var isCrashLoopItem = definition.Id == "C04";
         var modes = Modes(definition.Id);
-        var declares = isKillItem || isStopItem || isStaticItem || modes.Count != 0;
+        var declares = isKillItem || isStopItem || isStaticItem || isCrashLoopItem || modes.Count != 0;
         if (node is null)
         {
             if (declares)
@@ -77,6 +80,11 @@ internal static class ConsumerProcessingDefinitionReader
             if (isStopItem)
             {
                 ReadStopEntry(validation, id, entry, path, stops);
+                continue;
+            }
+            if (isCrashLoopItem)
+            {
+                ReadCrashLoopEntry(validation, id, entry, path, killCounts, subjectInstances, debugContexts);
                 continue;
             }
             if (isStaticItem)
@@ -143,6 +151,7 @@ internal static class ConsumerProcessingDefinitionReader
         ("C10", "C1") => ["EnrichmentConsumer:enable.auto.offset.store=true"],
         ("C01", "C1") => ["EnrichmentConsumer:session.timeout.ms=45000"],
         ("C06", _) => ["EnrichmentConsumer:session.timeout.ms=120000"],
+        ("C04", "C1") => ["EnrichmentConsumer:session.timeout.ms=6000"],
         _ => []
     };
 
@@ -218,6 +227,32 @@ internal static class ConsumerProcessingDefinitionReader
         }
         stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, "close");
         subjectInstances[id] = SubjectInstances;
+        debugContexts[id] = DebugContexts;
+    }
+
+    // C04: the C0 entry holds exactly kill_count, subject_instances and debug; the C1 entry holds exactly subject_instances and debug.
+    private static void ReadCrashLoopEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, int>.Builder killCounts,
+        ImmutableDictionary<string, int>.Builder subjectInstances, ImmutableDictionary<string, string>.Builder debugContexts)
+    {
+        var crashes = id == "C0";
+        InputNode? killNode = null;
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != (crashes ? 3 : 2) ||
+            !entryMap.Fields.TryGetValue("subject_instances", out var instancesNode) || !entryMap.Fields.TryGetValue("debug", out var debugNode) ||
+            (crashes && !entryMap.Fields.TryGetValue("kill_count", out killNode)))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly kill_count, subject_instances and debug in C0, and exactly subject_instances and debug in C1.");
+            return;
+        }
+        var expectedInstances = crashes ? C04CrashInstances : 1;
+        if (crashes && killNode is not ScalarNode { IsPlain: true, Value: "20" })
+            validation.Error(killNode!, path + ".kill_count", "consumer_processing_literal", $"The kill count must be {C04KillCount}.");
+        if (instancesNode is not ScalarNode { IsPlain: true } instances || instances.Value != expectedInstances.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            validation.Error(instancesNode, path + ".subject_instances", "consumer_processing_literal", $"The number of subject instances must be {expectedInstances}.");
+        if (debugNode is not ScalarNode { IsPlain: true, Value: DebugContexts })
+            validation.Error(debugNode, path + ".debug", "consumer_processing_literal", "The debug contexts must be cgrp.");
+        if (crashes)
+            killCounts[id] = C04KillCount;
+        subjectInstances[id] = expectedInstances;
         debugContexts[id] = DebugContexts;
     }
 
