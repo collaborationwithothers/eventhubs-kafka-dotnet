@@ -619,7 +619,8 @@ def campaign_validator_is_reviewed(ref, result):
     # The runner at the C06 re-cut source (C06_S) is reviewed too, so a tree that descends from it keeps recording the
     # validator's base hash, as the #598 consumer runner does (issue 650, items/650/plan-c06-run.md 3C.7 M8b).
     reviewed_runners = (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0], CONSUMER_RUNNER_EXECUTION_SHA256,
-                        *((C06_RUNNER_EXECUTION_SHA256,) if C06_RUNNER_EXECUTION_SHA256 else ()))
+                        *((C06_RUNNER_EXECUTION_SHA256,) if C06_RUNNER_EXECUTION_SHA256 else ()),
+                        *((C04_RUNNER_EXECUTION_SHA256,) if C04_RUNNER_EXECUTION_SHA256 else ()))
     if result.get(CAMPAIGN_VALIDATOR) != CAMPAIGN_VALIDATOR_PIN or result.get(RUNNER) not in reviewed_runners:
         return False
     companion = blob(ref, COMPANION_WORKFLOW).decode('utf-8')
@@ -2434,14 +2435,23 @@ def consumer_physical_descriptor(runner, name, source):
             runner.shard_span(name, source), runner.shard_static_regions(name, source), isolated)
 
 
+def c04_runner_admitted():
+    """True when the runner at C04_S is the one reviewed transition from the runner at C06_S."""
+    return (C04_S is not None and C06_S is not None and c04_runner_transition(
+        blob(C06_S, RUNNER), blob(C04_S, RUNNER),
+        blob(C06_S, C04_PHASE_EVIDENCE_PATH), blob(C04_S, C04_PHASE_EVIDENCE_PATH)))
+
+
 @functools.lru_cache(maxsize=4)
 def consumer_sizing_descriptors(ref):
     """Only execute one of the immutable, reviewed measurement runners: S2, S3, S4 and, once set, C06_S and C04_S.
 
-    C04_S runs only when its runner is byte-equal to the one at C06_S (K3: no runner transition is admitted).
+    C04_S runs only when its runner is byte-equal to the one at C06_S, or, once C04_RUNNER_EXECUTION_SHA256 is set,
+    is the one runner that c04_runner_transition admits (decision issues/651#issuecomment-7425773824).
     """
     if ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4) and (C06_S is None or ref != C06_S):
-        if C04_S is None or ref != C04_S or C06_S is None or blob(ref, RUNNER) != blob(C06_S, RUNNER):
+        if (C04_S is None or ref != C04_S or C06_S is None
+                or (blob(ref, RUNNER) != blob(C06_S, RUNNER) and not c04_runner_admitted())):
             raise ValueError('unknown consumer sizing source')
     runner = ModuleType('consumer_sizing_' + ref)
     runner.__file__ = workflow.__file__
@@ -2616,6 +2626,11 @@ def c04_active():
     return C04_S is not None and C04_RECEIPTS is not None and C04_PROVIDER_INVENTORY_SHA256 is not None
 
 
+def c04_runner_head(head):
+    """True when the C04 rule applies to `head` and the runner transition of decision issues/651#issuecomment-7425773824 is set."""
+    return C04_RUNNER_EXECUTION_SHA256 is not None and c04_descends(head)
+
+
 def c04_descends(head):
     """True when the C04 rule applies and `head` is C04_S or a descendant of it, with C04_S a descendant of C06_S (K2)."""
     if not c04_active() or C06_S is None or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
@@ -2628,7 +2643,7 @@ def c04_descends(head):
     return True
 
 
-C04_UNCHANGED_FILES = (WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR,
+C04_UNCHANGED_FILES = (WORKFLOW, CAMPAIGN_VALIDATOR,
                        'tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py',
                        'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json')
 
@@ -2637,32 +2652,50 @@ C04_UNCHANGED_FILES = (WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR,
 def c04_measurement_layout(head):
     """The measured maps of S4 (the extension record) and of C04_S (the shards of the two C04 targets), or None (K3).
 
-    Returns (maps_at_s4, maps_at_c04_s), each a (shared_inputs, target_sources) pair, or None. No runner transition and
-    no cut change is admitted: the layout holds only when every input that fixes the measurement is the one of C06_S.
+    Returns (maps_at_s4, maps_at_c04_s), each a (shared_inputs, target_sources) pair, or None. The only runner
+    transition admitted is c04_runner_transition's, and only once C04_RUNNER_EXECUTION_SHA256 is set (decision
+    issues/651#issuecomment-7425773824); the head equals C04_S in every non-renewable input, target source and matrix.
+    The companion workflow may differ from C06_S in its matrix rows only (rows checked by additive_bridge), and the
+    names of the shards of the two targets may differ; every other physical shard keeps its name and descriptor.
     """
     try:
         if not c04_descends(head) or CONSUMER_S4 == C06_S:
             return None
         at_s4, at_c06, at_s, current = (proof_tree(ref) for ref in (CONSUMER_S4, C06_S, C04_S, head))
-        # Every non-renewable input, the runner included, is byte-equal at C06_S, C04_S and the head.
-        if any(len({tree[2][0].get(path) for tree in (at_c06, at_s, current)}) != 1 for path in NON_RENEWABLE):
+        transition = C04_RUNNER_EXECUTION_SHA256 is not None
+        if transition:
+            # The runner is the one reviewed transition; every other non-renewable input is byte-equal at C06_S, C04_S and the head.
+            if (at_c06[2][0].get(RUNNER) != C06_RUNNER_EXECUTION_SHA256 or at_s[2][0].get(RUNNER) != C04_RUNNER_EXECUTION_SHA256
+                    or current[2][0].get(RUNNER) != C04_RUNNER_EXECUTION_SHA256 or not c04_runner_admitted()):
+                return None
+        paths = [path for path in NON_RENEWABLE if not (transition and path == RUNNER)]
+        if any(len({tree[2][0].get(path) for tree in (at_c06, at_s, current)}) != 1 for path in paths):
             return None
         if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
             return None
         for path in C04_UNCHANGED_FILES:
             if len({blob(ref, path) for ref in (C06_S, C04_S, head)}) != 1:
                 return None
+        if transition:
+            companion = [blob(ref, COMPANION_WORKFLOW) for ref in (C06_S, C04_S, head)]
+            if len({outside_matrix(data) for data in companion}) != 1 or companion[1] != companion[2]:
+                return None
+        elif len({blob(ref, COMPANION_WORKFLOW) for ref in (C06_S, C04_S, head)}) != 1:
+            return None
         if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C06_S, C04_S, head)}) != 1:
             return None
         before, after = consumer_sizing_descriptors(C06_S), consumer_sizing_descriptors(C04_S)
         live = consumer_descriptors_at(head, workflow)
         changed = set(C06_TARGET_PATHS)
-        # The physical shard names at C04_S are those at C06_S; every shard outside the two targets keeps its
-        # descriptor, and the two targets' descriptors follow their sources.
+        # Every shard outside the two targets keeps its name and descriptor; the two targets' descriptors follow their
+        # sources, and their names may differ when the runner transition admits a re-cut.
         kept = {name for name, path in at_c06[4].items() if path not in changed}
-        if (before.keys() != after.keys() or at_c06[4].keys() != at_s[4].keys() or after != live
+        if transition:
+            names_match = kept == {name for name, path in at_s[4].items() if path not in changed}
+        else:
+            names_match = before.keys() == after.keys() and at_c06[4].keys() == at_s[4].keys()
+        if (not names_match or after != live or (transition and len(after) != 375)
                 or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
-                or kept != {name for name, path in at_s[4].items() if path not in changed}
                 or any(before[name] != after[name] for name in kept)):
             return None
         return at_s4[2], at_s[2]
@@ -2857,6 +2890,7 @@ class AdditiveBridge(NamedTuple):
     layout_matches: bool
     consumer_runner_matches: bool
     c06: bool = False
+    c04: bool = False
 
 
 def consumer_runner_transition(prior, measured):
@@ -2933,9 +2967,68 @@ C06_PROVIDER_INVENTORY_SHA256 = 'a8445b95ef33b433cd77900f6d6a5762a03dc5394dcb457
 # the C04 rule never applies and every head is judged as before. C04_S is the full SHA of the source commit the shards
 # were measured at; C04_RECEIPTS maps each shard of the two targets to its receipt digest, computed as C06_RECEIPTS is;
 # C04_PROVIDER_INVENTORY_SHA256 is the digest of the canonical inventory of those shards and consumer-repeat-extension.
-C04_S = None
-C04_RECEIPTS = None
-C04_PROVIDER_INVENTORY_SHA256 = None
+C04_S = 'e3f04e8e386767e98c721e24de95dd0b0d52088b'
+C04_RECEIPTS = {
+    'consumer-judgement-crossing': 'ec5771992ca204bb2408589d054a9a2baf7050b4af0a76fd18a63fca42c6063a',
+    'consumer-judgement-p1': '0d139f742cf23b04b717e67406282d03f25f99b06ffc6dcd09ac5ed3ea820a74',
+    'consumer-judgement-p10': 'a0eba160a62fc7f3e6e95d2dd388a104f055bff46aaa0848f2b00bcd9088964e',
+    'consumer-judgement-p11': '7beefb087eb7a80f9aaf02b41cf86ff2bb833ba059636f366735303a85e303d1',
+    'consumer-judgement-p12': '80b65ce025e9c849779956d8bfe53425c25a967856fc3cdf835f5902be8df725',
+    'consumer-judgement-p13': '607201ef2e0e0533c23bdd0953ef7f1945aa8d2ad85ae14b40eb92dca2e54120',
+    'consumer-judgement-p14': '85cd8b1d39497d267b81262b77e76a6dbb6bb2ff9a32fff7178849a3cb303a58',
+    'consumer-judgement-p15': 'b5f2db20fb76869d23e43a52ccf26cdaf277f833797352cf4d0e5989fba5ca19',
+    'consumer-judgement-p16': '708d3b5242f68e167315f18b04550778cd5206740ae5701ebdba314bc16c870c',
+    'consumer-judgement-p17': '34212bef8cec016a8a91cfb4f51a272aacd8f29e6bd144f5708df123fb7a4173',
+    'consumer-judgement-p18': '083b2737ab0f8d5d33ad60607c69896cdcdf68a8042e540a9a8093479bf82881',
+    'consumer-judgement-p19': '5defb5887a149d895f08628d940b3a02050f950fb7a55b0cbc8f17b82b7ac859',
+    'consumer-judgement-p2': '243d0ab23ec8314a26f48be33d9bc83a1ebd706ac311287afc8bd36cd796a8a6',
+    'consumer-judgement-p20': 'a37e67cd061bc717cd98836cf4fb6679ad569297e491b416b6b38ea140ce008a',
+    'consumer-judgement-p21': 'ddc3eac1fba6f51c61d700252e3f3408e41fe8a92574f4130e711a1879ff94fd',
+    'consumer-judgement-p22': '8c18c9ffc5438a3e053e734076116dfe7a3871e439a198f86048bebe31210dd7',
+    'consumer-judgement-p23': 'c2fb0919aa2eb7a35c79650a2f1b03d523ae9283e4c4649d13f19fa332589744',
+    'consumer-judgement-p24': '21fbd4995e8e7cc9f11b973c9b3ee7e266cde50296588d130ee32491d65c5d89',
+    'consumer-judgement-p25': '25087b00e804ba1a4c331f0051977a20548f6cfed6b9405fce50cbac37bf7ab4',
+    'consumer-judgement-p26': '10ebb5d3fee768c261e65895b1a414ba8d165b5a66fee2463d14acab8720e534',
+    'consumer-judgement-p3': '616e4dd66587ba3ba2f7a1f7805e25f1596f6587dc9281a9ce5cb613e05d3d8f',
+    'consumer-judgement-p4': 'f23c67bd3a2e3436a31c1e1a8b4309a00bee78de0d5f0b2e5321bc66d93a8bc6',
+    'consumer-judgement-p5': '1aeae102bbd9159c5ae28434660496e2acd749bf675d3d722069234fe8a12e5a',
+    'consumer-judgement-p6': '67cd1a72aa698cf29239892fbd680a3b464c208d89ab6fc16f8938317c7e6123',
+    'consumer-judgement-p7': '2eb11b93f5559a311f909a29c57448785beb05f768ef30b207a61fb4b30767d4',
+    'consumer-judgement-p8': 'dee8035c18cd8d6d86488b5949c83fd0bd659fe3fdb959cf8731c76fa8075266',
+    'consumer-judgement-p9': 'bb40efb1986fc32f05f0a04d9674eb745a286d4a5b5f2d0b8c9b44dff1e8548f',
+    'consumer-phase-evidence-crossing': 'fc5186628563f58861f1c9190e99527a2ba22706b00604108ac1ccfc81ae7889',
+    'consumer-phase-evidence-p1-a': '05db259b547b032face8cdac890939dd8e4ecc586445de7ddb091e273b06b415',
+    'consumer-phase-evidence-p1-b': 'b6d7d46537109d02f94bbe33d87c2047eec1870b2fb2b7233f9d8e6a855cf8e8',
+    'consumer-phase-evidence-p10': '69135ac1b0ac5e55f465d321699d046fa21ef255fe6ab0a73713ec265d3da39b',
+    'consumer-phase-evidence-p11': '7ff1d9e23880368eea206d4cb6b49206b348522571a36582acb8381c5342e0ca',
+    'consumer-phase-evidence-p12': '90cf84662d2b00252b9e4179749ad8ef7eab809937e759d6c01f069d06804374',
+    'consumer-phase-evidence-p13': '43a920473c649cef1d099967c74473e31cc2d8b7fa6c7d9daf8cd1f3dbe967a9',
+    'consumer-phase-evidence-p14': 'f781fbd55faed8cd954f5b40f8029322bb612bf31ce7fc64ebc60022a21a2ea6',
+    'consumer-phase-evidence-p15': 'cb23d9619dec1b93af3d662457d1704e4f77ebbf2eb5fce734c731def922dcb0',
+    'consumer-phase-evidence-p16': '93da4b866f53d73ae4f88bf6e076a81f33fb99617c88468d133690e345710a84',
+    'consumer-phase-evidence-p17': 'b1b13a8276d43ee5768fe3e7c9b4e670ea301dda2101ef2b534819ca457328f6',
+    'consumer-phase-evidence-p18': 'fc70b95e3d426820023099b560e4aa410edfb5399ed2694fc6bfecb8d8b469bf',
+    'consumer-phase-evidence-p19': '920e993c026e4fbd1df64d97257a778b9779e24fec9cb44556ec6216826a3760',
+    'consumer-phase-evidence-p2-a': '62938e31dce66f5212e7a3fdbaa2bd4fa98409560eb29e0231c25e1418705653',
+    'consumer-phase-evidence-p2-b': 'ba87d970c530938da8da879a1fcbe60736553c093d76148c3a4cffa88a583335',
+    'consumer-phase-evidence-p3-a': '53a821fbdb2fbe07ccab6204cb23c3ef7b59413766628624996adfa902117170',
+    'consumer-phase-evidence-p3-b': 'd3168c333b45df92f2a63b7474e396f3edf933d9876e99ecade93da4e5e2d99f',
+    'consumer-phase-evidence-p4': '20434cac55b8c4994d8909bbdeff9c1ff6bc7d58199e295c926997beb374ea03',
+    'consumer-phase-evidence-p5': '95f8154ec4b20d37456c0533ad5372c191e9641601bdd6297279e2314701dcb4',
+    'consumer-phase-evidence-p6': '6f5b26e47e24c8b640176d6dfab5e2713af76712c13aff6d55ec7a9d18863256',
+    'consumer-phase-evidence-p7': 'cd3401408a527a6f67b16513b77c23f5bba3da2fa8d09fc1d5784b3fd3f00041',
+    'consumer-phase-evidence-p8': '1880064cd49c27a9e9c58c9b24e97017457073b94c2eb91b3c60b71f727f35c3',
+    'consumer-phase-evidence-p9': '6b623b7ea7684b5e1efaa1cbbdd06d8db9a40eae82ed5fc3fd641a2ea345d72f',
+}
+C04_PROVIDER_INVENTORY_SHA256 = 'fb915df109bd4ada4ab9b5ead500f0d895d348c3ea726c49553a3d3792dbd817'
+# The one reviewed runner transition of the C04 rule, from the runner at C06_S to the runner at C04_S (decision
+# issues/651#issuecomment-7425773824). C04_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at C04_S and
+# C04_COHORT_INVENTORY_SHA256 the inventory digest of the three ConsumerPhaseEvidence typed cohorts at C04_S. While
+# either is None no runner transition is admitted: the runner must be byte-equal at C06_S, C04_S and the head.
+C04_RUNNER_EXECUTION_SHA256 = 'cc6d1f1fa5aedbd65c70bbceb1c0ee51ff2eabc007887cd9a33158293c57fced'
+C04_COHORT_INVENTORY_SHA256 = '7fc44bc3ff374b5eba3845950434dd57168ffeb48aa5e10f50671eaabe293256'
+C04_RUNNER_CITATIONS = ('items/651/plan-c04-run.md', 'issues/651#issuecomment-7425773824')
+C04_PHASE_EVIDENCE_PATH = 'src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs'
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -3054,6 +3147,59 @@ def c06_runner_transition(prior, measured):
         return False
 
 
+def c04_cohort_masked(data):
+    """Mask the two hash values of each of the three ConsumerPhaseEvidence typed cohorts; return the bytes and the values.
+
+    Only the lines `    "source_sha256": "<64 hex>",` and `    "inventory_sha256": "<64 hex>",` inside those three
+    declarations are touched; every other byte is kept.
+    """
+    text = data.decode('utf-8')
+    lines = text.splitlines(keepends=True)
+    values = []
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in C06_COHORT_LITERALS:
+            for index in range(node.lineno - 1, node.end_lineno):
+                match = re.fullmatch(r'(    "(source|inventory)_sha256": ")([0-9a-f]{64})(",\n)', lines[index])
+                if match:
+                    values.append((node.target.id, match.group(2), match.group(3)))
+                    lines[index] = match.group(1) + '0' * 64 + match.group(4)
+    return ''.join(lines).encode(), values
+
+
+def c04_runner_transition(prior, measured, prior_target, measured_target):
+    """True only when `measured` (the runner at C04_S) differs from `prior` (the runner at C06_S) in the places decision
+    issues/651#issuecomment-7425773824 admits: the TARGETS and PRIMARY_CUTS tables, and the source_sha256 and
+    inventory_sha256 values of the three ConsumerPhaseEvidence typed cohorts, which must equal the SHA-256 of the
+    target at each source and the pinned inventory digest. Both runners carry their pinned execution hashes.
+    """
+    try:
+        if (C04_RUNNER_EXECUTION_SHA256 is None or C04_COHORT_INVENTORY_SHA256 is None
+                or digest(execution_runner(prior)) != C06_RUNNER_EXECUTION_SHA256
+                or digest(execution_runner(measured)) != C04_RUNNER_EXECUTION_SHA256):
+            return False
+        masks = {'TARGETS', 'PRIMARY_CUTS'}
+        old, old_values = c04_cohort_masked(runner_literals(prior, mask_names=masks)[1])
+        new, new_values = c04_cohort_masked(runner_literals(measured, mask_names=masks)[1])
+        expect = lambda source, inventory: [(name, key, value) for name in C06_COHORT_LITERALS
+                                           for key, value in (('source', source), ('inventory', inventory))]
+        return (old == new and len(old_values) == 6 and len(new_values) == 6
+                and [(n, k) for n, k, _ in old_values] == [(n, k) for n, k, _ in expect('', '')]
+                and all(v == digest(prior_target) for n, k, v in old_values if k == 'source')
+                and new_values == expect(digest(measured_target), C04_COHORT_INVENTORY_SHA256))
+    except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError):
+        return False
+
+
+@functools.cache
+def historical_c04_runner():
+    """Prove the transition from the C06_S runner to the one at C04_S once; return C04_S's reviewed executable bytes."""
+    if (C06_S is None or C04_S is None or not c04_runner_transition(
+            blob(C06_S, RUNNER), blob(C04_S, RUNNER),
+            blob(C06_S, C04_PHASE_EVIDENCE_PATH), blob(C04_S, C04_PHASE_EVIDENCE_PATH))):
+        raise ValueError('unreviewed C04 runner transition')
+    return runner_literals(blob(C04_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
+
+
 @functools.cache
 def historical_consumer_runner():
     """Prove the immutable measured lineage once; return its reviewed executable bytes."""
@@ -3102,6 +3248,7 @@ def additive_bridge(head, entry):
             if entry == CONSUMER_BRIDGE:
                 git('merge-base', '--is-ancestor', CONSUMER_S4, head)
                 consumer_runner_matches = head_bytes == (
+                    historical_c04_runner() if c04_runner_head(head) else
                     historical_c06_runner() if c06_descends(head) else historical_consumer_runner())
                 runner_matches = consumer_runner_matches
             else:
@@ -3126,11 +3273,13 @@ def additive_bridge(head, entry):
                 and blob(head, CAMPAIGN_VALIDATOR) == blob(prior, CAMPAIGN_VALIDATOR)
                 and outside_matrix(companion) == outside_matrix(old_companion))
             return AdditiveBridge(paths, citations, proof, config_matches, layout_matches, consumer_runner_matches,
-                                  entry == CONSUMER_BRIDGE and c06_descends(head))
+                                  entry == CONSUMER_BRIDGE and c06_descends(head),
+                                  entry == CONSUMER_BRIDGE and c04_runner_head(head))
     except BRIDGE_ERRORS:
         pass
     return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches,
-                          entry == CONSUMER_BRIDGE and c06_descends(head))
+                          entry == CONSUMER_BRIDGE and c06_descends(head),
+                          entry == CONSUMER_BRIDGE and c04_runner_head(head))
 
 
 @functools.cache
@@ -3161,6 +3310,9 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
                 if bridge.c06:
                     # The pin is the C06 runner's, and the basis cites the plan and the decision that authorize that runner.
                     pin, citations = C06_RUNNER_EXECUTION_SHA256, citations + C06_RUNNER_CITATIONS
+                if bridge.c04:
+                    # Under the C04 transition the pin is the runner at C04_S, and the basis also cites its plan and decision.
+                    pin, citations = C04_RUNNER_EXECUTION_SHA256, citations + C06_RUNNER_CITATIONS + C04_RUNNER_CITATIONS
                 if (item is None or item['current_sha256'] != pin or current.get(path) != pin
                         or not all(any(c in line for line in item['basis']) for c in citations)):
                     return {'unaccounted_inputs'}
@@ -3533,6 +3685,9 @@ def exact_timing_pairs(path):
     pairs = EXACT_TIMING_PAIRS.get(path, ())
     if path == RUNNER and C06_RUNNER_EXECUTION_SHA256:
         pairs = (*pairs, (CONSUMER_RUNNER_EXECUTION_SHA256, C06_RUNNER_EXECUTION_SHA256))
+    if path == RUNNER and C04_RUNNER_EXECUTION_SHA256:
+        pairs = (*pairs, (CONSUMER_RUNNER_EXECUTION_SHA256, C04_RUNNER_EXECUTION_SHA256),
+                 (C06_RUNNER_EXECUTION_SHA256, C04_RUNNER_EXECUTION_SHA256))
     return pairs
 
 
