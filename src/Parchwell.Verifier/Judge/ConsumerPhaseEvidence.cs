@@ -35,13 +35,16 @@ internal static partial class ConsumerEvidenceRules
         "consumer_slow_message_invalid", "consumer_stop_receipt_missing", "consumer_stop_before_processing", "consumer_successor_invalid"
     ];
 
-    private static readonly string[] ProjectedNames = ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "membership", "reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "witness_rebalance", "successor_same_partitions", "subject_commit_coverage", "member_consumer_errors", "rebalance_events", "restart_rebalance"];
+    private static readonly string[] ProjectedNames = ["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "membership", "reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "witness_rebalance", "successor_same_partitions", "subject_commit_coverage"];
 
     private static readonly string[] MembershipNames =
     [
         "slow_partition", "slow_offset", "slow_processed_rows", "subject_lost_rows", "subject_revoked_rows", "witness_assigned_rows",
         "witness_assigned_slow_partition_during_slow", "witness_takeover_microseconds", "subject_commit_entries_after_lost"
     ];
+
+    /// <summary>The three keys of C04, projected after those of <c>ProjectedNames</c>.</summary>
+    private static readonly string[] RebalanceNames = ["member_consumer_errors", "rebalance_events", "restart_rebalance"];
 
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
@@ -328,7 +331,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames)
+            foreach (string name in ProjectedNames.Concat(RebalanceNames))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);
