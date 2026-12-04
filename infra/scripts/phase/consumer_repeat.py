@@ -102,7 +102,8 @@ def worst_case_seconds(scenario):
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
     Run as a script, this module prints the sums for C01, C18, C06 and C04; docs/operations/consumer-workflow.md records them.
-    The C04 sum is the C0 repeat; the C04 C1 repeat is a C01 repeat.
+    The C04 sum is the C0 repeat; the C04 C1 repeat is a C01 repeat. For C04 it does not count the 30 s command bound of each end-confirmation
+    read (instance_confirm_end), because the plan fixes the sum.
     """
     def job(deadline):  # render, apply, wait to the deadline plus the margin, collect
         return RENDER_SECONDS + APPLY_SECONDS + deadline + WAIT_MARGIN_SECONDS + COLLECT_SECONDS
