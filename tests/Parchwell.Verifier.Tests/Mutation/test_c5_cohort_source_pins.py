@@ -71,8 +71,9 @@ class CohortSourcePinTests(unittest.TestCase):
                          set(pin_failures(root, workflow.COHORTS, workflow.SHARDS)))
         with (root / SOURCE_DIR / 'Common/Phase/B10FinalProjectionCodec.cs').open('ab') as handle:
             handle.write(b'\n')
-        self.assertTrue({f'b10-final-projection-codec-p{index}' for index in (1, 2, 3)}
-                        <= set(pin_failures(root, workflow.COHORTS, workflow.SHARDS)))
+        self.assertEqual({f'b10-final-projection-codec-p{index}' for index in (1, 2, 3)}
+                         | {f'consumer-phase-evidence-p{index}' for index in (1, 2, 3)},
+                         set(pin_failures(root, workflow.COHORTS, workflow.SHARDS)))
 
     def test_missing_target_reports_its_owners(self):
         root = self.tree()
