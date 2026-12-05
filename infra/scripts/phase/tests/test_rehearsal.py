@@ -1,0 +1,639 @@
+"""Tests of the local rehearsal runner (plan for issue 736, pull request 2): the command emulator, the local broker start and the report.
+
+The runner tests use scripted hosts: a small Python program stands in for each rehearsal host class, and `docker` and the certificate
+host are replaced. Only `test_rehearsal_jobs_render_with_pinned_helm` needs the pinned `helm` 4.3.1 on PATH; it fails without it.
+"""
+import contextlib
+import io
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_phase as shared  # noqa: E402  (the phase module and its fixtures only)
+
+import importlib.util  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[4]
+phase = shared.phase
+SPEC = importlib.util.spec_from_file_location('parchwell_rehearsal_under_test', REPO / 'infra/scripts/phase/rehearsal.py')
+rehearsal = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = rehearsal
+SPEC.loader.exec_module(rehearsal)
+
+REAL_SLEEP = time.sleep
+DIGEST = 'sha256:' + '3' * 64
+READY = 'kafka started\n[KafkaRaftServer] Transitioning from RECOVERY to RUNNING\n'
+
+# The stand-in for a rehearsal host. It reads the same environment a host reads (the rendered container environment and the
+# PARCHWELL_REHEARSAL_ variables) and the scripted behaviour in the file named by STUB_SCRIPT.
+STUB = textwrap.dedent('''
+    import json, os, signal, sys, time
+    from pathlib import Path
+    worker = sys.argv[1]
+    script = json.loads(Path(os.environ["STUB_SCRIPT"]).read_text())
+    store = Path(os.environ["PARCHWELL_REHEARSAL_STORE"])
+    args = json.loads(os.environ["PARCHWELL_REHEARSAL_ARGS"])
+    with open(os.environ["STUB_LOG"], "a") as log:
+        log.write(json.dumps({"worker": worker, "args": args, "job": os.environ.get("PARCHWELL_JOB_NAME")}) + "\\n")
+
+    def event(partitions):
+        return json.dumps({"schema_version": 1, "kind": "partition_event", "instance_id": "x", "row_sequence": 1, "event": "assigned",
+                           "partitions": partitions, "event_utc": "2026-12-05T00:00:00.000Z"}) + "\\n"
+
+    if worker == "enrichment" and args == ["--consumer-storage-check"]:
+        print("consumer_storage_check result=ok", flush=True)
+        sys.exit(0)
+    if worker == "enrichment":
+        role = os.environ["ConsumerProcessing__Role"]
+        phase = os.environ["ConsumerProcessing__Phase"]
+        prefix = store / "consumer-record" / os.environ["ConsumerProcessing__RunId"] / phase.upper() / "r1" / "consumer" / os.environ["ConsumerProcessing__PodName"]
+        (prefix / "record").mkdir(parents=True, exist_ok=True)
+        (prefix / "registration.json").write_text("{}\\n")
+        (prefix / "record" / "000000.jsonl").write_text(event(list(range(16)) if role == "subject" else list(range(16, 32))))
+        behaviour = script["members"][phase][role]
+        print("member " + role + " " + behaviour, flush=True)
+        if behaviour == "kill":
+            os.kill(os.getpid(), signal.SIGKILL)
+        if behaviour == "afterstart":  # runs until the start line Job has started, so the C04 phase C1 pause preparation finds the pod Running
+            logs = store.parent / "logs"
+            for _ in range(1200):
+                if list(logs.glob("*-start-line.*.stdout")):
+                    break
+                time.sleep(0.05)
+        if behaviour == "paused":  # runs until the runner has resumed it twice (the two C04 phase C1 pauses)
+            resumed = []
+            signal.signal(signal.SIGCONT, lambda number, frame: resumed.append(number))
+            for _ in range(1200):
+                if len(resumed) >= 2:
+                    break
+                time.sleep(0.05)
+        if behaviour == "sleep":
+            time.sleep(60)
+        sys.exit(1 if behaviour == "fail" else 0)
+    if worker == "verifier" and os.environ["Verifier__Mode"] == "consumer-verify":
+        phase = os.environ["Verifier__Phase"]
+        verdict = script["verify"][phase]
+        path = store / "verifier" / os.environ["Verifier__RunId"] / phase.upper() / "r1" / "result.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"status": verdict["root"], "consumer": {"status": verdict["consumer"], "reasons": verdict["reasons"]}}))
+        sys.exit(verdict["code"])
+    sys.exit(0)
+''')
+
+COUNTED = {'code': 0, 'root': 'complete_valid', 'consumer': 'complete_valid', 'reasons': []}
+UNCOUNTED = {'code': 1, 'root': 'complete_valid', 'consumer': 'incomplete', 'reasons': ['consumer_commit_frontier_short']}
+
+
+def job_text(name, deadline, container, image, args, env):
+    lines = ['apiVersion: batch/v1', 'kind: Job', 'metadata:', f'  name: "{name}"', 'spec:', f'  activeDeadlineSeconds: {deadline}', '  template:',
+             '    spec:', '      containers:', f'        - name: "{container}"', f'          image: "{image}"', f'          args: {json.dumps(args)}',
+             '          env:']
+    for key, value in env:
+        if isinstance(value, dict):
+            lines += [f'            - name: {key}', f'              valueFrom: {json.dumps(value)}']
+        else:
+            lines += [f'            - name: {key}', f'              value: {json.dumps(value)}']
+    return '\n'.join(lines) + '\n'
+
+
+class ScriptedEmulator(rehearsal.Emulator):
+    """The real emulator with a scripted `helm`: it writes the Job the chart would render, with the fields the stub reads."""
+
+    def __init__(self, *arguments, **options):
+        super().__init__(*arguments, **options)
+        self.inherited = (*self.inherited, 'STUB_SCRIPT', 'STUB_LOG')
+
+    def helm_template(self, values, seconds):
+        document = json.loads(Path(values).read_text())
+        runtime = document['runtime']
+        mode = runtime['mode']
+        name = phase.job_name(runtime['run_id'], runtime['phase'], mode, runtime.get('repeat'))
+        worker = {'start-line': 'verifier', 'verify': 'verifier', 'loadgen': 'loadgen'}.get(mode, 'enrichment')
+        image = f'rehearsal.invalid/parchwell/{worker}@sha256:' + {'loadgen': '1', 'verifier': '2', 'enrichment': '3'}[worker] * 64
+        args = {'consumer-storage-check': ['--consumer-storage-check'], 'consumer-subject': ['--consumer-processing'],
+                'consumer-witness': ['--consumer-processing']}.get(mode, [])
+        env = [('PARCHWELL_JOB_NAME', name), ('Verifier__Phase', runtime['phase']), ('Verifier__RunId', runtime['run_id']),
+               ('Verifier__Mode', 'consumer-verify' if mode == 'verify' else mode), ('LoadGen__ScenarioSourceRoot', '/app'),
+               ('ConsumerProcessing__Role', mode.removeprefix('consumer-')), ('ConsumerProcessing__Phase', runtime['phase']),
+               ('ConsumerProcessing__RunId', runtime['run_id']),
+               ('ConsumerProcessing__PodName', {'fieldRef': {'fieldPath': 'metadata.name'}})]
+        deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'start-line': 150, 'loadgen': 1140,
+                    'verify': 750}[mode]
+        text = job_text(name, deadline, 'enrichment-consumer' if worker == 'enrichment' else worker, image, args, env)
+        return 0, text.encode()
+
+
+class FastPhase(phase.Phase):
+    """Phase with short sleeps, so the readiness and end-confirmation polls of the repeat code do not take seconds.
+
+    It also shortens the C04 phase C1 pauses, which the repeat code starts 60 s and 150 s after the start line: `pauses` replaces those delays
+    for the repeats it creates (an empty tuple means no pause).
+    """
+    pauses = ()
+    pause_seconds = 1
+    stop_length = (0.5, 5.0)
+
+    def sleep(self, seconds):
+        time.sleep(min(seconds, 0.05))
+
+    def consumer_repeats(self):
+        repeats = super().consumer_repeats()
+        scope = type(repeats).run.__globals__  # the module globals of the repeat code
+        scope['PAUSE_AFTER_START_LINE_SECONDS'] = self.pauses
+        scope['PAUSE_SECONDS'] = self.pause_seconds
+        scope['PAUSE_STOP_LENGTH_MINIMUM'], scope['PAUSE_STOP_LENGTH_MAXIMUM'] = self.stop_length
+        return repeats
+
+
+class ScriptedRehearsal(rehearsal.Rehearsal):
+    def __init__(self, test, script):
+        super().__init__(FastPhase, phase.SCENARIOS, REPO)
+        self.test = test
+        self.emulator_class = ScriptedEmulator
+        self.script = script
+        self.docker_calls = []
+        self.docker_codes = {}
+        self.broker_logs = READY
+        self.certificate_code = 0
+        self.assembly_present = True
+
+    def docker(self, args, timeout=120):
+        self.docker_calls.append(list(args))
+        code = self.docker_codes.get(args[0], 0)
+        return subprocess.CompletedProcess(args, code, self.broker_logs if args[0] == 'logs' else '', '')
+
+    def host_assembly(self, project, build):
+        return Path(self.test.root) / 'assembly.dll' if self.assembly_present else Path(self.test.root) / 'missing.dll'
+
+    def run_certificate_host(self, directory, build):
+        if self.certificate_code == 0:
+            (directory / 'key.pem').write_text('-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n')
+            (directory / 'ca.pem').write_text('-----BEGIN CERTIFICATE-----\nBBBB\n-----END CERTIFICATE-----\n')
+        return self.certificate_code
+
+    def host_command(self, worker, assembly):
+        return [sys.executable, str(self.test.stub), worker]
+
+
+class RehearsalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / 'assembly.dll').touch()
+        self.stub = self.root / 'stub.py'
+        self.stub.write_text(STUB)
+        self.script_path = self.root / 'script.json'
+        self.output = self.root / 'rehearsal'
+        environment = patch.dict(os.environ, {'PATH': os.environ.get('PATH', ''), 'PARCHWELL_SCENARIO': 'C01', 'PARCHWELL_REHEARSAL_ROOT': str(self.output),
+                                              'PARCHWELL_REHEARSAL_BUILD': 'Release', 'STUB_SCRIPT': str(self.script_path),
+                                              'STUB_LOG': str(self.root / 'stub.log')}, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def script(self, c0=COUNTED, c1=COUNTED, members=None):
+        members = members or {'C0': {'subject': 'exit0', 'witness': 'exit0'}, 'C1': {'subject': 'exit0', 'witness': 'exit0'}}
+        self.script_path.write_text(json.dumps({'members': members, 'verify': {'C0': c0, 'C1': c1}}))
+        return ScriptedRehearsal(self, None)
+
+    def rehearse(self, runner):
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            code = runner.run()
+        report_path = self.output / 'rehearsal-report.json'
+        return code, (json.loads(report_path.read_text()) if report_path.is_file() else None), stderr.getvalue()
+
+    # -- R2.1, R2.2 ---------------------------------------------------------------------------------------------------------
+
+    def test_rehearse_counts_each_configuration(self):
+        runner = self.script()
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual(0, code)
+        self.assertEqual('pass', report['result'])
+        self.assertEqual(['counted', 'counted'], [item['outcome'] for item in report['configurations']])
+        self.assertEqual(['C0', 'C1'], [item['configuration'] for item in report['configurations']])
+        self.assertEqual(1, report['schema_version'])
+        self.assertEqual('C01', report['scenario'])
+        self.assertRegex(report['source_commit'], r'^[0-9a-f]{40}$')
+        self.assertIsNone(report['failure'])
+        starts = [json.loads(line) for line in (self.root / 'stub.log').read_text().splitlines()]
+        self.assertEqual(2 + 2, sum(1 for item in starts if item['args'] == ['--consumer-processing']))  # a subject and a witness per configuration
+
+    def test_rehearse_fails_when_one_configuration_not_counted(self):
+        runner = self.script(c1=UNCOUNTED)
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual(1, code)
+        self.assertEqual('fail', report['result'])
+        self.assertEqual('counted', report['configurations'][0]['outcome'])
+        second = report['configurations'][1]
+        self.assertEqual({'configuration': 'C1', 'outcome': 'not_counted', 'verify_wait': 1, 'root_status': 'complete_valid',
+                          'consumer_status': 'incomplete', 'reasons': ['consumer_commit_frontier_short']}, second)
+        self.assertIsNone(report['failure'])
+
+    def test_status_disagreement_is_named(self):
+        runner = self.script(c0={'code': 0, 'root': 'complete_valid', 'consumer': 'incomplete', 'reasons': ['x']})
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual(1, code)
+        self.assertEqual('rehearsal_status_disagreement', report['failure'])
+        self.assertEqual('not_counted', report['configurations'][0]['outcome'])
+        self.assertEqual(['not_run'], [item['outcome'] for item in report['configurations'][1:]])
+
+    # -- R2.3 ---------------------------------------------------------------------------------------------------------------
+
+    def test_unsupported_argv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = rehearsal.Emulator(REPO, directory, 'Release', '127.0.0.1:1', Path(directory) / 'ca.pem')
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(97, emulator.run(['kubectl', 'exec', 'x'], 5))
+                self.assertEqual(97, emulator.run(['kubectl', 'get', 'pods', '-A'], 5))
+            self.assertEqual([['kubectl', 'exec', 'x'], ['kubectl', 'get', 'pods', '-A']], emulator.unsupported)
+
+        class IssuesUnsupported(ScriptedEmulator):
+            first = True
+
+            def run(self, args, seconds, output=None, maximum=4 * 1024 * 1024):
+                if IssuesUnsupported.first:
+                    IssuesUnsupported.first = False
+                    super().run(['kubectl', 'exec', 'x'], 5)
+                return super().run(args, seconds, output, maximum)
+
+        runner = self.script()
+        runner.emulator_class = IssuesUnsupported
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual(1, code)
+        self.assertEqual('rehearsal_command_unsupported', report['failure'])
+        self.assertEqual('fail', report['result'])
+
+    # -- R2.4 ---------------------------------------------------------------------------------------------------------------
+
+    def test_configuration_cleanup_on_every_path(self):
+        cases = {'success': (COUNTED, {'subject': 'exit0', 'witness': 'exit0'}),
+                 'host crash': (UNCOUNTED, {'subject': 'fail', 'witness': 'exit0'})}
+        for name, (verdict, members) in cases.items():
+            with self.subTest(name):
+                shutil_rmtree(self.output)
+                runner = self.script(c0=verdict, c1=verdict, members={'C0': members, 'C1': members})
+                self.rehearse(runner)
+                self.assert_cleaned(runner, 2)
+
+        shutil_rmtree(self.output)
+
+        class IssuesUnsupported(ScriptedEmulator):
+            def dispatch(self, args, seconds):
+                return (97, b'') if args[:2] == ['kubectl', 'apply'] else super().dispatch(args, seconds)
+
+        runner = self.script()
+        runner.emulator_class = IssuesUnsupported
+        self.rehearse(runner)
+        self.assert_cleaned(runner, 1, hosts=False)
+
+    def assert_cleaned(self, runner, configurations, hosts=True):
+        self.assertEqual(configurations, len(runner.emulators))
+        for emulator in runner.emulators:
+            self.assertEqual({}, emulator.processes)
+            self.assertEqual(hosts, bool(emulator.started))
+            self.assertTrue(all(host.process.poll() is not None for host in emulator.started))
+        removals = [call for call in runner.docker_calls if call[:2] == ['rm', '-f']]
+        self.assertEqual(configurations, len(removals))
+
+    # -- R2.5, R2.6, the 5.6 remap ------------------------------------------------------------------------------------------
+
+    def job_file(self, directory, name, deadline, env=(), args=('--consumer-processing',)):
+        path = Path(directory) / f'{name}.yaml'
+        path.write_text(job_text(name, deadline, 'enrichment-consumer', 'rehearsal.invalid/parchwell/enrichment@' + DIGEST, list(args), list(env)))
+        return path
+
+    def emulator(self, directory, command):
+        return rehearsal.Emulator(REPO, directory, 'Release', '127.0.0.1:1', Path(directory) / 'ca.pem', lambda worker, assembly: command)
+
+    def test_active_deadline_kills(self):
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'import time; time.sleep(10)'])
+            try:
+                path = self.job_file(directory, 'j-deadline', 2)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                began = time.monotonic()
+                self.assertEqual(1, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', 'j-deadline', '8'], 100))
+                self.assertLess(time.monotonic() - began, 7)
+                host = emulator.processes['j-deadline']
+                self.assertEqual(-signal.SIGKILL, host.process.returncode)
+            finally:
+                emulator.stop_all()
+
+    def test_wait_job_reports_running_after_its_seconds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'import time; time.sleep(10)'])
+            try:
+                path = self.job_file(directory, 'j-run', 600)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                self.assertEqual(124, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', 'j-run', '1'], 100))
+                self.assertEqual(1, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))  # still runs
+            finally:
+                emulator.stop_all()
+
+    def test_c04_instance_end_confirmed(self):
+        kill = [sys.executable, '-c', 'import os, signal; os.kill(os.getpid(), signal.SIGKILL)']
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, kill)
+            consumer = importlib_consumer_repeat()
+            try:
+                job = 'rh0123456789ab-c0-r1-consumer-subject'
+                path = self.job_file(directory, job, 600)
+                pods = []
+                for _ in range(3):  # three instances under one Job name
+                    self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                    self.assertEqual(1, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', job, '30'], 100))
+                    listing = Path(directory) / 'pods.json'
+                    command = ['kubectl', 'get', 'pods', '-n', 'parchwell', '-l', f'job-name={job}', '-o', 'json', '--request-timeout=30s']
+                    self.assertEqual(0, emulator.run(command, 30, output=listing))
+                    items = json.loads(listing.read_text())['items']
+                    self.assertEqual(1, len(items))
+                    self.assertEqual('Failed', items[0]['status']['phase'])
+                    terminated = items[0]['status']['containerStatuses'][0]['state']['terminated']
+                    self.assertEqual(137, terminated['exitCode'])
+                    self.assertIn('finishedAt', terminated)
+                    pods.append(items[0]['metadata']['name'])
+                    self.assertTrue(consumer.terminated_state(items[0]) is not None)
+                    self.assertEqual(0, emulator.run(['kubectl', 'delete', 'job', job, '-n', 'parchwell', '--ignore-not-found', '--cascade=foreground',
+                                                     '--wait=true', '--timeout=90s', '--request-timeout=30s'], 120))
+                    self.assertEqual(0, emulator.run(command, 30, output=listing))
+                    self.assertEqual({'items': []}, json.loads(listing.read_text()))
+                self.assertEqual(3, len(set(pods)))
+                self.assertEqual(3, len(list((Path(directory) / 'logs').glob(f'{job}.*.stdout'))))
+            finally:
+                emulator.stop_all()
+
+    def test_c04_c0_repeat_runs_three_subject_instances(self):
+        os.environ['PARCHWELL_SCENARIO'] = 'C04'
+        runner = self.script(members={'C0': {'subject': 'kill', 'witness': 'exit0'}, 'C1': {'subject': 'afterstart', 'witness': 'exit0'}})
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual(0, code, report)
+        self.assertEqual('C04', report['scenario'])
+        subject_starts = [item for item in map(json.loads, (self.root / 'stub.log').read_text().splitlines()) if item['job'].endswith('r1-consumer-subject')]
+        self.assertEqual(3 + 1, len(subject_starts))  # three instances in C0, one subject in C1
+
+    def test_environment_paths_remapped(self):
+        env = [('A', '/app'), ('B', '/work/loadgen'), ('C', '/application'), ('D', 'x'), ('E', {'fieldRef': {'fieldPath': 'spec.nodeName'}})]
+        probe = 'import json, os; print(json.dumps({key: os.environ[key] for key in "ABCDE"}))'
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(Path(directory) / 'C0', [sys.executable, '-c', probe])
+            try:
+                path = self.job_file(directory, 'j', 600, env)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                self.assertEqual(0, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', 'j', '30'], 100))
+                output = Path(directory) / 'log.txt'
+                self.assertEqual(0, emulator.run(['kubectl', 'logs', 'job/j', '-n', 'parchwell', '--request-timeout=30s'], 30, output=output))
+                values = json.loads(output.read_text())
+                self.assertEqual(str(REPO / 'tests/Parchwell.Enrichment.Tests/bin/Release/net10.0'), values['A'])
+                self.assertEqual(str(Path(directory) / 'C0' / 'work' / 'j' / 'loadgen'), values['B'])
+                self.assertTrue(Path(values['B']).is_dir())
+                self.assertEqual(['/application', 'x', 'rehearsal-node'], [values['C'], values['D'], values['E']])
+            finally:
+                emulator.stop_all()
+
+    def test_c04_c1_pauses_run_through_the_emulated_exec(self):
+        """C04 phase C1 stops and resumes the subject twice with `kubectl exec` (decision 7444769639). The repeat code's own pause thread runs here
+        with shortened delays; the stub subject exits only after it has been resumed twice."""
+        os.environ['PARCHWELL_SCENARIO'] = 'C04'
+        runner = self.script(members={'C0': {'subject': 'exit0', 'witness': 'exit0'}, 'C1': {'subject': 'paused', 'witness': 'exit0'}})
+        runner.phase_class = type('PausingPhase', (FastPhase,), {'pauses': (1, 2)})
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual(0, code, (report, stderr))
+        self.assertEqual(['counted', 'counted'], [item['outcome'] for item in report['configurations']])
+        directory = self.output / 'C1' / 'artifacts'
+        document = json.loads(next(directory.glob('*-consumer-subject/pause.json')).read_text())
+        self.assertEqual('complete', document['outcome'])
+        self.assertEqual([1, 2], [item['index'] for item in document['pauses']])
+        for item in document['pauses']:
+            self.assertEqual(0, item['stop_exit_code'])
+            self.assertTrue(0.5 <= item['stop_length_seconds'] <= 5.0, item)
+
+    def test_exec_emulation_stops_and_resumes_the_host(self):
+        module = rehearsal.repeat_module()
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'import time; time.sleep(30)'])
+            try:
+                path = self.job_file(directory, 'j-exec', 600)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                host = emulator.processes['j-exec']
+
+                def exec_command(script, *rest, pod=None):
+                    output = Path(directory) / 'exec.txt'
+                    code = emulator.run(['kubectl', 'exec', '-n', 'parchwell', pod or host.pod, '-c', 'enrichment-consumer', '--request-timeout=30s', '--',
+                                         'bash', '-c', script, *rest], 60, output=output, maximum=4096)
+                    return code, output.read_text()
+
+                def state():
+                    return Path(f'/proc/{host.process.pid}/stat').read_text().rsplit(')', 1)[1].split()[0] if sys.platform == 'linux' else None
+
+                code, text = exec_command(module.STOP_SCRIPT)
+                self.assertEqual(0, code)
+                lines = text.split()
+                self.assertEqual(str(host.process.pid), lines[0])
+                self.assertRegex(lines[1], r'^[0-9]{10}\.[0-9]{9}$')
+                time.sleep(0.2)
+                if sys.platform == 'linux':
+                    self.assertEqual('T', state())
+                code, text = exec_command(module.CONT_SCRIPT, '_', lines[0])
+                self.assertEqual(0, code)
+                self.assertRegex(text, r'^[0-9]{10}\.[0-9]{9}\n$')
+                time.sleep(0.2)
+                if sys.platform == 'linux':
+                    self.assertEqual('S', state())
+                self.assertEqual(3, exec_command(module.CONT_SCRIPT, '_', str(host.process.pid + 1))[0])  # no process matches
+                self.assertEqual(3, exec_command(module.STOP_SCRIPT, pod='no-such-pod')[0])
+                self.assertEqual(0, exec_command(module.CONT_ANY_SCRIPT)[0])
+                with contextlib.redirect_stderr(io.StringIO()):  # any other exec stays unsupported
+                    self.assertEqual(97, exec_command('echo hi')[0])
+                    self.assertEqual(97, emulator.run(['kubectl', 'exec', '-n', 'parchwell', host.pod, '--', 'ls'], 5))
+            finally:
+                emulator.stop_all()
+
+    def test_closed_emulator_runs_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'pass'])
+            emulator.stop_all()
+            path = self.job_file(directory, 'j-closed', 600)
+            with self.assertRaises(rehearsal.Aborted):
+                emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60)
+
+    def test_certificate_host_that_writes_no_files_fails(self):
+        runner = self.script()
+        runner.run_certificate_host = lambda directory, build: 0
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual(2, code)
+        self.assertEqual('rehearsal_certificate_failed', report['failure'])
+
+    def test_missing_result_has_null_reasons(self):
+        runner = self.script()
+        runner.broker_logs = 'starting\n'
+        with patch.object(rehearsal, 'BROKER_READY_SECONDS', 0.3), patch.object(rehearsal.time, 'sleep', lambda seconds: REAL_SLEEP(0.05)):
+            code, report, _ = self.rehearse(runner)
+        self.assertEqual([None, None], [item['reasons'] for item in report['configurations']])
+
+    # -- R2.7 ---------------------------------------------------------------------------------------------------------------
+
+    def test_failure_names(self):
+        def check(name, code, setup=None, report=True):
+            shutil_rmtree(self.output)
+            runner = self.script()
+            if setup:
+                setup(runner)
+            result, document, stderr = self.rehearse(runner)
+            self.assertEqual(code, result, name)
+            self.assertIn(name, stderr)
+            if report:
+                self.assertEqual(name, document['failure'], name)
+                self.assertEqual('fail', document['result'])
+
+        check('rehearsal_docker_unavailable', 2, lambda r: r.docker_codes.update(version=1))
+        check('rehearsal_host_assembly_missing', 2, lambda r: setattr(r, 'assembly_present', False))
+        check('rehearsal_certificate_failed', 2, lambda r: setattr(r, 'certificate_code', 1))
+        with patch.object(rehearsal, 'BROKER_READY_SECONDS', 0.3), patch.object(rehearsal.time, 'sleep', lambda seconds: REAL_SLEEP(0.05)):
+            check('rehearsal_broker_not_ready', 1, lambda r: setattr(r, 'broker_logs', 'starting\n'))
+            check('rehearsal_broker_not_ready', 1, lambda r: r.docker_codes.update(exec=1))
+        os.environ['PARCHWELL_SCENARIO'] = 'A01'
+        check('rehearsal_scenario_unsupported', 2)
+        os.environ['PARCHWELL_SCENARIO'] = 'C01'
+        shutil_rmtree(self.output)
+        (self.output).mkdir()
+        (self.output / 'stale').write_text('x')
+        result, document, stderr = self.rehearse(self.script())
+        self.assertEqual(2, result)
+        self.assertIsNone(document)
+        self.assertIn('rehearsal_root_not_empty', stderr)
+        self.assertEqual(['stale'], [path.name for path in self.output.iterdir()])  # nothing is written into a root that is not empty
+
+    def test_broker_not_ready_marks_later_configurations_not_run(self):
+        runner = self.script()
+        runner.broker_logs = 'starting\n'
+        with patch.object(rehearsal, 'BROKER_READY_SECONDS', 0.3), patch.object(rehearsal.time, 'sleep', lambda seconds: REAL_SLEEP(0.05)):
+            code, report, _ = self.rehearse(runner)
+        self.assertEqual(1, code)
+        self.assertEqual(['not_run', 'not_run'], [item['outcome'] for item in report['configurations']])
+        self.assertEqual(['C0', 'C1'], [item['configuration'] for item in report['configurations']])
+
+    # -- R2.10, 5.7 ---------------------------------------------------------------------------------------------------------
+
+    def test_broker_start_uses_docker_cp(self):
+        runner = self.script()
+        directory = self.root / 'C0'
+        (directory / 'broker').mkdir(parents=True)
+        certificate = self.root / 'certificate'
+        certificate.mkdir()
+        (certificate / 'key.pem').write_text('-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n')
+        (certificate / 'ca.pem').write_text('-----BEGIN CERTIFICATE-----\nBBBB\n-----END CERTIFICATE-----\n')
+        self.assertTrue(runner.start_broker(directory, 'parchwell-rehearsal-rh1', 'rh1', 40001, certificate))
+        calls = runner.docker_calls
+        self.assertEqual(['run', 'cp', 'logs', 'exec'], [call[0] for call in calls])
+        self.assertNotIn('-v', calls[0])
+        self.assertFalse(any(word.startswith('--mount') or word == '--volume' or word.startswith('-v') for word in calls[0]))
+        self.assertEqual(['cp', str(directory / 'broker' / 'broker.properties'), 'parchwell-rehearsal-rh1:/tmp/rehearsal-broker.properties'], calls[1])
+        self.assertEqual(['-p', '127.0.0.1:40001:9093'], calls[0][4:6])
+        self.assertEqual(rehearsal.KAFKA_IMAGE, calls[0][calls[0].index('--entrypoint') + 2])
+        self.assertEqual(['exec', 'parchwell-rehearsal-rh1', 'kafka-topics', '--bootstrap-server', 'localhost:9095', '--create', '--topic', 'document-events',
+                          '--partitions', '32', '--replication-factor', '1'], calls[3])
+        self.assertEqual(0o644, (directory / 'broker' / 'broker.properties').stat().st_mode & 0o777)
+
+    def test_broker_properties(self):
+        runner = self.script()
+        certificate = self.root / 'certificate'
+        certificate.mkdir()
+        (certificate / 'key.pem').write_text('-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n')
+        (certificate / 'ca.pem').write_text('-----BEGIN CERTIFICATE-----\nBBBB\n-----END CERTIFICATE-----\n')
+        fixture = (REPO / 'tests/Parchwell.Verifier.Tests/Component/OAuthKafkaFixture.cs').read_text()
+        self.assertIn(f'KafkaImage = "{rehearsal.KAFKA_IMAGE}"', fixture)
+        literal = fixture.split('Configuration(string advertised) => $$"""\n', 1)[1].split('""";', 1)[0]
+        expected = {}
+        for line in (text for text in literal.splitlines() if text.strip()):
+            key, value = line.strip().split('=', 1)
+            expected[key] = value
+        expected['advertised.listeners'] = 'OAUTH://127.0.0.1:40001,BROKER://localhost:9095'
+        expected['log.dirs'] = '/tmp/rehearsal-kafka-data'
+        expected['auto.create.topics.enable'] = 'false'
+        expected['group.min.session.timeout.ms'] = '6000'
+        expected['group.max.session.timeout.ms'] = '300000'
+        expected['listener.name.oauth.ssl.keystore.key'] = '-----BEGIN PRIVATE KEY-----\\nAAAA\\n-----END PRIVATE KEY-----\\n'
+        expected['listener.name.oauth.ssl.keystore.certificate.chain'] = '-----BEGIN CERTIFICATE-----\\nBBBB\\n-----END CERTIFICATE-----\\n'
+        actual = dict(line.split('=', 1) for line in runner.broker_properties(40001, certificate).splitlines())
+        self.assertEqual(expected, actual)
+        self.assertEqual(len(expected), len(runner.broker_properties(40001, certificate).splitlines()))  # no duplicate key
+
+    # -- R2.9 ---------------------------------------------------------------------------------------------------------------
+
+    def test_rehearsal_jobs_render_with_pinned_helm(self):
+        """Renders every rehearsal Job with the real chart and the `helm` on PATH. Without helm every render fails, so the test fails (R2.9)."""
+        modes = ('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'verify')
+        roles = {'consumer-storage-check': 'enrichment', 'consumer-subject': 'enrichment', 'consumer-witness': 'enrichment',
+                 'start-line': 'verifier', 'loadgen': 'loadgen', 'verify': 'verifier'}
+        version = subprocess.run(['helm', 'version', '--short'], capture_output=True, text=True, check=False) if shutil_which('helm') else None
+        self.assertIsNotNone(version, 'helm is not on PATH')
+        self.assertRegex(version.stdout, r'^v4\.3\.1(\+|\s|$)')
+        runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
+        runner.report = {'source_commit': 'a' * 40}
+        for scenario in rehearsal.SUPPORTED:
+            for configuration in phase.SCENARIOS[scenario]:
+                with self.subTest(scenario=scenario, configuration=configuration), tempfile.TemporaryDirectory() as directory:
+                    base = Path(directory)
+                    for name in ('private', 'artifacts', 'store'):
+                        (base / name).mkdir()
+                    runner.write_inputs(scenario, configuration, base, 'rh0123456789ab')
+                    with patch.dict(os.environ, {'PARCHWELL_SCENARIO': scenario, 'PARCHWELL_PRIVATE_DIRECTORY': str(base / 'private'),
+                                                 'PARCHWELL_ARTIFACT_DIRECTORY': str(base / 'artifacts'), 'PARCHWELL_REPOSITORY': str(REPO)}):
+                        instance = phase.Phase()
+                        emulator = rehearsal.Emulator(REPO, base, 'Release', '127.0.0.1:1', base / 'ca.pem')
+                        instance.run = emulator.run
+                        for mode in modes:
+                            deadline = instance.render(mode, 1)
+                            self.assertEqual(0, instance.render_code, mode)
+                            self.assertIsNotNone(deadline, mode)
+                            job = instance.mode_job(instance.read('phase.json'), mode, 1)
+                            parsed = emulator.job_of(base / 'private' / f'rendered-{job}.yaml')
+                            self.assertEqual(job, parsed['metadata']['name'])
+                            image = parsed['spec']['template']['spec']['containers'][0]['image']
+                            found = rehearsal.IMAGE_REFERENCE.match(image)
+                            self.assertIsNotNone(found, image)
+                            self.assertEqual(roles[mode], found.group(1))
+                            self.assertIn(found.group(1), rehearsal.HOSTS)
+
+
+def importlib_consumer_repeat():
+    source = REPO / 'infra/scripts/phase/consumer_repeat.py'
+    spec = importlib.util.spec_from_file_location('consumer_repeat_for_rehearsal', source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def shutil_rmtree(path):
+    import shutil
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def shutil_which(name):
+    import shutil
+    return shutil.which(name)
+
+
+class ImagePatternTests(unittest.TestCase):
+    def test_image_references_match_the_chart_schema(self):
+        schema = json.loads((REPO / 'charts/parchwell/values.schema.json').read_text())
+        patterns = set(re.findall(r'"pattern":\s*"(\^\[\^/ \]\+/parchwell/[a-z]+@sha256:\[a-f0-9\]\{64\}\$)"', json.dumps(schema)))
+        for worker, digit in rehearsal.IMAGE_DIGITS.items():
+            reference = f'rehearsal.invalid/parchwell/{worker}@sha256:' + digit * 64
+            self.assertTrue(any(re.fullmatch(pattern, reference) for pattern in patterns), reference)
+            self.assertIsNotNone(rehearsal.IMAGE_REFERENCE.match(reference))
+
+
+if __name__ == '__main__':
+    unittest.main()
