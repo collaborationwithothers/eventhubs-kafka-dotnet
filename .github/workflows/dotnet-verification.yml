@@ -138,6 +138,8 @@ jobs:
         run: |
           bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci
           printf '%s\n' "$RUNNER_TEMP/parchwell-qualification-tools/venv/bin" >> "$GITHUB_PATH"
+      - name: Test the Codex review gate
+        run: python3 -m unittest discover -s scripts/tests -p test_codex_review_gate.py -v
       - name: Qualify verifier mutation runtime
         env:
           PARCHWELL_EVENT: ${{ github.event_name }}
@@ -218,6 +220,25 @@ jobs:
       - name: Verify the load generator accepts the rendered chart environment
         shell: bash
         run: python3 infra/scripts/lifecycle/command.py 900 -- bash charts/parchwell/tests/check-loadgen-host.sh
+  codex-review-gate:
+    name: Codex review gate
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check Codex review of the pull request head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/codex-review-gate.py
   terraform-verification:
     name: Terraform verification
     runs-on: ubuntu-24.04
