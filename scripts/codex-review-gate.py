@@ -484,7 +484,7 @@ def check(client, mode, env, event, result, known):
             result.fail("summary-malformed", "the state line of comment %s is not the expected JSON" % summaries[0].get("id"))
 
     # R21 reads the reviews and the commits list before it records a not-on-head failure, so a failed read
-    # is an api-error alone.
+    # is an api-error with no not-on-head failure beside it.
     reviews = client.rest_list(f"/repos/{repository}/pulls/{number}/reviews")
     shas = [str(c.get("sha")) for c in client.rest_list(f"/repos/{repository}/pulls/{number}/commits")]
     found = receipts(comments, reviews)

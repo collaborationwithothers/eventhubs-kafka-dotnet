@@ -1152,6 +1152,28 @@ class StaleStateTests(GateTestCase):
         lines = self.expect("finding-missing")
         self.assertEqual("codex-review-gate: detail finding-missing: security review receipt 982 has no finding", lines[1])
 
+    def test_stale_code_state_receipt_with_only_security_finding_fails(self):
+        self.code_review_receipt(False)
+        self.world.review_comments = [finding(981, badge="P2", commit=E, review=980, security=True)]
+        self.world.resolve(981)
+        lines = self.expect("finding-missing")
+        self.assertEqual("codex-review-gate: detail finding-missing: code review receipt 980 has no finding", lines[1])
+
+    def test_receipts_without_findings_list_code_first_and_ids_ascending(self):
+        self.stale(updated=at("10:30"), code_status="running", security_status="running")
+        security = MARKER + "\n\n### Codex Security Review\n\n**Reviewed commit:** `1111111111`\n"
+        self.world.reviews = [
+            review(982, security, commit=H, submitted=at("10:33")),
+            review(990, RV, commit=H, submitted=at("10:32")),
+            review(980, RV, commit=H, submitted=at("10:31")),
+            review(981, security, commit=H, submitted=at("10:34")),
+        ]
+        lines = self.expect("finding-missing")
+        self.assertEqual(
+            "codex-review-gate: detail finding-missing: code review receipt 980 has no finding; "
+            "code review receipt 990 has no finding; security review receipt 981 has no finding; "
+            "security review receipt 982 has no finding", lines[1])
+
     def test_stale_code_state_review_receipt_other_commit_fails(self):
         self.code_review_receipt(True, commit="2" * 40)
         self.expect("code-review-not-on-head")
