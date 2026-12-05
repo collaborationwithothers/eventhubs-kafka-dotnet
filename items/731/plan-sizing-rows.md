@@ -1,6 +1,6 @@
 # Sizing rows contract-grade plan
 
-Revision: r1. Base commit: `d9eb130adbf77bfe148db44f2c90eabf465e0871` (`main` when this plan was written, 2026-12-05).
+Revision: 1. Base commit: `d9eb130adbf77bfe148db44f2c90eabf465e0871` (`main` when this plan was written, 2026-12-05).
 
 This plan moves the shard rows of the C5 sizing diagnostic out of the workflow file and into a rows file in the source commit that a dispatch measures. After it merges, a new sizing campaign changes no file under `.github/workflows/`. No gate in `c5_runtime.py` relies on the workflow pinning its rows; one documented step does, and section 2 says how the plan keeps it.
 
