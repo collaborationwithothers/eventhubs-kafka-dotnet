@@ -1609,16 +1609,18 @@ class C04InstanceTests(unittest.TestCase):
         self.assertEqual([1790, 1890, 1890], [event[3] for event in waits])
         self.assertEqual([11, 11, 11], [self.fake.poll_counts[number] for number in (1, 2, 3)])
 
-    # W7
+    # W5 (and W7 of the c04-run plan): phase C1 has no instance thread; its only extra commands are the pause execs of C04PauseTests.
     def test_c04_c1_generic(self):
         state = json.loads((self.private / 'phase.json').read_text())
         state['phase'] = 'C1'
         (self.private / 'phase.json').write_text(json.dumps(state))
-        self.assertEqual(0, self.run_repeats())
+        self.assertEqual(1, self.run_repeats())  # this fake lists no subject pod, so P0 fails: the verifier is not attempted (consumer_pause_failed)
         self.assertEqual(SIX, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
+        self.assertEqual('consumer_pause_failed', self.records()['verify']['reason'])
         self.assertEqual([], self.fake.events)  # no instance thread: no subject command is the C04 chain's
         self.assertEqual((7200, 5100), consumer_repeat.budget('C04', 'C1'))
         self.assertEqual(0, self.records()['consumer-subject']['wait'])
+        self.assertEqual([], [call for call in self.fake.calls if call[0][:2] == ('kubectl', 'exec')])  # the fake lists no pod, so P0 sends no exec
 
     # W9
     def test_worst_case(self):
@@ -1688,6 +1690,255 @@ class C04InstanceTests(unittest.TestCase):
 
 def call_is_stop_listing(call):
     return call[0][:3] == ('kubectl', 'get', 'pods')
+
+
+POD_EPOCH = 5000.0  # the fake pod clock reads POD_EPOCH plus the seconds since START
+PAUSE_POD = 'pod-subject-1'
+
+
+class PauseFake(Fake):
+    """The consumer fake plus the C04 phase C1 pause commands: the subject pod read and the two kinds of exec."""
+    def __init__(self, test):
+        super().__init__(test)
+        self.pods = lambda: [{'metadata': {'name': PAUSE_POD, 'uid': 'uid-subject'}, 'spec': {'nodeName': 'node-1'}, 'status': {'phase': 'Running'}}]
+        self.execs = []  # (kind, pause index, send time in seconds since START, args)
+        self.stop_result = lambda index: (0, f'4242\n{self.pod_clock():.9f}\n')
+        self.skew = {}  # pause index -> seconds added to the pod time that its CONT prints
+        self.cont_codes = lambda index, attempt: 0
+        self.cont_attempts = {}
+
+    def pod_clock(self):
+        return POD_EPOCH + self.test.now - START
+
+    def __call__(self, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+        args = list(map(str, args))
+        if args[:3] == ['kubectl', 'get', 'pods'] and output is not None and Path(output).name.endswith('-pause-pods.json'):
+            self.calls.append((tuple(args), seconds, self.test.now))
+            Path(output).write_text(json.dumps({'items': self.pods()}))
+            return 0
+        if args[:2] == ['kubectl', 'exec']:
+            self.calls.append((tuple(args), seconds, self.test.now))
+            script = args[11]
+            if script == consumer_repeat.STOP_SCRIPT:
+                index = len([e for e in self.execs if e[0] == 'stop']) + 1
+                self.execs.append(('stop', index, self.test.now - START, args))
+                code, text = self.stop_result(index)
+            else:
+                index = len([e for e in self.execs if e[0] == 'stop'])
+                attempt = self.cont_attempts[index] = self.cont_attempts.get(index, 0) + 1
+                self.execs.append(('cont' if script == consumer_repeat.CONT_SCRIPT else 'cont_any', index, self.test.now - START, args))
+                code = self.cont_codes(index, attempt)
+                text = f'{self.pod_clock() + self.skew.get(index, 0.0):.9f}\n' if code == 0 else ''
+            Path(output).write_text(text)
+            return code
+        return super().__call__(instance, args, seconds, output, maximum)
+
+
+class C04PauseTests(unittest.TestCase):
+    """The C04 phase C1 pauses (plan c04-redesign 3.7, requirements W1 to W4, W7, W9 and P1): one repeat runs on a fake clock."""
+    main, name, apply, wait = (ConsumerRepeatTests.main, ConsumerRepeatTests.name, ConsumerRepeatTests.apply, ConsumerRepeatTests.wait)
+    utc, state = C18StopTests.utc, C04InstanceTests.state
+    START_LINE_AT = 100.0
+
+    def setUp(self):
+        ConsumerRepeatTests.setUp(self)
+        state = json.loads((self.private / 'phase.json').read_text())
+        state.update(scenario='C04', phase='C1')
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.fake = PauseFake(self)
+        self.subject = phase.job_name(self.run_id, 'C1', 'consumer-subject', 1)
+        self.start_line = phase.job_name(self.run_id, 'C1', 'start-line', 1)
+        self.loadgen = phase.job_name(self.run_id, 'C1', 'loadgen', 1)
+        self.thread_done = threading.Event()
+        self.s5_saw_thread = None
+        self.fake.hooks.append(self.hook)
+
+    def hook(self, args):
+        if args[:3] == ['bash', LIFECYCLE, 'wait-job']:
+            if args[3] == self.start_line:
+                self.now = START + self.START_LINE_AT
+            elif args[3] == self.loadgen:
+                self.s5_saw_thread = self.thread_done.wait(5)  # S5 runs while the pause thread works; later steps start only after both
+                self.now += 300
+
+    def wait_until(self, instance, target):
+        self.now = max(self.now, START + (target - ORIGIN).total_seconds())
+
+    def run_repeats(self):
+        original = consumer_repeat.ConsumerRepeats.pause_run
+
+        def run(instance, pause):
+            try:
+                original(instance, pause)
+            finally:
+                self.thread_done.set()
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(phase.Phase, 'run', autospec=True, side_effect=self.fake))
+        stack.enter_context(patch.object(phase.Phase, 'sleep', side_effect=lambda seconds: setattr(self, 'now', self.now + seconds)))
+        stack.enter_context(patch.object(time, 'monotonic', side_effect=lambda: self.now))
+        stack.enter_context(patch.object(consumer_repeat, 'SLOTS', (1,)))
+        stack.enter_context(patch.object(consumer_repeat, 'utc', side_effect=self.utc))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'wait_until', autospec=True, side_effect=self.wait_until))
+        stack.enter_context(patch.object(consumer_repeat.ConsumerRepeats, 'pause_run', autospec=True, side_effect=run))
+        stack.enter_context(patch.object(phase.Phase, 'consumer_repeats', lambda instance: consumer_repeat.ConsumerRepeats(instance, phase.strict_json)))
+        with stack, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return phase.main(['run-repeats'])
+
+    def records(self):
+        return {record['mode']: record for record in self.state()['modes'] if record['repeat'] == 1}
+
+    def evidence(self):
+        return json.loads((self.artifacts / self.subject / 'pause.json').read_text())
+
+    def assert_verify_not_attempted(self):
+        verify = self.records()['verify']
+        self.assertEqual(('not_attempted', 'consumer_pause_failed'), (verify['outcome'], verify.get('reason')))
+
+    # W1
+    def test_c04_c1_runs_two_pauses_in_order(self):
+        self.assertEqual(0, self.run_repeats())
+        self.assertTrue(self.s5_saw_thread)
+        self.assertEqual([('stop', 1, 160.0), ('cont', 1, 175.0), ('stop', 2, 250.0), ('cont', 2, 265.0)], [e[:3] for e in self.fake.execs])
+        for kind, index, at, args in self.fake.execs:
+            self.assertEqual(['kubectl', 'exec', '-n', 'parchwell', PAUSE_POD, '-c', 'enrichment-consumer', '--request-timeout=30s', '--', 'bash', '-c'],
+                             args[:11])  # the script is args[11]
+        for call in self.fake.calls:
+            if call[0][:2] == ('kubectl', 'exec'):
+                self.assertEqual(60, call[1])
+        self.assertEqual(['_', '4242'], self.fake.execs[1][3][12:])
+        self.assertEqual(consumer_repeat.CONT_SCRIPT, self.fake.execs[1][3][11])
+
+    # W2
+    def test_c04_c1_pause_complete_writes_evidence(self):
+        self.assertEqual(0, self.run_repeats())
+        document = self.evidence()
+        self.assertEqual({'dialect', 'pod', 'pod_uid', 'start_line_returned_at', 'pauses', 'outcome'}, set(document))
+        self.assertEqual(('c04_pause', PAUSE_POD, 'uid-subject', 'complete'), (document['dialect'], document['pod'], document['pod_uid'], document['outcome']))
+        self.assertEqual('2026-11-28T10:01:40.000Z', document['start_line_returned_at'])
+        self.assertEqual(2, len(document['pauses']))
+        first = document['pauses'][0]
+        self.assertEqual({'index', 'scheduled_at', 'stop_sent_at', 'stop_exit_code', 'pid', 'stop_pod_time', 'stop_length_seconds', 'cont_attempts'}, set(first))
+        self.assertEqual((1, '2026-11-28T10:02:40.000Z', '2026-11-28T10:02:40.000Z', 0, 4242, 5160.0, 15.0),
+                         (first['index'], first['scheduled_at'], first['stop_sent_at'], first['stop_exit_code'], first['pid'], first['stop_pod_time'],
+                          first['stop_length_seconds']))
+        self.assertEqual([{'sent_at': '2026-11-28T10:02:55.000Z', 'exit_code': 0, 'pod_time': 5175.0}], first['cont_attempts'])
+        self.assertEqual(set(document['pauses'][0]), set(document['pauses'][1]))
+        verify = self.records()['verify']
+        self.assertNotEqual('consumer_pause_failed', verify.get('reason'))
+
+    # W3, case 1: a STOP that exits non-zero. The CONT still runs, with no PID.
+    def test_c04_c1_pause_failed_skips_verify_when_stop_fails(self):
+        self.fake.stop_result = lambda index: (1, '')
+        self.assertEqual(1, self.run_repeats())
+        document = self.evidence()
+        self.assertEqual('pause_failed', document['outcome'])
+        self.assertEqual(['stop', 'cont_any'], [e[0] for e in self.fake.execs])
+        self.assertEqual(consumer_repeat.CONT_ANY_SCRIPT, self.fake.execs[1][3][11])
+        self.assertEqual(1, document['pauses'][0]['stop_exit_code'])
+        self.assertIsNone(document['pauses'][1]['stop_sent_at'])
+        self.assert_verify_not_attempted()
+
+    # W3, case 2: no CONT exits 0 in three attempts, 5 s apart.
+    def test_c04_c1_pause_failed_skips_verify_when_cont_fails(self):
+        self.fake.cont_codes = lambda index, attempt: 1
+        self.assertEqual(1, self.run_repeats())
+        document = self.evidence()
+        self.assertEqual('pause_failed', document['outcome'])
+        self.assertEqual([('stop', 160.0), ('cont', 175.0), ('cont', 180.0), ('cont', 185.0)], [(e[0], e[2]) for e in self.fake.execs])
+        self.assertEqual([1, 1, 1], [attempt['exit_code'] for attempt in document['pauses'][0]['cont_attempts']])
+        self.assertIsNone(document['pauses'][1]['stop_sent_at'])
+        self.assert_verify_not_attempted()
+
+    # W3, case 3 (and P0): two Running pods. No exec is sent; the start line, the load generator and the members still run.
+    def test_c04_c1_pause_failed_skips_verify_when_two_pods_run(self):
+        self.fake.pods = lambda: [{'metadata': {'name': f'pod-{n}', 'uid': f'uid-{n}'}, 'spec': {}, 'status': {'phase': 'Running'}} for n in (1, 2)]
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual([], self.fake.execs)
+        self.assertEqual([], [call for call in self.fake.calls if call[0][:2] == ('kubectl', 'exec')])
+        document = self.evidence()
+        self.assertEqual(('pause_failed', None, None, None), (document['outcome'], document['pod'], document['pod_uid'], document['start_line_returned_at']))
+        self.assertTrue(all(value is None for entry in document['pauses'] for key, value in entry.items() if key not in ('index', 'cont_attempts')))
+        records = self.records()
+        self.assertEqual('complete', records['start-line']['outcome'])
+        self.assertEqual('complete', records['loadgen']['outcome'])
+        self.assert_verify_not_attempted()
+
+    # W4
+    def test_c04_c1_no_pause_without_start_line(self):
+        self.fake.responses[('bash', LIFECYCLE, 'wait-job', self.start_line, '150')] = (1, '')
+        self.run_repeats()
+        self.assertEqual([], self.fake.execs)
+        document = self.evidence()
+        self.assertEqual('not_run', document['outcome'])
+        self.assertTrue(all(value is None for entry in document['pauses'] for key, value in entry.items() if key not in ('index', 'cont_attempts')))
+        self.assertEqual([[], []], [entry['cont_attempts'] for entry in document['pauses']])
+        self.assertIsNone(document['start_line_returned_at'])
+        self.assertNotEqual('consumer_pause_failed', self.records()['verify'].get('reason'))
+
+    # W9: the stop length is the first successful CONT's pod time minus the STOP's pod time; 10.0 and 20.0 count.
+    def test_c04_c1_stop_length_bounds(self):
+        for length, outcome in ((9.9, 'pause_failed'), (10.0, 'complete'), (20.0, 'complete'), (20.1, 'pause_failed')):
+            with self.subTest(length=length):
+                self.setUp()
+                self.fake.skew = {1: length - 15.0}  # the fake CONT runs 15 s after the STOP; its printed time is moved by the difference
+                self.run_repeats()
+                document = self.evidence()
+                self.assertEqual(outcome, document['outcome'])
+                self.assertEqual(length, document['pauses'][0]['stop_length_seconds'])
+                if outcome == 'pause_failed':
+                    self.assertIsNone(document['pauses'][1]['scheduled_at'])  # the later pause does not run
+                    self.assertEqual(1, len([e for e in self.fake.execs if e[0] == 'stop']))
+                    self.assert_verify_not_attempted()
+
+    def test_c04_c1_missing_pod_time_is_a_failed_pause(self):
+        self.fake.stop_result = lambda index: (0, '4242\n')
+        self.assertEqual(1, self.run_repeats())
+        document = self.evidence()
+        self.assertEqual('pause_failed', document['outcome'])
+        self.assertIsNone(document['pauses'][0]['stop_length_seconds'])
+        self.assert_verify_not_attempted()
+
+    # A retried CONT is judged by the same list: its stop length is above 20 s.
+    def test_c04_c1_a_retried_cont_is_judged_by_the_stop_length(self):
+        self.fake.cont_codes = lambda index, attempt: 1 if attempt == 1 else 0
+        self.run_repeats()
+        document = self.evidence()
+        self.assertEqual([1, 0], [attempt['exit_code'] for attempt in document['pauses'][0]['cont_attempts']])
+        self.assertEqual(20.0, document['pauses'][0]['stop_length_seconds'])  # 15 s + 5 s retry delay: the bound counts
+        self.assertEqual('complete', document['outcome'])
+        self.setUp()
+        self.fake.cont_codes = lambda index, attempt: 1 if attempt < 3 else 0
+        self.run_repeats()
+        document = self.evidence()
+        self.assertEqual(25.0, document['pauses'][0]['stop_length_seconds'])
+        self.assertEqual('pause_failed', document['outcome'])
+
+    # W7
+    def test_c04_c1_worst_case_includes_pause_thread(self):
+        worst = consumer_repeat.worst_case_seconds('C04', phase='C1')
+        self.assertEqual(consumer_repeat.worst_case_seconds('C01'), worst)  # the pause thread ends before the load generator's worst case
+        self.assertLessEqual(worst, consumer_repeat.budget('C04', 'C1')[1])
+        self.assertEqual(9151, consumer_repeat.worst_case_seconds('C04'))
+        self.assertEqual(consumer_repeat.worst_case_seconds('C04'), consumer_repeat.worst_case_seconds('C04', 'C0'))
+        with patch.object(consumer_repeat, 'PAUSE_EXEC_SECONDS', 600):  # a long exec bound makes the thread the later of the two
+            start_line_returns = 120 + 60 + 120 + 60 + consumer_repeat.READINESS_CAP_SECONDS + 120 + 60 + 150 + 90 + 210
+            thread = 0
+            for delay in (60, 150):
+                thread = max(thread, delay) + 600 + 3 * 600 + 2 * 5
+            loadgen_ends = start_line_returns + 120 + 60 + 1140 + 90 + 210
+            self.assertGreater(start_line_returns + thread, loadgen_ends)
+            c01 = consumer_repeat.worst_case_seconds('C01')
+            self.assertEqual(c01 + start_line_returns + thread - loadgen_ends, consumer_repeat.worst_case_seconds('C04', phase='C1'))
+
+    # P1
+    def test_c04_pause_constants_match_scenario(self):
+        import yaml
+        document = yaml.safe_load((REPO / 'scenarios/C04/scenario.yaml').read_text())
+        pause = document['consumer_processing']['configurations']['C1']['pause']
+        self.assertEqual(tuple(value // 1000 for value in pause['after_start_line_ms']), consumer_repeat.PAUSE_AFTER_START_LINE_SECONDS)
+        self.assertEqual(pause['duration_ms'] // 1000, consumer_repeat.PAUSE_SECONDS)
+        self.assertEqual((60, 150, 15), (*consumer_repeat.PAUSE_AFTER_START_LINE_SECONDS, consumer_repeat.PAUSE_SECONDS))
 
 
 if __name__ == '__main__':

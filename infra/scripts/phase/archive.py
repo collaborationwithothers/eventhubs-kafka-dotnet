@@ -323,6 +323,10 @@ INSTANCE_MODES = ('consumer-instance-2', 'consumer-instance-3')
 
 def instance_phase(scenario, phase):
     return scenario in INSTANCE_SCENARIOS and phase == 'C0'
+# C04 in phase C1 pauses its subject's process twice (plan c04-redesign 3.7); the workflow writes `pause.json` beside the subject's other files.
+PAUSE_SCENARIOS = ('C04',)
+def pause_phase(scenario, phase):
+    return scenario in PAUSE_SCENARIOS and phase == 'C1'
 # The last line of a record blob is read for the self-kill check from at most this many bytes.
 ConsumerTailMaxBytes = 65536
 READINESS_OUTCOMES = ('ready', 'not_observed', 'not_attempted')
@@ -1751,6 +1755,43 @@ def read_pod_stop(path, dialect):
     return value
 
 
+PAUSE_KEYS = frozenset({'dialect', 'pod', 'pod_uid', 'start_line_returned_at', 'pauses', 'outcome'})
+PAUSE_ENTRY_KEYS = frozenset({'index', 'scheduled_at', 'stop_sent_at', 'stop_exit_code', 'pid', 'stop_pod_time', 'stop_length_seconds', 'cont_attempts'})
+PAUSE_CONT_KEYS = frozenset({'sent_at', 'exit_code', 'pod_time'})
+PAUSE_OUTCOMES = ('complete', 'pause_failed', 'not_run')
+
+
+def read_pause(path):
+    """Read a C04 phase C1 subject's `pause.json`: None when absent, the document when its dialect and closed keys are right, else InvalidArchiveConfig.
+
+    Only the shape is checked: whether the pauses counted is the workflow's `outcome`, and the verifier does not read this file.
+    """
+    def number(value): return value is None or (type(value) in (int, float) and abs(value) != float('inf'))
+    def integer(value): return value is None or type(value) is int
+    def text(value): return value is None or isinstance(value, str)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, 'rb') as stream:
+        value = strict_control(stream.read(65537), 65536)
+    if (not isinstance(value, dict) or set(value) != PAUSE_KEYS or value['dialect'] != 'c04_pause' or value['outcome'] not in PAUSE_OUTCOMES
+            or not text(value['pod']) or not text(value['pod_uid']) or not text(value['start_line_returned_at'])
+            or not isinstance(value['pauses'], list) or len(value['pauses']) != 2):
+        raise InvalidArchiveConfig()
+    for index, entry in enumerate(value['pauses'], 1):
+        if (not isinstance(entry, dict) or set(entry) != PAUSE_ENTRY_KEYS or type(entry['index']) is not int or entry['index'] != index
+                or not text(entry['scheduled_at']) or not text(entry['stop_sent_at']) or not integer(entry['stop_exit_code']) or not integer(entry['pid'])
+                or not number(entry['stop_pod_time']) or not number(entry['stop_length_seconds']) or not isinstance(entry['cont_attempts'], list)
+                or len(entry['cont_attempts']) > 3):
+            raise InvalidArchiveConfig()
+        for attempt in entry['cont_attempts']:
+            if (not isinstance(attempt, dict) or set(attempt) != PAUSE_CONT_KEYS or not text(attempt['sent_at'])
+                    or type(attempt['exit_code']) is not int or not number(attempt['pod_time'])):
+                raise InvalidArchiveConfig()
+    return value
+
+
 def parse_collection_status(folder, v2):
     """Read and validate the collector's status file: its safe projection, and the validated document."""
     fd = os.open(folder / 'collection-status.json', os.O_RDONLY | os.O_NOFOLLOW)
@@ -1829,7 +1870,7 @@ def read_pod_inventory(path, job, record, v2):
     return projection, value['items'], expected
 
 
-def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False, folder_name=None, stop_dialect=None):
+def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False, folder_name=None, stop_dialect=None, pause_subject=False):
     """Archive bounded diagnostics and require the collector's declared inventory.
 
     A C18 subject that its own stop deleted has no pod when the collector runs. With `stop_subject`, the pod
@@ -1843,6 +1884,11 @@ def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, 
     projected = collector.transfer.spool / 'pod-projection.json'
     status_projection = collector.transfer.spool / 'collection-status-projection.json'
     pod_stop = stop_pod = None
+    if pause_subject:
+        try:
+            if read_pause(folder / 'pause.json') is not None: collector.runner(f'{directory}/pause.json', folder / 'pause.json', 'consumer_pause')
+        except (OSError, InvalidArchiveConfig):
+            collector.gap('monitoring_incomplete', 'consumer pause contract', unit=job)
     if stop_subject:
         try:
             pod_stop = read_pod_stop(folder / 'pod-stop.json', stop_dialect)
@@ -2090,7 +2136,8 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
         pods = read_job_pods(collector, artifacts, job, record, stop_subject=scenario in STOP_SCENARIOS and mode == 'consumer-subject',
                              folder_name=(job + '.successor' if mode == 'consumer-successor'
                                           else job + '.i' + mode.rsplit('-', 1)[1] if mode in INSTANCE_MODES else None),
-                             stop_dialect=POD_STOP_DIALECTS.get(scenario)) if started else []
+                             stop_dialect=POD_STOP_DIALECTS.get(scenario),
+                             pause_subject=pause_phase(scenario, selected) and mode == 'consumer-subject') if started else []
         if started and not pods: collector.gap('monitoring_incomplete', 'missing job pod', unit=job)
         unit = {'repeat': repeat, 'item': None, 'mode': mode, 'job_name': job,
                 'pod_name': None, 'pod_uid': None, 'instance_id': None,

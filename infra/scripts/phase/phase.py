@@ -1828,6 +1828,12 @@ def main(argv):
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return getattr(module.Smoke(Phase(), Failure), function)()
+        if len(argv) == 1 and argv[0] == "rehearse":  # the local rehearsal of rehearsal.py; it reaches no Azure resource
+            source = Path(__file__).with_name("rehearsal.py")
+            spec = importlib.util.spec_from_file_location("parchwell_rehearsal", source)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module.Rehearsal(Phase, SCENARIOS).run()
         if not argv or argv[0] not in commands or len(argv) != commands[argv[0]][0] + 1:
             raise Failure("unsupported command or argument count")
         return getattr(Phase(), commands[argv[0]][1])(*argv[1:])

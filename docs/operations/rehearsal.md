@@ -1,6 +1,6 @@
-The rehearsal runs a consumer scenario's workers against a local Kafka broker on one machine, so a defect of the scenario design or the harness shows before an Azure dispatch. It tests the harness and the design only, never Event Hubs or Kubernetes behaviour, and its result is never evidence. This page records the worker side of the rehearsal; the runner and the dispatch gate are added by later pull requests of issue 736.
+The rehearsal runs a consumer scenario's workers against a local Kafka broker on one machine, so a defect of the scenario design or the harness shows before an Azure dispatch. It tests the harness and the design only, never Event Hubs or Kubernetes behaviour, and its result is never evidence. This page records the worker side of the rehearsal and the runner that starts it; the workflow and the dispatch gate are added by later pull requests of issue 736.
 
-The contract is the approved plan of issue 736, revision r4: [plan comment](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/736#issuecomment-7438121382), file `items/736/plan-rehearsal.md` at commit 16fceb4e45e4ced6bc8414baf5752f74cfbe2ef8. Sections 5.1 to 5.3 of that plan are the source of everything below.
+The contract is the approved plan of issue 736, revision r4: [plan comment](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/736#issuecomment-7438121382), file `items/736/plan-rehearsal.md` at commit 16fceb4e45e4ced6bc8414baf5752f74cfbe2ef8. Sections 5.1 to 5.3 of that plan are the source of the host sections below, and sections 5.4 to 5.7 and decision 7444769639 (the exec emulation) are the source of "The runner".
 
 ## What a rehearsal host is
 
@@ -34,7 +34,75 @@ Each class has one test method, `Given_RehearsalHost_When_Started_Then_RunsRoleO
 
 The certificate host writes `key.pem` (a PKCS#8 RSA 2048 private key) and `ca.pem` (a self-signed certificate for subject `CN=localhost` with subject alternative names `localhost` and `127.0.0.1`, valid from 1 minute before now for 12 hours).
 
+## The runner
+
+`infra/scripts/phase/rehearsal.py` runs one repeat of every configuration of C01, C03, C10 or C04 with the live repeat code, `ConsumerRepeats` of `infra/scripts/phase/consumer_repeat.py`. It replaces only `Phase.run`, through which the repeat code issues the commands that this rehearsal covers, with a local command emulator. The C18 and C06 watch and log streams start `kubectl` outside `Phase.run`; they are not rehearsed. It reaches no Azure resource and holds no Azure credential.
+
+Run it from the repository root with Python 3.12, PyYAML 6.0.3 and `helm` 4.3.1 on `PATH` (`install-tools.sh <dir> ci` provides them), a running Docker daemon, and the three test projects built in the chosen configuration (`dotnet build Parchwell.slnx -c Release`):
+
+```
+PARCHWELL_SCENARIO=C04 PARCHWELL_REHEARSAL_ROOT=<new directory> PARCHWELL_REHEARSAL_BUILD=Release \
+  python3 infra/scripts/phase/phase.py rehearse
+```
+
+| Variable | Meaning |
+|---|---|
+| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10` or `C04` |
+| `PARCHWELL_REHEARSAL_ROOT` | an empty or absent directory; the rehearsal's whole working tree |
+| `PARCHWELL_REHEARSAL_BUILD` | the build configuration of the test assemblies, `Release` or `Debug` |
+
+It supports Ubuntu and macOS. CI runs it on Ubuntu only.
+
+For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1. The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
+
+The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRepeats` issue for these four scenarios:
+
+| Live command | Emulation |
+|---|---|
+| `helm template` | runs `helm` for real against `charts/parchwell` |
+| `kubectl apply -f` | parses the one Job and starts its container as a host process, chosen by the image reference; exits 1 while a process of that Job name runs |
+| `lifecycle.sh wait-job` | 0 when the process ended with exit 0; 1 when it ended otherwise or at its `activeDeadlineSeconds`; 124 when it still runs after the given seconds |
+| `lifecycle.sh collect-job` | copies the process's output under the artifact directory |
+| `kubectl delete job` | ends the process with SIGKILL and forgets the Job |
+| `kubectl get pods` | one pod for the Job, with a `terminated` state once the process ended (exit code 137 for SIGKILL) |
+| `kubectl logs` | the process's standard output |
+| `kubectl exec` of the C04 phase C1 pause and resume | the stop script sends SIGSTOP to the Job's host process and prints its process ID and the time (`date +%s.%N` format); the continue script with a PID sends SIGCONT and prints the time, and the continue script without a PID prints the PID and the time as the stop script does. Exit 3 when the Job's pod has no running host process: in the live scripts exit 3 means that no process matched, but kubectl's own failure code for a pod that does not exist is not rehearsed. Any other `kubectl exec` is unsupported |
+| `az storage blob list`, `show`, `download` | the file store under `<root>/<configuration>/store` |
+
+Any other command returns exit 97, and the rehearsal ends with `rehearsal_command_unsupported`.
+
+The image references in the synthetic phase inputs are `rehearsal.invalid/parchwell/<worker>@sha256:<64 repeated digits>`: `1` for the load generator, `2` for the verifier and `3` for Enrichment. They match the chart schema, and no image is ever pulled. Environment values that are exactly `/app` become the directory of the host's test assembly, and values that start with `/work/` become a new directory under `<root>/<configuration>/work/<job>/`. Other synthetic values in the phase inputs: the Event Hubs namespace `rehearsal` with bootstrap value `rehearsal.servicebus.windows.net:9093` and topics `document-events`, `document-state` and `document-events-dlq`; the blob account URL `https://rehearsal.blob.core.windows.net` with containers `ledger`, `verifier` and `claim-check`; the private endpoint addresses `127.0.0.1`; the cluster namespace `parchwell` and the service accounts `loadgen`, `verifier` and `enrichment-consumer`, each with the client ID `rehearsal-workload-client` and the subject `system:serviceaccount:parchwell:<name>`; and the Application Insights connection string `InstrumentationKey=00000000-0000-0000-0000-000000000000`, which no host uses. A host inherits only `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `LC_ALL`, `LC_CTYPE` and a few `DOTNET_` variables from the runner, plus the rendered container environment.
+
+The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` is `pass`:
+
+```json
+{"schema_version": 1, "scenario": "C04", "source_commit": "<40 lowercase hex>",
+ "configurations": [
+   {"configuration": "C0", "outcome": "counted", "verify_wait": 0,
+    "root_status": "complete_valid", "consumer_status": "complete_valid", "reasons": []},
+   {"configuration": "C1", "outcome": "not_counted", "verify_wait": 1,
+    "root_status": "complete_valid", "consumer_status": "incomplete", "reasons": ["consumer_commit_frontier_short"]}],
+ "result": "fail", "failure": null}
+```
+
+`outcome` is `counted` when the repeat's `verify` record has `wait` 0 and the verifier's `result.json` has root and consumer status `complete_valid`. It is `not_counted` when either condition fails, and `not_run` when the configuration never reached its `verify` record. `root_status`, `consumer_status` and `reasons` are null when the verifier wrote no `result.json`. A repeat where the two conditions disagree is `not_counted` with the failure `rehearsal_status_disagreement`. The report is for the people who read it. No file under `results/` cites it.
+
+| Failure | When | Exit |
+|---|---|---|
+| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10 or C04 | 2 |
+| `rehearsal_root_not_empty` | the root exists and is not empty (no report is written into it) | 2 |
+| `rehearsal_docker_unavailable` | `docker version` exits other than 0 | 2 |
+| `rehearsal_host_assembly_missing` | a host test assembly is absent for the build configuration | 2 |
+| `rehearsal_certificate_failed` | the certificate host fails or does not write both files | 2 |
+| `rehearsal_broker_not_ready` | the broker log has no `Transitioning from RECOVERY to RUNNING` within 120 s, or topic creation fails | 1 |
+| `rehearsal_command_unsupported` | the repeat code issued a command the emulator does not handle | 1 |
+| `rehearsal_status_disagreement` | see above | 1 |
+
+The 120 s is a policy value of the plan, not a measurement. A failure at exit 1 during a configuration records that configuration as `not_counted` (or `not_run`), records later configurations as `not_run`, and still writes the report.
+
 ## Limits
 
 - A rehearsal result is never evidence, and nothing in `results/` cites it.
-- The runner that starts them and the gate that requires a passing rehearsal are separate pull requests of the same plan.
+- The workflow that runs the rehearsal and the gate that requires a passing rehearsal are separate pull requests of the same plan.
+- The local host is not started as `dotnet /app/Parchwell.Enrichment.dll`, so the rehearsal does not exercise the real process matcher of the C04 pause scripts (issue 651, decision 7443482174). That matcher is covered by the C04 redesign plan's own acceptance. The rehearsal covers the pause timing and the pause and resume behaviour.
+- The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.
