@@ -23,7 +23,7 @@
     "scenarios/B10/scenario.yaml": "762b1a540e8975129652358b0c91bb8a8c867b007dae162b00b78ad2dcc8569c",
     "scenarios/C01/scenario.yaml": "555cb0be7f37c6e5d6a6e94f899875f0616fcafca49be34fab4ad70fda59efd2",
     "scenarios/C03/scenario.yaml": "2b6da0fff85d6ebf124e30fa5d341d4d88d1db8b02b30b6d7a29422dca5e9e31",
-    "scenarios/C04/scenario.yaml": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3",
+    "scenarios/C04/scenario.yaml": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9",
     "scenarios/C06/scenario.yaml": "f24899c64177ec481d7cc4b14d4fb3f138319adceddab1bf0f0f71c8d2bbd83d",
     "scenarios/C08/scenario.yaml": "061416216f9acbac792d61f85df0d5be90043b67e1bb4fdddc055bac5fcfcd47",
     "scenarios/C10/scenario.yaml": "d72b4ab55fb1c05b7ef3312ced62e2ae95a65903a8c9266bda785fcf5647d290",
@@ -35,6 +35,7 @@
     "scenarios/profiles/b10-timeout.yaml": "39daef3f0b5df87fd8de5efc17304d249bc6eb1df281e76686bf0d637d0ee802",
     "scenarios/profiles/c01-consumer.yaml": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02",
     "scenarios/profiles/c03-consumer.yaml": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65",
+    "scenarios/profiles/c04-consumer.yaml": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b",
     "scenarios/profiles/saturation-ramp.yaml": "20627a8282fd81730867fb2d10bca8a6d4198cb59d6dc70aab8eebd22528c215",
     "src/Parchwell.Enrichment/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
     "src/Parchwell.Kafka/Authentication/IKafkaTokenProvider.cs": "ac09c1464f9df6c704dd70a9e56ce8a35377abe51c30339dc4568802f6081325",
@@ -101,11 +102,11 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
-    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2",
+    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801",
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
@@ -156,14 +157,14 @@
     "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
     "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "e35e56943e28a70db4e5db2ed0296cae527977af65743a2b9558216988a3fad8",
     "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
-    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7",
+    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47",
     "src/Parchwell.Verifier/ProbeGate/IProbeGateFileStore.cs": "7b0b302f3603dee035bb377eabc59d5a6299d3e96764df7a41b1e154789d3f0b",
     "src/Parchwell.Verifier/ProbeGate/LocalProbeGateFileStore.cs": "2e24e4d97767d598f227bc71ceb369351535668e9008f0b21dd61b6e45a03e1a",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateEvaluator.cs": "f86cf11307e7e80c11733b391a764b72b6611a2482bc4db1774a9465ebba2d5e",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateHandler.cs": "6a4872672703e12d6368a8e027b7fe8accf38630731da74fa610b21d9b0ae939",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateRequest.cs": "e3199ed7633543e25d1a4b2c8d4fa839382035eb750f24b57dadb6b4ff2049f2",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateResult.cs": "26f62dc09a9af721e47df90a353e638cf117aa52cf9e05da726876c4bc310fc6",
-    "src/Parchwell.Verifier/Program.cs": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e",
+    "src/Parchwell.Verifier/Program.cs": "465e8d1bbd7d72c88b5b34f589a68a52448c0b5479b012968e76eb33406e75fb",
     "src/Parchwell.Verifier/StartLine/B10SweepLineHandler.cs": "0ec9027a631af6f0646b4fbe5079580f22b71c69f2939a9be1bffd55a0a09caf",
     "src/Parchwell.Verifier/StartLine/BrokerInventoryCodec.cs": "4d3095eba706234f73739afb2c6b4b5d4b4a67b3a42e619b4f3476c0c1092041",
     "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": "d9b11257f06b305d3397a3899af365ee18c1038b577d72ca9667bbed03e285d7",
@@ -244,6 +245,7 @@
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifierKafkaTokenProviderRetryTests.cs": "de1964b4ce15aadbaa5c9cc1a206e147ca5ffebc5117b89c6a5a9e9d762b339d",
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifyInputCapacityTests.cs": "3d18f76238ce406b8e4c46c9b949ef1dfec4a8da574927d914d14ced0de5e128",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerArtifactTests.cs": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03",
+    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": "c2aecccb15fc0132729bc6ad118dbba1bf55e7120603faac254fd4aff2de79fb",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerHeldSetBoundaryTests.cs": "14cf1137a57b7133348d8b70deab5bb94ef2d9fc6bcc3fa032c97f2d073cd27a",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": "1c8b07c9e3a7e957c9ec30ee2fae88cf3126ea24a06f2d88ea1cc561a4514618",
@@ -271,7 +273,7 @@
     "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireBaseFixtures.cs": "f98cd76eb2b6fbb4c54db0e8977265d2fb7a4f1acfc9725333d70fb611c13b6e",
     "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": "03cf552293b52f1787e23ae40454c3f3ba83c54d6c09055bbe67978084bde718",
     "tests/Parchwell.Verifier.Tests/Consumer/ScenarioKillVerificationPlanSourceTests.cs": "7cd5823d93641a69749442472b45f409d39d01fefd60cd7c00a5f7e7efae9a51",
-    "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88",
+    "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e",
     "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": "08852c126128e7a7cd5b2a900317b6acfee9b4295d94a43a54837dbbddc25598",
     "tests/Parchwell.Verifier.Tests/Consumer/ScenarioVerificationPlanSourceTests.cs": "9fa59549b29a2d4f520cec886580b5771e349f2570829f7f1e3eef6c9d9d069e",
     "tests/Parchwell.Verifier.Tests/Consumer/StartSnapshotTests.cs": "1fda577ec439430c8b010c40c54c0517adb9b7e9e9ad9bf1bb08b8f470a62369",
@@ -10245,11 +10247,47 @@
     "0a81ce324794632debf8910d8b991ea0c02c5f4b60a246e63ef7e7d89d00118f": {
       "assessments": {
         "shared_inputs": {
-          "src/Parchwell.Verifier/Program.cs": {
+          "scenarios/C04/scenario.yaml": {
             "basis": [
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
+          },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
+          },
+          "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
+          },
+          "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
+          },
+          "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           }
         },
         "target_sources": {}
@@ -10725,9 +10763,10 @@
           },
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -10753,6 +10792,12 @@
             ],
             "current_sha256": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02"
           },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
+          },
           "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572."
@@ -10766,9 +10811,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -10777,9 +10823,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -10841,15 +10888,10 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
-          },
-          "src/Parchwell.Verifier/Program.cs": {
-            "basis": [
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
-            ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -10960,6 +11002,12 @@
             ],
             "current_sha256": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03"
           },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
               "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
@@ -11037,9 +11085,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
@@ -11672,9 +11721,10 @@
         "shared_inputs": {
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -11682,17 +11732,25 @@
             ],
             "current_sha256": "f24899c64177ec481d7cc4b14d4fb3f138319adceddab1bf0f0f71c8d2bbd83d"
           },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
+          },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -11732,15 +11790,10 @@
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
-          },
-          "src/Parchwell.Verifier/Program.cs": {
-            "basis": [
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
-            ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -11754,6 +11807,12 @@
               "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
             ],
             "current_sha256": "cb179320bad234b4c6ab2d0a2dda691f9101a8f14e84d90e6d07b08ea6443084"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
@@ -11797,9 +11856,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
@@ -12303,9 +12363,10 @@
           },
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -12331,6 +12392,12 @@
             ],
             "current_sha256": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02"
           },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
+          },
           "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572."
@@ -12344,9 +12411,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -12355,9 +12423,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -12419,15 +12488,10 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
-          },
-          "src/Parchwell.Verifier/Program.cs": {
-            "basis": [
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
-            ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -12538,6 +12602,12 @@
             ],
             "current_sha256": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03"
           },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
               "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
@@ -12615,9 +12685,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
@@ -13236,9 +13307,10 @@
           },
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -13264,6 +13336,12 @@
             ],
             "current_sha256": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02"
           },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
+          },
           "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": {
             "basis": [
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572."
@@ -13277,9 +13355,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -13288,9 +13367,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -13352,15 +13432,10 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
-          },
-          "src/Parchwell.Verifier/Program.cs": {
-            "basis": [
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
-            ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -13471,6 +13546,12 @@
             ],
             "current_sha256": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03"
           },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
               "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
@@ -13548,9 +13629,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
@@ -14200,9 +14282,10 @@
           },
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -14216,15 +14299,22 @@
             ],
             "current_sha256": "46a8156d23528db53064f69ac3a201ff4411f26a586a34c3f6003108ff427f72"
           },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
+          },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -14232,9 +14322,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -14293,15 +14384,10 @@
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
-          },
-          "src/Parchwell.Verifier/Program.cs": {
-            "basis": [
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
-            ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -14411,6 +14497,12 @@
             ],
             "current_sha256": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03"
           },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
               "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
@@ -14475,9 +14567,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
@@ -15070,9 +15163,10 @@
           },
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -15104,6 +15198,12 @@
               "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision)."
             ],
             "current_sha256": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65"
+          },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
           },
           "src/Parchwell.Enrichment/packages.lock.json": {
             "basis": [
@@ -15224,9 +15324,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -15237,9 +15338,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
             "basis": [
@@ -15406,9 +15508,10 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/Program.cs": {
             "basis": [
@@ -15418,10 +15521,9 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943480585 accepts retaining the existing timing estimates for the exact 26 telemetry shared-source hashes in proposal https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943169468 and both original timing contexts. Added telemetry work may increase mutation runtime and the existing estimates may understate it; this is accepted timing risk, not timing neutrality or a new measurement. Original measured maps, evidence and estimates remain; full main-only C5 mutation acceptance is required.",
               "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/src/Parchwell.Verifier/Program.cs ; measured SHA-256 b187138fb3ab8a46e961d76c0844ff4efa362ea9150185eeafebe89ffde98fa9; main SHA-256 3aca2a97ba0369fe43b70c95284c4b895cedb31d44273b024e5cf5077e5fabaf; current SHA-256 c337efb35dcfb963e966048142770a8071eefac5948c1274e4fe32b20a129c58.",
               "Hari explicitly accepted retained-estimate runtime uncertainty for exact corrected shutdown SHA-256 8da106d10e2fb1f2f08baff9b9ed151b51f87cf25a8e05b583fd8503c2feca27 in https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6948702178, adopting https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6947881192. Source correction 9b5fafd1345ed76f9dad1d61c57bcd9fd97f179e waits for queued native monitoring within the original cleanup token and records incomplete drain/completion; this can add bounded shutdown time and is not claimed timing-neutral. Preserve original measured maps, estimates, all target/evidence records, provisional status, preceding bases, exact runner/projection exceptions and mandatory later full main-only mutation acceptance.",
-              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision).",
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision)."
             ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "465e8d1bbd7d72c88b5b34f589a68a52448c0b5479b012968e76eb33406e75fb"
           },
           "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": {
             "basis": [
@@ -15624,6 +15726,12 @@
               "Issue 602 moves 12 slow test methods out of the default mutation-only build into Component/MutationExcluded, which only the full-suite mode compiles; no target, runner or workflow changed. In the fast suite, removing tests can only shorten each mutant's test run; the full suite builds the same tests as before the move. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 75.82 s and 76.22 s before, 30.50 s and 33.50 s after. Equivalence check on campaign 46149027300 at 7639d408: equivalent; Timeout identities outside the proof accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847."
             ],
             "current_sha256": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": {
             "basis": [
@@ -15848,9 +15956,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
@@ -16690,9 +16799,10 @@
           },
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -16724,6 +16834,12 @@
               "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision)."
             ],
             "current_sha256": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65"
+          },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
           },
           "src/Parchwell.Enrichment/packages.lock.json": {
             "basis": [
@@ -16844,9 +16960,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -16857,9 +16974,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
             "basis": [
@@ -17050,9 +17168,10 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-7060787313 accepts the timing uncertainty from the exact shared-input change in PR #572.",
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/Program.cs": {
             "basis": [
@@ -17062,10 +17181,9 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943480585 accepts retaining the existing timing estimates for the exact 26 telemetry shared-source hashes in proposal https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943169468 and both original timing contexts. Added telemetry work may increase mutation runtime and the existing estimates may understate it; this is accepted timing risk, not timing neutrality or a new measurement. Original measured maps, evidence and estimates remain; full main-only C5 mutation acceptance is required.",
               "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/src/Parchwell.Verifier/Program.cs ; measured SHA-256 b187138fb3ab8a46e961d76c0844ff4efa362ea9150185eeafebe89ffde98fa9; main SHA-256 3aca2a97ba0369fe43b70c95284c4b895cedb31d44273b024e5cf5077e5fabaf; current SHA-256 c337efb35dcfb963e966048142770a8071eefac5948c1274e4fe32b20a129c58.",
               "Hari explicitly accepted retained-estimate runtime uncertainty for exact corrected shutdown SHA-256 8da106d10e2fb1f2f08baff9b9ed151b51f87cf25a8e05b583fd8503c2feca27 in https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6948702178, adopting https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6947881192. Source correction 9b5fafd1345ed76f9dad1d61c57bcd9fd97f179e waits for queued native monitoring within the original cleanup token and records incomplete drain/completion; this can add bounded shutdown time and is not claimed timing-neutral. Preserve original measured maps, estimates, all target/evidence records, provisional status, preceding bases, exact runner/projection exceptions and mandatory later full main-only mutation acceptance.",
-              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision).",
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision)."
             ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "465e8d1bbd7d72c88b5b34f589a68a52448c0b5479b012968e76eb33406e75fb"
           },
           "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": {
             "basis": [
@@ -17280,6 +17398,12 @@
               "Issue 602 moves 12 slow test methods out of the default mutation-only build into Component/MutationExcluded, which only the full-suite mode compiles; no target, runner or workflow changed. In the fast suite, removing tests can only shorten each mutant's test run; the full suite builds the same tests as before the move. Local mutation-only suite wall, 4-core container, idle, fresh process per run, 2 runs each on 2026-11-28: 75.82 s and 76.22 s before, 30.50 s and 33.50 s after. Equivalence check on campaign 46149027300 at 7639d408: equivalent; Timeout identities outside the proof accepted by https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/602#issuecomment-7224014847."
             ],
             "current_sha256": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": {
             "basis": [
@@ -17504,9 +17628,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
@@ -18386,9 +18511,10 @@
           },
           "scenarios/C04/scenario.yaml": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "ac8cbcfd83cc5c12d6fbc57814b89ef7bdf94aa1c4c56d14bb5b8464e6e9efa3"
+            "current_sha256": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9"
           },
           "scenarios/C06/scenario.yaml": {
             "basis": [
@@ -18402,15 +18528,22 @@
             ],
             "current_sha256": "46a8156d23528db53064f69ac3a201ff4411f26a586a34c3f6003108ff427f72"
           },
+          "scenarios/profiles/c04-consumer.yaml": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b"
+          },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
               "Adds the optional Stops property and a C18 branch to the consumer-processing reader. The verifier's consumer plan source reads neither, and the loader's output for C03, C10 and C01 is unchanged (plan c18-scenario, R3), so the verifier's mutation runtime does not change.",
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "037036de118fb7fcc4c29170fbd00e2a18540db60663e116cc46ec903d13791c"
+            "current_sha256": "12fa066b1e9155d3c0f7cbbed8d6e97cff8d747c0ae9daaabe56f0a23080c833"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -18418,9 +18551,10 @@
               "Plan c06-static-member revision 3 (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7256084112 point 1): adds the SubjectInstances and StaticMemberships properties and a C06 branch to the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source reads neither property, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (plan c06-static-member, R6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Plan c06-static-smoke revision 2, pull request c06-leader-debug (issue 650, decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/650#issuecomment-7260728144 point 1): adds the DebugContexts property and a debug field to the C06 branch of the consumer-processing reader. No C5 target source changes. The verifier packages no C06 scenario file and its consumer plan source does not read DebugContexts, so no verifier test reaches the C06 branch, and the loader's output for C03, C10, C01 and C18 is unchanged (requirement RA6). This is inference, not a measurement; mutation acceptance on main after the merge remains required.",
               "Issue 598 carries this assessed input change forward under R12 and bridge condition 8(iv) of items/598/plan-consumer-c5-targets.md and https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7185528103.",
-              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763."
+              "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "f45a4fc20b189a530d6bd7b4d736e85e1bf9985d9fedeb03d736e6c8edf0b6f2"
+            "current_sha256": "d1ca0ef157129c1b10ca374b67d5f95e54268ff5711606bb9b511345f02b8801"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -18479,15 +18613,10 @@
             "basis": [
               "Changes consumer verifier files that are shared inputs only; no mutation target source changes, and the consumer judgement for C01, C03 and C10 is unchanged (plan c18-workflow-verifier, R9 kept), so the measured mutation runtime does not change.",
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3).",
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "4a285e541cb8c56f377f7b69435cea1f6bf031f9f567e7fd492f92de098bd3d7"
-          },
-          "src/Parchwell.Verifier/Program.cs": {
-            "basis": [
-              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
-            ],
-            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+            "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -18596,6 +18725,12 @@
             ],
             "current_sha256": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03"
           },
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
+            "basis": [
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
+            ],
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
               "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
@@ -18654,9 +18789,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824."
+              "C04 verifier (issue 651, items/651/plan-c04-run.md, issues/651#issuecomment-7425773824; citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, items/650/plan-c06-run.md, issues/650#issuecomment-7305212763 and issues/650#issuecomment-7336058091): admits C04 with three subject instances and adds its block keys. The two changed consumer targets are measured again at S3 e3f04e8e386767e98c721e24de95dd0b0d52088b by the c04-sizing run 47430837251, under the runner transition of decision 7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
-            "current_sha256": "9495999f72908352f6ebac65e3d2fae5fc9ae109775ae17ff3fe76df71524e88"
+            "current_sha256": "0e9f2966796b033521a7f62fc06398d36a709721355943a3b61414add203b74e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": {
             "basis": [
