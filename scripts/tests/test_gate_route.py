@@ -78,6 +78,7 @@ class GateRouteTest(unittest.TestCase):
                 event_file = self.event_file({"pull_request": {"number": NUMBER, "head": {"sha": H}}})
             env["GITHUB_EVENT_PATH"] = event_file
         env.update(extra_env or {})
+        env = {key: value for key, value in env.items() if value is not None}
         if argv is None:
             argv = ["--gate", gate, "--", sys.executable, "-c", f"raise SystemExit({code})"]
         lines = []
@@ -210,7 +211,7 @@ class UsageTests(GateRouteTest):
                 "unknown gate": dict(event="push", argv=["--gate", "G5", "--"] + command),
                 "no command after --": dict(event="push", argv=["--gate", "G3", "--"]),
                 "no --": dict(event="push", argv=["--gate", "G3"] + command),
-                "no GH_TOKEN": dict(event="merge_group", argv=good, extra_env={"GH_TOKEN": ""}),
+                "no GH_TOKEN": dict(event="merge_group", argv=good, extra_env={"GH_TOKEN": None}),
                 "event file without pull_request": dict(event="pull_request", argv=good, event_file=bad_event_file),
             }
             for name, case in cases.items():
@@ -226,6 +227,19 @@ class UsageTests(GateRouteTest):
         result = self.route("push", 0, argv=["--gate", "G3", "--", "/nonexistent/gate-command"])
         self.assertEqual(result[0], 2)
         self.assertTrue(result[1][0].startswith("gate-route: usage "), result[1])
+
+
+class TransportTests(GateRouteTest):
+    def test_http_client_errors_are_api_errors(self):
+        import http.client
+        import unittest.mock
+
+        def raising(*args, **kwargs):
+            raise http.client.IncompleteRead(b"")
+
+        get = gate_route.make_get({"GH_TOKEN": "token"})
+        with unittest.mock.patch.object(gate_route.urllib.request, "urlopen", raising):
+            self.assertEqual(get("/x"), (0, None))
 
 
 class SummaryTests(GateRouteTest):

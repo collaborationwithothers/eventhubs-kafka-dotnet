@@ -63,6 +63,7 @@ No agent can produce the approval. An HTTP status other than 200, a body of the
 wrong type or a network error is api-error, and a read that fails never becomes
 a pass.
 """
+import http.client
 import json
 import os
 import re
@@ -124,7 +125,7 @@ def make_get(env):
                 status, raw = response.status, response.read()
         except urllib.error.HTTPError as error:
             return error.code, None
-        except (urllib.error.URLError, OSError, TimeoutError):
+        except (urllib.error.URLError, http.client.HTTPException, OSError, TimeoutError):
             return 0, None
         try:
             return status, json.loads(raw.decode("utf-8"))
@@ -257,8 +258,11 @@ def run(env, argv, get, out):
     out(line)
     summary = env.get("GITHUB_STEP_SUMMARY")
     if summary:
-        with open(summary, "a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        try:
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+        except OSError:
+            pass
     return status
 
 
