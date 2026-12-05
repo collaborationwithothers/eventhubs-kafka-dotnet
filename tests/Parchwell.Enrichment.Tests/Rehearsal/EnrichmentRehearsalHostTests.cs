@@ -84,7 +84,7 @@ public sealed class EnrichmentRehearsalHostTests : IDisposable
         {
             while (AssignedRows(files, prefix).Count == 0)
             {
-                Assert.False(host.HasExited, "host exited " + host.ExitCode + "\n" + host.StandardOutput + host.StandardError);
+                if (host.HasExited) Assert.Fail("host exited " + host.ExitCode + "\n" + host.StandardOutput + host.StandardError);
                 await Task.Delay(TimeSpan.FromMilliseconds(250), deadline.Token);
             }
         }
