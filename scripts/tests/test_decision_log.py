@@ -320,6 +320,13 @@ class DecisionLogTests(unittest.TestCase):
         self.assertIn("\nNo decision or approval comments.\n", out)
         self.assertEqual([], self.entry_headings(out))
 
+    def test_plan_approval_control_action_is_not_printed(self):
+        body = "## Control action\n\nPlan approval: decided by the control session\n\nApproved."
+        self.write_json("7.json", [comment(1, CREATED, body, login="haripraghash-bot")])
+        out = self.offline("--issue", "7")
+        self.assertIn("\nNo decision or approval comments.\n", out)
+        self.assertEqual([], self.entry_headings(out))
+
     def test_control_decision_from_other_login_is_not_printed(self):
         body = f"## Control action\n\n{self.CONTROL_MARKER}\n\nAnswer."
         self.write_json("7.json", [comment(1, CREATED, body, login="someone-else")])
