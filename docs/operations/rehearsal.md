@@ -1,4 +1,4 @@
-The rehearsal runs a consumer scenario's workers against a local Kafka broker on one machine, so a defect of the scenario design or the harness shows before an Azure dispatch. It tests the harness and the design only, never Event Hubs or Kubernetes behaviour, and its result is never evidence. This page records the worker side of the rehearsal and the runner that starts it, and the workflow that runs it on a hosted runner; the dispatch gate is added by a later pull request of issue 736.
+The rehearsal runs a consumer scenario's workers against a local Kafka broker on one machine, so a defect of the scenario design or the harness shows before an Azure dispatch. It tests the harness and the design only, never Event Hubs or Kubernetes behaviour, and its result is never evidence. This page records the worker side of the rehearsal and the runner that starts it, and the workflow that runs it on a hosted runner; the dispatch gate that requires a passing rehearsal is described under "The gate".
 
 The contract is the approved plan of issue 736, revision r4: [plan comment](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/736#issuecomment-7438121382), file `items/736/plan-rehearsal.md` at commit 16fceb4e45e4ced6bc8414baf5752f74cfbe2ef8. Sections 5.1 to 5.3 of that plan are the source of the host sections below, sections 5.4 to 5.7 and decision 7444769639 (the exec emulation) are the source of "The runner", and the first half of section 5.8 is the source of "The workflow".
 
@@ -108,9 +108,28 @@ Its single job has a 360-minute timeout, a policy value matching the scenario jo
 
 A cancelled run: GitHub sends SIGINT to the step's entry process, which for a `run` step is `bash`, not `rehearse`; if that process has not exited after 7500 ms it sends SIGTERM, waits 2500 ms and then kills the process tree ([workflow cancellation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-cancellation), read 2026-12-05). `rehearsal.py` closes its emulator only on SIGTERM. Whether that handler runs on a cancel is not tested, so a cancel can leave a broker container or host process behind. It affects only that job's runner, because GitHub documents that each GitHub-hosted runner is a new virtual machine ([GitHub-hosted runners](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners), read 2026-12-05); that no state outlives the job is inferred from this.
 
+## The gate
+
+Job `probe` of `.github/workflows/scenario.yml` (committed copy `docs/operations/workflows/scenario.yml.txt`) has a step `rehearsal`, "Require a passing rehearsal of this commit", after the step `select` and before any step that installs a tool, logs in to Azure or applies infrastructure. It runs `python3 infra/scripts/phase/phase.py require-rehearsal` with `GITHUB_TOKEN`, and the workflow's top-level `permissions` gain `actions: read` for it. Section 5.8 of the plan is the source.
+
+For a dispatch of C01, C03, C10 or C04, whatever its `run_kind`, the gate sends one `GET` of the runs of `scenario-rehearsal.yml` for the dispatched commit (`head_sha`, `status=success`, `event=workflow_dispatch`, `per_page=100`) and prints one of:
+
+| Output | Exit | Meaning |
+|---|---|---|
+| `rehearsal_gate=pass run=<id>` | 0 | some run has `head_sha` equal to the dispatched commit, `head_branch` `main`, `path` `.github/workflows/scenario-rehearsal.yml`, `conclusion` `success` and `display_title` `Rehearsal <scenario>` |
+| `rehearsal_gate=fail` | 1 | the list holds no such run |
+| `rehearsal_gate=unavailable` | 1 | the request failed or timed out, the body is not a JSON object with a `workflow_runs` array, or `GITHUB_REPOSITORY`, `GITHUB_SHA` or `GITHUB_TOKEN` is missing or malformed |
+| `rehearsal_gate=not_applicable` | 0 | any other scenario; no request is sent |
+
+On exit 1 no later step of job `probe` runs except the steps with `always()`, and their conditions keep every Azure step from running because step `prepare` did not run. Job `full-C3` then finds no image digests from job `probe`, decides `workload=false`, applies no infrastructure and starts no worker. It still logs in and runs the dispatch-end AKS stop, as it does after any other failure of job `probe`.
+
+What an operator must do: the gate looks for a rehearsal of the exact commit the scenario run is dispatched on. After any merge to `main`, dispatch `scenario-rehearsal.yml` for the scenario on `main` and wait for it to conclude `success` before dispatching the scenario run. A rehearsal of an earlier commit does not count. A cancelled or failed rehearsal does not count. C18, C06, B04, B10 and the other scenarios are not gated and are not rehearsed.
+
+The gate checks that a rehearsal ran and concluded `success`; it does not read the rehearsal's report. That `GITHUB_TOKEN` with `actions: read` may list workflow runs is inferred from GitHub's documentation of the workflow `permissions` and of the "List workflow runs for a workflow" route; the sweeper already lists runs with `actions: read`. The first real call of the gate is the first dispatch of a gated scenario after this change merges, and a failure there fails closed before any Azure step.
+
 ## Limits
 
 - A rehearsal result is never evidence, and nothing in `results/` cites it.
-- The gate that requires a passing rehearsal before a dispatch is a separate pull request of the same plan; until it merges, nothing blocks an Azure dispatch on a rehearsal.
+- The gate checks the conclusion of a rehearsal run of the dispatched commit, not the content of its report, and a passing rehearsal says nothing about Event Hubs or Kubernetes behaviour.
 - The local host is not started as `dotnet /app/Parchwell.Enrichment.dll`, so the rehearsal does not exercise the real process matcher of the C04 pause scripts (issue 651, decision 7443482174). That matcher is covered by the C04 redesign plan's own acceptance. The rehearsal covers the pause timing and the pause and resume behaviour.
 - The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.
