@@ -5306,27 +5306,52 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
 
         self.assertEqual(set(), errors())
         changes = context['assessments']['shared_inputs']
+        carried_by_path = runtime.consumer_preparation_renewals()[binding]
         for path in ('src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs',
                      'src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs'):
             with self.subTest(path=path):
                 original = changes[path]['basis']
+                carried = carried_by_path[path]['basis']
+                self.assertGreaterEqual(len(carried), 2)
+                self.assertEqual(carried, original[:len(carried)])
                 pairs = (('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'),
                          ('items/650/plan-c06-run.md', 'issues/650#issuecomment-7305212763'))
-                for kept, other in (pairs, pairs[::-1]):
-                    for citation in kept:
-                        # The checker accepts either complete pair, so the other pair is stripped as well.
-                        stripped = original
-                        for removed in (citation, *other):
-                            stripped = [line.replace(removed, '') for line in stripped]
-                        changes[path]['basis'] = stripped
-                        self.assertNotEqual(original, changes[path]['basis'])
-                        self.assertEqual({'unaccounted_inputs'}, errors())
-                changes[path]['basis'] = original[1:]
-                self.assertEqual({'unaccounted_inputs'}, errors())
-                # The basis now ends with the C04 member-admission line and the C04 redesign line, and both carry the C06 citation pair, so the slice that drops them
-                # and the C06 smoke line before them keeps the earlier lines and the #598 pair line and moves back by one more (issue 651, decision 7442014383).
-                changes[path]['basis'] = [*original[:-4], original[-3]]
-                self.assertEqual({'unaccounted_inputs'}, errors())
+
+                def check_basis_mutations(base_basis):
+                    for kept, other in (pairs, pairs[::-1]):
+                        for citation in kept:
+                            # The checker accepts either complete pair, so the other pair is stripped as well.
+                            stripped = base_basis
+                            for removed in (citation, *other):
+                                stripped = [line.replace(removed, '') for line in stripped]
+                            changes[path]['basis'] = stripped
+                            self.assertNotEqual(base_basis, changes[path]['basis'])
+                            self.assertEqual({'unaccounted_inputs'}, errors())
+                    # Drop carried-forward lines by content rather than by index slices.
+                    changes[path]['basis'] = [line for line in base_basis if line != carried[0]]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                    changes[path]['basis'] = [line for line in base_basis if line != carried[-1]]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                    changes[path]['basis'] = [line for line in base_basis if line not in carried]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                    appended = base_basis[len(carried):]
+                    # Reject reordering and duplication of carried-forward lines.
+                    changes[path]['basis'] = [carried[1], carried[0], *carried[2:], *appended]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                    changes[path]['basis'] = [*appended, *carried]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                    changes[path]['basis'] = [carried[0], *base_basis]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                    changes[path]['basis'] = [carried[0], *carried[1:-1], carried[0], *appended]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+                    changes[path]['basis'] = [*carried, carried[0]]
+                    self.assertEqual({'unaccounted_inputs'}, errors())
+
+                check_basis_mutations(original)
+                extended = [*original, 'Synthetic subsequent renewal line for future PR.']
+                changes[path]['basis'] = extended
+                self.assertEqual(set(), errors())
+                check_basis_mutations(extended)
                 changes[path]['basis'] = original
 
         # A new renewable path has no prior basis, but still needs this bridge's authority.
@@ -5344,6 +5369,7 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
         # Removal of a measured path has a null hash. Restoring the measured value drops its assessment.
         path = 'src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs'
         earlier = changes[path]['basis']
+        carried = carried_by_path[path]['basis']
         for current in ('2' * 64, None):
             with self.subTest(current=current):
                 if current is None:
@@ -5353,7 +5379,7 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
                 changes[path] = {'current_sha256': current,
                                  'basis': [*earlier, 'Synthetic evidence for the subsequent input change.']}
                 self.assertEqual(set(), errors())
-                changes[path]['basis'] = earlier[-1:]
+                changes[path]['basis'] = [line for line in earlier if line not in carried]
                 self.assertEqual({'unaccounted_inputs'}, errors())
         shared[path] = context['shared_inputs'][path]
         del changes[path]
@@ -6330,3 +6356,136 @@ class C06LedgerTests(unittest.TestCase):
             pairs = runtime.exact_timing_pairs(runtime.RUNNER)
             self.assertIn((runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'b' * 64), pairs)
             self.assertIn(('a' * 64, 'b' * 64), pairs)
+
+
+class RenewalCitationsTests(unittest.TestCase):
+    """CLI and helper tests for `c5_runtime.py renewal-citations` (issue 751)."""
+
+    def _run_cli(self, ref):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (mock.patch.object(sys, 'argv', ['c5_runtime.py', 'renewal-citations', '--head', ref]),
+              contextlib.redirect_stdout(stdout),
+              contextlib.redirect_stderr(stderr)):
+            code = runtime.main()
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_renewal_citations_reports_exact_bridge_rules_by_head(self):
+        head_sha = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+        consumer_bridge = {
+            'keys': ['consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension'],
+            'prior': 'a346c0b320fe366f48f5d56a88285f063447b312',
+        }
+        bridge_citations = [
+            'items/598/plan-consumer-c5-targets.md',
+            'issues/598#issuecomment-7185528103',
+        ]
+        c06_assessment_citations = [
+            'items/650/plan-c06-run.md',
+            'issues/650#issuecomment-7305212763',
+        ]
+        all_runner_citations = [
+            'items/598/plan-consumer-c5-targets.md',
+            'issues/598#issuecomment-7263711022',
+            'items/650/plan-c06-run.md',
+            'issues/650#issuecomment-7336058091',
+            'items/651/plan-c04-run.md',
+            'issues/651#issuecomment-7425773824',
+        ]
+        cases = (
+            (runtime.C04_S, {
+                'active_bridge': consumer_bridge,
+                'bridge_target_and_config_citations': bridge_citations,
+                'c04': True,
+                'c06': True,
+                'head': runtime.C04_S,
+                'renewable_shared_input_citation_sets': [bridge_citations, c06_assessment_citations],
+                'runner_citations': all_runner_citations,
+            }),
+            ('HEAD', {
+                'active_bridge': consumer_bridge,
+                'bridge_target_and_config_citations': bridge_citations,
+                'c04': True,
+                'c06': True,
+                'head': head_sha,
+                'renewable_shared_input_citation_sets': [bridge_citations, c06_assessment_citations],
+                'runner_citations': all_runner_citations,
+            }),
+            (runtime.C06_S, {
+                'active_bridge': consumer_bridge,
+                'bridge_target_and_config_citations': bridge_citations,
+                'c04': False,
+                'c06': True,
+                'head': runtime.C06_S,
+                'renewable_shared_input_citation_sets': [bridge_citations, c06_assessment_citations],
+                'runner_citations': all_runner_citations[:4],
+            }),
+            (runtime.CONSUMER_S4, {
+                'active_bridge': consumer_bridge,
+                'bridge_target_and_config_citations': bridge_citations,
+                'c04': False,
+                'c06': False,
+                'head': runtime.CONSUMER_S4,
+                'renewable_shared_input_citation_sets': [bridge_citations],
+                'runner_citations': all_runner_citations[:2],
+            }),
+            (runtime.CONSUMER_BRIDGE[0], {
+                'active_bridge': None,
+                'bridge_target_and_config_citations': [],
+                'c04': False,
+                'c06': False,
+                'head': runtime.CONSUMER_BRIDGE[0],
+                'renewable_shared_input_citation_sets': [],
+                'runner_citations': [],
+            }),
+        )
+        with mock.patch.object(runtime, 'prior_qualification', side_effect=AssertionError('prior_qualification must not be called')):
+            for ref, expected in cases:
+                with self.subTest(ref=ref):
+                    self.assertEqual(expected, runtime.renewal_citations(ref))
+                    code, stdout, stderr = self._run_cli(ref)
+                    self.assertEqual(0, code)
+                    self.assertEqual('', stderr)
+                    self.assertEqual(json.dumps(expected, sort_keys=True) + '\n', stdout)
+
+    def test_renewal_citations_rejects_unknown_head(self):
+        for ref in ('0' * 40, 'not-a-valid-ref'):
+            with self.subTest(ref=ref):
+                code, stdout, stderr = self._run_cli(ref)
+                self.assertEqual(1, code)
+                self.assertEqual('', stdout)
+                self.assertTrue(stderr.strip())
+
+    def test_runner_citations_are_deduplicated_and_match_checker(self):
+        both = runtime.consumer_runner_citations(True, True)
+        self.assertEqual(6, len(both))
+        self.assertEqual(len(both), len(set(both)))
+        self.assertEqual(
+            (
+                'items/598/plan-consumer-c5-targets.md',
+                'issues/598#issuecomment-7263711022',
+                'items/650/plan-c06-run.md',
+                'issues/650#issuecomment-7336058091',
+                'items/651/plan-c04-run.md',
+                'issues/651#issuecomment-7425773824',
+            ),
+            both,
+        )
+        self.assertEqual(both[:4], runtime.consumer_runner_citations(True, False))
+        self.assertEqual(both[:2], runtime.consumer_runner_citations(False, False))
+        self.assertEqual(
+            (
+                ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'),
+                ('items/650/plan-c06-run.md', 'issues/650#issuecomment-7305212763'),
+            ),
+            runtime.renewable_basis_citation_sets(runtime.ADDITIVE_BASIS_CITATIONS[runtime.CONSUMER_BRIDGE[1]], True),
+        )
+        self.assertEqual(
+            (('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7185528103'),),
+            runtime.renewable_basis_citation_sets(runtime.ADDITIVE_BASIS_CITATIONS[runtime.CONSUMER_BRIDGE[1]], False),
+        )
+        self.assertEqual((), runtime.renewable_basis_citation_sets((), True))
+
+    def test_consumer_launcher_unchanged_after_adding_subcommand(self):
+        current = runtime.consumer_launcher((runtime.REPO / runtime.RUNTIME).read_bytes())
+        self.assertEqual(runtime.consumer_launcher(runtime.blob(runtime.C04_S, runtime.RUNTIME)), current)
+        self.assertEqual(runtime.consumer_launcher(runtime.blob(runtime.C06_S, runtime.RUNTIME)), current)

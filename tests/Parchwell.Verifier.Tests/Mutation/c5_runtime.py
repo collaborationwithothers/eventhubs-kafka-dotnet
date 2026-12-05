@@ -3292,6 +3292,54 @@ def consumer_preparation_renewals():
             for binding, context in prepared['timing_inputs'].items()}
 
 
+def renewable_basis_citation_sets(bridge_citations, c06):
+    if not bridge_citations:
+        return ()
+    base = tuple(bridge_citations)
+    return (base, C06_ASSESSMENT_CITATIONS) if c06 else (base,)
+
+
+def consumer_runner_citations(c06, c04):
+    citations = ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
+    if c06 or c04:
+        citations = (*citations, *C06_RUNNER_CITATIONS)
+    if c04:
+        citations = (*citations, *C04_RUNNER_CITATIONS)
+    return tuple(dict.fromkeys(citations))
+
+
+def renewal_citations(head):
+    """Report the renewal basis citation sets required by the active additive bridge at head."""
+    resolved = git('rev-parse', '--verify', head + '^{commit}').decode().strip()
+    entry = active_additive_bridge(resolved)
+    if entry is None:
+        return {
+            'active_bridge': None,
+            'bridge_target_and_config_citations': [],
+            'c04': False,
+            'c06': False,
+            'head': resolved,
+            'renewable_shared_input_citation_sets': [],
+            'runner_citations': [],
+        }
+    prior, keys = entry
+    is_consumer = entry == CONSUMER_BRIDGE
+    c06 = is_consumer and c06_descends(resolved)
+    c04 = is_consumer and c04_runner_head(resolved)
+    bridge_citations = ADDITIVE_BASIS_CITATIONS.get(keys, ())
+    return {
+        'active_bridge': {'keys': list(keys), 'prior': prior},
+        'bridge_target_and_config_citations': list(bridge_citations),
+        'c04': c04,
+        'c06': c06,
+        'head': resolved,
+        'renewable_shared_input_citation_sets': [
+            list(citations) for citations in renewable_basis_citation_sets(bridge_citations, c06)
+        ],
+        'runner_citations': list(consumer_runner_citations(c06, c04)) if is_consumer else [],
+    }
+
+
 def additive_assessment_errors(bridge, context, previous, shared, targets, binding):
     if ({k: v for k, v in context.items() if k != 'assessments'}
             != {k: v for k, v in previous.items() if k != 'assessments'}):
@@ -3306,13 +3354,14 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
         for path in assessments.keys() | old.keys() | required:
             item = assessments.get(path)
             if kind == 'shared_inputs' and path == RUNNER and bridge.consumer_runner_matches:
-                pin, citations = CONSUMER_RUNNER_EXECUTION_SHA256, ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
+                pin = CONSUMER_RUNNER_EXECUTION_SHA256
                 if bridge.c06:
                     # The pin is the C06 runner's, and the basis cites the plan and the decision that authorize that runner.
-                    pin, citations = C06_RUNNER_EXECUTION_SHA256, citations + C06_RUNNER_CITATIONS
+                    pin = C06_RUNNER_EXECUTION_SHA256
                 if bridge.c04:
                     # Under the C04 transition the pin is the runner at C04_S, and the basis also cites its plan and decision.
-                    pin, citations = C04_RUNNER_EXECUTION_SHA256, citations + C06_RUNNER_CITATIONS + C04_RUNNER_CITATIONS
+                    pin = C04_RUNNER_EXECUTION_SHA256
+                citations = consumer_runner_citations(bridge.c06, bridge.c04)
                 if (item is None or item['current_sha256'] != pin or current.get(path) != pin
                         or not all(any(c in line for line in item['basis']) for c in citations)):
                     return {'unaccounted_inputs'}
@@ -3332,13 +3381,14 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
                         return {'unaccounted_inputs'}
                     continue
                 earlier = prepared.get(path, old.get(path, {})).get('basis', [])
+                citation_sets = renewable_basis_citation_sets(bridge.citations, bridge.c06)
                 if (item is None or item['basis'][:len(earlier)] != earlier
-                        or len(item['basis']) <= len(earlier) or not bridge.citations
-                        or not (all(any(c in line for line in item['basis']) for c in bridge.citations)
+                        or len(item['basis']) <= len(earlier) or not citation_sets
+                        or not (all(any(c in line for line in item['basis']) for c in citation_sets[0])
                                 # A head that descends from C06_S may cite the C06 plan and decision in the lines it
                                 # appends instead: a path that C06 changes first has no #598 line to carry forward.
-                                or (bridge.c06 and all(any(c in line for line in item['basis'][len(earlier):])
-                                                       for c in C06_ASSESSMENT_CITATIONS)))):
+                                or any(all(any(c in line for line in item['basis'][len(earlier):]) for c in citations)
+                                       for citations in citation_sets[1:]))):
                     return {'unaccounted_inputs'}
             elif item != old.get(path) or (kind == 'shared_inputs' and current.get(path) != old_shared.get(path)):
                 return {'unaccounted_inputs'}
@@ -4307,6 +4357,8 @@ def main():
     perf.add_argument('--run-json', required=True)
     perf.add_argument('--jobs-json', required=True)
     perf.add_argument('--output-dir', required=True)
+    rc = commands.add_parser('renewal-citations')
+    rc.add_argument('--head', required=True)
     args = parser.parse_args()
     if args.command == 'local-sample':
         try:
@@ -4330,6 +4382,13 @@ def main():
             print(json.dumps(renew(args.head, args.qualification, args.basis), sort_keys=True))
             return 0
         except (ValueError, TypeError, KeyError, OSError, subprocess.CalledProcessError, ET.ParseError, SyntaxError, UnicodeError, OverflowError) as error:
+            print(str(error), file=sys.stderr)
+            return 1
+    if args.command == 'renewal-citations':
+        try:
+            print(json.dumps(renewal_citations(args.head), sort_keys=True))
+            return 0
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
             print(str(error), file=sys.stderr)
             return 1
     if args.command == 'profile':
