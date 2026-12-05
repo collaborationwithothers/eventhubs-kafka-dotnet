@@ -94,15 +94,51 @@ VERIFY_DEADLINE_SECONDS = 750
 POD_READ_SECONDS = 30  # the C18 and C06 read of the subject's pod
 STREAM_STOP_SECONDS = 25  # the bounded stop of the watch (15 s) and of the log stream (10 s)
 POD_DELETE_SECONDS = 60  # the command bound of the pod delete
+# C04 in phase C1 only (docs/operations/consumer-workflow.md "C04 C1 repeat"): the workflow stops the subject's process twice with SIGSTOP and resumes it
+# with SIGCONT, so that its session times out (plan c04-redesign 3.7). The values are policy values of decision 7438691182, not measurements.
+PAUSE_SCENARIOS = ("C04",)
+PAUSE_PHASE = "C1"
+PAUSE_AFTER_START_LINE_SECONDS = (60, 150)  # scenarios/C04/scenario.yaml, configurations.C1.pause.after_start_line_ms divided by 1000; a test compares
+PAUSE_SECONDS = 15  # scenarios/C04/scenario.yaml, configurations.C1.pause.duration_ms divided by 1000; a test compares
+PAUSE_STOP_LENGTH_MINIMUM = 10.0  # a pause counts when its stop length, on the pod's clock, is in this range, ends included
+PAUSE_STOP_LENGTH_MAXIMUM = 20.0
+PAUSE_EXEC_SECONDS = 60  # the command bound of one exec
+PAUSE_CONT_RETRIES = 2  # a failed CONT is retried at most this many times, PAUSE_CONT_RETRY_SECONDS apart
+PAUSE_CONT_RETRY_SECONDS = 5
+PAUSE_FAILED = "consumer_pause_failed"
+PAUSE_DIALECT = "c04_pause"
+PAUSE_PROGRAM = "Parchwell.Enrichment"
+# Run inside the subject's container by `bash -c`. They match only a process whose program (first `cmdline` field) has the basename of the worker;
+# the exec's own bash has the first field `bash`, so it cannot match. Zero or several matches exit 3.
+STOP_SCRIPT = """m=""
+for d in /proc/[0-9]*; do
+  p=${d#/proc/}
+  [ "$p" = "$$" ] && continue
+  IFS= read -r -d '' a0 < "$d/cmdline" 2>/dev/null || continue
+  [ "${a0##*/}" = "Parchwell.Enrichment" ] && m="$m $p"
+done
+set -- $m
+[ "$#" -eq 1 ] || exit 3
+echo "$1"
+date +%s.%N
+kill -STOP "$1"
+"""
+CONT_SCRIPT = """IFS= read -r -d '' a0 < "/proc/$1/cmdline" || exit 3
+[ "${a0##*/}" = "Parchwell.Enrichment" ] || exit 3
+date +%s.%N
+kill -CONT "$1"
+"""
+CONT_ANY_SCRIPT = STOP_SCRIPT.replace("kill -STOP", "kill -CONT")  # when the STOP printed no PID
 FAILURE_LINE = re.compile(r"consumer_processing_failed reason=([a-z_]{1,64}) ")
 
 
-def worst_case_seconds(scenario):
+def worst_case_seconds(scenario, phase="C0"):
     """The configured worst case of one repeat, from command bounds: every step takes its maximum.
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
     Run as a script, this module prints the sums for C01, C18, C06 and C04; docs/operations/consumer-workflow.md records them.
-    The C04 sum is the C0 repeat; the C04 C1 repeat is a C01 repeat. For C04 it does not count the 30 s command bound of each end-confirmation
+    The C04 sum is the C0 repeat. A C04 C1 repeat is a C01 repeat plus the pause thread, which runs beside the load generator (phase="C1").
+    For C04 phase C0 it does not count the 30 s command bound of each end-confirmation
     read (instance_confirm_end), because the plan fixes the sum.
     """
     def job(deadline):  # render, apply, wait to the deadline plus the margin, collect
@@ -117,7 +153,7 @@ def worst_case_seconds(scenario):
     now = witness_applied + READINESS_CAP_SECONDS + (POD_READ_SECONDS if stop else 0)
     start_line_returns = now + job(START_LINE_DEADLINE_SECONDS)
     loadgen_ends = start_line_returns + job(LOADGEN_DEADLINE_SECONDS)
-    if scenario in INSTANCE_SCENARIOS:
+    if scenario in INSTANCE_SCENARIOS and phase == INSTANCE_PHASE:
         # The instance thread starts when the start line returns and runs beside S5: for each instance I1 (the wait, anchored to that
         # instance's apply), I2 (the end confirmation), I3 (the collection) and the delete and confirm; before the next instance it also renders
         # and applies. The main thread then continues at the later of the two, with the witness.
@@ -140,6 +176,14 @@ def worst_case_seconds(scenario):
             now = wait_end(now, applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
     else:
         now = loadgen_ends + (STREAM_STOP_SECONDS if stop else 0)
+        if scenario in PAUSE_SCENARIOS and phase == PAUSE_PHASE:
+            # The pause thread starts when the start line returns: for each pause the wait for its time (or the end of the earlier pause, if later),
+            # one bounded STOP exec, and one CONT exec with its retries. The main thread continues at the later of the thread's end and S5's end.
+            thread = 0
+            for delay in PAUSE_AFTER_START_LINE_SECONDS:
+                thread = (max(thread, delay) + PAUSE_EXEC_SECONDS
+                          + (PAUSE_CONT_RETRIES + 1) * PAUSE_EXEC_SECONDS + PAUSE_CONT_RETRIES * PAUSE_CONT_RETRY_SECONDS)
+            now = max(loadgen_ends, start_line_returns + thread)
         for applied in (subject_applied, witness_applied):
             now = wait_end(now, applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
     return now + job(VERIFY_DEADLINE_SECONDS)
@@ -376,6 +420,7 @@ class ConsumerRepeats:
             return
         stop = None
         chain = None
+        pause = self.pause_prepare(members["subject"]["record"]["job"]) if self.pause_repeat() else None
         instances = self.instance_repeat()
         successor = self.scenario() in SUCCESSOR_SCENARIOS
         if self.scenario() in STOP_SCENARIOS:
@@ -393,11 +438,15 @@ class ConsumerRepeats:
             start = self.p.run_mode("start-line", repeat)
             if stop is not None:
                 self.stop_schedule(stop, start["outcome"] == "complete")
+            if pause is not None:
+                self.pause_schedule(pause, start["outcome"] == "complete")
             if instances:
                 chain = self.instance_start(repeat, members, applied_at)
             self.p.run_mode("loadgen", repeat)
             if stop is not None and stop["thread"] is not None:
                 stop["thread"].join()
+            if pause is not None and pause["thread"] is not None:
+                pause["thread"].join()
             if chain is not None:
                 exhausted, reason = self.finish_instance_repeat(repeat, members, applied_at, chain)
             elif successor:
@@ -410,10 +459,14 @@ class ConsumerRepeats:
         finally:
             if chain is not None:
                 chain["thread"].join()  # an error before the join above must not leave the thread running
+            if pause is not None:
+                self.pause_end(pause)
             if stop is not None:
                 self.stop_end(stop)
         if not successor and stop is not None and not stop["confirmed"]:
             reason = STOP_UNCONFIRMED
+        if pause is not None and pause["outcome"] == "pause_failed":
+            reason = PAUSE_FAILED
         reason = WAIT_EXHAUSTED if exhausted else reason
         if chain is not None and reason is not None:
             # A delete that was not confirmed has set the safety stop, and run_mode would then record "safety_stop" in place of this reason.
@@ -450,6 +503,24 @@ class ConsumerRepeats:
                 return
             time.sleep(min(remaining, 1.0))
 
+    def running_pod(self, job, purpose):
+        """The subject's one Running pod as (name, uid, node or None), or None when the Job has not exactly one Running pod or the read failed."""
+        listing = self.p.private / f"{job}-{purpose}-pods.json"
+        if self.p.run(["kubectl", "get", "pods", "-n", "parchwell", "-l", f"job-name={job}", "-o", "json", "--request-timeout=30s"],
+                      30, output=listing, maximum=4 * 1024 * 1024):
+            return None
+        try:
+            items = self.strict_json(listing.read_bytes())["items"]
+            if len(items) != 1 or (items[0].get("status") or {}).get("phase") != "Running":
+                return None
+            name, uid = items[0]["metadata"]["name"], items[0]["metadata"]["uid"]
+            node = (items[0].get("spec") or {}).get("nodeName")
+        except Exception:  # phase.strict_json raises phase.Failure, which this module cannot import
+            return None
+        if not isinstance(name, str) or not name or not isinstance(uid, str) or not uid:
+            return None
+        return name, uid, node if isinstance(node, str) else None
+
     def stop_prepare(self, job):
         """Read the subject's pod and start the watch and the log stream before the start line (steps 1 and 2).
 
@@ -458,21 +529,11 @@ class ConsumerRepeats:
         stop = {"job": job, "pod": None, "pod_uid": None, "node": None, "watch": None, "log": None, "log_path": None,
                 "thread": None, "start_line_returned_at": None, "scheduled_at": None, "issued_at": None, "delete_exit_code": None,
                 "confirmed": False, "end_confirmed_at": None, "written": False}
-        listing = self.p.private / f"{job}-stop-pods.json"
-        if self.p.run(["kubectl", "get", "pods", "-n", "parchwell", "-l", f"job-name={job}", "-o", "json", "--request-timeout=30s"],
-                      30, output=listing, maximum=4 * 1024 * 1024):
+        found = self.running_pod(job, "stop")
+        if found is None:
             return stop
-        try:
-            items = self.strict_json(listing.read_bytes())["items"]
-            if len(items) != 1 or (items[0].get("status") or {}).get("phase") != "Running":
-                return stop
-            name, uid = items[0]["metadata"]["name"], items[0]["metadata"]["uid"]
-            node = (items[0].get("spec") or {}).get("nodeName")
-        except Exception:  # phase.strict_json raises phase.Failure, which this module cannot import
-            return stop
-        if not isinstance(name, str) or not name or not isinstance(uid, str) or not uid:
-            return stop
-        stop.update(pod=name, pod_uid=uid, node=node if isinstance(node, str) else None)
+        name, uid, node = found
+        stop.update(pod=name, pod_uid=uid, node=node)
         directory = self.p.artifacts / job
         directory.mkdir(parents=True, exist_ok=True)
         stop["log_path"] = directory / f"{name}.containers.{SUBJECT_CONTAINER}.log"
@@ -603,6 +664,119 @@ class ConsumerRepeats:
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             stream.write(text)
+
+    # -- the C04 phase C1 pauses (docs/operations/consumer-workflow.md "C04 C1 repeat") ---------------------------------------------
+
+    def pause_repeat(self):
+        """True for a repeat whose subject is paused twice: C04 in phase C1."""
+        phase = self.p.read("phase.json")
+        return phase["scenario"] in PAUSE_SCENARIOS and phase["phase"] == PAUSE_PHASE
+
+    def pause_prepare(self, job):
+        """P0: read the subject's pod before the start line. Its pod is None when the Job has not exactly one Running pod, or the read failed.
+
+        Such a repeat still runs its start line, load generator and members; no exec is sent, and its verifier is not attempted (P6).
+        """
+        pause = {"job": job, "pod": None, "pod_uid": None, "start_line_returned_at": None, "thread": None, "written": False,
+                 "pauses": [{"index": index, "scheduled_at": None, "stop_sent_at": None, "stop_exit_code": None, "pid": None,
+                             "stop_pod_time": None, "stop_length_seconds": None, "cont_attempts": []}
+                            for index in range(1, len(PAUSE_AFTER_START_LINE_SECONDS) + 1)],
+                 "outcome": "pause_failed"}
+        found = self.running_pod(job, "pause")
+        if found is not None:
+            pause.update(pod=found[0], pod_uid=found[1])
+        return pause
+
+    def pause_schedule(self, pause, start_line_complete):
+        """P1: when the start line step has returned complete, run the pauses on their own thread, while S5 runs."""
+        if pause["pod"] is None:
+            return  # P0 found no single Running pod: the outcome stays pause_failed
+        if not start_line_complete:
+            pause["outcome"] = "not_run"  # the repeat follows today's path; nothing is sent
+            return
+        pause["start_line_returned_at"] = utc()
+        pause["thread"] = threading.Thread(target=self.pause_run, args=(pause,))
+        pause["thread"].start()
+
+    def pause_run(self, pause):
+        """The pause thread: each pause at its time after the start line returned; a failed pause ends the thread, and the later pause does not run."""
+        try:
+            for entry, delay in zip(pause["pauses"], PAUSE_AFTER_START_LINE_SECONDS):
+                scheduled = pause["start_line_returned_at"] + timedelta(seconds=delay)
+                entry["scheduled_at"] = scheduled
+                self.wait_until(scheduled)
+                if not self.pause_once(pause, entry):
+                    return  # the outcome stays pause_failed; the later pause keeps its null times
+            pause["outcome"] = "complete"
+        except Exception as error:  # the outcome stays pause_failed
+            print("pause thread failed: " + type(error).__name__, flush=True)
+
+    def pause_exec(self, pause, script, name, *arguments):
+        """One exec into the subject's container. Returns (send time, exit code, the exec's output as text)."""
+        output = self.p.private / f"{pause['job']}-pause-{name}.txt"
+        output.unlink(missing_ok=True)
+        sent = utc()
+        code = self.p.run(["kubectl", "exec", "-n", "parchwell", pause["pod"], "-c", SUBJECT_CONTAINER, "--request-timeout=30s", "--",
+                           "bash", "-c", script, *(["_", *arguments] if arguments else [])], PAUSE_EXEC_SECONDS, output=output, maximum=4096)
+        try:
+            text = output.read_text(encoding="ascii", errors="replace")
+        except OSError:
+            text = ""
+        return sent, code, text
+
+    @staticmethod
+    def pod_time(line):
+        """The pod's clock as seconds since the epoch from one printed line, or None."""
+        found = re.fullmatch(r"([0-9]{1,12})\.([0-9]{1,9})", line.strip())
+        return None if found is None else float(found.group(1) + "." + found.group(2))
+
+    def pause_once(self, pause, entry):
+        """P2 and P3 for one pause. Returns True when the pause counts (P6): STOP exit 0, a CONT within three attempts, and the stop length in range."""
+        sent, code, text = self.pause_exec(pause, STOP_SCRIPT, f"{entry['index']}-stop")
+        lines = text.split()
+        entry["stop_sent_at"], entry["stop_exit_code"] = sent, code
+        if code == 0 and len(lines) == 2 and re.fullmatch(r"[0-9]{1,10}", lines[0]):
+            entry["pid"] = int(lines[0])
+            entry["stop_pod_time"] = self.pod_time(lines[1])
+        self.wait_until(sent + timedelta(seconds=PAUSE_SECONDS))  # whatever the STOP's exit code: a stop may have taken effect
+        resumed = None
+        for attempt in range(PAUSE_CONT_RETRIES + 1):
+            if attempt:
+                self.p.sleep(PAUSE_CONT_RETRY_SECONDS)
+            script, arguments = (CONT_SCRIPT, (str(entry["pid"]),)) if entry["pid"] is not None else (CONT_ANY_SCRIPT, ())
+            cont_sent, cont_code, cont_text = self.pause_exec(pause, script, f"{entry['index']}-cont-{attempt + 1}", *arguments)
+            cont_lines = cont_text.split()
+            cont_time = self.pod_time(cont_lines[-1]) if cont_code == 0 and cont_lines else None
+            entry["cont_attempts"].append({"sent_at": cont_sent, "exit_code": cont_code, "pod_time": cont_time})
+            if cont_code == 0:
+                resumed = cont_time
+                break
+        if entry["stop_exit_code"] != 0 or not entry["cont_attempts"] or entry["cont_attempts"][-1]["exit_code"] != 0:
+            return False
+        if entry["stop_pod_time"] is None or resumed is None:
+            return False
+        entry["stop_length_seconds"] = round(resumed - entry["stop_pod_time"], 3)
+        return PAUSE_STOP_LENGTH_MINIMUM <= entry["stop_length_seconds"] <= PAUSE_STOP_LENGTH_MAXIMUM
+
+    def pause_end(self, pause):
+        """Join the thread and write pause.json (P5), once."""
+        if pause["thread"] is not None:
+            pause["thread"].join()
+        if pause["written"]:
+            return
+        directory = self.p.artifacts / pause["job"]
+        directory.mkdir(parents=True, exist_ok=True)
+        document = {"dialect": PAUSE_DIALECT, "pod": pause["pod"], "pod_uid": pause["pod_uid"],
+                    "start_line_returned_at": self.stamp(pause["start_line_returned_at"]),
+                    "pauses": [{"index": entry["index"], "scheduled_at": self.stamp(entry["scheduled_at"]), "stop_sent_at": self.stamp(entry["stop_sent_at"]),
+                                "stop_exit_code": entry["stop_exit_code"], "pid": entry["pid"], "stop_pod_time": entry["stop_pod_time"],
+                                "stop_length_seconds": entry["stop_length_seconds"],
+                                "cont_attempts": [{"sent_at": self.stamp(attempt["sent_at"]), "exit_code": attempt["exit_code"], "pod_time": attempt["pod_time"]}
+                                                  for attempt in entry["cont_attempts"]]}
+                               for entry in pause["pauses"]],
+                    "outcome": pause["outcome"]}
+        self.write_text(directory / "pause.json", json.dumps(document, sort_keys=True, indent=2, allow_nan=False) + "\n")
+        pause["written"] = True
 
     # -- the C06 replacement of the first subject instance (docs/operations/consumer-workflow.md S4b to S4d) -----------------------
 
@@ -1109,3 +1283,4 @@ class ConsumerRepeats:
 if __name__ == "__main__":
     for name in ("C01", "C18", "C06", "C04"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
+    print(f"C04 C1 worst_case_seconds={worst_case_seconds('C04', phase='C1')}")

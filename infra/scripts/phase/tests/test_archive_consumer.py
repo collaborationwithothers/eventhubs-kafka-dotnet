@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest import mock
 
@@ -1281,6 +1282,104 @@ class InstanceArchiveTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn(('monitoring_incomplete', 'missing job status', fixture.job(2, 'consumer-subject')),
                       [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+
+
+def pause_document(**changes):
+    """A `pause.json` as the C04 phase C1 workflow step writes it."""
+    entry = {'index': 1, 'scheduled_at': '2026-12-05T10:01:00.000Z', 'stop_sent_at': '2026-12-05T10:01:00.100Z', 'stop_exit_code': 0, 'pid': 4242,
+             'stop_pod_time': 5160.0, 'stop_length_seconds': 15.0,
+             'cont_attempts': [{'sent_at': '2026-12-05T10:01:15.100Z', 'exit_code': 0, 'pod_time': 5175.0}]}
+    document = {'dialect': 'c04_pause', 'pod': 'pod-a', 'pod_uid': 'uid-a', 'start_line_returned_at': '2026-12-05T10:00:00.000Z',
+                'pauses': [entry, {**entry, 'index': 2, 'scheduled_at': '2026-12-05T10:02:30.000Z'}], 'outcome': 'complete'}
+    document.update(changes)
+    return document
+
+
+class PauseArchiveTests(unittest.TestCase):
+    """Plan c04-redesign requirement W6: a C04 phase C1 subject's `pause.json` is archived under the kind `consumer_pause`, with closed keys."""
+    GAP = ('monitoring_incomplete', 'consumer pause contract')
+
+    def phase(self, factory=C04Phase, *args):
+        fixture = factory(*args)
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def write(self, fixture, document, repeat=1):
+        job = fixture.job(repeat, 'consumer-subject')
+        (fixture.h.artifacts / job / 'pause.json').write_bytes(encoded(document))
+        return job
+
+    def names(self, manifest, kind):
+        return [o['source']['name'] for o in manifest['objects'] if o['kind'] == kind]
+
+    def contract_gaps(self, manifest):
+        return [(g['code'], g['boundary']) for g in manifest['gaps'] if g['boundary'] == self.GAP[1]]
+
+    def test_a_valid_pause_file_is_archived(self):
+        fixture = self.phase(C04Phase, 'C1')
+        job = self.write(fixture, pause_document())
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(0, code)
+        self.assertEqual([f'{job}/pause.json'], self.names(manifest, 'consumer_pause'))
+        self.assertEqual([], manifest['gaps'])
+
+    def test_a_file_for_every_outcome_is_archived(self):
+        for outcome in ('complete', 'pause_failed', 'not_run'):
+            with self.subTest(outcome=outcome):
+                fixture = self.phase(C04Phase, 'C1')
+                job = self.write(fixture, pause_document(outcome=outcome))
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual([f'{job}/pause.json'], self.names(manifest, 'consumer_pause'))
+
+    def test_no_file_is_not_a_gap(self):
+        fixture = self.phase(C04Phase, 'C1')
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual((0, [], []), (code, self.names(manifest, 'consumer_pause'), manifest['gaps']))
+
+    def test_another_key_or_dialect_is_a_gap_and_is_not_archived(self):
+        top = pause_document()
+        top['extra'] = 1
+        entry = pause_document()
+        entry['pauses'][0]['extra'] = 1
+        attempt = pause_document()
+        attempt['pauses'][0]['cont_attempts'][0]['extra'] = 1
+        missing = pause_document()
+        del missing['pod_uid']
+        cases = {'top-level key': top, 'entry key': entry, 'attempt key': attempt, 'missing key': missing,
+                 'dialect of C06': pause_document(dialect='c06_pod_stop'), 'unknown outcome': pause_document(outcome='unknown'),
+                 'one pause': pause_document(pauses=pause_document()['pauses'][:1]), 'index out of order': pause_document(pauses=pause_document()['pauses'][::-1]),
+                 'four attempts': pause_document(pauses=[{**pause_document()['pauses'][0], 'cont_attempts': [pause_document()['pauses'][0]['cont_attempts'][0]] * 4},
+                                                         pause_document()['pauses'][1]]),
+                 'boolean pid': pause_document(pauses=[{**pause_document()['pauses'][0], 'pid': True}, pause_document()['pauses'][1]])}
+        for label, document in cases.items():
+            with self.subTest(label):
+                fixture = self.phase(C04Phase, 'C1')
+                job = self.write(fixture, document)
+                code, manifest, _ = fixture.run_archive()
+                self.assertEqual(1, code)
+                self.assertEqual([], self.names(manifest, 'consumer_pause'))
+                self.assertEqual([self.GAP], self.contract_gaps(manifest))
+                self.assertEqual([job], [g['expected_unit'] for g in manifest['gaps'] if g['boundary'] == self.GAP[1]])
+
+    def test_read_pause_rejects_with_invalid_archive_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'pause.json'
+            self.assertIsNone(archive.read_pause(path))
+            path.write_bytes(encoded(pause_document()))
+            self.assertEqual('c04_pause', archive.read_pause(path)['dialect'])
+            for document in (pause_document(dialect='c06_pod_stop'), {**pause_document(), 'extra': 1}):
+                path.write_bytes(encoded(document))
+                with self.assertRaises(archive.InvalidArchiveConfig):
+                    archive.read_pause(path)
+
+    def test_phase_c0_and_other_scenarios_do_not_read_the_file(self):
+        for factory, args in ((C04Phase, ('C0',)), (Phase, ('C03', 'C1'))):
+            with self.subTest(scenario=factory.__name__):
+                fixture = self.phase(factory, *args)
+                job = self.write(fixture, pause_document())
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual([], self.names(manifest, 'consumer_pause'))
+                self.assertEqual([], self.contract_gaps(manifest))
 
 
 if __name__ == '__main__':
