@@ -1,6 +1,17 @@
-Revision: 1
+Revision: 2
 
-First revision. It plans a redesigned C04 run for one more dispatch, as options for Hari with a recommendation each. It does not change the approved c04-run plan (`items/651/plan-c04-run.md`, revision 4 at `dbc7b9c598d9a32b65754a63dc3779be80a3f374`), whose five pull requests are merged.
+Changes since revision 1 (`a47e2db9eb577092a039dc9ce1fcef99935cd0fd`), applying [check 7438300459](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7438300459):
+- Findings 1 to 3 (`apply in revision`): the check's literal texts in 3.6 (renew basis), 2.4 (the verifier csproj carve-out) and section 7 (D-C0-3, D-C1-4, D-C1-5).
+- Finding 4: P2 and P3 now pin the exec scripts, which match only a process whose first argument's basename is `Parchwell.Enrichment`, so the exec's own shell cannot match; new requirement W8 and test run the exact scripts against a real child process; A7 also reads the image's entrypoint.
+- Finding 5: Q6 now offers the loop-threshold choice (2, met by the pauses alone, or 5), with the 3.8 text for each.
+- Finding 6: section 2 and Q10 state the gate: implementation starts only after Hari answers Q8, and no pull request of this plan merges before the verdict pull request for run 47503551219.
+- Finding 7: the witness window margin is recomputed by script from the run's pod times: at least 55 s, not 62 s (3.9, 3.10, D-C0-2, Q1).
+- P2-1: the other C04 lines of `scenario-contract.md` (2.1 item 6, the check's text). P2-2: `worst_case_seconds` gains a `phase` keyword. P2-3: P3 and P6 bound the stop length and say pause 2 does not run after pause 1 fails. P2-4: citations, and Q7's runs ran one after the other.
+- 10 (d) adds the `Lifecycle verification` route.
+
+This revision changes the workflow contract, a gate and the open questions, so it is design-changing and gets a fresh check.
+
+It plans a redesigned C04 run for one more dispatch, as options for Hari with a recommendation each. It does not change the approved c04-run plan (`items/651/plan-c04-run.md`, revision 4 at `dbc7b9c598d9a32b65754a63dc3779be80a3f374`), whose five pull requests are merged.
 
 # c04-redesign: a C04 run whose C0 repeats can be counted and whose C1 subject is made to time out
 
@@ -27,7 +38,7 @@ Evidence, not authority: [issue #736](https://github.com/collaborationwithothers
 
 ## 2. Scope
 
-An ordered set of three pull requests under docs/agents/factory.md "Item lifecycle" step 3 "Split by scope", for the recommended answers of section 11. Merge order: `c04r-design`, `c04r-workflow`, `c04r-expected`. Each touches a protected path or is a `verdict` pull request, so Hari merges each. If Hari picks another option in section 11, the plan is revised before implementation.
+An ordered set of three pull requests under docs/agents/factory.md "Item lifecycle" step 3 "Split by scope", for the recommended answers of section 11. Merge order: `c04r-design`, `c04r-workflow`, `c04r-expected`. Gate (Q10): implementation starts only after Hari answers Q8, and no pull request of this plan merges before the verdict pull request for run 47503551219 (#597 split entry 7) merges, because that verdict reads `scenarios/C04/expected.yaml`, the C04 definition and the latest mutation run as they are now (docs/agents/factory.md "Evidence pack", lines 197 and 209). Each touches a protected path or is a `verdict` pull request, so Hari merges each. If Hari picks another option in section 11, the plan is revised before implementation.
 
 ### 2.1 Pull request 1: `c04r-design` (branch `claude/651-c04r-design`)
 
@@ -37,13 +48,13 @@ Files allowed to change:
 3. `scenarios/C04/scenario.yaml` (3.3).
 4. `src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` and the contract record it fills in `src/Parchwell.Scenarios/Contracts/` (3.5).
 5. `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj` line 18, `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj` line 35, `src/Parchwell.Verifier/Parchwell.Verifier.csproj` line 35: one `Content` entry each for the new profile, beside the `c01-consumer.yaml` entry.
-6. `docs/operations/scenario-contract.md`: the window row at line 155 (C04 gets its own row, `420000`), check 4 at line 183, and the C04 pause declaration (3.5).
+6. `docs/operations/scenario-contract.md`: the C04 shape prose (line 151), the literal table (lines 169 to 172, and line 155, which splits into "`window_ms`, C03, C10, C01, C18 and C06 | `360000`" and "`window_ms`, C04 | `420000`", with new rows "`pause.after_start_line_ms`, C04, C1 | `[60000, 150000]`" and "`pause.duration_ms`, C04, C1 | `15000`"), check 4 (line 183), check 6 (line 185, whose C04 clause ends "and the C1 entry exactly `subject_instances`, `debug` and `pause`, a mapping with exactly `after_start_line_ms` and `duration_ms` (`consumer_processing_shape`, ...)") and check 7 (line 186, which gains "for C04 C1, `pause.after_start_line_ms` the flow sequence `[60000, 150000]` and `pause.duration_ms` the plain scalar `15000` (`consumer_processing_literal`, path `consumer_processing.configurations.C1.pause.<field>`)").
 7. Tests: `tests/Parchwell.Scenarios.Tests/C04ConsumerProcessingDefinitionTests.cs`, `tests/Parchwell.Scenarios.Tests/ConsumerProcessingDefinitionTests.cs`, the Enrichment and Verifier plan-source tests that load C04 (`tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ScenarioKillPlanSourceTests.cs`, `tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs`), one new LoadGen test file `tests/Parchwell.LoadGen.Tests/Host/C04LoadScheduleTests.cs`, and one new verifier test file `tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs` (6.1).
 8. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, only as `renew` writes it (3.6).
 
 ### 2.2 Pull request 2: `c04r-workflow` (branch `claude/651-c04r-workflow`)
 
-Files allowed to change: `infra/scripts/phase/consumer_repeat.py`, `infra/scripts/phase/archive.py`, `infra/scripts/phase/archive_pack.py` (only where it lists the subject's files, if it does), `infra/scripts/phase/tests/test_consumer_repeat.py`, the archive tests under `infra/scripts/phase/tests/` that cover `pod-stop.json`, and `docs/operations/consumer-workflow.md` (lines 42, 60 and the C04 rows).
+Files allowed to change: `infra/scripts/phase/consumer_repeat.py`, `infra/scripts/phase/archive.py`, `infra/scripts/phase/archive_pack.py` (only where it lists the subject's files, if it does), `infra/scripts/phase/tests/test_consumer_repeat.py`, a new `infra/scripts/phase/tests/test_c04_pause_scripts.py` (W8), the archive tests under `infra/scripts/phase/tests/` that cover `pod-stop.json`, and `docs/operations/consumer-workflow.md` (lines 42, 60 and the C04 rows).
 
 ### 2.3 Pull request 3: `c04r-expected` (branch `claude/651-c04r-expected`, label `verdict`)
 
@@ -51,7 +62,7 @@ Files allowed to change: `scenarios/C04/expected.yaml`, with exactly the text Ha
 
 ### 2.4 Paths that must not change
 
-Every file under `src/Parchwell.Verifier/` (no verifier source change; in particular the mutation targets `VerifyRun/Consumer/Judgement/ConsumerJudgement.cs`, `Judge/ConsumerPhaseEvidence.cs`, `VerifyRun/Consumer/ConsumerRepeatExtension.cs`, `VerifyRun/VerifyRunHandler.cs`, `Judge/PhaseJudge.cs`); `src/Parchwell.Enrichment/ConsumerProcessing/` (no worker change); `src/Parchwell.Kafka/`; `scenarios/profiles/c01-consumer.yaml` (shared by C01, C06 and C18); every other scenario's files; `.github/workflows/` (no workflow file changes; the pause lives in `infra/scripts/phase/`); `charts/`; `infra/` outside `infra/scripts/phase/`; `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py`, `c5_runtime.py` and `c5_campaign.py`; everything under `results/`.
+Every file under `src/Parchwell.Verifier/` except `Parchwell.Verifier.csproj`, which changes only as 2.1 item 5 states (no verifier source change; in particular the mutation targets `VerifyRun/Consumer/Judgement/ConsumerJudgement.cs`, `Judge/ConsumerPhaseEvidence.cs`, `VerifyRun/Consumer/ConsumerRepeatExtension.cs`, `VerifyRun/VerifyRunHandler.cs`, `Judge/PhaseJudge.cs`); `src/Parchwell.Enrichment/ConsumerProcessing/` (no worker change); `src/Parchwell.Kafka/`; `scenarios/profiles/c01-consumer.yaml` (shared by C01, C06 and C18); every other scenario's files; `.github/workflows/` (no workflow file changes; the pause lives in `infra/scripts/phase/`); `charts/`; `infra/` outside `infra/scripts/phase/`; `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py`, `c5_runtime.py` and `c5_campaign.py`; everything under `results/`.
 
 ## 3. External contracts
 
@@ -133,18 +144,42 @@ No other blueprint text changes. Section 12's C04 rows stay (section 11, Q5).
 
 ### 3.6 Mutation qualification
 
-`scenarios/C04/scenario.yaml`, `scenarios/profiles/*.yaml`, the `src/Parchwell.Scenarios` sources and the verifier test files are shared mutation inputs (`tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, `shared_inputs`); no target source changes (2.4). The implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base BASE_SHA --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`; if it reports the change relevant, `renew --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes."`, commits what it writes, and runs `check` again, which must report `qualified`. A target re-measurement is a stop (section 13). After `c04r-design` merges, mutation acceptance needs a passing campaign on `main` (docs/agents/factory.md "Evidence pack", line 209) before any C04 evidence pack that includes this change is published (section 11, Q7).
+`scenarios/C04/scenario.yaml`, `scenarios/profiles/*.yaml`, the `src/Parchwell.Scenarios` sources and the verifier test files are shared mutation inputs (`tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, `shared_inputs`); no target source changes (2.4). The implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base BASE_SHA --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`; if it reports the change relevant, `renew --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."`, commits what it writes, and runs `check` again, which must report `qualified`. A target re-measurement is a stop (section 13). After `c04r-design` merges, mutation acceptance needs a passing campaign on `main` (docs/agents/factory.md "Evidence pack", line 209) before any C04 evidence pack that includes this change is published (section 11, Q7).
 
 ### 3.7 Workflow contract (`c04r-workflow`)
 
-For C04 phase C1 only. C0 and every other scenario keep today's order; `test_c04_c1_generic` (`test_consumer_repeat.py` lines 1614 to 1622), which asserts C04 C1 runs no extra command, change to assert exactly the commands below.
+For C04 phase C1 only. C0 and every other scenario keep today's order; `test_c04_c1_generic` (`test_consumer_repeat.py` lines 1613 to 1621), which asserts C04 C1 runs no extra command, change to assert exactly the commands below.
 - P0. Prepare. Before the start line, read the subject's pod as `stop_prepare` does (`consumer_repeat.py` lines 453 to 485): exactly one Running pod of the subject Job, its name and uid recorded.
 - P1. Schedule. When the start line returns complete, record `start_line_returned_at` (UTC) and schedule pause k (k = 1, 2) at `start_line_returned_at` plus `PAUSE_AFTER_START_LINE_SECONDS` = (60, 150), on one thread started beside the load generator, as `stop_schedule` and `stop_delete` do (lines 487 to 504, `wait_until` lines 445 to 451). The constants equal the scenario's `after_start_line_ms` divided by 1000, and `PAUSE_SECONDS` = 15 equals `duration_ms` divided by 1000; a test loads `scenarios/C04/scenario.yaml` and asserts both.
-- P2. Stop. At each scheduled time: `kubectl exec -n parchwell <pod> -c enrichment-consumer --request-timeout=30s -- bash -c '<script>'` with a 60 s bound, where the script finds the one process in the container's shared process namespace whose `/proc/<pid>/cmdline` names `Parchwell.Enrichment`, prints its PID, and runs `kill -STOP <pid>`; zero or more than one match exits non-zero. Record the send time, exit code and PID.
-- P3. Resume. `PAUSE_SECONDS` after P2's send time, the same exec with `kill -CONT <pid>`. If it fails, retry it at most twice more, 5 s apart. Record each attempt.
-- P4. Join. The thread is joined after the load generator returns and before S6, as the stop thread is (lines 399 to 400). Its worst case (two waits, two bounded exec pairs with retries) is added to C04 C1's `worst_case_seconds` as `max(loadgen_ends, pause_thread_ends)`; `budget("C04", "C1")` keeps (7200, 5100) unless that sum exceeds 5100, in which case the implementer stops (section 13).
-- P5. Evidence. `pause.json` beside the subject's other files: a closed object with exactly `dialect` (`"c04_pause"`), `pod`, `pod_uid`, `start_line_returned_at`, `pauses` (a list of exactly two objects, each with exactly `index`, `scheduled_at`, `stop_sent_at`, `stop_exit_code`, `pid`, `cont_attempts` (a list of objects with exactly `sent_at` and `exit_code`)), and `outcome` (`"complete"` or `"pause_failed"`). Times are ISO 8601 UTC strings or null.
-- P6. Gate. WHEN `outcome` is `pause_failed` (any stop exit code not 0, no successful CONT, or P0 found no single Running pod), THEN verify is `not_attempted` with reason `consumer_pause_failed`, the subject Job is deleted and confirmed as at the end of a repeat, and later repeats still run. The workflow is the enforcer of the ADR text in 3.4, as it is for C0's end confirmation.
+- P2. Stop. At each scheduled time: `kubectl exec -n parchwell <pod> -c enrichment-consumer --request-timeout=30s -- bash -c "$STOP_SCRIPT"` with a 60 s bound, where `STOP_SCRIPT` is a module constant with exactly this text:
+
+  ```bash
+  m=""
+  for d in /proc/[0-9]*; do
+    p=${d#/proc/}
+    [ "$p" = "$$" ] && continue
+    IFS= read -r -d '' a0 < "$d/cmdline" 2>/dev/null || continue
+    [ "${a0##*/}" = "Parchwell.Enrichment" ] && m="$m $p"
+  done
+  set -- $m
+  [ "$#" -eq 1 ] || exit 3
+  echo "$1"
+  kill -STOP "$1"
+  ```
+
+  It matches only a process whose first `cmdline` field (its program) has the basename `Parchwell.Enrichment`; the exec's own `bash` has first field `bash`, so it cannot match. Zero or several matches exit 3. Record the send time, exit code and printed PID.
+- P3. Resume. `PAUSE_SECONDS` after P2's send time, whatever P2's exit code (a stop may have taken effect even if the exec failed), `kubectl exec ... -- bash -c "$CONT_SCRIPT" _ <pid>` with the same bounds, where `CONT_SCRIPT` is exactly:
+
+  ```bash
+  IFS= read -r -d '' a0 < "/proc/$1/cmdline" || exit 3
+  [ "${a0##*/}" = "Parchwell.Enrichment" ] || exit 3
+  kill -CONT "$1"
+  ```
+
+  When P2 printed no PID, the CONT exec runs `STOP_SCRIPT` with `-STOP` replaced by `-CONT` (constant `CONT_ANY_SCRIPT`). If it fails, retry it at most twice more, 5 s apart. Record each attempt. The stop length of a pause is the first successful CONT's send time minus the STOP's send time.
+- P4. Join. The thread is joined after the load generator returns and before S6, as the stop thread is (lines 399 to 400). Its worst case (two waits, two bounded exec pairs with retries) is added to `worst_case_seconds(scenario, phase="C0")`, which gains a `phase` keyword defaulting to `"C0"` so that `test_worst_case` keeps its C0 value, as `max(loadgen_ends, pause_thread_ends)` for `("C04", "C1")`; `budget("C04", "C1")` keeps (7200, 5100) unless that sum exceeds 5100, in which case the implementer stops (section 13).
+- P5. Evidence. `pause.json` beside the subject's other files: a closed object with exactly `dialect` (`"c04_pause"`), `pod`, `pod_uid`, `start_line_returned_at`, `pauses` (a list of exactly two objects, each with exactly `index`, `scheduled_at`, `stop_sent_at`, `stop_exit_code`, `pid`, `stop_length_seconds` (number or null), `cont_attempts` (a list of objects with exactly `sent_at` and `exit_code`)), and `outcome` (`"complete"` or `"pause_failed"`). Times are ISO 8601 UTC strings or null.
+- P6. Gate. WHEN `outcome` is `pause_failed` (any STOP exit code not 0, no successful CONT within three attempts, a stop length above 20 s, or P0 found no single Running pod; once a pause fails, the later pause does not run and its entry has null times), THEN verify is `not_attempted` with reason `consumer_pause_failed`, the subject Job is deleted and confirmed as at the end of a repeat, and later repeats still run. The workflow is the enforcer of the ADR text in 3.4, as it is for C0's end confirmation.
 - P7. Archive. `archive.py` admits `pause.json` for C04 C1 subject destinations with its closed keys, as `read_pod_stop` admits `pod-stop.json` (lines 1735 and 1848 to 1849), under artifact kind `consumer_pause`; any other key or dialect is `InvalidArchiveConfig`.
 
 ### 3.8 Proposed `scenarios/C04/expected.yaml` (Hari's decision, section 11 Q6)
@@ -170,7 +205,7 @@ Times from the load generator's container start t0 unless stated. Observed value
 | Every partition receives a document while the witness holds it | last documents start 275.0 to 329 s (computed, D5); margin over the latest observed takeover 85.2 s (computed) | Precondition of completion (3.1) |
 | Witness keeps up alone | 4 messages/s offered; at 100 ms processing the witness's capacity is above 4/s (inference: the observed rate bound after takeover was 3.75 to 8.25 per s at 200 ms) | Processed rows inside [start, end) and joined to the ledger (lines 63, 65) |
 | Load ends | t0 + 330 s | End line read by the verifier after the load (`VerifyRunHandler.cs` line 124 anchors the completion deadline at the high-watermark read) |
-| Witness window ends, closes, commits, writes completion | at least t0 + 392 s (window 420 s from a subscribe at most 28 s before t0; estimate), 62 s after load end | Witness ends with completion and no `kill_intent` (lines 76 to 77); final commit recorded and equal to the broker's value (lines 100 to 102) |
+| Witness window ends, closes, commits, writes completion | at least t0 + 388 s: window 420 s from a subscribe no earlier than the witness container start, which was 21 to 32 s before t0; the load ends about t0 + 332 to 333 s (the 2 to 3 s load generator overhead beyond its stage, observed, added to 330 s); margin at least 55 s (script `margin.py` over the five repeats' pod times; estimate) | Witness ends with completion and no `kill_intent` (lines 76 to 77); final commit recorded and equal to the broker's value (lines 100 to 102) |
 | Verify reads group offsets within 30 s of its end-line read | after the witness Job ends (`consumer_repeat.py` S7 then verify) | Not `consumer_completion_deadline` (line 95); every non-empty partition's committed offset at or beyond its end (line 103) |
 | `rebalance_events` boundary B | earliest registration + 420 s, before every member's final close (close is at its own subscribe + 420 s, after its registration) | Final close not counted (line 302) |
 
@@ -187,7 +222,7 @@ Can a repeat be counted? Yes, under these conditions, each listed as a deploymen
 | SIGCONT 15 s after SIGSTOP; the subject finds its session timed out, its member id is reset, its assignment is marked lost and revoked (S9), it records `lost`, rejoins; witness revoked and reassigned 16 to 31 | about t0 + 62 to 68 s, rebalance done within tens of seconds (inference) | `lost` accepted by the codec (`ConsumerArtifactCodec.cs` line 55); offsets of a lost assignment are never committed (S9), so no stale commit |
 | Pause 2 at start-line return + 150 s | about t0 + 137 to 143 s, last rebalance before about t0 + 203 s (estimate, using the 45 s worst rebalance pause seen in C0) | Same as pause 1 |
 | Every partition receives a document after the last ownership change | last documents 275.0 to 329 s (D5); margin at least 72 s (estimate) | Precondition of completion (3.1) |
-| Subject processes to its window end, closes, writes completion; the window is monotonic, so the 30 s of stops count against it (inference) | subject window end about t0 + 392 s | C1 subject: no `kill_intent`, completion receipt (lines 76 to 77) |
+| Subject processes to its window end, closes, writes completion; the window is monotonic, so the 30 s of stops count against it (inference) | subject window end at least t0 + 388 s (as the witness's, 3.9) | C1 subject: no `kill_intent`, completion receipt (lines 76 to 77) |
 | Commits: any commit the subject recorded as failed is excluded; the broker's final value comes from a later recorded commit, because every partition gets a document after the last ownership change | | Commit agreement (lines 100 to 102) |
 | Witness and subject final commits at or beyond end | after load end at t0 + 330 s | Frontier (line 103) |
 | H2 and H3 | witness revoked 2 per pause, so 4 (inference); loop threshold "witness revoked + lost >= 2" met; `member_consumer_errors` per member decides H3 | expected.yaml H2, H3; `rebalance_events` window bound B (line 302) |
@@ -216,7 +251,9 @@ Can a repeat be counted? Yes, if the pause runs (W1 to W3 make a failed pause vi
 - W4. WHEN the start line does not return complete, THEN no exec runs and the repeat follows today's path.
 - W5. WHEN the scenario is C04 phase C0, or any other scenario, THEN no exec runs (unchanged command lists).
 - W6. WHEN the archive reads a C04 C1 subject destination with a valid `pause.json`, THEN it is archived as `consumer_pause`; WHEN the file has another key or dialect, THEN `InvalidArchiveConfig`.
-- W7. WHEN `worst_case_seconds("C04")` for phase C1 is computed, THEN it equals the formula of P4, and stays at or below 5100.
+- W7. WHEN `worst_case_seconds("C04", phase="C1")` is computed, THEN it equals the formula of P4, and stays at or below 5100; `worst_case_seconds("C04")` stays 9151.
+- W8. WHEN `STOP_SCRIPT` runs under `bash` with one real child process whose program basename is `Parchwell.Enrichment`, THEN it exits 0, prints that PID, and the child's `/proc/<pid>/stat` state is `T`; WHEN `CONT_SCRIPT` then runs with that PID, THEN it exits 0 and the state is not `T`; WHEN there are zero or two such children, THEN `STOP_SCRIPT` exits 3 and stops nothing; WHEN `CONT_SCRIPT` gets the PID of a process with another program, THEN it exits 3.
+- W9. WHEN pause 1's STOP exits 0 and its first CONT is sent more than 20 s after the STOP, THEN `outcome` is `pause_failed` and pause 2 does not run.
 
 ### 4C. `c04r-expected`
 
@@ -257,7 +294,9 @@ Can a repeat be counted? Yes, if the pause runs (W1 to W3 make a failed pause vi
 | W4 | `test_c04_c1_no_pause_without_start_line` | no exec command |
 | W5 | the existing C0 and other-scenario command-list tests, unchanged | unchanged lists |
 | W6 | archive test beside the `pod-stop.json` tests | valid file archived as `consumer_pause`; extra key or dialect `c06_pod_stop` gives `InvalidArchiveConfig` |
-| W7 | `test_c04_c1_worst_case_includes_pause_thread` | value equal to P4's formula over the constants of lines 42 to 93; at most 5100 |
+| W7 | `test_c04_c1_worst_case_includes_pause_thread` | value equal to P4's formula over the constants of lines 42 to 93; at most 5100; `worst_case_seconds('C04')` 9151 |
+| W8 | `test_c04_pause_scripts.test_c04_pause_scripts_against_a_real_process` | copies `/bin/sleep` to a temporary `Parchwell.Enrichment` and starts it; runs the module constants under `bash` | STOP: exit 0, stdout the child's PID, stat state `T`; CONT: exit 0, state not `T`; no child: exit 3; two children: exit 3, neither stopped; CONT with the test's own PID: exit 3 |
+| W9 | `test_c04_c1_long_stop_fails` | fake clock: CONT sent 20.0 s after STOP passes, 20.1 s fails | 20.0 s: `complete`; 20.1 s: `pause_failed`, pause 2 entry with null times |
 | P1 | `test_c04_pause_constants_match_scenario` | (60, 150) and 15 equal `scenarios/C04/scenario.yaml` values divided by 1000 |
 
 ### 6.3 `c04r-expected`
@@ -268,13 +307,13 @@ E1: acceptance A2.
 
 None has an offline test that settles it. Each is listed under section 11 Q4 until Hari accepts it by name or a smoke settles it.
 - D-C0-1. The witness takes partitions 0 to 15 before 275 s after load start in every repeat. Evidence: 179.5 to 189.8 s in the five repeats of run 47503551219 (pods artifact, taken under load, members on fresh connections). The faster processing could shorten each instance's life slightly; it cannot lengthen the rebalance waits, which are bounded by the dead member's 30000 ms session timeout (inference).
-- D-C0-2. At 100 ms processing, one witness processes 4 messages per second and drains the backlog of its revoked periods (about 45 s at 2 per s each, inference) before its window ends 62 s after the load. Evidence: no measurement at 100 ms; at 200 ms the witness's rate after takeover was bounded at 3.75 to 8.25 per s (commit-tick bounds, idle after the load, open connections).
-- D-C0-3. Instances still reach their 20th message: the schedule is unchanged for the first 150 s (3.2), so yes for the observed instance times (inference).
+- D-C0-2. At 100 ms processing, one witness processes 4 messages per second and drains the backlog of its revoked periods (about 45 s at 2 per s each, inference) before its window ends, at least 55 s after the load (3.9). Evidence: no measurement at 100 ms; at 200 ms the witness's rate after takeover was bounded at 3.75 to 8.25 per s (commit-tick bounds, idle after the load, open connections).
+- D-C0-3. Instances still reach their 20th message: the schedule is unchanged for the first 150 s (3.2), so yes for the observed instance times (inference; the times are from run 47503551219, taken under load, members on fresh connections).
 - D-C1-1. The enrichment image (`mcr.microsoft.com/dotnet/aspnet:10.0.13-noble`, `Parchwell.Enrichment.csproj` line 8) has `bash` and reads `/proc`; acceptance A7 checks the base image offline. Not taken live.
 - D-C1-2. The workflow's Kubernetes identity may create `pods/exec` in namespace `parchwell`. The cluster uses Azure RBAC (`infra/cluster/aks.tf` lines 20 to 22) and no role for that principal is in the repository; the RBAC page names the subresource but not the verb (S11). Not taken live; Hari can read the principal's AKS role.
 - D-C1-3. A process in the subject's container running as UID 1654 can send SIGSTOP and SIGCONT to the worker, which runs as the same UID with all capabilities dropped (`charts/parchwell/templates/_consumer.tpl` lines 46, 50 to 66). The Kubernetes page says signalling another container's process "requires the SYS_PTRACE capability" (S10); whether that applies within the same container and UID is not verified. Not taken live.
-- D-C1-4. SIGSTOP stops the whole process, so librdkafka sends no heartbeat, and SIGCONT resumes it. POSIX and Linux sources could not be read in this session (section 9); unverified.
-- D-C1-5. After SIGCONT the subject detects its own session timeout, marks its assignment lost and rejoins (S9: "On a client-side session timeout ... the member id is reset, the assignment is marked lost, and its partitions are revoked"); how long the two rebalances take on Event Hubs with all members alive is not measured.
+- D-C1-4. SIGSTOP stops the whole process, so librdkafka sends no heartbeat, and SIGCONT resumes it. POSIX and Linux sources could not be read in this session (section 9); unverified. Not taken live. W8 shows it offline on the Linux CI runner for a real child process.
+- D-C1-5. After SIGCONT the subject detects its own session timeout, marks its assignment lost and rejoins (S9: "On a client-side session timeout ... the member id is reset, the assignment is marked lost, and its partitions are revoked"); how long the two rebalances take on Event Hubs with all members alive is not measured. Not taken live.
 
 ## 8. Acceptance commands
 
@@ -284,7 +323,7 @@ None has an offline test that settles it. Each is listed under section 11 Q4 unt
 - A4 (`c04r-workflow`): `python3 -m pytest infra/scripts/phase/tests infra/scripts/tests -q`; `bash infra/scripts/lifecycle/check-offline.sh`.
 - A5 (each): the hosted `.NET verification` check green on the final head.
 - A6 (`c04r-design`): the script of 3.1, kept outside the repository, prints for stage 330 s: minimum last-document start 275.0 on partition 28; 32 partitions at 275.0; 31 at 276.0; and for 150 s: 100.0. The D5 test is the committed form.
-- A7 (`c04r-design`): `docker run --rm --entrypoint bash mcr.microsoft.com/dotnet/aspnet:10.0.13-noble@<digest of Parchwell.Enrichment.csproj line 8> -c 'test -r /proc/1/cmdline && type kill'` exits 0, output in the implementation notes. If Docker is not available, the implementer records that and D-C1-1 stays open.
+- A7 (`c04r-workflow`): `docker run --rm --entrypoint bash mcr.microsoft.com/dotnet/aspnet:10.0.13-noble@<digest of Parchwell.Enrichment.csproj line 8> -c 'test -r /proc/1/cmdline && type kill'` exits 0; and the entrypoint of the enrichment image as published by `dotnet publish /t:PublishContainer` (`docker inspect --format '{{json .Config.Entrypoint}}'`, or the SDK's generated image configuration) is `["/app/Parchwell.Enrichment"]`. Output in the implementation notes. If Docker is not available, the implementer records that and D-C1-1 stays open.
 - A8 (each): `git diff --name-only <merge base>` lists only the files of section 2 for that pull request; an ASCII scan finds nothing.
 
 ## 9. Sources
@@ -308,21 +347,21 @@ Confirmed and inferred. Confirmed by a cited source: S2's statements; S6's sessi
 - (a) Steps whose effort scales with a number unknown at planning time: none in the pull requests. The mutation campaign is fixed at one companion and one coordinator dispatch (Q7); the dispatch at one (Q8). Cold-review rounds follow docs/agents/pull-requests.md rule 8.
 - (b) Stricter than the parent (the approved c04-run plan): the workflow gate P6 adds `consumer_pause_failed`, which makes a repeat without its fault uncounted; the c04-run plan had no fault. The window and profile become C04-specific where the parent shared C01's.
 - (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: none offline; D5 to D8 use the repository's own generator, CRC-32 helper and verifier fixtures. The live behaviour is listed in section 7.
-- (d) Routes: (1) the required `.NET verification` check, which runs every test changed (`.github/workflows/dotnet-verification.yml` lines 15 to 62) and the qualification check `c5_runtime.py check` (accepts shared-input changes after `renew`, `docs/operations/verifier-mutation.md` line 87, `c5_runtime.py` lines 1515 to 1545); (2) `docs-advisory.yml` for docs; (3) the mutation acceptance campaign on `main` (`verifier-c5-mutation-companion.yml`, `verifier-c5-mutation.yml`), which accepts any mutation-input change once it passes (docs/agents/factory.md line 209); (4) `scenario.yml` dispatch: the C04 options, artifacts and consumer route exist on `main` (lines 20, 84, 226, 537, 571); the pause is inside `consumer_repeat.py`, which the workflow already runs; it needs D-C1-1 to D-C1-3 at runtime (deployment assumptions); (5) the verifier and judge accept the redesigned repeats without code change (3.9, 3.10, D6, D7); (6) the archive admits `pause.json` only after W6; (7) the verdict route (#597 split entry 7) reads `expected.yaml` as changed by `c04r-expected`.
+- (d) Routes: (1) the required `.NET verification` check, which runs every test changed (`.github/workflows/dotnet-verification.yml` lines 15 to 63) and the qualification check `c5_runtime.py check` (accepts shared-input changes after `renew` with the C06 citation pair, `docs/operations/verifier-mutation.md` line 87, `c5_runtime.py` `renew` and `renew_v2` at lines 3694 and 3763, `additive_assessment_errors` at lines 3295 to 3346); (1a) the required `Lifecycle verification` check (`dotnet-verification.yml` line 211 runs `infra/scripts/tests`, whose `test_phase_bridge.py` discovers `infra/scripts/phase/tests`), which runs W1 to W8; (2) `docs-advisory.yml` for docs; (3) the mutation acceptance campaign on `main` (`verifier-c5-mutation-companion.yml`, `verifier-c5-mutation.yml`), which accepts any mutation-input change once it passes (docs/agents/factory.md line 209); (4) `scenario.yml` dispatch: the C04 options, artifacts and consumer route exist on `main` (lines 20, 84, 226, 537, 571); the pause is inside `consumer_repeat.py`, which the workflow already runs; it needs D-C1-1 to D-C1-3 at runtime (deployment assumptions); (5) the verifier and judge accept the redesigned repeats without code change (3.9, 3.10, D6, D7); (6) the archive admits `pause.json` only after W6; (7) the verdict route (#597 split entry 7) reads `expected.yaml` as changed by `c04r-expected`.
 
 ## 11. Open questions for Hari
 
 Each has a recommendation; none is decided.
-- Q1. C0 design. (a) Recommended: a C04-only profile, 330 s at 4 per s with 100 ms processing, and window 420000 (3.2, 3.3, 3.5): every partition gets a document 85 s after the latest observed takeover, and the witness's window ends 62 s after the load (estimates). (b) 300 s with window 360000 and 200 ms: no loader window change, but the margins fall to 37.7 s and about 32 s, and the witness's capacity at 200 ms is uncertain. (c) Keep C0 as is; H1 stays inconclusive. Rejected and not offered: letting the last instance survive (it changes a verifier target and still needs messages after its takeover), a C04-only completion rule (weakens docs/blueprint.md line 780), and `auto.offset.reset` `earliest` (reads earlier repeats' offsets, invalid by line 63).
+- Q1. C0 design. (a) Recommended: a C04-only profile, 330 s at 4 per s with 100 ms processing, and window 420000 (3.2, 3.3, 3.5): every partition gets a document 85 s after the latest observed takeover, and the witness's window ends at least 55 s after the load (estimates). (b) 300 s with window 360000 and 200 ms: no loader window change, but the margins fall to 37.7 s and about 32 s, and the witness's capacity at 200 ms is uncertain. (c) Keep C0 as is; H1 stays inconclusive. Rejected and not offered: letting the last instance survive (it changes a verifier target and still needs messages after its takeover), a C04-only completion rule (weakens docs/blueprint.md line 780), and `auto.offset.reset` `earliest` (reads earlier repeats' offsets, invalid by line 63).
 - Q2. C1 induction. (a) Recommended: the workflow pause by `kubectl exec` with SIGSTOP and SIGCONT, twice for 15 s (3.4, 3.7): 15 s exceeds 6000 ms and stays under the witness's 30000, it needs no new image and no chart change, and the worker is unchanged. (b) A Cilium network policy that blocks the subject's egress for 15 s: whether a new deny policy cuts established connections is not stated in the Cilium sources read. (c) A live Toxiproxy for the subject: a new image, a DNS override and the subject-only route, more code. (d) No induction: C1 stays as run; the verdict stays `untestable`.
 - Q3. Local rehearsal (control session's addition; issue #736). (a) Recommended: the targeted offline checks of this plan (D5 to D8) before the dispatch, and the full rehearsal under #736 on its own plan. (b) A full local rehearsal of C0 and C1 before the dispatch: a new multi-project test harness, the worker as a separate process with test seams, a subject-only Toxiproxy route, and a test-side orchestrator; estimate 1500 to 2500 lines over 2 to 4 pull requests (reader estimate, 2026-12-05, by analogy with `ComponentRunHarness.cs` and `B10AbruptVerifyHarness.cs`), with a new project or project reference that goes to Hari; Toxiproxy would rehearse a network stall, not the Azure SIGSTOP. (c) None.
 - Q4. Deployment assumptions D-C0-1 to D-C1-5. Recommended: accept them by name, with Hari first confirming D-C1-2 (the workflow principal's AKS role allows `pods/exec`); a failure of D-C1-1 to D-C1-4 is caught by P6 and makes C1 uncounted, not wrong. Alternative: a smoke dispatch before the run.
 - Q5. Scope. The pause resembles inventory amendment 1 item K08 (VM freeze; type D, "a platform freeze cannot be triggered", docs/blueprint.md line 1318). Recommended: C04 keeps its row; K08 stays traced; the text says a process stop is not a VM freeze (3.8).
-- Q6. Expected outcome: the 3.8 text, or Hari's own. Also the policy values it fixes: 330 s, 100 ms, 420000 ms, pauses at 60 s and 150 s, 15 s.
-- Q7. Mutation acceptance: one companion and one coordinator dispatch on `main` after `c04r-workflow` merges, with no merge between them (as decision 7433942021). Cost of the last campaign: 197 and 179 jobs, 10,361 job-minutes, about 49 minutes each, run together (jobs API sums, 2026-12-05).
+- Q6. Expected outcome: the 3.8 text, or Hari's own, and the policy values it fixes: 330 s, 100 ms, 420000 ms, pauses at 60 s and 150 s, 15 s, the 20 s stop-length bound of P6. Within it, the loop threshold, because each pause is expected to revoke the witness twice (inference, eager assignment, `BaselineSettingsCatalog.cs` line 147), so two pauses give about 4: (a) Recommended: keep "witness revoked + lost >= 2"; H3 then answers "do the members record no consumer error during rebalances induced by session time-outs?", and the text says so (3.8 as written). Every consumer-error row of the repeat counts, including any the subject records just after SIGCONT, because the guidance's claim is that no error appears when time-outs cause rebalances. (b) Raise it to "witness revoked + lost >= 5", one beyond the induced count, so a loop means rebalancing continued after the stops; H2's value text changes to that threshold and `untestable_when` to "no counted C1 repeat showed more rebalances than the two stops induced". Errors are counted the same way. (b) tests the self-sustaining loop the guide describes, and is likely to end `untestable` again (inference: nothing slows heartbeats after the stops).
+- Q7. Mutation acceptance: one companion and one coordinator dispatch on `main` after `c04r-workflow` merges, with no merge between them (as decision 7433942021). Cost of the last campaign: 197 and 179 jobs, 10,361 job-minutes, 49 minutes each, one after the other (07:11:54 to 08:01:17 and 08:16:26 to 09:05:02 UTC; jobs API, 2026-12-05).
 - Q8. The dispatch: one `scenario.yml` dispatch with scenario `C04` on `main` by the control session, after the campaign passes. Cost estimate from run 47503551219 (2026-12-05; basis: its 10,096 s wall time, including two 20 minute environment waits, and 7,659 s of job time; each repeat bounded by the window, so plus 60 s per repeat): about 10,700 s, 2.97 h wall, and 138 job-minutes, plus the AKS and ephemeral infrastructure time those cover. A failure of any part ends with no further dispatch and a handoff to Hari.
 - Q9. Blueprint amendment text of 3.4.
-- Q10. Order against the verdict: decision 7437844333 has the verdict proceed on run 47503551219 first. Recommended: keep that order; a redesigned run, if approved, publishes as its own later result (AGENTS.md "Verdict integrity": a published result shows the final run).
+- Q10. Order against the verdict: decision 7437844333 has the verdict proceed on run 47503551219 first. Recommended: keep that order, as a gate: implementation starts only after Hari answers Q8, and no pull request of this plan merges before the verdict pull request for run 47503551219 merges (section 2); a redesigned run, if approved, publishes as its own later result (AGENTS.md "Verdict integrity": a published result shows the final run).
 
 ## 12. Deferred work
 
@@ -331,7 +370,7 @@ Each has a recommendation; none is decided.
 
 ## 13. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope; when `check` asks for a target re-measurement; when a verifier or worker source would need to change; when `worst_case_seconds("C04")` for C1 exceeds 5100; when A7 fails; or when a fixture change falls outside the standing fixture rule.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope; when `check` asks for a target re-measurement; when a verifier or worker source would need to change; when `worst_case_seconds("C04", phase="C1")` exceeds 5100; when A7 fails or shows an entrypoint whose first argument is not `/app/Parchwell.Enrichment`; when W8 fails; or when a fixture change falls outside the standing fixture rule.
 
 ## 14. Size estimate
 
