@@ -136,8 +136,6 @@ jobs:
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
-      - name: Test the build-file gate
-        run: python3 -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
       - name: Check build files against the allowlist
         env:
           PARCHWELL_EVENT: ${{ github.event_name }}
@@ -149,12 +147,14 @@ jobs:
           case "$PARCHWELL_EVENT" in
             pull_request|merge_group)
               base=$(git merge-base "$PARCHWELL_HEAD_SHA" refs/remotes/origin/main)
-              python3 scripts/gate-route.py --gate G4 -- python3 scripts/build-file-gate.py check --base "$base" --head "$PARCHWELL_HEAD_SHA"
+              python3 -I scripts/gate-route.py --gate G4 -- python3 -I scripts/build-file-gate.py check --base "$base" --head "$PARCHWELL_HEAD_SHA"
               ;;
             *)
               echo "build-file-gate: not applied to $PARCHWELL_EVENT events"
               ;;
           esac
+      - name: Test the build-file gate
+        run: python3 -I -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
   dotnet-verification:
     name: .NET verification
     needs: [dotnet-tests, worker-images, build-file-gate]

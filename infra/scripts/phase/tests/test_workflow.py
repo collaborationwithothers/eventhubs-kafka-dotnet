@@ -853,7 +853,7 @@ class B10AbruptWorkflowTests(unittest.TestCase):
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
-        '.github/workflows/dotnet-verification.yml': '429159ccd5875ebfcc05f5a4992c0a21b0ae197c8411e4823edb9caa1a1fb67b',
+        '.github/workflows/dotnet-verification.yml': 'f2a905ac3a61736f6b74695da0f47c3021f59a6a6d9bba5592c39db9207e416f',
         '.github/workflows/scenario.yml': '716d87b96a2f5b57d249e7ed75bce1346f6fb89eddfb25d1ffc98f7c24d62357',
         '.github/workflows/sweeper.yml': 'fdff4a41ab1df0ade1c8e6d216adaeba6aba13dc6415b0b184de1101d7dc2234',
         '.github/workflows/verifier-c5-mutation.yml': '35ca316b4b016ef79e7433eb38251c1774fe04a3c819b94af07c5f916ef0e68a',
