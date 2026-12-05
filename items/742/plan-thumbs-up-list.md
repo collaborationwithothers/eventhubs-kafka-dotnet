@@ -1,9 +1,19 @@
 # Plan: thumbs-up-list (issue #742)
 
-Revision: r2
+Revision: r3
 Base commit: `7005e9aa15fa6da83caeade5ecd34364484c0f9b` (`main`)
 
 This plan narrows the decisions that need Hari's thumbs-up to five subjects: money and Azure runs, publication, scope, the hard safety rules, and merge gates. Every other decision that relaxes a gate or cap, accepts a risk by name or amends an approved plan is recorded without the confirmation line. The change is one pull request that edits two lines of docs/agents/factory.md; no script, skill or AGENTS.md text changes.
+
+## Changes since r2
+
+r2 was commit `538762e37177967a4b189bb31094ea12e947ed11`, checked in [plan check 7440852134](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440852134). This revision applies [decision 7440885261](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440885261):
+
+- Point 1: subject 2 in change 1 adds "or a path of class H4", "a validity rule or mutation acceptance under 'Evidence pack'", with the text r2 offered.
+- Point 3: subject 2 adds "a file under `/scenarios/`".
+- Point 4: change 1 adds, verbatim, `A reading session that cannot tell whether a decision recorded without that line touches one of the five treats it as unconfirmed.`; R3 and question (b) state it.
+- Point 2: "Goal and authority" records the read-back decision; "Open questions for Hari" states None.
+- The size estimate is recounted by script.
 
 ## Changes since r1
 
@@ -25,6 +35,7 @@ Authority, in creation order:
 
 1. The issue body of #742 (author `haripraghash-bot`, `author_association` `MEMBER`, `updated_at` read 2026-12-05). Its "Proposal" gives the direction: items 1 to 4.
 2. [Decision 7440616129](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440616129): plan this issue now, planning only. `scripts/decision-log.py --issue 742` reported "Confirmation: thumbs-up from haripraghash." on 2026-12-05.
+3. [decision 7440885261](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440885261): Hari answered the plan's open questions and the r2 check's two P2s in chat, recorded by the #687 control session. Points 1, 3 and 4 widen subject 2 and add the reading-session doubt rule; point 2 keeps the chat read-back as the only catch; point 5 allows one fresh check of this revision, then a return to Hari, and no further revision without his answer. The comment carries no confirmation line and states why: no point relaxes a gate or cap or accepts a risk by name.
 
 The [Control action 7440625207](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440625207) records the start of this session and carries no authority marker.
 
@@ -32,7 +43,7 @@ What the thumbs-up does today (issue body, "What the thumbs-up does today"): it 
 
 Strongest counterargument, stated for Hari. A decision outside the five subjects, recorded by `haripraghash-bot`, will have no proof of origin. An agent could record a plan amendment Hari never gave. Two facts limit that cost. First, the control session already approves plan amendments without a thumbs-up, for plans that "Control session" "Plan approval" does not reserve (docs/agents/factory.md line 181, "A revision of a plan approved under this section is an amendment that the control session may approve"). Second, most plans that touch the five subjects are reserved to Hari by that section's items 2, 3, 4, 8 and 9 (lines 161 to 169). Not all: no reserved path pattern covers `/infra/scripts/`, which holds `infra/scripts/lifecycle/lifecycle.sh` (hard safety rule 6; docs/agents/factory-implementation.md lines 48 and 84 to 87). A decision on such a plan still keeps the thumbs-up under subject 4. The residual is therefore an agent-recorded amendment, reorder or named risk inside work that touches none of the five subjects.
 
-How a wrong record is caught (issue item 3). The recording session shows Hari each recorded point, with the comment link, before it acts (`.agents/skills/implement-plan/SKILL.md` line 25, "Decisions given in chat"). Hari corrects a wrong record with a later `## Decision` (docs/agents/factory.md line 138, "A correction is a later `## Decision` comment"). Hari's later merge of a pull request is not a catch: Hari has stated that he reads neither plans nor diffs (issue body; docs/agents/factory-implementation.md "Merge autonomy" line 63). A record that no chat read-back showed Hari is checked by nothing. The plan states that residual in the rule text (R3). Whether to add a periodic digest is open question 2.
+How a wrong record is caught (issue item 3). The recording session shows Hari each recorded point, with the comment link, before it acts (`.agents/skills/implement-plan/SKILL.md` line 25, "Decisions given in chat"). Hari corrects a wrong record with a later `## Decision` (docs/agents/factory.md line 138, "A correction is a later `## Decision` comment"). Hari's later merge of a pull request is not a catch: Hari has stated that he reads neither plans nor diffs (issue body; docs/agents/factory-implementation.md "Merge autonomy" line 63). A record that no chat read-back showed Hari is checked by nothing. The plan states that residual in the rule text (R3). Hari decided that the read-back is the only catch for now, and that a digest issue is opened only if a wrong record without the line is ever found ([decision 7440885261](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440885261) point 2).
 
 Relation to the overlapping items (issue item 4):
 
@@ -71,7 +82,7 @@ R1. WHEN a decision relaxes a gate or cap, accepts a risk by name, or amends an 
 
 R2. WHEN such a decision touches none of the five subjects, THEN it is recorded without the line and needs no thumbs-up.
 
-R3. WHEN a recording session cannot tell whether a decision touches one of the five subjects, THEN it adds the line. WHEN a comment carries the line, THEN it needs the thumbs-up whatever it touches. WHEN a reading session finds a decision that touches one of the five subjects without the line, THEN it treats it as unconfirmed (unchanged sentence).
+R3. WHEN a recording session cannot tell whether a decision touches one of the five subjects, THEN it adds the line. WHEN a comment carries the line, THEN it needs the thumbs-up whatever it touches. WHEN a reading session finds a decision that touches one of the five subjects without the line, THEN it treats it as unconfirmed (unchanged sentence). WHEN a reading session cannot tell whether a decision recorded without the line touches one of the five, THEN it treats it as unconfirmed.
 
 R4. WHEN a decision is recorded without the line, THEN the rule text states the residual: a decision recorded without the line rests on the recording session's record alone, the chat read-back is its only check, and a record no read-back showed Hari is checked by nothing.
 
@@ -92,7 +103,7 @@ A decision that relaxes a gate or cap, accepts a risk by name, or amends an appr
 with exactly this text:
 
 ```text
-A decision that relaxes a gate or cap, accepts a risk by name, or amends an approved plan also needs a thumbs-up reaction from `haripraghash` on the comment that records it, which carries the line `Confirmation: thumbs-up required`, when it touches one of these five subjects: (1) money, or a run of a workflow that reaches Azure, judged from the workflow's file on `main`, which includes each such decision under AGENTS.md hard safety rule 8; (2) publication: a path or label of class H1 in docs/agents/factory-implementation.md "Merge autonomy", a verdict, or AGENTS.md GOVERNANCE "Verdict integrity"; (3) scope beyond the frozen inventory of docs/blueprint.md section 12, its deferred list included; (4) an AGENTS.md hard safety rule; (5) AGENTS.md GOVERNANCE "Merge rule", a gate or class of docs/agents/factory-implementation.md "Merge autonomy", or the closed list of agent-mergeable paths or a rule of the `main-protection` ruleset in its "Ruleset". A decision of that kind that touches none of the five, for example one that reorders tracked items, amends a plan, accepts a named risk inside a plan, or relaxes a cap on planning or review work, is recorded without that line and needs no thumbs-up. A recording session that cannot tell whether a decision touches one of the five adds the line, and a comment that carries the line needs the thumbs-up whatever it touches. Below, "such a decision" means a decision that needs that thumbs-up under this rule.
+A decision that relaxes a gate or cap, accepts a risk by name, or amends an approved plan also needs a thumbs-up reaction from `haripraghash` on the comment that records it, which carries the line `Confirmation: thumbs-up required`, when it touches one of these five subjects: (1) money, or a run of a workflow that reaches Azure, judged from the workflow's file on `main`, which includes each such decision under AGENTS.md hard safety rule 8; (2) publication: a path or label of class H1 or a path of class H4 in docs/agents/factory-implementation.md "Merge autonomy", a file under `/scenarios/`, a verdict, AGENTS.md GOVERNANCE "Verdict integrity", or a validity rule or mutation acceptance under "Evidence pack"; (3) scope beyond the frozen inventory of docs/blueprint.md section 12, its deferred list included; (4) an AGENTS.md hard safety rule; (5) AGENTS.md GOVERNANCE "Merge rule", a gate or class of docs/agents/factory-implementation.md "Merge autonomy", or the closed list of agent-mergeable paths or a rule of the `main-protection` ruleset in its "Ruleset". A decision of that kind that touches none of the five, for example one that reorders tracked items, amends a plan, accepts a named risk inside a plan, or relaxes a cap on planning or review work, is recorded without that line and needs no thumbs-up. A recording session that cannot tell whether a decision touches one of the five adds the line, and a comment that carries the line needs the thumbs-up whatever it touches. A reading session that cannot tell whether a decision recorded without that line touches one of the five treats it as unconfirmed. Below, "such a decision" means a decision that needs that thumbs-up under this rule.
 ```
 
 Change 2, docs/agents/factory.md line 138. Replace exactly this text:
@@ -153,7 +164,7 @@ None. The change is prose; nothing deployed reads it.
 
 (a) Steps whose effort scales with a number unknown at planning time: none. The change is three fixed text edits.
 
-(b) Where the plan is stricter than its authority: the issue body's "Proposal" is the parent direction; there is no item plan. The plan adds two rules the issue does not state: a recording session that cannot tell adds the line, and a comment that carries the line needs the thumbs-up whatever it touches. Both keep today's behaviour wherever the classification is in doubt, so a misclassified decision fails safe. Subject 2 names AGENTS.md GOVERNANCE "Verdict integrity" beside "verdicts", because that section holds the rules that guard verdicts. Subject 5 names AGENTS.md GOVERNANCE "Merge rule" beside "Merge autonomy" and "Ruleset", because the merge rule is the text those sections implement. Subject 2 cites class H1 of "Merge autonomy" instead of restating its paths, so the list stays closed and owned in one place; H1 is `/results/`, `expected.yaml`, `/README.md`, `/docs/traces/`, `/docs/research/` and the `verdict` label (docs/agents/factory-implementation.md line 84), which adds `/docs/traces/` and `/docs/research/` to the issue's list.
+(b) Where the plan is stricter than its authority: the issue body's "Proposal" is the parent direction; there is no item plan. The plan adds two rules the issue does not state: a recording session that cannot tell adds the line, and a comment that carries the line needs the thumbs-up whatever it touches. A third, added by [decision 7440885261](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440885261) point 4, makes a reading session that cannot tell treat an unlined decision as unconfirmed. Together they keep today's behaviour wherever either session is in doubt; a decision misclassified with confidence by both is not caught, and is the residual of R4. Subject 2 names AGENTS.md GOVERNANCE "Verdict integrity" beside "verdicts", because that section holds the rules that guard verdicts. Subject 5 names AGENTS.md GOVERNANCE "Merge rule" beside "Merge autonomy" and "Ruleset", because the merge rule is the text those sections implement. Subject 2 cites class H1 of "Merge autonomy" instead of restating its paths, so the list stays closed and owned in one place; H1 is `/results/`, `expected.yaml`, `/README.md`, `/docs/traces/`, `/docs/research/` and the `verdict` label (docs/agents/factory-implementation.md line 84), which adds `/docs/traces/` and `/docs/research/` to the issue's list.
 
 (c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none.
 
@@ -166,7 +177,7 @@ None. The change is prose; nothing deployed reads it.
 
 ## Size estimate
 
-Estimate, made 2026-12-05 from the literal changes above: 1 file, 2 lines changed (lines 7 and 138), about 290 words added, counted by script over the literal blocks. Size is reported, not enforced.
+Estimate, made 2026-12-05 from the literal changes above: 1 file, 2 lines changed (lines 7 and 138), about 330 words added, counted by script over the literal blocks. Size is reported, not enforced.
 
 ## Sources
 
@@ -182,8 +193,7 @@ External behaviour (plan-pr "Plan rules" rule 1): the plan relies on no Kafka, l
 
 ## Open questions for Hari
 
-1. Verdict-deciding rules outside class H1. Subject 2 follows the issue's list and does not name the verifier source (class H4, `/src/Parchwell.Verifier*/`), the validity rules of docs/agents/factory.md "Evidence pack", or mutation acceptance. A decision that relaxes one of those decides whether a published verdict is right, but would need no thumbs-up under this plan. Recommendation: include them. If Hari agrees, the revision replaces `a path or label of class H1 in docs/agents/factory-implementation.md "Merge autonomy", a verdict, or AGENTS.md GOVERNANCE "Verdict integrity"` in change 1 with `a path or label of class H1 or a path of class H4 in docs/agents/factory-implementation.md "Merge autonomy", a verdict, AGENTS.md GOVERNANCE "Verdict integrity", or a validity rule or mutation acceptance under "Evidence pack"`.
-2. Catching a wrong record. The plan relies on the chat read-back alone and states that a record no read-back showed Hari is checked by nothing. The alternative is a periodic digest of decisions recorded without the line, sent to Hari. That adds a script and a schedule, so it would be a separate issue, not this pull request. Recommendation: accept the read-back alone now, and open the digest issue only if a wrong record is found.
+None. [decision 7440885261](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440885261) answered both questions of r2: point 1 (subject 2 covers class H4, "Evidence pack" validity rules and mutation acceptance, applied in change 1) and point 2 (read-back only, no digest).
 
 ## Stop rule
 
