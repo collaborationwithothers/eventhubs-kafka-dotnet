@@ -2356,6 +2356,58 @@ class SessionUsageTests(unittest.TestCase):
                     else:
                         self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
 
+    def test_whole_session_requires_identity_for_model_corroboration(self):
+        cases = ((whole_claude_cloud, "witness-request-1", "ordinary-stop"),
+                 (whole_claude_cloud, "witness-request-5", "ordinary-stop"),
+                 (whole_claude_cloud, "log-request-1", "ordinary-stop"),
+                 (whole_claude_local, "witness-request-1", "stop"),
+                 (whole_claude_local, "typed-step-request-1", "stop"),
+                 (whole_codex, "witness-response-1", "root-task-complete"),
+                 (whole_antigravity, "witness-agent-root-12", "result-resumed"),
+                 (whole_antigravity, "witness-agent-child-5", "child-stop"))
+        for build, witness_id, before in cases:
+            (clean,) = self.whole_reports(self.whole_entry(build()))
+            for outcome in ("completed", "interrupted", "unknown", "failed"):
+                fixture = build()
+                with self.subTest(adapter=fixture.adapter, receipt=witness_id, outcome=outcome):
+                    witness = deepcopy(fixture.receipt_by_id(witness_id))
+                    witness["id"] = "unidentified-model-witness"
+                    fields = witness["details"]["source_fields"]
+                    message = "additional-native-message" if fields["native_message_id"] is not None else None
+                    fields.update(native_request_id=None, native_response_id=None, native_generation_index=None,
+                                  native_message_id=message, terminal_status=outcome)
+                    fixture.receipts.append(witness)
+                    fixture.move_receipts_before((witness["id"],), before)
+                    report = self.assert_whole_incomplete(fixture, "missing_model_steps")
+                    affected_scope = "main" if witness["owner_id"] == ROOT else "subagents"
+                    for scope in ("main", "subagents", "combined"):
+                        expected = dict(clean[scope])
+                        if scope in {affected_scope, "combined"}:
+                            expected["model_steps"] = None
+                        self.assertEqual(expected, report[scope])
+
+    def test_whole_session_reconciles_a_partial_claude_repeat_by_native_message(self):
+        cases = ((whole_claude_cloud, "request-1"), (whole_claude_cloud, "request-2"),
+                 (whole_claude_local, "request-1"))
+        for build, request in cases:
+            fixture = build()
+            with self.subTest(adapter=fixture.adapter, request=request):
+                (clean,) = self.whole_reports(self.whole_entry(fixture))
+                native_id = f"generation-{request}"
+                witness = deepcopy(fixture.receipt_by_id(f"witness-{request}"))
+                witness["id"] = "partial-model-witness"
+                details = witness["details"]
+                details["related_ids"] = []
+                fields = details["source_fields"]
+                fields.update(native_request_id=None, native_response_id=None)
+                fixture.receipts.append(witness)
+                fixture.move_receipts_before((witness["id"],), native_id)
+                self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+
+                fields["token_counters"][1] += 1
+                details["usage"]["output_tokens"] += 1
+                self.reject(self.whole_entry(fixture))
+
     def test_whole_session_antigravity_compares_raw_partition_without_a_total(self):
         for uncached_difference in (0, 1):
             with self.subTest(uncached_difference=uncached_difference):

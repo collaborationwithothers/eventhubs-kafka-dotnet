@@ -2378,8 +2378,33 @@ def whole_codex_in_turn(native, turns):
     return len(pair) == 2 and pair[True] < native["sequence"] < pair[False]
 
 
+WHOLE_RESPONSE_OUTCOMES = {
+    "completed": "completed", "success": "completed", "successfully_completed": "completed", "DONE": "completed",
+    "interrupted": "interrupted", "cancelled": "interrupted", "canceled": "interrupted", "failed": "failed",
+}
+
+
+def whole_record_response_evidence(session, row, known, outcome):
+    fields = whole_fields(row)
+    metadata = ("native_model", "native_turn_id", "native_request_id", "native_message_id",
+                "native_attempt_id", "native_attempt_count", "native_total_tokens")
+    if session.adapter.startswith("claude-"):
+        metadata += ("source_class",)
+    for key in metadata:
+        if fields[key] is not None:
+            indexed(known, key, fields[key])
+    if fields["attempt_ordinals"]:
+        indexed(known, "attempt_ordinals", fields["attempt_ordinals"])
+    if outcome is not None:
+        indexed(known, "outcome", outcome)
+    for semantics, values in (("normalized", whole_tokens(row, session)), ("raw", whole_partition_raw(session, row))):
+        for index, value in enumerate(values):
+            if value is not None:
+                indexed(known, (semantics, index), value)
+
+
 def whole_reconcile_native_responses(session, receipts):
-    """Validate known source identities and counters before using generation projections."""
+    """Validate source response evidence before using generation projections."""
     native_event, witness_events = WHOLE_GENERATION_EVENTS[session.adapter]
     claude = session.adapter.startswith("claude-")
     if session.adapter == "claude-local":
@@ -2390,6 +2415,7 @@ def whole_reconcile_native_responses(session, receipts):
     native_responses = set()
     corroborated_responses = set()
     evidence = defaultdict(dict)
+    unidentified = []
     for row in receipts.values():
         event = whole_event(row)
         native = row["kind"] == "generation" and event == native_event
@@ -2400,6 +2426,7 @@ def whole_reconcile_native_responses(session, receipts):
         fields = whole_fields(row)
         if (row["owner_id"], row["session_id"]) != (fields["native_agent_id"], fields["native_session_id"]):
             raise SourceError
+        outcome = WHOLE_RESPONSE_OUTCOMES.get(fields["terminal_status"])
         response = fields["native_response_id"]
         if session.adapter == "antigravity-local":
             response = whole_ag_response_identity(row)
@@ -2410,6 +2437,8 @@ def whole_reconcile_native_responses(session, receipts):
             if witness and response is None:
                 response = request
         if response is None:
+            if not replay_witness:
+                unidentified.append((row, witness, outcome))
             continue
         if native:
             native_rows[row["id"]] = row
@@ -2422,28 +2451,28 @@ def whole_reconcile_native_responses(session, receipts):
         if replay_witness:
             # Exact owner conflicts are fatal even if the replay lineage later fails.
             continue
-        metadata = ("native_model", "native_turn_id", "native_request_id", "native_message_id",
-                    "native_attempt_id", "native_attempt_count", "native_total_tokens")
-        if claude:
-            metadata += ("source_class",)
-        for key in metadata:
-            if fields[key] is not None:
-                indexed(known, key, fields[key])
-        if fields["attempt_ordinals"]:
-            indexed(known, "attempt_ordinals", fields["attempt_ordinals"])
-        outcome = fields["terminal_status"]
-        if outcome in {"completed", "success", "successfully_completed", "DONE"}:
-            indexed(known, "outcome", "completed")
-        elif outcome in {"interrupted", "cancelled", "canceled"}:
-            indexed(known, "outcome", "interrupted")
-        elif outcome == "failed":
-            indexed(known, "outcome", "failed")
-        for semantics, values in (("normalized", whole_tokens(row, session)), ("raw", whole_partition_raw(session, row))):
-            for index, value in enumerate(values):
-                if value is not None:
-                    indexed(known, (semantics, index), value)
+        whole_record_response_evidence(session, row, known, outcome)
+
+    # A Claude transcript fragment may omit request IDs but repeat a proved message.
+    messages = defaultdict(list)
+    if claude and unidentified:
+        for response in native_responses:
+            known = evidence[response]
+            message = known.get("native_message_id")
+            if message is not None:
+                messages[known["owner"], known["scope"], message].append(response)
+    unidentified_owners = set()
+    for row, witness, outcome in unidentified:
+        owner = row["owner_id"]
+        key = (owner, row["session_id"], whole_fields(row)["native_message_id"])
+        matches = messages.get(key, ()) if witness else ()
+        if len(matches) == 1:
+            whole_record_response_evidence(session, row, evidence[matches[0]], outcome)
+        else:
+            whole_tokens(row, session)
+            unidentified_owners.add(owner)
     unmatched_owners = {evidence[response]["owner"] for response in corroborated_responses - native_responses}
-    return native_rows, unmatched_owners
+    return native_rows, unmatched_owners, unidentified_owners
 
 
 def whole_generations(session, data, receipts, window, codex_turns):
@@ -2451,9 +2480,11 @@ def whole_generations(session, data, receipts, window, codex_turns):
     cloud_logs = whole_cloud_logs(session, receipts)
     by_response = {}
     used = set()
-    native_rows, unmatched_owners = whole_reconcile_native_responses(session, receipts)
+    native_rows, unmatched_owners, unidentified_owners = whole_reconcile_native_responses(session, receipts)
     for owner in unmatched_owners:
         window.uncertain[owner].add("source_incomplete")
+    for owner in unidentified_owners:
+        window.uncertain[owner].add("missing_model_steps")
     agent_bounds = {row["agent_id"]: (receipts.get(row["start"]), receipts.get(row["stop"]))
                     for row in data["agents"]}
     close = data["window"]["native_system"].get("cloud_close")
