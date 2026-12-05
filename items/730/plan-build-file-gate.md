@@ -1,10 +1,20 @@
 # Build-file gate contract-grade plan
 
-Revision: 2. Base commit: `main` at `27e8dc70825ed79bee03b54bbc0663f92d7070a0`.
+Revision: 3. Base commit: `main` at `7005e9aa15fa6da83caeade5ecd34364484c0f9b`. Between `27e8dc70825ed79bee03b54bbc0663f92d7070a0` (the base of revisions 1 and 2) and this commit, no file this plan changes or cites by line changed except docs/agents/factory-implementation.md line 9, which the plan does not cite (`git diff --stat` between the two).
 
 This plan covers one pull request, `build-file-gate`. It adds G4 of docs/agents/factory-implementation.md "Merge autonomy": a script, run by a new job that the required ".NET verification" check depends on, that fails a pull request changing a project file, solution file or NuGet lock file in any way other than adding or removing an allowlisted reference, plus the lock file change that reference change causes. No path becomes agent-mergeable here; admission of project files is a later pull request under that section.
 
 ## 1. What changed
+
+Revision 3. Changes since revision 2 (commit `844ec82f459fd921353932a0e50a69f699a707bd`), applying [decision 7440554728](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7440554728), which answers [handoff 7439565839](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7439565839) and carries Hari's confirmed thumbs-up:
+- Point 1: handoff findings A1 to A4 applied with their quoted texts: test T14g replaced (section 6), A1's evidence states the connection condition (section 10), R9b checks deletion before parsing (section 5), and the estimate says 39 test IDs (section 3).
+- Point 2: E3 adds `--text` after `--binary` in the gate diff and changed-lines commands; new requirement R5b and failure name `not-text`; new test T29.
+- Point 3: `docs/engineering/dotnet-verification.md` joins the scope with the three literal changes of E9; the coordination with the #17 review-gate pull request is in section 11.
+- Point 4: deployment assumption A1 is accepted by name; section 10 records it and Q1 is answered.
+- Points 5 to 7: Q2 (allowlist empty), Q3 (one exception file and hash per gate) and Q4 (restore on `main`'s tree plus gate-passed allowlisted lines meets the G2 clause) are answered in section 16.
+- The base commit moves to `7005e9aa15fa6da83caeade5ecd34364484c0f9b`; the files the plan changes or cites are unchanged there (header).
+
+These change contracts, requirements, scope and the test map, so this revision gets a fresh check (decision 7440554728 point 8; docs/agents/factory.md "Item lifecycle" step 1).
 
 Revision 2. Changes since revision 1 (commit `62c20608417a52bdc9e2504a7213d45ec6f62c3c`), applying [check 7439382177](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7439382177):
 - Finding 1: `infra/scripts/phase/tests/test_workflow.py` line 856 pins the SHA-256 of `dotnet-verification.yml`, asserted at lines 987 to 990 and run by "Lifecycle verification" through `infra/scripts/tests/test_phase_bridge.py`. It joins the scope (E7), section 8 (d) and A3.
@@ -25,10 +35,11 @@ Goal: G4 meets bar conditions 1 to 3 of docs/agents/factory-implementation.md "M
 
 Authority, in creation order. `python3 scripts/decision-log.py --issue 730` lists one decision and exits 0.
 
-1. [Issue body](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730), author `haripraghash-bot` (`MEMBER`), `updated_at` 2026-12-05T13:54:58Z. Its acceptance text is the requirement source of this plan. It opens "as G2 (#728)"; the G2 acceptance in [#728](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/728)'s body says the check "reads files through git only, never builds or runs pull request code". How this plan meets that is section 9 and Q4.
+1. [Issue body](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730), author `haripraghash-bot` (`MEMBER`), `updated_at` 2026-12-05T13:54:58Z. Its acceptance text is the requirement source of this plan. It opens "as G2 (#728)"; the G2 acceptance in [#728](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/728)'s body says the check "reads files through git only, never builds or runs pull request code". How this plan meets that is section 9; Hari confirmed that reading in decision 7440554728 point 7.
 2. [Decision 7439088545](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7439088545), 2026-12-05T13:51:15Z, `Confirmation: thumbs-up required`; the decision log reports Hari's thumbs-up. It authorizes planning now. Implementation needs Hari's `## Approval` of a checked revision and his `ready-for-agent` label.
+3. [Decision 7440554728](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7440554728), 2026-12-05T15:35:07Z, `Confirmation: thumbs-up required`; the decision log reports Hari's thumbs-up. Its points 1 to 8 are applied as section 1 lists. It approves no plan.
 
-Other comments: [control action 7439137125](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7439137125) carries no marker line, so it is evidence only. It records that `ready-for-agent` was applied at 2026-12-05T13:54:11Z, before any plan existed; this plan does not treat that label as approval of this plan. Plan comment 7439274805 and check 7439382177 are this plan's own record.
+Other comments: [control action 7439137125](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7439137125) carries no marker line, so it is evidence only. It records that `ready-for-agent` was applied at 2026-12-05T13:54:11Z, before any plan existed; this plan does not treat that label as approval of this plan. Plan comment 7439274805, checks 7439382177 and 7439549744, and handoff 7439565839 are this plan's own record; the handoff binds only as decision 7440554728 adopts it. [Control action 7440573867](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7440573867) carries no marker line and is evidence only.
 
 Context, not authority, because no decision on this issue links and adopts it (docs/agents/factory.md "Item lifecycle" step 3):
 - docs/agents/factory-implementation.md "Merge autonomy" on the base commit, lines 61 to 103: the bar (lines 65 to 69), the G4 row (line 76), the exception route (line 78), class H2 (line 85) and A1 (line 88).
@@ -46,14 +57,15 @@ Files allowed to change:
 - `scripts/tests/test_build_file_gate.py` (new)
 - `.github/workflows/dotnet-verification.yml` (E5 only)
 - `infra/scripts/phase/tests/test_workflow.py` (E7 only)
+- `docs/engineering/dotnet-verification.md` (E9 only)
 
 `.github/workflows/dotnet-verification.yml` has no committed copy under `docs/operations/workflows/` (listing of that folder on the base commit), so AGENTS.md hard safety rule 8's byte-copy clause does not apply.
 
-Paths that must not change: every other path, in particular `Directory.Build.props`, `Directory.Packages.props`, every `*.csproj`, `*.sln*` and lock file, `scripts/check-dotnet-matrix.py` and its tests, `scripts/verify-dotnet.sh`, `scripts/verify-worker-images.sh`, `infra/scripts/lifecycle/check-offline.sh`, `docs/`, AGENTS.md, CLAUDE.md, and in the workflow its triggers, permissions, and every job and step that E5 does not name. The pull request changes no ruleset setting and no required-reviewer pattern.
+Paths that must not change: every other path, in particular `Directory.Build.props`, `Directory.Packages.props`, every `*.csproj`, `*.sln*` and lock file, `scripts/check-dotnet-matrix.py` and its tests, `scripts/verify-dotnet.sh`, `scripts/verify-worker-images.sh`, `infra/scripts/lifecycle/check-offline.sh`, every file under `docs/` other than the E9 lines, AGENTS.md, CLAUDE.md, and in the workflow its triggers, permissions, and every job and step that E5 does not name. The pull request changes no ruleset setting and no required-reviewer pattern.
 
-`/scripts/` and `/.*/` are Hari-only paths ("Ruleset" line 48), so Hari merges, as the issue body says.
+`/scripts/`, `/.*/` and `/docs/` are Hari-only paths ("Ruleset" line 48), so Hari merges, as the issue body says.
 
-Size estimate (estimate, 2026-12-05; basis: about 35 tests at about 12 lines each, a script of about 400 lines, 40 workflow lines): 6 files, about 900 changed lines. Reported, not enforced.
+Size estimate (estimate, 2026-12-05; basis: 39 test IDs at about 12 lines each, a script of about 400 lines, 40 workflow lines): 7 files, about 950 changed lines. Reported, not enforced.
 
 ## 4. External contracts
 
@@ -67,9 +79,9 @@ E2. Scope of the gate. A path is a build file when its last component, compared 
 
 E3. Diff definitions. Every git call sets the environment `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null`.
 - Changed build files: `git diff --name-status --no-renames -z <base> <head>`, filtered by E2.
-- Gate diff: the stdout bytes of `git -c core.quotePath=true diff --no-color --no-ext-diff --no-textconv --no-renames --full-index --binary --diff-algorithm=myers --indent-heuristic --unified=3 --src-prefix=a/ --dst-prefix=b/ <base> <head> -- <changed build file paths, sorted by byte value>`.
+- Gate diff: the stdout bytes of `git -c core.quotePath=true diff --no-color --no-ext-diff --no-textconv --no-renames --full-index --binary --text --diff-algorithm=myers --indent-heuristic --unified=3 --src-prefix=a/ --dst-prefix=b/ <base> <head> -- <changed build file paths, sorted by byte value>`.
 - Diff hash: lowercase hex SHA-256 of the gate diff bytes. `hash` prints exactly that hash and a newline, exit 0; with no changed build files it prints the hash of the empty byte string.
-- Changed lines: the same command as the gate diff with `--unified=0`, read per file; an added line has its head line number, a removed line its base line number.
+- Changed lines: the same command as the gate diff, `--text` included, with `--unified=0`, read per file; an added line has its head line number, a removed line its base line number.
 
 E4. Allowlist and exception file formats. UTF-8 text. Blank lines and lines whose first non-space character is `#` are ignored.
 - Allowlist entry: the line with leading and trailing spaces and tabs removed. It must start with `<PackageReference Include="`, `<ProjectReference Include="` or `<Project Path="`, end with `/>`, and not contain `versionoverride` in any case. Any other line makes the file invalid.
@@ -88,7 +100,7 @@ Initial content of `scripts/build-file-exceptions.txt`, exactly:
 # One entry per line: the 64-character diff hash that `python3 scripts/build-file-gate.py hash` prints, then a space and a reason.
 # The gate passes a change whose diff hash is listed. A change to this file is a change under scripts/, so Hari merges it.
 ```
-Both lists start empty (open question Q2).
+Both lists start empty (decision 7440554728 points 5 and 6).
 
 E5. Workflow, `.github/workflows/dotnet-verification.yml`. Three edits, nothing else.
 
@@ -136,7 +148,7 @@ The `uses:` pins are the ones the same file already uses (checkout at lines 51, 
 
 E6. Output. Every line starts `build-file-gate: `. Finding lines, one per finding, ordered by path in byte order, then by line number; at the same path and line, a removed line comes before an added line, then findings follow the order of the names below:
 `build-file-gate: FAIL <name> <path>:<line>: <detail>`
-with `<line>` `0` for a whole-file finding. Names: `file-added`, `file-deleted`, `file-type-changed`, `not-xml`, `unlisted-line`, `misplaced-element`, `version-override`, `lock-without-reference-change`, `lock-not-json`, `lock-not-regenerated`. Details, exactly: `unlisted-line` and `misplaced-element` `added '<text>'` or `removed '<text>'`, with `<text>` the stripped line; `file-added` `added`; `file-deleted` `deleted`; `file-type-changed` `mode <base mode> to <head mode>`; `not-xml` `not well-formed XML at base` or `not well-formed XML at head` (base checked first); `version-override` `VersionOverride`; `lock-without-reference-change` `no allowlisted reference change in this diff`; `lock-not-json` `not JSON at head` or `not JSON after restore`; `lock-not-regenerated` `differs from restore output`, `deleted by restore` or `untracked`.
+with `<line>` `0` for a whole-file finding. Names: `file-added`, `file-deleted`, `file-type-changed`, `not-xml`, `not-text`, `unlisted-line`, `misplaced-element`, `version-override`, `lock-without-reference-change`, `lock-not-json`, `lock-not-regenerated`. Details, exactly: `unlisted-line` and `misplaced-element` `added '<text>'` or `removed '<text>'`, with `<text>` the stripped line; `file-added` `added`; `file-deleted` `deleted`; `file-type-changed` `mode <base mode> to <head mode>`; `not-xml` `not well-formed XML at base` or `not well-formed XML at head` (base checked first); `not-text` `binary diff`; `version-override` `VersionOverride`; `lock-without-reference-change` `no allowlisted reference change in this diff`; `lock-not-json` `not JSON at head` or `not JSON after restore`; `lock-not-regenerated` `differs from restore output`, `deleted by restore` or `untracked`.
 
 Last line, exactly one of:
 - `build-file-gate: no build files changed` (exit 0)
@@ -153,6 +165,11 @@ E8. Default restore commands, run in order in the regeneration worktree:
 
 A tracked lock file named `packages.<x>.lock.json` with `<x>` other than `linux-x64`, or one whose directory holds no single `*.csproj`, has no regeneration rule: when R9b runs it gets `lock-not-regenerated` with detail `differs from restore output`, because restore cannot produce it. None exists on the base commit (`git ls-files '*lock.json'`).
 
+E9. `docs/engineering/dotnet-verification.md`, three changes, nothing else in the file:
+- line 175: `it has three kinds of .NET job:` becomes `it has four kinds of .NET job:`;
+- after line 178 (the `Worker image smoke` bullet), insert the bullet `- `Build-file gate` runs `scripts/build-file-gate.py` against the merge base with `main` (docs/agents/factory-implementation.md "Merge autonomy", G4).`;
+- line 179: `fails unless both other jobs succeeded` becomes `fails unless the other three jobs succeeded`.
+
 ## 5. Requirements
 
 R1. WHEN no build file changed, THEN the gate prints `no build files changed` and exits 0, without reading the allowlist or exception file or running restore.
@@ -165,6 +182,8 @@ R4. WHEN a build file is added, deleted, or changes file mode or type (name-stat
 
 R5. WHEN a modified project or solution file is not UTF-8 or not well-formed XML at base or at head, THEN finding `not-xml` at line 0, and no line rule runs on that file.
 
+R5b. WHEN the changed-lines diff (E3) of a modified build file contains `GIT binary patch` or `Binary files`, THEN finding `not-text` at line 0, detail `binary diff`, and no line rule runs on that file.
+
 R6. WHEN a modified project file's head text contains `versionoverride` in any case, THEN finding `version-override` at the first such head line, whatever the allowlist holds.
 
 R7. WHEN a modified project, solution or other solution file has a changed line (E3) whose stripped text, after removing one trailing carriage return, is not an allowlist entry of the kind that file accepts, THEN finding `unlisted-line`. A project file accepts `<PackageReference Include="` and `<ProjectReference Include="` entries; a solution file accepts `<Project Path="` entries; an other solution file accepts none. A blank changed line is unlisted.
@@ -173,8 +192,8 @@ R8. WHEN a changed line matches an accepted entry but, in the file version that 
 
 R9. Lock files. A reference change is a changed line of a modified project file that passed R7 and R8 as a `PackageReference` or `ProjectReference` entry.
 - (a) WHEN at least one lock file is modified and the diff holds no reference change, THEN each modified lock file gets `lock-without-reference-change` at line 0, and restore does not run.
-- (b) WHEN rules R4 to R8 and R9a found nothing, and the diff holds a reference change or a modified lock file, THEN the gate regenerates. It adds a detached git worktree of `<base>` in a new temporary directory, writes into it the head content of every modified project and solution file, runs the restore commands (E1, E8), and removes the worktree afterwards whatever the outcome. Then, for every lock file tracked at head: if its head content or its regenerated content does not parse as JSON, finding `lock-not-json` (`not JSON at head` checked first); otherwise, if restore deleted it, `lock-not-regenerated` with `deleted by restore`; otherwise, if the two parse to different values, `lock-not-regenerated` with `differs from restore output`. Each lock file present in the worktree after restore that head does not track gets `lock-not-regenerated` with `untracked`.
-- (c) WHEN R4 to R8 found anything, THEN R9b does not run; the pull request is already rejected.
+- (b) WHEN rules R4 to R8 and R9a found nothing, and the diff holds a reference change or a modified lock file, THEN the gate regenerates. It adds a detached git worktree of `<base>` in a new temporary directory, writes into it the head content of every modified project and solution file, runs the restore commands (E1, E8), and removes the worktree afterwards whatever the outcome. Then, for every lock file tracked at head: if restore deleted it, `lock-not-regenerated` with `deleted by restore`; otherwise, if its head content or its regenerated content does not parse as JSON, finding `lock-not-json` (`not JSON at head` checked first); otherwise, if the two parse to different values, `lock-not-regenerated` with `differs from restore output`. Each lock file present in the worktree after restore that head does not track gets `lock-not-regenerated` with `untracked`.
+- (c) WHEN R4 to R8 found anything, THEN R9b does not run; the pull request is already rejected. Here and in R9b, "R4 to R8" includes R5b.
 This is the rule by which "the lock file change that the reference change causes" is defined: the lock files NuGet writes when it re-evaluates `main`'s tree with only the allowlisted reference lines changed (section 9).
 
 R10. WHEN any finding exists, THEN the gate prints every finding, then `rejected: findings <k>, diff hash <hash>`, and exits 1. Otherwise `passed: <n> build files checked`, exit 0, with `<n>` the number of changed build files.
@@ -260,7 +279,7 @@ The test exception file holds only a comment line unless a test says otherwise. 
 | T14d | R9b | T12; after the run the test runs `git worktree list --porcelain` in the fixture repository | exactly one `worktree` line, and the temporary worktree directory no longer exists |
 | T14e | R9b | T9's change with no lock change, and a fake restore that writes L1 to `a/packages.lock.json` | rejected, k 1: `FAIL lock-not-regenerated a/packages.lock.json:0: differs from restore output` |
 | T14f | R9b | as T12, and the fake restore deletes `b/packages.lock.json` | rejected, k 1: `FAIL lock-not-regenerated b/packages.lock.json:0: deleted by restore` |
-| T14g | R9c | T6's change plus T12's lock change and fake restore with marker | rejected, k 1: T6's `FAIL` line only; marker file absent |
+| T14g | R9c | T9's change, T1's change, T12's lock change and T8's marker restore | rejected, k 2: `FAIL unlisted-line a/A.csproj:3: removed '<Nullable>enable</Nullable>'`, `FAIL unlisted-line a/A.csproj:3: added '<Nullable>disable</Nullable>'`; marker file absent |
 | T15 | R3 | T1's change; the exception file holds the hash that `hash` prints for this base and head, then ` test` | exit 0, last line `build-file-gate: passed by exception <that hash>` |
 | T16 | R3, R10 | T1's change; the exception file holds the T15 hash with its last hex digit changed (`0` to `1`, any other digit to `0`) | rejected, k 2, and the printed diff hash equals the T15 hash |
 | T17 | R4 | add `c/C.csproj` with the base content of `b/B.csproj`; delete `b/B.csproj`; rename `S.slnx` to `T.slnx` with `git mv` | rejected, k 4, in path byte order: `FAIL file-deleted S.slnx:0: deleted`, `FAIL file-added T.slnx:0: added`, `FAIL file-deleted b/B.csproj:0: deleted`, `FAIL file-added c/C.csproj:0: added` |
@@ -277,10 +296,11 @@ The test exception file holds only a comment line unless a test says otherwise. 
 | T26 | R7 | base and head also hold `old.sln` with text `x`; head changes it to `y` | rejected, k 2: `FAIL unlisted-line old.sln:1: removed 'x'`, `FAIL unlisted-line old.sln:1: added 'y'` |
 | T27 | R2 | T9's change; exception file holds `abc` as its first line | exit 2, last line `build-file-gate: error: <exceptions path>:1: invalid entry` |
 | T28 | R7 | add an empty line after line 8 of `a/A.csproj` | rejected, k 1: `FAIL unlisted-line a/A.csproj:9: added ''` |
+| T29 | R5b, E3 | head adds `a/.gitattributes` with `*.csproj -diff` plus T1's change | rejected, k 2: T1's two `FAIL` lines (with `--text` the diff stays textual, so R7 judges it) |
 
 The implementer may adjust a line number in section 6 only where the literal fixture text above forces a different number, and records each such adjustment with its reason in the PR implementation notes. Names, details, formats and exit codes are not adjustable.
 
-Bar condition 3 ("Shown") is met by T1 to T8, T13, T14, T14e, T19 and T23 once they run in the ".NET verification" check on `main` after merge.
+Bar condition 3 ("Shown") is met by T1 to T8, T13, T14, T14e, T19, T23 and T29 once they run in the ".NET verification" check on `main` after merge.
 
 ## 7. Invariants and safety rules
 
@@ -302,9 +322,9 @@ Bar condition 3 ("Shown") is met by T1 to T8, T13, T14, T14e, T19 and T23 once t
 - `VersionOverride` text anywhere in a changed project file fails (R6), not only as an attribute, because MSBuild item metadata can also be written as a child element.
 - R9b judges every lock file at head against regeneration, and also runs on a reference change with no lock update (T14e).
 
-(c) Dependencies on code, data or behaviour neither on `main` nor in the pull request: NuGet's regeneration with `--force-evaluate` on the GitHub runner reproducing committed lock files. Deployment assumption A1, section 10.
+(c) Dependencies on code, data or behaviour neither on `main` nor in the pull request: NuGet's regeneration with `--force-evaluate` on the GitHub runner reproducing committed lock files. Deployment assumption A1, section 10, accepted by name in decision 7440554728 point 4.
 
-(d) Routes, on the base commit `27e8dc70825ed79bee03b54bbc0663f92d7070a0`:
+(d) Routes, on the base commit `7005e9aa15fa6da83caeade5ecd34364484c0f9b` (the cited files are byte-identical to `27e8dc70825ed79bee03b54bbc0663f92d7070a0`):
 - ".NET verification" required check (docs/agents/factory-implementation.md line 51): job `dotnet-verification`, lines 120 to 123 (`name: .NET verification`, `needs`, `if: always()`); its step `Check every test project passed` (lines 161 to 166) runs `scripts/check-dotnet-matrix.py`, which accepts any `<job>=<result>` pair (lines 36 to 48) and records a finding for any result other than `success` (lines 181 to 183). E5 (ii) and (iii) add `build-file-gate` there.
 - Merge queue event: the workflow triggers on `merge_group` (line 7), so the new job runs on each queued merge (S4).
 - Base resolution: `refs/remotes/origin/main` exists because checkout with `fetch-depth: 0` fetches `+refs/heads/*:refs/remotes/origin/*` (S3); the new job sets `fetch-depth: 0`.
@@ -318,16 +338,17 @@ Bar condition 3 ("Shown") is met by T1 to T8, T13, T14, T14e, T19 and T23 once t
 
 S1 states that with a lock file present and no change in declared dependencies, NuGet "just restores the packages mentioned in the lock file. There is no re-evaluation of package dependencies", and that in locked mode "restore will either restore the exact packages as listed in the lock file or fail if you updated the defined package dependencies". Locked mode therefore checks the declared dependencies, and is not documented to check that every transitive entry is what NuGet would choose (inferred from S1's wording; no source read states it as a limit). Two probes on 2026-12-05 (fresh worktree of the base commit, SDK 10.0.402, idle) showed locked restore failing a changed `contentHash` (NU1403) and a removed transitive entry (NU1102). A transitive version swapped for another real version with its true hash was not probed. Regeneration with `--force-evaluate` ("Forces restore to recompute the dependencies and update the lock file", S2) closes that gap by rule.
 
-Regeneration runs `dotnet restore`, which evaluates MSBuild files. It runs in a worktree of the base commit, `main`'s tree, and only after every changed project and solution file has passed R4 to R8. Each such file then equals its `main` version except for added or removed lines whose exact text is on Hari's allowlist. So the files restore evaluates are `main`'s files plus Hari's allowlisted lines; nested `Directory.Build.*` files, `global.json` or any other file the pull request adds or changes are not in that worktree (T12b). This is the reading under which the plan meets the G2 clause "never builds or runs pull request code"; Q4 asks Hari to confirm it.
+Regeneration runs `dotnet restore`, which evaluates MSBuild files. It runs in a worktree of the base commit, `main`'s tree, and only after every changed project and solution file has passed R4 to R8. Each such file then equals its `main` version except for added or removed lines whose exact text is on Hari's allowlist. So the files restore evaluates are `main`'s files plus Hari's allowlisted lines; nested `Directory.Build.*` files, `global.json` or any other file the pull request adds or changes are not in that worktree (T12b). This is the reading under which the plan meets the G2 clause "never builds or runs pull request code"; Hari confirmed it in decision 7440554728 point 7.
 
 ## 10. Deployment assumptions
 
-A1. On the `ubuntu-24.04` runner with the `global.json` SDK, the E8 commands rewrite no committed lock file when the project files are unchanged, and finish within the 300-second cap and the 15-minute job timeout. Evidence, taken this session on 2026-12-05, on a fresh worktree of the base commit, idle, with SDK 10.0.402 (the `global.json` pin) and a NuGet package cache whose prior state was not recorded: command 1 exited 0 in 11.9 seconds; then the five E8 command-2 restores each exited 0, in 9 seconds together; after both, `git status --porcelain` printed nothing. Not run on a GitHub runner. If A1 fails there, every pull request with a reference change is rejected (`lock-not-regenerated` or `error`) until an exception names it: fail closed, no false pass. No offline test can cover NuGet's resolution, so A1 is listed under Q1 until Hari accepts the risk by name.
+A1. On the `ubuntu-24.04` runner with the `global.json` SDK, the E8 commands rewrite no committed lock file when the project files are unchanged, and finish within the 300-second cap and the 15-minute job timeout. Evidence, taken this session on 2026-12-05, on a fresh worktree of the base commit, idle (no other load), each restore a new dotnet process opening fresh HTTPS connections to the package feed through the session proxy, with SDK 10.0.402 (the `global.json` pin) and a NuGet package cache whose prior state was not recorded: command 1 exited 0 in 11.9 seconds; then the five E8 command-2 restores each exited 0, in 9 seconds together; after both, `git status --porcelain` printed nothing. Not run on a GitHub runner. If A1 fails there, every pull request with a reference change is rejected (`lock-not-regenerated` or `error`) until an exception names it: fail closed, no false pass. No offline test can cover NuGet's resolution. Hari accepted A1 by name in [decision 7440554728](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/730#issuecomment-7440554728) point 4.
 
 ## 11. Consequences
 
 - From merge, the gate judges every pull request, Hari's included. Hari's own version bump in `Directory.Packages.props` changes lock files with no reference change, so R9a rejects it unless an exception names its diff hash. The hash is computed against the merge base, so a pull request whose build files `main` changed after it branched needs the hash computed again; in the merge queue the merge base is the queue's base, so an exception written for an out-of-date branch fails closed.
 - Any open pull request that changes a build file other than by an allowlisted reference fails ".NET verification" once this merges.
+- The #17 review-gate plan, approved in [#17 approval 7440549239](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7440549239), also edits line 175 of `docs/engineering/dotnet-verification.md`. Whichever pull request merges second rebases onto the first and keeps both changes (decision 7440554728 point 3); the E9 changes are then made at the lines that carry the quoted text.
 - G4's row in "Merge autonomy" still reads "No: no check exists" after this merge. Changing it is the A1 admission pull request's work (Deferred work D1).
 
 ## 12. Acceptance commands
@@ -337,7 +358,7 @@ A1. On the `ubuntu-24.04` runner with the `global.json` SDK, the E8 commands rew
 | A1 | `python3 -m unittest discover -s scripts/tests -p test_build_file_gate.py -v` | every test in section 6 listed and passing, exit 0, locally and in the pull request's job `build-file-gate` |
 | A2 | the pull request's job `build-file-gate`, step `Check build files against the allowlist` | log line `build-file-gate: no build files changed` |
 | A3 | the pull request's "Lifecycle verification" run, and locally `python3 -m unittest discover -s infra/scripts/tests -p test_phase_bridge.py` and `python3 -m unittest discover -s scripts/tests -p test_check_dotnet_matrix.py` | both required steps of section 8 (d) pass in CI; both local commands exit 0 |
-| A4 | `git diff --name-only origin/main...HEAD` | exactly the six paths in section 3 |
+| A4 | `git diff --name-only origin/main...HEAD` | exactly the seven paths in section 3 |
 | A5 | `python3 scripts/build-file-gate.py hash --base origin/main --head origin/main` | prints `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, the SHA-256 of empty input |
 | A6 | the pull request's ".NET verification" run | step `Check every test project passed` passes with `build-file-gate=success` among its arguments |
 
@@ -362,7 +383,8 @@ Documentation tools used: the Microsoft Learn documentation server (search) for 
 
 ## 16. Open questions for Hari
 
-- Q1. Accept deployment assumption A1 by name: NuGet regeneration on the GitHub runner reproduces committed lock files within the caps. Recommendation: accept; a failure blocks, it never passes a bad change. Alternative: drop R9b and rely on locked restore alone, which leaves the unprobed transitive-version case (section 9) open.
-- Q2. Initial allowlist content. The authorities require an allowlist but name no entries. This plan ships it empty, so every reference change needs Hari's merge of an entry first. Alternative: seed it with the 29 distinct reference and solution entries on `main` today (61 lines; counts by `git grep` on the base commit), which would let agents remove and re-add those references without Hari. Recommendation: empty.
-- Q3. Exception file and hash per gate. G2 (#728) and G3 (#729) are planned separately and may define their own exception files and diff hashes. This plan uses `scripts/build-file-exceptions.txt` and the E3 hash for G4 only. Alternative: one shared file and hash definition for all three, which needs those plans to agree. Recommendation: per gate now.
-- Q4. The issue's "as G2 (#728)" may import G2's "reads files through git only, never builds or runs pull request code". This plan runs `dotnet restore` only on `main`'s tree plus the allowlisted lines that passed the gate (section 9), and reads every pull request file through git. Recommendation: confirm that this meets the clause. Alternative: forbid restore entirely, which removes R9b and leaves the lock rule to locked restore (the Q1 alternative).
+None. Decision 7440554728 answered revision 2's questions:
+- Q1: deployment assumption A1 is accepted by name (point 4).
+- Q2: the initial allowlist is empty (point 5), as E4 pins.
+- Q3: one exception file and hash per gate (point 6), as E3 and E4 pin.
+- Q4: running `dotnet restore` on `main`'s tree plus only the allowlisted lines that passed the gate meets the G2 clause "never builds or runs pull request code" (point 7), as section 9 describes.
