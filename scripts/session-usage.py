@@ -509,9 +509,13 @@ def cloud_graph(rows, session):
         kind = identifier(required(attributes, "type"))
         metadata = object_of(required(row, "metadata"))
         if kind == "log":
-            if metadata.get("event.name") == "api_request" and metadata.get("request_id") is not None:
-                request = identifier(metadata["request_id"])
-                indexed(logs, request, token_values(metadata, LOG_TOKEN_FIELDS))
+            request = metadata.get("request_id")
+            if metadata.get("event.name") == "api_request" and (
+                request is not None or session.version == "braintrust-observed-v2"
+            ):
+                usage = token_values(metadata, LOG_TOKEN_FIELDS)
+                if request is not None:
+                    indexed(logs, identifier(request), usage)
             continue
 
         span = identifier(required(row, "span_id"))

@@ -941,6 +941,16 @@ class SessionUsageTests(unittest.TestCase):
         malformed = deepcopy(classifier)
         malformed["metadata"]["input_tokens"] = True
         self.reject(session(*sdk_rows, malformed))
+        for missing in ({}, {"request_id": None}):
+            unmatched_log = deepcopy(first_log)
+            del unmatched_log["metadata"]["request_id"]
+            unmatched_log["metadata"].update(missing)
+            with self.subTest(unmatched_log=missing):
+                (unmatched,) = self.report(session(*sdk_rows, classifier, unmatched_log))
+                self.assert_usage(unmatched["main"], steps=3, input_tokens=188359, output_tokens=683,
+                                  cache_reads=187412, cache_writes=709)
+                unmatched_log["metadata"]["output_tokens"] = True
+                self.reject(session(*sdk_rows, classifier, unmatched_log))
 
         unmapped = deepcopy(classifier)
         unmapped["metadata"]["query_source_safe"] = "unrecognized"
