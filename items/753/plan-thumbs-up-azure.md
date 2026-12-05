@@ -1,22 +1,36 @@
 # Plan: thumbs-up-azure (issue #753)
 
-Revision: r1
+Revision: r2
 Base commit: `30c9137e7d81138f1f89b19c014b0d7454f9898e` (`main`, after pull request #746 merged)
 
-This plan removes Hari's thumbs-up from every decision, approval and plan amendment except those that authorize a run of a workflow that uses the `parchwell-scenarios` environment outside what an approved plan already allows. Every other decision binds as soon as it is recorded, and Hari's merge click stays the stop for Hari-only paths. The change is one pull request: two places in docs/agents/factory.md, one sentence of AGENTS.md hard safety rule 8, and one code comment in `scripts/decision-log.py`, whose behaviour does not change.
+This plan removes Hari's thumbs-up from every decision, approval and plan amendment except those that authorize a run of a workflow that uses the `parchwell-scenarios` environment: a decision or approval that AGENTS.md hard safety rule 8 requires, an `## Approval` of a plan that names such a run, and an amendment that adds or changes such a run or raises its cap. Every other decision binds as soon as it is recorded, and Hari's merge click stays the stop for Hari-only paths. The change is one pull request: two places in docs/agents/factory.md, one sentence of AGENTS.md hard safety rule 8, and one code comment in `scripts/decision-log.py`, whose behaviour does not change.
+
+## Changes since r1
+
+r1 was commit `5539e1da33a2d7e870bf97dc67a20e8bb05977db`, checked in [plan check 7442415293](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442415293). This revision applies [decision 7442457123](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442457123):
+
+- Point 1 (the r1 open question, answered "yes"): change 1 adds that an `## Approval` of a plan revision that names a `parchwell-scenarios` run needs the thumbs-up. R2 is rewritten; R11 is added; changes 3 and 5 are reworded to match.
+- Point 2 (check note N2, adopted): change 1 and R2 add ", or changes the workflow or inputs of such a run" after "did not name".
+- Point 3: N1 is stated under "Goal and authority"; the correction to the issue body stands.
+- A new open question: whether point 1 applies to approvals posted before the pull request merges (see "Open questions for Hari").
+- The size estimate is recounted by script.
 
 ## Goal and authority
 
-Goal: Hari gives a thumbs-up only where a forged or misread record would spend money on Azure without an approved plan. Everywhere else, the cost of a wrong record is agent work, and Hari's merge click on a Hari-only path stops it before `main` (issue body, "Direction" items 1, 2 and 4, "Risk accepted by name").
+Goal: Hari gives a thumbs-up only where a forged or misread record would authorize money spent on Azure scenario runs. Everywhere else, the cost of a wrong record is agent work, and Hari's merge click on a Hari-only path stops it before `main` (issue body, "Direction" items 1, 2 and 4, "Risk accepted by name"; [decision 7442457123](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442457123) point 1).
 
 Authority, in creation order:
 
 1. The issue body of #753 (author `haripraghash-bot`, `author_association` `MEMBER`, `updated_at` 2026-12-05T17:28:30Z as read). Its "Direction" items 1 to 5 set the change; "Risk accepted by name" names the risk; "Coordination" says the plan starts from `main` after pull request #746 merges.
 2. [Decision 7442193354](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442193354): Hari's "yes" in the #687 control session, recorded with `Confirmation: thumbs-up required`. Point 1: the issue is planned with the direction in its body. Point 2: the risk in the body is accepted by name. Point 3: planning starts now; the plan is reserved to Hari. `python3 scripts/decision-log.py --issue 753` reported "Confirmation: thumbs-up from haripraghash." on 2026-12-05.
 
+3. [decision 7442457123](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442457123): Hari's "yes" in the #687 control session to the r1 handoff. Point 1: a recorded `## Approval` (or decision) that authorizes a `parchwell-scenarios` run carries `Confirmation: thumbs-up required`. Point 2: the N2 wording of check 7442415293 is adopted. Point 3: N1 and the correction to the issue body stand. Point 4: r2 gets one fresh check, then returns to Hari for approval. It carries no confirmation line: it tightens the plan and relaxes nothing.
+
 [Control action 7442200646](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442200646) records the start of this session and carries no authority marker.
 
 Strongest counterargument, stated for Hari. Today the thumbs-up is the only proof that an agent-recorded decision's words are Hari's (docs/agents/factory.md "Item lifecycle" step 3). After this change, a fabricated or misread `## Decision` posted as `haripraghash-bot` binds at once. Its cost is bounded only where a Hari-only path or an Azure run is involved. A decision whose effect lands entirely on paths outside the required reviewers patterns of docs/agents/factory-implementation.md "Ruleset" (for example `src/Parchwell.Kafka/`, `tests/Parchwell.Kafka.Tests/` or `docs/operations/`) reaches `main` through an agent's merge with no Hari click. That is the same exposure those paths have today for work that needs no decision at all, so the issue's accepted risk covers it, but the issue body's sentence "Nothing reaches `main` on a Hari-only path ... without Hari's own click" is true only for Hari-only paths.
+
+Spend that is not Azure (check 7442415293 note N1, kept by [decision 7442457123](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442457123) point 3). The rule after pull request #746 also kept the thumbs-up on decisions about money that is not Azure, for example a spend cap on a model evaluation under the `plan-pr` skill's "Plan rules" rule 6. After this change such a decision needs no thumbs-up. That matches the issue's "Direction" item 1. A model evaluation plan stays reserved to Hari by "Control session" "Plan approval" item 5.
 
 What stays with Hari, unchanged by this plan:
 
@@ -59,7 +73,7 @@ The rule is stated once, in docs/agents/factory.md "Item lifecycle" step 3, whic
 
 R1. WHEN a `## Decision` or `## Approval` is the comment that AGENTS.md hard safety rule 8 requires for a run of a workflow with a job that uses the `parchwell-scenarios` environment (a run no approved plan names, a run beyond a plan's cap, a re-run of any job, or a second attempt after a failed run), THEN it carries `Confirmation: thumbs-up required`, and no session acts on it until `scripts/decision-log.py` reports Hari's thumbs-up given at or after the comment's last edit.
 
-R2. WHEN a decision or approval amends an approved plan so that the plan names such a run it did not name, or raises the plan's cap on such runs, THEN R1's line and thumbs-up apply to it.
+R2. WHEN an `## Approval` approves a plan revision that names such a run, its `Deferred work` included, OR a decision or approval amends an approved plan so that the plan names such a run it did not name, or changes the workflow or inputs of such a run, or raises the plan's cap on such runs, THEN R1's line and thumbs-up apply to it. This holds for a comment posted as `haripraghash` too, as the unchanged sentence of line 138 states for every such decision.
 
 R3. WHEN any other decision, approval or plan amendment is recorded, including one that relaxes a gate or cap or accepts a risk by name, THEN it is recorded without the line, needs no thumbs-up, and binds as soon as it is recorded.
 
@@ -72,6 +86,8 @@ R6. WHEN the rule text states the consequence of R3, THEN it states that Hari's 
 R7. WHEN AGENTS.md hard safety rule 8 lists the runs that need a decision, THEN it cites docs/agents/factory.md "Item lifecycle" step 3 for the thumbs-up instead of stating its own narrower condition ("when the decision relaxes a cap").
 
 R8. WHEN `scripts/decision-log.py` is changed, THEN only the comment on line 17 changes, and `python3 -m unittest discover -s scripts/tests -p test_decision_log.py` passes with the same 28 tests as on the base commit.
+
+R11. WHEN an `## Approval` of a plan that names such a run was posted before the pull request for issue #753 merged, THEN R2 does not apply to it, and it keeps the authority it had (see "Open questions for Hari" 1).
 
 R9. WHEN the pull request changes "Item lifecycle" step 3, THEN the "Status:" paragraph of docs/agents/factory.md records the amendment.
 
@@ -90,7 +106,7 @@ A decision that relaxes a gate or cap, accepts a risk by name, or amends an appr
 with exactly this text:
 
 ```text
-A `## Decision` or `## Approval` that AGENTS.md hard safety rule 8 requires for a run of a workflow with a job that uses the `parchwell-scenarios` environment, judged from the workflow's file on `main`, also needs a thumbs-up reaction from `haripraghash` on the comment that records it, which carries the line `Confirmation: thumbs-up required`. So does a decision or approval that amends an approved plan so that it names such a run it did not name, or raises the plan's cap on such runs. No other decision, approval or plan amendment needs a thumbs-up, including one that relaxes a gate or cap or accepts a risk by name, and a recording session adds that line to no other comment. A comment that carries the line needs the thumbs-up whatever it records. Below, "such a decision" means a decision or approval that needs that thumbs-up under this rule.
+A `## Decision` or `## Approval` that AGENTS.md hard safety rule 8 requires for a run of a workflow with a job that uses the `parchwell-scenarios` environment, judged from the workflow's file on `main`, also needs a thumbs-up reaction from `haripraghash` on the comment that records it, which carries the line `Confirmation: thumbs-up required`. So does an `## Approval` of a plan revision that names such a run, its `Deferred work` included, posted after the pull request for issue #753 merged, and a decision or approval that amends an approved plan so that it names such a run it did not name, or changes the workflow or inputs of such a run, or raises the plan's cap on such runs. No other decision, approval or plan amendment needs a thumbs-up, including one that relaxes a gate or cap or accepts a risk by name, and a recording session adds that line to no other comment. A comment that carries the line needs the thumbs-up whatever it records. Below, "such a decision" means a decision or approval that needs that thumbs-up under this rule.
 ```
 
 Change 2, docs/agents/factory.md line 138. Replace exactly this text:
@@ -108,7 +124,7 @@ and a record that no read-back showed Hari is checked by nothing. A decision tha
 Change 3, docs/agents/factory.md line 7. Append exactly this text to the end of the line, after a single space:
 
 ```text
-Amended in the pull request for issue #753: "Item lifecycle" step 3, the thumbs-up kept only for Azure runs outside an approved plan; Hari's merge of that pull request is the approval.
+Amended in the pull request for issue #753: "Item lifecycle" step 3, the thumbs-up kept only for decisions and approvals that authorize a `parchwell-scenarios` run; Hari's merge of that pull request is the approval.
 ```
 
 Change 4, AGENTS.md line 33. Replace exactly this text:
@@ -132,8 +148,8 @@ Change 5, `scripts/decision-log.py` line 17. Replace exactly this line:
 with exactly these two lines:
 
 ```text
-# A recording comment carries this line when its decision authorizes an Azure run
-# outside an approved plan; docs/agents/factory.md "Item lifecycle" step 3.
+# A recording comment carries this line when its decision or approval authorizes a
+# parchwell-scenarios run; docs/agents/factory.md "Item lifecycle" step 3.
 ```
 
 ## Invariants and safety rules
@@ -150,7 +166,7 @@ The pull request changes prose and one code comment, so each requirement maps to
 
 | Req | Test | Input | Expected |
 |---|---|---|---|
-| R1 to R4 | T1 new rule present | count, in docs/agents/factory.md, of the full replacement text of change 1 | `1` |
+| R1 to R4, R11 | T1 new rule present | count, in docs/agents/factory.md, of the full replacement text of change 1 | `1` |
 | R3 | T2 five-subject text gone | count, in docs/agents/factory.md, of `when it touches one of these five subjects` | `0`; on the base commit `1` |
 | R5 | T3 unconfirmed sentence kept | count, in docs/agents/factory.md, of `A reading session that finds such a decision without that line treats it as unconfirmed.` | `1`, as on the base commit |
 | R6 | T4 merge-click sentence present | count, in docs/agents/factory.md, of the full replacement text of change 2 | `1` |
@@ -181,7 +197,8 @@ None. The change is prose and a code comment; nothing deployed reads it.
 
 (b) Where the plan is stricter than its authority: the issue body is the parent direction; there is no item plan.
 
-- R2 keeps the thumbs-up on a plan amendment that adds a `parchwell-scenarios` run or raises a plan's run cap. The issue's item 1 names only a dispatch "that no approved plan names or that exceeds a plan's cap". Without R2, an amendment recorded without a thumbs-up would make the run one an approved plan names, so the exception of item 1 could be passed by amending the plan first. Under the rule after pull request #746, such an amendment already needs the thumbs-up (subject 1), so R2 keeps today's behaviour.
+- R2 keeps the thumbs-up on an `## Approval` of a plan that names a `parchwell-scenarios` run, and on a plan amendment that adds such a run, changes its workflow or inputs, or raises a plan's run cap. The issue's item 1 names only a dispatch "that no approved plan names or that exceeds a plan's cap". [Decision 7442457123](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442457123) points 1 and 2 add the approval and the inputs wording. Without the amendment part, an amendment recorded without a thumbs-up would make the run one an approved plan names, so the exception of item 1 could be passed by amending the plan first; under the rule after pull request #746 such an amendment already needs the thumbs-up (subject 1).
+- R11 limits R2's approval part to approvals posted after the pull request merges, so that plans approved today keep their authority. This is a planning choice the authorities leave open; it is open question 1.
 - R1 keeps the thumbs-up on every decision that rule 8 requires, including a re-run of any job and a second attempt after a failed run, which the issue's item 1 does not name. Those are runs that no approved plan authorizes under rule 8, and the rule after pull request #746 already keeps them (subject 1), so "That one keeps it" keeps all four.
 - R4 keeps the thumbs-up on any comment that carries the line, so the script's output stays true and old comments keep their meaning.
 
@@ -197,7 +214,7 @@ None. The change is prose and a code comment; nothing deployed reads it.
 
 ## Size estimate
 
-Estimate, made 2026-12-05 from the literal changes above: 3 files, 4 lines changed and 1 line added. Counted by script over the literal blocks: 353 words removed and 320 words added. Size is reported, not enforced.
+Estimate, made 2026-12-05 from the literal changes above: 3 files, 4 lines changed and 1 line added. Counted by script over the literal blocks: 353 words removed and 356 words added. Size is reported, not enforced.
 
 ## Sources
 
@@ -213,7 +230,7 @@ External behaviour (plan-pr "Plan rules" rule 1): the plan relies on no Kafka, l
 
 ## Open questions for Hari
 
-1. A first `## Approval` of a plan that names a `parchwell-scenarios` run is not a decision under rule 8 and needs no thumbs-up, today or after this plan. When an agent records that approval from Hari's chat, the approval alone authorizes the spend, and nothing proves the words were Hari's. "Control session" "Plan approval" reserved item 4 stops a control session approving such a plan itself, but not an agent recording a misread or fabricated `## Approval`. Should a recorded `## Approval` of a plan that names such a run also carry the line and need the thumbs-up? The plan as written leaves today's behaviour; a "yes" adds one sentence to change 1, and is a revision that needs a new check.
+1. Does the thumbs-up on an `## Approval` of a plan that names a `parchwell-scenarios` run ([decision 7442457123](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/753#issuecomment-7442457123) point 1) apply only to approvals posted after this pull request merges? Change 1 as written says yes ("posted after the pull request for issue #753 merged"; R11). Without that clause, the unchanged sentence "A reading session that finds such a decision without that line treats it as unconfirmed." would make every earlier approval of such a plan unconfirmed, and a control session could not dispatch a run that a plan approved today names until Hari reacted to that old approval. A "no" deletes the clause and R11; Hari would then add a thumbs-up to each earlier approval that still authorizes a run. The decision answers the r1 question but does not address approvals already posted.
 
 ## Stop rule
 
