@@ -9,7 +9,6 @@ runs a file of the repository. M is the comparison commit and H is the head.
 
   python3 scripts/mutation-gate-inputs.py check --base <rev> --head <rev>
   python3 scripts/mutation-gate-inputs.py check --merge-group --head <rev>
-  python3 scripts/mutation-gate-inputs.py hash [--base <rev> | --merge-group] --head <rev> --path <path>
 
 With --base, M is the merge base of <rev> and H. With --merge-group, M is the
 first parent of H, and H must be a commit with exactly two parents.
@@ -47,31 +46,25 @@ R10. The removed patterns are the Remove values, split on ";", of the Compile
     pattern while its old path matches none fails as mutation_removed_test_added.
     "**/" matches zero or more whole directories and "*" matches any characters
     except "/". A new file at such a path is not a move and passes.
-R11. The hash of a path is the SHA-256 of one fixed git diff of that path from
-    M to H. The diff command is in diff_hash below.
-R12. Exceptions are lines "<hash> <path>" in
-    scripts/mutation-gate-input-exceptions.txt at H. A line that is empty or
-    starts with "#" is ignored. A line in any other format fails as
-    invalid_exception_line, which no exception excuses. A valid line whose hash
-    equals the R11 hash of its path excuses every other failure on that path. A
-    line whose hash differs excuses nothing.
+R11. Removed (issue #752).
+R12. Removed (issue #752).
 R13. These end with exit 2 and never pass: a merge base that git cannot find, a
     revision that does not resolve, --merge-group with a head that does not
     have exactly two parents, both or neither of --base and --merge-group, any
     failed git command, a data file at M that is not strict JSON or has no
     compared value of the type R4, R5, R7, R8 or R9 needs, and no removed
     pattern at M or none at H.
-R14. The workflow step that runs this script fails the job on a non-zero exit.
+R14. The workflow step runs this script through scripts/gate-route.py, which
+    decides the step's exit (docs/agents/factory-implementation.md "Merge autonomy").
 R15. Every git diff runs with no attribute or configuration file from the work
     tree, the user or the system, and with --text, so a committed
-    .gitattributes cannot change a rename or a hash. Raw blob reads apply no
+    .gitattributes cannot change a rename. Raw blob reads apply no
     attribute.
 
 Exit codes: 0 pass, 1 rejected, 2 error.
 """
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -84,9 +77,7 @@ CONFIG = "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json"
 QUALIFICATION = "tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json"
 EXCLUDED = "tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json"
 PROJECT = "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj"
-EXCEPTIONS = "scripts/mutation-gate-input-exceptions.txt"
 TEST_ROOT = "tests/Parchwell.Verifier.Tests/"
-EXCEPTION_LINE = re.compile(r"[0-9a-f]{64} \S+")
 
 
 class GateError(Exception):
@@ -255,23 +246,6 @@ def renames(ctx, base, head):
     return found
 
 
-def diff_hash(ctx, base, head, path):
-    out = run_git(
-        [
-            "-c", "core.attributesFile=/dev/null",
-            "-c", "core.quotePath=true",
-            "-c", "diff.noprefix=false",
-            "-c", "diff.mnemonicPrefix=false",
-            "-c", "diff.relative=false",
-            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
-            "--text", "--full-index", "--diff-algorithm=myers", "--unified=3",
-            "--src-prefix=a/", "--dst-prefix=b/", base, head, "--", path,
-        ],
-        env=ctx.diff_env(),
-    )
-    return hashlib.sha256(out).hexdigest()
-
-
 def check_config(base, head, fails):
     path = CONFIG
     old = load_base(base, path)
@@ -409,22 +383,6 @@ def check_moves(ctx, base, head, fails):
             fails.append(("mutation_removed_test_added", new_path, f"{pattern} from {old_path}"))
 
 
-def read_exceptions(head, fails):
-    data = read_blob(head, EXCEPTIONS)
-    exceptions = []
-    if data is None:
-        return exceptions
-    for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
-        if not line or line.startswith("#"):
-            continue
-        if EXCEPTION_LINE.fullmatch(line):
-            digest, path = line.split(" ")
-            exceptions.append((digest, path))
-        else:
-            fails.append(("invalid_exception_line", EXCEPTIONS, f"line {number}"))
-    return exceptions
-
-
 def comparison_commit(args):
     head = resolve(args.head)
     if not head:
@@ -450,39 +408,13 @@ def command_check(args, ctx):
     check_qualification(base, head, fails)
     check_excluded(base, head, fails)
     check_moves(ctx, base, head, fails)
-    exceptions = read_exceptions(head, fails)
-    lines = []
-    excused_lines = []
-    count = 0
-    cache = {}
-    for name, path, detail in sorted(fails, key=lambda f: (f[1], f[0], f[2])):
-        excused = None
-        if name != "invalid_exception_line":
-            for digest, excepted in exceptions:
-                if excepted != path:
-                    continue
-                if path not in cache:
-                    cache[path] = diff_hash(ctx, base, head, path)
-                if digest == cache[path]:
-                    excused = digest
-        if excused:
-            excused_lines.append(f"EXCUSED {name} {path}: {excused}")
-        else:
-            lines.append(f"FAIL {name} {path}: {detail}")
-            count += 1
-    lines.extend(excused_lines)
-    if count:
-        lines.append(f"mutation-gate-inputs: rejected ({count} failures)")
+    lines = [f"FAIL {name} {path}: {detail}" for name, path, detail in sorted(fails, key=lambda f: (f[1], f[0], f[2]))]
+    if lines:
+        lines.append(f"mutation-gate-inputs: rejected ({len(lines)} failures)")
     else:
         lines.append("mutation-gate-inputs: pass")
     print("\n".join(lines))
-    return 1 if count else 0
-
-
-def command_hash(args, ctx):
-    base, head = comparison_commit(args)
-    print(diff_hash(ctx, base, head, args.path))
-    return 0
+    return 1 if fails else 0
 
 
 class Parser(argparse.ArgumentParser):
@@ -493,22 +425,19 @@ class Parser(argparse.ArgumentParser):
 def main(argv):
     parser = Parser(prog="mutation-gate-inputs.py", add_help=False)
     sub = parser.add_subparsers(dest="command")
-    for name in ("check", "hash"):
-        p = sub.add_parser(name, add_help=False)
-        p.add_argument("--base")
-        p.add_argument("--merge-group", action="store_true")
-        p.add_argument("--head", required=True)
-        if name == "hash":
-            p.add_argument("--path", required=True)
+    p = sub.add_parser("check", add_help=False)
+    p.add_argument("--base")
+    p.add_argument("--merge-group", action="store_true")
+    p.add_argument("--head", required=True)
     try:
         args = parser.parse_args(argv)
         if args.command is None:
-            raise GateError("a command, check or hash, is required")
+            raise GateError("the command check is required")
         if bool(args.base) == bool(args.merge_group):
             raise GateError("give exactly one of --base and --merge-group")
         with tempfile.TemporaryDirectory(prefix="mutation-gate-inputs-") as scratch:
             ctx = Context(scratch)
-            return command_check(args, ctx) if args.command == "check" else command_hash(args, ctx)
+            return command_check(args, ctx)
     except GateError as exc:
         print(f"mutation-gate-inputs: error: {exc}", file=sys.stderr)
         return 2
