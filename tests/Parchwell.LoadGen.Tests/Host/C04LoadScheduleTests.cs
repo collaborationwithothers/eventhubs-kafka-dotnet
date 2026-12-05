@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.Extensions.Options;
+using Parchwell.LoadGen.Run.Input;
 using Parchwell.LoadGen.Run.Workload;
 using Parchwell.Scenarios;
 using Xunit;
