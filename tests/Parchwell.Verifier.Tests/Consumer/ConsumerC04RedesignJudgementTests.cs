@@ -53,7 +53,7 @@ public sealed class ConsumerC04RedesignJudgementTests
             [
                 F.Assigned("witness", 0, [], R), Event("witness", "revoked", [], R.AddSeconds(62)), Event("witness", "revoked", [], R.AddSeconds(122)),
                 Event("witness", "assigned", [0], R.AddSeconds(190)), F.Processed("witness", 109), F.Commit("witness", finalCommit)
-            ], false)
+            ], true)
         ];
         Dictionary<string, string> settings = Settings();
         ConsumerJudgementRequest request = F.Create();
