@@ -237,11 +237,13 @@ internal static class Program
     }
 
     // Two optional seams for the local rehearsal host (tests/Parchwell.Enrichment.Tests/Rehearsal); a null value keeps the deployed behaviour.
-    // registerTelemetry replaces the Azure Monitor telemetry registration, so the host can register none.
+    // registerTelemetry replaces only the Azure Monitor registration (it receives the options to apply); the telemetry identity check
+    // still runs, so the host can register no exporter and a wrong identity still fails the start.
     // transformClientConfiguration maps the consumer configuration to the copy the native client is built from, after the worker has
     // recorded the original in its registration, so the rehearsal can point the client at a local broker without changing a recorded setting.
     internal static IHost BuildConsumerProcessingHost(Action<HostApplicationBuilder>? configure = null,
-        Action<IServiceCollection>? registerTelemetry = null, Func<ConsumerConfig, ConsumerConfig>? transformClientConfiguration = null)
+        Action<IServiceCollection, Action<ParchwellTelemetryOptions>>? registerTelemetry = null,
+        Func<ConsumerConfig, ConsumerConfig>? transformClientConfiguration = null)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder([]);
         builder.Logging.ClearProviders();
@@ -260,9 +262,7 @@ internal static class Program
             string repeat = configuration["ConsumerProcessing:RepeatNumber"] ?? string.Empty;
             options.EnrichmentGroupId = $"{run}-{phase.ToLowerInvariant()}-r{repeat}-consumers";
         });
-        if (registerTelemetry is null)
-            RegisterTelemetry(builder.Services, configuration, configuration["ConsumerProcessing:ScenarioId"], configuration["ConsumerProcessing:RunId"]);
-        else registerTelemetry(builder.Services);
+        RegisterTelemetry(builder.Services, configuration, configuration["ConsumerProcessing:ScenarioId"], configuration["ConsumerProcessing:RunId"], registerTelemetry);
         RegisterNativeMonitoring(builder.Services, configuration, configuration["ConsumerProcessing:ScenarioId"], configuration["ConsumerProcessing:RunId"]);
         builder.Services.AddParchwellKafkaAuthentication(options =>
         {
@@ -333,21 +333,24 @@ internal static class Program
         services.AddSingleton<NativeClientCapture>();
     }
 
-    private static void RegisterTelemetry(IServiceCollection services, ConfigurationManager configuration, string? scenarioId, string? runId)
+    private static void RegisterTelemetry(IServiceCollection services, ConfigurationManager configuration, string? scenarioId, string? runId,
+        Action<IServiceCollection, Action<ParchwellTelemetryOptions>>? registerTelemetry = null)
     {
         string? instance = configuration["Telemetry:ServiceInstanceId"] ?? configuration["PARCHWELL_POD_NAME"];
         if (configuration["Telemetry:ServiceName"] != "Parchwell.Enrichment" ||
             configuration["Telemetry:ScenarioId"] != scenarioId || configuration["Telemetry:RunId"] != runId ||
             string.IsNullOrWhiteSpace(instance))
             throw new InvalidOperationException("enrichment_telemetry_identity_invalid");
-        services.AddParchwellTelemetry(new WorkloadIdentityCredential(), options =>
+        Action<ParchwellTelemetryOptions> configureTelemetry = options =>
         {
             options.ConnectionString = configuration["Telemetry:ConnectionString"] ?? string.Empty;
             options.ServiceName = configuration["Telemetry:ServiceName"] ?? string.Empty;
             options.ServiceInstanceId = instance;
             options.ScenarioId = scenarioId ?? string.Empty;
             options.RunId = runId ?? string.Empty;
-        });
+        };
+        if (registerTelemetry is null) services.AddParchwellTelemetry(new WorkloadIdentityCredential(), configureTelemetry);
+        else registerTelemetry(services, configureTelemetry);
     }
 
     private static string ConsumerIdentity(string? value) => string.IsNullOrEmpty(value) ? "unknown" : value;

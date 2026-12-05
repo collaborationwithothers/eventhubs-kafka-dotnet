@@ -9,7 +9,7 @@ A rehearsal host is a test class in a test project of the repository. It starts 
 1. The Kafka client is built with the production configuration, except that `bootstrap.servers` is the local broker address and `ssl.ca.pem` is the rehearsal certificate. Every other setting, including `security.protocol` `sasl_ssl`, `sasl.mechanism` `OAUTHBEARER` and certificate and hostname verification, is unchanged. The change is made on a copy at the moment the client object is built. No recorded setting, registration or compared value sees it, so the recorded `bootstrap.servers` stays `rehearsal.servicebus.windows.net:9093`.
 2. The token provider returns an unsecured token that the local broker accepts: header `{"alg":"none"}`, payload `{"sub":"rehearsal-workload-client","exp":<now + 30 minutes>}`, joined as `<header>.<payload>.`. The production OAuth factory, refresh handler and token install run unchanged.
 3. Every Azure Blob store the role uses is a directory tree. Blob `N` in container `K` is the file `<root>/K/N`. A file one host writes is what another host reads.
-4. No Azure Monitor telemetry is registered.
+4. No Azure Monitor telemetry is registered. The production telemetry identity check still runs.
 5. The workload-identity inputs are synthetic strings, so the production validators run unchanged. Nothing reaches Azure and no host holds an Azure credential.
 
 | Host class | Test assembly | Role |
@@ -19,7 +19,7 @@ A rehearsal host is a test class in a test project of the repository. It starts 
 | `Parchwell.Verifier.Tests.Component.Rehearsal.VerifierRehearsalHost` | `Parchwell.Verifier.Tests.dll` | verifier modes `start-line` and `consumer-verify` |
 | `Parchwell.Verifier.Tests.Component.Rehearsal.RehearsalCertificateHost` | `Parchwell.Verifier.Tests.dll` | writes the rehearsal key and certificate |
 
-Each class has one test method, `Given_RehearsalHost_When_Started_Then_RunsRoleOrReturns`. Without `PARCHWELL_REHEARSAL_HOST` set to `1` it returns at once and passes, so ordinary test runs start no worker. With it set, the method runs the role and ends the process with the exit code the production entry point returns for the same run.
+Each class has one test method, `Given_RehearsalHost_When_Started_Then_RunsRoleOrReturns`. Without `PARCHWELL_REHEARSAL_HOST` set to `1` it returns at once and passes, so ordinary test runs start no worker. With it set, the method runs the role and ends the process with the exit code the production entry point returns for the same run. When the host's own inputs are missing or invalid, the host ends with its own code before the role starts: 64 for the Enrichment host, 2 for the Verifier host and 1 for the LoadGen host. The LoadGen code equals its production failure code, so a runner cannot tell the two apart by the code alone. The certificate host runs no role and ends with the exit code of the test runner.
 
 ## Variables
 

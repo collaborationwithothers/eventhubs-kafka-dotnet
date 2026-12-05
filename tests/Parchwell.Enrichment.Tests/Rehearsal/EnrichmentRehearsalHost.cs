@@ -109,7 +109,7 @@ public sealed class EnrichmentRehearsalHost
                 if (!File.Exists(tokenFile)) await File.WriteAllBytesAsync(tokenFile, [], cancellationToken).ConfigureAwait(false);
                 Action<HostApplicationBuilder> configure = builder => Configure(builder, files, tokenFile);
                 // The production entry point and the production host builder, with telemetry registration replaced by none.
-                return await Program.RunAsync(args, hostFactory: () => Program.BuildConsumerProcessingHost(configure, registerTelemetry: _ => { },
+                return await Program.RunAsync(args, hostFactory: () => Program.BuildConsumerProcessingHost(configure, registerTelemetry: (_, _) => { },
                     transformClientConfiguration: configuration => RehearsalTransform.Apply(configuration, bootstrap, caPem)))
                     .ConfigureAwait(false);
             case ["--consumer-storage-check"]:
