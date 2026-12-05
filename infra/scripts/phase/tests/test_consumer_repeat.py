@@ -425,6 +425,70 @@ class ConsumerRepeatTests(unittest.TestCase):
             self.assertEqual({('not_attempted', 'safety_stop')}, {(r['outcome'], r['reason']) for r in self.records(repeat)})
             self.assertEqual([], self.labels(repeat))
 
+    def as_scenario(self, scenario):
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'] = scenario
+        (self.private / 'phase.json').write_text(json.dumps(state))
+
+    def assert_repeat_skipped(self, repeat, reason, modes=SIX):
+        records = self.records(repeat)
+        self.assertEqual(modes, [r['mode'] for r in records], repeat)
+        self.assertEqual({('not_attempted', reason)}, {(r['outcome'], r['reason']) for r in records}, repeat)
+        self.assertEqual([], self.labels(repeat), repeat)
+
+    # Fail-fast (issue 736, plan r4 R4.1, R4.4, R4.5)
+    def test_first_repeat_not_counted_skips_the_rest(self):
+        self.as_scenario('C01')
+        self.fake.responses[self.wait('verify', 1, 750)] = (1, '')
+        self.assertEqual(1, self.run_repeats())
+        self.assertEqual(SIX, [r['mode'] for r in self.records(1)])
+        self.assertIn(('wait', 'verify'), self.labels(1))
+        for repeat in (2, 3, 4, 5):
+            self.assert_repeat_skipped(repeat, 'consumer_repeat_not_counted')
+
+    def test_first_repeat_verify_never_ran_skips_the_rest(self):
+        self.as_scenario('C01')
+        self.fake.layout = lambda poll: {PODS[0]: [event(list(range(16)))]}  # readiness is never observed, so verify is not attempted
+        self.assertEqual(1, self.run_repeats())
+        verify = next(r for r in self.records(1) if r['mode'] == 'verify')
+        self.assertEqual((None, 'consumer_assignment_not_observed'), (verify['wait'], verify['reason']))
+        for repeat in (2, 3, 4, 5):
+            self.assert_repeat_skipped(repeat, 'consumer_repeat_not_counted')
+
+    def test_every_consumer_scenario_applies_the_rule(self):
+        for scenario in ('C01', 'C03', 'C10', 'C18'):
+            with self.subTest(scenario):
+                self.setUp()
+                self.as_scenario(scenario)
+                self.fake.responses[self.wait('verify', 1, 750)] = (1, '')
+                self.assertEqual(1, self.run_repeats())
+                for repeat in (2, 3, 4, 5):
+                    self.assert_repeat_skipped(repeat, 'consumer_repeat_not_counted')
+
+    # R4.2
+    def test_later_uncounted_repeat_does_not_stop(self):
+        self.fake.responses[self.wait('verify', 2, 750)] = (1, '')
+        self.assertEqual(0, self.run_repeats())
+        for repeat in (3, 4, 5):
+            self.assertIn(('wait', 'verify'), self.labels(repeat), repeat)
+        self.assertNotIn('consumer_repeat_not_counted', {r.get('reason') for r in self.records()})
+
+    # R4.3
+    def test_safety_stop_wins_over_fail_fast(self):
+        self.fake.responses[self.wait('verify', 1, 750)] = (124, '')  # an unknown wait is deleted, and a failed delete sets the safety stop
+        self.fake.responses[('kubectl', 'delete', 'job', self.name('verify', 1), '-n', 'parchwell', '--ignore-not-found',
+                             '--cascade=foreground', '--wait=true', '--timeout=90s', '--request-timeout=30s')] = (1, '')
+        self.assertEqual(1, self.run_repeats())
+        for repeat in (2, 3, 4, 5):
+            self.assert_repeat_skipped(repeat, 'safety_stop')
+
+    def test_fail_fast_wins_over_the_phase_deadline(self):
+        self.fake.responses[self.wait('verify', 1, 750)] = (1, '')
+        self.repeat_takes({1: 2101})  # fewer than 5100 s of the 7200 s budget remain after repeat 1
+        self.assertEqual(1, self.run_repeats())
+        for repeat in (2, 3, 4, 5):
+            self.assert_repeat_skipped(repeat, 'consumer_repeat_not_counted')
+
     def repeat_takes(self, seconds_by_repeat):
         """Make repeat n last `seconds_by_repeat[n]` seconds from its first apply to its verifier, by advancing the clock in the load generator wait (readiness is ready at the first poll, so it takes no time)."""
         waits = {self.name('loadgen', n): total for n, total in seconds_by_repeat.items()}
@@ -1670,6 +1734,14 @@ class C04InstanceTests(unittest.TestCase):
         records = [record for record in self.state()['modes'] if record['repeat'] == 1]
         self.assertEqual(EIGHT, [record['mode'] for record in records])
         self.assertEqual(['consumer_apply_failed'] * 3, [record['reason'] for record in records[5:]])
+
+    def test_first_repeat_not_counted_skips_the_rest_with_eight_records_each(self):
+        self.fake.responses[self.wait('verify', 1, 750)] = (124, '')
+        self.assertEqual(1, self.run_repeats(extra=(patch.object(consumer_repeat, 'SLOTS', (1, 2, 3, 4, 5)),)))
+        for repeat in (2, 3, 4, 5):
+            records = [record for record in self.state()['modes'] if record['repeat'] == repeat]
+            self.assertEqual(EIGHT, [record['mode'] for record in records], repeat)
+            self.assertEqual({('not_attempted', 'consumer_repeat_not_counted')}, {(record['outcome'], record['reason']) for record in records}, repeat)
 
     def test_storage_check_exhaustion_appends_eight_records_per_repeat(self):
         self.fake.check_log = lambda job: 'consumer_storage_check result=failed cause=x\n'
