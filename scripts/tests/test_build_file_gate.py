@@ -1,10 +1,9 @@
 """Tests for scripts/build-file-gate.py. Test IDs T1 to T29 are those of items/730/plan-build-file-gate.md section 6.
 
 Each test but one builds a temporary git repository holding the plan's base fixture, commits one head change,
-and runs the gate as a subprocess with an explicit allowlist, exception file and fake restore command.
+and runs the gate as a subprocess with an explicit allowlist and fake restore command.
 The exception, the subcommand helper test, loads the script as a module and calls the helper directly.
 """
-import hashlib
 import json
 import os
 import shlex
@@ -113,7 +112,6 @@ class Fixture:
             head_setup(self)
         self.head = self.commit("head")
         self.allowlist = self.tool_file("allowlist.txt", ALLOWLIST)
-        self.exceptions = self.tool_file("exceptions.txt", "# no exceptions\n")
         self.restore = self.script("restore.py", "pass")
 
     def git(self, *args, check=True):
@@ -146,11 +144,10 @@ class Fixture:
         path = self.tool_file(name, body + "\n")
         return f"{shlex.quote(sys.executable)} {shlex.quote(path)}"
 
-    def run(self, command="check", restore=None, extra=(), allowlist=None, exceptions=None):
+    def run(self, command="check", restore=None, extra=(), allowlist=None):
         args = [sys.executable, GATE, command, "--base", self.base, "--head", self.head]
         if command == "check":
-            args += ["--allowlist", allowlist or self.allowlist, "--exceptions", exceptions or self.exceptions,
-                     "--restore-command", restore or self.restore]
+            args += ["--allowlist", allowlist or self.allowlist, "--restore-command", restore or self.restore]
         env = dict(os.environ, **GIT_ENV)
         result = subprocess.run(args + list(extra), cwd=self.repo, env=env, capture_output=True, text=True)
         return result.returncode, result.stdout.splitlines()
@@ -175,9 +172,7 @@ class BuildFileGateTests(unittest.TestCase):
         code, lines = outcome
         self.assertEqual(1, code, lines)
         self.assertEqual(findings, lines[:-1])
-        prefix = f"{PREFIX}rejected: findings {len(findings)}, diff hash "
-        self.assertTrue(lines[-1].startswith(prefix), lines[-1])
-        self.assertRegex(lines[-1][len(prefix):], r"^[0-9a-f]{64}$")
+        self.assertEqual(f"{PREFIX}rejected: findings {len(findings)}", lines[-1])
 
     def assert_passed(self, outcome, count):
         self.assertEqual((0, [f"{PREFIX}passed: {count} build files checked"]), outcome)
@@ -340,26 +335,6 @@ class BuildFileGateTests(unittest.TestCase):
         self.assert_rejected(fx.run(restore=restore), NULLABLE_FINDINGS)
         self.assertFalse(os.path.exists(marker))
 
-    def exception_hash(self, fx):
-        code, lines = fx.run("hash")
-        self.assertEqual(0, code)
-        return lines[0]
-
-    def test_T15_exception_names_the_diff_hash(self):
-        fx = Fixture(self, head_files={"a/A.csproj": NULLABLE_OFF})
-        digest = self.exception_hash(fx)
-        exceptions = fx.tool_file("hit.txt", f"# one\n{digest} test\n")
-        self.assertEqual((0, [f"{PREFIX}passed by exception {digest}"]), fx.run(exceptions=exceptions))
-
-    def test_T16_different_hash_is_not_an_exception(self):
-        fx = Fixture(self, head_files={"a/A.csproj": NULLABLE_OFF})
-        digest = self.exception_hash(fx)
-        wrong = digest[:-1] + ("1" if digest[-1] == "0" else "0")
-        exceptions = fx.tool_file("miss.txt", f"{wrong} test\n")
-        code, lines = fx.run(exceptions=exceptions)
-        self.assert_rejected((code, lines), NULLABLE_FINDINGS)
-        self.assertTrue(lines[-1].endswith(digest))
-
     def test_T17_added_and_deleted_build_files_are_rejected(self):
         def setup(fx):
             fx.git("mv", "S.slnx", "T.slnx")
@@ -413,12 +388,6 @@ class BuildFileGateTests(unittest.TestCase):
         fx = Fixture(self, head_files={"a/A.csproj": A_CSPROJ.replace("</Project>\n", "")})
         self.assert_rejected(fx.run(), [fail("not-xml", "a/A.csproj", 0, "not well-formed XML at head")])
 
-    def test_T24_hash_is_the_sha256_of_the_gate_diff(self):
-        fx = Fixture(self, head_files={"a/A.csproj": NULLABLE_OFF})
-        diff = subprocess.run(e3_gate_diff_command(fx.base, fx.head, ["a/A.csproj"]), cwd=fx.repo, capture_output=True,
-                              env=dict(os.environ, **GIT_ENV), check=True).stdout
-        self.assertEqual((0, [hashlib.sha256(diff).hexdigest()]), fx.run("hash"))
-
     def test_T25_solution_entry_with_extra_attribute_is_rejected(self):
         fx = Fixture(self, head_files={"S.slnx": replace_line(S_SLNX, 3, '    <Project Path="a/A.csproj" Type="x" />\n')})
         self.assert_rejected(fx.run(), [
@@ -428,12 +397,6 @@ class BuildFileGateTests(unittest.TestCase):
     def test_T26_other_solution_file_accepts_no_line(self):
         fx = Fixture(self, base_files=dict(BASE_FILES, **{"old.sln": "x\n"}), head_files={"old.sln": "y\n"})
         self.assert_rejected(fx.run(), [unlisted("old.sln", 1, "removed", "x"), unlisted("old.sln", 1, "added", "y")])
-
-    def test_T27_invalid_exception_file_is_an_error(self):
-        fx = Fixture(self, head_files={"a/A.csproj": A_WITH_KAFKA})
-        exceptions = fx.tool_file("bad-exceptions.txt", "abc\n")
-        code, lines = fx.run(exceptions=exceptions)
-        self.assertEqual((2, f"{PREFIX}error: {exceptions}:1: invalid entry"), (code, lines[-1]))
 
     def test_T28_blank_added_line_is_rejected(self):
         fx = Fixture(self, head_files={"a/A.csproj": insert_after(A_CSPROJ, 8, "\n")})
@@ -446,9 +409,11 @@ class BuildFileGateTests(unittest.TestCase):
         self.assertIn(b"GIT binary patch", without_text.stdout)
         self.assert_rejected(fx.run(), NULLABLE_FINDINGS)
 
-    def test_hash_of_a_change_without_build_files_is_the_hash_of_empty_input(self):
-        fx = Fixture(self, head_files={"README.txt": "y"})
-        self.assertEqual((0, [hashlib.sha256(b"").hexdigest()]), fx.run("hash"))
+    def test_exception_route_and_hash_command_are_gone(self):
+        fx = Fixture(self, head_files={"a/A.csproj": NULLABLE_OFF})
+        self.assertEqual((2, f"{PREFIX}error: argument error"), (fx.run("hash")[0], fx.run("hash")[1][-1]))
+        code, lines = fx.run(extra=["--exceptions", fx.allowlist])
+        self.assertEqual((2, f"{PREFIX}error: argument error"), (code, lines[-1]))
 
     def test_document_type_declaration_is_well_formed_xml(self):
         base = A_CSPROJ.replace("<Project Sdk", "<!DOCTYPE Project>\n<Project Sdk", 1)

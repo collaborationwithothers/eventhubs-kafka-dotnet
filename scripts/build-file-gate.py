@@ -2,9 +2,8 @@
 """Gate G4 of docs/agents/factory-implementation.md "Merge autonomy": judge changes to build files.
 
 Usage:
-  build-file-gate.py check --base <commit> --head <commit> [--allowlist <file>] [--exceptions <file>]
+  build-file-gate.py check --base <commit> --head <commit> [--allowlist <file>]
                      [--restore-command <command>] [--restore-timeout <seconds>]
-  build-file-gate.py hash --base <commit> --head <commit>
 
 A build file is a project file (*.csproj), a solution file (*.sln*) or a NuGet lock file
 (packages.lock.json, packages.*.lock.json), matched without regard to case. `check` fails a change
@@ -18,7 +17,6 @@ Exit 0 when the change passes, 1 when it is rejected, 2 for an error. Every outp
 """
 import argparse
 import fnmatch
-import hashlib
 import json
 import os
 import re
@@ -32,7 +30,6 @@ import xml.parsers.expat
 
 PREFIX = "build-file-gate: "
 DEFAULT_ALLOWLIST = "scripts/build-file-allowlist.txt"
-DEFAULT_EXCEPTIONS = "scripts/build-file-exceptions.txt"
 DEFAULT_RESTORE_TIMEOUT = 300
 
 PROJECT, SOLUTION, OTHER_SOLUTION, LOCK = "project", "solution", "other-solution", "lock"
@@ -41,7 +38,6 @@ PROJECT, SOLUTION, OTHER_SOLUTION, LOCK = "project", "solution", "other-solution
 REFERENCE_PREFIXES = ('<PackageReference Include="', '<ProjectReference Include="')
 SOLUTION_PREFIXES = ('<Project Path="',)
 ENTRY_PREFIXES = REFERENCE_PREFIXES + SOLUTION_PREFIXES
-EXCEPTION_ENTRY = re.compile(r"^[0-9a-f]{64}( .*)?$")
 
 # Order of finding names, which breaks ties between findings at the same path and line (plan E6).
 FINDING_NAMES = (
@@ -162,13 +158,6 @@ def diff_command(base, head, paths, context, binary):
     return args + paths
 
 
-def gate_diff_hash(base, head, paths):
-    if not paths:
-        return hashlib.sha256(b"").hexdigest()
-    data = git(diff_command(base, head, sorted(paths, key=lambda p: p.encode("utf-8", "surrogateescape")), 3, True))
-    return hashlib.sha256(data).hexdigest()
-
-
 def changed_lines(base, head, path):
     """Return (removed, added, binary) for one file: lists of (line number, text bytes), from a zero-context diff.
 
@@ -205,7 +194,7 @@ def strip_line(raw):
 
 
 def load_entries(path, valid):
-    """Return the entries of an allowlist or exception file, or raise an `invalid entry` error."""
+    """Return the entries of the allowlist, or raise an `invalid entry` error."""
     try:
         with open(path, "rb") as handle:
             lines = handle.read().decode("utf-8").split("\n")
@@ -399,11 +388,6 @@ def check(arguments):
         emit(PREFIX + "no build files changed")
         return 0
     allowlist = load_entries(arguments.allowlist, valid_allowlist_entry)
-    exceptions = {entry[:64] for entry in load_entries(arguments.exceptions, EXCEPTION_ENTRY.match)}
-    digest = gate_diff_hash(base, head, list(changed))
-    if digest in exceptions:
-        emit(f"{PREFIX}passed by exception {digest}")
-        return 0
 
     findings = []
     modes = file_modes(base, head, list(changed))
@@ -435,15 +419,9 @@ def check(arguments):
     if findings:
         for finding in sorted(findings, key=Finding.sort_key):
             emit(finding.render())
-        emit(f"{PREFIX}rejected: findings {len(findings)}, diff hash {digest}")
+        emit(f"{PREFIX}rejected: findings {len(findings)}")
         return 1
     emit(f"{PREFIX}passed: {len(changed)} build files checked")
-    return 0
-
-
-def hash_command(arguments):
-    base, head = resolve(arguments.base), resolve(arguments.head)
-    emit(gate_diff_hash(base, head, list(changed_build_files(base, head))))
     return 0
 
 
@@ -457,18 +435,15 @@ def positive_seconds(text):
 def main(argv):
     parser = GateArgumentParser(prog="build-file-gate.py")
     commands = parser.add_subparsers(dest="command", required=True, parser_class=GateArgumentParser)
-    for name in ("check", "hash"):
-        sub = commands.add_parser(name)
-        sub.add_argument("--base", required=True)
-        sub.add_argument("--head", required=True)
-        if name == "check":
-            sub.add_argument("--allowlist", default=DEFAULT_ALLOWLIST)
-            sub.add_argument("--exceptions", default=DEFAULT_EXCEPTIONS)
-            sub.add_argument("--restore-command")
-            sub.add_argument("--restore-timeout", type=positive_seconds, default=DEFAULT_RESTORE_TIMEOUT)
+    sub = commands.add_parser("check")
+    sub.add_argument("--base", required=True)
+    sub.add_argument("--head", required=True)
+    sub.add_argument("--allowlist", default=DEFAULT_ALLOWLIST)
+    sub.add_argument("--restore-command")
+    sub.add_argument("--restore-timeout", type=positive_seconds, default=DEFAULT_RESTORE_TIMEOUT)
     try:
         arguments = parser.parse_args(argv)
-        return check(arguments) if arguments.command == "check" else hash_command(arguments)
+        return check(arguments)
     except GateError as error:
         emit(f"{PREFIX}error: {error}")
         return 2

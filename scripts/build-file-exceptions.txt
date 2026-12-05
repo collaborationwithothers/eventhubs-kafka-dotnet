@@ -1,3 +1,0 @@
-# Exceptions for scripts/build-file-gate.py (G4, docs/agents/factory-implementation.md "Merge autonomy").
-# One entry per line: the 64-character diff hash that `python3 scripts/build-file-gate.py hash` prints, then a space and a reason.
-# The gate passes a change whose diff hash is listed. A change to this file is a change under scripts/, so Hari merges it.

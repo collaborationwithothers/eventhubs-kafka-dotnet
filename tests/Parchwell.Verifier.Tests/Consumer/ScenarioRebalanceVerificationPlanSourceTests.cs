@@ -39,7 +39,7 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
     {
         VerifierHostOptions options = Options("C04", phase);
         Assert.True(Source(options).TryGetPlan("C04", phase, out ConsumerVerificationPlan? plan));
-        Assert.Equal((killCount, instances, 360000, "cgrp"), (plan!.KillCount, plan.SubjectInstances, plan.RebalanceWindowMs, plan.DebugContexts));
+        Assert.Equal((killCount, instances, 420000, "cgrp"), (plan!.KillCount, plan.SubjectInstances, plan.RebalanceWindowMs, plan.DebugContexts));
         Assert.Null(plan.ShutdownMode);
         Assert.Null(plan.WindowMs);
         Assert.Null(plan.SlowMessageMode);

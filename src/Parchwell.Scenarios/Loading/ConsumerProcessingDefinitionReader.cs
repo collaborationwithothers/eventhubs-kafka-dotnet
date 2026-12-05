@@ -8,6 +8,7 @@ internal static class ConsumerProcessingDefinitionReader
 {
     private const string Root = "consumer_processing";
     private const int WindowMs = 360000;
+    private const int C04WindowMs = 420000;
     private const int CompletionDeadlineMs = 30000;
     private const int SlowOrdinal = 100;
     private const int SlowDurationMs = 90000;
@@ -20,10 +21,12 @@ internal static class ConsumerProcessingDefinitionReader
     private const string DebugContexts = "cgrp";
     private const int C04KillCount = 20;
     private const int C04CrashInstances = 3;
+    private const int PauseDurationMs = 15000;
+    private static readonly int[] PauseStartsMs = [60000, 150000];
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances and debug contexts).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id == "C18";
         var isStaticItem = definition.Id == "C06";
@@ -53,8 +56,9 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_shape", "Expected exactly the window_ms, completion_deadline_ms and configurations fields.");
             return null;
         }
-        if (windowNode is not ScalarNode { IsPlain: true, Value: "360000" })
-            validation.Error(windowNode, Root + ".window_ms", "consumer_processing_literal", "The window must be 360000 milliseconds.");
+        var windowMs = isCrashLoopItem ? C04WindowMs : WindowMs;
+        if (windowNode is not ScalarNode { IsPlain: true } window || window.Value != windowMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            validation.Error(windowNode, Root + ".window_ms", "consumer_processing_literal", $"The window must be {windowMs} milliseconds.");
         if (deadlineNode is not ScalarNode { IsPlain: true, Value: "30000" })
             validation.Error(deadlineNode, Root + ".completion_deadline_ms", "consumer_processing_literal", "The completion deadline must be 30000 milliseconds.");
         if (configurationsNode is not MapNode configurationsMap ||
@@ -69,6 +73,7 @@ internal static class ConsumerProcessingDefinitionReader
         var subjectInstances = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         var staticMemberships = ImmutableDictionary.CreateBuilder<string, ConsumerStaticMembershipDeclaration>(StringComparer.Ordinal);
         var debugContexts = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
+        var pauses = ImmutableDictionary.CreateBuilder<string, ConsumerPauseDeclaration>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -84,7 +89,7 @@ internal static class ConsumerProcessingDefinitionReader
             }
             if (isCrashLoopItem)
             {
-                ReadCrashLoopEntry(validation, id, entry, path, killCounts, subjectInstances, debugContexts);
+                ReadCrashLoopEntry(validation, id, entry, path, killCounts, subjectInstances, debugContexts, pauses);
                 continue;
             }
             if (isStaticItem)
@@ -114,12 +119,13 @@ internal static class ConsumerProcessingDefinitionReader
             !definition.Roles.SequenceEqual([KafkaClientRole.LoadGenProducer, KafkaClientRole.EnrichmentConsumer, KafkaClientRole.VerifierConsumer]) ||
             !MeasuresAreFixed(definition) || !OverridesAreFixed(definition))
             validation.Error(node, Root, "consumer_processing_experiment", "Repeats, faults, gate, roles, measures and overrides must equal the fixed experiment.");
-        return new ConsumerProcessingDefinition(WindowMs, CompletionDeadlineMs, slowMessages.ToImmutable(), killCounts.ToImmutable())
+        return new ConsumerProcessingDefinition(windowMs, CompletionDeadlineMs, slowMessages.ToImmutable(), killCounts.ToImmutable())
         {
             Stops = stops.ToImmutable(),
             SubjectInstances = subjectInstances.ToImmutable(),
             StaticMemberships = staticMemberships.ToImmutable(),
-            DebugContexts = debugContexts.ToImmutable()
+            DebugContexts = debugContexts.ToImmutable(),
+            Pauses = pauses.ToImmutable()
         };
     }
 
@@ -230,18 +236,28 @@ internal static class ConsumerProcessingDefinitionReader
         debugContexts[id] = DebugContexts;
     }
 
-    // C04: the C0 entry holds exactly kill_count, subject_instances and debug; the C1 entry holds exactly subject_instances and debug.
+    // C04: the C0 entry holds exactly kill_count, subject_instances and debug; the C1 entry holds exactly subject_instances, debug and pause.
     private static void ReadCrashLoopEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, int>.Builder killCounts,
-        ImmutableDictionary<string, int>.Builder subjectInstances, ImmutableDictionary<string, string>.Builder debugContexts)
+        ImmutableDictionary<string, int>.Builder subjectInstances, ImmutableDictionary<string, string>.Builder debugContexts,
+        ImmutableDictionary<string, ConsumerPauseDeclaration>.Builder pauses)
     {
         var crashes = id == "C0";
         InputNode? killNode = null;
-        if (entry is not MapNode entryMap || entryMap.Fields.Count != (crashes ? 3 : 2) ||
+        InputNode? pauseNode = null;
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 3 ||
             !entryMap.Fields.TryGetValue("subject_instances", out var instancesNode) || !entryMap.Fields.TryGetValue("debug", out var debugNode) ||
-            (crashes && !entryMap.Fields.TryGetValue("kill_count", out killNode)))
+            (crashes && !entryMap.Fields.TryGetValue("kill_count", out killNode)) ||
+            (!crashes && !entryMap.Fields.TryGetValue("pause", out pauseNode)))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly kill_count, subject_instances and debug in C0, and exactly subject_instances and debug in C1.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly kill_count, subject_instances and debug in C0, and exactly subject_instances, debug and pause in C1.");
             return;
+        }
+        if (pauseNode is not null)
+        {
+            var pause = ReadPause(validation, pauseNode, path + ".pause");
+            if (pause is null)
+                return;
+            pauses[id] = pause;
         }
         var expectedInstances = crashes ? C04CrashInstances : 1;
         if (crashes && killNode is not ScalarNode { IsPlain: true, Value: "20" })
@@ -254,6 +270,25 @@ internal static class ConsumerProcessingDefinitionReader
             killCounts[id] = C04KillCount;
         subjectInstances[id] = expectedInstances;
         debugContexts[id] = DebugContexts;
+    }
+
+    // C04 C1: pause holds exactly after_start_line_ms, the sequence of the two start offsets, and duration_ms.
+    private static ConsumerPauseDeclaration? ReadPause(NodeValidation validation, InputNode node, string path)
+    {
+        if (node is not MapNode pauseMap || pauseMap.Fields.Count != 2 ||
+            !pauseMap.Fields.TryGetValue("after_start_line_ms", out var startsNode) || !pauseMap.Fields.TryGetValue("duration_ms", out var durationNode))
+        {
+            validation.Error(node, path, "consumer_processing_shape", "Expected exactly the after_start_line_ms and duration_ms fields.");
+            return null;
+        }
+        var startsMatch = startsNode is SequenceNode sequence && sequence.Items.Length == PauseStartsMs.Length &&
+            sequence.Items.Select((item, index) => item is ScalarNode { IsPlain: true } scalar && scalar.Value == PauseStartsMs[index].ToString(System.Globalization.CultureInfo.InvariantCulture)).All(matches => matches);
+        if (!startsMatch)
+            validation.Error(startsNode, path + ".after_start_line_ms", "consumer_processing_literal", "The pauses must start 60000 and 150000 milliseconds after the start line.");
+        var durationMatches = durationNode is ScalarNode { IsPlain: true } duration && duration.Value == PauseDurationMs.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!durationMatches)
+            validation.Error(durationNode, path + ".duration_ms", "consumer_processing_literal", "The pause must last 15000 milliseconds.");
+        return new ConsumerPauseDeclaration([.. PauseStartsMs], PauseDurationMs);
     }
 
     // The slow-message mode each configuration of an item that declares consumer_processing must use.
