@@ -1,0 +1,4 @@
+# Allowlist for scripts/build-file-gate.py (G4, docs/agents/factory-implementation.md "Merge autonomy").
+# One entry per line: the exact text of one PackageReference, ProjectReference or solution Project element.
+# The gate passes adding or removing a line with exactly this text, leading and trailing spaces ignored.
+# A change to this file is a change under scripts/, so Hari merges it.

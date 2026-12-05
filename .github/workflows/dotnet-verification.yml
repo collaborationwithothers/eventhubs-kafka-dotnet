@@ -117,9 +117,47 @@ jobs:
           global-json-file: global.json
       - name: Verify worker images start
         run: ./scripts/verify-worker-images.sh
+  build-file-gate:
+    name: Build-file gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up pinned .NET SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Test the build-file gate
+        run: python3 -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
+      - name: Check build files against the allowlist
+        env:
+          PARCHWELL_EVENT: ${{ github.event_name }}
+          PARCHWELL_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$PARCHWELL_EVENT" in
+            pull_request|merge_group)
+              base=$(git merge-base "$PARCHWELL_HEAD_SHA" refs/remotes/origin/main)
+              python3 scripts/gate-route.py --gate G4 -- python3 scripts/build-file-gate.py check --base "$base" --head "$PARCHWELL_HEAD_SHA"
+              ;;
+            *)
+              echo "build-file-gate: not applied to $PARCHWELL_EVENT events"
+              ;;
+          esac
   dotnet-verification:
     name: .NET verification
-    needs: [dotnet-tests, worker-images]
+    needs: [dotnet-tests, worker-images, build-file-gate]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -190,7 +228,8 @@ jobs:
         env:
           DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
           WORKER_IMAGES_RESULT: ${{ needs.worker-images.result }}
-        run: python3 scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT"
+          BUILD_FILE_GATE_RESULT: ${{ needs.build-file-gate.result }}
+        run: python3 scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT"
   lifecycle-verification:
     name: Lifecycle verification
     runs-on: ubuntu-24.04
