@@ -2322,6 +2322,40 @@ class SessionUsageTests(unittest.TestCase):
                     self.assertEqual(4, report["combined"]["model_steps"])
                     self.assertIsNone(report["combined"]["input_tokens"])
 
+    def test_whole_session_requires_a_generation_for_known_model_corroboration(self):
+        cases = ((whole_claude_cloud, "witness-request-1", "ordinary-stop"),
+                 (whole_claude_local, "witness-request-1", "stop"),
+                 (whole_codex, "witness-response-1", "root-task-complete"),
+                 (whole_antigravity, "witness-agent-root-12", "result-resumed"))
+        for build, witness_id, before in cases:
+            (clean,) = self.whole_reports(self.whole_entry(build()))
+            for variant in ("unmatched", "exact repeat", "partial repeat"):
+                fixture = build()
+                with self.subTest(adapter=fixture.adapter, variant=variant):
+                    witness = deepcopy(fixture.receipt_by_id(witness_id))
+                    witness.update(id="additional-model-witness", sequence=len(fixture.receipts))
+                    details = witness["details"]
+                    details["related_ids"] = []
+                    fields = details["source_fields"]
+                    if variant == "unmatched":
+                        for key in ("native_request_id", "native_response_id", "native_message_id", "native_attempt_id"):
+                            if fields[key] is not None:
+                                fields[key] = f"other-{fields[key]}"
+                        if fields["native_generation_index"] is not None:
+                            fields["native_generation_index"] += 100
+                    elif variant == "partial repeat":
+                        fields.update(native_model=None, native_message_id=None, native_attempt_id=None)
+                        if fixture.adapter.startswith("claude-"):
+                            fields["native_response_id"] = None
+                    fixture.receipts.append(witness)
+                    fixture.move_receipts_before((witness["id"],), before)
+                    if variant == "unmatched":
+                        report = self.assert_whole_incomplete(fixture)
+                        for scope in ("main", "subagents", "combined"):
+                            self.assertEqual(clean[scope], report[scope])
+                    else:
+                        self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+
     def test_whole_session_antigravity_compares_raw_partition_without_a_total(self):
         for uncached_difference in (0, 1):
             with self.subTest(uncached_difference=uncached_difference):
@@ -2415,6 +2449,15 @@ class SessionUsageTests(unittest.TestCase):
         result = self.assert_whole_incomplete(fixture, "missing_agent")
         child = next(row for row in result["agents"] if row["agent_id"] == CHILD)
         self.assertEqual(dict.fromkeys(METRICS), child["metrics"])
+        self.assertEqual(dict.fromkeys(METRICS), result["combined"])
+        self.assertEqual(clean["main"], result["main"])
+
+        fixture = whole_codex()
+        child_rows = ("child-start", "session-meta-child", "task_started", "pre-response-3", "generation-response-3",
+                      "witness-response-3", "task_complete", "child-stop")
+        fixture.move_receipts_before(child_rows, "inventory")
+        result = self.assert_whole_incomplete(fixture, "missing_agent")
+        self.assertEqual(dict.fromkeys(METRICS), result["subagents"])
         self.assertEqual(dict.fromkeys(METRICS), result["combined"])
         self.assertEqual(clean["main"], result["main"])
 

@@ -971,6 +971,7 @@ def whole_codex_tree_digest(session, close, tree, receipts):
             or sorted(members) != sorted(session.agent_ids)):
         return None
     edges = {}
+    capture = whole_fields(close)["capture_scope"]
     for row in tree:
         if row["kind"] != "spawn":
             continue
@@ -978,15 +979,19 @@ def whole_codex_tree_digest(session, close, tree, receipts):
         owner = fields["native_agent_id"]
         parent, edge, state = fields["native_parent_agent_id"], fields["native_edge_id"], row["details"]["reason"]
         start = receipts.get(fields["lifecycle_start_id"])
+        stop = receipts.get(fields["lifecycle_stop_id"])
         if (owner != row["owner_id"] or row["session_id"] != fields["native_session_id"] or owner == session.root
                 or owner not in members or parent not in members or edge is None or state is None
-                or not whole_boundary_is(start, "start", "SubagentStart", owner, row["session_id"],
-                                         whole_fields(close)["capture_scope"])):
+                or not whole_boundary_is(start, "start", "SubagentStart", owner, row["session_id"], capture)
+                or start["sequence"] >= close["sequence"]):
+            return None
+        if stop is not None and (not whole_boundary_is(stop, "stop", "SubagentStop", owner, row["session_id"], capture)
+                                 or not whole_boundary_order((start, stop, close), lambda marker: marker["sequence"])):
             return None
         indexed(edges, owner, [parent, owner, edge, state])
     if edges.keys() != set(members) - {session.root} or len({row[2] for row in edges.values()}) != len(edges):
         return None
-    return whole_receipt_digest({"capture_scope": whole_fields(close)["capture_scope"], "session_id": close["session_id"],
+    return whole_receipt_digest({"capture_scope": capture, "session_id": close["session_id"],
                                  "root_id": session.root, "members": sorted(members), "edges": sorted(edges.values())})
 
 
@@ -1706,6 +1711,9 @@ def whole_inventory(session, data, receipts, window):
             continue
         start = whole_owned_receipt(receipts, row["start"], agent, {"start"})
         stop = whole_owned_receipt(receipts, row["stop"], agent, {"stop", "terminal"})
+        if parent is not None and not whole_child_in_parent_window(start, stop, known.get(parent), receipts, data["capture_id"]):
+            window.uncertain[agent].add("missing_agent")
+            continue
         codex_child = session.adapter == "codex-local" and parent is not None
         if codex_child:
             markers = whole_codex_child_markers(row, receipts, start)
@@ -1728,6 +1736,16 @@ def whole_inventory(session, data, receipts, window):
     window.native_agents.difference_update(unresolved)
     if not inventory_complete or window.native_agents != declared:
         window.reasons.add("missing_agent")
+
+
+def whole_child_in_parent_window(start, stop, parent, receipts, capture):
+    if parent is None:
+        return False
+    lower = whole_owned_receipt(receipts, parent["start"], parent["agent_id"], {"start"})
+    upper = whole_owned_receipt(receipts, parent["stop"], parent["agent_id"], {"stop", "terminal"})
+    return all(whole_fields(row)["capture_scope"] == capture and whole_fields(row)["native_session_id"] == row["session_id"]
+               and (lower is None or lower["sequence"] < row["sequence"])
+               and (upper is None or row["sequence"] < upper["sequence"]) for row in (start, stop) if row is not None)
 
 
 def whole_spawn_witness(receipt, row, parent, event, ancestry, root):
@@ -2369,6 +2387,8 @@ def whole_reconcile_native_responses(session, receipts):
     elif session.adapter == "claude-cloud":
         witness_events = witness_events | {"claude_code.api_request"}
     native_rows = {}
+    native_responses = set()
+    corroborated_responses = set()
     evidence = defaultdict(dict)
     for row in receipts.values():
         event = whole_event(row)
@@ -2393,6 +2413,9 @@ def whole_reconcile_native_responses(session, receipts):
             continue
         if native:
             native_rows[row["id"]] = row
+            native_responses.add(response)
+        elif witness:
+            corroborated_responses.add(response)
         known = evidence[response]
         indexed(known, "owner", row["owner_id"])
         indexed(known, "scope", row["session_id"])
@@ -2419,7 +2442,8 @@ def whole_reconcile_native_responses(session, receipts):
             for index, value in enumerate(values):
                 if value is not None:
                     indexed(known, (semantics, index), value)
-    return native_rows
+    unmatched_owners = {evidence[response]["owner"] for response in corroborated_responses - native_responses}
+    return native_rows, unmatched_owners
 
 
 def whole_generations(session, data, receipts, window, codex_turns):
@@ -2427,7 +2451,9 @@ def whole_generations(session, data, receipts, window, codex_turns):
     cloud_logs = whole_cloud_logs(session, receipts)
     by_response = {}
     used = set()
-    native_rows = whole_reconcile_native_responses(session, receipts)
+    native_rows, unmatched_owners = whole_reconcile_native_responses(session, receipts)
+    for owner in unmatched_owners:
+        window.uncertain[owner].add("source_incomplete")
     agent_bounds = {row["agent_id"]: (receipts.get(row["start"]), receipts.get(row["stop"]))
                     for row in data["agents"]}
     close = data["window"]["native_system"].get("cloud_close")
