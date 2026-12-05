@@ -1973,6 +1973,27 @@ class SessionUsageTests(unittest.TestCase):
         fixture.move_receipts_before((conflicting["id"],), "generation-response-1")
         self.reject(self.whole_entry(fixture))
 
+    def test_whole_session_codex_reconciles_terminal_outcomes_across_attempt_identities(self):
+        for missing_on_completed, missing_on_failed in (
+            ("native_attempt_id", "native_request_id"),
+            ("native_request_id", "native_attempt_id"),
+        ):
+            with self.subTest(completed=missing_on_completed, failed=missing_on_failed):
+                fixture = whole_codex()
+                pre = fixture.fields("pre-response-1")
+                failed = {**pre, "terminal_status": "failed", missing_on_failed: None}
+                fixture.fields("generation-response-1")[missing_on_completed] = None
+                fixture.receipt("attempt_failed_before_response", "conflicting-post", "PostModelRequest", failed,
+                                attempt=1, ordinals=[1])
+                fixture.move_receipts_before(("conflicting-post",), "generation-response-1")
+                self.reject(self.whole_entry(fixture))
+
+                details = fixture.receipt_by_id("conflicting-post")["details"]
+                details.update(attempt=None, ordinals=[])
+                details["source_fields"]["attempt_ordinals"] = []
+                report = self.assert_whole_incomplete(fixture, "unverified_mapping")
+                self.assertEqual(4, report["combined"]["model_steps"])
+
     def test_whole_session_codex_deduplicates_exact_pre_model_deliveries(self):
         fixture = whole_codex()
         (clean,) = self.whole_reports(self.whole_entry(fixture))

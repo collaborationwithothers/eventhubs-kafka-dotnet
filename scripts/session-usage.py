@@ -2198,6 +2198,20 @@ def whole_codex_record_attempt_alias(receipt, number, aliases):
     return known
 
 
+def whole_codex_join_attempt_evidence(aliases, outcomes):
+    for (scope, owner, alias), known in aliases.items():
+        turn, request, source, number = (known.get(key) for key in (
+            "native_turn_id", "native_request_id", "source_class", "number",
+        ))
+        if None in (turn, request, source, number) or number <= 0:
+            continue
+        attempt = outcomes[scope, owner, turn, request, source, number]
+        indexed(attempt, "attempt", alias)
+        for key in ("outcome", "response"):
+            if key in known:
+                indexed(attempt, key, known[key])
+
+
 def whole_codex_unresolved_attempts(receipts, turns):
     outcomes = defaultdict(dict)
     aliases = defaultdict(dict)
@@ -2239,6 +2253,7 @@ def whole_codex_unresolved_attempts(receipts, turns):
         if identity is not None and fields["native_attempt_id"] is not None:
             indexed(outcomes[identity], "attempt", fields["native_attempt_id"])
         pre_deliveries[whole_codex_pre_slot(pre)].append(pre)
+    whole_codex_join_attempt_evidence(aliases, outcomes)
     for slot, copies in pre_deliveries.items():
         if any(whole_fields(pre)["source_class"] == "sampling" and whole_codex_in_turn(pre, turns) for pre in copies):
             known = {}
