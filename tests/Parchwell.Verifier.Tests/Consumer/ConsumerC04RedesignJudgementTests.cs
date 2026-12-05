@@ -10,7 +10,7 @@ namespace Parchwell.Verifier.Tests.Consumer;
 /// <summary>
 /// The existing consumer judgement applied to the redesigned C04 runs (plan c04-redesign, requirements D6 to D8): C0 with a witness that takes the
 /// partition only after the third instance has been killed, and C1 with two stops of the subject's process. The fixture has one partition and ten
-/// offsets, so the registration and partition-event times follow the plan's timelines (3.9 and 3.10) in seconds after the first registration, not the run's scale. The kill-intent and processed rows keep the fixture's default times.
+/// offsets, so the registration times and the first pause's partition-event times follow the plan's timelines (3.9 and 3.10) in seconds after the first registration, not the run's scale. The second pause's rows are placed for the test, not at the 3.10 times, and the kill-intent and processed rows keep the fixture's default times. No outcome here depends on those times.
 /// </summary>
 public sealed class ConsumerC04RedesignJudgementTests
 {
