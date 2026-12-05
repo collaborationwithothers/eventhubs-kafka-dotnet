@@ -3,6 +3,9 @@
 A sizing campaign lists its selections in `c5-sizing-rows.json` in the source
 commit it measures. The sizing workflow runs this file from its own commit on
 `main`, never from the source commit, so the source cannot change the checks.
+The source's `c5_workflow.py` still runs in a child process that inherits the
+step's environment, `GITHUB_OUTPUT` included, so this validator does not make
+the matrix values safe to use in a shell script.
 The hash of each target is read from the same commit as the target. It shows
 that the rows file matches its targets, not that the commit may be measured.
 """
