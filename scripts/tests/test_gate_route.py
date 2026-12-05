@@ -299,7 +299,7 @@ class WorkflowContractTests(unittest.TestCase):
         pieces = re.split(r"(?m)^  ([a-z][a-z0-9-]*):\n", body)
         jobs = {}
         for job_id, job_text in zip(pieces[1::2], pieces[2::2]):
-            starts = [m.start() for m in re.finditer(r"(?m)^      - ", job_text)]
+            starts = [m.start() for m in re.finditer(r"(?m)^      -(?: |$)", job_text)]
             ends = starts[1:] + [len(job_text)]
             jobs[job_id] = [job_text[a:b].rstrip("\n") + "\n" for a, b in zip(starts, ends)]
         return jobs
@@ -318,7 +318,7 @@ class WorkflowContractTests(unittest.TestCase):
             if not gate_at:
                 continue
             for step in steps[: gate_at[0]]:
-                setup = re.search(r"(?m)^        uses: actions/(checkout|setup-dotnet)@", step)
+                setup = re.search(r"(?m)^(?:      - |        )uses: actions/(checkout|setup-dotnet)@", step)
                 if not setup or re.search(r"(?m)^        run:", step):
                     found.append(f"R1 {job_id}: {self.step_name(step)}")
             for i in range(gate_at[0], gate_at[-1] + 1):
