@@ -1,12 +1,21 @@
 # Control plan approval contract-grade plan
 
-Revision: 1. Base commit: `main` at `d9eb130adbf77bfe148db44f2c90eabf465e0871`.
+Revision: 2. Base commit: `main` at `d9eb130adbf77bfe148db44f2c90eabf465e0871`.
 
 This plan covers one pull request, `control-plan-approval`. It lets the control session of an issue approve a contract-grade plan in place of Hari's `## Approval`, after a clean plan check and a recorded check of its own, and keeps with Hari every plan that touches spend, published content, governance, Azure identity or network, or the verifier source. It carries the six guardrails of Hari's decision 7437980619. Six open questions decide the shape of that list and of the route; the requirements below are written as the recommended answers and change only where Hari's approval says otherwise.
 
 ## 1. What changed
 
-Revision 1. First revision.
+Revision 2. Changes since revision 1 (commit `84018d661f9f591a517909491f9ccc6570976772`), applying [check 7438144720](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/737#issuecomment-7438144720):
+- Finding 1: C9 condition 1 accepts only a check by the Claude Code `plan-checker` agent. A plan checked by a Codex or Antigravity subagent keeps needing Hari's `## Approval`, as docs/agents/factory.md line 136 and docs/agents/antigravity.md line 31 require.
+- Finding 2: C9 reserved item 2 also reserves every protected path that matches no class of "Merge autonomy". Those paths stay with Hari under that section. C12 states that a plan touching a path of classes A1 to A4 is not a "protected path not already decided" on the ask list. T3 gains three paths.
+- Finding 3: C9 condition 5 adds the check the issue body asks for: each file the plan changes, read at each place it changes, and each rule the plan cites, read at its file and section. Section 10 (b) records the remaining narrowing.
+- Finding 4 (`apply in revision`): section 3's size estimate is replaced with the check's script count.
+- Finding 5: C9 reserved item 1 uses the check's replacement text for child issues.
+- T3 dry run: the required-reviewers pattern file writes `/docs/` as `/docs/*` (C9 condition 5), because a dry run showed `!/docs/operations/` does not re-include under `git check-ignore` otherwise.
+- From the non-blocking notes: section 2 names the reproduction-check condition of the #404 precedent, and section 8 notes that the live-infrastructure smoke rule of "Item lifecycle" step 1 still binds a control approval.
+
+Findings 1, 2, 3 and 5 change the reserved list or conditions of C9, which are gates, so this revision needs a new check (docs/agents/factory.md "Item lifecycle" step 1). Open questions Q1 to Q6 are unchanged.
 
 ## 2. Goal and authority
 
@@ -27,7 +36,7 @@ Reading of the body taken by this plan:
 
 Context, not authority, because no decision on #737 links and adopts it (docs/agents/factory.md "Item lifecycle" step 3):
 
-- [#404 decision 6752430614](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6752430614), author `haripraghash` (`MEMBER`), 2026-11-09. Point 2, "Standing plan approval", let the control session post `## Approval` for four named pull requests when a fresh check stated `Blocking findings: none` and "Open questions for Hari" stated `None`. Point 1 holds the list the `control-session` skill copies as its ask list. This plan generalizes point 2 and keeps point 1's list for open questions only (Q5).
+- [#404 decision 6752430614](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6752430614), author `haripraghash` (`MEMBER`), 2026-11-09. Point 2, "Standing plan approval", let the control session post `## Approval` for four named pull requests when a fresh reproduction check session reported a pass, a fresh check stated `Blocking findings: none`, and "Open questions for Hari" stated `None`. This plan has no reproduction check; C9 condition 5's own check by the control session takes its place. Point 1 holds the list the `control-session` skill copies as its ask list. This plan generalizes point 2 and keeps point 1's list for open questions only (Q5).
 - docs/agents/factory-implementation.md "Merge autonomy" (line 63) records Hari's statement that he reads neither plans nor diffs (issue #696) and the classes H1 to H4 of paths that stay with Hari.
 
 ## 3. Scope
@@ -46,7 +55,7 @@ Paths that must not change: `AGENTS.md`, `CLAUDE.md`, `docs/blueprint.md`, `scri
 
 AGENTS.md needs no change: GOVERNANCE "Merge rule" bullet 3 names "Hari's `## Approval`" and stays true because R2 reserves every path on the closed agent-mergeable list; hard safety rule 8 lets the control session dispatch "a run that an approved plan of that issue names", and R2 reserves every plan that names an Azure run, so no control-approved plan names one; "Skills" keeps `ready-for-agent` as Hari's item approval.
 
-Size estimate (AGENTS.md hard safety rule 11; basis: the literal texts in section 5, counted by hand on 2026-12-05): 5 files, about 35 added and 12 removed lines. Several changed lines are long single-line paragraphs. Size is reported, not enforced.
+Size estimate (AGENTS.md hard safety rule 11; basis: a script over the literal texts in section 5, run 2026-12-05, counting each replaced line as one removed and one added line, the C9 block with one blank line before and after it, and an estimated 7 lines for the C16 test method modelled on test_control_marker_must_be_its_own_line): 5 files, about 51 added and 14 removed lines. Several changed lines are long single-line paragraphs. Size is reported, not enforced.
 
 ## 4. External contracts
 
@@ -187,8 +196,8 @@ The control session of an issue may approve a contract-grade plan revision of th
 
 A plan revision is reserved to Hari when any of these holds:
 
-1. No `labeled` event for `ready-for-agent` by `haripraghash` exists on the issue, or, for a child issue, on each of its listed parent items.
-2. A path in the plan's files allowed to change matches a path pattern in rows H1 to H4 of the class table in docs/agents/factory-implementation.md "Merge autonomy", or is on the closed list of agent-mergeable paths in docs/agents/factory-implementation.md "Ruleset".
+1. For an issue that is not a child issue, no `labeled` event for `ready-for-agent` by `haripraghash` exists on the issue; for a child issue, at least one of its listed parent items has no such event.
+2. A path in the plan's files allowed to change matches a path pattern in rows H1 to H4 of the class table in docs/agents/factory-implementation.md "Merge autonomy"; or is protected, matching a pattern of the row "Required reviewers" in docs/agents/factory-implementation.md "Ruleset", and matches no path pattern in rows A1 to A4 of that class table; or is on the closed list of agent-mergeable paths in docs/agents/factory-implementation.md "Ruleset".
 3. A pull request of the plan is to be labelled `verdict`.
 4. The plan, its `Deferred work` included, names a run of a workflow that reaches Azure, judged from its file on `main` as the `control-session` skill's "Act or ask" requires.
 5. The plan is a model evaluation under the `plan-pr` skill's rule 6.
@@ -198,11 +207,11 @@ A plan revision is reserved to Hari when any of these holds:
 
 The control session approves only when all of these hold:
 
-1. The newest `## Plan check` names the commit SHA that the plan comment currently names, came from a fresh-context check subagent under "Item lifecycle" step 3, and states `Blocking findings: none`.
+1. The newest `## Plan check` names the commit SHA that the plan comment currently names, came from the Claude Code `plan-checker` agent spawned under "Item lifecycle" step 3, shown by a plan branch whose name starts `claude/`, and states `Blocking findings: none`. A plan checked by a Codex or Antigravity subagent needs Hari's `## Approval` under that step.
 2. The plan's "Open questions for Hari" states `None`, and no deployment assumption waits for a decision by Hari.
 3. The control session drafted, revised and checked no revision of the plan.
 4. It has classified the plan's deferred work under the `control-session` skill's "Deferred work in plans", and nothing needs to go back to the planning session.
-5. It has run its own check, as follows. It matches each file the plan allows to change with `git check-ignore --no-index -v`, given a pattern file that holds every path pattern in backticks in rows H1 to H4, leaving out `verdict` and `main-protection`, which are not path patterns, and finds no output. It reads the issue events for item 1, and the plan for items 3 to 7. For each route that the newest plan check lists under question (d) of "Item lifecycle" step 1, it reads the cited file and lines on the current `main` and finds that they still show the route accepting the planned change. It runs `git diff --quiet <base> origin/main --` on the files the plan changes and the files of its external contracts, where `<base>` is the base commit the plan names; when that exits other than 0, it reads the diff and finds no merged change that contradicts the plan.
+5. It has run its own check, as follows. It matches each file the plan allows to change with `git check-ignore --no-index -v` against three pattern files: every path pattern in backticks in rows H1 to H4, leaving out `verdict` and `main-protection`, which are not path patterns; the 15 patterns of the row "Required reviewers", with `/docs/` written as `/docs/*`, because `git check-ignore` cannot re-include `docs/operations/` under `!/docs/operations/` while its parent directory is excluded; and every path pattern in backticks in rows A1 to A4. It finds no file reserved under item 2. It reads each file the plan changes on the current `main` at each place the plan changes it, and finds that each change fits the text around it. It reads each rule the plan cites, at its file and section, and finds that the plan states it correctly. It reads the issue events for item 1, and the plan for items 3 to 7. For each route that the newest plan check lists under question (d) of "Item lifecycle" step 1, it reads the cited file and lines on the current `main` and finds that they still show the route accepting the planned change. It runs `git diff --quiet <base> origin/main --` on the files the plan changes and the files of its external contracts, where `<base>` is the base commit the plan names; when that exits other than 0, it reads the diff and finds no merged change that contradicts the plan.
 
 When a condition fails because of the plan's content, the control session sends the plan for revision under "Plan revisions" below. When the plan is reserved, it brings the plan to Hari under the `control-session` skill's "Act or ask".
 
@@ -240,7 +249,7 @@ decides an engineering choice under docs/agents/factory.md "Control session" "En
 Append to the end of the paragraph, after "so dispatching it is not on the ask list (AGENTS.md hard safety rule 8).", after one space:
 
 ```text
-A plan approval that docs/agents/factory.md "Control session" "Plan approval" allows is not on the ask list, either as a pass of the plan approval gate or through the values the approved plan pins; an open question in a plan, and every plan that section reserves to Hari, stay on it.
+A plan approval that docs/agents/factory.md "Control session" "Plan approval" allows is not on the ask list, either as a pass of the plan approval gate, through the values the approved plan pins, or as a protected path not already decided when the path is in classes A1 to A4 of docs/agents/factory-implementation.md "Merge autonomy"; an open question in a plan, and every plan that section reserves to Hari, stay on it.
 ```
 
 (Open question Q5.)
@@ -325,14 +334,14 @@ Governance text has no runtime; the tests are scripted checks on the pull reques
 |---|---|---|---|
 | R1, R2, R3, R5, R8, R10, R11, R12 | T1 literal-text check | each non-empty line of each New or inserted text of C1 to C15 | `grep -cF -- <line> <file>` prints `1` for each |
 | R1 | T2 marker count | `git grep -nF 'Plan approval: decided by the control session' -- docs/agents .agents/skills` | 4 lines: factory.md lines from C3, C5, C6 and C9 (C9 holds it once) |
-| R4 | T3 reserved-path match | pattern file from rows H1 to H4 of the class table on the head; paths `docs/agents/new.md`, `scenarios/X9/expected.yaml`, `results/A/b.json`, `.claude/skills/x/SKILL.md`, `src/Parchwell.Verifier/New/A.cs`, `infra/ephemeral/identity_new.tf`, `src/a/packages.lock.json`, `src/Parchwell.Harness/A.cs`, `docs/operations/x.md`, `tests/Parchwell.Verifier.Tests/A.cs` | one output line for each of the first seven; none for the last three |
+| R4 | T3 reserved-path match | the three pattern files of C9 condition 5, built from the head; paths `docs/agents/new.md`, `scenarios/X9/expected.yaml`, `results/A/b.json`, `.claude/skills/x/SKILL.md`, `src/Parchwell.Verifier/New/A.cs`, `infra/ephemeral/identity_new.tf`, `src/a/packages.lock.json`, `docs/newarea/x.md`, `src/Parchwell.Harness/A.cs`, `docs/operations/x.md`, `tests/Parchwell.Verifier.Tests/A.cs`, `docs/networking/x.md` | reserved under item 2: the first eight (seven by the H file; `docs/newarea/x.md` by the required-reviewers file with no A match); not reserved: the last four (`tests/Parchwell.Verifier.Tests/A.cs` and `docs/networking/x.md` match the required-reviewers file and the A file) |
 | R6 | T4 `test_plan_approval_control_action_is_not_printed` (C16) | as C16 | as C16 |
 | R7 | T1 on C10 | | |
 | R9 | T1 on C15 | | |
 | all | T5 scope check | `git diff --name-only origin/main...HEAD` | exactly the five files of section 3 |
 | all | T6 ASCII scan | each changed file | `grep -nP '[^\x00-\x7F]'` prints nothing |
 
-T3 was dry-run on the base commit with git 2.43.0 and a ten-pattern subset of rows H1 to H4: the first seven paths matched and the last three did not. `git check-ignore --no-index` matched paths that do not exist in the tree.
+T3 was dry-run on the base commit with git 2.43.0 and pattern files built by script from docs/agents/factory-implementation.md (21 H patterns, 16 A patterns, 15 required-reviewers patterns). With `/docs/` written as given, `docs/operations/x.md` matched the required-reviewers file; with `/docs/*`, it did not, and the twelve paths gave the expected result. `git check-ignore --no-index` matched paths that do not exist in the tree. gitignore(5) states: "It is not possible to re-include a file if a parent directory of that file is excluded."
 
 ## 8. Invariants and safety rules
 
@@ -340,6 +349,7 @@ T3 was dry-run on the base commit with git 2.43.0 and a ten-pattern subset of ro
 - GOVERNANCE "Verdict integrity" is unchanged: `expected.yaml`, `results/` and verdict pull requests are reserved (items 2 and 3).
 - No merge authority changes. The `main-protection` ruleset still holds every Hari-only path for Hari's merge.
 - A control approval never answers an open question; Hari or "Engineering choices" does that first, and the plan must be revised to state `None`.
+- The rule of docs/agents/factory.md "Item lifecycle" step 1 that a plan changing live infrastructure is not approvable before a live smoke run of its design still binds a control approval.
 - The rule is stated once, in docs/agents/factory.md "Control session" "Plan approval"; the other files cite it.
 
 ## 9. Deployment assumptions
@@ -349,7 +359,7 @@ None. The change is text and one unit test; no container, image or runtime behav
 ## 10. Plan-check questions
 
 - (a) Effort scaled by a number unknown at planning time: none in the pull request; its edits are fixed. Each later control approval reads a number of routes and files fixed by the plan it approves, so it needs no cap.
-- (b) Where the plan is stricter than its authority: there is no parent plan. Against the issue body, C9 reserves every plan that names an Azure run until #736 merges (decision 7437980619 point 1 allows no dispatch under a control approval before the rehearsal; item 4 also keeps the approval of such a plan, not only its dispatch, with Hari), reserves H2 to H4 paths beyond "governance" (gate definitions, Azure identity and network, the verifier source, which the body does not mention), and C10 applies the same list to standing approval, which the body does not mention. Q1 and Q4.
+- (b) Where the plan is stricter than its authority: there is no parent plan. Against the issue body, C9 reserves every plan that names an Azure run until #736 merges (decision 7437980619 point 1 allows no dispatch under a control approval before the rehearsal; item 4 also keeps the approval of such a plan, not only its dispatch, with Hari), reserves H2 to H4 paths, and protected paths no class covers, beyond "governance" (gate definitions, Azure identity and network, the verifier source, which the body does not mention), and C10 applies the same list to standing approval, which the body does not mention. Q1 and Q4. Against the body's "checked the plan against the code and the rules it cites", C9 condition 5 reads the code only at the places the plan changes and at the route sources, not the whole code the plan touches; that is the same reading a plan check makes under "Item lifecycle" step 1.
 - (c) Dependencies neither on `main` nor in the pull request: none. Issue #736's rehearsal gate is not relied on.
 - (d) Routes:
   - Required status checks `.NET verification` and `Lifecycle verification` (ruleset `main-protection`, id 24907776, read 2026-12-05). `.github/workflows/dotnet-verification.yml` lines 3 to 9 trigger on every `pull_request` with no path filter, and line 136 runs `python3 -m unittest discover -s scripts/tests -p test_decision_log.py -v`, which runs T4. A search of `scripts/*.sh`, `scripts/*.py`, `scripts/verification`, `src`, `tests` and that workflow for `docs/agents`, `AGENTS.md` and `.agents/skills` on the base commit found only comments and `scripts/decision-log.py`, so no required check reads the changed text. T4 passes on the unchanged script by K3.
@@ -363,7 +373,7 @@ Run on the pull request head after `git fetch origin main`:
 
 1. T1: for each non-empty line of each New or inserted text, `grep -cF -- '<line>' <file>` prints `1`. Evidence: the command list and outputs in the PR implementation notes.
 2. T2: `git grep -nF 'Plan approval: decided by the control session' -- docs/agents .agents/skills`. Evidence: the 4 lines.
-3. T3: build the pattern file from rows H1 to H4 on the head, then `git -c core.excludesFile=<file> check-ignore --no-index -v <ten paths>`. Evidence: 7 output lines.
+3. T3: build the three pattern files from the head, then run `git -c core.excludesFile=<file> check-ignore --no-index -v <twelve paths>` once per file. Evidence: the outputs and the reserved set of eight paths.
 4. T4: `python3 -m unittest discover -s scripts/tests -p test_decision_log.py -v`. Evidence: all tests pass, including the new one.
 5. T5 and T6 as in the test map. Evidence: the five file names; no ASCII-scan output.
 6. The cold review under AGENTS.md "Before opening a pull request" rule 8 and the gates of docs/agents/pull-requests.md "Verification gates".
@@ -378,7 +388,7 @@ Run on the pull request head after `git fetch origin main`:
 - Issue #737 body, read 2026-12-05.
 - docs/agents/factory.md, docs/agents/factory-implementation.md, `.agents/skills/control-session/SKILL.md`, `.agents/skills/plan-pr/SKILL.md`, `scripts/decision-log.py`, `scripts/tests/test_decision_log.py`, `.github/workflows/dotnet-verification.yml`, all at the base commit.
 - [#404 decision 6752430614](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6752430614), points 1 and 2 (context).
-- `git check-ignore` behaviour: observed with git 2.43.0 in this session (T3 dry run). The plan relies on no Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour, so plan rule 1 does not apply.
+- `git check-ignore` behaviour: observed with git 2.43.0 in this session (T3 dry run); gitignore(5) at git v2.43.0, https://github.com/git/git/blob/v2.43.0/Documentation/gitignore.txt lines 84 to 85, "It is not possible to re-include a file if a parent directory of that file is excluded." The plan relies on no Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour, so plan rule 1 does not apply.
 
 ## 14. Open questions for Hari
 
