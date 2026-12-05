@@ -299,13 +299,15 @@ class WorkflowContractTests(unittest.TestCase):
         pieces = re.split(r"(?m)^  ([a-z][a-z0-9-]*):\n", body)
         jobs = {}
         for job_id, job_text in zip(pieces[1::2], pieces[2::2]):
-            parts = re.split(r"(?m)^      - name: ", job_text)[1:]
-            jobs[job_id] = [("      - name: " + part).rstrip("\n") + "\n" for part in parts]
+            starts = [m.start() for m in re.finditer(r"(?m)^      - ", job_text)]
+            ends = starts[1:] + [len(job_text)]
+            jobs[job_id] = [job_text[a:b].rstrip("\n") + "\n" for a, b in zip(starts, ends)]
         return jobs
 
     @staticmethod
     def step_name(step):
-        return step.split("\n", 1)[0].removeprefix("      - name: ")
+        match = re.search(r"(?m)^(?:      - |        )name: (.*)$", step)
+        return match.group(1) if match else step.split("\n", 1)[0].strip()
 
     def violations(self, text):
         """List the breaks of R1 to R6 in a workflow text, one entry per break."""
