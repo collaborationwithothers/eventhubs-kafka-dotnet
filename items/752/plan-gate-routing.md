@@ -1,8 +1,10 @@
 # gate-routing contract-grade plan (issue #752)
 
-Revision 1. Base commit: `main` at `11f467c0849df9098914641a7a92c42d13cb4111`.
+Revision 2. Base commit: `main` at `6367c1a72aa2c648a072648824ab82c74c90615c` (the merge of pull request #745).
 
-This plan turns the merge-autonomy gates G2, G3 and G4 from walls into routers. A gate that passes lets an agent merge; a gate that fails sends the pull request to Hari, and Hari's approval of the exact head commit counts as a pass. It adds one routing script, brings G3 (pull request #745) to this design, removes the exception-file route from the rule, and sets the contract that pull requests #750 (G2) and #747 (G4) must meet before they merge.
+Changes since revision 1: see section 15.
+
+This plan turns the merge-autonomy gates G2, G3 and G4 from walls into routers. A gate that passes lets an agent merge; a gate that fails sends the pull request to Hari, and Hari's approval of the exact head commit counts as a pass. It adds one routing script, brings G3 (merged in pull request #745) to this design, removes the exception-file route from the rule, and sets the contract that pull requests #750 (G2) and #747 (G4) must meet before they merge.
 
 ## 1. Goal and authority
 
@@ -22,15 +24,15 @@ Comment `7442119612` (`## Control action`, no marker line) is the newest non-dec
 
 One pull request, named `gate-routing`.
 
-Predecessor: pull request #745 (issue #729) must be merged into `main` before implementation starts (requirement R0).
+Predecessor: pull request #745 (issue #729), merged at 2026-12-05T17:41:40Z as `6367c1a72aa2c648a072648824ab82c74c90615c`, the base commit. Its files on `main` equal those at its head `fbee268a674ae826ebadd6e3096cdb2326f67b0c` (checked by script, blob by blob, for every file this plan changes).
 
 Files allowed to change:
 
 - `scripts/gate-route.py` (new)
 - `scripts/tests/test_gate_route.py` (new)
-- `scripts/mutation-gate-inputs.py` (from #745)
-- `scripts/tests/test_mutation_gate_inputs.py` (from #745)
-- `scripts/mutation-gate-input-exceptions.txt` (from #745; deleted)
+- `scripts/mutation-gate-inputs.py`
+- `scripts/tests/test_mutation_gate_inputs.py`
+- `scripts/mutation-gate-input-exceptions.txt` (deleted)
 - `.github/workflows/dotnet-verification.yml`
 - `infra/scripts/phase/tests/test_workflow.py` (the hash pin of the workflow and its comment only)
 - `docs/agents/factory-implementation.md` ("Merge autonomy" only)
@@ -91,7 +93,7 @@ When the gate passes, the script makes no API request.
 
 ### 3.4 Binding and approval
 
-Binding, in enforce mode: read `GET /repos/{GITHUB_REPOSITORY}/commits/{GITHUB_SHA}`. It must have exactly 2 parents, else `binding-parents`. The head `<h>` is the second parent's SHA. Read `GET /repos/{GITHUB_REPOSITORY}/commits/<h>/pulls`. Exactly one listed pull request must have `state` `open`, `head.sha` equal to `<h>` and `base.ref` `main`, else `binding-pull-request`. This is the binding rule of `scripts/codex-review-gate.py` `bind` on `main` (lines 251 to 276), stated here so that the two scripts agree; it relies on the merge queue's maximum group size of 1 ("Ruleset").
+Binding, in enforce mode: read `GET /repos/{GITHUB_REPOSITORY}/commits/{GITHUB_SHA}`. It must have exactly 2 parents, else `binding-parents`. The head `<h>` is the second parent's SHA. Read `GET /repos/{GITHUB_REPOSITORY}/commits/<h>/pulls?per_page=100`, one page only. Exactly one listed pull request must have `state` `open`, `head.sha` equal to `<h>` and `base.ref` `main`, else `binding-pull-request`. This is the binding rule of `scripts/codex-review-gate.py` `bind` on `main` (lines 251 to 276), stated here so that the two scripts agree; it relies on the merge queue's maximum group size of 1 ("Ruleset").
 
 Binding, in report mode: `<n>` and `<h>` are `pull_request.number` and `pull_request.head.sha` from the event file.
 
@@ -122,10 +124,11 @@ It keeps its place: the first step after "Check out repository". The `dotnet-ver
 ```
     permissions:
       contents: read
+      issues: read
       pull-requests: read
 ```
 
-placed after `timeout-minutes: 20`. A new step is added immediately after the step "Test the mutation gate input check":
+placed after `timeout-minutes: 20`. `issues: read` is not needed by any read the script makes, as far as the endpoints' paths show (inferred; GitHub's REST pages state no fine-grained permission, S5 and S6). It is granted so that the job holds exactly the permission set with which the `Codex review gate` job made the same three reads in a recorded run (section 7, DA1). All three are read-only. A new step is added immediately after the step "Test the mutation gate input check":
 
 ```
       - name: Test the gate routing
@@ -136,11 +139,11 @@ No trigger, no other job and no other step changes.
 
 ### 3.6 Contract for G2 and G4 (pull requests #750 and #747)
 
-Recorded here so their amendments have one source; those pull requests make the changes, not this one (section 9). Each of G2 and G4 runs its gate command through `python3 scripts/gate-route.py --gate G2 -- ...` or `--gate G4 -- ...`, in the step that runs the gate today, with `GH_TOKEN: ${{ github.token }}` in that step's environment and `pull-requests: read` added to its job's permissions. Neither has an exception file, an exception rule, or a hash command that exists only for exceptions. The G4 allowlist `scripts/build-file-allowlist.txt` is not an exception file and stays.
+Recorded here so their amendments have one source; those pull requests make the changes, not this one (section 9). Each of G2 and G4 runs its gate command through `python3 scripts/gate-route.py --gate G2 -- ...` or `--gate G4 -- ...`, in the step that runs the gate today, with `GH_TOKEN: ${{ github.token }}` in that step's environment, and its job's `permissions` block stating exactly `contents: read`, `issues: read` and `pull-requests: read` (a job-level block replaces the workflow-level `contents: read`, so the whole block is stated). Neither has an exception file, an exception rule, or a hash command that exists only for exceptions. The G4 allowlist `scripts/build-file-allowlist.txt` is not an exception file and stays.
 
 ### 3.7 Rule text in `docs/agents/factory-implementation.md` "Merge autonomy"
 
-Six literal edits. The text "after #745" is the text of pull request #745 at head `fbee268a674ae826ebadd6e3096cdb2326f67b0c`.
+Six literal edits, against the text on `main` at the base commit.
 
 E1. In the first paragraph, replace `Where an automated gate meets the bar below, it replaces that stop; where none can, the path stays with Hari.` with `Where an automated gate meets the bar below, it replaces that stop for each change it passes, and a change it fails still waits for Hari's approval ("Gate routing" below); where no gate can, the path stays with Hari.`
 
@@ -148,19 +151,19 @@ E2. Replace condition 1 `1. Enforced: it is part of a required status check in "
 
 E3. In the G2 row, delete `, unless an exception names the change`. In the G4 row, delete `, unless an exception names the change`.
 
-E4. In the G3 row (after #745), replace `; and a `.cs` file moved to a path that the Verifier test project's mutation-only build removes; unless an exception in `scripts/mutation-gate-input-exceptions.txt` names the change. The rules are in` with `; and a `.cs` file moved to a path that the Verifier test project's mutation-only build removes. The rules are in`, and replace `runs it before any file outside `scripts/` runs` with `runs it, through `scripts/gate-route.py`, before any file outside `scripts/` runs`.
+E4. In the G3 row, replace `; and a `.cs` file moved to a path that the Verifier test project's mutation-only build removes; unless an exception in `scripts/mutation-gate-input-exceptions.txt` names the change. The rules are in` with `; and a `.cs` file moved to a path that the Verifier test project's mutation-only build removes. The rules are in`, and replace `runs it before any file outside `scripts/` runs` with `runs it, through `scripts/gate-route.py`, before any file outside `scripts/` runs`.
 
 E5. Replace the whole paragraph that starts `Each of G2, G3 and G4 passes a change that an exception file under` with:
 
 ```
-Gate routing. A gate decides who merges a change, not whether it can merge ([decision 7442105628](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/752#issuecomment-7442105628)). Each of G2, G3 and G4 runs through `scripts/gate-route.py`, whose rules are in that script. On the merge-group run, a pass lets the check go on. A fail passes only when Hari's newest review of the pull request, other than a comment, is an approval whose commit is the pull request's head commit, read from the GitHub reviews API; otherwise the required check fails and the merge queue removes the pull request. No agent can produce that approval. A push after the approval changes the head commit, so the approval no longer counts, and a dismissed approval never counts. On a pull request event the script only reports, because a pull request enters the merge queue only after its required checks pass; its line `ROUTED-TO-HARI` means that the pull request waits for Hari's approval of its head. A session that sees that line does not enable auto-merge or enter the pull request in the queue; it hands off under AGENTS.md GOVERNANCE "Handoffs", asking Hari to approve the head commit. After that approval, the next session for the pull request checks it and enters the pull request in the queue under AGENTS.md "GitHub issues and pull requests". No exception file exists. Before a class is admitted, the required reviewers rule in "Ruleset" already requires Hari's approval for its paths, so routing adds no stop. After admission the routed gate is the stop: the required check fails on the merge-group commit unless the gate passes or Hari has approved the head. The gate scripts and `scripts/gate-route.py` are under `/scripts/`, class H2, so a pull request that changes them needs Hari's approval (condition 2).
+Gate routing. A gate decides who merges a change, not whether it can merge ([decision 7442105628](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/752#issuecomment-7442105628)). Each of G2, G3 and G4 runs through `scripts/gate-route.py`, whose rules are in that script. On the merge-group run, a pass lets the check go on. A fail passes only when Hari's newest review of the pull request, other than a comment, is an approval whose commit is the pull request's head commit, read from the GitHub reviews API; otherwise the required check fails and the merge queue removes the pull request. No agent can produce that approval. A push after the approval changes the head commit, so the approval no longer counts, and a dismissed approval never counts. On a pull request event the script only reports, because a pull request enters the merge queue only after its required checks pass; its line `ROUTED-TO-HARI` means that the pull request waits for Hari's approval of its head. When the pull request touches a path of the "Required reviewers" row in "Ruleset", AGENTS.md GOVERNANCE "Merge rule" applies unchanged: the session may enable auto-merge, the required reviewers rule holds the merge until Hari approves, and that approval also passes the routed gate in the same merge-group run. When it touches no such path, the session does not enable auto-merge or enter the pull request in the queue, because the queue would test it at once and remove it; it hands off under AGENTS.md GOVERNANCE "Handoffs", asking Hari to approve the head commit, and after that approval the next session for the pull request checks it and enters the pull request in the queue under AGENTS.md "GitHub issues and pull requests". No exception file exists. Before a class is admitted, the required reviewers rule in "Ruleset" already requires Hari's approval for its paths, so routing adds no stop. After admission the routed gate is the stop: the required check fails on the merge-group commit unless the gate passes or Hari has approved the head. The gate scripts and `scripts/gate-route.py` are under `/scripts/`, class H2, so a pull request that changes them needs Hari's approval (condition 2).
 ```
 
 E6. No other text of the section changes; the "Kinds only G1 covers" table and the admission paragraph stay as they are on `main` after #745.
 
 ### 3.8 Other documentation
 
-D-edit 1. In `docs/engineering/dotnet-verification.md` "Hosted CI and completion", replace `the `Codex review gate` job alone adds `issues: read` and `pull-requests: read`, to read Codex's review state;` with `the `Codex review gate` job adds `issues: read` and `pull-requests: read`, to read Codex's review state, and the `.NET verification` job adds `pull-requests: read`, so that `scripts/gate-route.py` can read Hari's review of a pull request whose gate fails (docs/agents/factory-implementation.md "Merge autonomy");`.
+D-edit 1. In `docs/engineering/dotnet-verification.md` "Hosted CI and completion", replace `the `Codex review gate` job alone adds `issues: read` and `pull-requests: read`, to read Codex's review state;` with `the `Codex review gate` job adds `issues: read` and `pull-requests: read`, to read Codex's review state, and the `.NET verification` job adds `issues: read` and `pull-requests: read`, so that `scripts/gate-route.py` can read Hari's review of a pull request whose gate fails (docs/agents/factory-implementation.md "Merge autonomy");`.
 
 D-edit 2. In `infra/scripts/phase/tests/test_workflow.py`, `B10AbruptWorkflowTests`, append `, and the gate routing of issue #752` before the final `.` of the comment line that ends `and the mutation gate input check of issue #729.`, and set the `.github/workflows/dotnet-verification.yml` value of `BASE_WORKFLOWS` to the SHA-256 of the new workflow bytes, computed by script.
 
@@ -168,7 +171,7 @@ D-edit 3. In `scripts/mutation-gate-inputs.py`: remove the `hash` command, R11, 
 
 ## 4. Requirements
 
-R0. WHEN implementation starts, THEN pull request #745 is merged, and the blobs of `scripts/mutation-gate-inputs.py`, `scripts/tests/test_mutation_gate_inputs.py`, `scripts/mutation-gate-input-exceptions.txt` and the "Reject weakened mutation gate inputs" step on `main` equal those at `fbee268a674ae826ebadd6e3096cdb2326f67b0c` (blobs `09fad2ce7d386c360a556dd41064432f34656416`, `befd646a89ba7e95da273aa94129cf493f034d32`, `3723b69b3a2c5c4a26ce9964f0e8cd43b00a0e43`). WHEN either does not hold, THEN the implementer stops and hands off (stop rule).
+R0. WHEN implementation starts, THEN `git diff --quiet 6367c1a72aa2c648a072648824ab82c74c90615c origin/main --` on the nine files of section 2 exits 0, or the implementer reads the diff and finds that each literal anchor of 3.5, 3.7 and 3.8 still occurs exactly once. WHEN neither holds, THEN the implementer stops and hands off (stop rule).
 
 R1. WHEN `GITHUB_EVENT_NAME` is `merge_group` and the gate command exits 0, THEN the script prints `gate-route: <g> PASS`, makes no API request and exits 0.
 
@@ -201,7 +204,7 @@ R14. The workflow, the documentation and the test pin match 3.5, 3.7 and 3.8 exa
 ## 5. Invariants and safety rules
 
 - No workflow trigger changes (AGENTS.md hard safety rule 8). The design needs none: GitHub does not list a review among `pull_request` activity types (source S4), and the merge-group run, which starts when the pull request enters the queue, reads the approval at that time.
-- The token in the G3 step can only read: job permissions `contents: read` and `pull-requests: read`. `persist-credentials: false` on checkout stays.
+- The token in the G3 step can only read: job permissions `contents: read`, `issues: read` and `pull-requests: read`. `persist-credentials: false` on checkout stays.
 - A gate fail or any read failure is never turned into a pass, except by Hari's approval of the exact head commit.
 - The script and the gate scripts live under `/scripts/`, a required-reviewers pattern, so a pull request cannot change its own router or gate without Hari (independence, condition 2).
 - The binding relies on the merge queue's maximum group size of 1, as the `Codex review gate` does ("Ruleset" row "Merge queue").
@@ -237,26 +240,26 @@ Fixtures for `scripts/tests/test_gate_route.py`: `H = "a" * 40` (head), `O = "b"
 | test_pass_through | R7 | push gate 0; push gate 1; workflow_dispatch gate 1 | exits 0, 1, 1; lines `gate-route: G3 PASS`, `gate-route: G3 FAIL reason=gate-failed` twice; zero API requests |
 | test_usage_errors | R8 | event `issue_comment`; `--gate G5`; no command after `--`; merge_group without `GH_TOKEN`; pull_request event file without `pull_request` | each exits 2, one line starting `gate-route: usage `, gate command not run (a marker file it would create is absent) |
 | test_step_summary | R11 | merge_group, gate 0, `GITHUB_STEP_SUMMARY` set to a temporary file | the file ends with `gate-route: G3 PASS\n` |
-| test_workflow_contract | R14 | `.github/workflows/dotnet-verification.yml` | the `dotnet-verification` job's `permissions` equal `{"contents": "read", "pull-requests": "read"}`; the step "Test the gate routing" exists with the 3.5 text, immediately after "Test the mutation gate input check" |
+| test_workflow_contract | R14 | `.github/workflows/dotnet-verification.yml`, read as text; the test file imports only Python standard library modules, because its step runs before "Install pinned offline tools" puts pinned PyYAML on `PATH` | the job text, taken as `WorkflowStepTests.job_steps` in `scripts/tests/test_mutation_gate_inputs.py` takes it (split on `"\n  dotnet-verification:\n"`, then on the next `"\n  [a-z][a-z0-9-]*:\n"`), contains `"    timeout-minutes: 20\n    permissions:\n      contents: read\n      issues: read\n      pull-requests: read\n"`; the step list holds `"      - name: Test the gate routing\n        run: python3 -m unittest discover -s scripts/tests -p test_gate_route.py -v\n"` at the index immediately after the step named "Test the mutation gate input check" |
 
 Changes to `scripts/tests/test_mutation_gate_inputs.py`. The exception route is removed by decision 7442105628, so the tests of that route change as follows. No assertion of any other test changes. Each change is listed in the pull request's implementation notes as "forced by the removal of the exception route (decision 7442105628)", for the cold review and Codex review.
 
 | Test | Change | Expected after |
 |---|---|---|
-| `ExceptionTests.hash_of` | compute the digest with the git diff command that `test_t11c` holds today, not with the `hash` command | returns the same 64-hex digest |
+| `ExceptionTests.hash_of` | becomes a module-level function `hash_of(repo, path=CONFIG)` that runs the git diff command `test_t11c` holds today and returns the SHA-256 hex digest of its output, not the `hash` command; `ExceptionTests` and `test_former_exception_does_not_excuse` call it | returns the same 64-hex digest |
 | `test_t11a_named_change_is_excused` | renamed `test_t11a_exception_line_no_longer_excuses`; same setup | exit 1, out `[f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (1 failures)"]` (R12) |
 | `test_t11b_different_hash_excuses_nothing` | unchanged except through `hash_of` | as today |
 | `test_t11c_hash_matches_documented_command` | renamed `test_t11c_hash_command_removed` | `repo.run("hash", "--base", "main", "--head", "head", "--path", CONFIG)` meets `assertError` (exit 2, empty stdout, stderr starts `mutation-gate-inputs: error: `) (R13) |
 | `test_t12_invalid_exception_line` | renamed `test_t12_former_exception_path_is_ignored`; same change | `assertPass` |
 | `test_t19b_hash_ignores_attributes` | renamed `test_t19b_attributes_cannot_hide_threshold`; same change (`.gitattributes` `*.json -diff`, threshold lowered), then `check` | exit 1, out `[f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (1 failures)"]` |
-| `test_failures_print_before_excused_lines` | renamed `test_former_exception_does_not_excuse`; same changes; the digest is computed with `hash_of` | exit 1, out `[f"FAIL excluded_entry_removed {EXCL}: T.One", f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (2 failures)"]` |
+| `test_failures_print_before_excused_lines` | renamed `test_former_exception_does_not_excuse`; same changes; the digest is computed with `hash_of(repo, path=EXCL)` | exit 1, out `[f"FAIL excluded_entry_removed {EXCL}: T.One", f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (2 failures)"]` |
 | `WorkflowStepTests.STEP` | set to the step text of 3.5 | `test_t17_step_text_and_placement` passes unchanged otherwise |
 
 Standing fixture rule. When an existing test's fixture is rejected by a new check of this plan, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what this plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The implementation notes list each change with the check that forces it; the cold review and Codex review check each one. Model: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2. The table above is the only change this plan itself forces on existing tests.
 
 ## 7. Deployment assumptions
 
-DA1. The `GITHUB_TOKEN` of the `dotnet-verification` job, with `contents: read` and `pull-requests: read`, can read `commits/{sha}`, `commits/{sha}/pulls` and `pulls/{n}/reviews` on `merge_group` and `pull_request` runs. Evidence: the `Codex review gate` job, with `contents: read`, `issues: read` and `pull-requests: read`, read all three in merge_group run 47540960599, job 145738885881 (log line `codex-review-gate: FAIL pr=743 head=46e8b999f7c618067675c36c5a840840898e6a76 failures=blocking-finding-raised`, a finding, not `api-error`; read 2026-12-05). That run is one completed run, read after it ended; it is not this job and not this permission set. GitHub's REST pages for these endpoints state no fine-grained permission (S5, S6). No offline test can settle it. If it is wrong, every read fails, so a gate that fails cannot pass through Hari's approval and Hari merges by his bypass ("Ruleset" row "Bypass"); a gate that passes is unaffected. Listed under Q1.
+DA1. The `GITHUB_TOKEN` of the `dotnet-verification` job, with `contents: read`, `issues: read` and `pull-requests: read`, can read `commits/{sha}`, `commits/{sha}/pulls` and `pulls/{n}/reviews` on `merge_group` and `pull_request` runs of this workflow. Evidence: the `Codex review gate` job of the same workflow, with exactly that permission set, read all three in merge_group run 47540960599, job 145738885881 (log line `codex-review-gate: FAIL pr=743 head=46e8b999f7c618067675c36c5a840840898e6a76 failures=blocking-finding-raised`, a finding, not `api-error`; `scripts/codex-review-gate.py` reads the reviews at line 316, before that decision; read 2026-12-05). That is one completed run, read after it ended; GitHub's token permissions are per job, so the evidence carries to a job with the same set (inferred). If it is wrong, every read fails, so a gate that fails cannot pass through Hari's approval and Hari merges by his bypass ("Ruleset" row "Bypass"); a gate that passes is unaffected. This fails closed, so no decision is needed.
 
 DA2. Review `state` strings. GitHub's REST page does not enumerate them (S5). Evidence of values, read 2026-12-05 from this repository's reviews: `APPROVED` and `DISMISSED` by `haripraghash` (`user.id` 32069184; for example pull request 706, review 6190399511 `DISMISSED` with its original `commit_id`) and `COMMENTED` by other accounts. The rule in 3.4 fails closed for any other value: only `APPROVED` passes, and an unknown state after an approval cancels it (test `test_enforce_unknown_state_after_approval`). No decision is needed because no outcome of a wrong guess lets a change merge without Hari.
 
@@ -271,26 +274,30 @@ Run from the repository root on the implementation branch; each must exit 0.
 5. `bash infra/scripts/lifecycle/check-offline.sh` with the pinned tools: actionlint accepts `.github/workflows/dotnet-verification.yml`.
 6. `git diff --name-only origin/main...HEAD` prints exactly the files of section 2, with `scripts/mutation-gate-input-exceptions.txt` deleted.
 7. `git diff origin/main...HEAD -- .github/workflows/dotnet-verification.yml` shows no change under `on:`.
-8. `grep -n "exception" docs/agents/factory-implementation.md` shows no line of "Merge autonomy" that names an exception file or an exception route.
+8. `grep -n "exception" docs/agents/factory-implementation.md` shows, inside "Merge autonomy", only the "Gate routing" paragraph of 3.7 E5, whose only match is the sentence "No exception file exists."; no G2, G3 or G4 row and no other line of the section names an exception file or an exception route.
 9. The pull request's required checks pass on the pull request and on the merge group.
 
 ## 9. Routes (plan-check question (d))
 
-On `main` at `11f467c0849df9098914641a7a92c42d13cb4111`:
+On `main` at `6367c1a72aa2c648a072648824ab82c74c90615c`:
 
-- Required status checks `.NET verification` and `Lifecycle verification` ("Ruleset", `docs/agents/factory-implementation.md` line 51). `.NET verification` runs the G3 step and the new test step (3.5). `Lifecycle verification` runs `infra/scripts/lifecycle/check-offline.sh` (`.github/workflows/dotnet-verification.yml` lines 217 to 219, step "Verify shell, workflows and rendered Kubernetes schemas"), which runs actionlint on every workflow not in its skip list (`infra/scripts/lifecycle/check-offline.sh` lines 174 to 182); the planned job `permissions` block is standard workflow syntax.
+- Required status checks `.NET verification` and `Lifecycle verification` ("Ruleset", `docs/agents/factory-implementation.md` line 51). `.NET verification` runs the G3 step and the new test step (3.5).
+- Inside `.NET verification`, step "Qualify verifier mutation runtime" (`.github/workflows/dotnet-verification.yml` line 155) runs `tests/Parchwell.Verifier.Tests/Mutation/test_c5_*.py`; `test_c5_runtime.py` `RequiredCheckIntegrationTests` (lines 77 to 85) reads only the job name, the checkout's `fetch-depth: 0` and its own step, all unchanged, so it accepts.
+- Inside `.NET verification`, `test_t17_step_text_and_placement` of `scripts/tests/test_mutation_gate_inputs.py`: changed by this plan (section 6, `WorkflowStepTests.STEP`). The job-level `permissions:` lines are indented four spaces, so `job_steps`' split on two-space keys is unaffected.
+- `Lifecycle verification` runs `infra/scripts/lifecycle/check-offline.sh` (workflow line 231). Its `check_workflows` (lines 72 to 126) requires the exact trigger map of `dotnet-verification.yml` (line 89) and no `id-token: write` or `azure/login` (lines 113 to 120); this plan changes neither, so it accepts. It runs actionlint on the workflow (lines 174 to 182); the planned `permissions` block is standard workflow syntax.
+- `Lifecycle verification` runs `infra/scripts/tests/test_tools_offline.py` (workflow line 225), which copies the workflows and runs `check_workflows`, and reads steps only of the lifecycle and Terraform jobs (lines 154 to 157, 173 and 188), so it accepts.
 - Merge queue on `merge_group` with maximum group size 1 ("Ruleset" row "Merge queue", line 52). The enforce mode depends on it, as `scripts/codex-review-gate.py` `bind` (lines 251 to 276) does.
 - `Codex review gate` job: unchanged, not a required check.
 - The workflow hash pin in `infra/scripts/phase/tests/test_workflow.py`: changed by this plan (3.8, D-edit 2). No required check runs that directory (`git grep` found no workflow that runs `infra/scripts/phase/tests`), so it is acceptance command 4.
-- Pull request #745: a predecessor, not on `main`; R0.
+- Pull request #745: merged; its files are the base of this plan (R0).
 
 ## 10. Plan-check questions
 
 (a) Effort scaled by a number unknown at planning time: the reviews pagination, capped at 50 pages with exhaustion action `api-error` (a fail). No other step scales.
 
-(b) Stricter than the authorities: Hari is identified by `user.id`, not login; a gate error (exit 2) is treated as a fail that Hari's approval may pass, which the issue's "When it fails" covers; any state other than `COMMENTED` or `PENDING` after an approval cancels it; G3 reports on pull request events instead of failing them, which the issue does not state but its point 1 needs (section 5, last invariant, and S1).
+(b) Stricter than the authorities: Hari is identified by `user.id`, not login; a pull request that touches no "Required reviewers" path is not entered in the queue until Hari approves its routed head (E5); a gate error (exit 2) is treated as a fail that Hari's approval may pass, which the issue's "When it fails" covers; any state other than `COMMENTED` or `PENDING` after an approval cancels it; G3 reports on pull request events instead of failing them, which the issue does not state but its point 1 needs (section 5, last invariant, and S1).
 
-(c) Dependencies not on `main` and not in the pull request: the files of #745 (R0 pins them by blob); the API behaviour in DA1 and DA2.
+(c) Dependencies not on `main` and not in the pull request: the API behaviour in DA1 and DA2, both failing closed. The files of #745 are now on `main`.
 
 (d) Section 9.
 
@@ -314,8 +321,19 @@ Plan rule 1 (external behaviour): only GitHub behaviour is relied on; no Kafka, 
 
 ## 13. Open questions for Hari
 
-Q1. Accept DA1 by name, or add `issues: read` to the `dotnet-verification` job so its permissions match the only recorded run? Recommendation: accept DA1 as planned. The three reads are pull request and commit endpoints, so `issues: read` should not be needed (inferred, not documented), and a wrong guess fails closed: Hari's bypass still merges a routed pull request. Answering "add `issues: read`" changes 3.5, the test `test_workflow_contract` and D-edit 1.
+None.
 
 ## 14. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope, when R0 does not hold, or when Q1 has no answer.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope, or when R0 does not hold.
+
+## 15. Changes since revision 1
+
+Each answers the [plan check 7442411384](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/752#issuecomment-7442411384) of revision 1.
+
+1. Finding 1 (Q1, DA1): the job gets `issues: read` as well, so its permission set equals the one recorded reading the same endpoints; DA1 restated; Q1 removed; 3.5, 3.6, invariants, D-edit 1 and `test_workflow_contract` updated. Design-changing (an external contract).
+2. Finding 2: E5 keeps the AGENTS.md GOVERNANCE "Merge rule" auto-merge route for a pull request that touches a "Required reviewers" path; the hold-and-next-session step applies only to one that touches none. Design-changing (rule text).
+3. Finding 3: acceptance command 8 replaced with the check's literal text.
+4. P2-1 and P2-2: the check's exact fixes are written into the test map (`test_workflow_contract` reads the workflow as text with the standard library; `hash_of` is a module-level function).
+5. Pull request #745 merged after revision 1; the base commit moves to its merge, R0 becomes a drift check, and route line numbers are re-read on the new base. Routes the check found and revision 1 omitted are added to section 9.
+6. 3.4: the pull-request list for the bound head is read as one page of 100, failing closed, as the check noted.
