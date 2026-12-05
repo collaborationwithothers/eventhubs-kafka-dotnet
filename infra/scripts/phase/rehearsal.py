@@ -1,0 +1,647 @@
+"""The local rehearsal of a consumer scenario: `phase.py rehearse`.
+
+The rehearsal runs one repeat of every configuration of C01, C03, C10 or C04 with the live repeat code
+(consumer_repeat.py) and a local command emulator in place of Phase.run. The emulator renders each Job with the real chart
+and `helm`, then starts the Job's container as a local process: a rehearsal host class of a test project (plan for issue 736,
+section 5.3) that runs the production worker against a local SASL_SSL Kafka broker, with a file store in place of Azure Blob.
+
+It tests the harness and the design of a scenario. It never tests Event Hubs or Kubernetes, and its result is never evidence.
+The contract is the plan for issue 736, revision r4, sections 5.4 to 5.7. docs/operations/rehearsal.md describes it for operators.
+"""
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+
+SUPPORTED = ("C01", "C03", "C10", "C04")
+BUILDS = ("Release", "Debug")
+UNSUPPORTED_EXIT = 97  # the exit code the emulator returns for an argv it does not handle (R2.3)
+# The three failure groups of section 5.5. Exit 2 stops the rehearsal before a broker starts; exit 1 is a failure during a configuration.
+EXIT_BEFORE_START = 2
+EXIT_DURING = 1
+# A policy value of the plan, not a measurement (section 5.5): how long the broker has to log that it runs.
+BROKER_READY_SECONDS = 120
+BROKER_READY_LINE = "Transitioning from RECOVERY to RUNNING"
+TOPIC_SECONDS = 120
+TOPIC_NAME = "document-events"
+TOPIC_PARTITIONS = 32  # infra/ephemeral/eventhubs.tf, document-events partition_count; consumer_repeat.py PARTITIONS
+# The broker image of tests/Parchwell.Verifier.Tests/Component/OAuthKafkaFixture.cs; a test compares the two.
+KAFKA_IMAGE = "confluentinc/cp-kafka:7.5.12@sha256:997883c60e6f1207fb5f779c7a8fdae57312a17f446fd5ea3eb8b73f52d4a1cf"
+BROKER_PROPERTIES_PATH = "/tmp/rehearsal-broker.properties"
+CLUSTER_ID = "4L6g3nShT-eMCtK--X86sw"
+BROKER_COMMAND = (f"while [ ! -f {BROKER_PROPERTIES_PATH} ]; do sleep 0.1; done; "
+                  f"kafka-storage format --ignore-formatted -t {CLUSTER_ID} -c {BROKER_PROPERTIES_PATH} && "
+                  f"exec kafka-server-start {BROKER_PROPERTIES_PATH}")
+# Worker name in the image reference -> (test project, host class), plan section 5.3.
+HOSTS = {
+    "loadgen": ("Parchwell.LoadGen.Tests", "Parchwell.LoadGen.Tests.Rehearsal.LoadGenRehearsalHost"),
+    "enrichment": ("Parchwell.Enrichment.Tests", "Parchwell.Enrichment.Tests.Rehearsal.EnrichmentRehearsalHost"),
+    "verifier": ("Parchwell.Verifier.Tests", "Parchwell.Verifier.Tests.Component.Rehearsal.VerifierRehearsalHost"),
+}
+CERTIFICATE_HOST = ("Parchwell.Verifier.Tests", "Parchwell.Verifier.Tests.Component.Rehearsal.RehearsalCertificateHost")
+# Image references that match the chart schema's patterns (values.schema.json): 64 hex digits of one repeated digit per worker.
+IMAGE_DIGITS = {"loadgen": "1", "verifier": "2", "enrichment": "3"}
+IMAGE_REFERENCE = re.compile(r"^[^/ ]+/parchwell/(loadgen|verifier|enrichment)@sha256:[a-f0-9]{64}$")
+CONTAINER_NAME = "enrichment-consumer"
+LIFECYCLE = "infra/scripts/lifecycle/lifecycle.sh"
+FIELD_PATHS = ("metadata.name", "metadata.uid", "spec.nodeName")
+SYNTHETIC_CLIENT = "rehearsal-workload-client"
+POD_SUFFIX_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+class Aborted(BaseException):
+    """Raised by the emulator, in a rehearsal, on the first command after an unsupported one. It unwinds the repeat at once: the repeat code
+    would otherwise poll for up to 30 minutes (the storage check) or 5 minutes (readiness) against commands that all fail."""
+
+
+def stamp(moment):
+    """A UTC time as RFC 3339 with milliseconds, the form pod_watch.py reads from a terminated state."""
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
+
+
+def pod_exit_code(returncode):
+    """The exit code Kubernetes reports: 128 plus the signal number for a process ended by a signal."""
+    return 128 - returncode if returncode < 0 else returncode
+
+
+class HostProcess:
+    """One local process that stands for the pod of a Job."""
+
+    def __init__(self, job, worker, pod, uid, node, container, deadline):
+        self.job, self.worker, self.pod, self.uid, self.node, self.container = job, worker, pod, uid, node, container
+        self.deadline = deadline
+        self.process = None
+        self.stdout = None
+        self.stderr = None
+        self.started_at = datetime.now(timezone.utc)
+        self.finished_at = None
+        self.ended_by_deadline = False
+        self.timer = None
+
+    def running(self):
+        return self.process.poll() is None
+
+    def finish(self):
+        """Record the end time once; every reader sees the same value."""
+        if self.finished_at is None and self.process.poll() is not None:
+            self.finished_at = datetime.now(timezone.utc)
+
+
+class Emulator:
+    """Answers the argv lists that Phase and ConsumerRepeats issue for one configuration, as Phase.run does (plan section 5.6)."""
+
+    def __init__(self, repo, directory, build, bootstrap, certificate_path, host_command=None):
+        self.repo = Path(repo)
+        self.directory = Path(directory)  # <root>/<configuration>
+        self.build = build
+        self.bootstrap = bootstrap
+        self.certificate_path = certificate_path
+        self.environ = dict(os.environ)
+        if host_command is not None:
+            self.host_command = host_command
+        self.processes = {}  # job name -> its latest HostProcess; `kubectl delete job` forgets it
+        self.unsupported = []
+        self.abort_after_unsupported = False
+        self.lock = threading.RLock()
+        self.store = self.directory / "store"
+        self.artifacts = self.directory / "artifacts"
+
+    # -- the entry point of Phase.run ----------------------------------------------------------------------------
+
+    def run(self, args, seconds, output=None, maximum=4 * 1024 * 1024):
+        """Return the exit code the live command would return. An argv that no form below matches returns 97 and is recorded."""
+        args = [str(item) for item in args]
+        if self.abort_after_unsupported and self.unsupported:
+            raise Aborted()
+        try:
+            code, content = self.dispatch(args, seconds)
+        except Exception as error:  # a defect of the emulator must fail the command, not the repeat code that issued it
+            print(f"rehearsal emulator error: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            code, content = 1, b""
+        if code == UNSUPPORTED_EXIT:
+            with self.lock:
+                self.unsupported.append(args)
+            print("rehearsal_command_unsupported: " + " ".join(args), file=sys.stderr, flush=True)
+        if output is not None:
+            Path(output).write_bytes(content[:maximum] if isinstance(content, bytes) else content.encode()[:maximum])
+        return code
+
+    def dispatch(self, args, seconds):
+        head = args[:2]
+        if args[:3] == ["helm", "template", "parchwell"] and len(args) == 6 and args[3] == "charts/parchwell" and args[4] == "--values":
+            return self.helm_template(args[5], seconds)
+        if head == ["kubectl", "apply"] and len(args) == 5 and args[2] == "-f" and args[4] == "--request-timeout=30s":
+            return self.apply(Path(args[3])), b""
+        if head == ["bash", LIFECYCLE] and len(args) == 5 and args[2] == "wait-job" and re.fullmatch(r"[1-9][0-9]*", args[4]):
+            return self.wait_job(args[3], int(args[4])), b""
+        if head == ["bash", LIFECYCLE] and len(args) in (4, 5) and args[2] == "collect-job":
+            return self.collect_job(args[3], args[4] if len(args) == 5 else None), b""
+        if args[:3] == ["kubectl", "delete", "job"] and len(args) == 11 and args[4:] == [
+                "-n", "parchwell", "--ignore-not-found", "--cascade=foreground", "--wait=true", "--timeout=90s", "--request-timeout=30s"]:
+            return self.delete_job(args[3]), b""
+        if (args[:5] == ["kubectl", "get", "pods", "-n", "parchwell"] and len(args) == 10 and args[5] == "-l" and args[6].startswith("job-name=")
+                and args[7:] == ["-o", "json", "--request-timeout=30s"]):
+            return 0, self.pods(args[6][len("job-name="):])
+        if args[:2] == ["kubectl", "logs"] and len(args) == 6 and args[2].startswith("job/") and args[3:] == ["-n", "parchwell", "--request-timeout=30s"]:
+            return self.logs(args[2][len("job/"):])
+        if args[:3] == ["az", "storage", "blob"] and len(args) > 3 and args[3] in ("list", "show", "download"):
+            handled = self.blob(args)
+            if handled is not None:
+                return handled
+        return UNSUPPORTED_EXIT, b""
+
+    # -- helm -----------------------------------------------------------------------------------------------------
+
+    def helm_template(self, values, seconds):
+        """Render for real with the pinned helm. Its stdout is the rendered manifest, as Phase.render expects."""
+        result = subprocess.run(["helm", "template", "parchwell", "charts/parchwell", "--values", values], cwd=self.repo,
+                                capture_output=True, timeout=max(1, seconds), check=False)
+        sys.stderr.buffer.write(result.stderr)
+        return result.returncode, result.stdout
+
+    # -- Jobs and their processes ---------------------------------------------------------------------------------
+
+    def job_of(self, path):
+        """The one Job in a rendered file, or None."""
+        documents = [document for document in yaml.safe_load_all(path.read_text(encoding="utf-8")) if isinstance(document, dict)]
+        jobs = [document for document in documents if document.get("kind") == "Job"]
+        return jobs[0] if len(jobs) == 1 else None
+
+    def remap(self, value, job):
+        """The path rewrites of plan section 5.6: `/app` is the host assembly's directory; `/work/...` is a new directory of this rehearsal."""
+        if value.startswith("/work/"):
+            target = self.directory / "work" / job / value[len("/work/"):]
+            target.mkdir(parents=True, exist_ok=True)
+            return str(target)
+        return value
+
+    def apply(self, path):
+        job = self.job_of(path)
+        if job is None:
+            return 1
+        name = job["metadata"]["name"]
+        spec = job["spec"]
+        container = spec["template"]["spec"]["containers"][0]
+        found = IMAGE_REFERENCE.match(container["image"])
+        if found is None:
+            return 1
+        worker = found.group(1)
+        with self.lock:
+            existing = self.processes.get(name)
+            if existing is not None and existing.running():
+                return 1
+            pod = name + "-" + "".join(secrets.choice(POD_SUFFIX_CHARACTERS) for _ in range(5))
+            host = HostProcess(name, worker, pod, str(uuid.uuid4()), "rehearsal-node", container["name"], int(spec["activeDeadlineSeconds"]))
+            assembly = self.assembly(worker)
+            environment = {key: value for key, value in self.environ.items() if not key.startswith("PARCHWELL_REHEARSAL_")}
+            fields = {"metadata.name": host.pod, "metadata.uid": host.uid, "spec.nodeName": host.node}
+            for item in container.get("env") or []:
+                if "value" in item:
+                    value = str(item["value"])
+                    environment[item["name"]] = str(assembly.parent) if value == "/app" else self.remap(value, name)
+                else:
+                    environment[item["name"]] = fields[item["valueFrom"]["fieldRef"]["fieldPath"]]
+            environment.update(
+                PARCHWELL_REHEARSAL_HOST="1", PARCHWELL_REHEARSAL_BOOTSTRAP=self.bootstrap, PARCHWELL_REHEARSAL_CA=str(self.certificate_path),
+                PARCHWELL_REHEARSAL_STORE=str(self.store), PARCHWELL_REHEARSAL_ARGS=json.dumps(container.get("args") or []))
+            logs = self.directory / "logs"
+            logs.mkdir(parents=True, exist_ok=True)
+            sequence = len(list(logs.glob(f"{name}.*.stdout")))
+            host.stdout = logs / f"{name}.{sequence}.stdout"
+            host.stderr = logs / f"{name}.{sequence}.stderr"
+            argv = self.host_command(worker, assembly)
+            with host.stdout.open("wb") as out, host.stderr.open("wb") as err:
+                # A new session gives the process its own group, so the deadline and `kubectl delete job` end it with everything it started.
+                host.process = subprocess.Popen(argv, cwd=self.repo, env=environment, stdout=out, stderr=err, start_new_session=True)
+            host.timer = threading.Timer(host.deadline, self.deadline_kill, args=(host,))
+            host.timer.daemon = True
+            host.timer.start()
+            self.processes[name] = host
+        return 0
+
+    def assembly(self, worker):
+        project, _ = HOSTS[worker]
+        return self.repo / "tests" / project / "bin" / self.build / "net10.0" / f"{project}.dll"
+
+    def host_command(self, worker, assembly):
+        return ["dotnet", str(assembly), "-class", HOSTS[worker][1], "-noColor"]
+
+    def deadline_kill(self, host):
+        """The Job's activeDeadlineSeconds passed: end the process with SIGKILL (R2.5)."""
+        if host.running():
+            host.ended_by_deadline = True
+            self.kill(host)
+
+    def kill(self, host):
+        if host.process is not None and host.process.poll() is None:
+            try:
+                os.killpg(host.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if host.process is not None:
+            host.process.wait()
+            host.finish()
+        if host.timer is not None:
+            host.timer.cancel()
+
+    def wait_job(self, job, seconds):
+        """0 when the process ended with exit 0; 1 when it ended otherwise; 124 when it still runs after `seconds` (plan section 5.6)."""
+        with self.lock:
+            host = self.processes.get(job)
+        if host is None:
+            return 124
+        try:
+            host.process.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            return 124
+        host.finish()
+        return 0 if host.process.returncode == 0 and not host.ended_by_deadline else 1
+
+    def collect_job(self, job, label):
+        with self.lock:
+            host = self.processes.get(job)
+        if host is None:
+            return 1
+        destination = self.artifacts / (label or job)
+        destination.mkdir(parents=True, exist_ok=True)
+        for kind, source in (("stdout", host.stdout), ("stderr", host.stderr)):
+            shutil.copyfile(source, destination / f"{host.pod}.containers.{host.container}.{kind}.log")
+        return 0
+
+    def delete_job(self, job):
+        with self.lock:
+            host = self.processes.pop(job, None)
+        if host is not None:
+            self.kill(host)
+        return 0
+
+    def pods(self, job):
+        with self.lock:
+            host = self.processes.get(job)
+        if host is None:
+            return json.dumps({"items": []}).encode()
+        host.finish()
+        running = host.running()
+        if running:
+            phase = "Running"
+            state = {"running": {"startedAt": stamp(host.started_at)}}
+        else:
+            code = pod_exit_code(host.process.returncode)
+            phase = "Succeeded" if code == 0 else "Failed"
+            state = {"terminated": {"exitCode": code, "startedAt": stamp(host.started_at), "finishedAt": stamp(host.finished_at),
+                                    "reason": "Completed" if code == 0 else "Error"}}
+        pod = {"metadata": {"name": host.pod, "uid": host.uid}, "spec": {"nodeName": host.node},
+               "status": {"phase": phase, "containerStatuses": [{"name": host.container, "state": state}]}}
+        return json.dumps({"items": [pod]}).encode()
+
+    def logs(self, job):
+        with self.lock:
+            host = self.processes.get(job)
+        if host is None:
+            return 1, b""
+        return 0, host.stdout.read_bytes()
+
+    # -- the blob store ---------------------------------------------------------------------------------------------
+
+    def blob(self, args):
+        """The three `az storage blob` forms of consumer_repeat.poll and Phase.download_blob, answered from the file store."""
+        options = {}
+        words = iter(args[4:])
+        for word in words:
+            if not word.startswith("-") or word in options:
+                return None
+            if word == "--only-show-errors":  # the one option of these commands that takes no value
+                options[word] = ""
+                continue
+            value = next(words, None)
+            if value is None:
+                return None
+            options[word] = value
+        if options.get("--auth-mode") != "login" or "--container-name" not in options:
+            return None
+        container = self.store / options["--container-name"]
+        if args[3] == "list" and set(options) == {"--account-name", "--container-name", "--prefix", "--auth-mode", "--num-results", "--only-show-errors", "-o"}:
+            prefix = options["--prefix"]
+            names = sorted(path.relative_to(container).as_posix() for path in container.rglob("*") if path.is_file()) if container.is_dir() else []
+            names = [name for name in names if name.startswith(prefix)][:int(options["--num-results"])]
+            return 0, json.dumps([{"name": name} for name in names]).encode()
+        if args[3] == "show" and set(options) == {"--account-name", "--container-name", "--name", "--auth-mode", "--query", "--only-show-errors", "-o"}:
+            path = container / options["--name"]
+            if options["--query"] != "properties" or not path.is_file():
+                return 1, b""
+            info = path.stat()
+            return 0, json.dumps({"contentLength": info.st_size, "etag": f"{info.st_mtime_ns:x}-{info.st_size:x}"}).encode()
+        if args[3] == "download" and set(options) == {"--account-name", "--container-name", "--name", "--file", "--auth-mode", "--if-match", "--overwrite",
+                                                       "--only-show-errors", "-o"}:
+            path = container / options["--name"]
+            info = path.stat() if path.is_file() else None
+            if info is None or options["--if-match"] != f"{info.st_mtime_ns:x}-{info.st_size:x}":
+                return 1, b""
+            shutil.copyfile(path, options["--file"])
+            return 0, b""
+        return None
+
+    # -- cleanup ------------------------------------------------------------------------------------------------------
+
+    def stop_all(self):
+        """R2.4: no host process of this configuration remains."""
+        with self.lock:
+            hosts = list(self.processes.values())
+            self.processes.clear()
+        for host in hosts:
+            self.kill(host)
+
+
+class Rehearsal:
+    """The rehearsal of one scenario: its configurations in order, each against a fresh broker (R2.1)."""
+
+    def __init__(self, phase_class, scenarios, repo=None):
+        self.phase_class = phase_class
+        self.scenarios = scenarios  # SCENARIOS of phase.py: scenario -> {phase: configuration}
+        self.repo = Path(repo) if repo else Path(os.environ.get("PARCHWELL_REPOSITORY", Path(__file__).resolve().parents[3])).resolve()
+        self.report = None
+        self.failure = None
+        self.emulator_class = Emulator  # a test supplies an emulator with a scripted helm
+        self.emulators = []
+
+    # -- docker and the processes it needs, replaced by tests --------------------------------------------------------------
+
+    def docker(self, args, timeout=120):
+        """Run `docker <args>` and return the completed process; a missing or hung docker is a failed command."""
+        try:
+            return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return subprocess.CompletedProcess(["docker", *args], 125, "", type(error).__name__)
+
+    def host_assembly(self, project, build):
+        return self.repo / "tests" / project / "bin" / build / "net10.0" / f"{project}.dll"
+
+    def certificate_exit(self, directory, build):
+        try:
+            return self.run_certificate_host(directory, build)
+        except (OSError, subprocess.TimeoutExpired):
+            return -1
+
+    def run_certificate_host(self, directory, build):
+        project, host = CERTIFICATE_HOST
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("PARCHWELL_REHEARSAL_")}
+        environment.update(PARCHWELL_REHEARSAL_HOST="1", PARCHWELL_REHEARSAL_CERTIFICATE_DIR=str(directory))
+        result = subprocess.run(["dotnet", str(self.host_assembly(project, build)), "-class", host, "-noColor"], cwd=self.repo, env=environment,
+                                capture_output=True, timeout=300, check=False)
+        return result.returncode
+
+    def free_port(self):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            return probe.getsockname()[1]
+
+    def source_commit(self):
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, capture_output=True, text=True, check=True)
+        return result.stdout.strip()
+
+    # -- the run -------------------------------------------------------------------------------------------------------------
+
+    def run(self):
+        selected = os.environ.get("PARCHWELL_SCENARIO", "")
+        root_text = os.environ.get("PARCHWELL_REHEARSAL_ROOT", "")
+        build = os.environ.get("PARCHWELL_REHEARSAL_BUILD", "")
+        if not root_text or build not in BUILDS:
+            print("missing or invalid PARCHWELL_REHEARSAL_ROOT or PARCHWELL_REHEARSAL_BUILD", file=sys.stderr)
+            return EXIT_BEFORE_START
+        root = Path(root_text).resolve()
+        if selected not in SUPPORTED:
+            return self.stop_early("rehearsal_scenario_unsupported", selected, root)
+        if root.exists() and (not root.is_dir() or any(root.iterdir())):
+            return self.stop_early("rehearsal_root_not_empty", selected, None)
+        root.mkdir(parents=True, exist_ok=True)
+        self.report = {"schema_version": 1, "scenario": selected, "source_commit": self.source_commit(), "configurations": [], "result": "fail",
+                       "failure": None}
+        previous = signal.signal(signal.SIGTERM, self.terminated)
+        try:
+            return self.rehearse(selected, root, build)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+
+    def terminated(self, _number, _frame):
+        raise SystemExit(143)
+
+    def stop_early(self, name, selected, root):
+        print(name, file=sys.stderr)
+        if root is not None:
+            root.mkdir(parents=True, exist_ok=True)
+            self.write_report({"schema_version": 1, "scenario": selected, "source_commit": self.source_commit(), "configurations": [],
+                               "result": "fail", "failure": name})
+        return EXIT_BEFORE_START
+
+    def write_report(self, report):
+        root = Path(os.environ["PARCHWELL_REHEARSAL_ROOT"]).resolve()
+        (root / "rehearsal-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    def fail(self, name, code):
+        self.failure = name
+        self.report["failure"] = name
+        self.report["result"] = "fail"
+        self.write_report(self.report)
+        print(name, file=sys.stderr)
+        return code
+
+    def rehearse(self, selected, root, build):
+        if self.docker(["version"]).returncode != 0:
+            return self.fail("rehearsal_docker_unavailable", EXIT_BEFORE_START)
+        projects = {project for project, _ in [*HOSTS.values(), CERTIFICATE_HOST]}
+        if any(not self.host_assembly(project, build).is_file() for project in projects):
+            return self.fail("rehearsal_host_assembly_missing", EXIT_BEFORE_START)
+        certificate = root / "certificate"
+        certificate.mkdir()
+        if self.certificate_exit(certificate, build) != 0 or not (certificate / "key.pem").is_file() or not (certificate / "ca.pem").is_file():
+            return self.fail("rehearsal_certificate_failed", EXIT_BEFORE_START)
+        phases = self.phases(selected)
+        for number, phase_name in enumerate(phases):
+            entry = self.configuration(selected, phase_name, root, build, certificate)
+            self.report["configurations"].append(entry)
+            if self.failure is not None:
+                for later in phases[number + 1:]:
+                    self.report["configurations"].append(self.entry(later, "not_run"))
+                break
+        counted = all(item["outcome"] == "counted" for item in self.report["configurations"])
+        self.report["result"] = "pass" if counted and self.failure is None else "fail"
+        self.report["failure"] = self.failure
+        self.write_report(self.report)
+        if self.failure is not None:
+            print(self.failure, file=sys.stderr)
+        print(f"rehearsal {selected} result={self.report['result']}")
+        return 0 if self.report["result"] == "pass" else EXIT_DURING
+
+    def phases(self, selected):
+        """The scenario's phases in the order of SCENARIOS in phase.py."""
+        return list(self.scenarios[selected])
+
+    @staticmethod
+    def entry(configuration, outcome, verify_wait=None, root_status=None, consumer_status=None, reasons=None):
+        return {"configuration": configuration, "outcome": outcome, "verify_wait": verify_wait, "root_status": root_status,
+                "consumer_status": consumer_status, "reasons": reasons if reasons is not None else []}
+
+    # -- one configuration ---------------------------------------------------------------------------------------------------
+
+    def configuration(self, selected, phase_name, root, build, certificate):
+        directory = root / phase_name
+        for name in ("private", "artifacts", "store", "work", "broker", "logs"):
+            (directory / name).mkdir(parents=True)
+        run_id = "rh" + secrets.token_hex(6)
+        container = f"parchwell-rehearsal-{run_id}"
+        port = self.free_port()
+        emulator = self.emulator_class(self.repo, directory, build, f"127.0.0.1:{port}", certificate / "ca.pem", self.host_command)
+        emulator.abort_after_unsupported = True
+        self.emulators.append(emulator)
+        try:
+            if not self.start_broker(directory, container, run_id, port, certificate):
+                self.failure = "rehearsal_broker_not_ready"
+                return self.entry(phase_name, "not_run")
+            return self.repeat(selected, phase_name, directory, run_id, emulator)
+        finally:
+            emulator.stop_all()
+            self.docker(["rm", "-f", container])
+
+    def host_command(self, worker, assembly):
+        """`dotnet <test assembly> -class <host class> -noColor`. The xunit runner prints colour codes ahead of a role line without -noColor.
+        A test replaces this method to start a script in place of a host."""
+        return ["dotnet", str(assembly), "-class", HOSTS[worker][1], "-noColor"]
+
+    def start_broker(self, directory, container, run_id, port, certificate):
+        properties = directory / "broker" / "broker.properties"
+        properties.write_text(self.broker_properties(port, certificate), encoding="utf-8")
+        properties.chmod(0o644)
+        started = self.docker(["run", "-d", "--name", container, "-p", f"127.0.0.1:{port}:9093", "--entrypoint", "/bin/bash", KAFKA_IMAGE,
+                               "-c", BROKER_COMMAND], timeout=600)
+        if started.returncode != 0:
+            return False
+        # The properties file is copied in after the container starts; the container waits for it. There is no bind mount (R2.10).
+        if self.docker(["cp", str(properties), f"{container}:{BROKER_PROPERTIES_PATH}"]).returncode != 0:
+            return False
+        end = time.monotonic() + BROKER_READY_SECONDS
+        while time.monotonic() < end:
+            logs = self.docker(["logs", container])
+            if BROKER_READY_LINE in logs.stdout + logs.stderr:
+                break
+            time.sleep(1)
+        else:
+            return False
+        created = self.docker(["exec", container, "kafka-topics", "--bootstrap-server", "localhost:9095", "--create", "--topic", TOPIC_NAME,
+                               "--partitions", str(TOPIC_PARTITIONS), "--replication-factor", "1"], timeout=TOPIC_SECONDS)
+        return created.returncode == 0
+
+    @staticmethod
+    def property_pem(text):
+        return text.replace("\r", "").replace("\n", "\\n")
+
+    def broker_properties(self, port, certificate):
+        """The configuration of OAuthKafkaFixture.Configuration with the plan's replaced and added lines (section 5.7)."""
+        key = self.property_pem((certificate / "key.pem").read_text(encoding="utf-8"))
+        chain = self.property_pem((certificate / "ca.pem").read_text(encoding="utf-8"))
+        lines = [
+            "process.roles=broker,controller",
+            "node.id=1",
+            "controller.quorum.voters=1@localhost:9094",
+            "listeners=OAUTH://:9093,CONTROLLER://:9094,BROKER://:9095",
+            f"advertised.listeners=OAUTH://127.0.0.1:{port},BROKER://localhost:9095",
+            "listener.security.protocol.map=OAUTH:SASL_SSL,CONTROLLER:PLAINTEXT,BROKER:PLAINTEXT",
+            "inter.broker.listener.name=BROKER",
+            "controller.listener.names=CONTROLLER",
+            "log.dirs=/tmp/rehearsal-kafka-data",
+            "offsets.topic.replication.factor=1",
+            "offsets.topic.num.partitions=1",
+            "transaction.state.log.replication.factor=1",
+            "transaction.state.log.min.isr=1",
+            "group.initial.rebalance.delay.ms=0",
+            "auto.create.topics.enable=false",
+            "num.partitions=1",
+            "group.min.session.timeout.ms=6000",
+            "group.max.session.timeout.ms=300000",
+            "listener.name.oauth.sasl.enabled.mechanisms=OAUTHBEARER",
+            "listener.name.oauth.oauthbearer.sasl.jaas.config=org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;",
+            "listener.name.oauth.oauthbearer.sasl.server.callback.handler.class="
+            "org.apache.kafka.common.security.oauthbearer.internals.unsecured.OAuthBearerUnsecuredValidatorCallbackHandler",
+            "listener.name.oauth.ssl.keystore.type=PEM",
+            f"listener.name.oauth.ssl.keystore.key={key}",
+            f"listener.name.oauth.ssl.keystore.certificate.chain={chain}",
+            "listener.name.oauth.ssl.client.auth=none",
+        ]
+        return "\n".join(lines) + "\n"
+
+    # -- the repeat -----------------------------------------------------------------------------------------------------------
+
+    def write_inputs(self, selected, phase_name, directory, run_id):
+        """The phase inputs that Phase.values and Phase.blob_host read (plan section 5.4), all synthetic."""
+        private = directory / "private"
+        digests = {worker: "sha256:" + digit * 64 for worker, digit in IMAGE_DIGITS.items()}
+        images = {worker: {"digest": digest, "reference": f"rehearsal.invalid/parchwell/{worker}@{digest}"} for worker, digest in digests.items()}
+        namespace = "rehearsal"
+        accounts = {role: {"name": role, "client_id": SYNTHETIC_CLIENT, "subject": f"system:serviceaccount:parchwell:{role}"}
+                    for role in ("loadgen", "verifier", "enrichment-consumer")}
+        documents = {
+            "phase.json": {"scenario": selected, "phase": phase_name, "configuration": self.scenarios[selected][phase_name],
+                           "run_id": run_id, "source_commit": self.report["source_commit"], "images": images},
+            "ephemeral-output.json": {
+                "eventhubs": {"value": {"namespace_name": namespace, "bootstrap_servers": f"{namespace}.servicebus.windows.net:9093",
+                                        "topics": {"events": TOPIC_NAME, "state": "document-state", "dlq": "document-events-dlq"}}},
+                "blob": {"value": {"account_url": f"https://{namespace}.blob.core.windows.net",
+                                   "containers": {"ledger": "ledger", "verifier": "verifier", "claim_check": "claim-check"}}},
+                "private_endpoint_ips": {"value": {"eventhubs": "127.0.0.1", "blob": "127.0.0.1"}}},
+            "persistent-output.json": {"application_insights_connection_string": {"value": "InstrumentationKey=00000000-0000-0000-0000-000000000000"}},
+            "cluster-output.json": {"workload_identity": {"value": {"namespace": "parchwell", "service_accounts": accounts}}},
+        }
+        for name, document in documents.items():
+            (private / name).write_text(json.dumps(document) + "\n", encoding="utf-8")
+        status = {"phase": phase_name, "run_id": run_id, "modes": [], "candidate": None, "safety_stop": False}
+        (directory / "artifacts" / "phase-status.json").write_text(json.dumps(status) + "\n", encoding="utf-8")
+
+    def repeat(self, selected, phase_name, directory, run_id, emulator):
+        self.write_inputs(selected, phase_name, directory, run_id)
+        (directory / "private").chmod(0o700)
+        (directory / "artifacts").chmod(0o700)
+        os.environ.update(PARCHWELL_SCENARIO=selected, PARCHWELL_PRIVATE_DIRECTORY=str(directory / "private"),
+                          PARCHWELL_ARTIFACT_DIRECTORY=str(directory / "artifacts"), PARCHWELL_REPOSITORY=str(self.repo))
+        phase = self.phase_class()
+        phase.run = emulator.run  # the one replacement: every external command goes to the emulator
+        repeats = phase.consumer_repeats()
+        try:
+            if repeats.storage_access():
+                repeats.repeat(1)
+        except Aborted:
+            pass  # the emulator met an argv it does not handle; the failure is recorded below
+        record = next((item for item in phase.state()["modes"] if item["mode"] == "verify" and item["repeat"] == 1), None)
+        if emulator.unsupported:
+            self.failure = "rehearsal_command_unsupported"
+        if record is None:
+            return self.entry(phase_name, "not_run")
+        return self.judge(phase_name, record, directory, run_id)
+
+    def judge(self, phase_name, record, directory, run_id):
+        wait = record["wait"]
+        result_path = directory / "store" / "verifier" / run_id / phase_name.upper() / "r1" / "result.json"
+        root_status = consumer_status = None
+        reasons = []
+        if result_path.is_file():
+            document = json.loads(result_path.read_text(encoding="utf-8"))
+            root_status = document.get("status")
+            consumer = document.get("consumer") or {}
+            consumer_status = consumer.get("status")
+            reasons = list(consumer.get("reasons") or document.get("reasons") or [])
+        complete = root_status == "complete_valid" and consumer_status == "complete_valid"
+        counted = wait == 0 and complete
+        if wait == 0 and not complete or wait not in (0, None) and complete:
+            self.failure = self.failure or "rehearsal_status_disagreement"
+            counted = False
+        return self.entry(phase_name, "counted" if counted else "not_counted", wait, root_status, consumer_status, reasons)
