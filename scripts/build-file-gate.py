@@ -81,6 +81,14 @@ def emit(text):
     sys.stdout.buffer.flush()
 
 
+def subcommand(args):
+    """The git subcommand of an argument list, skipping leading `-c <setting>` pairs."""
+    index = 0
+    while args[index] == "-c":
+        index += 2
+    return args[index]
+
+
 def git(args, check=True):
     """Run git with the system and global configuration switched off and return stdout bytes."""
     env = dict(os.environ)
@@ -88,9 +96,9 @@ def git(args, check=True):
     try:
         result = subprocess.run(["git"] + args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except OSError:
-        raise GateError(f"git failed: git {args[0]}")
+        raise GateError(f"git failed: git {subcommand(args)}")
     if check and result.returncode != 0:
-        raise GateError(f"git failed: git {args[0]}")
+        raise GateError(f"git failed: git {subcommand(args)}")
     return result.stdout if result.returncode == 0 else None
 
 
@@ -155,6 +163,8 @@ def diff_command(base, head, paths, context, binary):
 
 
 def gate_diff_hash(base, head, paths):
+    if not paths:
+        return hashlib.sha256(b"").hexdigest()
     data = git(diff_command(base, head, sorted(paths, key=lambda p: p.encode("utf-8", "surrogateescape")), 3, True))
     return hashlib.sha256(data).hexdigest()
 
@@ -231,12 +241,8 @@ class ElementIndex:
             self.starts.setdefault(parser.CurrentLineNumber, []).append((name, stack[-1] if stack else None))
             stack.append(name)
 
-        def refuse_doctype(*arguments):
-            raise xml.parsers.expat.ExpatError("document type declaration")
-
         parser.StartElementHandler = start
         parser.EndElementHandler = lambda name: stack.pop()
-        parser.StartDoctypeDeclHandler = refuse_doctype
         parser.Parse(data, True)
 
 

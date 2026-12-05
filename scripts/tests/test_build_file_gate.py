@@ -445,6 +445,24 @@ class BuildFileGateTests(unittest.TestCase):
         self.assertIn(b"GIT binary patch", without_text.stdout)
         self.assert_rejected(fx.run(), NULLABLE_FINDINGS)
 
+    def test_hash_of_a_change_without_build_files_is_the_hash_of_empty_input(self):
+        fx = Fixture(self, head_files={"README.txt": "y"})
+        self.assertEqual((0, [hashlib.sha256(b"").hexdigest()]), fx.run("hash"))
+
+    def test_document_type_declaration_is_well_formed_xml(self):
+        base = A_CSPROJ.replace("<Project Sdk", "<!DOCTYPE Project>\n<Project Sdk", 1)
+        fx = Fixture(self, base_files=dict(BASE_FILES, **{"a/A.csproj": base}),
+                     head_files={"a/A.csproj": insert_after(base, 9, CONFLUENT)})
+        self.assert_passed(fx.run(), 1)
+
+    def test_git_failure_names_the_subcommand_not_a_leading_option(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_file_gate", GATE)
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        self.assertEqual("diff", gate.subcommand(["-c", "core.quotePath=true", "diff", "--no-color"]))
+        self.assertEqual("cat-file", gate.subcommand(["cat-file", "blob", "x"]))
+
 
 if __name__ == "__main__":
     unittest.main()
