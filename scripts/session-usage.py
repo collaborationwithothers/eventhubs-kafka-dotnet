@@ -1025,8 +1025,20 @@ def whole_input_custody(session, data, receipts, native_sessions, start, stop):
                 or launch["sequence"] >= stop["sequence"]):
             return False
         joined.add(accepted_id)
-    return all(row["accepted_id"] in joined or row["source_kind"] not in {"programmatic", "human"}
-               for row in data["inputs"])
+    root_instruction = False
+    for row in data["inputs"]:
+        if row["source_kind"] not in {"programmatic", "human"}:
+            continue
+        if row["accepted_id"] not in joined:
+            return False
+        if row["agent_id"] != session.root or root_instruction:
+            continue
+        native = admissions[row["accepted_id"]]
+        provenance = receipts.get(row["provenance_id"])
+        if (native["id"] == row["receipt_id"] and provenance is not None and provenance["id"] in submitted
+                and whole_input_kind(session, row, native, provenance, receipts) == row["source_kind"]):
+            root_instruction = True
+    return root_instruction or not (data["generations"] or any(row["kind"] == "generation" for row in receipts.values()))
 
 
 def whole_cloud_projection(session, receipts, native_session, close, start, successor, drain):
@@ -1112,6 +1124,14 @@ def whole_cloud_boundaries(session, data, receipts, native_session, start, termi
     submit = receipts.get(close["submit_id"])
     if not whole_boundary_is(submit, "input", "UserPromptSubmit", session.root, native_session):
         return False
+    regular_inputs = {row["receipt_id"] for row in data["inputs"] if row["source_kind"] in {"programmatic", "human"}}
+    if regular_inputs != {submit["id"]}:
+        return False
+    for row in receipts.values():
+        if row["kind"] == "input" and (row["sequence"] >= ready["sequence"]
+                or (row["id"] != submit["id"] and row["owner_id"] == session.root
+                    and whole_event(row) == "UserPromptSubmit" and whole_fields(row)["native_item_type"] == "user_prompt")):
+            return False
     anchors = (start, submit, stop, ready, terminal, successor, drain)
     if (not whole_boundary_order(anchors, lambda row: row["sequence"])
             or not whole_boundary_order(anchors, lambda row: whole_fields(row)["observed_unix_ns"])):
@@ -1145,7 +1165,8 @@ def whole_antigravity_segments(session, data, receipts, markers, start, stop, fl
             continue
         opened, ended = (receipts.get(agent[key]) for key in ("start", "stop"))
         if (opened is None or ended is None or opened["owner_id"] != ended["owner_id"]
-                or opened["owner_id"] != agent["agent_id"] or opened["session_id"] != ended["session_id"]):
+                or opened["owner_id"] != agent["agent_id"] or opened["session_id"] != ended["session_id"]
+                or ended["details"]["active"] is not False):
             return False
         child_intervals.append((opened["sequence"], ended["sequence"]))
 
@@ -1185,6 +1206,41 @@ def whole_antigravity_segments(session, data, receipts, markers, start, stop, fl
             and covered_hooks == sum(len(markers[tag]) for tag in hook_tags))
 
 
+def whole_claude_ledger(session, data, receipts, ledger, typed_start, typed_end):
+    details = ledger["details"]
+    ordinals = details["ordinals"]
+    received = whole_fields(ledger)["records_received"]
+    if (not ordinals or ordinals[0] < 0 or len(ordinals) != received
+            or any(left + 1 != right for left, right in zip(ordinals, ordinals[1:]))):
+        return False
+    readbacks = data["window"]["native_system"]["custody"]["source_readback"]
+    artifact_aliases = {row["artifact_alias"] for row in readbacks
+                        if row["owner_id"] == session.root and row["native_session_id"] == ledger["session_id"]
+                        and row["kind"] == "typed_ledger" and row["final_sha256"] is not None
+                        and row["final_sha256"] == whole_fields(ledger)["record_sha256"]
+                        and (row["first_sequence"], row["last_sequence"]) == (ordinals[0], ordinals[-1])}
+    related = details["related_ids"]
+    if not related or related[0] not in artifact_aliases:
+        return False
+    witnesses = [receipts.get(alias) for alias in related[1:]]
+    if (not witnesses or witnesses[0] != typed_start or witnesses[-1] != typed_end
+            or any(row is None or row["session_id"] != ledger["session_id"]
+                   or not typed_start["sequence"] <= row["sequence"] <= typed_end["sequence"] for row in witnesses)):
+        return False
+    source_ordinals = []
+    for row in witnesses:
+        source = row["details"]["ordinals"]
+        if not source or len(source) != 1:
+            return False
+        source_ordinals.append(source[0])
+    if (source_ordinals[0] != ordinals[0] or source_ordinals[-1] != ordinals[-1]
+            or any(left >= right for left, right in zip(source_ordinals, source_ordinals[1:]))):
+        return False
+    required = {row["receipt_id"] for row in data["inputs"]}
+    required.update(row["id"] for row in receipts.values() if whole_event(row) == "turn.step")
+    return required <= {row["id"] for row in witnesses}
+
+
 def whole_local_boundaries(session, data, receipts, native_session, start, stop, flush):
     window = data["window"]
     adapter = session.adapter
@@ -1217,12 +1273,9 @@ def whole_local_boundaries(session, data, receipts, native_session, start, stop,
         if any(len(markers[tag]) != 1 for tag in typed_tags):
             return False
         typed_start, typed_end, ledger = (markers[tag][0] for tag in typed_tags)
-        received = whole_fields(ledger)["records_received"]
-        ordinals = ledger["details"]["ordinals"]
         return (whole_boundary_order((typed_start, typed_end, exits[0]), lambda row: row["sequence"])
                 and typed_end["sequence"] <= ledger["sequence"] <= flush["sequence"]
-                and bool(ordinals) and ordinals[0] >= 0 and len(ordinals) == received
-                and all(left + 1 == right for left, right in zip(ordinals, ordinals[1:]))
+                and whole_claude_ledger(session, data, receipts, ledger, typed_start, typed_end)
                 and whole_fields(flush)["pending_batches"] in (None, 0)
                 and whole_fields(flush)["delta"] in (None, False))
     if adapter == "codex-local":
@@ -1430,7 +1483,8 @@ def whole_codex_child_turn(row, receipts, spawn, start, stop):
         return False
     meta, began, ended = (events[event] for event in ("session_meta", "task_started", "task_complete"))
     turn = spawn["native_turn_id"]
-    return (turn in began["details"]["related_ids"] and turn in ended["details"]["related_ids"] and
+    return (whole_fields(meta)["source"] == "subagent.thread_spawn" and row["parent_id"] in meta["details"]["related_ids"] and
+            turn in began["details"]["related_ids"] and turn in ended["details"]["related_ids"] and
             start["sequence"] <= began["sequence"] < ended["sequence"] <= stop["sequence"] and
             meta["sequence"] < ended["sequence"])
 
@@ -1478,7 +1532,9 @@ def whole_input_kind(session, row, native, provenance, receipts):
                                                       fields["digest"] is None or ingress["digest"] is None):
             return None
         return kind
-    return kind if kind != "unknown" and ingress["origin_label"] == kind else None
+    native_origins = {"delegate": {"delegate", "coordinator"}, "system": {"system", "task-notification"},
+                      "tool": {"tool", "tool-result"}, "resume": {"resume"}, "approval": {"approval"}}
+    return kind if (fields["origin_label"] in native_origins.get(kind, ()) and ingress["origin_label"] == kind) else None
 
 
 def whole_durable_input(session, native, receipts):
@@ -1630,12 +1686,15 @@ def whole_generation_supported(session, row, native, corroboration, receipts):
     if whole_event(native) != event or whole_event(corroboration) not in other_events:
         return False
     fields = whole_fields(native)
+    if not whole_model_semantics(session, native) or not whole_model_semantics(session, corroboration):
+        return False
     source = fields["source_class"]
     root = row["agent_id"] == session.root
     if session.adapter == "claude-cloud":
         role_ok = (source in {"sdk", "agent_classifier"} if root else source == "agent.builtin.general-purpose")
         return (role_ok and fields["native_request_id"] == fields["native_response_id"] and
                 fields["native_attempt_count"] == 1 and fields["attempt_ordinals"] == [1] and
+                None not in token_values(native["details"]["usage"])[:4] and
                 whole_event(corroboration) == ("Braintrust" if source == "agent_classifier" else "native_transcript") and
                 (source == "agent_classifier" or whole_fields(corroboration)["native_message_id"] is not None) and
                 whole_cloud_parent(native, receipts, session))
@@ -1647,6 +1706,14 @@ def whole_generation_supported(session, row, native, corroboration, receipts):
         return row["model"] == "gpt-6.2-sol" and source == "sampling" and whole_pre_model(native, receipts)
     return (row["model"] == "gemini-4-neon-high" and source == "MODEL" and
             whole_ag_invocation(native, receipts))
+
+
+def whole_model_semantics(session, receipt):
+    expected = {"claude-local": "claude_raw", "claude-cloud": "claude_raw", "codex-local": "inclusive",
+                "antigravity-local": "neon_partition"}[session.adapter]
+    if session.adapter == "claude-cloud" and whole_event(receipt) == "Braintrust":
+        expected = "inclusive"
+    return whole_fields(receipt)["token_semantics"] == expected
 
 
 def whole_ag_invocation(native, receipts):
@@ -1697,7 +1764,7 @@ def whole_cloud_logs(session, receipts):
     return logs
 
 
-def whole_ag_replay(receipt, native_rows, witnesses):
+def whole_ag_replay(receipt, native_rows, witnesses, resumed, flush):
     fields = whole_fields(receipt)
     prior = sorted((row for row in native_rows.values() if row["sequence"] < receipt["sequence"]),
                    key=lambda row: row["sequence"])
@@ -1708,7 +1775,9 @@ def whole_ag_replay(receipt, native_rows, witnesses):
     keys = ("native_session_id", "native_agent_id", "native_generation_index", "native_model", "token_counters")
     for original in prior:
         replay = witnesses.get(original["id"])
-        if replay is None or replay["sequence"] <= receipt["sequence"]:
+        if (replay is None or resumed is None or flush is None or
+                not receipt["sequence"] < resumed["sequence"] < replay["sequence"] < flush["sequence"] or
+                (replay["owner_id"], replay["session_id"]) != (original["owner_id"], original["session_id"])):
             return False
         if any(whole_fields(original)[key] != whole_fields(replay)[key] for key in keys):
             return False
@@ -1732,6 +1801,27 @@ def whole_compare_models(session, native, corroboration):
         raise SourceError
 
 
+def whole_codex_turn_index(session, receipts):
+    turns = {}
+    for receipt in receipts.values():
+        event = whole_event(receipt)
+        owned_events = ({"turn.started", "turn.completed"} if receipt["owner_id"] == session.root
+                        else {"task_started", "task_complete"})
+        if event not in owned_events:
+            continue
+        opening = event in {"turn.started", "task_started"}
+        for turn in receipt["details"]["related_ids"]:
+            pairs = turns.setdefault((receipt["owner_id"], receipt["session_id"], turn), {})
+            indexed(pairs, opening, receipt["sequence"])
+    return turns
+
+
+def whole_codex_in_turn(native, turns):
+    turn = whole_fields(native)["native_turn_id"]
+    pair = turns.get((native["owner_id"], native["session_id"], turn), {})
+    return len(pair) == 2 and pair[True] < native["sequence"] < pair[False]
+
+
 def whole_generations(session, data, receipts, window):
     models = set(data["window"]["native_system"]["model_allowlist"])
     cloud_logs = whole_cloud_logs(session, receipts)
@@ -1741,6 +1831,7 @@ def whole_generations(session, data, receipts, window):
     agent_bounds = {row["agent_id"]: (receipts.get(row["start"]), receipts.get(row["stop"]))
                     for row in data["agents"]}
     close = data["window"]["native_system"].get("cloud_close")
+    codex_turns = whole_codex_turn_index(session, receipts) if session.adapter == "codex-local" else {}
     for row in data["generations"]:
         agent = verify_membership(row["agent_id"], session)
         reasons = window.uncertain[agent]
@@ -1761,10 +1852,18 @@ def whole_generations(session, data, receipts, window):
         if whole_event(native) != WHOLE_GENERATION_EVENTS[session.adapter][0]:
             reasons.update({"unverified_mapping", "missing_model_steps"})
             continue
+        if corroboration is not None and whole_generation_shape(session, row, corroboration):
+            whole_compare_models(session, native, corroboration)
+            if whole_model_semantics(session, native) and whole_model_semantics(session, corroboration):
+                if any(a is not None and b is not None and a != b for a, b in zip(native_tokens, witness_tokens)):
+                    raise SourceError
         start, stop = agent_bounds.get(agent, (None, None))
         if ((start is not None and (native["session_id"] != start["session_id"] or
                                    native["sequence"] <= start["sequence"])) or
                 (stop is not None and native["sequence"] >= stop["sequence"])):
+            reasons.add("source_incomplete")
+            continue
+        if session.adapter == "codex-local" and not whole_codex_in_turn(native, codex_turns):
             reasons.add("source_incomplete")
             continue
         tokens = UNKNOWN_TOKENS
@@ -1778,10 +1877,7 @@ def whole_generations(session, data, receipts, window):
             reasons.add("unverified_mapping")
         elif (corroboration is not None and whole_generation_shape(session, row, corroboration) and
               whole_generation_supported(session, row, native, corroboration, receipts)):
-            whole_compare_models(session, native, corroboration)
             left, right = native_tokens, witness_tokens
-            if any(a is not None and b is not None and a != b for a, b in zip(left, right)):
-                raise SourceError
             if (session.adapter != "claude-local" or whole_fields(native)["source_class"] == "prompt_suggestion"
                     or whole_claude_typed_step(native, session, receipts)):
                 tokens = tuple(a if a == b else None for a, b in zip(left, right))
@@ -1795,7 +1891,7 @@ def whole_generations(session, data, receipts, window):
         if identity in cloud_logs:
             log_owner, log_session, log_usage = cloud_logs[identity]
             if ((agent, native["session_id"]) != (log_owner, log_session) or
-                    any(a is not None and b is not None and a != b for a, b in zip(tokens, log_usage))):
+                    any(a is not None and b is not None and a != b for a, b in zip(native_tokens, log_usage))):
                 raise SourceError
             tokens = tuple(a if b is not None or index >= 4 else None
                            for index, (a, b) in enumerate(zip(tokens, log_usage)))
@@ -1819,12 +1915,19 @@ def whole_generations(session, data, receipts, window):
                     indexed(replay_witnesses, identity, receipt)
         if receipt["kind"] == "attempt_failed_before_response":
             start, stop = agent_bounds.get(receipt["owner_id"], (None, None))
-            if (start is None or stop is None or not start["sequence"] < receipt["sequence"] < stop["sequence"] or
-                    receipt["session_id"] != start["session_id"] or
-                    (session.adapter == "codex-local" and not whole_pre_model(receipt, receipts))):
+            fields = whole_fields(receipt)
+            if (session.adapter != "codex-local" or whole_event(receipt) != "PostModelRequest" or
+                    fields["terminal_status"] != "failed" or fields["source_class"] != "sampling" or
+                    start is None or stop is None or not start["sequence"] < receipt["sequence"] < stop["sequence"] or
+                    receipt["session_id"] != start["session_id"] or not whole_codex_in_turn(receipt, codex_turns) or
+                    not whole_pre_model(receipt, receipts)):
                 window.uncertain[receipt["owner_id"]].add("source_incomplete")
+    root_inits = [receipt for receipt in receipts.values()
+                  if receipt["owner_id"] == session.root and whole_event(receipt) == "init"]
+    resumed = max(root_inits, key=lambda item: item["sequence"]) if len(root_inits) == 2 else None
+    flush = receipts.get(data["window"]["flush"])
     for replay in replays:
-        if not whole_ag_replay(replay, native_rows, replay_witnesses):
+        if not whole_ag_replay(replay, native_rows, replay_witnesses, resumed, flush):
             window.uncertain[replay["owner_id"]].add("overlapping_history")
 
 

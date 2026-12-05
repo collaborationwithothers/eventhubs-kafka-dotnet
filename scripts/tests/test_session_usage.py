@@ -236,10 +236,12 @@ class WholeFixture:
             "observed_unix_ns": timestamp, **fields,
         }, owner, session=session, **(details or {}))
 
-    def artifact(self, owner, kind):
+    def artifact(self, owner, kind, *, ordinals=None):
         alias = f"{owner}-{kind}"
-        owned = [receipt["sequence"] for receipt in self.receipts if receipt["owner_id"] == owner
-                 and receipt["session_id"] == self.own_sessions[owner]]
+        owned = ordinals if ordinals is not None else [
+            receipt["sequence"] for receipt in self.receipts if receipt["owner_id"] == owner
+            and receipt["session_id"] == self.own_sessions[owner]
+        ]
         digest = metadata_digest([alias, owned])
         bounds = [min(owned), max(owned)]
         self.artifacts.append({"owner_id": owner, "native_session_id": self.own_sessions[owner],
@@ -248,6 +250,7 @@ class WholeFixture:
                                "first_sequence": bounds[0], "last_sequence": bounds[1]})
         self.lifecycle("ready", f"readback-{alias}", kind, owner, record_sha256=digest,
                        details={"related_ids": [alias], "ordinals": bounds})
+        return alias, digest
 
     def topology(self):
         agent_type = "general-purpose" if self.adapter.startswith("claude") else "default"
@@ -435,11 +438,19 @@ def whole_claude_local(*, human=False, model="claude-haiku-5-5", coordinator_own
     fixture.generation(ROOT, "request-4", (506, 59, 6696, 3, None), model, "prompt_suggestion")
     fixture.lifecycle("terminal", "typed-end", "session.end", details={"reason": "other"})
     ledger_ordinals = list(range(16))
+    projected_ids = {"typed-start", "typed-end", *(row["receipt_id"] for row in fixture.admissions)}
+    typed_rows = [row for row in fixture.receipts if row["id"] in projected_ids
+                  or row["details"]["source_event"] == "turn.step"]
+    typed_ordinals = [*ledger_ordinals[:len(typed_rows) - 1], ledger_ordinals[-1]]
+    for row, ordinal in zip(typed_rows, typed_ordinals):
+        row["details"]["ordinals"] = [ordinal]
     fixture.lifecycle("flush", "typed-ledger", "typed_ledger_contiguous", records_received=len(ledger_ordinals),
                       details={"ordinals": ledger_ordinals})
     fixture.local_close(stop="SessionEnd", flush="otlp_flush")
     fixture.topology()
-    fixture.artifact(ROOT, "typed_ledger")
+    alias, digest = fixture.artifact(ROOT, "typed_ledger", ordinals=ledger_ordinals)
+    fixture.receipt_by_id("typed-ledger")["details"]["related_ids"] = [alias, *(row["id"] for row in typed_rows)]
+    fixture.fields("typed-ledger")["record_sha256"] = digest
     for owner in fixture.own_sessions:
         fixture.artifact(owner, "native_transcript")
     return fixture
@@ -451,6 +462,7 @@ def whole_codex(*, child=True, human=False, failed_attempt=False):
     fixture.lifecycle("start", "thread-start", "thread.started")
     fixture.lifecycle("start", "turn-start", "turn.started", details={"related_ids": ["turn-root"]})
     fixture.lifecycle("start", "session-meta-root", "session_meta", source="exec")
+    fixture.lifecycle("start", "root-task-started", "task_started", details={"related_ids": ["turn-root"]})
     fixture.admission("submit", source_kind="human" if human else "programmatic")
     fixture.generation(ROOT, "response-1", (21913, 67, 5504, 0, 0), model, "sampling")
     if failed_attempt:
@@ -471,6 +483,7 @@ def whole_codex(*, child=True, human=False, failed_attempt=False):
         fixture.lifecycle("stop", "task_complete", "task_complete", CHILD, details={"related_ids": ["turn-child"]})
         fixture.child_boundary("stop")
     fixture.generation(ROOT, "response-4", (22083, 5, 21888, 0, 0), model, "sampling")
+    fixture.lifecycle("stop", "root-task-complete", "task_complete", details={"related_ids": ["turn-root"]})
     fixture.lifecycle("terminal", "turn-complete", "turn.completed", details={"related_ids": ["turn-root"]})
     fixture.local_close()
     fixture.topology()
@@ -1602,6 +1615,14 @@ class SessionUsageTests(unittest.TestCase):
         self.assertIn("source_incomplete", incomplete["reasons"])
 
         fixture = whole_claude_cloud()
+        for marker, timestamp in (("stop", 6), ("successor", 7), ("flush", 8)):
+            fixture.fields(marker)["observed_unix_ns"] = timestamp
+        fixture.admission("late-submit", timestamp=5)
+        fixture.move_receipts_before(("ingress-late-submit", "late-submit", "durable-late-submit"), "stop")
+        report = self.assert_whole_incomplete(fixture)
+        self.assertEqual(clean["combined"], report["combined"])
+
+        fixture = whole_claude_cloud()
         fixture.receipts.remove(fixture.receipt_by_id("log-request-1"))
         incomplete = self.assert_whole_incomplete(fixture)
         self.assertEqual(clean["combined"], incomplete["combined"])
@@ -1657,6 +1678,20 @@ class SessionUsageTests(unittest.TestCase):
         fixture.generations.pop()
         (failed,) = self.whole_reports(self.whole_entry(whole_codex(failed_attempt=True)))
         self.assertEqual(clean["combined"], failed["combined"])
+        fixture = whole_codex(failed_attempt=True)
+        fixture.receipt_by_id("failed")["details"]["source_event"] = "unknown-failure"
+        report = self.assert_whole_incomplete(fixture)
+        self.assertEqual(clean["combined"], report["combined"])
+
+        fixture = whole_claude_local()
+        attempt = {**fixture.fields("generation-request-1"), "native_response_id": None,
+                   "native_message_id": None, "terminal_status": "failed", "token_semantics": "unavailable",
+                   "token_counters": [None] * 5}
+        fixture.receipt("attempt_failed_before_response", "failed", "claude_code.api_request", attempt)
+        fixture.move_receipts_before(("failed",), "generation-request-1")
+        report = self.assert_whole_incomplete(fixture)
+        self.assertEqual(4, report["combined"]["model_steps"])
+
 
         for response in (None, "response-interrupted"):
             with self.subTest(interrupted=response):
@@ -1699,8 +1734,24 @@ class SessionUsageTests(unittest.TestCase):
             with self.subTest(missing_child_evidence=receipt):
                 fixture = whole_codex()
                 fixture.receipts.remove(fixture.receipt_by_id(receipt))
-                incomplete = self.assert_whole_incomplete(fixture)
-                self.assertEqual(clean["combined"], incomplete["combined"])
+                if receipt == "session-meta-child":
+                    incomplete = self.assert_whole_incomplete(fixture)
+                    self.assertEqual(clean["combined"], incomplete["combined"])
+                else:
+                    incomplete = self.assert_whole_incomplete(fixture, "missing_model_steps", "missing_tokens")
+                    unknown_child_usage = {**dict.fromkeys(METRICS), "user_requests": 0}
+                    self.assertEqual(clean["main"], incomplete["main"])
+                    self.assertEqual(unknown_child_usage, incomplete["subagents"])
+                    self.assertEqual(unknown_child_usage, incomplete["combined"])
+        for field, value in (("source", "unknown"), ("related_ids", ["unrelated-parent"])):
+            with self.subTest(child_session_meta=field):
+                fixture = whole_codex()
+                marker = fixture.receipt_by_id("session-meta-child")["details"]
+                target = marker["source_fields"] if field == "source" else marker
+                target[field] = value
+                report = self.assert_whole_incomplete(fixture)
+                self.assertEqual(clean["combined"], report["combined"])
+
         for receipt, field, value in (
             ("inventory", "source_event", "unrelated-evidence"),
             ("spawn", "native_edge_id", None),
@@ -1721,6 +1772,12 @@ class SessionUsageTests(unittest.TestCase):
                 fixture.receipt_by_id("typed-ledger")["details"]["ordinals"] = ordinals
                 self.assert_whole_incomplete(fixture)
 
+        fixture = whole_claude_local()
+        ledger = fixture.receipt_by_id("typed-ledger")["details"]
+        ledger["ordinals"] = [0]
+        ledger["source_fields"]["records_received"] = 1
+        self.assert_whole_incomplete(fixture)
+
         fixture = whole_codex()
         fixture.receipt_by_id("stop")["details"]["related_ids"] = ["turn-unrelated"]
         self.assert_whole_incomplete(fixture)
@@ -1734,6 +1791,10 @@ class SessionUsageTests(unittest.TestCase):
         fixture = whole_antigravity()
         fixture.move_receipts_before(["child-stop"], "flush-initial")
         self.assert_whole_incomplete(fixture)
+        fixture = whole_antigravity()
+        fixture.receipt_by_id("child-stop")["details"]["active"] = True
+        self.assert_whole_incomplete(fixture)
+
 
     def test_whole_session_native_input_origin_requires_matching_independent_digest(self):
         fixture = whole_claude_local()
@@ -1745,6 +1806,24 @@ class SessionUsageTests(unittest.TestCase):
         fixture = whole_claude_local()
         fixture.fields("submit")["origin_label"] = "composer"
         self.reject(self.whole_entry(fixture))
+
+        fixture = whole_antigravity()
+        for id_ in ("submit", "resume-submit"):
+            for receipt in (id_, f"ingress-{id_}", f"durable-{id_}"):
+                fixture.receipts.remove(fixture.receipt_by_id(receipt))
+        fixture.admissions.clear()
+        fixture.readback["accepted_ids"].clear()
+        fixture.readback["submitted_ids"].clear()
+        report = self.assert_whole_incomplete(fixture, "missing_user_requests")
+        self.assertIsNone(report["combined"]["user_requests"])
+        self.assertEqual(8, report["combined"]["model_steps"])
+
+        fixture = whole_claude_local(human=True)
+        fixture.fields("notification")["origin_label"] = "unverified-control"
+        report = self.assert_whole_incomplete(fixture, "missing_user_requests")
+        self.assertIsNone(report["combined"]["user_requests"])
+        self.assertEqual(4, report["combined"]["model_steps"])
+
 
     def test_whole_session_response_receipts_validate_before_mapping(self):
         for field, value in (("native_turn_id", "turn-incorrect"), ("native_attempt_id", "attempt-incorrect"),
@@ -1758,14 +1837,53 @@ class SessionUsageTests(unittest.TestCase):
         fixture.fields("generation-response-1")["native_total_tokens"] = 21981
         self.reject(self.whole_entry(fixture))
 
+        fixture = whole_codex()
+        fixture.receipts.remove(fixture.receipt_by_id("pre-response-1"))
+        witness = fixture.receipt_by_id("witness-response-1")["details"]
+        witness["source_fields"]["token_counters"][1] += 1
+        witness["source_fields"]["native_total_tokens"] += 1
+        witness["usage"]["output_tokens"] += 1
+        self.reject(self.whole_entry(fixture))
+
+        fixture = whole_codex()
+        for receipt in ("pre-response-1", "generation-response-1", "witness-response-1"):
+            fixture.fields(receipt)["native_turn_id"] = "turn-foreign"
+        self.assert_whole_incomplete(fixture)
+
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
         fixture = whole_codex()
         fixture.generation(ROOT, "response-outside", (1, 2, 0, 0, 0), "gpt-6.2-sol", "sampling")
         incomplete = self.assert_whole_incomplete(fixture)
         self.assertEqual(clean["combined"], incomplete["combined"])
 
+    def test_whole_session_receipt_token_semantics_follow_native_sources(self):
+        fixture = whole_antigravity()
+        for receipt in ("generation-agent-root-12", "witness-agent-root-12"):
+            details = fixture.receipt_by_id(receipt)["details"]
+            details["source_fields"]["token_semantics"] = "inclusive"
+            details["usage"]["input_tokens"] = details["source_fields"]["token_counters"][0]
+        (report,) = self.whole_reports(self.whole_entry(fixture), status=3)
+        self.assertIn("source_incomplete", report["reasons"])
+        self.assertIsNone(report["combined"]["input_tokens"])
+        self.assertEqual(8, report["combined"]["model_steps"])
+
+        for receipt in ("generation-request-1", "witness-request-5"):
+            with self.subTest(missing_cloud_normalization=receipt):
+                fixture = whole_claude_cloud()
+                details = fixture.receipt_by_id(receipt)["details"]
+                if receipt == "generation-request-1":
+                    details["usage"] = None
+                else:
+                    details["source_fields"]["token_counters"][0] = None
+                    details["usage"]["input_tokens"] = None
+                (report,) = self.whole_reports(self.whole_entry(fixture), status=3)
+                self.assertIn("source_incomplete", report["reasons"])
+                self.assertIsNone(report["combined"]["input_tokens"])
+                self.assertEqual(5, report["combined"]["model_steps"])
+
     def test_whole_session_resume_proves_all_prior_responses(self):
-        for mismatch in ("missing prefix ID", "missing replay witness", "different replay usage"):
+        for mismatch in ("missing prefix ID", "missing replay witness", "different replay usage",
+                         "late replay witness", "foreign replay witness"):
             with self.subTest(resume=mismatch):
                 fixture = whole_antigravity()
                 replay = fixture.fields("resume")
@@ -1776,9 +1894,14 @@ class SessionUsageTests(unittest.TestCase):
                     replay["prior_generation_count"] = len(replay["repeated_generation_ids"])
                 elif mismatch == "missing replay witness":
                     fixture.receipts.remove(fixture.receipt_by_id(replay_id))
-                else:
+                elif mismatch == "different replay usage":
                     fixture.fields(replay_id)["token_counters"][1] += 1
                     fixture.receipt_by_id(replay_id)["details"]["usage"]["output_tokens"] += 1
+                elif mismatch == "late replay witness":
+                    fixture.move_receipts_before((replay_id,), "readback-agent-root-headless_stream")
+                else:
+                    fixture.receipt_by_id(replay_id).update(owner_id=CHILD, session_id=CHILD)
+                    fixture.fields(replay_id).update(native_agent_id=CHILD, native_session_id=CHILD)
                 report = self.assert_whole_incomplete(fixture, "overlapping_history")
                 self.assertIsNone(report["combined"]["model_steps"])
                 self.assertIsNone(report["combined"]["output_tokens"])
