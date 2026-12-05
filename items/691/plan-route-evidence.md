@@ -2,10 +2,21 @@
 
 This plan adds a fourth question to every independent plan check: which routes on `main` the plan depends on, and the source lines that show each one accepts the planned change. A route with no such evidence is a blocking finding. One pull request changes docs/agents/factory.md, which owns the plan-check questions, and the `plan-check` skill, which cites them.
 
-Revision: 2
+Revision: 3
 Issue: [#691](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691)
 Base commit: `51af6c28b497a3250365f72c9887fb8380fc3dff` (`main`).
 Pull request: one, named route-evidence. No split: the question and the skill steps that apply it are one coherent piece (docs/agents/factory.md "Item lifecycle" step 3 "Split by scope").
+
+## Changes in revision 3
+
+Applies Hari's answers to the three points of [handoff 7436067944](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7436067944), recorded in [decision 7436091204](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7436091204) and [decision 7436093639](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7436093639). The second check, [7436057931](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7436057931), proposed both texts.
+
+1. Block `new-C5`: "and each later step that its goal, requirements or `Deferred work` names," becomes "and each later step that its goal depends on, whether or not its goal, requirements or `Deferred work` names it,". A step the plan depends on is a route even when the plan is silent about it. Section 13 (b) "looser in none" is now true as written.
+2. Block `new-C5`: the sentence "A check posted before this question was added keeps counting under the rules above." is added before "Basis:". Section 2's transition paragraph now cites it.
+3. Section 10: open question 1 is answered by decision 7436093639, option (a), confirmed by Hari's thumbs-up as `scripts/decision-log.py` reports. Section 10 states `None`.
+4. Section 1 lists both decisions.
+
+Changes 1 and 2 change pinned contract text, so this revision gets a fresh check (decision 7436091204, point 3).
 
 ## Changes in revision 2
 
@@ -22,8 +33,10 @@ Authority, in creation order:
 
 1. The issue body of #691, author `haripraghash-bot`, `author_association` `MEMBER`, body as read at 2026-12-05T09:40:38Z and unchanged since. The issue's `updated_at` has since moved with each new comment (09:50:22Z when this revision was written, the time of plan check 7435977943); that a comment, not a body edit, moves it is inferred. It states the proposal: the `plan-check` skill adds a required question naming, for each later step the plan depends on, the source lines that show it accepts the planned change, or reports a blocking finding, and the check comment lists each route with its evidence. Paths: `.agents/skills/plan-check/SKILL.md`, possibly docs/agents/factory.md "Item lifecycle" step 1; Hari merges.
 2. [Control action 7435836324](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7435836324), which started this planning session at Hari's chat request "start 691 and 696". It is not a decision.
+3. [Decision 7436091204](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7436091204), given by Hari in this session's chat: adopts the two `new-C5` texts of handoff 7436067944 points 2 and 3, and orders this revision with one fresh check.
+4. [Decision 7436093639](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7436093639), given by Hari in this session's chat, with `Confirmation: thumbs-up required`: option (a), this item is implemented now, ahead of the order of #687 decision 7407184281, for this item only.
 
-`scripts/decision-log.py --issue 691` reported no decision or approval comment (exit 0). #691 is not a child issue: its body has no `Parent items:` line. [#687](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) tracks it. [#687 decision 7407184281](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407184281) opened #691 and states that its timing is not decided and that, until Hari decides, it follows the tracker order after #682 to #686 and #17. No decision on #691 links or adopts that decision, so it is not authority for this plan's content; it bears on when the plan is implemented, which is open question 1.
+`scripts/decision-log.py --issue 691` reports decisions 7436091204 and 7436093639, and the thumbs-up on the second (exit 0). #691 is not a child issue: its body has no `Parent items:` line. [#687](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) tracks it. [#687 decision 7407184281](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407184281) opened #691 and states that its timing is not decided and that, until Hari decides, it follows the tracker order after #682 to #686 and #17. Decision 7436093639 on #691 links it and corrects its order for this item: this item is implemented now.
 
 Why the rule lives in docs/agents/factory.md: the plan-check questions (a) to (c) are stated in "Item lifecycle" step 1, and step 3 requires a contract-grade plan to answer them. A question that makes a finding blocking gates work, so AGENTS.md "Skills" requires the skill to cite it by file and section, not restate it. The rule is stated once, in step 1. The skill and step 3 cite it.
 
@@ -38,7 +51,7 @@ Paths that must not change: everything else, including `.claude/skills/` (symlin
 
 The three checker bindings stay unchanged because each defers to the skill: `.claude/agents/plan-checker.md` line 8 ("Follow `.agents/skills/plan-check/SKILL.md` exactly"), `.codex/agents/plan-checker.toml` line 11 (same words) and docs/agents/antigravity.md line 31 ("instructed to follow `.agents/skills/plan-check/SKILL.md` exactly"). The `plan-pr` skill stays unchanged because its step 3 already requires that "each plan-check question in step 1 has an answer", with no count (`.agents/skills/plan-pr/SKILL.md` line 20).
 
-Transition: the question applies to checks posted after the pull request merges. Checks posted before keep counting under the existing rule in step 1 for revisions that are not design-changing. No approved plan is re-checked because of this change.
+Transition: the question applies to checks posted after the pull request merges. New-C5 states that a check posted before keeps counting under the existing rules of step 1. No approved plan is re-checked because of this change.
 
 ## 3. External contracts
 
@@ -93,7 +106,7 @@ where neither settles it (#85 decision 2, as amended by [#412 decision 674081914
 ```
 
 ```new-C5
-where neither settles it (#85 decision 2, as amended by [#412 decision 6740819145](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/412#issuecomment-6740819145)). Question (d) is: which routes does the plan depend on? A route is a checker, workflow, gate or script on `main`, outside the plan's own changes, that must accept the planned change for the plan's goal to be reached: the required status checks of its pull requests, the scripts its acceptance commands run, and each later step that its goal, requirements or `Deferred work` names, such as a verifier, a mutation checker or a scenario workflow. A review or approval whose outcome is a judgement, such as the cold review, Codex review or Hari's approval, is not a route. For each route, the answer names the file and lines on `main`, at a commit it names, that show the route accepts the planned change, or the plan's requirement and test that change the route so that it does. A route whose source shows that it rejects the planned change, or whose acceptance neither kind of evidence shows, is a blocking finding. Where a route's acceptance depends on deployed or runtime behaviour that its source does not settle, the route is listed as a deployment assumption under step 3 instead. The check names each route it finds, including any that the plan's answer omits; it is not a whole-repository audit ([Outcome responsibility](#outcome-responsibility)). The check comment lists each route with its evidence or its finding. Basis: [#691](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691), from the [#651 plan check 7406833029](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7406833029), finding 1.
+where neither settles it (#85 decision 2, as amended by [#412 decision 6740819145](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/412#issuecomment-6740819145)). Question (d) is: which routes does the plan depend on? A route is a checker, workflow, gate or script on `main`, outside the plan's own changes, that must accept the planned change for the plan's goal to be reached: the required status checks of its pull requests, the scripts its acceptance commands run, and each later step that its goal depends on, whether or not its goal, requirements or `Deferred work` names it, such as a verifier, a mutation checker or a scenario workflow. A review or approval whose outcome is a judgement, such as the cold review, Codex review or Hari's approval, is not a route. For each route, the answer names the file and lines on `main`, at a commit it names, that show the route accepts the planned change, or the plan's requirement and test that change the route so that it does. A route whose source shows that it rejects the planned change, or whose acceptance neither kind of evidence shows, is a blocking finding. Where a route's acceptance depends on deployed or runtime behaviour that its source does not settle, the route is listed as a deployment assumption under step 3 instead. The check names each route it finds, including any that the plan's answer omits; it is not a whole-repository audit ([Outcome responsibility](#outcome-responsibility)). The check comment lists each route with its evidence or its finding. A check posted before this question was added keeps counting under the rules above. Basis: [#691](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691), from the [#651 plan check 7406833029](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7406833029), finding 1.
 ```
 
 C6, "Item lifecycle" step 3, the contract-grade definition (line 135):
@@ -232,7 +245,7 @@ Plan rule 1 (external behaviour) does not apply: the plan relies on no Kafka, li
 
 ## 10. Open questions for Hari
 
-1. Timing. [#687 decision 7407184281](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407184281) puts #691 after #682 to #686 and #17 until you decide its timing; all six were open on 2026-12-05. Your chat request "start 691 and 696" is recorded only in [control action 7435836324](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7435836324), which is not a decision. Options: (a) implement now, ahead of the tracker order; (b) keep the tracker order. Recommendation: (a), recorded in a `## Decision` with `Confirmation: thumbs-up required`, because it relaxes the sequencing of decision 7404348154 as decision 7407145612 did for three other items; #696 depends on this item. A decision posted on #687 binds this issue only once a decision or approval on #691 links and adopts it (factory.md "Item lifecycle" step 3), so the simplest route is a `## Decision` on #691 itself, or an approval of this plan that adopts the #687 decision. An approval of this plan without such a decision leaves the order as decision 7407184281 sets it.
+None. Open question 1 of revisions 1 and 2, the timing of this item, is answered by [decision 7436093639](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7436093639), option (a) (section 1, item 4).
 
 ## 11. Stop rule
 
