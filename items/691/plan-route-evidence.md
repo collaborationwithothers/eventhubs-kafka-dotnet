@@ -2,10 +2,17 @@
 
 This plan adds a fourth question to every independent plan check: which routes on `main` the plan depends on, and the source lines that show each one accepts the planned change. A route with no such evidence is a blocking finding. One pull request changes docs/agents/factory.md, which owns the plan-check questions, and the `plan-check` skill, which cites them.
 
-Revision: 1
+Revision: 2
 Issue: [#691](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691)
 Base commit: `51af6c28b497a3250365f72c9887fb8380fc3dff` (`main`).
 Pull request: one, named route-evidence. No split: the question and the skill steps that apply it are one coherent piece (docs/agents/factory.md "Item lifecycle" step 3 "Split by scope").
+
+## Changes in revision 2
+
+1. Applies blocking finding 2 of [plan check 7435977943](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7435977943): new-C5 no longer counts the merge gate as a route. Routes are now the required status checks, the scripts the acceptance commands run, and the later steps the plan names; a review or approval whose outcome is a judgement is not a route. Without this, every plan would carry a blocking deployment assumption for its merge gate. Section 13's answer to (d) is revised to match. This changes pinned contract text, so it needs a new check.
+2. Applies the P2 of that check: R1 and R2 compare against the merge base of the head with `origin/main`, as A1 does, so a change to another part of factory.md by #685 does not force a stop.
+3. Open question 1 now states that a decision posted on #687 binds this issue only once a decision or approval on #691 links and adopts it (factory.md "Item lifecycle" step 3), as finding 1 of that check notes.
+4. Section 1 and S1 no longer pin the issue's `updated_at`, which moves with each new comment; they record the body as read at 2026-12-05T09:40:38Z.
 
 ## 1. Goal and authority
 
@@ -13,7 +20,7 @@ Goal: a plan check finds, before approval, a checker, workflow, gate or script o
 
 Authority, in creation order:
 
-1. The issue body of #691, author `haripraghash-bot`, `author_association` `MEMBER`, `updated_at` 2026-12-05T09:40:38Z. It states the proposal: the `plan-check` skill adds a required question naming, for each later step the plan depends on, the source lines that show it accepts the planned change, or reports a blocking finding, and the check comment lists each route with its evidence. Paths: `.agents/skills/plan-check/SKILL.md`, possibly docs/agents/factory.md "Item lifecycle" step 1; Hari merges.
+1. The issue body of #691, author `haripraghash-bot`, `author_association` `MEMBER`, body as read at 2026-12-05T09:40:38Z and unchanged since. The issue's `updated_at` has since moved with each new comment (09:50:22Z when this revision was written, the time of plan check 7435977943); that a comment, not a body edit, moves it is inferred. It states the proposal: the `plan-check` skill adds a required question naming, for each later step the plan depends on, the source lines that show it accepts the planned change, or reports a blocking finding, and the check comment lists each route with its evidence. Paths: `.agents/skills/plan-check/SKILL.md`, possibly docs/agents/factory.md "Item lifecycle" step 1; Hari merges.
 2. [Control action 7435836324](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7435836324), which started this planning session at Hari's chat request "start 691 and 696". It is not a decision.
 
 `scripts/decision-log.py --issue 691` reported no decision or approval comment (exit 0). #691 is not a child issue: its body has no `Parent items:` line. [#687](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687) tracks it. [#687 decision 7407184281](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407184281) opened #691 and states that its timing is not decided and that, until Hari decides, it follows the tracker order after #682 to #686 and #17. No decision on #691 links or adopts that decision, so it is not authority for this plan's content; it bears on when the plan is implemented, which is open question 1.
@@ -86,7 +93,7 @@ where neither settles it (#85 decision 2, as amended by [#412 decision 674081914
 ```
 
 ```new-C5
-where neither settles it (#85 decision 2, as amended by [#412 decision 6740819145](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/412#issuecomment-6740819145)). Question (d) is: which routes does the plan depend on? A route is a checker, workflow, gate or script on `main`, outside the plan's own changes, that must accept the planned change for the plan's goal to be reached: the required checks and merge gate of its pull requests, its acceptance commands, and each later step that its goal, requirements or `Deferred work` names, such as a verifier, a mutation checker or a scenario workflow. For each route, the answer names the file and lines on `main`, at a commit it names, that show the route accepts the planned change, or the plan's requirement and test that change the route so that it does. A route whose source shows that it rejects the planned change, or whose acceptance neither kind of evidence shows, is a blocking finding. Where a route's acceptance depends on deployed or runtime behaviour that its source does not settle, the route is listed as a deployment assumption under step 3 instead. The check names each route it finds, including any that the plan's answer omits; it is not a whole-repository audit ([Outcome responsibility](#outcome-responsibility)). The check comment lists each route with its evidence or its finding. Basis: [#691](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691), from the [#651 plan check 7406833029](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7406833029), finding 1.
+where neither settles it (#85 decision 2, as amended by [#412 decision 6740819145](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/412#issuecomment-6740819145)). Question (d) is: which routes does the plan depend on? A route is a checker, workflow, gate or script on `main`, outside the plan's own changes, that must accept the planned change for the plan's goal to be reached: the required status checks of its pull requests, the scripts its acceptance commands run, and each later step that its goal, requirements or `Deferred work` names, such as a verifier, a mutation checker or a scenario workflow. A review or approval whose outcome is a judgement, such as the cold review, Codex review or Hari's approval, is not a route. For each route, the answer names the file and lines on `main`, at a commit it names, that show the route accepts the planned change, or the plan's requirement and test that change the route so that it does. A route whose source shows that it rejects the planned change, or whose acceptance neither kind of evidence shows, is a blocking finding. Where a route's acceptance depends on deployed or runtime behaviour that its source does not settle, the route is listed as a deployment assumption under step 3 instead. The check names each route it finds, including any that the plan's answer omits; it is not a whole-repository audit ([Outcome responsibility](#outcome-responsibility)). The check comment lists each route with its evidence or its finding. Basis: [#691](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691), from the [#651 plan check 7406833029](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7406833029), finding 1.
 ```
 
 C6, "Item lifecycle" step 3, the contract-grade definition (line 135):
@@ -143,8 +150,8 @@ in light of the findings and the four answers.
 
 ## 4. Requirements
 
-- R1. WHEN the pull request merges, THEN `docs/agents/factory.md` equals its base-commit text with C1 to C6 applied in order, byte for byte.
-- R2. WHEN the pull request merges, THEN `.agents/skills/plan-check/SKILL.md` equals its base-commit text with K1 to K4 applied in order, byte for byte.
+- R1. WHEN the pull request merges, THEN `docs/agents/factory.md` equals its text at the merge base of the head with `origin/main`, with C1 to C6 applied in order, byte for byte.
+- R2. WHEN the pull request merges, THEN `.agents/skills/plan-check/SKILL.md` equals its text at the merge base of the head with `origin/main`, with K1 to K4 applied in order, byte for byte.
 - R3. WHEN the pull request merges, THEN no file outside section 2's list changes.
 - R4. WHEN an `old-` block of section 3 does not occur exactly once in its file on the `main` the implementer builds on, THEN the implementer stops under section 11.
 - R5. WHEN a plan check is posted after the merge, THEN factory.md "Item lifecycle" step 1 requires it to answer question (d), and a route without accepting evidence is a blocking finding (text of C5).
@@ -212,7 +219,7 @@ The cold review of docs/agents/pull-requests.md rule 8 and the hosted checks run
 
 ## 9. Sources
 
-- S1: Issue #691 body, `updated_at` 2026-12-05T09:40:38Z, and comment [7407648972](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7407648972).
+- S1: Issue #691 body as read at 2026-12-05T09:40:38Z, and comment [7407648972](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7407648972).
 - S2: [#651 plan check 7406833029](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7406833029), finding 1, read 2026-12-05.
 - S3: docs/agents/factory.md at the base commit: line 7 ("Status"), lines 76 and 77 ("Authority reads"), line 114 ("Item lifecycle" step 1), line 135 (step 3, contract-grade definition), line 43 (heading "Outcome responsibility").
 - S4: `.agents/skills/plan-check/SKILL.md` lines 19 to 24 at the base commit.
@@ -225,7 +232,7 @@ Plan rule 1 (external behaviour) does not apply: the plan relies on no Kafka, li
 
 ## 10. Open questions for Hari
 
-1. Timing. [#687 decision 7407184281](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407184281) puts #691 after #682 to #686 and #17 until you decide its timing; all six were open on 2026-12-05. Your chat request "start 691 and 696" is recorded only in [control action 7435836324](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7435836324), which is not a decision. Options: (a) implement now, ahead of the tracker order; (b) keep the tracker order. Recommendation: (a), recorded in a `## Decision` on #687 with `Confirmation: thumbs-up required`, because it relaxes the sequencing of decision 7404348154 as decision 7407145612 did for three other items; #696 depends on this item. An approval of this plan without that decision leaves the order as decision 7407184281 sets it.
+1. Timing. [#687 decision 7407184281](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7407184281) puts #691 after #682 to #686 and #17 until you decide its timing; all six were open on 2026-12-05. Your chat request "start 691 and 696" is recorded only in [control action 7435836324](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/691#issuecomment-7435836324), which is not a decision. Options: (a) implement now, ahead of the tracker order; (b) keep the tracker order. Recommendation: (a), recorded in a `## Decision` with `Confirmation: thumbs-up required`, because it relaxes the sequencing of decision 7404348154 as decision 7407145612 did for three other items; #696 depends on this item. A decision posted on #687 binds this issue only once a decision or approval on #691 links and adopts it (factory.md "Item lifecycle" step 3), so the simplest route is a `## Decision` on #691 itself, or an approval of this plan that adopts the #687 decision. An approval of this plan without such a decision leaves the order as decision 7407184281 sets it.
 
 ## 11. Stop rule
 
@@ -245,5 +252,6 @@ Question (d) applied to this plan, as the new rule would require (evidence at th
 
 - Required status checks `.NET verification` and `Lifecycle verification` (S6 line 51): both jobs are in `.github/workflows/dotnet-verification.yml` (lines 121 and 168), which triggers on every `pull_request` and on `merge_group` with no path filter (lines 3 to 9), so both report on a documentation-only pull request. The pull request changes no file they build or test.
 - `docs-advisory` (`.github/workflows/docs-advisory.yml` lines 3 to 5, 21 to 23) runs `npm run test:docs` and `npm run check:docs`; it is advisory. The one new link target, `#outcome-responsibility`, is the heading at docs/agents/factory.md line 43 and is already linked at line 13.
-- Merge gate: required reviewers (S6 line 48) hold the merge until Hari approves; the merge queue then merges under AGENTS.md "GitHub issues and pull requests".
+- Not routes under new-C5: the cold review, Codex review and security review, and Hari's approval under the required reviewers rule (S6 line 48). Their outcomes are judgements, so no source can show they accept the change.
+- Acceptance-command scripts: A1 and A3 to A5 use `git`, `grep` and Python from the standard library; A4 runs `scripts/check-docs.mjs` through `package.json` line 7, the same check `docs-advisory` runs.
 - Later steps: the three checker bindings follow the skill (section 2), so they apply the new question without change. No script parses check comments (section 6).
