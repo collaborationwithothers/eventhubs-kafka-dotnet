@@ -1164,6 +1164,31 @@ def whole_stream_readback(receipt, artifact, receipts, close, root):
             and (artifact["first_sequence"], artifact["last_sequence"]) == (0, count - 1))
 
 
+def whole_input_bounds(session, data, receipts, native_sessions, start, stop):
+    bounds = {session.root: (start["sequence"], stop["sequence"])}
+    start_events, stop_events = WHOLE_AGENT_EVENTS[session.adapter]
+    capture = data["capture_id"]
+    for agent in data["agents"]:
+        owner = agent["agent_id"]
+        if owner == session.root or owner not in native_sessions:
+            continue
+        lower, upper = (receipts.get(agent[key]) for key in ("start", "stop"))
+        if lower is None or upper is None:
+            continue
+        start_event, stop_event = whole_event(lower), whole_event(upper)
+        scope = native_sessions[owner]
+        if (start_event in start_events and stop_event in stop_events
+                and whole_boundary_is(lower, "start", start_event, owner, scope, capture)
+                and whole_boundary_is(upper, {"stop", "terminal"}, stop_event, owner, scope, capture)):
+            bounds[owner] = (max(start["sequence"], lower["sequence"]), min(stop["sequence"], upper["sequence"]))
+    return bounds
+
+
+def whole_input_in_bounds(receipt, bounds):
+    interval = bounds.get(receipt["owner_id"])
+    return interval is not None and interval[0] < receipt["sequence"] < interval[1]
+
+
 def whole_input_custody(session, data, receipts, native_sessions, start, stop):
     custody = data["window"]["native_system"]["custody"]["input_readback"]
     mechanism, _, _ = WHOLE_SOURCE_CUSTODY[session.adapter]
@@ -1185,13 +1210,14 @@ def whole_input_custody(session, data, receipts, native_sessions, start, stop):
             return False
         identity, bounds = turn
         codex_turns = {identity: bounds}
+    owner_bounds = whole_input_bounds(session, data, receipts, native_sessions, start, stop)
     admissions = {}
     for receipt in receipts.values():
         if receipt["kind"] != "input":
             continue
         fields = whole_fields(receipt)
         owner = receipt["owner_id"]
-        if (not start["sequence"] < receipt["sequence"] < stop["sequence"]
+        if (not whole_input_in_bounds(receipt, owner_bounds)
                 or native_sessions.get(owner) != receipt["session_id"]
                 or fields["native_session_id"] != receipt["session_id"]
                 or fields["native_agent_id"] != owner):
@@ -1210,14 +1236,16 @@ def whole_input_custody(session, data, receipts, native_sessions, start, stop):
         indexed(admissions, accepted, receipt)
     if len(custody["accepted_ids"]) != len(admissions) or set(custody["accepted_ids"]) != admissions.keys():
         return False
-    if not whole_durable_admissions_match(session, admissions, receipts, start, stop, codex_turns):
+    if not whole_durable_admissions_match(session, admissions, receipts, owner_bounds, codex_turns):
         return False
 
-    actor_receipts = {receipt["id"] for receipt in receipts.values() if receipt["kind"] == "ingress"
-                      and (whole_event(receipt) in {"ingress", "hosted_exact_initial"}
-                           or whole_fields(receipt)["origin_label"] == "supervised_human")}
-    if not actor_receipts <= {row["provenance_id"] for row in data["inputs"]}:
-        return False
+    claimed_actors = {row["provenance_id"] for row in data["inputs"]}
+    for receipt in receipts.values():
+        if receipt["kind"] == "ingress" and (whole_event(receipt) in {"ingress", "hosted_exact_initial"}
+                                             or whole_fields(receipt)["origin_label"] == "supervised_human"):
+            interval = owner_bounds.get(receipt["owner_id"])
+            if receipt["id"] not in claimed_actors or interval is None or receipt["sequence"] >= interval[1]:
+                return False
 
     submitted = set(custody["submitted_ids"])
     if len(submitted) != len(custody["submitted_ids"]):
@@ -1681,7 +1709,8 @@ def whole_inventory(session, data, receipts, window):
         elif kind == "spawn":
             owner = verify_membership(fields["native_agent_id"], session)
             parent = fields["native_parent_agent_id"]
-            if owner == session.root or parent is None or parent not in declared:
+            if (owner == session.root or parent is None or parent not in declared
+                    or fields["native_session_id"] != receipt["session_id"]):
                 raise SourceError
             indexed(spawns, owner, receipt)
     for row in data["agents"]:
@@ -1896,7 +1925,7 @@ def whole_durable_acceptance_matches(session, native, witness, item_type):
             or (other["origin_label"] is None and fields["digest"] == other["digest"])))
 
 
-def whole_durable_admissions_match(session, admissions, receipts, start, stop, turns):
+def whole_durable_admissions_match(session, admissions, receipts, owner_bounds, turns):
     sources = {WHOLE_DURABLE_INPUT[session.adapter]}
     if session.adapter == "claude-local":
         sources.add(("user_prompt.message.uuid", "task-notification"))
@@ -1912,7 +1941,7 @@ def whole_durable_admissions_match(session, admissions, receipts, start, stop, t
             continue
         native = admissions.get(fields["accepted_id"])
         if (native is None or not whole_durable_acceptance_matches(session, native, witness, item)
-                or not start["sequence"] < witness["sequence"] < stop["sequence"]
+                or not whole_input_in_bounds(witness, owner_bounds)
                 or turns is not None and not whole_codex_in_turn(witness, turns)):
             return False
     return True
@@ -2027,7 +2056,7 @@ def whole_pre_model(native, receipts, turns):
                   "native_attempt_id", "source_class")
     observed = whole_fields(native)
     if observed["native_request_id"] is None or observed["native_attempt_id"] is None:
-        return False
+        return None
     if (observed["native_agent_id"], observed["native_session_id"]) != (native["owner_id"], native["session_id"]):
         raise SourceError
     matching = None
@@ -2042,16 +2071,16 @@ def whole_pre_model(native, receipts, turns):
                 raise SourceError
             matching = before
     if matching is None or matching["sequence"] >= native["sequence"] or not whole_codex_in_turn(matching, turns):
-        return False
+        return None
     before_fields = whole_fields(matching)
     if before_fields["native_response_id"] is not None or before_fields["token_semantics"] != "unavailable":
-        return False
+        return None
     before_number, after_number = map(whole_codex_attempt_number, (matching, native))
     if before_number is None or after_number is None:
-        return False
+        return None
     if before_number != after_number:
         raise SourceError
-    return True
+    return matching["id"]
 
 
 def whole_codex_attempt_number(receipt):
@@ -2064,8 +2093,15 @@ def whole_codex_attempt_number(receipt):
     return None
 
 
-def whole_codex_attempt_outcomes(receipts, turns):
+def whole_codex_attempt_identity(receipt):
+    fields = whole_fields(receipt)
+    return (receipt["session_id"], receipt["owner_id"], fields["native_turn_id"], fields["native_request_id"],
+            fields["source_class"], whole_codex_attempt_number(receipt))
+
+
+def whole_codex_unresolved_attempts(receipts, turns):
     outcomes = defaultdict(dict)
+    paired = set()
     for post in receipts.values():
         if post["kind"] not in {"generation", "attempt_failed_before_response"} or whole_event(post) != "PostModelRequest":
             continue
@@ -2079,16 +2115,31 @@ def whole_codex_attempt_outcomes(receipts, turns):
             outcome = "interrupted"
         else:
             continue
-        if (fields["source_class"] != "sampling" or not whole_codex_in_turn(post, turns)
-                or not whole_pre_model(post, receipts, turns)):
+        if fields["source_class"] != "sampling" or not whole_codex_in_turn(post, turns):
             continue
-        identity = (post["session_id"], post["owner_id"], fields["native_turn_id"], fields["native_request_id"],
-                    fields["source_class"], whole_codex_attempt_number(post))
-        known = outcomes[identity]
+        pre = whole_pre_model(post, receipts, turns)
+        if pre is None:
+            continue
+        known = outcomes[whole_codex_attempt_identity(post)]
         indexed(known, "attempt", fields["native_attempt_id"])
         indexed(known, "outcome", outcome)
         if fields["native_response_id"] is not None:
             indexed(known, "response", fields["native_response_id"])
+        paired.add(pre)
+    unresolved = set()
+    for pre in receipts.values():
+        if pre["kind"] != "corroboration" or whole_event(pre) != "PreModelRequest" or pre["id"] in paired:
+            continue
+        fields = whole_fields(pre)
+        if (fields["native_agent_id"], fields["native_session_id"]) != (pre["owner_id"], pre["session_id"]):
+            raise SourceError
+        if (fields["source_class"] == "sampling" and fields["native_request_id"] is not None
+                and fields["native_attempt_id"] is not None and whole_codex_attempt_number(pre) is not None
+                and whole_codex_in_turn(pre, turns)):
+            known = outcomes[whole_codex_attempt_identity(pre)]
+            indexed(known, "attempt", fields["native_attempt_id"])
+        unresolved.add(pre["owner_id"])
+    return unresolved
 
 
 def whole_cloud_parent(native, receipts, session):
@@ -2156,7 +2207,7 @@ def whole_generation_supported(session, row, native, corroboration, receipts, co
     if session.adapter == "codex-local":
         return (row["model"] == "gpt-6.2-sol" and source == "sampling"
                 and whole_fields(corroboration)["native_turn_id"] == fields["native_turn_id"]
-                and whole_pre_model(native, receipts, codex_turns))
+                and whole_pre_model(native, receipts, codex_turns) is not None)
     return (row["model"] == "gemini-4-neon-high" and source == "MODEL" and
             whole_ag_invocation(native, receipts))
 
@@ -2615,7 +2666,7 @@ def whole_generations(session, data, receipts, window, codex_turns):
                     fields["terminal_status"] != "failed" or fields["source_class"] != "sampling" or
                     start is None or stop is None or not start["sequence"] < receipt["sequence"] < stop["sequence"] or
                     receipt["session_id"] != start["session_id"] or not whole_codex_in_turn(receipt, codex_turns) or
-                    not whole_pre_model(receipt, receipts, codex_turns)):
+                    whole_pre_model(receipt, receipts, codex_turns) is None):
                 window.uncertain[receipt["owner_id"]].add("source_incomplete")
     if replays or replay_witnesses or data["window"]["scope"] == "fresh_and_explicit_resume":
         for agent in whole_ag_replay_affected(session, data, receipts, replays, native_rows, replay_witnesses):
@@ -2638,7 +2689,8 @@ def whole_session(session, data):
     codex_turns = {}
     if session.adapter == "codex-local":
         codex_turns = whole_codex_turn_index(session, data, receipts)
-        whole_codex_attempt_outcomes(receipts, codex_turns)
+        for owner in whole_codex_unresolved_attempts(receipts, codex_turns):
+            window.uncertain[owner].add("source_incomplete")
     whole_generations(session, data, receipts, window, codex_turns)
     return window
 

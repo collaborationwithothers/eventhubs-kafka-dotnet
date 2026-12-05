@@ -1881,6 +1881,24 @@ class SessionUsageTests(unittest.TestCase):
                 incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
                 self.assertEqual({**clean["combined"], "user_requests": None}, incomplete["combined"])
 
+    def test_whole_session_binds_child_admission_to_its_native_lifetime(self):
+        all_delegation = ("ingress-delegation", "delegation", "durable-delegation")
+        cases = (
+            (all_delegation, "generation-request-4"),
+            (("delegation",), "child-start"),
+            (("durable-delegation",), "child-start"),
+            (("durable-delegation",), "generation-request-4"),
+            (("ingress-delegation",), "generation-request-4"),
+        )
+        for admission in ("prompt.submit", "session.append"):
+            (clean,) = self.whole_reports(self.whole_entry(whole_claude_local(coordinator_event=admission)))
+            for shifted, before in cases:
+                with self.subTest(admission=admission, shifted=shifted, before=before):
+                    fixture = whole_claude_local(coordinator_event=admission)
+                    fixture.move_receipts_before(shifted, before)
+                    incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
+                    self.assertEqual({**clean["combined"], "user_requests": None}, incomplete["combined"])
+
     def test_whole_session_codex_requires_distinct_submit_acceptance_and_custody(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex(human=True)))
         for invalid in ("missing submit hook", "durable receipt used for custody", "wrong durable event", "missing custody digest"):
@@ -1952,6 +1970,41 @@ class SessionUsageTests(unittest.TestCase):
         conflicting["details"]["source_fields"]["native_response_id"] = "other-response"
         fixture.receipts.append(conflicting)
         fixture.move_receipts_before((conflicting["id"],), "generation-response-1")
+        self.reject(self.whole_entry(fixture))
+
+    def test_whole_session_codex_requires_terminal_outcome_for_every_native_pre_model_attempt(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
+        clean_agents = {agent["agent_id"]: agent for agent in clean["agents"]}
+        for disposition in ("missing", "unlinked"):
+            with self.subTest(owner=ROOT, disposition=disposition):
+                fixture = whole_codex(failed_attempt=True)
+                failed = fixture.receipt_by_id("failed")
+                if disposition == "missing":
+                    fixture.receipts.remove(failed)
+                else:
+                    failed["details"]["related_ids"] = []
+                report = self.assert_whole_incomplete(fixture)
+                agents = {agent["agent_id"]: agent for agent in report["agents"]}
+                self.assertEqual(clean["combined"], report["combined"])
+                self.assertEqual(clean_agents[CHILD], agents[CHILD])
+                self.assertFalse(agents[ROOT]["complete"])
+
+        fixture = whole_codex()
+        pending = deepcopy(fixture.receipt_by_id("pre-response-3"))
+        pending["id"] = "pre-pending-child"
+        fields = pending["details"]["source_fields"]
+        fields.update(native_request_id="pending-request", native_attempt_id="pending-attempt")
+        fixture.receipts.append(pending)
+        fixture.move_receipts_before((pending["id"],), "task_complete")
+        report = self.assert_whole_incomplete(fixture)
+        agents = {agent["agent_id"]: agent for agent in report["agents"]}
+        self.assertEqual(clean["combined"], report["combined"])
+        self.assertEqual(clean_agents[ROOT], agents[ROOT])
+        self.assertFalse(agents[CHILD]["complete"])
+
+        fields["native_request_id"] = "response-3"
+        self.reject(self.whole_entry(fixture))
+        fields.update(native_request_id="pending-request", native_session_id="unrelated-session")
         self.reject(self.whole_entry(fixture))
 
     def test_whole_session_source_readback_and_owner_lifecycle(self):
@@ -2603,6 +2656,13 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertEqual(root_only["main"], report["main"])
                 self.assertEqual(dict.fromkeys(METRICS), report["subagents"])
                 self.assertEqual(dict.fromkeys(METRICS), report["combined"])
+
+    def test_whole_session_rejects_conflicting_spawn_session(self):
+        for build in (whole_claude_local, whole_claude_cloud, whole_antigravity, whole_codex):
+            fixture = build()
+            with self.subTest(adapter=fixture.adapter):
+                fixture.fields("spawn")["native_session_id"] = "unrelated-session"
+                self.reject(self.whole_entry(fixture))
 
     def test_whole_session_replay_withholds_only_the_affected_owner(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_antigravity()))
