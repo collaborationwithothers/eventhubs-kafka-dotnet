@@ -164,7 +164,7 @@
     "src/Parchwell.Verifier/ProbeGate/ProbeGateHandler.cs": "6a4872672703e12d6368a8e027b7fe8accf38630731da74fa610b21d9b0ae939",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateRequest.cs": "e3199ed7633543e25d1a4b2c8d4fa839382035eb750f24b57dadb6b4ff2049f2",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateResult.cs": "26f62dc09a9af721e47df90a353e638cf117aa52cf9e05da726876c4bc310fc6",
-    "src/Parchwell.Verifier/Program.cs": "465e8d1bbd7d72c88b5b34f589a68a52448c0b5479b012968e76eb33406e75fb",
+    "src/Parchwell.Verifier/Program.cs": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e",
     "src/Parchwell.Verifier/StartLine/B10SweepLineHandler.cs": "0ec9027a631af6f0646b4fbe5079580f22b71c69f2939a9be1bffd55a0a09caf",
     "src/Parchwell.Verifier/StartLine/BrokerInventoryCodec.cs": "4d3095eba706234f73739afb2c6b4b5d4b4a67b3a42e619b4f3476c0c1092041",
     "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": "d9b11257f06b305d3397a3899af365ee18c1038b577d72ca9667bbed03e285d7",
@@ -10277,6 +10277,12 @@
             ],
             "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
+          "src/Parchwell.Verifier/Program.cs": {
+            "basis": [
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+            ],
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
@@ -10892,6 +10898,12 @@
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
             "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
+          },
+          "src/Parchwell.Verifier/Program.cs": {
+            "basis": [
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+            ],
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -11795,6 +11807,12 @@
             ],
             "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
           },
+          "src/Parchwell.Verifier/Program.cs": {
+            "basis": [
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+            ],
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
+          },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
               "C06 verifier (issue 650, items/650/plan-c06-run.md): admits C06 as a stop scenario with two subject instances and adds its fidelity and block keys. The two changed consumer targets are measured again at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da (issues/650#issuecomment-7305212763), after the runner transition of issues/650#issuecomment-7336058091; outside the 42 shards measured at dcce29ec7ccfe339a5a1c2277665bfd2755dc8da, these shared inputs change no measured shard's selection (step M3)."
@@ -12492,6 +12510,12 @@
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
             "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
+          },
+          "src/Parchwell.Verifier/Program.cs": {
+            "basis": [
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+            ],
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -13436,6 +13460,12 @@
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
             "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
+          },
+          "src/Parchwell.Verifier/Program.cs": {
+            "basis": [
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+            ],
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -14388,6 +14418,12 @@
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
             "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
+          },
+          "src/Parchwell.Verifier/Program.cs": {
+            "basis": [
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+            ],
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [
@@ -15521,9 +15557,10 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943480585 accepts retaining the existing timing estimates for the exact 26 telemetry shared-source hashes in proposal https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943169468 and both original timing contexts. Added telemetry work may increase mutation runtime and the existing estimates may understate it; this is accepted timing risk, not timing neutrality or a new measurement. Original measured maps, evidence and estimates remain; full main-only C5 mutation acceptance is required.",
               "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/src/Parchwell.Verifier/Program.cs ; measured SHA-256 b187138fb3ab8a46e961d76c0844ff4efa362ea9150185eeafebe89ffde98fa9; main SHA-256 3aca2a97ba0369fe43b70c95284c4b895cedb31d44273b024e5cf5077e5fabaf; current SHA-256 c337efb35dcfb963e966048142770a8071eefac5948c1274e4fe32b20a129c58.",
               "Hari explicitly accepted retained-estimate runtime uncertainty for exact corrected shutdown SHA-256 8da106d10e2fb1f2f08baff9b9ed151b51f87cf25a8e05b583fd8503c2feca27 in https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6948702178, adopting https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6947881192. Source correction 9b5fafd1345ed76f9dad1d61c57bcd9fd97f179e waits for queued native monitoring within the original cleanup token and records incomplete drain/completion; this can add bounded shutdown time and is not claimed timing-neutral. Preserve original measured maps, estimates, all target/evidence records, provisional status, preceding bases, exact runner/projection exceptions and mandatory later full main-only mutation acceptance.",
-              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision)."
+              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision).",
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
             ],
-            "current_sha256": "465e8d1bbd7d72c88b5b34f589a68a52448c0b5479b012968e76eb33406e75fb"
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
           },
           "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": {
             "basis": [
@@ -17181,9 +17218,10 @@
               "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943480585 accepts retaining the existing timing estimates for the exact 26 telemetry shared-source hashes in proposal https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6943169468 and both original timing contexts. Added telemetry work may increase mutation runtime and the existing estimates may understate it; this is accepted timing risk, not timing neutrality or a new measurement. Original measured maps, evidence and estimates remain; full main-only C5 mutation acceptance is required.",
               "Source: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/e47e2847142e3054a872edcb2532b2a8a089bdfc/src/Parchwell.Verifier/Program.cs ; measured SHA-256 b187138fb3ab8a46e961d76c0844ff4efa362ea9150185eeafebe89ffde98fa9; main SHA-256 3aca2a97ba0369fe43b70c95284c4b895cedb31d44273b024e5cf5077e5fabaf; current SHA-256 c337efb35dcfb963e966048142770a8071eefac5948c1274e4fe32b20a129c58.",
               "Hari explicitly accepted retained-estimate runtime uncertainty for exact corrected shutdown SHA-256 8da106d10e2fb1f2f08baff9b9ed151b51f87cf25a8e05b583fd8503c2feca27 in https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6948702178, adopting https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/494#issuecomment-6947881192. Source correction 9b5fafd1345ed76f9dad1d61c57bcd9fd97f179e waits for queued native monitoring within the original cleanup token and records incomplete drain/completion; this can add bounded shutdown time and is not claimed timing-neutral. Preserve original measured maps, estimates, all target/evidence records, provisional status, preceding bases, exact runner/projection exceptions and mandatory later full main-only mutation acceptance.",
-              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision)."
+              "Accepted by name as an authorized risk: Hari decision https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/508#issuecomment-6969598217, point 1, which replaces the renew run for this pull request. This is not a measurement. The added or changed code and tests can raise the run time of the full mutant test population, and the old estimates may understate it. The mutation acceptance run on main after the merge remains required (point 2 of the decision).",
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
             ],
-            "current_sha256": "465e8d1bbd7d72c88b5b34f589a68a52448c0b5479b012968e76eb33406e75fb"
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
           },
           "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": {
             "basis": [
@@ -18617,6 +18655,12 @@
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383."
             ],
             "current_sha256": "571381099ea095b47c8136036d9dec7e8af75b0e1a5a07b8b5579f65b5b11c47"
+          },
+          "src/Parchwell.Verifier/Program.cs": {
+            "basis": [
+              "Issue 736 pull request 1 adds internal seams in src/Parchwell.Verifier/Program.cs that run only when a rehearsal host registers them; no mutation target source and no mutation-included test changes, so mutation runtime is not expected to change; the renewal is adopted by decision 7439120105 point 2 (check 7438466710 finding 3); citing items/598/plan-consumer-c5-targets.md, issues/598#issuecomment-7185528103, amended into plan r4 section 11 by decision 7441936051."
+            ],
+            "current_sha256": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e"
           },
           "src/Parchwell.Verifier/VerifierHostOptions.cs": {
             "basis": [

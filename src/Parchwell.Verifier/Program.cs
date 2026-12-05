@@ -85,12 +85,13 @@ internal static partial class Program
     internal static IHost BuildHost(
         string[] args,
         Action<IServiceCollection>? configureForTests = null) =>
-        BuildHostCore(args, configureForTests, timeProvider: null);
+        BuildHostCore(args, configureForTests, timeProvider: null, registerTelemetry: null);
 
     private static IHost BuildHostCore(
         string[] args,
         Action<IServiceCollection>? configureForTests,
-        TimeProvider? timeProvider)
+        TimeProvider? timeProvider,
+        Action<IServiceCollection, Action<ParchwellTelemetryOptions>>? registerTelemetry)
     {
         ArgumentNullException.ThrowIfNull(args);
 
@@ -106,14 +107,15 @@ internal static partial class Program
         builder.Services.AddSingleton<VerifierCompletionState>();
         builder.Services.AddSingleton<ICompletionReceiptPublisher, BlobCompletionReceiptPublisher>();
 
-        RegisterSelectedMode(builder.Services, builder.Configuration);
+        RegisterSelectedMode(builder.Services, builder.Configuration, registerTelemetry);
         configureForTests?.Invoke(builder.Services);
         ValidateConsumerPlan(builder.Services, builder.Configuration);
         builder.Services.AddHostedService<VerifierWorker>();
         return builder.Build();
     }
 
-    private static void RegisterSelectedMode(IServiceCollection services, ConfigurationManager configuration)
+    private static void RegisterSelectedMode(IServiceCollection services, ConfigurationManager configuration,
+        Action<IServiceCollection, Action<ParchwellTelemetryOptions>>? registerTelemetry)
     {
         string? mode = configuration["Verifier:Mode"];
         if (mode == "probe-gate")
@@ -137,7 +139,7 @@ internal static partial class Program
             var selected=new VerifierHostOptions();new VerifierHostOptionsSetup(configuration).Configure(selected);
             var validation=new VerifierHostOptionsValidator().Validate(null,selected);
             if(!validation.Succeeded)throw new OptionsValidationException(Options.DefaultName,typeof(VerifierHostOptions),validation.Failures??[]);
-            RegisterTelemetry(services,configuration);
+            RegisterTelemetry(services,configuration,registerTelemetry);
             services.AddOptions<ScenarioLoadOptions>().Configure(options=>configuration.GetSection("Verifier:ScenarioLoadOptions").Bind(options));
             services.AddSingleton<ScenarioLoader>();
             services.AddSingleton<IScenarioSource>(provider=>new FileSystemScenarioSource(provider.GetRequiredService<IOptions<VerifierHostOptions>>().Value.ScenarioRoot!));
@@ -154,7 +156,7 @@ internal static partial class Program
         new VerifierHostOptionsSetup(configuration).Configure(preflight);
         ValidateOptionsResult preflightResult=new VerifierHostOptionsValidator().Validate(null,preflight);
         if(!preflightResult.Succeeded)throw new OptionsValidationException(Options.DefaultName,typeof(VerifierHostOptions),preflightResult.Failures??[]);
-        RegisterTelemetry(services,configuration);
+        RegisterTelemetry(services,configuration,registerTelemetry);
 
         if (mode is "consumer-verify" or "start-line" or "verify" or "b10-sweep-line" or "b10-sweep" or "b10-final-sweep" or "b10-abrupt-verify")
         {
@@ -333,23 +335,31 @@ internal static partial class Program
             .Create(provider.GetRequiredService<IOptions<KafkaNativeMonitoringOptions>>().Value.CreateIdentity()));
     }
 
-    private static void RegisterTelemetry(IServiceCollection services,ConfigurationManager configuration)
+    // registerTelemetry replaces the Azure Monitor registration. Only a rehearsal host passes it;
+    // null keeps the production registration. The identity check below runs either way.
+    private static void RegisterTelemetry(IServiceCollection services,ConfigurationManager configuration,
+        Action<IServiceCollection, Action<ParchwellTelemetryOptions>>? registerTelemetry)
     {
-        var credential=new WorkloadIdentityCredential(new WorkloadIdentityCredentialOptions
-        {
-            TenantId=configuration["Verifier:TenantId"]??configuration["AZURE_TENANT_ID"],
-            ClientId=configuration["Verifier:WorkloadIdentityClientId"]??configuration["AZURE_CLIENT_ID"],
-            TokenFilePath=configuration["Verifier:FederatedTokenFilePath"]??configuration["AZURE_FEDERATED_TOKEN_FILE"]
-        });
         string? mode=configuration["Verifier:Mode"];
-        services.AddParchwellTelemetry(credential,options=>
+        Action<ParchwellTelemetryOptions> configureTelemetry=options=>
         {
             options.ConnectionString=configuration["Telemetry:ConnectionString"]??string.Empty;
             options.ServiceName=configuration["Telemetry:ServiceName"]??string.Empty;
             options.ServiceInstanceId=configuration["Telemetry:ServiceInstanceId"]??configuration["PARCHWELL_POD_NAME"]??string.Empty;
             options.ScenarioId=configuration["Telemetry:ScenarioId"]??string.Empty;
             options.RunId=configuration["Telemetry:RunId"]??string.Empty;
-        });
+        };
+        if(registerTelemetry is null)
+        {
+            var credential=new WorkloadIdentityCredential(new WorkloadIdentityCredentialOptions
+            {
+                TenantId=configuration["Verifier:TenantId"]??configuration["AZURE_TENANT_ID"],
+                ClientId=configuration["Verifier:WorkloadIdentityClientId"]??configuration["AZURE_CLIENT_ID"],
+                TokenFilePath=configuration["Verifier:FederatedTokenFilePath"]??configuration["AZURE_FEDERATED_TOKEN_FILE"]
+            });
+            services.AddParchwellTelemetry(credential,configureTelemetry);
+        }
+        else registerTelemetry(services,configureTelemetry);
         if(configuration["Telemetry:ServiceName"]!="Parchwell.Verifier"||configuration["Telemetry:ScenarioId"]!=configuration["Verifier:ScenarioId"]||
             configuration["Telemetry:RunId"]!=configuration["Verifier:RunId"]||string.IsNullOrWhiteSpace(configuration["Telemetry:ServiceInstanceId"]))
             throw new InvalidOperationException($"Telemetry identity is invalid for mode {mode}.");
@@ -373,7 +383,8 @@ internal static partial class Program
         string[] args,
         Action<IServiceCollection>? configureForTests = null,
         TimeProvider? timeProvider = null,
-        TextWriter? completionOutputForTests = null)
+        TextWriter? completionOutputForTests = null,
+        Action<IServiceCollection, Action<ParchwellTelemetryOptions>>? registerTelemetry = null)
     {
         IHost? host = null;
         ProcessWatchdog? watchdog = null;
@@ -387,7 +398,7 @@ internal static partial class Program
         bool hostFailed = false;
         try
         {
-            host = BuildHostCore(args, configureForTests, timeProvider);
+            host = BuildHostCore(args, configureForTests, timeProvider, registerTelemetry);
             var clock = timeProvider ?? TimeProvider.System;
             state = host.Services.GetRequiredService<VerifierExecutionState>();
             completion = host.Services.GetRequiredService<VerifierCompletionState>();
