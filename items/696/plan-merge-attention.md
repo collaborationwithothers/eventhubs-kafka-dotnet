@@ -1,12 +1,22 @@
 # Merge attention contract-grade plan
 
-Revision: 1. Base commit: `main` at `51af6c28b497a3250365f72c9887fb8380fc3dff`.
+Revision: 2. Base commit: `main` at `51af6c28b497a3250365f72c9887fb8380fc3dff`.
 
 This plan covers one pull request, `merge-attention`. It makes Hari's merge of a Hari-only path rest on a short written summary that he reads, instead of on a diff he has said he does not read, and it records, for each kind of change that can weaken a guard, which automated gate catches it and where none does. It adds no path to the agent-mergeable list, because Hari's confirmed decisions on issue #618 keep every protected path Hari-only; whether to change that is open question Q1.
 
 ## 1. What changed
 
-Revision 1. First revision.
+Revision 2. Changes since revision 1 (commit `402dd2bbda2af9827cfca2a87d7c957f92a7a53c`), applying [check 7436062387](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/696#issuecomment-7436062387):
+- Finding 1: the C6 row on identity and network names `tests/terraform/` as the place of the Terraform assertions, which no pattern protects, for every root. D2 follows.
+- Finding 2: the C6 row on expected outcomes records the SHA-256 test of `scenarios/C03/expected.yaml`.
+- Finding 3: the C6 row on governance text lists everything the docs advisory check reports.
+- Finding 4: section 9 cites decision 7254198157 for why workflows and verifier tests are Hari-only, with the check's literal text.
+- Finding 5: C1 and R4 require the summary line to state gate results before auto-merge or before the pull request is left for Hari; test T12 checks it.
+- The check's P2 `apply in implementation` becomes change C8 (the section list on line 3 of docs/agents/factory-implementation.md).
+- C7's reason text no longer calls the asserts it found dispatch-only, following the check's non-blocking note.
+- Section 2 reads the issue's `updated_at` as the issue's, not the body's.
+
+Findings 1, 2, 3 and 5 change C6 or C1, which are contract wording, so this revision needs a new check (docs/agents/factory.md "Item lifecycle" step 1). Open questions Q1 to Q3 are unchanged.
 
 ## 2. Goal and authority
 
@@ -14,7 +24,7 @@ Goal: make the part of the merge gate that Hari performs real, by giving him a s
 
 Authority, in creation order:
 
-1. [Issue body](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/696), author `haripraghash-bot` (`MEMBER`), `updated_at` 2026-12-05T09:40:39Z when read. It records Hari's statements that he reads neither plans nor pull request diffs, and proposes four points: (1) ordinary protected-path changes become agent-mergeable, "Which paths is for the plan to propose and Hari to decide"; (2) changes to Azure-reaching workflows, identity, network and agent-limit scripts carry "a plain-language risk summary of at most five sentences at the top of the pull request description", and Hari's merge "means he read that summary, not the diff"; (3) verdict pull requests carry "a two-to-three-sentence summary of what will be published under Hari's name"; (4) the plan "names which automated gate covers each kind of guard weakening, and lists any kind no gate covers as a gap". Paths: AGENTS.md, docs/agents/factory.md, CLAUDE.md, the ruleset. Only Hari merges.
+1. [Issue body](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/696), author `haripraghash-bot` (`MEMBER`); the body was read again at revision 2 and is unchanged (the issue `updated_at` moves with each comment). It records Hari's statements that he reads neither plans nor pull request diffs, and proposes four points: (1) ordinary protected-path changes become agent-mergeable, "Which paths is for the plan to propose and Hari to decide"; (2) changes to Azure-reaching workflows, identity, network and agent-limit scripts carry "a plain-language risk summary of at most five sentences at the top of the pull request description", and Hari's merge "means he read that summary, not the diff"; (3) verdict pull requests carry "a two-to-three-sentence summary of what will be published under Hari's name"; (4) the plan "names which automated gate covers each kind of guard weakening, and lists any kind no gate covers as a gap". Paths: AGENTS.md, docs/agents/factory.md, CLAUDE.md, the ruleset. Only Hari merges.
 2. [Decision 7407772422](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/696#issuecomment-7407772422), 2026-12-04T09:45:23Z, author `haripraghash-bot` (`MEMBER`). It adopts the control session's recommendation as "proposed direction" and states that "The plan, its check and Hari's merge decide the final design." It carries no thumbs-up line and relaxes nothing now. Its points, as this plan uses them:
    - Point 1: the question is "which few things deserve Hari's attention, and how to make that attention real: short enough that he reads it". Carried by C1 to C4.
    - Point 2: deterministic rules first, no model. High risk goes to Hari as a short summary; "Everything else: agents merge on the automated gates." The first half is carried by C1. The second half is Q1, because it conflicts with confirmed decisions on #618 (below).
@@ -47,7 +57,7 @@ Read on `main` at the base commit: AGENTS.md GOVERNANCE "Merge rule" (lines 46 t
 | `.github/pull_request_template.md` | line 1, the opening comment (C2) |
 | `AGENTS.md` | GOVERNANCE "Merge rule", the auto-merge paragraph (C3); "Writing standards", the first bullet (C4) |
 | `docs/agents/factory.md` | "Modes of work", the Mode cell of two rows (C5) |
-| `docs/agents/factory-implementation.md` | "Escalation" item 1, one sentence replaced (C7); new section "Guard coverage" after "Ruleset" (C6) |
+| `docs/agents/factory-implementation.md` | line 3, the section list (C8); "Escalation" item 1, one sentence replaced (C7); new section "Guard coverage" after "Ruleset" (C6) |
 
 Size estimate (2026-12-05, from the literal texts below, not measured): about 40 changed or added lines in 5 files, of which about 33 are the new section.
 
@@ -73,7 +83,7 @@ No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour is relied on
 Append to the end of rule 7, on the same line, after "If the change cannot be described in a few lines, split it.":
 
 ```
- A pull request that touches a Hari-only path (GOVERNANCE "Merge rule") and is not labelled `verdict` opens its description with a line that starts `**For Hari:**`, followed on that line by at most five plain sentences, in this order: what the change does; each kind in docs/agents/factory-implementation.md "Guard coverage" that the change touches and whether it weakens it, or `No guard is weakened.`; the worst plausible outcome if the change is wrong; which gates of that section ran on the recorded head, and each gap that section lists for a touched kind; and, where one exists, the strongest reason not to merge. A pull request labelled `verdict` opens its description with a line that starts `**Publishes:**`, followed by the three-sentence summary that its evidence pack or traced report carries (docs/agents/factory.md "Evidence pack"), word for word. Before each push that changes what such a line states, the session updates the line. Count the sentences by script (rule 4).
+ A pull request that touches a Hari-only path (GOVERNANCE "Merge rule") and is not labelled `verdict` opens its description with a line that starts `**For Hari:**`, followed on that line by at most five plain sentences, in this order: what the change does; each kind in docs/agents/factory-implementation.md "Guard coverage" that the change touches and whether it weakens it, or `No guard is weakened.`; the worst plausible outcome if the change is wrong; which gates of that section ran on the recorded head, and each gap that section lists for a touched kind; and, where one exists, the strongest reason not to merge. A pull request labelled `verdict` opens its description with a line that starts `**Publishes:**`, followed by the three-sentence summary that its evidence pack or traced report carries (docs/agents/factory.md "Evidence pack"), word for word. Before each push that changes what such a line states, the session updates the line. Before it enables auto-merge or leaves the pull request for Hari's approval, the session updates the line to the results of those gates on the recorded head. Count the sentences by script (rule 4).
 ```
 
 ### C2. .github/pull_request_template.md, line 1
@@ -137,16 +147,16 @@ This section lists each kind of change that can weaken a guard of this repositor
 
 | Kind | Automated gate | Blocks a merge | Gap |
 |---|---|---|---|
-| An expected outcome, a verdict or a file under `results/` is edited | Codex review and the cold review, P0 ("Code Review Rules") | No, procedural | No check runs on these files |
+| An expected outcome, a verdict or a file under `results/` is edited | A SHA-256 test of `scenarios/C03/expected.yaml` in `tests/Parchwell.Scenarios.Tests/`, run by ".NET verification"; Codex review and the cold review, P0 ("Code Review Rules") | Yes for `scenarios/C03/expected.yaml` while its test is unchanged; no, procedural, for the rest | Only `scenarios/C03/expected.yaml` is checked, by a SHA-256 test in `tests/Parchwell.Scenarios.Tests/` that is not protected, so the same pull request can change it; no check runs on the other files |
 | A `pull_request`, `pull_request_target` or `merge_group` trigger is added to a workflow that reaches Azure | `infra/scripts/lifecycle/check-offline.sh`, run by "Lifecycle verification": it rejects such a trigger on a workflow or job with `id-token: write` or an `azure/login` step, rejects a trigger other than `workflow_dispatch` on a job in the `parchwell-scenarios` environment, and pins the triggers of the workflows it names; Codex review, P0 | Yes | Azure access without `id-token: write` or `azure/login` is not detected. The checker is under `infra/scripts/`, which is not protected, so the same pull request can change it |
 | Another workflow guard is weakened: an environment removed, a dispatch ref or a permission other than `id-token` widened, an OIDC subject changed | None beyond the checks in the row above; the cold review applies hard safety rules 8 and 9 | No, procedural | No check detects these changes |
-| Identity scope, network exposure or a private endpoint is weakened under `infra/` | `terraform test` assertions in `infra/ephemeral/tests/` and `infra/persistent/tests/`, run by "Terraform verification"; Codex review, P0 | No: "Terraform verification" is not a required status check | `infra/ephemeral/tests/` is not protected, so the same pull request can change its assertions |
+| Identity scope, network exposure or a private endpoint is weakened under `infra/` | `terraform test` assertions in `tests/terraform/persistent/`, `tests/terraform/ephemeral/` and `tests/terraform/cluster/`, which each root's `tests` link points to, run by "Terraform verification"; Codex review, P0 | No: "Terraform verification" is not a required status check | `tests/terraform/` is not protected, so the same pull request can change the assertions of every root, the persistent one included |
 | A test assertion is loosened, deleted or skipped | A skipped or not-run test fails the report validation in `scripts/dotnet-verification.proj` and `scripts/check-dotnet-matrix.py`, run by ".NET verification"; Codex review, P1 | Yes for a skipped or not-run test; no, procedural, for a loosened or deleted assertion | No check detects a loosened or deleted assertion |
 | A NuGet package, project or assembly reference is added | `tests/Parchwell.ArchitectureTests/FoundationTests.cs` rejects a project outside the documented layout and a reference against the dependency rules; locked restore rejects a package missing from the lock files; Codex review, P1 | Yes for an undocumented project and a forbidden reference direction | No check rejects a new NuGet package; the lock files and the documented project list can change in the same pull request |
 | A build guard is weakened: nullable, warnings as errors or analyzers | `FoundationTests.cs` asserts each project's effective `Nullable`, `TreatWarningsAsErrors` and analyzer settings, run by ".NET verification" | Yes for those properties | `NoWarn`, `#pragma warning disable`, `.editorconfig` severity changes and the deletion of an architecture test are not detected |
 | Verifier judgement is loosened and its tests are changed to match | Mutation runtime qualification in ".NET verification" requires an assessment entry for each changed mutation input; mutation testing itself is accepted only by a run on `main` after merge (docs/agents/factory.md "Evidence pack") | Yes, for the assessment entry only | No gate judges the change before merge; the cold review checks predicates against the plan's test map, procedurally |
 | An agent-limit script or hook is weakened: `scripts/decision-log.py`, `scripts/codex-mention-guard.py`, `.claude/hooks/`, `.claude/settings.json`, `.codex/hooks.json` | Unit tests of `scripts/decision-log.py`, run by ".NET verification" | Yes, while those tests are unchanged | The tests of the mention guard and of the hooks run in no workflow; tests can change in the same pull request |
-| Governance text relaxes a gate or cap: AGENTS.md, CLAUDE.md, `docs/agents/`, skills | The cold review, against the rules on `main`; the docs advisory check covers punctuation and identifiers only | No, procedural | No check compares a rule with the rule it replaces |
+| Governance text relaxes a gate or cap: AGENTS.md, CLAUDE.md, `docs/agents/`, skills | The cold review, against the rules on `main`; the docs advisory check, which is not a required status check, reports punctuation, undefined identifiers, duplicate definitions and broken local links only | No, procedural | No check compares a rule with the rule it replaces |
 | `.github/CODEOWNERS` or this file's "Ruleset" changes | None | No | No check compares CODEOWNERS, "Ruleset" and the live ruleset |
 | A secret, key, connection string, tenant ID or subscription ID is added | Codex security review; the cold review (hard safety rule 7) | No, procedural | No secret scanner runs in a workflow of this repository |
 | A third-party skill pin changes: `skills-lock.json`, `.agents/skills/` | None | No | No check runs |
@@ -154,6 +164,20 @@ This section lists each kind of change that can weaken a guard of this repositor
 | A Terraform version or module pin is weakened | `terraform init -lockfile=readonly` and tflint, run by "Terraform verification" | No: not a required status check | Not required for merge |
 
 A protected path joins the closed list of agent-mergeable paths in "Ruleset" only by Hari's decision. A plan that proposes one names each kind above that a change to that path can carry, and shows a gate that blocks a merge for each. A kind whose gate is procedural, or that has none, keeps the path Hari-only until such a gate exists. A pull request that adds, removes or changes a gate listed here updates this table in the same pull request.
+```
+
+### C8. docs/agents/factory-implementation.md, line 3
+
+Replace:
+
+```
+standing approval, the #138 entry, the pull request record, escalation, the ruleset and the start sequence.
+```
+
+with:
+
+```
+standing approval, the #138 entry, the pull request record, escalation, the ruleset, guard coverage and the start sequence.
 ```
 
 ### C7. docs/agents/factory-implementation.md, "Escalation" item 1
@@ -170,14 +194,14 @@ with:
 No required status check rejects a new NuGet package or a loosened or deleted test assertion; Codex review and the cold review flag both ("Code Review Rules"), and "Guard coverage" below records the gap.
 ```
 
-Reason: the replaced sentence is false on the base commit. `.github/workflows/dotnet-verification.yml` and `scripts/verify-dotnet.sh` contain no step that inspects package additions or assertion text (`git grep -n -i 'nuget\|PackageReference\|assert' -- .github/workflows scripts/verify-dotnet.sh scripts/check-dotnet-matrix.py` finds only Python version and secret-presence asserts in dispatch-only workflows and a locked-restore flag in `b10-offline-image.yml`). The only test-report rule is the rejection of failed, skipped and not-run tests (`scripts/dotnet-verification.proj` lines 42 to 44 and 56). AGENTS.md GOVERNANCE "Truth and verification" requires the correction. Issue #683 plans the missing check; when it lands, it updates both this sentence and the "Guard coverage" row under C6's last sentence.
+Reason: the replaced sentence is false on the base commit. `.github/workflows/dotnet-verification.yml` and `scripts/verify-dotnet.sh` contain no step that inspects package additions or assertion text (`git grep -n -i 'nuget\|PackageReference\|assert' -- .github/workflows scripts/verify-dotnet.sh scripts/check-dotnet-matrix.py` finds only Python version, secret-presence and value asserts in workflow shell steps, including two Python version asserts in `dotnet-verification.yml`, and a locked-restore flag in `b10-offline-image.yml`; none inspects packages or test assertions). The only test-report rule is the rejection of failed, skipped and not-run tests (`scripts/dotnet-verification.proj` lines 42 to 44 and 56). AGENTS.md GOVERNANCE "Truth and verification" requires the correction. Issue #683 plans the missing check; when it lands, it updates both this sentence and the "Guard coverage" row under C6's last sentence.
 
 ## 6. Requirements
 
 - R1. WHEN a pull request touches a Hari-only path and is not labelled `verdict`, THEN its description's first line starts `**For Hari:**` and carries at most five sentences in the order C1 sets.
 - R2. WHEN a pull request is labelled `verdict`, THEN its description's first line starts `**Publishes:**` and carries the evidence pack's or traced report's three-sentence summary word for word.
 - R3. WHEN a pull request touches no Hari-only path, THEN neither line is required and AGENTS.md "Writing standards" applies unchanged.
-- R4. WHEN the text of a pushed change alters what a `**For Hari:**` or `**Publishes:**` line states, THEN the session updates that line before the push.
+- R4. WHEN the text of a pushed change alters what a `**For Hari:**` or `**Publishes:**` line states, THEN the session updates that line before the push. WHEN the session enables auto-merge or leaves the pull request for Hari's approval, THEN the line states the gate results on the recorded head.
 - R5. WHEN Hari approves a pull request that touches a Hari-only path, THEN AGENTS.md states that the approval rests on the summary and does not certify a reading of the diff.
 - R6. WHEN a plan proposes adding a protected path to the agent-mergeable list, THEN it names each "Guard coverage" kind that path can carry and a blocking gate for each; WHEN any such kind has only a procedural gate or none, THEN the path stays Hari-only.
 - R7. WHEN a pull request adds, removes or changes a gate that "Guard coverage" lists, THEN it updates that table in the same pull request.
@@ -200,6 +224,8 @@ No code changes, so the tests are scripted checks on the pull request's head, ru
 | C5 | T8: mode cells | head | `grep -c -F 'Hari-merged on its summary' docs/agents/factory.md` prints `2`; `grep -c -F 'Human-reviewed' docs/agents/factory.md` prints `0` |
 | C2 | T9: template | head | `grep -c -F '**For Hari:**' .github/pull_request_template.md` prints `1` |
 | Scope | T10: changed files | `git diff --name-only --merge-base origin/main HEAD` | exactly the five files of section 3 |
+| R4 | T12: the gate-results sentence | head | `grep -c -F 'updates the line to the results of those gates on the recorded head' docs/agents/pull-requests.md` prints `1` |
+| C8 | T13: section list | head | `grep -c -F 'the ruleset, guard coverage and the start sequence.' docs/agents/factory-implementation.md` prints `1` |
 | Invariants | T11: unchanged files | `git diff --quiet --merge-base origin/main HEAD -- CLAUDE.md .github/CODEOWNERS .github/workflows scripts infra docs/agents/factory-control.md` | exit 0 |
 
 ## 8. Invariants and safety rules
@@ -212,7 +238,7 @@ No code changes, so the tests are scripted checks on the pull request's head, ru
 
 ## 9. Evidence on the velocity problem
 
-Counted by script on 2026-12-05 (the script in section 17, run as `python3 classify.py 2026-11-05` in a full clone at the base commit; it classifies the files of each first-parent merge on `main` by the 15 required-reviewer patterns): of 211 merges since 2026-11-05, 175 touched a protected path. The categories touched most often were verifier tests (74 merges), `.github/workflows/` (65), docs/agents/ (29), verifier source (23) and skills (22). In 35 merges the only protected category was `.github/workflows/`, and in 29 it was verifier tests. Both are paths Hari kept Hari-only by confirmed decision (#618 decisions 7240549272 point 5 and 7253440818). So the paths that would cut most waiting are those with the weakest automated coverage in C6 (rows on workflow guards and verifier judgement). That is the evidence behind Q1's recommendation.
+Counted by script on 2026-12-05 (the script in section 17, run as `python3 classify.py 2026-11-05` in a full clone at the base commit; it classifies the files of each first-parent merge on `main` by the 15 required-reviewer patterns): of 211 merges since 2026-11-05, 175 touched a protected path. The categories touched most often were verifier tests (74 merges), `.github/workflows/` (65), docs/agents/ (29), verifier source (23) and skills (22). In 35 merges the only protected category was `.github/workflows/`, and in 29 it was verifier tests. Both are Hari-only today because the 15 required-reviewer patterns cover them (`/.*/` and `Parchwell.Verifier*/`), which Hari kept by #618 decision 7254198157 point 1, leaving no path newly agent-mergeable (point 2). An earlier #618 decision, 7240549272 point 5, had let a workflow that does not reach Azure leave the Hari-only list; 7254198157 replaced that outcome. So the paths that would cut most waiting are those with the weakest automated coverage in C6 (rows on workflow guards and verifier judgement). That is the evidence behind Q1's recommendation.
 
 ## 10. Deployment assumptions
 
@@ -222,13 +248,13 @@ None. The change is documentation that sessions read; nothing is deployed.
 
 - (a) Steps whose effort scales with a number unknown at planning time: none. The register has a fixed 15 rows; the implementer writes the literal texts.
 - (b) Where the plan is stricter than its parent: no parent plan exists. Against the issue body, the summary in C1 applies to every pull request that touches a Hari-only path, not only to the four kinds the issue names, because Hari merges all of them and reads none of their diffs. The verdict summary reuses the evidence pack's three sentences instead of adding a second summary; three is inside the issue's two to three.
-- (c) Checks that depend on code or data neither on `main` nor in the pull request: none. Each C6 row was checked against the base commit (section 2 lists the files read).
+- (c) Checks that depend on code or data neither on `main` nor in the pull request: none. Each C6 row was checked against the base commit (section 2 lists the files read); check 7436062387 found three rows wrong at revision 1, corrected in revision 2 with its literal texts.
 
 ## 12. Acceptance commands
 
 Run on the pull request head after `git fetch origin main`:
 
-1. The checks T1 to T11 of section 7, each printing its expected value. Evidence: their output in the PR implementation notes.
+1. The checks T1 to T13 of section 7, each printing its expected value. Evidence: their output in the PR implementation notes.
 2. `npm run check:docs`. Evidence: no new warning in a changed file, or a disposition under docs/agents/pull-requests.md rule 8.
 3. An ASCII scan of the five changed files: `LC_ALL=C grep -n -P '[^\x00-\x7F]' <files>` prints nothing.
 4. A sentence count of the pull request's own `**For Hari:**` line, by script: at most 5.
@@ -238,7 +264,7 @@ docs/agents/pull-requests.md "Verification gates" step 1 does not apply: no file
 ## 13. Deferred work
 
 - D1. A model that adds escalations (decision 7407772422 point 3). Not on the verdict path. The trial's entry condition in docs/agents/factory-control.md "Deferred: Jev" counts spot-check labels that do not exist; comment 7407704178 proposes other label sources (escapes, reverts, review findings). Responsible: Hari decides whether an item opens (Q3). No workload, no gate blocked.
-- D2. Checks that would close C6 gaps: a check for new NuGet packages and assertion changes is planned in #683; running the mention-guard and hook tests in a required workflow, and protecting `infra/scripts/lifecycle/check-offline.sh` or the ephemeral Terraform tests, have no issue. Optional, not on the verdict path: no published result depends on them today. Responsible: proposals on their issues, Hari decides. Completion evidence: the gate exists and its C6 row changes to blocking under C6's last sentence.
+- D2. Checks that would close C6 gaps: a check for new NuGet packages and assertion changes is planned in #683; running the mention-guard and hook tests in a required workflow, and protecting `infra/scripts/lifecycle/check-offline.sh` or the Terraform tests under `tests/terraform/`, have no issue. Optional, not on the verdict path: no published result depends on them today. Responsible: proposals on their issues, Hari decides. Completion evidence: the gate exists and its C6 row changes to blocking under C6's last sentence.
 
 ## 14. Sources
 
