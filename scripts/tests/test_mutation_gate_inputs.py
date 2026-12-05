@@ -553,9 +553,9 @@ class WorkflowStepTests(unittest.TestCase):
         "          GH_TOKEN: ${{ github.token }}\n"
         "        run: |\n"
         "          if [ \"$PARCHWELL_EVENT\" = merge_group ]; then\n"
-        "            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --merge-group --head HEAD\n"
+        "            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --merge-group --head HEAD\n"
         "          else\n"
-        "            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD\n"
+        "            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD\n"
         "          fi\n"
     )
 
@@ -587,7 +587,7 @@ class WorkflowStepTests(unittest.TestCase):
                 self.assertTrue(line.startswith("python3 scripts/"), line)
         test_step = steps[names.index("Test the mutation gate input check")]
         self.assertIn(
-            "        run: python3 -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v\n",
+            "        run: python3 -I -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v\n",
             test_step,
         )
 

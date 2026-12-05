@@ -848,12 +848,12 @@ esac
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
-        '.github/workflows/dotnet-verification.yml': '8de0604e3bbd2e9c01da5e2e148e4efb1b58eb3ff078b71e9d60375333cdb37a',
+        '.github/workflows/dotnet-verification.yml': 'b465f8efebac3c9491fc2d0882c362d7a009376af3354f275b46b5188052b17c',
         '.github/workflows/scenario.yml': '716d87b96a2f5b57d249e7ed75bce1346f6fb89eddfb25d1ffc98f7c24d62357',
         '.github/workflows/sweeper.yml': 'fdff4a41ab1df0ade1c8e6d216adaeba6aba13dc6415b0b184de1101d7dc2234',
         '.github/workflows/verifier-c5-mutation.yml': '35ca316b4b016ef79e7433eb38251c1774fe04a3c819b94af07c5f916ef0e68a',
@@ -988,6 +988,81 @@ class B10AbruptWorkflowTests(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), (REPO / 'docs/operations/workflows/b10-abrupt-trial.yml.txt').read_bytes())
         for relative, expected in self.BASE_WORKFLOWS.items():
             self.assertEqual(expected, hashlib.sha256((REPO / relative).read_bytes()).hexdigest(), relative)
+
+
+class ScenarioRehearsalWorkflowTests(unittest.TestCase):
+    """R3.1 of the rehearsal plan (issue 736, pull request 3a): the workflow that runs the local rehearsal."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = REPO / '.github/workflows/scenario-rehearsal.yml'
+        cls.text = cls.path.read_text()
+        cls.workflow = yaml.load(cls.text, Loader=UniqueLoader)
+        cls.job = cls.workflow['jobs']['rehearse']
+        cls.steps = cls.job['steps']
+
+    def test_mirror_trigger_and_permissions(self):
+        self.assertEqual(self.path.read_bytes(), (REPO / 'docs/operations/workflows/scenario-rehearsal.yml.txt').read_bytes())
+        self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
+        inputs = self.workflow['on']['workflow_dispatch']['inputs']
+        self.assertEqual(['scenario'], list(inputs))
+        self.assertEqual('choice', inputs['scenario']['type'])
+        self.assertEqual(['C01', 'C03', 'C10', 'C04'], inputs['scenario']['options'])
+        self.assertEqual('Rehearsal ${{ inputs.scenario }}', self.workflow['run-name'])
+        self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
+        self.assertEqual(['rehearse'], list(self.workflow['jobs']))
+        self.assertNotIn('environment', self.job)
+        self.assertNotIn('secrets.', self.text)
+        self.assertNotIn('id-token', self.text)
+        self.assertNotIn('concurrency', self.workflow)
+
+    def test_rehearsal_workflow_contract(self):
+        self.assertEqual('ubuntu-24.04', self.job['runs-on'])
+        self.assertEqual('360', self.job['timeout-minutes'])
+        self.assertEqual({'PARCHWELL_SCENARIO': '${{ inputs.scenario }}', 'PARCHWELL_REHEARSAL_BUILD': 'Release'}, self.job['env'])
+        self.assertEqual(['guard', 'checkout', 'tools', None, 'build', 'rehearse', 'upload'], [step.get('id') for step in self.steps])
+        by_id = {step['id']: step for step in self.steps if 'id' in step}
+        self.assertEqual('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', by_id['checkout']['uses'])
+        self.assertIn('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n', self.text)
+        self.assertEqual({'ref': '${{ github.sha }}', 'persist-credentials': 'false'}, by_id['checkout']['with'])
+        self.assertEqual('actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68', self.steps[3]['uses'])
+        self.assertEqual({'global-json-file': 'global.json'}, self.steps[3]['with'])
+        self.assertIn('install-tools.sh "$RUNNER_TEMP/parchwell-rehearsal-tools" ci', by_id['tools']['run'])
+        self.assertIn('>> "$GITHUB_PATH"', by_id['tools']['run'])
+        self.assertEqual('dotnet build Parchwell.slnx -c Release', by_id['build']['run'])
+        self.assertIn('parchwell-rehearsal-tools/venv/bin/python" infra/scripts/phase/phase.py rehearse', by_id['rehearse']['run'])
+        self.assertIn('set -euo pipefail', by_id['rehearse']['run'])
+        upload = by_id['upload']
+        self.assertEqual('always()', upload['if'])
+        self.assertEqual('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', upload['uses'])
+        self.assertEqual('rehearsal-${{ inputs.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}', upload['with']['name'])
+        self.assertEqual('${{ runner.temp }}/rehearsal/rehearsal-report.json', upload['with']['path'])
+
+    def test_conclusion_follows_the_rehearse_exit_code(self):
+        for step in self.steps:
+            self.assertNotIn('continue-on-error', step)
+            if step.get('id') != 'upload':
+                self.assertNotIn('if', step)
+        script = {step['id']: step for step in self.steps if 'id' in step}['rehearse']['run']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            python = root / 'parchwell-rehearsal-tools/venv/bin/python'
+            python.parent.mkdir(parents=True)
+            for code in (0, 1, 2):
+                python.write_text(f'#!/bin/sh\nexit {code}\n')
+                python.chmod(0o755)
+                environment = {'PATH': os.environ['PATH'], 'RUNNER_TEMP': directory}
+                self.assertEqual(code, subprocess.run(['bash', '-c', script], env=environment, cwd=root, capture_output=True).returncode)
+
+    def test_guard_requires_main(self):
+        script = {step['id']: step for step in self.steps if 'id' in step}['guard']['run']
+
+        def run(ref):
+            return subprocess.run(['bash', '-c', script], env={'PATH': os.environ['PATH'], 'GITHUB_REF': ref}, capture_output=True).returncode
+
+        self.assertEqual(0, run('refs/heads/main'))
+        self.assertNotEqual(0, run('refs/heads/other'))
+        self.assertNotEqual(0, run('refs/tags/main'))
 
 
 if __name__ == '__main__':

@@ -34,7 +34,7 @@ There is no numeric pull request size limit; AGENTS.md "Before opening a pull re
 Verification still tracked by #17:
 - that a pull request opened by the factory's GitHub App on a Hari-only path is blocked until Hari approves (tested so far only with Hari as author);
 - that a pull request touching no Hari-only path is not blocked;
-- whether Codex posts anything when it finds no issues: on a clean pull request it posted a summary comment whose machine-readable state line names the reviewed commit and the status `completed`, and a thumbs-up reaction on the pull request ([#732 comment 7436770506](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/732#issuecomment-7436770506)). The `Codex review gate` reads that state line, so once it is a required status check the merge step cannot race ahead of the review.
+- whether Codex posts anything when it finds no issues: on a clean pull request it posted a summary comment whose machine-readable state line names the reviewed commit and the status `completed`, and a thumbs-up reaction on the pull request ([#732 comment 7436770506](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/732#issuecomment-7436770506)). The `Codex review gate` reads that state line and, when the line does not show a completed review of the head, a Codex receipt for the head posted after the line last changed ([issue 761](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/761)), so once it is a required status check the merge step cannot race ahead of the review.
 
 ## Ruleset
 
