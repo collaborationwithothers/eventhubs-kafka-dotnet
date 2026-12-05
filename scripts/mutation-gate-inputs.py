@@ -237,7 +237,7 @@ def renames(ctx, base, head):
         [
             "-c", "core.attributesFile=/dev/null",
             "-c", "diff.renames=true",
-            "diff", "--name-status", "-z", "--find-renames=50%", base, head, "--", TEST_ROOT,
+            "diff", "--name-status", "-z", "--text", "--find-renames=50%", base, head, "--", TEST_ROOT,
         ],
         env=ctx.diff_env(),
     )
@@ -452,6 +452,7 @@ def command_check(args, ctx):
     check_moves(ctx, base, head, fails)
     exceptions = read_exceptions(head, fails)
     lines = []
+    excused_lines = []
     count = 0
     cache = {}
     for name, path, detail in sorted(fails, key=lambda f: (f[1], f[0], f[2])):
@@ -465,10 +466,11 @@ def command_check(args, ctx):
                 if digest == cache[path]:
                     excused = digest
         if excused:
-            lines.append(f"EXCUSED {name} {path}: {excused}")
+            excused_lines.append(f"EXCUSED {name} {path}: {excused}")
         else:
             lines.append(f"FAIL {name} {path}: {detail}")
             count += 1
+    lines.extend(excused_lines)
     if count:
         lines.append(f"mutation-gate-inputs: rejected ({count} failures)")
     else:

@@ -316,7 +316,11 @@ class FileStateTests(GateTest):
         nan = js(BASE_CONFIG).replace('"break": 60', '"break": NaN')
         for text in (duplicate, nan):
             with self.subTest(text=text[:30]):
-                self.assertFirstFail(lambda repo, t=text: repo.write(CONFIG, t), f"FAIL invalid_json {CONFIG}: ")
+                code, out, err = self.check(lambda repo, t=text: repo.write(CONFIG, t))
+                self.assertEqual(code, 1, err)
+                self.assertEqual(len(out), 2, out)
+                self.assertTrue(out[0].startswith(f"FAIL invalid_json {CONFIG}: "), out)
+                self.assertEqual(out[1], "mutation-gate-inputs: rejected (1 failures)")
 
 
 class MoveTests(GateTest):
@@ -516,6 +520,28 @@ class AttributeTests(GateTest):
 
 
 class OrderAndIsolationTests(GateTest):
+    def test_failures_print_before_excused_lines(self):
+        repo = self.repo()
+        repo.write(EXCL, js(["T.One"]))
+        put_thresholds(**{"break": 59})(repo)
+        repo.commit("weaken both")
+        digest = subprocess.run(
+            ["python3", str(SCRIPT), "hash", "--base", "main", "--head", "head", "--path", EXCL],
+            cwd=repo.root, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        repo.write(EXCEPTIONS, EXCEPTIONS_TEXT + f"{digest} {EXCL}\n")
+        repo.commit("excuse the excluded entry")
+        code, out, err = repo.run("check", "--base", "main", "--head", "head")
+        self.assertEqual(code, 1, err)
+        self.assertEqual(
+            out,
+            [
+                f"FAIL threshold_lowered {CONFIG}: break 60 -> 59",
+                f"EXCUSED excluded_entry_removed {EXCL}: {digest}",
+                "mutation-gate-inputs: rejected (1 failures)",
+            ],
+        )
+
     def test_t15_failures_sorted_by_path_then_name(self):
         self.assertRejected(
             put_config(config_with(thresholds=thresholds(**{"break": 59}), mutate=["A.cs", "!X.cs{1..5}"])),
@@ -573,7 +599,7 @@ class WorkflowStepTests(unittest.TestCase):
             for line in commands:
                 if line.startswith("run: "):
                     line = line[len("run: "):]
-                if line in ("if", "else", "fi", "then", "|") or line.startswith(("if ", "else", "elif")):
+                if line in ("else", "fi", "|") or re.fullmatch(r'if \[ "\$[A-Z_]+" = \w+ \]; then', line):
                     continue
                 self.assertTrue(line.startswith("python3 scripts/"), line)
         test_step = steps[names.index("Test the mutation gate input check")]
