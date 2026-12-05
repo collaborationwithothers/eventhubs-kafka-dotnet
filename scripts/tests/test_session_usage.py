@@ -2448,6 +2448,41 @@ class SessionUsageTests(unittest.TestCase):
                         second_fields.update(native_request_id="other-request", native_response_id="other-request")
                         self.reject(self.whole_entry(fixture))
 
+    def test_whole_session_compares_partial_claude_provider_aliases(self):
+        cases = ((whole_claude_local, "request-4", "stop"),
+                 (whole_claude_cloud, "request-5", "ordinary-stop"))
+        for build, auxiliary_request, before in cases:
+            for identity in ("durable message", "provider alias"):
+                fixture = build()
+                with self.subTest(adapter=fixture.adapter, identity=identity):
+                    request = "request-1" if identity == "durable message" else auxiliary_request
+                    native = deepcopy(fixture.receipt_by_id(f"generation-{request}"))
+                    native["id"] = "request-only-generation"
+                    fields = native["details"]["source_fields"]
+                    fields["native_response_id"] = None
+                    if identity == "durable message":
+                        fields.update(native_message_id="orphan-message", native_request_id="orphan-request")
+                        witness = deepcopy(fixture.receipt_by_id(f"witness-{request}"))
+                        witness["id"] = "response-only-witness"
+                        witness["details"]["source_fields"].update(
+                            native_message_id="orphan-message", native_request_id=None,
+                            native_response_id="orphan-request",
+                        )
+                        fixture.receipts.append(witness)
+                        fixture.move_receipts_before((witness["id"],), before)
+                    else:
+                        self.assertIsNone(fields["native_message_id"])
+                    fixture.receipts.append(native)
+                    fixture.move_receipts_before((native["id"],), before)
+                    report = self.assert_whole_incomplete(fixture, "missing_model_steps")
+                    self.assertIsNone(report["combined"]["model_steps"])
+                    if identity == "durable message":
+                        fields["native_request_id"] = "conflicting-request"
+                    else:
+                        fields["token_counters"][1] += 1
+                        native["details"]["usage"]["output_tokens"] += 1
+                    self.reject(self.whole_entry(fixture))
+
     def test_whole_session_antigravity_compares_raw_partition_without_a_total(self):
         for uncached_difference in (0, 1):
             with self.subTest(uncached_difference=uncached_difference):

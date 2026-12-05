@@ -2416,6 +2416,7 @@ def whole_reconcile_native_responses(session, receipts):
     corroborated_responses = set()
     evidence = defaultdict(dict)
     unidentified = []
+    unidentified_owners = set()
     for row in receipts.values():
         event = whole_event(row)
         native = row["kind"] == "generation" and event == native_event
@@ -2428,19 +2429,22 @@ def whole_reconcile_native_responses(session, receipts):
             raise SourceError
         outcome = WHOLE_RESPONSE_OUTCOMES.get(fields["terminal_status"])
         response = fields["native_response_id"]
+        native_identified = native
         if session.adapter == "antigravity-local":
             response = whole_ag_response_identity(row)
         elif claude:
             request = fields["native_request_id"]
             if response is not None and request is not None and response != request:
                 raise SourceError
-            if witness and response is None:
-                response = request
+            if native and response is None:
+                native_identified = False
+                unidentified_owners.add(row["owner_id"])
+            response = response or request
         if response is None:
             if not replay_witness:
                 unidentified.append((row, witness, outcome))
             continue
-        if native:
+        if native_identified:
             native_rows[row["id"]] = row
             native_responses.add(response)
         elif witness:
@@ -2448,6 +2452,8 @@ def whole_reconcile_native_responses(session, receipts):
         known = evidence[response]
         indexed(known, "owner", row["owner_id"])
         indexed(known, "scope", row["session_id"])
+        if claude:
+            indexed(known, "native_request_id", response)
         if replay_witness:
             # Exact owner conflicts are fatal even if the replay lineage later fails.
             continue
@@ -2462,7 +2468,6 @@ def whole_reconcile_native_responses(session, receipts):
             if message is not None:
                 indexed(message_responses, (known["owner"], known["scope"], message), response)
     message_evidence = defaultdict(dict)
-    unidentified_owners = set()
     for row, witness, outcome in unidentified:
         owner = row["owner_id"]
         message = whole_fields(row)["native_message_id"]
