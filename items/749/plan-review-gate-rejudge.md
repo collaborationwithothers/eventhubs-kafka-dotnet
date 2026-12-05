@@ -1,8 +1,18 @@
 # review-gate-rejudge contract-grade plan (issue #749)
 
-Revision: r3
+Revision: r4
 
-Changes since r2, applying [decision 7442154684](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442154684) points 1 to 8:
+Changes since r3, applying [decision 7442457320](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442457320) points 1 to 7, which answers [handoff 7442370876](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442370876) on [check 7442356862](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442356862):
+
+1. Point 1: `test_review_receipt_other_kind` expects `failures=blocking-finding-raised,unresolved-blocking-finding`.
+2. Point 2: `docs/agents/factory.md` joins the scope for "Escapes" line 274 only (edit E4).
+3. Points 3 and 4: E2 gains "Rule 6 applies first." and the check's text for its handoff sentence.
+4. Point 5: a fix reply's commit must come after the finding's commit in the commits list (R19, DA11); section 5 names the residuals accepted by name.
+5. Point 6: R9e counts one round per reviewed commit, that is, per distinct `original_commit_id` of the P0 or P1 findings.
+6. Point 7: the check's minor notes: section 5's wording on edited receipts, `OWNER` and `COLLABORATOR` tests in the repeat case, and completion evidence for deferred item 2.
+7. Base moved to `6367c1a72aa2c648a072648824ab82c74c90615c` (PRs #745 and #746 merged); section 8's line numbers are rebased and the new mutation-input route is added.
+
+Changes since r2 (in r3), applying [decision 7442154684](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442154684) points 1 to 8:
 
 1. Point 1: section 8's `.NET verification` bullet takes the handoff's literal text (the test file imports `yaml`). The `Lifecycle verification` bullet now names the bridge that runs the byte-pin test.
 2. Point 2: E2 takes the replacement text of [check 7442009038](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442009038) finding 1, limited to Codex code findings, with point 5's rounds and pushback rule written into its last sentences.
@@ -13,7 +23,7 @@ Changes since r2, applying [decision 7442154684](https://github.com/collaboratio
 
 Changes since r1 (in r2), answering [plan check 7441847216](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441847216): no receipt clears a finding before a trusted reply or from the finding's own review; DA8 rewritten; a repeat fails on every later head; R9b applies to every security finding.
 
-Base commit: `11f467c0849df9098914641a7a92c42d13cb4111` (`main`, 2026-12-05, the merge of PR #743).
+Base commit: `6367c1a72aa2c648a072648824ab82c74c90615c` (`main`, 2026-12-05). r1 to r3 were written against `11f467c0849df9098914641a7a92c42d13cb4111`. `git diff --name-only 11f467c 6367c1a` lists `.github/workflows/dotnet-verification.yml`, `docs/agents/factory-implementation.md`, `docs/agents/factory.md`, `infra/scripts/phase/tests/test_workflow.py` and three mutation-input files under `scripts/`. The text this plan replaces in E1 to E4 is unchanged at the new base; the workflow's line numbers moved (section 8).
 
 This plan changes the `Codex review gate` so that a P0 or P1 Codex finding blocks only while Codex's own latest review of the head says so. A finding that the implementing session fixed or answered, and that Codex's later review of the head did not raise again, no longer sends the pull request to Hari. The pull request goes to Hari when Codex raises a finding again after the session pushed back without a fix, when a fourth Codex review raises a P0 or P1, or when Codex's state line still reports unresolved findings. Security findings keep the #17 rule that they block until resolved, whatever their badge.
 
@@ -28,6 +38,8 @@ Authority, in creation order:
 3. [Control action 7441588143](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441588143): records the thumbs-up check and starts this session. It carries no control-action marker line, so it changes no authority.
 4. [Decision 7442154684](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442154684) (thumbs-up from `haripraghash` at or after its last edit, confirmed by `python3 scripts/decision-log.py --issue 749`, exit 0), answering [handoff 7442026026](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442026026): points 1 to 8 as listed under "Changes since r2"; point 9, this revision gets one fresh check and then returns to Hari, with no r4 without his answer.
 5. [Control action 7442166544](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442166544): records the thumbs-up check and sends the decision to this session. No marker line; no authority.
+6. [decision 7442457320](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442457320) (thumbs-up from `haripraghash` at or after its last edit, confirmed by `python3 scripts/decision-log.py --issue 749`, exit 0): points 1 to 7 as listed under "Changes since r3"; point 5 accepts by name the ordering assumption DA11 and two residuals (section 5); point 8, this revision gets one fresh check and returns to Hari, with no r5 without his answer.
+7. [Control action 7442473907](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442473907): records the thumbs-up check. No marker line; no authority.
 
 Linked and adopted: [decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023), whose point 5 this plan loosens. Its points 1 to 4 stay in force.
 
@@ -46,8 +58,9 @@ Files allowed to change:
 - `docs/agents/factory-implementation.md` (edit E1 of 3.3 only)
 - `docs/agents/pull-requests.md` (edit E2 of 3.3 only)
 - `AGENTS.md` (edit E3 of 3.3 only; decision 7442154684 point 7)
+- `docs/agents/factory.md` (edit E4 of 3.3 only; decision 7442457320 point 2)
 
-Paths that must not change: every other path, in particular every file under `.github/workflows/` and `docs/operations/workflows/`, `infra/scripts/phase/tests/test_workflow.py`, `CLAUDE.md`, `docs/agents/factory.md`, `results/`, and every `expected.yaml`.
+Paths that must not change: every other path, in particular every file under `.github/workflows/` and `docs/operations/workflows/`, `infra/scripts/phase/tests/test_workflow.py`, `CLAUDE.md`, `results/`, and every `expected.yaml`.
 
 Out of scope: making `Codex review gate` a required status check (Hari, after merge; section 10), the live ruleset, the escapes metric and the merge workflow of #17, and any change to R1 to R8, R10 to R15 or R17 of the #17 plan.
 
@@ -72,23 +85,27 @@ The constants of the #17 plan section 3.4 are unchanged. Added:
 - Review-request lines: the first line of an issue comment body, with leading and trailing white space removed, equal to `@codex review` or to `@codex security review`.
 - Trusted associations: `OWNER`, `MEMBER`, `COLLABORATOR` (AGENTS.md hard safety rule 12, without the Codex account).
 - Time format: a string that matches `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`. Two such strings are compared as text.
-- Fix-round limit: 3. A fourth Codex review that raises a P0 or P1 fails (decision 7442154684 point 5; a governance choice by Hari, not a measurement).
+- Fix-round limit: 3. A fourth reviewed commit on which Codex raises a P0 or P1 fails (decision 7442154684 point 5 and decision 7442457320 point 6; a governance choice by Hari, not a measurement).
 
 ### 3.3 Documentation edits
 
 E1, docs/agents/factory-implementation.md "Escalation" item 2. Replace the text "and more strictly: a pull request on which Codex ever raised a P0 or P1 finding fails it, so that pull request merges only through Hari, and every Codex security finding fails it until resolved, whatever its badge ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023))." with:
 
-> with these rules: a P0 or P1 finding fails it only while Codex raised it on the head commit and no Codex review of that commit, requested after the session's reply, has cleared it, or while Codex's latest completed review of the head reports unresolved findings, so Codex's own later review decides ([decision 7441572991](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441572991)); a pull request fails it on every later head, so it merges only through Hari, when Codex raises a P0 or P1 finding again on the same file after the session pushed back without a fix, or when a fourth Codex review raises a P0 or P1 ([decision 7442154684](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442154684)); and every Codex security finding fails it until resolved, whatever its badge ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023)). A valid finding that Codex wrongly drops on its re-review of the head passes; decisions 7441572991 and 7442154684 accept that risk and its variants by name.
+> with these rules: a P0 or P1 finding fails it only while Codex raised it on the head commit and no Codex review of that commit, requested after the session's reply, has cleared it, or while Codex's latest completed review of the head reports unresolved findings, so Codex's own later review decides ([decision 7441572991](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441572991)); a pull request fails it on every later head, so it merges only through Hari, when Codex raises a P0 or P1 finding again on the same file after the session pushed back without a fix, or when Codex has raised P0 or P1 findings on a fourth commit ([decision 7442154684](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442154684)); and every Codex security finding fails it until resolved, whatever its badge ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023)). A valid finding that Codex wrongly drops on its re-review of the head passes; decisions 7441572991 and 7442154684 accept that risk and its variants by name.
 
 E2, docs/agents/pull-requests.md rule 10, line 40 on the base commit. Replace the bullet "- P0 or P1: fix it, or answer `Not valid:` with evidence (rule 9). Rule 8's third paragraph still applies." with:
 
-> - P0 or P1: fix it, or answer `Not valid:` with evidence (rule 9). For a Codex code review finding, then resolve its review thread and request a new Codex code review of the head, in the form AGENTS.md hard safety rule 10 allows. Start a reply that reports a fix with `Fixed in` and the fixing commit's SHA in backticks, for example ``Fixed in `8d8c0f4`.``; the `Codex review gate` counts every other reply, and every edited reply, as a pushback. A new P0 or P1 after a fix is a further fix round: fix it and request a new review again, up to three fix rounds on the pull request. Answer no further round, and hand off to Hari under AGENTS.md GOVERNANCE "Handoffs", linking the findings and your replies, when a fourth Codex review raises a P0 or P1, when that review raises a P0 or P1 code finding on the same file again after a pushback, or when Codex's state line for that review reports `has_unresolved_findings` true. The `Codex review gate` fails such a pull request as `fix-rounds-exceeded` or `blocking-finding-repeated`, on every later head, or as `codex-reports-unresolved` (docs/agents/factory-implementation.md "Escalation" item 2). Rule 8's third paragraph still applies.
+> - P0 or P1: fix it, or answer `Not valid:` with evidence (rule 9). For a Codex code review finding, then resolve its review thread and request a new Codex code review of the head, in the form AGENTS.md hard safety rule 10 allows. Start a reply that reports a fix with `Fixed in` and the fixing commit's SHA in backticks, for example ``Fixed in `8d8c0f4`.``; the `Codex review gate` counts every other reply, and every edited reply, as a pushback. A new P0 or P1 after a fix is a further fix round: fix it and request a new review again, up to three fix rounds on the pull request. Rule 6 applies first. Answer no further round, and hand off to Hari under AGENTS.md GOVERNANCE "Handoffs", linking the findings and your replies, when a fourth Codex review raises a P0 or P1, when any Codex review raises a P0 or P1 code finding on the same file again after a pushback, or when Codex's state line for its latest completed review of the head reports `has_unresolved_findings` true. The `Codex review gate` fails such a pull request as `fix-rounds-exceeded` or `blocking-finding-repeated`, on every later head, or as `codex-reports-unresolved` (docs/agents/factory-implementation.md "Escalation" item 2). Rule 8's third paragraph still applies.
 
-E2 starts from the text of check 7442009038 finding 1 (decision 7442154684 point 2). Its sentence "When that review raises a P0 or P1 code finding on the same file again, ... answer no further round" is replaced by the fix-round and pushback sentences, because point 5 of the same decision replaces that rule.
+E2 starts from the text of check 7442009038 finding 1 (decision 7442154684 point 2). Its sentence "When that review raises a P0 or P1 code finding on the same file again, ... answer no further round" is replaced by the fix-round and pushback sentences, because point 5 of the same decision replaces that rule. "Rule 6 applies first." and the handoff sentence are the literal texts of decision 7442457320 points 3 and 4. E2 says "a fourth Codex review" where R9e counts reviewed commits; a session can therefore hand off before the gate would fail, never after.
 
 E3, AGENTS.md GOVERNANCE "Merge rule", line 53 on the base commit. Replace "- Codex's review raised no P0 or P1 finding, or each finding is resolved in a later commit and Codex has re-reviewed;" with:
 
 > - Codex's review raised no P0 or P1 finding, or the implementing session fixed or answered each one under docs/agents/pull-requests.md rule 10 and Codex's later completed review of the head commit did not raise it again;
+
+E4, docs/agents/factory.md "Escapes", line 274 on the base commit (decision 7442457320 point 2). Replace "- A `Not valid:` reply does not clear a P0 or P1 for merge. The merge rule in AGENTS.md still applies, so a disputed finding waits for Hari." with:
+
+> - A `Not valid:` reply clears a P0 or P1 for merge only as AGENTS.md "Merge rule" and docs/agents/pull-requests.md rule 10 set: Codex's later completed review of the head does not raise it again.
 
 E3 exists because direction point 2 lets the session answer a finding with reasons, without a new commit, and then "Hari does nothing". AGENTS.md says "Never ask for the gate to be relaxed"; this edit applies Hari's own decision and asks for nothing beyond it.
 
@@ -102,7 +119,7 @@ R18 Receipts. A receipt is one of:
 
 A receipt's kind is security when its body contains `Codex Security Review`, otherwise code. Any other item is not a receipt.
 
-R19 Replies and their class. A trusted reply to a finding F is a review comment of N whose `in_reply_to_id` equals F's `id`, whose author is not the Codex account, whose `author_association` is a trusted association (3.2), and whose `created_at` is valid. A trusted reply is a fix reply WHEN all hold: its `updated_at` equals its `created_at`; its body's first line matches the fix-reply line; exactly one commit in the commits list of N (`GET /repos/{repo}/pulls/{N}/commits`, read once per run after R7 and paged as R15 sets) has a `sha` that starts with the captured text; and that `sha` differs from F's `original_commit_id`. Every other trusted reply is a pushback reply, including one the script cannot classify (decision 7442154684 point 5, fail-closed).
+R19 Replies and their class. A trusted reply to a finding F is a review comment of N whose `in_reply_to_id` equals F's `id`, whose author is not the Codex account, whose `author_association` is a trusted association (3.2), and whose `created_at` is valid. A trusted reply is a fix reply WHEN all hold: its `updated_at` equals its `created_at`; its body's first line matches the fix-reply line; exactly one commit in the commits list of N (`GET /repos/{repo}/pulls/{N}/commits`, read once per run after R7 and paged as R15 sets) has a `sha` that starts with the captured text; F's `original_commit_id` is the `sha` of a commit in that list; and the named commit's position in the list is after that commit's (decision 7442457320 point 5; DA11). Every other trusted reply is a pushback reply, including one the script cannot classify (decision 7442154684 point 5, fail-closed).
 
 R20 Review requests. A review request is an issue comment of N, from the list R4 reads, whose author is not the Codex account, whose `author_association` is a trusted association, whose `created_at` is valid and equals its `updated_at`, and whose first line is a review-request line (3.2).
 
@@ -112,7 +129,7 @@ R9c Codex still reports unresolved. WHEN at least one P0 or P1 finding exists, o
 
 R9d Repeat after a pushback. A P0 or P1 finding G is a repeat WHEN an earlier P0 or P1 finding F exists with all of: F's `id` differs from G's; F's and G's `created_at` are valid and F's is earlier; F has a pushback reply (R19) whose `created_at` is earlier than G's; F's `path` and G's `path` are equal strings; and F's kind equals G's kind. WHEN any finding is a repeat THEN `blocking-finding-repeated`, whatever G's `original_commit_id`, whatever receipt or reply follows G, and whatever later commit is pushed (direction point 3; decision 7442154684 point 5). The detail line names G's `id` and the `id` of each such F. A P0 or P1 after a fix reply only is not a repeat; R9e counts it as a further round.
 
-R9e Fix rounds. A round is a distinct Codex review that raised at least one P0 or P1 finding, identified by the findings' `pull_request_review_id`; a P0 or P1 finding whose `pull_request_review_id` is not an integer is a round of its own. WHEN the pull request has more than 3 rounds THEN `fix-rounds-exceeded`, with the `id`s of the P0 or P1 findings of the fourth and later rounds in the detail line, whatever later receipt, reply or commit follows. Rounds are ordered by the earliest valid `created_at` of their findings; a round with no valid time is ordered last.
+R9e Fix rounds. A round is a distinct `original_commit_id` among the P0 or P1 findings, code and security together: one round per reviewed commit (decision 7442457320 point 6). WHEN the pull request has more than 3 rounds THEN `fix-rounds-exceeded`, with the `id`s of the P0 or P1 findings of the fourth and later rounds in the detail line, whatever later receipt, reply or commit follows. Rounds are ordered by the earliest valid `created_at` of their findings; a round with no valid time is ordered last.
 
 R9b Security finding (changed only in its badge scope). The definition of a security finding and the resolution rule are as in the #17 plan. WHEN a security finding of any badge is unresolved under that rule THEN `unresolved-blocking-finding` ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023) point 1; kept by decision 7442154684 point 8). So a security P0 or P1 raised on the head clears only with a new commit. A security P0 or P1 is also judged by R9a, R9c, R9d and R9e.
 
@@ -125,13 +142,13 @@ R13 Result: unchanged. Every name of 3.1 fails the gate in enforce mode.
 ## 5. Invariants and safety rules
 
 - The workflow, its trigger, its job and its permissions do not change (AGENTS.md hard safety rules 8 and 9). The script still writes nothing to GitHub.
-- Fail closed: a missing, malformed, edited or unexpected receipt, reply or request never clears a finding; a reply the script cannot classify as a fix is a pushback. Every case the gate cannot judge stays a failure.
-- No agent passes the gate by its own action alone. Clearing needs a receipt from the Codex account; the agent's reply and request only open the window for one. A repeat (R9d) and a fourth round (R9e) fail on every later head, and only Hari's bypass merges that pull request.
+- Fail closed: a missing, malformed or unexpected receipt, and a malformed, edited or untrusted reply or request, never clears a finding; a reply the script cannot classify as a fix is a pushback. A receipt edited by another account fails the gate under R16. Every case the gate cannot judge stays a failure.
+- No agent passes the gate by its own action alone. Clearing needs a receipt from the Codex account; the agent's reply and request only open the window for one. A fourth round (R9e) fails on every later head. A repeat (R9d) fails on every later head while the pushback reply that makes it a repeat exists and is classified as a pushback; two agent actions can remove it, and decision 7442457320 point 5 accepts both by name: (a) the agent account deletes its own pushback reply, which the gate cannot see; (b) the agent starts a reply with "Fixed in" and any commit of the pull request that comes after the finding's commit, whether or not it fixes the finding. Both stay bounded by R9e, and a pass still needs Codex's later review not to raise the finding.
 - Only the Codex account (`user.id` 199175422, `user.type` `Bot`) can produce a receipt, a finding or a state line. Thread resolution is read only by R9b, as before. R9a, R9d and R9e never read thread state, so a thread resolved by the agent account cannot by itself make a P0 or P1 finding pass (issue constraint 1). It can change what Codex writes in the state line at its next review (DA9).
 - Residual accepted by name in decision 7441572991 point 2: a valid P0 or P1 finding that Codex drops on its re-review of the head passes.
 - Residual accepted by name in decision 7442154684 point 3: a Codex run that started before the session's review request and finished after it can still clear a finding.
 - Residual accepted by name in decision 7442154684 point 6: a finding Codex still counts on the head but neither re-posts nor reports as unresolved passes, including when the agent account resolved its thread first. PR #706 shows such a state: Codex's re-review of `ca585a3f` posted "Didn't find any major issues" while its state line read `has_any_findings` true, `has_unresolved_findings` false.
-- A fix reply's commit is checked only for being a commit of the pull request other than the finding's own commit; the script does not judge whether it fixes the finding. Codex's next review does that.
+- A fix reply's commit is checked only for being a commit of the pull request after the finding's own commit; the script does not judge whether it fixes the finding. Codex's next review does that.
 - The #17 residuals stay: deleting one of several findings of the same review, and DA1, DA2 and DA5 to DA6 of the #17 plan.
 
 ## 6. Test map
@@ -194,7 +211,7 @@ New tests, clearing (R9a, R18, R19, R20). "The first case" is the first row.
 | `test_review_receipt_no_submitted_at` | as `test_cleared_by_later_review_receipt`, review 902 without `submitted_at` | `failures=blocking-finding-raised`, exit 1 |
 | `test_review_receipt_bad_submitted_at` | as `test_cleared_by_later_review_receipt`, review 902 `submitted_at` `2026-12-05 10:30:00` | `failures=blocking-finding-raised`, exit 1 |
 | `test_review_receipt_other_author` | as `test_cleared_by_later_review_receipt`, review 902 `user.id` 2, `user.type` User | `failures=blocking-finding-raised`, exit 1 |
-| `test_review_receipt_other_kind` | as `test_cleared_by_later_review_receipt`, review 902 body RV with `### Codex Security Review` in place of `### Codex Review` | `failures=blocking-finding-raised`, exit 1 |
+| `test_review_receipt_other_kind` | as `test_cleared_by_later_review_receipt`, review 902 body RV with `### Codex Security Review` in place of `### Codex Review` | `failures=blocking-finding-raised,unresolved-blocking-finding`, exit 1 (finding 130 is then a security finding on H) |
 | `test_security_p1_cleared_on_head_still_unresolved` | finding 105 P1 security on H, `created_at` 2026-12-05T10:00:00Z, thread resolved; reply 202 as reply 201 but to 105, at 2026-12-05T10:15:00Z; request 960 at 2026-12-05T10:20:00Z; Codex issue comment 951 body RS, `created_at` 2026-12-05T10:30:00Z | `failures=unresolved-blocking-finding`, exit 1 (R9b: commit H) |
 | `test_security_p1_older_unresolved` | finding 106 P1 security on E, thread unresolved; state `security_review.has_unresolved_findings` null | `failures=unresolved-blocking-finding`, exit 1 |
 | `test_edited_receipt` | the first case, comment 950's `userContentEdits` holds one `User` entry | `failures=comment-edited-by-other`, exit 1 |
@@ -212,29 +229,34 @@ New tests, repeats and reply classes (R9d, R19). "The repeat case" is: finding 1
 | `test_repeat_reply_bad_time` | the repeat case, reply 201 `created_at` `2026-12-05 09:30:00` | `failures=blocking-finding-raised`, exit 1 |
 | `test_repeat_earlier_finding_bad_time` | the repeat case, finding 101 `created_at` `2026-12-05 09:00:00` | `failures=blocking-finding-raised`, exit 1 |
 | `test_repeat_untrusted_reply` | the repeat case, reply 201 `author_association` `NONE` | `failures=blocking-finding-raised`, exit 1 |
+| `test_repeat_owner_reply` | the repeat case, reply 201 `author_association` `OWNER` | `failures=blocking-finding-repeated`, exit 1 |
+| `test_repeat_collaborator_reply` | the repeat case, reply 201 `author_association` `COLLABORATOR` | `failures=blocking-finding-repeated`, exit 1 |
 | `test_repeat_other_path` | the repeat case, 131 path `scripts/b.py` | `failures=blocking-finding-raised`, exit 1 |
 | `test_repeat_other_kind` | the repeat case, 101 carries the security marker and its thread is resolved | `failures=blocking-finding-raised`, exit 1 |
 | `test_repeat_and_new` | the repeat case, plus finding 132 P1 code on H, `created_at` 2026-12-05T10:00:00Z, path `scripts/c.py`, review 902 | `failures=blocking-finding-raised,blocking-finding-repeated`, exit 1 |
-| `test_after_fix_is_round` | the repeat case, reply 201 body FX5, commits list [F5, H] | `failures=blocking-finding-raised`, exit 1 |
+| `test_after_fix_is_round` | the repeat case, reply 201 body FX5, commits list [E, F5, H] | `failures=blocking-finding-raised`, exit 1 |
 | `test_after_fix_cleared` | as `test_after_fix_is_round`, plus reply 203 as reply 201 but to 131 with body PB at 2026-12-05T10:15:00Z, request 960 at 2026-12-05T10:20:00Z, Codex issue comment 950 body RC at 2026-12-05T10:30:00Z | `PASS`, exit 0 |
-| `test_fix_reply_unknown_commit` | the repeat case, reply 201 body FX5, commits list [H] | `failures=blocking-finding-repeated`, exit 1 |
+| `test_fix_reply_unknown_commit` | the repeat case, reply 201 body FX5, commits list [E, H] | `failures=blocking-finding-repeated`, exit 1 |
 | `test_fix_reply_names_finding_commit` | the repeat case, reply 201 body `Fixed in `2222222`.`, commits list [E, H] | `failures=blocking-finding-repeated`, exit 1 |
-| `test_fix_reply_ambiguous_prefix` | the repeat case, reply 201 body FX5, commits list [`5555555a` + 32 zeros, `5555555b` + 32 zeros, H] | `failures=blocking-finding-repeated`, exit 1 |
-| `test_fix_reply_not_first_line` | the repeat case, reply 201 body `Thanks.\nFixed in `5555555`.`, commits list [F5, H] | `failures=blocking-finding-repeated`, exit 1 |
+| `test_fix_reply_ambiguous_prefix` | the repeat case, reply 201 body FX5, commits list [E, `5555555a` + 32 zeros, `5555555b` + 32 zeros, H] | `failures=blocking-finding-repeated`, exit 1 |
+| `test_fix_reply_not_first_line` | the repeat case, reply 201 body `Thanks.\nFixed in `5555555`.`, commits list [E, F5, H] | `failures=blocking-finding-repeated`, exit 1 |
+| `test_fix_reply_commit_before_finding` | the repeat case, reply 201 body FX5, commits list [F5, E, H] | `failures=blocking-finding-repeated`, exit 1 |
+| `test_fix_reply_finding_commit_not_listed` | the repeat case, reply 201 body FX5, commits list [F5, H] | `failures=blocking-finding-repeated`, exit 1 |
 | `test_fix_reply_edited` | as `test_after_fix_is_round`, reply 201 `updated_at` 2026-12-05T09:45:00Z | `failures=blocking-finding-repeated`, exit 1 |
 | `test_fix_and_pushback_replies` | as `test_after_fix_is_round`, plus reply 204 as reply 201 (body PB) at 2026-12-05T09:40:00Z | `failures=blocking-finding-repeated`, exit 1 |
 | `test_commits_list_http_500` | as `test_after_fix_is_round`, the commits list returns 500 | `failures=api-error`, exit 1 |
 
-New tests, fix rounds (R9e). In each, every P0 or P1 finding is on E, has a fix reply naming a commit in the commits list [F5, F6, F7, H], and the paths differ, so no repeat or R9a failure applies.
+New tests, fix rounds (R9e). C1 = `aaaa...aaaa`, C2 = `bbbb...bbbb`, C3 = `cccc...cccc`, C4 = `dddd...dddd` (40 characters each). In each case the commits list is [C1, F5, C2, F6, C3, F7, C4, H]; every P0 or P1 finding is a code finding with a fix reply as reply 201 but to that finding, at 2026-12-05T09:05:00Z, naming a listed commit after its own; the paths differ, so no repeat or R9a failure applies. FXH is `Fixed in `1111111`.`.
 
 | Test | Input change | Expected |
 |---|---|---|
-| `test_three_rounds_pass` | findings 141, 142, 143 P1 code, reviews 911, 912, 913, `created_at` 09:00, 09:10, 09:20 on 2026-12-05, paths `scripts/a.py`, `scripts/b.py`, `scripts/c.py`, fix replies FX5, FX6, FX7 | `PASS`, exit 0 |
-| `test_fourth_round_fails` | as above, plus finding 144 P1 code, review 914, `created_at` 2026-12-05T09:30:00Z, path `scripts/d.py`, fix reply FX7 | `failures=fix-rounds-exceeded`; detail names 144; exit 1 |
-| `test_fourth_round_on_head_cleared_still_fails` | as `test_fourth_round_fails`, finding 144 on H with a reply PB at 2026-12-05T09:35:00Z, request 960 at 2026-12-05T09:40:00Z and Codex issue comment 950 body RC at 2026-12-05T09:50:00Z | `failures=fix-rounds-exceeded`, exit 1 |
-| `test_one_review_many_findings_is_one_round` | findings 141 to 144 P1 code, all review 911, paths `scripts/a.py` to `scripts/d.py`, fix replies FX5 | `PASS`, exit 0 |
-| `test_p2_reviews_not_rounds` | as `test_three_rounds_pass`, plus finding 145 P2 code on E, review 915 | `PASS`, exit 0 |
-| `test_rounds_without_review_id` | findings 141 to 144 P1 code, `pull_request_review_id` null, paths `scripts/a.py` to `scripts/d.py`, fix replies FX5 | `failures=fix-rounds-exceeded`, exit 1 |
+| `test_three_rounds_pass` | findings 141, 142, 143 P1 on C1, C2, C3, reviews 911, 912, 913, `created_at` 09:00, 09:10, 09:20 on 2026-12-05, paths `scripts/a.py`, `scripts/b.py`, `scripts/c.py`, fix replies FX5, FX6, FX7 | `PASS`, exit 0 |
+| `test_fourth_round_fails` | as above, plus finding 144 P1 on C4, review 914, `created_at` 2026-12-05T09:30:00Z, path `scripts/d.py`, fix reply FXH | `failures=fix-rounds-exceeded`; detail names 144; exit 1 |
+| `test_fourth_round_on_head_cleared_still_fails` | as `test_three_rounds_pass`, plus finding 144 P1 on H, review 914, `created_at` 2026-12-05T09:30:00Z, path `scripts/d.py`, with a reply PB at 2026-12-05T09:35:00Z, request 960 at 2026-12-05T09:40:00Z and Codex issue comment 950 body RC at 2026-12-05T09:50:00Z | `failures=fix-rounds-exceeded`, exit 1 |
+| `test_one_commit_many_reviews_is_one_round` | findings 141 to 144 P1, all on C1, reviews 911 to 914, paths `scripts/a.py` to `scripts/d.py`, fix replies FX5 | `PASS`, exit 0 |
+| `test_code_and_security_same_commit_one_round` | as `test_three_rounds_pass`, plus finding 146 P1 security on C3, review 916, path `scripts/e.py`, thread resolved, fix reply FX7 | `PASS`, exit 0 |
+| `test_p2_commits_not_rounds` | as `test_three_rounds_pass`, plus finding 145 P2 code on C4, review 915 | `PASS`, exit 0 |
+| `test_rounds_one_review_four_commits` | findings 141 to 144 P1 on C1 to C4, all review 911, paths `scripts/a.py` to `scripts/d.py`, fix replies FX5, FX6, FX7, FXH | `failures=fix-rounds-exceeded`, exit 1 |
 
 New tests, Codex's unresolved report (R9c):
 
@@ -263,14 +285,17 @@ DA9 Meaning of `has_unresolved_findings`. Codex sets it at review time from whet
 
 DA10 Pull request commits list. `GET /repos/{repo}/pulls/{N}/commits` returns the pull request's commits with their `sha` to the job's token. Evidence: GitHub's pulls reference, section 13, which states no token permission for it. The list holds at most 250 commits (section 13); a pull request with more commits gives fix replies that match no listed commit, which count as pushbacks (fail-closed; liveness only). Token access is checked live by A4, which reads the list on every run.
 
+DA11 Commits list order (decision 7442457320 point 5, accepted by name). `GET /repos/{repo}/pulls/{N}/commits` lists the pull request's commits oldest first, so a later position means a later commit. GitHub's page does not state the order. Evidence: on #674 (26 commits) and #653 (5 commits) the list's committer dates are in ascending order, read 2026-12-05 by script through REST on a fresh connection, idle. A force push that drops a finding's commit from the list makes every fix reply to it a pushback (fail-closed, `test_fix_reply_finding_commit_not_listed`). If the order were different, a fix reply naming an earlier commit could count as a fix; that is within the accepted residual (b) of section 5.
+
 DA1, DA2, DA3, DA5 and DA6 of the #17 plan stay as accepted there. DA4 (token permissions) now also covers the commits list of R19, under `pull-requests: read`; A4 checks it.
 
 ## 8. Question (d): routes
 
-At the base commit `11f467c0849df9098914641a7a92c42d13cb4111`:
+At the base commit `6367c1a72aa2c648a072648824ab82c74c90615c`:
 
-- `.NET verification` (required): `.github/workflows/dotnet-verification.yml` lines 137-142 install the pinned tool environment, which provides the `yaml` module that `scripts/tests/test_codex_review_gate.py` imports, and then run `python3 -m unittest discover -s scripts/tests -p test_codex_review_gate.py -v`. The new tests live in that file and use only the standard library and `yaml`, as the current ones do. Accepts.
-- `Lifecycle verification` (required): `.github/workflows/dotnet-verification.yml` line 213 runs `unittest discover -s infra/scripts/tests`, which includes `infra/scripts/phase/tests` through `infra/scripts/tests/test_phase_bridge.py` lines 5-9; there `infra/scripts/phase/tests/test_workflow.py` lines 856 and 989-990 pin the bytes of `dotnet-verification.yml`, and this plan changes no workflow, so the pin holds. Line 219 runs `infra/scripts/lifecycle/check-offline.sh`, which checks workflow triggers and permissions, which do not change. Accepts.
+- `.NET verification` (required): `.github/workflows/dotnet-verification.yml` lines 149-154 (lines 137-142 at `11f467c`, the text decision 7442154684 point 1 adopted) install the pinned tool environment, which provides the `yaml` module that `scripts/tests/test_codex_review_gate.py` imports, and then run `python3 -m unittest discover -s scripts/tests -p test_codex_review_gate.py -v`. The new tests live in that file and use only the standard library and `yaml`, as the current ones do. Accepts.
+- `Lifecycle verification` (required): `.github/workflows/dotnet-verification.yml` line 225 runs `unittest discover -s infra/scripts/tests`, which includes `infra/scripts/phase/tests` through `infra/scripts/tests/test_phase_bridge.py` lines 5-9; there `infra/scripts/phase/tests/test_workflow.py` lines 856 and 989-990 pin the bytes of `dotnet-verification.yml`, and this plan changes no workflow, so the pin holds. Line 231 runs `infra/scripts/lifecycle/check-offline.sh`, which checks workflow triggers and permissions, which do not change. Accepts.
+- `.NET verification`, step "Reject weakened mutation gate inputs" (lines 133-142): `scripts/mutation-gate-inputs.py` lines 3-8 and 83-85 compare only three data files under `tests/Parchwell.Verifier.Tests/Mutation/` and the Verifier test project's mutation build list; this plan changes none of them. Accepts.
 - `Codex review gate` (not required, decision 7441572991 point 3): its `pull_request` and `merge_group` runs of this pull request run the changed script from the pull request's own commit (#17 plan section 5, "Independence"). Report mode exits 0; enforce mode does not block the queue while the check is not required.
 - `docs-advisory.yml`: advisory only.
 - Merge queue: unchanged; group size 1 as the #17 plan requires.
@@ -283,7 +308,7 @@ A1 `python3 -m unittest discover -s scripts/tests -p test_codex_review_gate.py -
 
 A2 `python3 -m unittest discover -s infra/scripts/phase/tests -p test_workflow.py` exits 0.
 
-A3 `git diff --name-only origin/main...HEAD` lists only the five files of section 2. `git diff origin/main...HEAD -- AGENTS.md docs/agents/` shows exactly edits E1, E2 and E3 and nothing else. `npm run check:docs` warnings are dispositioned under docs/agents/pull-requests.md rule 8.
+A3 `git diff --name-only origin/main...HEAD` lists only the six files of section 2. `git diff origin/main...HEAD -- AGENTS.md docs/agents/` shows exactly edits E1 to E4 and nothing else. `npm run check:docs` warnings are dispositioned under docs/agents/pull-requests.md rule 8.
 
 A4 On this pull request, after Codex has completed both reviews of the final head, a run of the `Codex review gate` job for the `pull_request` event (a re-run of that job if the first ran before the review) prints `codex-review-gate: REPORT PASS pr=<this PR> head=<final head>`, or a `REPORT FAIL` naming only failures that the Codex comments at that head explain. A line naming `api-error` blocks the pull request: the implementer stops and hands off with the log. The run link goes in the PR description.
 
@@ -292,19 +317,19 @@ A5 The hosted `.NET verification` and `Lifecycle verification` checks pass on th
 ## 10. Deferred work
 
 1. Make `Codex review gate` a required status check. Evidence: decision 7441572991 point 3 holds it out until this pull request merges; #17 plan section 10 item 1 sets the same step. On the verdict path: no. Responsible: Hari, after merge. Completion evidence: a read of the live ruleset listing `Codex review gate`, and the next queued pull request's `merge_group` run printing `codex-review-gate: PASS`. Gate it blocks: G1 of docs/agents/factory-implementation.md "Merge autonomy".
-2. Measure how often each new failure fires. Evidence: decision 7438008023 point 5 asked for measured frequency; this plan adds three failure names. On the verdict path: no. Responsible: the later plan of #17 that adds the escapes script (#17 plan section 10 item 2). Gate it blocks: none.
+2. Measure how often each new failure fires. Evidence: decision 7438008023 point 5 asked for measured frequency; this plan adds three failure names. On the verdict path: no. Responsible: the later plan of #17 that adds the escapes script (#17 plan section 10 item 2). Completion evidence: that script's output on `main` giving, for each failure name of 3.1, the count of merged pull requests whose last `merge_group` run printed it. Gate it blocks: none.
 
 ## 11. Size estimate
 
-Estimate, 2026-12-05, based on the current script (435 lines) and test file (562 lines): script about 140 changed lines, tests about 560 added and 8 changed lines, the three documents 3 changed lines in total; 5 files, about 710 changed lines. Size is reported, not enforced.
+Estimate, 2026-12-05, based on the current script (435 lines) and test file (562 lines): script about 140 changed lines, tests about 560 added and 8 changed lines, the four documents 4 changed lines in total; 6 files, about 720 changed lines. Size is reported, not enforced.
 
 ## 12. Plan-check questions
 
 (a) Runtime-sized work: one new list, the commits of N, read once and paged under R12 and R15 (cap 50 pages of 100, exhaustion `api-error`). The receipts, replies and requests come from lists the gate already pages. R9d and R9e compare findings from those bounded lists.
 
-(b) Stricter than the parent plan: there is no parent plan. Against the #17 plan the change is looser by decisions 7441572991 and 7442154684. It is stricter in these places: R9d fails a repeat after a pushback on every later head; R9e fails a fourth round on every later head; R9c fails on Codex's own unresolved report once a P0 or P1 exists; R9a clears only after a trusted reply and a trusted request (R19, R20); R19 counts every unclassifiable or edited reply as a pushback; and E2 makes the session hand off in those cases. R9b is unchanged in effect: every security finding still blocks until resolved.
+(b) Stricter than the parent plan: there is no parent plan. Against the #17 plan the change is looser by decisions 7441572991 and 7442154684. It is stricter in these places: R9d fails a repeat after a pushback on every later head; R9e fails a fourth reviewed commit with a P0 or P1 on every later head; R9c fails on Codex's own unresolved report once a P0 or P1 exists; R9a clears only after a trusted reply and a trusted request (R19, R20); R19 counts every unclassifiable or edited reply as a pushback; and E2 makes the session hand off in those cases. R9b is unchanged in effect: every security finding still blocks until resolved.
 
-(c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: none of the unit tests; each uses in-memory responses. The live behaviour they model is DA7 to DA10, including the order of Codex's runs on one head (DA8).
+(c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: none of the unit tests; each uses in-memory responses. The live behaviour they model is DA7 to DA11, including the order of Codex's runs on one head (DA8).
 
 (d) Routes: section 8.
 
@@ -321,8 +346,8 @@ Tools: GitHub REST through `gh api`, git, and web-fetch reader subagents for the
 
 ## 14. Open questions for Hari
 
-None. The questions of r1 and r2 are answered by [decision 7442154684](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442154684) points 5 to 8, and its points 3 and 6 accept by name the deployment-assumption residuals of DA8 and DA9.
+None. The questions of r1 and r2 are answered by [decision 7442154684](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442154684) points 5 to 8, whose points 3 and 6 accept by name the residuals of DA8 and DA9. The design points of check 7442356862 are answered by [decision 7442457320](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7442457320), whose point 5 accepts DA11 and the residuals of section 5 by name.
 
 ## 15. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan, including any failure name, output line, pinned constant, file outside section 2, or the text of E1, E2 or E3; when acceptance A4 shows `api-error`; or when a `## Decision` or `## Approval` on the issue leaves a point of this plan open.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan, including any failure name, output line, pinned constant, file outside section 2, or the text of E1 to E4; when acceptance A4 shows `api-error`; or when a `## Decision` or `## Approval` on the issue leaves a point of this plan open.
