@@ -2,6 +2,7 @@
 import contextlib
 import copy
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -2466,11 +2467,43 @@ class RequireRehearsalTests(unittest.TestCase):
 
     def test_request_failure_and_malformed_bodies_are_unavailable(self):
         cases = ({'error': urllib.error.URLError('synthetic')}, {'error': TimeoutError()}, {'body': []},
-                 {'body': {'total_count': 0}}, {'body': {'workflow_runs': 'x'}}, {'body': b'not json'})
+                 {'body': {'total_count': 0}}, {'body': {'workflow_runs': 'x'}}, {'body': b'not json'},
+                 {'error': http.client.IncompleteRead(b'')}, {'error': http.client.BadStatusLine('synthetic')}, {'body': b' ' * (16 * 1024 * 1024 + 1)})
         for case in cases:
             with self.subTest(case=repr(case)):
                 code, output, _ = self.run_gate('C10', **case)
                 self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
+
+    def test_a_matching_run_with_a_non_integer_id_fails(self):
+        for identifier in ('4242', None, True):
+            with self.subTest(identifier=identifier):
+                code, output, _ = self.run_gate('C01', {'workflow_runs': [self.run_record(id=identifier)]})
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), (code, output))
+
+    def test_malformed_or_missing_environment_is_unavailable_without_a_request(self):
+        good = {'PARCHWELL_SCENARIO': 'C01', 'GITHUB_REPOSITORY': 'example-owner/example-repo', 'GITHUB_SHA': self.SHA, 'GITHUB_TOKEN': 'synthetic-token'}
+        for name, value in (('GITHUB_SHA', None), ('GITHUB_SHA', 'A' * 40), ('GITHUB_SHA', 'a' * 39), ('GITHUB_REPOSITORY', None),
+                            ('GITHUB_REPOSITORY', 'no-slash'), ('GITHUB_REPOSITORY', 'a/b/c'), ('GITHUB_TOKEN', None)):
+            with self.subTest(name=name, value=value):
+                environment = {key: item for key, item in good.items() if key != name}
+                if value is not None:
+                    environment[name] = value
+                output = io.StringIO()
+                with patch.dict(os.environ, environment, clear=True), patch('urllib.request.urlopen') as opened, contextlib.redirect_stdout(output):
+                    code = phase.main(['require-rehearsal'])
+                self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output.getvalue()))
+                opened.assert_not_called()
+
+    def test_a_redirect_is_refused_and_the_alarm_is_cleared(self):
+        import signal
+        self.run_gate('C01', {'workflow_runs': []})
+        self.assertEqual(0, signal.alarm(0))
+        handler = None
+        for candidate in urllib.request._opener.handlers:
+            if isinstance(candidate, urllib.request.HTTPRedirectHandler):
+                handler = candidate
+        self.assertIsNotNone(handler)
+        self.assertIsNone(handler.redirect_request(Mock(), Mock(), 302, 'Found', {}, 'https://example.invalid/'))
 
     def test_missing_token_is_unavailable_without_a_request(self):
         output = io.StringIO()

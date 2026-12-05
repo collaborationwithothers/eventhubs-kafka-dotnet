@@ -14,6 +14,9 @@ import sys
 import tempfile
 import importlib.util
 import time
+import http.client
+import signal
+import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
@@ -1806,6 +1809,7 @@ class Phase:
 # The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8).
 REHEARSAL_GATED = ("C01", "C03", "C10", "C04")
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
+REHEARSAL_RESPONSE_MAXIMUM = 16 * MIB
 
 
 def require_rehearsal():
@@ -1823,20 +1827,39 @@ def require_rehearsal():
     request = urllib.request.Request(url, headers={
         "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "parchwell-lifecycle"})
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        # The token goes to api.github.com only, never to a redirect target (as infra/scripts/lifecycle/dispatch-state.py does).
+        def redirect_request(self, *arguments, **keywords):
+            return None
+
+    def expired(signal_number, frame):
+        raise TimeoutError("rehearsal_gate_deadline")
+
+    # urlopen's timeout bounds each socket operation, so an alarm bounds the whole response to 60 s.
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(60)
     try:
+        urllib.request.install_opener(urllib.request.build_opener(NoRedirect))
         with urllib.request.urlopen(request, timeout=60) as response:
-            document = json.loads(response.read())
+            body = response.read(REHEARSAL_RESPONSE_MAXIMUM + 1)
+        if len(body) > REHEARSAL_RESPONSE_MAXIMUM:
+            raise ValueError("response too large")
+        document = json.loads(body)
         runs = document["workflow_runs"] if isinstance(document, dict) else None
         if not isinstance(runs, list):
             raise ValueError("no workflow_runs array")
-    except (OSError, ValueError, KeyError, UnicodeError):
+    except (OSError, http.client.HTTPException, ValueError, KeyError, UnicodeError, RecursionError):
         # Exception text can carry the request; print only the outcome.
         print("rehearsal_gate=unavailable")
         return 1
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
     for run in runs:
         if (isinstance(run, dict) and run.get("head_sha") == sha and run.get("head_branch") == "main"
                 and run.get("path") == REHEARSAL_WORKFLOW_PATH and run.get("conclusion") == "success"
-                and run.get("display_title") == "Rehearsal " + selected and isinstance(run.get("id"), int)):
+                and run.get("display_title") == "Rehearsal " + selected and type(run.get("id")) is int):
             print("rehearsal_gate=pass run=" + str(run["id"]))
             return 0
     print("rehearsal_gate=fail")
