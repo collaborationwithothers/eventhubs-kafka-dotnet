@@ -37,4 +37,4 @@ The certificate host writes `key.pem` (a PKCS#8 RSA 2048 private key) and `ca.pe
 ## Limits
 
 - A rehearsal result is never evidence, and nothing in `results/` cites it.
-- The hosts are the only change of this pull request that a later step depends on. The runner that starts them and the gate that requires a passing rehearsal are separate pull requests of the same plan.
+- The runner that starts them and the gate that requires a passing rehearsal are separate pull requests of the same plan.

@@ -107,9 +107,10 @@ public sealed class EnrichmentRehearsalHost
                 // An empty file: no worker reads it, because the token provider is replaced, but the production validators require a path.
                 string tokenFile = Path.Combine(files.Root, TokenFileName);
                 if (!File.Exists(tokenFile)) await File.WriteAllBytesAsync(tokenFile, [], cancellationToken).ConfigureAwait(false);
-                Action<HostApplicationBuilder> configure = builder => Configure(builder, files, bootstrap, caPem, tokenFile);
+                Action<HostApplicationBuilder> configure = builder => Configure(builder, files, tokenFile);
                 // The production entry point and the production host builder, with telemetry registration replaced by none.
-                return await Program.RunAsync(args, hostFactory: () => Program.BuildConsumerProcessingHost(configure, registerTelemetry: _ => { }))
+                return await Program.RunAsync(args, hostFactory: () => Program.BuildConsumerProcessingHost(configure, registerTelemetry: _ => { },
+                    transformClientConfiguration: configuration => RehearsalTransform.Apply(configuration, bootstrap, caPem)))
                     .ConfigureAwait(false);
             case ["--consumer-storage-check"]:
                 // The production check on the production configuration source. Only the container client's transport is replaced.
@@ -125,7 +126,7 @@ public sealed class EnrichmentRehearsalHost
         }
     }
 
-    private static void Configure(HostApplicationBuilder builder, RehearsalFileStore files, string bootstrap, string caPem, string tokenFile)
+    private static void Configure(HostApplicationBuilder builder, RehearsalFileStore files, string tokenFile)
     {
         // Added last, so it wins over the environment variables that a cluster would set from the workload identity webhook.
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -140,33 +141,7 @@ public sealed class EnrichmentRehearsalHost
         services.AddSingleton<IKafkaNativeMonitoringStore>(new FileNativeMonitoringStore(files));
         services.AddSingleton<Func<IConsumerRecordStore>>(provider => () => new FileConsumerRecordStore(
             files, provider.GetRequiredService<IOptions<ConsumerProcessingOptions>>().Value.Prefix));
-        services.AddSingleton<ConsumerProcessingConsumerFactory>(provider => ConsumerFactory(provider, bootstrap, caPem));
     }
-
-    // The production factory of src/Parchwell.Enrichment/Program.cs (registered there with TryAdd), with T applied to the copy of the
-    // configuration that the native client is built from. The worker has already recorded the production configuration in registration.json
-    // by the time it calls this factory, so T never reaches a recorded setting.
-    private static ConsumerProcessingConsumerFactory ConsumerFactory(IServiceProvider services, string bootstrap, string caPem) =>
-        (consumerConfiguration, handlers) =>
-        {
-            ConsumerProcessingOptions options = services.GetRequiredService<IOptions<ConsumerProcessingOptions>>().Value;
-            KafkaAuthenticationFactory authentication = services.GetRequiredService<KafkaAuthenticationFactory>();
-            CancellationToken stopping = services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
-            KafkaOAuthBearerSession session = authentication.CreateSession(new KafkaAuthenticationIdentity(
-                options.ScenarioId, options.RunId, KafkaClientRole.EnrichmentConsumer, options.PodName), stopping);
-            KafkaNativeMonitoringLifetime lifetime = services.GetRequiredService<NativeClientCapture>().Begin(
-                new KafkaStatisticsIdentity(options.ScenarioId, options.RunId, KafkaClientRole.EnrichmentConsumer, options.PodName));
-            try
-            {
-                ConsumerConfig clientConfiguration = RehearsalTransform.Apply(consumerConfiguration, bootstrap, caPem);
-                IConsumer<byte[], byte[]> result = ConsumerProcessingBuilderConfiguration.SetHandlers(
-                    authentication.CreateConsumerBuilder<byte[], byte[]>(clientConfiguration, session),
-                    handlers, NativeClientCapture.ConsumerHandler(lifetime)).Build();
-                lifetime.MarkBuilt();
-                return result;
-            }
-            catch { lifetime.MarkBuildFailed(); lifetime.Complete(false, "unknown"); throw; }
-        };
 
     private static string Required(string variable)
     {

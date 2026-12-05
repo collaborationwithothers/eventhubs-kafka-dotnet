@@ -236,11 +236,12 @@ internal static class Program
         }
     }
 
-    // registerTelemetry replaces the Azure Monitor telemetry registration when it is not null. The local rehearsal host
-    // (tests/Parchwell.Enrichment.Tests/Rehearsal) passes a no-op so that no telemetry provider or exporter exists. A null value keeps
-    // the production registration, so the deployed behaviour is unchanged.
+    // Two optional seams for the local rehearsal host (tests/Parchwell.Enrichment.Tests/Rehearsal); a null value keeps the deployed behaviour.
+    // registerTelemetry replaces the Azure Monitor telemetry registration, so the host can register none.
+    // transformClientConfiguration maps the consumer configuration to the copy the native client is built from, after the worker has
+    // recorded the original in its registration, so the rehearsal can point the client at a local broker without changing a recorded setting.
     internal static IHost BuildConsumerProcessingHost(Action<HostApplicationBuilder>? configure = null,
-        Action<IServiceCollection>? registerTelemetry = null)
+        Action<IServiceCollection>? registerTelemetry = null, Func<ConsumerConfig, ConsumerConfig>? transformClientConfiguration = null)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder([]);
         builder.Logging.ClearProviders();
@@ -291,8 +292,9 @@ internal static class Program
                 new KafkaStatisticsIdentity(options.ScenarioId, options.RunId, KafkaClientRole.EnrichmentConsumer, options.PodName));
             try
             {
+            ConsumerConfig clientConfiguration = transformClientConfiguration?.Invoke(consumerConfiguration) ?? consumerConfiguration;
             IConsumer<byte[], byte[]> result = ConsumerProcessingBuilderConfiguration.SetHandlers(
-                authentication.CreateConsumerBuilder<byte[], byte[]>(consumerConfiguration, session),
+                authentication.CreateConsumerBuilder<byte[], byte[]>(clientConfiguration, session),
                 handlers, NativeClientCapture.ConsumerHandler(lifetime)).Build();
             lifetime.MarkBuilt();
             return result;
