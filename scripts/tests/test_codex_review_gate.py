@@ -259,8 +259,10 @@ class FindingTests(GateTestCase):
 
     def test_p1_on_head_unresolved(self):
         self.add(finding(101, "P1"))
+        self.world.resolve(101, False)
         lines = self.expect("blocking-finding-raised")
         self.assertIn("101", lines[1])
+
 
     def test_p1_on_head_resolved(self):
         self.add(finding(101, "P1"))
@@ -269,6 +271,7 @@ class FindingTests(GateTestCase):
 
     def test_p0_on_older_unresolved(self):
         self.add(finding(102, "P0", commit=E))
+        self.world.resolve(102, False)
         self.expect("blocking-finding-raised")
 
     def test_p1_on_older_resolved(self):
@@ -284,6 +287,7 @@ class FindingTests(GateTestCase):
 
     def test_security_p1_on_head_unresolved(self):
         self.add(finding(105, "P1", security=True))
+        self.world.resolve(105, False)
         self.expect("blocking-finding-raised")
 
     def test_security_p2_on_older_resolved(self):
@@ -328,6 +332,7 @@ class FindingTests(GateTestCase):
 
     def test_raised_and_unresolved_both(self):
         self.add(finding(101, "P1"), finding(116, "P2", commit=E, security=True))
+        self.world.resolve(101, False)
         self.world.resolve(116, False)
         self.expect("blocking-finding-raised,unresolved-blocking-finding")
 
@@ -361,6 +366,7 @@ class FindingTests(GateTestCase):
 
     def test_other_author_p1_ignored(self):
         self.add(finding(112, "P1", user=OTHER_USER))
+        self.world.resolve(112, False)
         self.expect("", code=0)
 
     def test_findings_with_summary_missing(self):
@@ -371,6 +377,7 @@ class FindingTests(GateTestCase):
     def test_comment_pagination(self):
         self.add(*[finding(1000 + i, "P2") for i in range(100)])
         self.add(finding(113, "P1"))
+        self.world.resolve(113, False)
         lines = self.expect("blocking-finding-raised")
         self.assertIn("113", lines[1])
         self.assertNotIn("1000", lines[1])
@@ -487,6 +494,7 @@ class EditHistoryTests(GateTestCase):
     def test_edited_security_review_body(self):
         self.world.reviews = [review(900, "### Codex Security Review")]
         self.world.review_comments = [finding(119, "P2", commit=E, review=900)]
+        self.world.resolve(119, False)
         self.world.edited("review-node-900", [EDITOR_PERSON])
         self.expect("comment-edited-by-other,unresolved-blocking-finding")
 

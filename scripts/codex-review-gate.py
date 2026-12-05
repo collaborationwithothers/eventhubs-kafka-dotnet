@@ -149,7 +149,7 @@ class Client:
         return body
 
     def rest_list(self, path):
-        """Read every page of a list route; more than 50 full pages is an error."""
+        """Read every page of a list route; a 50th page that is still full is an error."""
         items = []
         for page in range(1, MAX_PAGES + 1):
             body = self.rest(f"{path}?per_page={PAGE_SIZE}&page={page}")
@@ -188,7 +188,10 @@ class Client:
         raise ApiError("graphql")
 
     def edited_by_other(self, node_id):
-        """Return True when the comment was edited by anyone but the Codex app, or cannot be read."""
+        """Return True when the comment was edited by anyone but the Codex app, or its node or edit history is missing.
+
+        A failed request or a GraphQL errors array raises ApiError instead.
+        """
         cursor = None
         edit_count = 0
         last_edited = None
