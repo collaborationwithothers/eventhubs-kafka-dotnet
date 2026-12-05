@@ -1689,7 +1689,7 @@ def whole_inventory(session, data, receipts, window):
     declared = set(session.agent_ids)
     known = {}
     inventory_event, spawn_event = WHOLE_INVENTORY_EVENTS[session.adapter]
-    inventory_complete = False
+    inventory_scopes = set()
     spawns = {}
     tree = []
     for receipt in receipts.values():
@@ -1705,7 +1705,7 @@ def whole_inventory(session, data, receipts, window):
                 raise SourceError
             if (whole_event(receipt) == inventory_event and members == declared and len(fields["members"]) == len(members)
                     and fields["native_session_id"] == receipt["session_id"]):
-                inventory_complete = True
+                inventory_scopes.add(receipt["session_id"])
         elif kind == "spawn":
             owner = verify_membership(fields["native_agent_id"], session)
             parent = fields["native_parent_agent_id"]
@@ -1716,6 +1716,18 @@ def whole_inventory(session, data, receipts, window):
     for row in data["agents"]:
         agent = verify_membership(row["agent_id"], session)
         indexed(known, agent, row)
+    start_events, stop_events = WHOLE_AGENT_EVENTS[session.adapter]
+    windows = data["window"]
+    capture = data["capture_id"]
+    opening_scopes = {}
+    for agent, row in known.items():
+        opening = receipts.get(windows["start"] if agent == session.root else row["start"])
+        if opening is None:
+            continue
+        event, scope = whole_event(opening), opening["session_id"]
+        if event in start_events and whole_boundary_is(opening, "start", event, agent, scope, capture):
+            opening_scopes[agent] = scope
+    inventory_complete = inventory_scopes == {opening_scopes.get(session.root)}
     parent_ids = {agent: row["parent_id"] for agent, row in known.items() if row["parent_id"] is not None}
     check_cycles({agent: (parent,) for agent, parent in parent_ids.items()})
     if session.adapter == "codex-local":
@@ -1725,7 +1737,6 @@ def whole_inventory(session, data, receipts, window):
             row["kind"] == "thread_spawn_edges" and whole_codex_tree_readback(session, close, data["capture_id"], tree, row, receipts)
             for row in artifacts
         )
-    start_events, stop_events = WHOLE_AGENT_EVENTS[session.adapter]
     for agent, row in known.items():
         parent = row["parent_id"]
         if (agent == session.root) != (parent is None) or (parent is not None and parent not in declared):
@@ -1735,7 +1746,7 @@ def whole_inventory(session, data, receipts, window):
             raise SourceError
         ancestry = tuple(ancestors(agent, parent_ids))
         if parent is not None and (not inventory_complete or not whole_spawn_witness(
-                spawn, row, parent, spawn_event, ancestry, session.root)):
+                spawn, row, parent, spawn_event, ancestry, session.root, opening_scopes)):
             window.uncertain[agent].add("missing_agent")
             continue
         start = whole_owned_receipt(receipts, row["start"], agent, {"start"})
@@ -1777,11 +1788,13 @@ def whole_child_in_parent_window(start, stop, parent, receipts, capture):
                and (upper is None or row["sequence"] < upper["sequence"]) for row in (start, stop) if row is not None)
 
 
-def whole_spawn_witness(receipt, row, parent, event, ancestry, root):
+def whole_spawn_witness(receipt, row, parent, event, ancestry, root, opening_scopes):
     if receipt is None:
         return False
     fields = whole_fields(receipt)
-    return (whole_event(receipt) == event and receipt["owner_id"] in {row["agent_id"], parent} and
+    owner = receipt["owner_id"]
+    return (whole_event(receipt) == event and owner in {row["agent_id"], parent} and
+            receipt["session_id"] == opening_scopes.get(owner) and
             fields["native_edge_id"] is not None and fields["lifecycle_start_id"] == row["start"] and
             fields["lifecycle_stop_id"] == row["stop"] and tuple(fields["ancestry"]) == ancestry and
             bool(ancestry) and ancestry[-1] == root and receipt["id"] in row["receipt_ids"])
@@ -2067,7 +2080,7 @@ def whole_pre_model(native, receipts, turns):
                     != (native["owner_id"], native["session_id"]) or
                     any(observed[key] != whole_fields(before)[key] for key in match_keys)):
                 raise SourceError
-            if matching is not None:
+            if matching is not None and whole_codex_pre_evidence(matching) != whole_codex_pre_evidence(before):
                 raise SourceError
             matching = before
     if matching is None or matching["sequence"] >= native["sequence"] or not whole_codex_in_turn(matching, turns):
@@ -2093,15 +2106,24 @@ def whole_codex_attempt_number(receipt):
     return None
 
 
+def whole_codex_pre_evidence(receipt):
+    return receipt["sequence"], receipt["details"]
+
+
 def whole_codex_attempt_identity(receipt):
     fields = whole_fields(receipt)
+    if (fields["native_agent_id"], fields["native_session_id"]) != (receipt["owner_id"], receipt["session_id"]):
+        raise SourceError
+    number = whole_codex_attempt_number(receipt)
+    if fields["native_request_id"] is None or fields["native_attempt_id"] is None or number is None:
+        return None
     return (receipt["session_id"], receipt["owner_id"], fields["native_turn_id"], fields["native_request_id"],
-            fields["source_class"], whole_codex_attempt_number(receipt))
+            fields["source_class"], number)
 
 
 def whole_codex_unresolved_attempts(receipts, turns):
     outcomes = defaultdict(dict)
-    paired = set()
+    paired = {}
     for post in receipts.values():
         if post["kind"] not in {"generation", "attempt_failed_before_response"} or whole_event(post) != "PostModelRequest":
             continue
@@ -2117,27 +2139,26 @@ def whole_codex_unresolved_attempts(receipts, turns):
             continue
         if fields["source_class"] != "sampling" or not whole_codex_in_turn(post, turns):
             continue
-        pre = whole_pre_model(post, receipts, turns)
-        if pre is None:
-            continue
-        known = outcomes[whole_codex_attempt_identity(post)]
-        indexed(known, "attempt", fields["native_attempt_id"])
-        indexed(known, "outcome", outcome)
-        if fields["native_response_id"] is not None:
-            indexed(known, "response", fields["native_response_id"])
-        paired.add(pre)
+        identity = whole_codex_attempt_identity(post)
+        if identity is not None:
+            known = outcomes[identity]
+            indexed(known, "attempt", fields["native_attempt_id"])
+            indexed(known, "outcome", outcome)
+            if fields["native_response_id"] is not None:
+                indexed(known, "response", fields["native_response_id"])
+        pre_id = whole_pre_model(post, receipts, turns)
+        if pre_id is not None:
+            indexed(paired, identity, whole_codex_pre_evidence(receipts[pre_id]))
     unresolved = set()
     for pre in receipts.values():
-        if pre["kind"] != "corroboration" or whole_event(pre) != "PreModelRequest" or pre["id"] in paired:
+        if pre["kind"] != "corroboration" or whole_event(pre) != "PreModelRequest":
             continue
         fields = whole_fields(pre)
-        if (fields["native_agent_id"], fields["native_session_id"]) != (pre["owner_id"], pre["session_id"]):
-            raise SourceError
-        if (fields["source_class"] == "sampling" and fields["native_request_id"] is not None
-                and fields["native_attempt_id"] is not None and whole_codex_attempt_number(pre) is not None
-                and whole_codex_in_turn(pre, turns)):
-            known = outcomes[whole_codex_attempt_identity(pre)]
-            indexed(known, "attempt", fields["native_attempt_id"])
+        identity = whole_codex_attempt_identity(pre)
+        if identity is not None and fields["source_class"] == "sampling" and whole_codex_in_turn(pre, turns):
+            indexed(outcomes[identity], "attempt", fields["native_attempt_id"])
+            if paired.get(identity) == whole_codex_pre_evidence(pre):
+                continue
         unresolved.add(pre["owner_id"])
     return unresolved
 

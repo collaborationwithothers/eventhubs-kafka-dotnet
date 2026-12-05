@@ -1950,13 +1950,14 @@ class SessionUsageTests(unittest.TestCase):
         self.assertEqual(clean["combined"], report["combined"])
 
     def test_whole_session_codex_rejects_conflicting_native_attempt_outcomes(self):
-        for ordinal in (1, None):
-            with self.subTest(failed_attempt_number=ordinal):
+        for ordinal, linked in ((1, True), (1, False), (None, True), (None, False)):
+            with self.subTest(failed_attempt_number=ordinal, linked=linked):
                 fixture = whole_codex()
                 pre = fixture.fields("pre-response-1")
                 fields = {**pre, "terminal_status": "failed", "attempt_ordinals": [ordinal] if ordinal else []}
                 fixture.receipt("attempt_failed_before_response", "conflicting-post", "PostModelRequest", fields,
-                                attempt=ordinal, ordinals=fields["attempt_ordinals"], related_ids=["pre-response-1"])
+                                attempt=ordinal, ordinals=fields["attempt_ordinals"],
+                                related_ids=["pre-response-1"] if linked else [])
                 fixture.move_receipts_before(("conflicting-post",), "generation-response-1")
                 if ordinal:
                     self.reject(self.whole_entry(fixture))
@@ -1971,6 +1972,33 @@ class SessionUsageTests(unittest.TestCase):
         fixture.receipts.append(conflicting)
         fixture.move_receipts_before((conflicting["id"],), "generation-response-1")
         self.reject(self.whole_entry(fixture))
+
+    def test_whole_session_codex_deduplicates_exact_pre_model_deliveries(self):
+        fixture = whole_codex()
+        (clean,) = self.whole_reports(self.whole_entry(fixture))
+        repeat = deepcopy(fixture.receipt_by_id("pre-response-1"))
+        repeat["id"] = "repeated-pre"
+        fixture.receipts.append(repeat)
+        self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+
+        post_links = fixture.receipt_by_id("generation-response-1")["details"]["related_ids"]
+        post_links.append(repeat["id"])
+        self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+        post_links.pop()
+
+        fields = repeat["details"]["source_fields"]
+        original_model = fields["native_model"]
+        fields["native_model"] = "unknown-model"
+        report = self.assert_whole_incomplete(fixture)
+        self.assertEqual(clean["combined"], report["combined"])
+
+        post_links.append(repeat["id"])
+        self.reject(self.whole_entry(fixture))
+        post_links.pop()
+        fields["native_model"] = original_model
+        repeat["sequence"] = fixture.receipt_by_id("root-task-complete")["sequence"]
+        report = self.assert_whole_incomplete(fixture)
+        self.assertEqual(clean["combined"], report["combined"])
 
     def test_whole_session_codex_requires_terminal_outcome_for_every_native_pre_model_attempt(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
@@ -2663,6 +2691,18 @@ class SessionUsageTests(unittest.TestCase):
             with self.subTest(adapter=fixture.adapter):
                 fixture.fields("spawn")["native_session_id"] = "unrelated-session"
                 self.reject(self.whole_entry(fixture))
+
+    def test_whole_session_binds_agent_graph_to_the_native_owner_scope(self):
+        cases = ((whole_claude_cloud, "spawn", NEW), (whole_claude_cloud, "inventory", NEW),
+                 (whole_antigravity, "spawn", ROOT), (whole_antigravity, "inventory", CHILD))
+        for build, receipt_id, wrong_scope in cases:
+            fixture = build()
+            with self.subTest(adapter=fixture.adapter, receipt=receipt_id):
+                fixture.receipt_by_id(receipt_id)["session_id"] = wrong_scope
+                fixture.fields(receipt_id)["native_session_id"] = wrong_scope
+                report = self.assert_whole_incomplete(fixture, "missing_agent")
+                self.assertEqual(dict.fromkeys(METRICS), report["subagents"])
+                self.assertEqual(dict.fromkeys(METRICS), report["combined"])
 
     def test_whole_session_replay_withholds_only_the_affected_owner(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_antigravity()))
