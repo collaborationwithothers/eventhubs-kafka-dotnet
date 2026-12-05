@@ -848,12 +848,12 @@ esac
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, the merge_group trigger of issue #618, the Codex review gate of issue #17, and the verifier test gate of issue #728.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the verifier test gate of issue #728.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
-        '.github/workflows/dotnet-verification.yml': '369f1b3d8d87e67b6fa5d740bab47f9caf969c8031a87f074536f437724e4461',
+        '.github/workflows/dotnet-verification.yml': 'aa3bd7c345c5dbc3d76eeeada2423170cab08d714fde710f7b57ba5b416fea0c',
         '.github/workflows/scenario.yml': '716d87b96a2f5b57d249e7ed75bce1346f6fb89eddfb25d1ffc98f7c24d62357',
         '.github/workflows/sweeper.yml': 'fdff4a41ab1df0ade1c8e6d216adaeba6aba13dc6415b0b184de1101d7dc2234',
         '.github/workflows/verifier-c5-mutation.yml': '35ca316b4b016ef79e7433eb38251c1774fe04a3c819b94af07c5f916ef0e68a',

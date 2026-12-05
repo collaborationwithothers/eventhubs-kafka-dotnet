@@ -9,13 +9,14 @@ or that replace the assertion library, in C# and Python.
 It reads both commits through git only: `git rev-parse`, `git merge-base`,
 `git ls-tree -r -z --full-tree` and `git cat-file blob <object id>`. It never
 reads the working tree and never imports, compiles or executes a file it
-judges. A change whose hash scripts/verifier-test-exceptions.tsv lists passes.
+judges. It has no exception file: scripts/gate-route.py decides, from Hari's
+review of the pull request head, whether a failing run can still merge
+(docs/agents/factory-implementation.md "Merge autonomy", "Gate routing").
 
-Exit status: 0 no finding or excepted change, 1 findings, 2 error.
+Exit status: 0 no finding, 1 findings, 2 error.
 """
 
 import ast
-import hashlib
 import re
 import subprocess
 import sys
@@ -24,7 +25,6 @@ import warnings
 from collections import Counter
 
 PREFIX = "check-verifier-tests"
-EXCEPTIONS_PATH = b"scripts/verifier-test-exceptions.tsv"
 ORIGIN_MAIN = "refs/remotes/origin/main"
 OK_MODES = ("100644", "100755")
 
@@ -109,7 +109,7 @@ def read_blob(oid):
 
 
 # ----------------------------------------------------------------------------
-# Scope and the change hash (contract 4.2).
+# Scope and the changed paths (contract 4.2).
 
 def in_scope(path):
     parts = path.split(b"/")
@@ -138,20 +138,14 @@ def supported_path(path):
     return not any(ord(char) < 0x20 or ord(char) == 0x7F or char == "\\" for char in text)
 
 
-def side(entry):
-    return "- -" if entry is None else "%s %s" % (entry[0], entry[2])
-
-
-def change_listing(scope_m, scope_h):
-    lines = []
+def changed_paths(scope_m, scope_h):
+    """In-scope paths whose mode or object id differs between M and H, sorted by raw bytes."""
     changed = []
     for path in sorted(set(scope_m) | set(scope_h)):
         before, after = scope_m.get(path), scope_h.get(path)
         if (before and before[0], before and before[2]) != (after and after[0], after and after[2]):
             changed.append(path)
-            lines.append("%s\t%s\t%s\n" % (display(path), side(before), side(after)))
-    listing = "".join(lines)
-    return changed, hashlib.sha256(listing.encode("utf-8")).hexdigest()
+    return changed
 
 
 # ----------------------------------------------------------------------------
@@ -1193,26 +1187,7 @@ def py_discovery(old, new, test_file):
 
 
 # ----------------------------------------------------------------------------
-# Exceptions (contract 4.6) and the run.
-
-def parse_exceptions(data):
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        raise GateError("malformed-exceptions", "line 1")
-    hashes = set()
-    lines = text.split("\n")
-    if lines and lines[-1] == "":
-        lines.pop()
-    for number, line in enumerate(lines, 1):
-        if line == "" or line.startswith("#"):
-            continue
-        found = re.fullmatch(r"([0-9a-f]{64})\t(.*)", line)
-        if not found or not found.group(2).strip():
-            raise GateError("malformed-exceptions", "line %d" % number)
-        hashes.add(found.group(1))
-    return hashes
-
+# The run.
 
 def parse_arguments(argv):
     base = head = None
@@ -1345,22 +1320,15 @@ def run(argv):
     old_commit = merge_base(base, head)
     tree_old = list_tree(old_commit)
     tree_new = list_tree(head)
-    entry = tree_new.get(EXCEPTIONS_PATH)
-    if entry is None or entry[1] != "blob":
-        raise GateError("missing-exceptions", "scripts/verifier-test-exceptions.tsv does not exist at the head")
-    excepted_hashes = parse_exceptions(read_blob(entry[2]))
     scope_old = {path: value for path, value in tree_old.items() if in_scope(path)}
     scope_new = {path: value for path, value in tree_new.items() if in_scope(path)}
-    changed, change_hash = change_listing(scope_old, scope_new)
+    changed = changed_paths(scope_old, scope_new)
     findings = analyse(old_commit, head, tree_old, tree_new, scope_old, scope_new, changed)
     lines = sorted(findings.items)
     for path, code, subject in lines:
         print("%s: %s: %s: %s" % (PREFIX, code, path, subject))
-    print("%s: change %s: %d findings" % (PREFIX, change_hash, len(lines)))
-    excepted = change_hash in excepted_hashes
-    if excepted:
-        print("%s: change %s excepted by scripts/verifier-test-exceptions.tsv" % (PREFIX, change_hash))
-    return 0 if excepted or not lines else 1
+    print("%s: %d findings" % (PREFIX, len(lines)))
+    return 1 if lines else 0
 
 
 def main(argv):

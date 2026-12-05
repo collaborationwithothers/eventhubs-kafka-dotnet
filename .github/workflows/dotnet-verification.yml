@@ -123,6 +123,10 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,13 +135,30 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Check verifier tests against main
-        run: python3 -I scripts/check-verifier-tests.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py
+      - name: Reject weakened mutation gate inputs
+        if: ${{ !cancelled() }}
+        env:
+          PARCHWELL_EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PARCHWELL_EVENT" = merge_group ]; then
+            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --merge-group --head HEAD
+          else
+            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD
+          fi
       - name: Test the verifier test gate
         run: python3 -I -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v
       - name: Test the aggregate checker
         run: python3 -m unittest discover -s scripts/tests -p test_check_dotnet_matrix.py -v
       - name: Test the decision log
         run: python3 -m unittest discover -s scripts/tests -p test_decision_log.py -v
+      - name: Test the mutation gate input check
+        run: python3 -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v
+      - name: Test the gate routing
+        run: python3 -m unittest discover -s scripts/tests -p test_gate_route.py -v
       - name: Install pinned offline tools
         run: |
           bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci

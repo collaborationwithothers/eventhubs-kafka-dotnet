@@ -167,7 +167,11 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     public ImmutableDictionary<string, int> SubjectInstances { get; init; } = ImmutableDictionary<string, int>.Empty;
     public ImmutableDictionary<string, ConsumerStaticMembershipDeclaration> StaticMemberships { get; init; } = ImmutableDictionary<string, ConsumerStaticMembershipDeclaration>.Empty;
     public ImmutableDictionary<string, string> DebugContexts { get; init; } = ImmutableDictionary<string, string>.Empty;
+    public ImmutableDictionary<string, ConsumerPauseDeclaration> Pauses { get; init; } = ImmutableDictionary<string, ConsumerPauseDeclaration>.Empty;
 }
+
+/// <summary>The pauses of C04's C1: how long after the start line the workflow stops the subject's process with SIGSTOP, one entry per pause, and how long each stop lasts before SIGCONT (ADR-022 Amendment 1, "Pause").</summary>
+public sealed record ConsumerPauseDeclaration(ImmutableArray<int> AfterStartLineMs, int DurationMs);
 
 /// <summary>C06's static membership of a configuration: the <c>group.instance.id</c> of every subject instance and the different one of the witness (ADR-022 Amendment 1, "Static membership").</summary>
 public sealed record ConsumerStaticMembershipDeclaration(string SubjectInstanceId, string WitnessInstanceId);

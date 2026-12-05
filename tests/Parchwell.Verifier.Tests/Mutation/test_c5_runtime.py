@@ -5323,8 +5323,9 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
                         self.assertEqual({'unaccounted_inputs'}, errors())
                 changes[path]['basis'] = original[1:]
                 self.assertEqual({'unaccounted_inputs'}, errors())
-                # The basis now ends with the C04 renewal line, so the slice that dropped the last carried-forward line moves back by one.
-                changes[path]['basis'] = [*original[:-3], original[-2]]
+                # The basis now ends with the C04 member-admission line and the C04 redesign line, and both carry the C06 citation pair, so the slice that drops them
+                # and the C06 smoke line before them keeps the earlier lines and the #598 pair line and moves back by one more (issue 651, decision 7442014383).
+                changes[path]['basis'] = [*original[:-4], original[-3]]
                 self.assertEqual({'unaccounted_inputs'}, errors())
                 changes[path]['basis'] = original
 

@@ -3,7 +3,6 @@
 Every test builds its own repository, commits a base and a head, and runs the gate
 on that pair. The rows follow the test map of the approved plan for issue 728.
 """
-import hashlib
 import os
 from pathlib import Path
 import stat
@@ -15,20 +14,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "scripts" / "check-verifier-tests.py"
 PREFIX = "check-verifier-tests"
-EMPTY_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ZERO_ID = "0" * 40
 
 P = "tests/Parchwell.Verifier.Tests/Sample/SampleTests.cs"
 Q = "tests/Parchwell.Verifier.Tests/Mutation/test_sample.py"
 C5 = "tests/Parchwell.Verifier.Tests/Mutation/c5_sample.py"
 STRYKER = "tests/Parchwell.Verifier.Tests/stryker-config.json"
-EXCEPTIONS = "scripts/verifier-test-exceptions.tsv"
-EXCEPTIONS_TEXT = (
-    '# Exceptions to scripts/check-verifier-tests.py (G2 in docs/agents/factory-implementation.md "Merge autonomy").\n'
-    "# One line per excepted change: the change hash the check prints, a tab, and the issue or decision that allows it.\n"
-    "# Adding a line changes a path under scripts/, so only Hari merges it.\n"
-)
-
 P_BASE = """namespace Parchwell.Verifier.Tests.Sample;
 
 public sealed class SampleTests
@@ -92,7 +83,11 @@ B_KEY = "SampleTests.Given_Value_When_Added_Then_Next"
 C_KEY = "SampleTests.Given_Row_When_Checked_Then_Positive"
 WORKFLOW_BLOCK = (
     "      - name: Check verifier tests against main\n"
-    "        run: python3 -I scripts/check-verifier-tests.py\n"
+    "        env:\n"
+    "          GH_TOKEN: ${{ github.token }}\n"
+    "        run: python3 scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py\n"
+)
+TEST_STEP = (
     "      - name: Test the verifier test gate\n"
     "        run: python3 -I -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v\n"
 )
@@ -144,38 +139,12 @@ class Repo:
         return self.git("rev-parse", "HEAD")
 
 
-def scope_listing(repo, commit):
-    out = subprocess.run(("git", "ls-tree", "-r", "-z", "--full-tree", commit), cwd=repo.path, check=True,
-                         stdout=subprocess.PIPE).stdout
-    entries = {}
-    for record in out.split(b"\0"):
-        if not record:
-            continue
-        head, _, path = record.partition(b"\t")
-        mode, _, oid = head.split(b" ")
-        parts = path.split(b"/")
-        if len(parts) >= 3 and parts[0] == b"tests" and parts[1].startswith(b"Parchwell.Verifier"):
-            entries[path] = (mode.decode(), oid.decode())
-    return entries
-
-
-def expected_hash(repo, base, head):
-    old, new = scope_listing(repo, base), scope_listing(repo, head)
-    lines = []
-    for path in sorted(set(old) | set(new)):
-        if old.get(path) != new.get(path):
-            before = "%s %s" % old[path] if path in old else "- -"
-            after = "%s %s" % new[path] if path in new else "- -"
-            lines.append("%s\t%s\t%s\n" % (path.decode(), before, after))
-    return hashlib.sha256("".join(lines).encode()).hexdigest()
-
-
 class GateCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Repo(self.tmp.name)
-        self.base = self.repo.commit({P: P_BASE, Q: Q_BASE, STRYKER: "{}\n", EXCEPTIONS: EXCEPTIONS_TEXT})
+        self.base = self.repo.commit({P: P_BASE, Q: Q_BASE, STRYKER: "{}\n"})
         self.repo.git("update-ref", "refs/remotes/origin/main", self.base)
 
     def new_base(self, files):
@@ -193,16 +162,12 @@ class GateCase(unittest.TestCase):
     def run_pair(self, head, base=None):
         return self.run_gate("--base", base or self.base, "--head", head)
 
-    def expect(self, head, status, findings=(), base=None, extra=()):
+    def expect(self, head, status, findings=(), base=None):
         done = self.run_pair(head, base)
         lines = done.stdout.splitlines()
         self.assertEqual(done.returncode, status, done.stdout + done.stderr)
-        summary = lines[len(findings)] if len(lines) > len(findings) else ""
-        self.assertEqual(lines[:len(findings)], list(findings), done.stdout)
-        self.assertRegex(summary, r"^check-verifier-tests: change [0-9a-f]{64}: %d findings$" % len(findings))
-        self.assertEqual(lines[len(findings) + 1:], list(extra), done.stdout)
+        self.assertEqual(lines, list(findings) + ["%s: %d findings" % (PREFIX, len(findings))], done.stdout)
         self.assertEqual(done.stderr, "")
-        return summary.split()[2].rstrip(":")
 
     def expect_error(self, done, code):
         self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
@@ -216,9 +181,7 @@ class CSharpRowTests(GateCase):
 
     def test_t01_unchanged(self):
         head = self.head({})
-        done = self.run_pair(head)
-        self.assertEqual(done.returncode, 0)
-        self.assertEqual(done.stdout, "%s: change %s: 0 findings\n" % (PREFIX, EMPTY_HASH))
+        self.expect(head, 0)
 
     def test_t02_added_test(self):
         self.expect(self.p("    private static int Add",
@@ -331,9 +294,7 @@ class CSharpRowTests(GateCase):
     def test_t25_out_of_scope(self):
         other = "tests/Parchwell.Kafka.Tests/OtherTests.cs"
         base = self.new_base({other: "public class OtherTests { [Fact] public void A() { } }\n"})
-        done = self.run_pair(self.head({other: None}, parent=base))
-        self.assertEqual(done.returncode, 0)
-        self.assertEqual(done.stdout, "%s: change %s: 0 findings\n" % (PREFIX, EMPTY_HASH))
+        self.expect(self.head({other: None}, parent=base), 0, base=base)
 
     def test_t26_unterminated_literal(self):
         self.expect(self.p("Assert.Equal(2, Add(1));", 'Assert.Equal("2, Add(1));'), 1,
@@ -619,46 +580,14 @@ class PredicateCoverageTests(GateCase):
         self.expect(self.head({}, parent=base), 1, [finding("unsupported-entry", link, "-")], base=base)
 
 
-class ExceptionAndErrorTests(GateCase):
+class ErrorAndWiringTests(GateCase):
     def t4_head(self):
         return self.head({P: sub(P_BASE, A_BLOCK, "")})
 
-    def with_entry(self, parent, digest, name=EXCEPTIONS):
-        return self.head({name: EXCEPTIONS_TEXT + "%s\tissue 728 test\n" % digest}, parent=parent)
-
-    def test_t41_named_exception(self):
-        change = self.t4_head()
-        digest = expected_hash(self.repo, self.base, change)
-        head = self.with_entry(change, digest)
-        self.expect(head, 0, [finding("deleted-test-method", P, A_KEY)],
-                    extra=["%s: change %s excepted by scripts/verifier-test-exceptions.tsv" % (PREFIX, digest)])
-
-    def test_t42_differing_hash(self):
-        change = self.t4_head()
-        digest = expected_hash(self.repo, self.base, change)
-        other = digest[:-1] + ("1" if digest[-1] == "0" else "0")
-        self.expect(self.with_entry(change, other), 1, [finding("deleted-test-method", P, A_KEY)])
-
-    def test_t43_hash_ignores_out_of_scope_changes(self):
-        change = self.t4_head()
-        digest = expected_hash(self.repo, self.base, change)
-        head = self.with_entry(change, digest)
-        extra = ["%s: change %s excepted by scripts/verifier-test-exceptions.tsv" % (PREFIX, digest)]
-        noted = self.head({"docs/note.md": "note\n"}, parent=head)
-        self.assertEqual(self.expect(noted, 0, [finding("deleted-test-method", P, A_KEY)], extra=extra), digest)
-        base2 = self.head({"README.md": "unrelated\n"}, parent=self.base)
-        change2 = self.head({P: sub(P_BASE, A_BLOCK, "")}, parent=base2)
-        head2 = self.with_entry(change2, digest)
-        self.assertEqual(self.expect(head2, 0, [finding("deleted-test-method", P, A_KEY)], base=base2, extra=extra), digest)
-
-    def test_t44_malformed_exceptions(self):
-        head = self.head({EXCEPTIONS: EXCEPTIONS_TEXT + "abc\treason\n"})
-        done = self.run_pair(head)
-        self.expect_error(done, "malformed-exceptions")
-        self.assertIn("line 4", done.stderr)
-
-    def test_t45_missing_exceptions(self):
-        self.expect_error(self.run_pair(self.head({EXCEPTIONS: None})), "missing-exceptions")
+    def test_no_exception_file_excuses_a_finding(self):
+        head = self.head({P: sub(P_BASE, A_BLOCK, ""),
+                          "scripts/verifier-test-exceptions.tsv": "0" * 64 + "\tissue 728 test\n"})
+        self.expect(head, 1, [finding("deleted-test-method", P, A_KEY)])
 
     def test_t46_missing_base(self):
         head = self.head({})
@@ -699,16 +628,19 @@ class ExceptionAndErrorTests(GateCase):
         job = text[start:]
         checkout = job.index("      - name: Check out repository\n")
         step_end = job.index("      - name:", checkout + 10)
-        self.assertTrue(job[step_end:].startswith(WORKFLOW_BLOCK + "      - name: Test the aggregate checker\n"))
+        self.assertTrue(job[step_end:].startswith(WORKFLOW_BLOCK))
+        self.assertEqual(job.count(TEST_STEP), 1)
+        self.assertLess(job.index(WORKFLOW_BLOCK), job.index("      - name: Reject weakened mutation gate inputs\n"))
+        self.assertLess(job.index("      - name: Reject weakened mutation gate inputs\n"), job.index(TEST_STEP))
+        self.assertLess(job.index(TEST_STEP), job.index("      - name: Test the aggregate checker\n"))
 
     def test_t54_attributes_cannot_blind_the_gate(self):
         self.repo.git("config", "diff.blank.textconv", "sh -c true")
         self.repo.git("config", "filter.blank.smudge", "sh -c true")
         self.repo.git("config", "filter.blank.clean", "cat")
         change = self.t4_head()
-        digest = expected_hash(self.repo, self.base, change)
         head = self.head({".gitattributes": "* -diff binary diff=blank filter=blank\n"}, parent=change)
-        self.assertEqual(self.expect(head, 1, [finding("deleted-test-method", P, A_KEY)]), digest)
+        self.expect(head, 1, [finding("deleted-test-method", P, A_KEY)])
 
     def test_t58_unresolvable_head(self):
         self.expect_error(self.run_gate("--head", ZERO_ID), "missing-base")

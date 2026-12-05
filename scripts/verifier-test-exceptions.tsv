@@ -1,3 +1,0 @@
-# Exceptions to scripts/check-verifier-tests.py (G2 in docs/agents/factory-implementation.md "Merge autonomy").
-# One line per excepted change: the change hash the check prints, a tab, and the issue or decision that allows it.
-# Adding a line changes a path under scripts/, so only Hari merges it.

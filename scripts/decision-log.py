@@ -14,7 +14,8 @@ REPOSITORY = "collaborationwithothers/eventhubs-kafka-dotnet"
 HARI_ACCOUNT = "haripraghash"
 # Agent sessions post as the machine account; docs/agents/factory.md "Decision log".
 DECISION_ACCOUNTS = (HARI_ACCOUNT, "haripraghash-bot")
-# A recording comment carries this line when its decision loosens a safeguard.
+# A recording comment carries this line when its decision or approval authorizes a
+# parchwell-scenarios run; docs/agents/factory.md "Item lifecycle" step 3.
 CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
 # A control session records an engineering choice under this heading and line;
 # docs/agents/factory.md "Control session", "Engineering choices".
