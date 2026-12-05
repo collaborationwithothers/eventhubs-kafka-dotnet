@@ -12,7 +12,8 @@ internal static class ConsumerArtifactCodec
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
         // shutdown_mode is a stop scenario's (C18 or C06), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
-        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && IsStopScenario(scenarioElement.GetString());
+        // C04 alone may also carry the key so that the reader can name it consumer_record_invalid, as the plan sets (3D.3).
+        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()));
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
         Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : ""));
         Version(x, "consumer_registration"); string role = Role(x);
@@ -39,7 +40,8 @@ internal static class ConsumerArtifactCodec
         long rows=Long(x,"rows"), processed=Long(x,"messages_processed");int blobs=Int(x,"record_blobs");Require(rows>=0&&processed>=0&&blobs>=0);
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Time(x,"closed_utc"));
     }
-    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false)
+    /// <summary><paramref name="errorRows"/> admits <c>consumer_error</c> rows without the stop rows: C04 records errors and has no stop.</summary>
+    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false)
     {
         Require(bytes.Length+1<=ConsumerRecordLimits.MaximumRowBytes); using JsonDocument doc=Document(bytes,ConsumerRecordLimits.MaximumRowBytes-1);JsonElement x=doc.RootElement;
         string kind=S(x,"kind"), instance=S(x,"instance_id");long seq=Long(x,"row_sequence");Require(seq>=0);Version(x,kind);
@@ -65,7 +67,7 @@ internal static class ConsumerArtifactCodec
                 return new(kind,instance,seq,Time(x,"event_utc"),Source:source,Outcome:outcome,ErrorCode:error,ErrorReason:reason,Submitted:submitted,Offsets:offsets);
             case "stop_observed" when stopRows:
                 Shape(x,common+"event_utc");return new(kind,instance,seq,Time(x,"event_utc"));
-            case "consumer_error" when stopRows:
+            case "consumer_error" when stopRows||errorRows:
                 Shape(x,common+"source error_code is_fatal reason event_utc");string errorSource=S(x,"source");Require(errorSource is "consume" or "error_handler");
                 string errorText=S(x,"reason");Require(errorText.Length<=MaximumReasonUnits);
                 return new(kind,instance,seq,Time(x,"event_utc"),Source:errorSource,ErrorCode:Int(x,"error_code"),ErrorReason:errorText,IsFatal:Bool(x,"is_fatal"));

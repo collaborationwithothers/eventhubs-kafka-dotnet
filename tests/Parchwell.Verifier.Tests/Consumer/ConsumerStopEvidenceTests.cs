@@ -23,6 +23,18 @@ public sealed class ConsumerStopEvidenceTests
         JsonNode.Parse(ConsumerJudgement.Evaluate(ConsumerSuccessorJudgementTests.Build(), F.Read()).Consumer.GetRawText())!.AsObject();
 
     // V12 (plan c06-run 6.3)
+    // C06 has no C04 key: a C06 block that carries one fails J3 (plan c04-run V11).
+    [Theory]
+    [InlineData("member_consumer_errors", """{"witness":0,"subject_1":0}""")]
+    [InlineData("rebalance_events", """{"witness":{"assigned":0,"revoked":0,"lost":0},"subject_1":{"assigned":0,"revoked":0,"lost":0}}""")]
+    [InlineData("restart_rebalance", "[]")]
+    public void Given_C06BlockWithAC04Key_When_Read_Then_Rejected(string key, string json)
+    {
+        JsonObject block = C06Block();
+        block[key] = JsonNode.Parse(json);
+        Assert.Null(ReadBlock(block, "C06"));
+    }
+
     [Fact]
     public void Given_CompleteC06Block_When_Read_Then_Accepted() => Assert.NotNull(ReadBlock(C06Block(), "C06"));
 

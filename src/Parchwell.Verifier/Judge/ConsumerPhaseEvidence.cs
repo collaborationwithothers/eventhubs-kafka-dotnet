@@ -43,6 +43,9 @@ internal static partial class ConsumerEvidenceRules
         "witness_assigned_slow_partition_during_slow", "witness_takeover_microseconds", "subject_commit_entries_after_lost"
     ];
 
+    /// <summary>The three keys of C04, projected after those of <c>ProjectedNames</c>.</summary>
+    private static readonly string[] RebalanceNames = ["member_consumer_errors", "rebalance_events", "restart_rebalance"];
+
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
 
@@ -51,6 +54,11 @@ internal static partial class ConsumerEvidenceRules
 
     /// <summary>True for the scenario whose subject is replaced by a successor: its stop blocks have three members and carry <c>witness_rebalance</c> and <c>successor_same_partitions</c>.</summary>
     internal static bool CarriesSuccessor(string? scenarioId) => scenarioId == "C06";
+
+    /// <summary>
+    /// True for the scenario whose complete blocks carry <c>member_consumer_errors</c> and <c>rebalance_events</c>, and, with a kill count, <c>restart_rebalance</c>, in place of <c>reassignment</c>: C04.
+    /// </summary>
+    internal static bool CarriesRebalance(string? scenarioId) => scenarioId == "C04";
 
     /// <summary>True for a scenario whose complete kill blocks carry <c>subject_commit_coverage</c>.</summary>
     internal static bool CarriesCommitCoverage(string? scenarioId) => scenarioId == "C10";
@@ -95,10 +103,11 @@ internal static partial class ConsumerEvidenceRules
         if (fullBlock) expected.AddRange(["schema_version", "members", "partitions", "diagnostics"]);
         if (complete) expected.Add("counts");
         if (complete && CarriesMembership(scenarioId)) expected.Add("membership");
-        if (complete && (hasKill || CarriesStop(scenarioId))) expected.Add("reassignment");
+        if (complete && (hasKill && !CarriesRebalance(scenarioId) || CarriesStop(scenarioId))) expected.Add("reassignment");
         if (complete && CarriesStop(scenarioId)) expected.AddRange(["shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop"]);
         if (complete && CarriesSuccessor(scenarioId)) expected.AddRange(["witness_rebalance", "successor_same_partitions"]);
         if (complete && hasKill && CarriesCommitCoverage(scenarioId)) expected.Add("subject_commit_coverage");
+        if (complete && CarriesRebalance(scenarioId)) expected.AddRange(hasKill ? ["member_consumer_errors", "rebalance_events", "restart_rebalance"] : ["member_consumer_errors", "rebalance_events"]);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -118,10 +127,11 @@ internal static partial class ConsumerEvidenceRules
             counts = ReadCounts(e.GetProperty("counts"));
             if (counts is null) return null;
             if (CarriesMembership(scenarioId) && !ValidMembership(e.GetProperty("membership"))) return null;
-            if ((hasKill || CarriesStop(scenarioId)) && !ValidReassignment(e.GetProperty("reassignment"), CarriesSuccessor(scenarioId))) return null;
+            if ((hasKill && !CarriesRebalance(scenarioId) || CarriesStop(scenarioId)) && !ValidReassignment(e.GetProperty("reassignment"), CarriesSuccessor(scenarioId))) return null;
             if (CarriesStop(scenarioId) && !ValidStopKeys(e, CarriesSuccessor(scenarioId))) return null;
             if (CarriesSuccessor(scenarioId) && !ValidSuccessorKeys(e)) return null;
             if (hasKill && CarriesCommitCoverage(scenarioId) && !ValidCommitCoverage(e.GetProperty("subject_commit_coverage"))) return null;
+            if (CarriesRebalance(scenarioId) && !ValidRebalanceKeys(e, hasKill)) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e));
@@ -206,6 +216,41 @@ internal static partial class ConsumerEvidenceRules
         return e.GetProperty("successor_same_partitions").ValueKind is JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null;
     }
 
+    /// <summary>
+    /// The three keys of C04: <c>member_consumer_errors</c> and <c>rebalance_events</c> keyed by the witness and subject instances 1 to S, and, with a kill count,
+    /// <c>restart_rebalance</c> with one entry for each of instances 2 to S in order.
+    /// </summary>
+    private static bool ValidRebalanceKeys(JsonElement e, bool withRestarts)
+    {
+        JsonElement errors = e.GetProperty("member_consumer_errors"), events = e.GetProperty("rebalance_events");
+        if (errors.ValueKind != JsonValueKind.Object) return false;
+        // C0 has three subject instances and a kill count; C1 has one and none.
+        int subjects = withRestarts ? 3 : 1;
+        string[] members = ["witness", .. Enumerable.Range(1, subjects).Select(index => $"subject_{index}")];
+        if (!HasExactly(errors, members) || members.Any(member => !NonnegativeCount(errors.GetProperty(member)))) return false;
+        if (!HasExactly(events, members)) return false;
+        foreach (string member in members)
+        {
+            JsonElement counts = events.GetProperty(member);
+            if (!HasExactly(counts, ["assigned", "revoked", "lost"]) || !NonnegativeCount(counts.GetProperty("assigned")) ||
+                !NonnegativeCount(counts.GetProperty("revoked")) || !NonnegativeCount(counts.GetProperty("lost"))) return false;
+        }
+        if (!withRestarts) return true;
+        JsonElement restarts = e.GetProperty("restart_rebalance");
+        if (restarts.ValueKind != JsonValueKind.Array || restarts.GetArrayLength() != subjects - 1) return false;
+        int expectedInstance = 2;
+        foreach (JsonElement entry in restarts.EnumerateArray())
+        {
+            if (!HasExactly(entry, ["instance", "registered_to_assigned_microseconds", "witness_assigned", "witness_revoked", "witness_lost"])) return false;
+            JsonElement instance = entry.GetProperty("instance"), microseconds = entry.GetProperty("registered_to_assigned_microseconds");
+            if (instance.ValueKind != JsonValueKind.Number || !instance.TryGetInt32(out int number) || number != expectedInstance++) return false;
+            if (microseconds.ValueKind != JsonValueKind.Null && !NonnegativeCount(microseconds)) return false;
+            if (!NonnegativeCount(entry.GetProperty("witness_assigned")) || !NonnegativeCount(entry.GetProperty("witness_revoked")) ||
+                !NonnegativeCount(entry.GetProperty("witness_lost"))) return false;
+        }
+        return true;
+    }
+
     private static bool NonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long value) && value >= 0;
 
     private static bool ValidCommitCoverage(JsonElement e)
@@ -286,7 +331,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames)
+            foreach (string name in ProjectedNames.Concat(RebalanceNames))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

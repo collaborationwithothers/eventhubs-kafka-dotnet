@@ -24,7 +24,7 @@ internal sealed record ConsumerProcessingPlan
     public bool RecordsConsumerErrors { get; init; }
     // The static group member ID of C06's C1 configuration; null for a dynamic member.
     public string? GroupInstanceId { get; init; }
-    // The librdkafka debug contexts of C06's members, which make each member's log show its group role; null for every other item.
+    // The librdkafka debug contexts a scenario declares for its members (C06 and C04), which make each member's log show its group role; null when none is declared.
     public string? DebugContexts { get; init; }
     public IReadOnlyDictionary<string, string> ConsumerSettings { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
