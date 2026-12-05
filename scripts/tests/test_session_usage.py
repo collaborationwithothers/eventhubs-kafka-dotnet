@@ -123,6 +123,26 @@ def cloud_child_path():
     ]
 
 
+def cloud_observed_pair(span, request, log_span, uncached, cached, written, output, **attribution):
+    model, log = cloud_pair(span, request, log_span, uncached, cached, written, output, **attribution)
+    model["metadata"].update({
+        "gen_ai.response.id": request,
+        "success": True,
+        "native_request_attempt_count": 1,
+        "native_request_event_ordinals": [1],
+        "input_tokens": uncached,
+        "cache_read_tokens": cached,
+        "cache_creation_tokens": written,
+        "output_tokens": output,
+    })
+    model["metrics"]["prompt_cache_creation_tokens"] = written
+    return model, log
+
+
+def cloud_observed(*rows):
+    return {"producer_version": "2.1.337", "data": list(rows)}
+
+
 def antigravity_step(index, raw_input, output, cached):
     return {
         "type": "PLANNER_RESPONSE",
@@ -133,6 +153,24 @@ def antigravity_step(index, raw_input, output, cached):
         "input_tokens": raw_input,
         "output_tokens": output,
         "cache_read_tokens": cached,
+    }
+
+
+def antigravity_status(conversation, uncached, cached, output):
+    return {
+        "conversation_id": conversation,
+        "input_tokens": uncached,
+        "cache_read_input_tokens": cached,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": output,
+    }
+
+
+def antigravity_observed(conversation, steps, statuses):
+    return {
+        "conversations": [{"conversation_id": conversation, "transcript": steps}],
+        "step_updates": [],
+        "cache_status_updates": statuses,
     }
 
 
@@ -776,6 +814,219 @@ class SessionUsageTests(unittest.TestCase):
         self.assertIn("missing_agent", anti["agents"][1]["reasons"])
         for group in ("subagents", "combined"):
             self.assertEqual(dict.fromkeys(METRICS), anti[group])
+
+    def observed_session(self, source, *, adapter, **session_options):
+        versions = {
+            "claude-cloud": "braintrust-observed-v2",
+            "antigravity-local": "1.5.25",
+        }
+        return {
+            **self.session(source, adapter=adapter, **session_options),
+            "source_version": versions[adapter],
+        }
+
+    def assert_usage(self, actual, *, steps, input_tokens, output_tokens, cache_reads, cache_writes):
+        self.assertEqual({
+            **dict.fromkeys(METRICS),
+            "model_steps": steps,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "cached_input_tokens": cache_reads,
+            "cache_write_input_tokens": cache_writes,
+        }, actual)
+
+    def test_qualified_observed_version_dispatch(self):
+        legacy = self.native_examples()
+        previous, *_ = self.report(*legacy)
+        upgraded = {**legacy[0], "source_version": "2.1.337"}
+        (report,) = self.report(upgraded)
+        self.assertEqual({**previous, "source_version": "2.1.337"}, report)
+        self.reject({**upgraded, "source_version": "2.1.338"})
+
+        cloud = cloud_observed()
+        conversation = "conversation-001"
+        anti = antigravity_observed(conversation, [], [])
+        for adapter, root, source in (
+            ("claude-cloud", "synthetic-root", cloud),
+            ("antigravity-local", conversation, anti),
+        ):
+            (report,) = self.report(self.observed_session(source, adapter=adapter, root=root))
+            self.assertEqual(dict.fromkeys(METRICS), report["main"])
+            for key in source:
+                with self.subTest(adapter=adapter, missing=key):
+                    missing_key = {name: value for name, value in source.items() if name != key}
+                    self.reject(self.observed_session(missing_key, adapter=adapter, root=root))
+            with self.subTest(adapter=adapter, extra="unexpected"):
+                self.reject(self.observed_session({**source, "unexpected": None}, adapter=adapter, root=root))
+        self.reject(self.observed_session({**cloud, "producer_version": "2.1.336"}, adapter="claude-cloud"))
+
+    def test_antigravity_observed_cache_accounting(self):
+        root = "conversation-001"
+        first = antigravity_status(root, 2056, 14981, 163)
+        second = antigravity_status(root, 2248, 14988, 21)
+        steps = [antigravity_step(1, 2056, 163, 14981), antigravity_step(3, 2248, 21, 14988)]
+
+        def session(statuses, transcript=None):
+            source = antigravity_observed(root, steps if transcript is None else transcript, statuses)
+            return self.observed_session(source, adapter="antigravity-local", root=root)
+
+        (report,) = self.report(session([first, second]))
+        self.assert_usage(report["main"], steps=2, input_tokens=34273, output_tokens=184,
+                          cache_reads=29969, cache_writes=0)
+        (replayed,) = self.report(session([first, second, deepcopy(first)]))
+        self.assertEqual(report, replayed)
+        (with_unknown,) = self.report(session([first, second, {**first, "cache_creation_input_tokens": None}]))
+        self.assertEqual(report, with_unknown)
+
+        for label, statuses in (
+            ("missing", [first]),
+            ("unmatched", [first, {**second, "input_tokens": 2249}]),
+            ("partial triple", [first, {**second, "input_tokens": None}]),
+            ("positive cache creation", [first, {**second, "cache_creation_input_tokens": 1}]),
+            ("unknown cache creation", [first, {**second, "cache_creation_input_tokens": None}]),
+        ):
+            with self.subTest(status=label):
+                (report,) = self.report(session(statuses))
+                self.assert_usage(report["main"], steps=2, input_tokens=None, output_tokens=184,
+                                  cache_reads=29969, cache_writes=None)
+
+        (report,) = self.report(session([first, deepcopy(first)], [steps[0], {**steps[0], "step_index": 3}]))
+        self.assert_usage(report["main"], steps=2, input_tokens=None, output_tokens=326,
+                          cache_reads=29962, cache_writes=None)
+        self.reject(session([first, second, {**first, "cache_creation_input_tokens": 1}]))
+        self.reject(session([first, second, {**first, "conversation_id": "undeclared-conversation"}]))
+        for value in (False, -1, 0.0, "0"):
+            with self.subTest(malformed_count=value):
+                self.reject(session([first, {**second, "cache_creation_input_tokens": value}]))
+
+    def test_cloud_observed_response_identity_and_native_usage(self):
+        first, first_log = cloud_observed_pair("span-first", "request-first", "log-first", 2, 90267, 577, 178)
+        second, second_log = cloud_observed_pair("span-second", "request-second", "log-second", 4, 90135, 132, 268)
+        second["metadata"]["agent_id"] = None
+        classifier, _ = cloud_observed_pair("span-classifier", "request-classifier", "log-classifier",
+                                            232, 7010, 0, 237, source="agent_classifier", agent="")
+
+        def session(*rows):
+            return self.observed_session(cloud_observed(*rows), adapter="claude-cloud")
+
+        sdk_rows = (first, first_log, second, second_log)
+        (report,) = self.report(session(*sdk_rows, classifier))
+        self.assert_usage(report["main"], steps=3, input_tokens=188359, output_tokens=683,
+                          cache_reads=187412, cache_writes=709)
+        replay = {**classifier, "span_id": "span-classifier-replay"}
+        (replayed,) = self.report(session(*sdk_rows, classifier, replay))
+        self.assertEqual(report, replayed)
+
+        disagreeing = deepcopy(classifier)
+        disagreeing["metadata"]["output_tokens"] = 236
+        missing_bucket = deepcopy(classifier)
+        del missing_bucket["metrics"]["prompt_cache_creation_tokens"]
+        disagreeing_log = deepcopy(first_log)
+        disagreeing_log["metadata"]["output_tokens"] = 179
+        for label, rows in (
+            ("mismatched span buckets", (*sdk_rows, disagreeing)),
+            ("missing span bucket", (*sdk_rows, missing_bucket)),
+            ("mismatched log bucket", (first, disagreeing_log, second, second_log, classifier)),
+        ):
+            with self.subTest(usage=label):
+                (report,) = self.report(session(*rows))
+                self.assert_usage(report["main"], steps=3, input_tokens=None, output_tokens=None,
+                                  cache_reads=None, cache_writes=None)
+
+        request_mismatch = deepcopy(classifier)
+        request_mismatch["metadata"]["request_id"] = "request-other"
+        self.reject(session(*sdk_rows, request_mismatch))
+        self.reject(session(*sdk_rows, classifier, {**disagreeing, "span_id": replay["span_id"]}))
+        self.reject(session(*sdk_rows, classifier, disagreeing_log))
+        malformed = deepcopy(classifier)
+        malformed["metadata"]["input_tokens"] = True
+        self.reject(session(*sdk_rows, malformed))
+
+        unmapped = deepcopy(classifier)
+        unmapped["metadata"]["query_source_safe"] = "unrecognized"
+        (report,) = self.report(session(unmapped))
+        self.assertEqual(dict.fromkeys(METRICS), report["main"])
+        self.assertIn("unverified_mapping", report["reasons"])
+
+    def test_cloud_observed_owned_child_response(self):
+        root, child = "synthetic-root", "agent-001"
+        main, main_log = cloud_observed_pair("span-model-root", "request-root", "log-root", 5, 2, 3, 4)
+        child_model, child_log = cloud_observed_pair(
+            "span-model-child", "request-child", "span-002", 5, 2, 3, 4,
+            parent="span-002", source="agent.builtin.general-purpose", agent=child,
+        )
+
+        def session(*rows):
+            return self.observed_session(cloud_observed(*rows), adapter="claude-cloud",
+                                         root=root, agents=[root, child])
+
+        graph = cloud_child_path()
+        (report,) = self.report(session(main, main_log, child_model, child_log, *graph))
+        agent = next(entry for entry in report["agents"] if entry["agent_id"] == child)
+        self.assertEqual(root, agent["parent_agent_id"])
+        self.assertEqual(report["subagents"], agent["metrics"])
+        for group in ("main", "subagents"):
+            self.assert_usage(report[group], steps=1, input_tokens=10, output_tokens=4,
+                              cache_reads=2, cache_writes=3)
+        self.assert_usage(report["combined"], steps=2, input_tokens=20, output_tokens=8,
+                          cache_reads=4, cache_writes=6)
+
+        unlinked = {**child_model, "span_parents": []}
+        (unresolved,) = self.report(session(main, main_log, unlinked, child_log, *graph))
+        agent = next(entry for entry in unresolved["agents"] if entry["agent_id"] == child)
+        self.assertIsNone(agent["parent_agent_id"])
+        self.assertEqual(report["main"], unresolved["main"])
+        self.assertEqual(dict.fromkeys(METRICS), unresolved["combined"])
+        self.assertIn("unverified_mapping", unresolved["reasons"])
+
+        conflicting = deepcopy(child_model)
+        conflicting["metadata"]["request_id"] = "request-root"
+        conflicting["metadata"]["gen_ai.response.id"] = "request-root"
+        self.reject(session(main, main_log, conflicting, *graph))
+        conflicting["metadata"]["success"] = False
+        self.reject(session(main, main_log, conflicting, *graph))
+
+    def test_cloud_unqualified_completion_and_delivery(self):
+        main, log = cloud_observed_pair("span-model-root", "request-root", "log-root", 5, 2, 3, 4)
+
+        def session(row):
+            return self.observed_session(cloud_observed(main, log, row), adapter="claude-cloud")
+
+        replay = {**main, "span_id": "span-root-replay"}
+        for key in ("request_id", "gen_ai.response.id"):
+            with self.subTest(missing_identity=key):
+                delivery = deepcopy(replay)
+                del delivery["metadata"][key]
+                (report,) = self.report(session(delivery))
+                self.assertEqual(dict.fromkeys(METRICS), report["main"])
+
+        second, _ = cloud_observed_pair("span-model-second", "request-second", "log-second", 5, 2, 3, 4)
+        for missing in ("success", "native_request_attempt_count", "native_request_event_ordinals"):
+            with self.subTest(missing_completion=missing):
+                row = deepcopy(second)
+                del row["metadata"][missing]
+                (report,) = self.report(session(row))
+                self.assertEqual(dict.fromkeys(METRICS), report["main"])
+
+        for evidence in (
+            {"success": False},
+            {"native_request_attempt_count": 2, "native_request_event_ordinals": [1, 2]},
+            {"native_request_event_ordinals": [2]},
+        ):
+            with self.subTest(unqualified=evidence):
+                row = {**second, "metadata": {**second["metadata"], **evidence}}
+                (report,) = self.report(session(row))
+                self.assertEqual(dict.fromkeys(METRICS), report["main"])
+
+        for evidence in (
+            {"success": "true"},
+            {"native_request_attempt_count": 0},
+            {"native_request_attempt_count": True},
+            {"native_request_event_ordinals": 1},
+            {"native_request_event_ordinals": [True]},
+        ):
+            with self.subTest(malformed=evidence):
+                self.reject(session({**second, "metadata": {**second["metadata"], **evidence}}))
 
 
 if __name__ == "__main__":

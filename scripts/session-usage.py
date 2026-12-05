@@ -2,7 +2,7 @@
 """Summarize verified observations in explicit, versioned session exports."""
 
 import argparse
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -17,10 +17,10 @@ import sys
 MAX_EXPORT_BYTES = 100 * 1024 * 1024
 MAX_RECORDS = 100_000
 VERSIONS = {
-    "claude-local": "2.1.331",
-    "codex-local": "0.171.0-alpha.13",
-    "claude-cloud": "braintrust-observed-v1",
-    "antigravity-local": "1.5.24",
+    "claude-local": ("2.1.331", "2.1.337"),
+    "claude-cloud": ("braintrust-observed-v1", "braintrust-observed-v2"),
+    "codex-local": ("0.171.0-alpha.13",),
+    "antigravity-local": ("1.5.24", "1.5.25"),
 }
 ROLES = {"planning", "plan-check", "implementation", "control", "review"}
 ALIAS = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -37,6 +37,11 @@ CLAUDE_LOCAL_TOKEN_FIELDS = ("input_tokens", "output_tokens", "cached_input_toke
 METRIC_FIELDS = ("model_steps", "user_requests", *TOKEN_FIELDS)
 LOG_TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens")
 SPAN_TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "prompt_cached_tokens")
+SPAN_TOKEN_FIELDS_V2 = (*SPAN_TOKEN_FIELDS, "prompt_cache_creation_tokens")
+ANTIGRAVITY_STATUS_FIELDS = (
+    "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
+)
+UNKNOWN_TOKENS = (None,) * len(TOKEN_FIELDS)
 
 
 class InvalidInput(Exception):
@@ -64,6 +69,18 @@ class Observation:
     steps: int | None
     model: str | None
     tokens: tuple[int | None, ...]
+
+
+@dataclass(frozen=True)
+class CloudModel:
+    agent: str | None
+    request: str | None
+    source: str | None
+    model: str | None
+    usage: tuple[int | None, ...]
+    response: str | None = None
+    raw_usage: tuple[int | None, ...] = ()
+    completion: tuple[bool | None, int | None, tuple[int, ...] | None] | None = None
 
 
 @dataclass
@@ -289,7 +306,7 @@ def build_sessions(manifest, worktrees):
 
 
 def load_export(session):
-    if VERSIONS[session.adapter] != session.version:
+    if session.version not in VERSIONS[session.adapter]:
         raise SourceError
     data = read_bytes(session.path, MAX_EXPORT_BYTES)
     if hashlib.sha256(data).hexdigest() != session.sha256:
@@ -442,6 +459,46 @@ def codex_local(session, data):
     return window
 
 
+def positive_count(value):
+    number = count(value)
+    if number == 0:
+        raise SourceError
+    return number
+
+
+def cloud_model(row, metadata, session):
+    observed_v2 = session.version == "braintrust-observed-v2"
+    agent = metadata.get("agent_id")
+    if agent is not None and not (observed_v2 and agent == ""):
+        agent = verify_membership(identifier(agent), session)
+    else:
+        agent = None
+    request = metadata.get("request_id")
+    request = None if request is None else identifier(request)
+    source = metadata.get("query_source_safe")
+    source = None if source is None else identifier(source)
+    model = recorded_model(metadata.get("native_model"))
+    if not observed_v2:
+        return CloudModel(agent, request, source, model, token_values(row.get("metrics"), SPAN_TOKEN_FIELDS))
+
+    response = metadata.get("gen_ai.response.id")
+    response = None if response is None else identifier(response)
+    if response is not None and request is not None and response != request:
+        raise SourceError
+    success = metadata.get("success")
+    attempts = metadata.get("native_request_attempt_count")
+    ordinals = metadata.get("native_request_event_ordinals")
+    completion = (
+        None if success is None else flag(success),
+        None if attempts is None else positive_count(attempts),
+        None if ordinals is None else tuple(map(positive_count, list_of(ordinals))),
+    )
+    return CloudModel(
+        agent, request, source, model, token_values(row.get("metrics"), SPAN_TOKEN_FIELDS_V2),
+        response, token_values(metadata, LOG_TOKEN_FIELDS), completion,
+    )
+
+
 def cloud_graph(rows, session):
     graph = {}
     models = {}
@@ -463,15 +520,7 @@ def cloud_graph(rows, session):
         parents = () if parent_ids is None else tuple(map(identifier, list_of(parent_ids)))
         indexed(graph, span, (kind, name, parents))
         if kind == "llm":
-            agent_id = metadata.get("agent_id")
-            agent = None if agent_id is None else verify_membership(identifier(agent_id), session)
-            request = metadata.get("request_id")
-            request = None if request is None else identifier(request)
-            source = metadata.get("query_source_safe")
-            source = None if source is None else identifier(source)
-            model = recorded_model(metadata.get("native_model"))
-            usage = token_values(row.get("metrics"), SPAN_TOKEN_FIELDS)
-            indexed(models, span, (agent, request, source, model, usage))
+            indexed(models, span, cloud_model(row, metadata, session))
 
     check_cycles({span: parents for span, (_, _, parents) in graph.items()})
     return graph, models, logs
@@ -502,17 +551,23 @@ def cloud_usage(span, log):
 
 def claude_cloud(session, data):
     window = Window()
+    observed_v2 = session.version == "braintrust-observed-v2"
+    if observed_v2 and object_of(data, {"producer_version", "data"})["producer_version"] != "2.1.337":
+        raise SourceError
     rows = list_of(required(data, "data"))
     guard_length(rows)
     graph, models, logs = cloud_graph(rows, session)
     if any(name == "claude_code.interaction" for _, name, _ in graph.values()):
         window.native_agents.add(session.root)
+    if observed_v2:
+        return cloud_observed_responses(window, session, graph, models, logs)
     requests = {}
-    for span, (agent, request, source, model, usage) in models.items():
-        if source == "agent_classifier":
+    for span, response in models.items():
+        agent = response.agent
+        if response.source == "agent_classifier":
             window.reasons.add("unverified_mapping")
             continue
-        if agent is None and source == "sdk":
+        if agent is None and response.source == "sdk":
             agent = session.root
         elif agent is not None and cloud_child_resolves(graph, span):
             indexed(window.parents, agent, session.root)
@@ -521,13 +576,49 @@ def claude_cloud(session, data):
             continue
 
         window.native_agents.add(agent)
-        log = logs.get(request, token_values(None, LOG_TOKEN_FIELDS))
-        observation = Observation(None, model, cloud_usage(usage, log))
-        if request is None:
+        log = logs.get(response.request, token_values(None, LOG_TOKEN_FIELDS))
+        observation = Observation(None, response.model, cloud_usage(response.usage, log))
+        if response.request is None:
             window.observations[agent].append(observation)
         else:
-            indexed(requests, request, (agent, observation))
+            indexed(requests, response.request, (agent, observation))
     for agent, observation in requests.values():
+        window.observations[agent].append(observation)
+    return window
+
+
+def cloud_span_usage(model, log):
+    raw = model.raw_usage
+    if None in raw or (log is not None and raw != log):
+        return UNKNOWN_TOKENS
+    uncached, output, cached, written = raw
+    normalized = (uncached + cached + written, output, cached, written)
+    return (*normalized, None) if normalized == model.usage else UNKNOWN_TOKENS
+
+
+def cloud_observed_responses(window, session, graph, models, logs):
+    responses = {}
+    for span, model in models.items():
+        agent = model.agent
+        if agent is None and model.source in {"sdk", "agent_classifier"}:
+            agent = session.root
+        elif agent is not None and cloud_child_resolves(graph, span):
+            indexed(window.parents, agent, session.root)
+        else:
+            window.reasons.add("unverified_mapping")
+            continue
+
+        window.native_agents.add(agent)
+        if model.request is None or model.response is None:
+            window.observations[agent].append(Observation(None, model.model, UNKNOWN_TOKENS))
+        else:
+            indexed(responses, model.response, (agent, model))
+
+    for identity, (agent, model) in responses.items():
+        if model.completion == (True, 1, (1,)):
+            observation = Observation(1, model.model, cloud_span_usage(model, logs.get(identity)))
+        else:
+            observation = Observation(None, model.model, UNKNOWN_TOKENS)
         window.observations[agent].append(observation)
     return window
 
@@ -536,8 +627,26 @@ def antigravity_usage(value):
     return token_values(value, ("input_tokens", "output_tokens", "cache_read_tokens"))
 
 
+def antigravity_cache_status(session, events, snapshots):
+    triples = Counter((agent, usage) for (agent, _), (_, usage) in events.items())
+    verified_writes = {}
+    for raw in snapshots:
+        row = object_of(raw, {"conversation_id", *ANTIGRAVITY_STATUS_FIELDS})
+        agent = verify_membership(identifier(row["conversation_id"]), session)
+        uncached, output, cached, written = token_values(row, ANTIGRAVITY_STATUS_FIELDS)
+        usage = (uncached, output, cached)
+        key = (agent, usage)
+        if None not in usage and written is not None and triples[key] == 1:
+            indexed(verified_writes, key, written)
+    return verified_writes
+
+
 def antigravity_local(session, data):
     window = Window()
+    snapshots = []
+    if session.version == "1.5.25":
+        object_of(data, {"conversations", "step_updates", "cache_status_updates"})
+        snapshots = list_of(data["cache_status_updates"])
     conversations = list_of(required(data, "conversations"))
     updates = list_of(required(data, "step_updates"))
     transcripts = []
@@ -546,7 +655,7 @@ def antigravity_local(session, data):
         agent = verify_membership(identifier(required(item, "conversation_id")), session)
         window.native_agents.add(agent)
         transcripts.append((agent, list_of(required(item, "transcript"))))
-    guard_length(conversations, updates, *(rows for _, rows in transcripts))
+    guard_length(conversations, updates, snapshots, *(rows for _, rows in transcripts))
     events = {}
     for agent, rows in transcripts:
         for raw in rows:
@@ -575,8 +684,13 @@ def antigravity_local(session, data):
         if any(a is not None and b is not None and a != b for a, b in zip(usage, native)):
             raise SourceError
 
-    for (agent, _), (model, (_, output, cached)) in events.items():
-        window.observations[agent].append(Observation(1, model, (None, output, cached, None, None)))
+    verified_writes = antigravity_cache_status(session, events, snapshots) if snapshots else {}
+    for (agent, _), (model, usage) in events.items():
+        uncached, output, cached = usage
+        zero_write = verified_writes.get((agent, usage)) == 0
+        inclusive = uncached + cached if zero_write else None
+        tokens = (inclusive, output, cached, 0 if zero_write else None, None)
+        window.observations[agent].append(Observation(1, model, tokens))
     return window
 
 
@@ -663,14 +777,13 @@ def session_report(session):
 
 
 def main(argv=None):
+    sources = "; ".join(f"{adapter} {', '.join(versions)}" for adapter, versions in VERSIONS.items())
     parser = Parser(
         description=__doc__, allow_abbrev=False,
         epilog=(
             "Read 1 to 4 sessions with up to 8 agents and one export each. "
             "Each export is limited to 100,000 records and 100 MiB. "
-            "Supported adapter/source versions: claude-local 2.1.331; "
-            "claude-cloud braintrust-observed-v1; codex-local 0.171.0-alpha.13; "
-            "antigravity-local 1.5.24. Reports cover observed windows. "
+            f"Supported adapter/source versions: {sources}. Reports cover observed windows. "
             "Unknown fields are null. Exit 3 emits an incomplete report; "
             "exit 2 means invalid input and exit 4 means a source error. "
             "Exit 0 for a measurement is reserved for complete data."
