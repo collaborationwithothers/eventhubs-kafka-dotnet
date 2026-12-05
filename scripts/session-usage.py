@@ -2453,23 +2453,28 @@ def whole_reconcile_native_responses(session, receipts):
             continue
         whole_record_response_evidence(session, row, known, outcome)
 
-    # A Claude transcript fragment may omit request IDs but repeat a proved message.
-    messages = defaultdict(list)
-    if claude and unidentified:
-        for response in native_responses:
-            known = evidence[response]
+    # A durable Claude message can identify conflicting evidence even when the
+    # native request is missing. Only a proved native response can cover a step.
+    message_responses = {}
+    if claude:
+        for response, known in evidence.items():
             message = known.get("native_message_id")
             if message is not None:
-                messages[known["owner"], known["scope"], message].append(response)
+                indexed(message_responses, (known["owner"], known["scope"], message), response)
+    message_evidence = defaultdict(dict)
     unidentified_owners = set()
     for row, witness, outcome in unidentified:
         owner = row["owner_id"]
-        key = (owner, row["session_id"], whole_fields(row)["native_message_id"])
-        matches = messages.get(key, ()) if witness else ()
-        if len(matches) == 1:
-            whole_record_response_evidence(session, row, evidence[matches[0]], outcome)
+        message = whole_fields(row)["native_message_id"]
+        response = None
+        if claude and message is not None:
+            key = (owner, row["session_id"], message)
+            response = message_responses.get(key)
+            known = evidence[response] if response is not None else message_evidence[key]
+            whole_record_response_evidence(session, row, known, outcome)
         else:
             whole_tokens(row, session)
+        if not witness or response not in native_responses:
             unidentified_owners.add(owner)
     unmatched_owners = {evidence[response]["owner"] for response in corroborated_responses - native_responses}
     return native_rows, unmatched_owners, unidentified_owners

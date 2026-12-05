@@ -2408,6 +2408,46 @@ class SessionUsageTests(unittest.TestCase):
                 details["usage"]["output_tokens"] += 1
                 self.reject(self.whole_entry(fixture))
 
+    def test_whole_session_compares_repeated_claude_messages_without_a_native_generation(self):
+        cases = ((whole_claude_cloud, "witness-request-1", "ordinary-stop"),
+                 (whole_claude_cloud, "witness-request-2", "child-stop"),
+                 (whole_claude_local, "witness-request-1", "stop"),
+                 (whole_claude_local, "witness-request-3", "child-stop"))
+        for build, witness_id, before in cases:
+            (clean,) = self.whole_reports(self.whole_entry(build()))
+            for known_request in (None, "orphan-request"):
+                fixture = build()
+                with self.subTest(adapter=fixture.adapter, witness=witness_id, request=known_request):
+                    first = deepcopy(fixture.receipt_by_id(witness_id))
+                    first["id"] = "orphan-message-first"
+                    fields = first["details"]["source_fields"]
+                    fields.update(native_message_id="orphan-message", native_request_id=known_request,
+                                  native_response_id=known_request)
+                    second = deepcopy(first)
+                    second["id"] = "orphan-message-second"
+                    second_fields = second["details"]["source_fields"]
+                    second_fields.update(native_request_id=None, native_response_id=None)
+                    fixture.receipts.extend((first, second))
+                    fixture.move_receipts_before((first["id"], second["id"]), before)
+
+                    report = self.assert_whole_incomplete(fixture, "missing_model_steps")
+                    unaffected = "subagents" if first["owner_id"] == ROOT else "main"
+                    self.assertEqual(clean[unaffected], report[unaffected])
+                    self.assertIsNone(report["combined"]["model_steps"])
+
+                    second_fields["token_counters"][1] += 1
+                    second["details"]["usage"]["output_tokens"] += 1
+                    self.reject(self.whole_entry(fixture))
+                    second_fields["token_counters"][1] -= 1
+                    second["details"]["usage"]["output_tokens"] -= 1
+
+                    second_fields["terminal_status"] = "interrupted"
+                    self.reject(self.whole_entry(fixture))
+                    second_fields["terminal_status"] = fields["terminal_status"]
+                    if known_request is not None:
+                        second_fields.update(native_request_id="other-request", native_response_id="other-request")
+                        self.reject(self.whole_entry(fixture))
+
     def test_whole_session_antigravity_compares_raw_partition_without_a_total(self):
         for uncached_difference in (0, 1):
             with self.subTest(uncached_difference=uncached_difference):
