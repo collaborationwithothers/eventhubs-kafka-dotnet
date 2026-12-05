@@ -94,8 +94,8 @@ VERIFY_DEADLINE_SECONDS = 750
 POD_READ_SECONDS = 30  # the C18 and C06 read of the subject's pod
 STREAM_STOP_SECONDS = 25  # the bounded stop of the watch (15 s) and of the log stream (10 s)
 POD_DELETE_SECONDS = 60  # the command bound of the pod delete
-# C04 in phase C1 only (docs/operations/consumer-workflow.md "C04 C1 repeat"): the workflow stops the subject's process twice with SIGSTOP and resumes it
-# with SIGCONT, so that its session times out (plan c04-redesign 3.7). The values are policy values of decision 7438691182, not measurements.
+# C04 in phase C1 only (docs/operations/consumer-workflow.md "Order of one repeat", the C04 phase C1 bullet): the workflow stops the subject's process twice with SIGSTOP and resumes it
+# with SIGCONT, so that its session times out (plan c04-redesign 3.7). The 60 s, 150 s, 15 s, 10.0 s and 20.0 s are policy values of decision 7438691182; the exec bound, the retries and their spacing are set by plan 3.7. None is a measurement.
 PAUSE_SCENARIOS = ("C04",)
 PAUSE_PHASE = "C1"
 PAUSE_AFTER_START_LINE_SECONDS = (60, 150)  # scenarios/C04/scenario.yaml, configurations.C1.pause.after_start_line_ms divided by 1000; a test compares
@@ -143,7 +143,8 @@ def worst_case_seconds(scenario, phase="C0"):
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
     Run as a script, this module prints the sums for C01, C18, C06 and C04; docs/operations/consumer-workflow.md records them.
-    The C04 sum is the C0 repeat. A C04 C1 repeat is a C01 repeat plus the pause thread, which runs beside the load generator (phase="C1").
+    The C04 sum is the C0 repeat. A C04 C1 repeat is a C01 repeat plus the pause thread, which runs beside the load generator (phase="C1"). The sum does not count the 30 s command bound
+    of the pod read before the start line, because the plan fixes the sum (plan c04-redesign 3.7 P4); with it a C1 repeat is 30 s longer, still within the reserve.
     For C04 phase C0 it does not count the 30 s command bound of each end-confirmation
     read (instance_confirm_end), because the plan fixes the sum.
     """
@@ -671,7 +672,7 @@ class ConsumerRepeats:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             stream.write(text)
 
-    # -- the C04 phase C1 pauses (docs/operations/consumer-workflow.md "C04 C1 repeat") ---------------------------------------------
+    # -- the C04 phase C1 pauses (docs/operations/consumer-workflow.md "Order of one repeat", the C04 phase C1 bullet) ---------------------------------------------
 
     def pause_repeat(self):
         """True for a repeat whose subject is paused twice: C04 in phase C1."""
