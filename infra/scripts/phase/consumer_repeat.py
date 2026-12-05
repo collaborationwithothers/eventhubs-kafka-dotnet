@@ -108,14 +108,18 @@ PAUSE_CONT_RETRY_SECONDS = 5
 PAUSE_FAILED = "consumer_pause_failed"
 PAUSE_DIALECT = "c04_pause"
 PAUSE_PROGRAM = "Parchwell.Enrichment"
-# Run inside the subject's container by `bash -c`. They match only a process whose program (first `cmdline` field) has the basename of the worker;
-# the exec's own bash has the first field `bash`, so it cannot match. Zero or several matches exit 3.
+# Run inside the subject's container by `bash -c`. A process matches when its program (first `cmdline` field) has the basename of the worker, or
+# the basename `dotnet` and the second field is exactly the worker's library: the published image's entrypoint is
+# ["dotnet", "/app/Parchwell.Enrichment.dll"] (decision 7443482174). The exec's own bash has the first field `bash`, so it cannot match.
+# Zero or several matches exit 3.
 STOP_SCRIPT = """m=""
 for d in /proc/[0-9]*; do
   p=${d#/proc/}
   [ "$p" = "$$" ] && continue
-  IFS= read -r -d '' a0 < "$d/cmdline" 2>/dev/null || continue
-  [ "${a0##*/}" = "Parchwell.Enrichment" ] && m="$m $p"
+  a0="" a1=""
+  { IFS= read -r -d '' a0; IFS= read -r -d '' a1; } 2>/dev/null < "$d/cmdline"
+  b=${a0##*/}
+  if [ "$b" = "Parchwell.Enrichment" ] || { [ "$b" = "dotnet" ] && [ "$a1" = "/app/Parchwell.Enrichment.dll" ]; }; then m="$m $p"; fi
 done
 set -- $m
 [ "$#" -eq 1 ] || exit 3
@@ -123,8 +127,10 @@ echo "$1"
 date +%s.%N
 kill -STOP "$1"
 """
-CONT_SCRIPT = """IFS= read -r -d '' a0 < "/proc/$1/cmdline" || exit 3
-[ "${a0##*/}" = "Parchwell.Enrichment" ] || exit 3
+CONT_SCRIPT = """a0="" a1=""
+{ IFS= read -r -d '' a0; IFS= read -r -d '' a1; } 2>/dev/null < "/proc/$1/cmdline"
+b=${a0##*/}
+[ "$b" = "Parchwell.Enrichment" ] || { [ "$b" = "dotnet" ] && [ "$a1" = "/app/Parchwell.Enrichment.dll" ]; } || exit 3
 date +%s.%N
 kill -CONT "$1"
 """
