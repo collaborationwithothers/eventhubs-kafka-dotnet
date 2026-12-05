@@ -1,6 +1,6 @@
 # Plan: narrow-reads (issue 684)
 
-Revision: r1. Base commit: `main` at `49404c69a453ca54209d9a3318a179aabe442874`.
+Revision: r2. Base commit: `main` at `49404c69a453ca54209d9a3318a179aabe442874`.
 
 This plan changes one file, the `repo-review` skill. A cold review of a governance diff stops reading AGENTS.md, CLAUDE.md and the factory files in full. It reads instead the sections the diff touches, the sections those sections cite, and the sections that cite them, found by a recorded `git grep`.
 
@@ -94,12 +94,12 @@ Insert this section after the rubric table and before `## Report`, with one blan
 
 Build this set when the review scope touches a file under `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `.agents/skills/`, `.claude/` or `.codex/`. A section is the text from a line that starts with `## ` to the next such line or the end of the file, its `###` subsections included. Text before the first such line is the file's preamble.
 
-1. Touched sections. In `AGENTS.md`, `CLAUDE.md` and each Markdown file under `docs/agents/`, every section or preamble that holds a line the diff adds, removes or changes: a removed line is located on the comparison revision and an added line on the reviewed revision. Every other touched file is read in full.
+1. Touched sections. In `AGENTS.md`, `CLAUDE.md` and each Markdown file under `docs/agents/`, every section or preamble that holds a line the diff adds, removes or changes: a removed line is located on the comparison revision and an added line on the reviewed revision. Every other touched file under `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `.agents/skills/`, `.claude/` or `.codex/` is read in full.
 2. Cited sections. Every section that a touched section, or a touched file read in full, names by its heading, in its own file or another.
 3. Citing sections. Every section of `AGENTS.md`, `CLAUDE.md` and each Markdown file under `docs/agents/`, and every file under `.agents/skills/`, `.claude/` and `.codex/`, that contains a search key below. Read a matching section of those Markdown files; read a matching file under the three directories in full. Find the matches with `git grep -n -F -e <key> <revision> -- AGENTS.md CLAUDE.md docs/agents .agents/skills .claude .codex`, run once with `origin/main` as `<revision>` and once with the reviewed revision, using `--cached` in place of `<revision>` when the reviewed revision is the staged index.
 4. Skills rules. AGENTS.md "Skills" when the scope touches a file under `.agents/skills/` or `.claude/skills/`.
 
-The search keys of a touched section are its heading on the comparison revision and on the reviewed revision, each cut before the first ` (` and written in double quotes, such as `"Item lifecycle"`, and the same heading as a link anchor: `#`, then the heading in lower case with each space replaced by `-` and every character other than a letter, digit or `-` removed, such as `#item-lifecycle`. A preamble has no search key. The search keys of a touched file read in full are its path from the repository root and, for a skill or agent definition, its name: the skill's directory name or the agent file's name without its extension, such as `plan-check`.
+The headings of a touched section are its `## ` heading and the `### ` heading of each subsection that holds a line the diff adds, removes or changes, each taken on the comparison revision and on the reviewed revision. Each heading gives two search keys: the heading cut before the first ` (` and written in double quotes, such as `"Item lifecycle"` or `"Merge rule"`; and the cut heading as a link anchor: `#`, then the cut heading in lower case with each space replaced by `-` and every character other than a letter, digit or `-` removed, such as `#item-lifecycle` or `#deferred-work-in-plans`. A touched line in AGENTS.md "Hard safety rules" adds the key `hard safety rule`. A preamble has no search key. The search keys of a touched file read in full are its path from the repository root and, for a skill or agent definition, its name: the skill's directory name or the agent file's name without its extension, such as `plan-check`.
 
 Apply items 2 and 3 once, to the touched sections and files only, not to the sections they bring in. When a touched section cannot be located, or a search fails, read that file in full and say so in the report. Rubric row 1 and the row for a file that a rule elsewhere cites by name still apply.
 ```
@@ -117,6 +117,7 @@ When the scope has a governance read set, list its touched sections, each `git g
 - R1. WHEN the pull request is opened THEN `git diff --name-only origin/main...HEAD` prints exactly `.agents/skills/repo-review/SKILL.md`.
 - R2. WHEN the skill on the branch is compared with the base commit THEN the only differences are C1 to C5, applied literally at the places named; no other line of the file changes.
 - R3. WHEN a governance read set is built for the diff of the issue 412 pull request's first reviewed revision, by the procedure C4 states, THEN it contains the sections that hold the evidence of the two cross-section findings in section 7 ("Test map", T2). WHEN it does not THEN the implementer stops under the stop rule; the plan's design has failed its own test.
+- R6. WHEN a touched line sits in a `###` subsection, such as an AGENTS.md GOVERNANCE rule, THEN C4 gives that subsection's heading as search keys, and the citing sections found include those that cite the rule as `GOVERNANCE "<rule>"` (T5).
 - R4. WHEN the cold review of this pull request runs THEN it applies the rubric of `origin/main`, with full reads, not the narrowed rubric this pull request introduces (invariant I2).
 - R5. WHEN the skill's step 2 sentence about applying the `origin/main` version of a changed document is read on the branch THEN it is unchanged.
 
@@ -147,28 +148,34 @@ No automated test covers skill prose, and this plan adds none. The checks are ac
   - Finding round 1 item 1 (line 75, "plan-pr check before plan comment exists"): the contradiction is between the plan-pr skill and factory.md "Item lifecycle" step 3. Both must be in the set; both are touched.
   - Pass: both evidence sections are in the set. The implementer records the commands, their match counts and the set in the PR implementation notes.
 - T3 (I2). Before spawning the cold reviewer, the two `git diff --quiet` commands of I2 exit 0 and 1. The implementer records both exit statuses in the self-review record.
+- T5 (R6). Search keys for a touched GOVERNANCE rule, run on `main` at the base commit `49404c69a453ca54209d9a3318a179aabe442874` with the C4 `git grep` command. For a diff touching a line in AGENTS.md "Merge rule", C4 gives the headings `GOVERNANCE (approved by Hari; ...)` and `Merge rule`, so the keys are `"GOVERNANCE"`, `#governance`, `"Merge rule"` and `#merge-rule`. Expected: key `"Merge rule"` matches 14 lines and `#merge-rule` 0, including `CLAUDE.md` line 36, `docs/agents/factory-implementation.md` lines 31 and 68 and `docs/agents/factory.md` line 130, so CLAUDE.md "Merging", factory-implementation.md "Escalation" and "Sequence to start the factory", and factory.md "Item lifecycle" are citing sections. For a diff touching a line in AGENTS.md "Hard safety rules", the key `hard safety rule` matches 21 lines, including `CLAUDE.md` lines 20, 24 and 57, so CLAUDE.md "Model bindings" and "Handoffs" are citing sections. For a diff touching factory.md "Deferred work in plans", the key `#deferred-work-in-plans` matches 2 lines, `docs/agents/factory.md` lines 135 and 179. The implementer runs these three searches and records the commands and counts in the PR implementation notes; a different count is recorded with the matching lines, and a missing listed line fails R6.
 - T4. `npm run check:docs` on the branch: no warning on a line this pull request changes.
 
 Planning-time evidence for T2: a scratch script, not committed, computed touched sections from `git diff -U0` hunk headers and citing sections from `git grep -n -F` of the keys on both revisions, with `##` sections as defined in C4. Output: touched as listed; keys `"Authority reads"`, `"Item lifecycle"`, `"Rules"`, `implement-plan`, `plan-check`, `plan-checker`, `plan-pr`; citing sections not already touched: `.agents/skills/repo-review/SKILL.md`, AGENTS.md "Before opening a pull request", AGENTS.md "Skills", factory.md "Execution and review record", factory.md "Item state file". The script did not compute cited sections (C4 item 2) or link-anchor keys, so T2 lists only lower bounds for the set.
 
 Byte comparison, measured by script on 2026-12-05 at `ea97817a92f762421a85ede04433a34617c129a7`, one diff only: AGENTS.md, CLAUDE.md and factory.md in full total 80,303 bytes. The touched and citing sections of AGENTS.md and factory.md, the factory.md preamble and AGENTS.md GOVERNANCE total 45,971 bytes, before cited sections and before CLAUDE.md sections. Bytes are not tokens, and one diff is not a sample: the saving per review is not measured. "Item lifecycle" alone is a large share of factory.md, so a diff that touches it keeps most of that file in the set.
 
-## 8. Plan-check questions (docs/agents/factory.md "Item lifecycle" step 1)
+## 8. Deployment assumptions
+
+None. The plan changes skill prose only and relies on no deployed container, image, chart or runtime. The one tool it relies on, `git grep -F`, runs in the reviewer's own session (`.claude/agents/repo-reviewer.md` grants `Bash`).
+
+## 9. Plan-check questions (docs/agents/factory.md "Item lifecycle" step 1)
 
 - (a) Effort that scales with a number unknown at planning time: the T2 replay scales with the number of `git grep` matches, bounded by the six fixed paths at two revisions. No cap is needed: it is one replay of one diff. The cold review of this pull request follows docs/agents/pull-requests.md rule 8's budget.
 - (b) Stricter than the parent: there is no parent plan. Against the issue's proposal, the plan is stricter in three places: it adds cited sections (C4 item 2), it adds AGENTS.md "Skills" for skill diffs (C4 item 4), and its `items/` row names four sections the issue did not. Reasons: a touched section's own citations are the rules it relies on, and a wrong citation is a cross-section contradiction that a search for citing sections alone cannot reach; "Skills" holds the rule that round 1 item 4 of pull request 413 broke; the `items/` additions are in C3. All three are under "Open questions for Hari", question 1.
 - (c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: T2 depends on commits `4163cd1afcfb4a3564c80f0eda9aff76cb0a9fe0` and `ea97817a92f762421a85ede04433a34617c129a7`, both reachable from `origin` (fetched in this session; `ea97817a92` is the first commit of pull request 413 per the pull request's commit list), and on items/412/receipt.md on `main`. No deployment assumption.
 
-## 9. Acceptance commands
+## 10. Acceptance commands
 
 1. `git diff --name-only origin/main...HEAD` prints `.agents/skills/repo-review/SKILL.md` only (R1).
 2. The T1 script prints `identical` (R2, R5, I1).
-3. The T2 replay finds AGENTS.md "Skills" and factory.md "Item lifecycle" and the plan-pr skill in the set (R3); commands and counts recorded in the PR implementation notes.
+3. The T5 searches find the listed lines (R6).
+3a. The T2 replay finds AGENTS.md "Skills" and factory.md "Item lifecycle" and the plan-pr skill in the set (R3); commands and counts recorded in the PR implementation notes.
 4. The T3 exit statuses 0 and 1 are recorded before the reviewer is spawned (R4, I2).
 5. `npm run check:docs` shows no warning on a changed line (T4).
 6. Hosted CI and Codex review per docs/agents/pull-requests.md "Verification gates" step 3 and AGENTS.md GOVERNANCE "Merge rule". Docs-only change: "Verification gates" step 1 does not apply.
 
-## 10. Sources
+## 11. Sources
 
 - Issue 684 body; comment 7433079258 (control action, start of this session).
 - `.agents/skills/repo-review/SKILL.md` on `main` at the base commit, lines 13, 23 to 25, 33, 37.
@@ -180,12 +187,12 @@ Byte comparison, measured by script on 2026-12-05 at `ea97817a92f762421a85ede044
 - Issue 687 body and decision 7404348154 (not adopted on issue 684; context for question 2).
 - Pull request 418 description, "Least sure about": the earlier narrowing of rubric row 1 (issue 414) named the same risk for non-process diffs.
 
-## 11. Open questions for Hari
+## 12. Open questions for Hari
 
 1. Stricter than the proposal. The plan adds three things the issue did not ask for: cited sections (C4 item 2), AGENTS.md "Skills" for skill diffs (C4 item 4), and four more sections in the `items/` row (C3). Recommendation: keep all three. Alternative: the issue's narrower set, touched and citing sections only, which saves more bytes and would miss a contradiction between a touched section and a section it cites. An approval of this revision adopts the plan as written.
 2. Landing order. Issue 687 places this item after issues 682 (catch-up script and turn and token collector) and 683 (fast CI checks), both open, and its decision 7404348154 says each item lands alone and is measured with the 682 collector before the next starts. No comment on issue 684 adopts that decision. Does implementation of this plan wait for 682 and 683 to land and for the collector's baseline? Recommendation: yes; adopt the 687 order in the approval or a decision on this issue. Alternative: implement now, and measure afterwards without a baseline.
 3. Strength of the test. T2 shows that the narrowed set contains the evidence sections of two past findings. It does not show that a reviewer reading only that set reports them. A live replay, a cold review of the pull request 413 round 1 diff under the narrowed rubric, would show that, at the cost of one reviewer run per replayed diff. Recommendation: the static check in T2 only. Alternative: add one live replay to the acceptance commands, which is a revision of this plan.
 
-## 12. Stop rule
+## 13. Stop rule
 
 The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract (C1 to C5), a requirement or the scope, when T2 does not find both evidence sections, or when `main` changes `.agents/skills/repo-review/SKILL.md` after the base commit so that a literal "replace" text in section 3 no longer occurs exactly once.
