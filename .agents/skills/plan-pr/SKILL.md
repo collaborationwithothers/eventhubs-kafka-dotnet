@@ -58,3 +58,11 @@ Each rule applies when the plan has the case it names. The plan-check skill veri
 3. **Live assumptions.** Each deployment assumption under factory.md "Item lifecycle" step 3 states how its evidence was taken: on an already-open or a fresh connection, and idle or under load.
 4. **Size estimate.** For each pull request, estimate the changed lines and files, labelled an estimate under AGENTS.md hard safety rule 11. Size is reported, not enforced: no session trims code to meet a number.
 5. **Base commit.** The plan names the full SHA of the `main` commit it was written against.
+6. **Model evaluation sample size.** A model evaluation is work that runs AI models on a set of graded cases to compare them or to decide which model a role uses. A plan for one states, before it authorizes any spend on the evaluation:
+   - (a) the bar: the pass rate each model is judged against, and how one case is graded pass or fail;
+   - (b) what result separates the models at that bar, and the interval method and confidence level used, citing a source for the method's formula;
+   - (c) the number of cases needed to separate the models at that bar: the smallest count of distinct cases at which the outcome the plan assumes meets (b), with that assumed outcome, the formula, and its value at that count and at one case fewer, computed by script under docs/agents/pull-requests.md rule 4. Repeated runs of one case do not count as extra cases;
+   - (d) the estimated cost of running that count on every model compared, labelled an estimate with its basis and date under AGENTS.md hard safety rule 11;
+   - (e) the line `The evaluation is not run if that count is unaffordable.`
+
+   The plan proposes no run when fewer distinct cases exist than (c) needs, or when (d) exceeds a spend cap that the plan's authorities set; it states the shortfall and lists the choice under "Open questions for Hari". Otherwise Hari's approval of the plan, which states the count and its cost, is the judgement that the count is affordable. Hari's example: "about 35 all-pass cases for a 90% lower bound at 95% confidence" ([#697 decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) item 2). Basis: [#720](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720).
