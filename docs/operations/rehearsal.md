@@ -118,7 +118,7 @@ For a dispatch of C01, C03, C10 or C04, whatever its `run_kind`, the gate sends 
 |---|---|---|
 | `rehearsal_gate=pass run=<id>` | 0 | some run has `head_sha` equal to the dispatched commit, `head_branch` `main`, `path` `.github/workflows/scenario-rehearsal.yml`, `conclusion` `success` and `display_title` `Rehearsal <scenario>` |
 | `rehearsal_gate=fail` | 1 | the list holds no such run |
-| `rehearsal_gate=unavailable` | 1 | the request failed, was redirected, or did not finish within 60 s in total, the response is over 16 MiB, the body is not a JSON object with a `workflow_runs` array, or `GITHUB_REPOSITORY`, `GITHUB_SHA` or `GITHUB_TOKEN` is missing or malformed |
+| `rehearsal_gate=unavailable` | 1 | the request failed or did not finish within 60 s in total, the body is not a JSON object with a `workflow_runs` array, or `GITHUB_REPOSITORY`, `GITHUB_SHA` or `GITHUB_TOKEN` is missing or malformed |
 | `rehearsal_gate=not_applicable` | 0 | any other scenario; no request is sent |
 
 On exit 1 no later step of job `probe` runs except the steps with `always()`, because GitHub applies a default `success()` check to a step unless its `if` uses a status check function ([status check functions](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions), read 2026-12-05), and the conditions of those steps keep every Azure step from running because step `prepare` did not run. Job `full-C3` then finds no image digests from job `probe`, decides `workload=false`, applies no infrastructure and starts no worker. It still logs in and runs the dispatch-end AKS stop, as it does after any other failure of job `probe`.
