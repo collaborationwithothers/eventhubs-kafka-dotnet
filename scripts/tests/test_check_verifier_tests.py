@@ -83,6 +83,7 @@ B_KEY = "SampleTests.Given_Value_When_Added_Then_Next"
 C_KEY = "SampleTests.Given_Row_When_Checked_Then_Positive"
 WORKFLOW_BLOCK = (
     "      - name: Check verifier tests against main\n"
+    "        if: ${{ !cancelled() }}\n"
     "        env:\n"
     "          GH_TOKEN: ${{ github.token }}\n"
     "        run: python3 scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py\n"
@@ -626,13 +627,14 @@ class ErrorAndWiringTests(GateCase):
         text = (ROOT / ".github" / "workflows" / "dotnet-verification.yml").read_text(encoding="utf-8")
         start = text.index("  dotnet-verification:\n    name: .NET verification\n")
         job = text[start:]
+        mutation = job.index("      - name: Reject weakened mutation gate inputs\n")
         checkout = job.index("      - name: Check out repository\n")
-        step_end = job.index("      - name:", checkout + 10)
-        self.assertTrue(job[step_end:].startswith(WORKFLOW_BLOCK))
-        self.assertEqual(job.count(TEST_STEP), 1)
-        self.assertLess(job.index(WORKFLOW_BLOCK), job.index("      - name: Reject weakened mutation gate inputs\n"))
-        self.assertLess(job.index("      - name: Reject weakened mutation gate inputs\n"), job.index(TEST_STEP))
-        self.assertLess(job.index(TEST_STEP), job.index("      - name: Test the aggregate checker\n"))
+        self.assertLess(checkout, mutation)
+        self.assertEqual(job.count(WORKFLOW_BLOCK + TEST_STEP), 1)
+        gate = job.index(WORKFLOW_BLOCK + TEST_STEP)
+        self.assertLess(mutation, gate)
+        self.assertLess(gate, job.index("      - name: Test the aggregate checker\n"))
+        self.assertIn("      issues: read\n      pull-requests: read\n    steps:\n", job)
 
     def test_t54_attributes_cannot_blind_the_gate(self):
         self.repo.git("config", "diff.blank.textconv", "sh -c true")
