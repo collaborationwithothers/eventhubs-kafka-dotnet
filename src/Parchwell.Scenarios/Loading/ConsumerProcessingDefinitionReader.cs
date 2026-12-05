@@ -26,7 +26,7 @@ internal static class ConsumerProcessingDefinitionReader
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances and debug contexts).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id == "C18";
         var isStaticItem = definition.Id == "C06";
@@ -272,7 +272,7 @@ internal static class ConsumerProcessingDefinitionReader
         debugContexts[id] = DebugContexts;
     }
 
-    // C04 C1: pause holds exactly after_start_line_ms, the flow sequence of the two start offsets, and duration_ms.
+    // C04 C1: pause holds exactly after_start_line_ms, the sequence of the two start offsets, and duration_ms.
     private static ConsumerPauseDeclaration? ReadPause(NodeValidation validation, InputNode node, string path)
     {
         if (node is not MapNode pauseMap || pauseMap.Fields.Count != 2 ||

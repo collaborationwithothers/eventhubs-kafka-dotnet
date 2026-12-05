@@ -9,7 +9,7 @@ namespace Parchwell.LoadGen.Tests.Host;
 
 #pragma warning disable CA1707 // Repository test naming convention.
 
-// C04's load schedule (docs/blueprint.md ADR-022 Amendment 1): its committed profile keeps the load running until every partition has received a
+// C04's load schedule (plan c04-redesign, items/651/plan-c04-redesign.md, 3.1, 3.2 and requirement D5): its committed profile keeps the load running until every partition has received a
 // document after the last restart of the subject, so the witness can process and commit one before its window ends.
 public sealed class C04LoadScheduleTests
 {

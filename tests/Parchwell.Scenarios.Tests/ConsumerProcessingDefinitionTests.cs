@@ -109,6 +109,13 @@ public sealed class ConsumerProcessingDefinitionTests
     }
 
     [Fact]
+    public async Task Given_APauseUnderAnotherItemsC1_When_Loading_Then_FailsAsShape()
+    {
+        var yaml = Replace(Text("scenarios/C01/scenario.yaml"), "    C1:\n      kill_count: 1", "    C1:\n      kill_count: 1\n      pause: {after_start_line_ms: [60000, 150000], duration_ms: 15000}");
+        await Reject("C01", yaml, Text("scenarios/profiles/c01-consumer.yaml"), "consumer_processing_shape|consumer_processing.configurations.C1");
+    }
+
+    [Fact]
     public async Task Given_ConsumerProcessingOnAnotherItem_When_Loading_Then_FailsAsUnexpected()
     {
         var yaml = Text("scenarios/B04/scenario.yaml") + "consumer_processing:\n  window_ms: 360000\n";
