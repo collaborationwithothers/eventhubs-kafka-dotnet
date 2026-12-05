@@ -1614,8 +1614,9 @@ class C04InstanceTests(unittest.TestCase):
         state = json.loads((self.private / 'phase.json').read_text())
         state['phase'] = 'C1'
         (self.private / 'phase.json').write_text(json.dumps(state))
-        self.run_repeats()
+        self.assertEqual(1, self.run_repeats())  # this fake lists no subject pod, so P0 fails: the verifier is not attempted (consumer_pause_failed)
         self.assertEqual(SIX, [record['mode'] for record in self.state()['modes'] if record['repeat'] == 1])
+        self.assertEqual('consumer_pause_failed', self.records()['verify']['reason'])
         self.assertEqual([], self.fake.events)  # no instance thread: no subject command is the C04 chain's
         self.assertEqual((7200, 5100), consumer_repeat.budget('C04', 'C1'))
         self.assertEqual(0, self.records()['consumer-subject']['wait'])
