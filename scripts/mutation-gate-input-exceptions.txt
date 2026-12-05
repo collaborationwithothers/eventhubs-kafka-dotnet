@@ -1,0 +1,4 @@
+# Exceptions to scripts/mutation-gate-inputs.py, read from the head commit.
+# One line per excused change: <sha256 of the change's diff> <path>
+# Hash: python3 scripts/mutation-gate-inputs.py hash --base <base> --head <head> --path <path>
+# Adding a line is a change under scripts/, so Hari merges it.
