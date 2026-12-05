@@ -533,6 +533,92 @@ class PythonRowTests(GateCase):
                               finding("changed-test-dependency", Q, "SampleTests.test_cases")])
 
 
+class PredicateCoverageTests(GateCase):
+    """One case per predicate of contract 4.4 that no table row of the plan exercises."""
+
+    def add_to_p(self, member, base_text=P_BASE):
+        return self.head({P: sub(base_text, "    private static int Add", member + "\n    private static int Add")})
+
+    def test_csharp_skip_markers(self):
+        markers = ("new { SkipUnless = 1 }", "new { SkipWhen = 1 }", "new { SkipType = 1 }",
+                   "new { SkipExceptions = 1 }", 'Assert.SkipUnless(true, "x")', 'Assert.SkipWhen(true, "x")',
+                   'new SkipException("x")', "Assert.DynamicSkipToken", '"$XunitDynamicSkip$x"')
+        for marker in markers:
+            with self.subTest(marker=marker):
+                self.expect(self.add_to_p("    private static readonly object Marker = %s;\n" % marker), 1,
+                            [finding("added-skip", P, "-")])
+
+    def test_python_skip_markers(self):
+        tail = "                self.assertGreater(value, 0)\n"
+        for marker in ("unittest.skipIf", "unittest.skipUnless", "unittest.expectedFailure",
+                       "__unittest_expecting_failure__", "__unittest_skip_why__"):
+            with self.subTest(marker=marker):
+                head = self.head({Q: sub(Q_BASE, tail, tail + "\n    def test_new(self):\n        marker = %s\n" % marker)})
+                self.expect(head, 1, [finding("added-skip", Q, "-")])
+
+    def test_csharp_ignored_directives_and_module_target(self):
+        text = "#pragma warning disable CS0000\n#nullable enable\n#region r\n#endregion\n" + P_BASE
+        self.expect(self.head({P: text}), 0)
+        path = "tests/Parchwell.Verifier.Tests/Sample/Module.cs"
+        self.expect(self.head({path: "[module: System.Obsolete]\n"}), 1, [finding("changed-test-discovery", path, "-")])
+
+    def test_csharp_assert_shadowing_forms(self):
+        path = "tests/Parchwell.Verifier.Tests/Sample/Shadow.cs"
+        for text in ("namespace Parchwell.Assert.Sample;\n", "using Assert = System.Console;\n"):
+            with self.subTest(text=text):
+                self.expect(self.head({path: text}), 1, [finding("shadowed-assert", path, "-")])
+
+    def test_project_and_lock_files_are_accepted(self):
+        self.expect(self.head({"tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "<Project />\n",
+                               "tests/Parchwell.Verifier.Tests/packages.lock.json": "{}\n"}), 0)
+
+    def test_csharp_setup_members_are_dependencies(self):
+        for name in ("Dispose", "InitializeAsync"):
+            with self.subTest(name=name):
+                member = "    public void %s() { Add(0); }\n" % name
+                text = sub(P_BASE, "    private static int Add", member + "\n    private static int Add")
+                base = self.new_base({P: text})
+                head = self.head({P: sub(text, "Add(0);", "Add(1);")}, parent=base)
+                self.expect(head, 1, [finding("changed-test-dependency", P, A_KEY),
+                                      finding("changed-test-dependency", P, C_KEY),
+                                      finding("changed-test-dependency", P, B_KEY)], base=base)
+
+    def test_python_setup_members_are_dependencies(self):
+        members = {
+            "tearDown": "    def tearDown(self):\n        self.base = 0\n\n",
+            "setUpClass": "    @classmethod\n    def setUpClass(cls):\n        cls.base = 0\n\n",
+        }
+        for name, member in members.items():
+            with self.subTest(name=name):
+                text = sub(Q_BASE, "class SampleTests(unittest.TestCase):\n", "class SampleTests(unittest.TestCase):\n" + member)
+                base = self.new_base({Q: text})
+                head = self.head({Q: sub(text, "= 0", "= 1")}, parent=base)
+                self.expect(head, 1, [finding("changed-test-dependency", Q, "SampleTests.test_add"),
+                                      finding("changed-test-dependency", Q, "SampleTests.test_cases")], base=base)
+        text = sub(Q_BASE, "class SampleTests", "def setUpModule():\n    add(0)\n\n\nclass SampleTests")
+        base = self.new_base({Q: text})
+        head = self.head({Q: sub(text, "add(0)", "add(1)")}, parent=base)
+        self.expect(head, 1, [finding("changed-test-dependency", Q, "SampleTests.test_add"),
+                              finding("changed-test-dependency", Q, "SampleTests.test_cases")], base=base)
+
+    def test_class_data_and_qualified_fact(self):
+        member = ("    [Theory]\n    [ClassData(typeof(object))]\n    public void Given_Class_When_Run_Then_Ok(int x)\n    {\n"
+                  "        Assert.True(x > 0);\n    }\n\n    [Xunit.Fact]\n    public void Given_Qualified_When_Run_Then_Ok()\n"
+                  "    {\n        Assert.True(true);\n    }\n")
+        text = sub(P_BASE, "    private static int Add", member + "\n    private static int Add")
+        base = self.new_base({P: text})
+        head1 = self.head({P: sub(text, "    [ClassData(typeof(object))]\n", "")}, parent=base)
+        self.expect(head1, 1, [finding("deleted-test-case", P, "SampleTests.Given_Class_When_Run_Then_Ok")], base=base)
+        head2 = self.head({P: sub(text, "    [Xunit.Fact]\n    public void Given_Qualified_When_Run_Then_Ok()\n"
+                                         "    {\n        Assert.True(true);\n    }\n", "")}, parent=base)
+        self.expect(head2, 1, [finding("deleted-test-method", P, "SampleTests.Given_Qualified_When_Run_Then_Ok")], base=base)
+
+    def test_existing_unsupported_entry_is_still_reported(self):
+        link = "tests/Parchwell.Verifier.Tests/Sample/Link.cs"
+        base = self.new_base({link: ("link", "SampleTests.cs")})
+        self.expect(self.head({}, parent=base), 1, [finding("unsupported-entry", link, "-")], base=base)
+
+
 class ExceptionAndErrorTests(GateCase):
     def t4_head(self):
         return self.head({P: sub(P_BASE, A_BLOCK, "")})

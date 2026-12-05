@@ -290,7 +290,7 @@ def scan_literal(text, index):
 
 
 def lex_csharp(text):
-    if text.startswith("﻿"):
+    if text.startswith("\ufeff"):
         text = text[1:]
     kinds, texts = [], []
     directives = Counter()
@@ -1266,11 +1266,11 @@ def analyse(commit_old, commit_new, tree_old, tree_new, scope_old, scope_new, ch
         return None
 
     # Rules 11 and 12.
+    for path, after in scope_new.items():
+        if after[0] not in OK_MODES or after[1] != "blob" or not supported_path(path):
+            findings.add(display(path), "unsupported-entry", "-")
     for path in changed:
         shown = display(path)
-        before, after = scope_old.get(path), scope_new.get(path)
-        if after is not None and (after[0] not in OK_MODES or after[1] != "blob" or not supported_path(path)):
-            findings.add(shown, "unsupported-entry", "-")
         name = path.rsplit(b"/", 1)[-1]
         allowed = (path.endswith(b".cs") or path.endswith(b".py") or path.endswith(b".csproj")
                    or name == b"packages.lock.json"
