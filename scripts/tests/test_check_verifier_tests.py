@@ -85,7 +85,7 @@ WORKFLOW_BLOCK = (
     "      - name: Check verifier tests against main\n"
     "        env:\n"
     "          GH_TOKEN: ${{ github.token }}\n"
-    "        run: python3 scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py\n"
+    "        run: python3 -I scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py\n"
 )
 TEST_STEP = (
     "      - name: Test the verifier test gate\n"
@@ -629,10 +629,14 @@ class ErrorAndWiringTests(GateCase):
         mutation = job.index("      - name: Reject weakened mutation gate inputs\n")
         checkout = job.index("      - name: Check out repository\n")
         self.assertLess(checkout, mutation)
-        self.assertEqual(job.count(WORKFLOW_BLOCK + TEST_STEP), 1)
-        gate = job.index(WORKFLOW_BLOCK + TEST_STEP)
+        self.assertEqual(job.count(WORKFLOW_BLOCK), 1)
+        self.assertEqual(job.count(TEST_STEP), 1)
+        gate = job.index(WORKFLOW_BLOCK)
+        check = job.index("      - name: Check every test project passed\n")
         self.assertLess(mutation, gate)
-        self.assertLess(gate, job.index("      - name: Test the aggregate checker\n"))
+        self.assertLess(gate, check)
+        self.assertLess(check, job.index(TEST_STEP))
+        self.assertLess(job.index(TEST_STEP), job.index("      - name: Test the aggregate checker\n"))
         self.assertIn("      issues: read\n      pull-requests: read\n    steps:\n", job)
 
     def test_t54_attributes_cannot_blind_the_gate(self):

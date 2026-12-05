@@ -270,8 +270,137 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual(
             after,
             "      - name: Test the gate routing\n"
-            "        run: python3 -m unittest discover -s scripts/tests -p test_gate_route.py -v\n",
+            "        run: python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v\n",
         )
+
+    WORKFLOW = REPO_ROOT / ".github/workflows/dotnet-verification.yml"
+    GATE_TEST_FILES = (
+        "test_build_file_gate.py",
+        "test_mutation_gate_inputs.py",
+        "test_gate_route.py",
+        "test_check_verifier_tests.py",
+    )
+    REQUIRED_GATES = (
+        ("dotnet-verification", "--gate G3 "),
+        ("dotnet-verification", "--gate G2 "),
+        ("build-file-gate", "--gate G4 "),
+    )
+    AGGREGATE_STEPS = ("Download verification reports", "Check every test project passed")
+    AGGREGATE_RUN = (
+        '        run: python3 -I scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" '
+        'scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" '
+        '"worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT"\n'
+    )
+
+    @staticmethod
+    def split_jobs(text):
+        """Return {job id: [step text, ...]} for every job of the workflow."""
+        body = text.split("\njobs:\n", 1)[1]
+        pieces = re.split(r"(?m)^  ([a-z][a-z0-9-]*):\n", body)
+        jobs = {}
+        for job_id, job_text in zip(pieces[1::2], pieces[2::2]):
+            starts = [m.start() for m in re.finditer(r"(?m)^      -(?: |$)", job_text)]
+            ends = starts[1:] + [len(job_text)]
+            jobs[job_id] = [job_text[a:b].rstrip("\n") + "\n" for a, b in zip(starts, ends)]
+        return jobs
+
+    @staticmethod
+    def step_name(step):
+        match = re.search(r"(?m)^(?:      - |        )name: (.*)$", step)
+        return match.group(1) if match else step.split("\n", 1)[0].strip()
+
+    def violations(self, text):
+        """List the breaks of R1 to R6 in a workflow text, one entry per break."""
+        found = []
+        jobs = self.split_jobs(text)
+        for job_id, steps in jobs.items():
+            gate_at = [i for i, step in enumerate(steps) if "scripts/gate-route.py" in step]
+            if not gate_at:
+                continue
+            for step in steps[: gate_at[0]]:
+                setup = re.search(r"(?m)^(?:      - |        )uses: actions/(checkout|setup-dotnet)@", step)
+                if not setup or re.search(r"(?m)^        run:", step):
+                    found.append(f"R1 {job_id}: {self.step_name(step)}")
+            for i in range(gate_at[0], gate_at[-1] + 1):
+                if i not in gate_at:
+                    found.append(f"R2 {job_id}: {self.step_name(steps[i])}")
+            for i in gate_at:
+                if re.search(r"python3(?! -I )", steps[i]):
+                    found.append(f"R3 {job_id}: {self.step_name(steps[i])}")
+        for job_id, needle in self.REQUIRED_GATES:
+            steps = jobs.get(job_id, [])
+            if not any("scripts/gate-route.py" in step and needle in step for step in steps):
+                found.append(f"R4 {job_id}: {needle.strip()}")
+        lines = text.splitlines(keepends=True)
+        for name in self.GATE_TEST_FILES:
+            holding = [line for line in lines if f"-p {name}" in line]
+            exact = f"        run: python3 -I -m unittest discover -s scripts/tests -p {name} -v\n"
+            found.extend(f"R5 {name}: {line.strip()}" for line in holding if line != exact)
+            if len(holding) != 1:
+                found.append(f"R5 {name}: {len(holding)} lines")
+        steps = jobs.get("dotnet-verification", [])
+        gate_at = [i for i, step in enumerate(steps) if "scripts/gate-route.py" in step]
+        if gate_at:
+            after = steps[gate_at[-1] + 1 : gate_at[-1] + 3]
+            if tuple(self.step_name(step) for step in after) != self.AGGREGATE_STEPS:
+                found.append("R6 order")
+        runs = [line for step in steps if self.step_name(step) == self.AGGREGATE_STEPS[1]
+                for line in step.splitlines(keepends=True) if line.startswith("        run: ")]
+        if runs != [self.AGGREGATE_RUN]:
+            found.append("R6 run line")
+        return found
+
+    def test_gates_run_first_and_isolated(self):
+        self.assertEqual(self.violations(self.WORKFLOW.read_text()), [])
+
+    def mutants(self):
+        text = self.WORKFLOW.read_text()
+        build_test = (
+            "      - name: Test the build-file gate\n"
+            "        run: python3 -I -m unittest discover -s scripts/tests -p test_build_file_gate.py -v\n"
+        )
+        build_gate = "      - name: Check build files against the allowlist\n"
+        verifier_gate = (
+            "      - name: Check verifier tests against main\n"
+            "        env:\n"
+            "          GH_TOKEN: ${{ github.token }}\n"
+            "        run: python3 -I scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py\n"
+        )
+        first_aggregate = "      - name: Download verification reports\n"
+        after_aggregate = "      - name: Test the verifier test gate\n"
+        job_end = "  lifecycle-verification:\n"
+        aggregate = text[text.index(first_aggregate) : text.index(after_aggregate)]
+        build_gate_step = text[text.index(build_gate) : text.index(build_test)]
+        return {
+            "M1": [("python3 -I scripts/gate-route.py --gate G4", "python3 scripts/gate-route.py --gate G4")],
+            "M2": [(
+                "-- python3 -I scripts/mutation-gate-inputs.py check --merge-group",
+                "-- python3 scripts/mutation-gate-inputs.py check --merge-group",
+            )],
+            "M3": [(build_test, ""), (build_gate, build_test + build_gate)],
+            "M4": [(
+                "python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v",
+                "python3 -m unittest discover -s scripts/tests -p test_gate_route.py -v",
+            )],
+            "M5": [(build_gate, "      - name: Restore\n        run: dotnet restore\n" + build_gate)],
+            "M6": [(build_gate_step, "")],
+            "M7": [("python3 -I scripts/gate-route.py --gate G2", "python3 scripts/gate-route.py --gate G2")],
+            "M8": [(aggregate, ""), (job_end, aggregate + job_end)],
+            "M9": [("run: python3 -I scripts/check-dotnet-matrix.py", "run: python3 scripts/check-dotnet-matrix.py")],
+            "M10": [(verifier_gate, "")],
+        }, text
+
+    def test_gate_rules_reject_mutants(self):
+        mutants, text = self.mutants()
+        self.assertEqual(len(mutants), 10)
+        for name, edits in mutants.items():
+            with self.subTest(mutant=name):
+                mutated = text
+                for old, new in edits:
+                    self.assertEqual(mutated.count(old), 1, old)
+                    mutated = mutated.replace(old, new)
+                self.assertNotEqual(mutated, text)
+                self.assertEqual(len(self.violations(mutated)), 1, self.violations(mutated))
 
 
 if __name__ == "__main__":
