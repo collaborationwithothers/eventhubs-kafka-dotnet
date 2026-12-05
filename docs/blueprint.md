@@ -541,6 +541,8 @@ The B10 cross-restart arm cannot finish normal producer drain or capture the nat
 - Whether Toxiproxy can produce a phantom with Confluent.Kafka 2.16.0 is the question of the phantom spike (#9, PR 3). If it cannot, this ADR is revised before the verifier is built.
 - Testcontainers and Toxiproxy packages are new dependencies, so the pull requests that add them go to Hari (AGENTS.md, "Code Review Rules").
 
+The rehearsal of docs/operations/rehearsal.md applies the same rule to whole consumer configurations. It runs a configuration's repeat code and workers against a local SASL_SSL broker with OAUTHBEARER, the `scenario-rehearsal.yml` workflow runs it on a hosted runner, and it tests the harness and the scenario design only. Its result is never evidence, and nothing in `results/` cites it.
+
 ### ADR-017: Workers are Generic Host apps run as Kubernetes Jobs, and set a non-zero exit code on failure
 
 **Context.** The load generator and verifier run once per run and end. The experiment must record whether each one succeeded. On .NET 6 and later, an unhandled exception in a `BackgroundService` is logged and stops the host by default (Fact: S22). Microsoft documents that before .NET 11 the task returned by `RunAsync` completed successfully in that case, which usually meant the application exited with code 0, and that .NET 11 changes this (Fact: S23). That .NET 10 has the previous behaviour is inferred from the change being introduced in .NET 11. On .NET 10 a failed worker can therefore look successful.

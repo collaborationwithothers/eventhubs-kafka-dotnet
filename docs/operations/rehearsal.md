@@ -100,9 +100,17 @@ The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` 
 
 The 120 s is a policy value of the plan, not a measurement. A failure at exit 1 during a configuration records that configuration as `not_counted` (or `not_run`), records later configurations as `not_run`, and still writes the report.
 
+## The workflow
+
+`.github/workflows/scenario-rehearsal.yml` (committed copy `docs/operations/workflows/scenario-rehearsal.yml.txt`) runs the rehearsal on a GitHub-hosted `ubuntu-24.04` runner. It triggers only on `workflow_dispatch`, with one input `scenario` (`C01`, `C03`, `C10` or `C04`), and its run name is `Rehearsal <scenario>`. It has `contents: read` permission, no environment, no secret and no `id-token`, so it holds no Azure credential. Only `main` is accepted.
+
+Its single job has a 360-minute timeout, a policy value matching the scenario jobs' bound and not a measurement; a rehearsal cut off by it fails closed. The steps are: require `refs/heads/main`; check out the dispatched commit without persisted credentials; install the pinned tools with `install-tools.sh <dir> ci`, which provides Python 3.12 packages in `<dir>/venv`, `helm` and the rest; set up the SDK from `global.json`; `dotnet build Parchwell.slnx -c Release`; run `phase.py rehearse` with the venv Python; upload `rehearsal-report.json` as artifact `rehearsal-<scenario>-<run id>-<run attempt>`, also after a failure. The run concludes `success` only when `rehearse` exits 0.
+
+A cancelled run: the runner sends SIGINT and then SIGTERM. The runner closes its emulator on SIGTERM only, and the hosted runner is discarded when the job ends, so no container or process outlives the job.
+
 ## Limits
 
 - A rehearsal result is never evidence, and nothing in `results/` cites it.
-- The workflow that runs the rehearsal and the gate that requires a passing rehearsal are separate pull requests of the same plan.
+- The gate that requires a passing rehearsal before a dispatch is a separate pull request of the same plan; until it merges, nothing blocks an Azure dispatch on a rehearsal.
 - The local host is not started as `dotnet /app/Parchwell.Enrichment.dll`, so the rehearsal does not exercise the real process matcher of the C04 pause scripts (issue 651, decision 7443482174). That matcher is covered by the C04 redesign plan's own acceptance. The rehearsal covers the pause timing and the pause and resume behaviour.
 - The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.
