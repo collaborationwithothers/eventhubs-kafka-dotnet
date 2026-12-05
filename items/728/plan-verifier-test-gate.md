@@ -1,6 +1,6 @@
 # Verifier test gate contract-grade plan
 
-Revision: 3. Base commit: `main` at `27e8dc70825ed79bee03b54bbc0663f92d7070a0`.
+Revision: 3. Base commit: `main` at `7005e9aa15fa6da83caeade5ecd34364484c0f9b`.
 
 This plan covers one pull request, `verifier-test-gate`. It adds a check to the required `.NET verification` status check that compares `tests/Parchwell.Verifier*/` with `main` and fails when a pull request deletes a verifier test or test case, removes or loosens an assertion, or adds a skip, in C# or Python. It reads both commits through git only and never builds or runs the code it judges. A change that an exception file under `scripts/` names by its change hash passes, so Hari can still merge a deliberate change.
 
@@ -11,6 +11,8 @@ Revision 3. Changes since revision 2 (commit `6cdde8541f55bd83b04ee3594b6091c152
 - Point 2 (check finding 2): the A3 row and the A4 command of section 10 are replaced with the texts quoted in the handoff.
 - Point 6: a committed `.gitattributes` cannot blind the gate, because it never reads a diff or a filtered or converted file. Contract 4.1 now pins the only git commands it may run; new requirement R12 and test T54 show it. Section 11 cites the git documentation and a local probe.
 - Points 3 to 5: Q1 is decided at admission, Q2 (the object-id listing hash) is confirmed, and Q3 is settled for 3.12. Section 15 records them, and states `None` open.
+
+- Base: `main` moved from `27e8dc70825ed79bee03b54bbc0663f92d7070a0` to `7005e9aa15fa6da83caeade5ecd34364484c0f9b` (pull requests #739 and #740). `git diff --quiet` between them is clean for every file this plan changes or cites as a route except `docs/agents/factory-implementation.md`, whose only change is in "Standing approval" (line 9); both texts contract 4.9 replaces still occur once on the new base. Line numbers cited from the old base are unchanged. A7 now diffs against `origin/main`, so it does not depend on the base.
 
 Points 1 and 6 change contract 4.1, contract 4.4 and the requirements, so this revision gets a fresh check, as decision 7440554207 point 7 also asks.
 
@@ -30,9 +32,10 @@ Revision 1 was a new plan.
 
 Goal (issue body): gate G2 of docs/agents/factory-implementation.md "Merge autonomy", built so that it meets bar conditions 1 to 3 of that section. Class A3 (verifier tests) becomes agent-mergeable only later, by the admission pull request of that section, once G1 and G2 both meet the bar. This pull request admits no path.
 
-Authority, in creation order. `python3 scripts/decision-log.py --issue 728` exits 0 and lists one decision.
+Authority, in creation order. `python3 scripts/decision-log.py --issue 728` exits 0 and lists two decisions.
 1. [Issue body](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/728), author `haripraghash-bot` (`MEMBER`), opened under the approved #696 plan ([plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/7c0e96b8985c1f4aa62c7719d07c1fd6395f6e80/items/696/plan-merge-autonomy.md) C5 item 1, with [approval 7436654565](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/696#issuecomment-7436654565) point 2(a) adding the exception route). Acceptance, verbatim: "a check in the required ".NET verification" status check, with its code under `scripts/` and its step in `.github/workflows/dotnet-verification.yml`, that compares `tests/Parchwell.Verifier*/` with `main` and fails on a deleted test method or test case, a removed or loosened assertion, and an added skip in a .NET or Python test; a negative test for each kind; it reads files through git only, never builds or runs pull request code. It meets bar conditions 1 to 3 of docs/agents/factory-implementation.md "Merge autonomy". It passes a change that an exception file under `scripts/` names by the hash of the change's diff (docs/agents/factory-implementation.md "Merge autonomy"), with a test for a named change and a test for a change whose hash differs; adding an entry to that file is a change under `scripts/`, so it is Hari's merge." "Paths: Hari-only; Hari merges."
 2. [Decision 7439088106](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/728#issuecomment-7439088106), confirmed by Hari's thumbs-up (decision log). It allows this issue to be planned now, ahead of the order of the #687 tracker. Planning only: implementation needs Hari's `## Approval` of the checked plan and his `ready-for-agent` label.
+3. [Decision 7440554207](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/728#issuecomment-7440554207), Hari's answer in chat to handoff 7439588912, recorded without a thumbs-up line because it tightens the plan and accepts no risk. It adopts check 7439579554's design finding and the A3 and A4 replacements, decides Q1 at admission, confirms Q2, settles Q3, and asks this revision to close any `.gitattributes` blinding (section 1).
 
 The issue body has no `Parent items:` line, so it is not a child issue under docs/agents/factory.md "Item lifecycle" step 3. The #696 plan and its approval are read as the source of the gate's definition, not as a parent plan. Its decision 7436870123 (lock files stay with Hari) does not touch G2.
 
@@ -316,7 +319,7 @@ D2. `python3` on `ubuntu-24.04` is Python 3.12. Evidence: the Lifecycle verifica
 | A4 | Replay: for at most the 30 newest first-parent merge commits on `main` up to the base commit whose second parent changes a path in scope, make a scratch commit on top of the second parent that only adds `scripts/verifier-test-exceptions.tsv` with the content of contract 4.6, and run the gate with `--base <first parent> --head <that scratch commit>`; the added file is out of scope, so the change listing and hash are those of the merged change | a table in the PR implementation notes: merge commit, exit status, finding count per code. This is evidence of false rejections for Hari's admission decision; it does not gate this pull request. A clone without that history runs `git fetch --unshallow` first. Cap: 30 merges; exhaustion action: record the gap and continue |
 | A5 | The pull request's own `.NET verification` run | the step `Check verifier tests against main` passes and its log shows the empty-change hash |
 | A6 | `python3 -m unittest discover -s infra/scripts/tests -p 'test_*.py'` | passes, including `test_mirror_and_all_preexisting_workflows_unchanged` with the new hash |
-| A7 | `git diff --name-only 27e8dc70825ed79bee03b54bbc0663f92d7070a0...HEAD` | exactly the seven files of section 3 |
+| A7 | `git fetch origin main && git diff --name-only origin/main...HEAD` | exactly the seven files of section 3 |
 | A8 | `npm run check:docs` | no new warning in the two changed documents |
 
 ## 11. Sources
