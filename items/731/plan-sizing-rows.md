@@ -1,6 +1,6 @@
 # Sizing rows contract-grade plan
 
-Revision: 1. Base commit: `d9eb130adbf77bfe148db44f2c90eabf465e0871` (`main` when this plan was written, 2026-12-05).
+Revision: 2. Base commit: `d9eb130adbf77bfe148db44f2c90eabf465e0871` (`main` when this plan was written, 2026-12-05).
 
 This plan moves the shard rows of the C5 sizing diagnostic out of the workflow file and into a rows file in the source commit that a dispatch measures. After it merges, a new sizing campaign changes no file under `.github/workflows/`. No gate in `c5_runtime.py` relies on the workflow pinning its rows; one documented step does, and section 2 says how the plan keeps it.
 
@@ -8,7 +8,14 @@ The plan covers one pull request, named `sizing-rows`.
 
 ## 1. What changed
 
-First revision.
+Revision 2 applies [plan check 7437825831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/731#issuecomment-7437825831) of revision 1 (commit `059952521cae4dcdddbd58ef5a53dabf96984299`):
+
+- Blocking finding 1 (`apply in revision`): section 2's first bullet and section 10 (d) route 3 now name "Lifecycle verification", which lints every workflow; section 9 gains acceptance command 7; section 13 cites the two lifecycle scripts. Route 3 also records the lint run on the assembled workflow text: actionlint 1.7.12 with shellcheck 0.11.0, exit 0, no output.
+- The two P2 findings marked `apply in implementation` are applied here instead: a third replacement in section 4.4 Edit 2 (the runbook's "default source" sentence), and tests T3h, T4d and T12c in section 7.
+- The note on line numbers: `local-shard`'s shard check is cited at lines 4136-4137.
+- Section 8's DA3 basis and output-size remark cite the check's verbatim quotes of the workflow-syntax page.
+
+None of these is design-changing under docs/agents/factory.md "Item lifecycle" step 1: they correct route evidence and sources, add an acceptance command that runs a lint the required check already runs, add test cases in the plan's own new test file without changing any check or failure name, and reword one runbook sentence in a file already in scope. No protocol sequence, gate, policy value, verdict rule, safety property, external contract or scope changes, and no open question is added, removed or answered. Blocking findings 2 and 3 are open questions Q1 and Q2 for Hari.
 
 ## 2. Goal and authority
 
@@ -25,9 +32,9 @@ The issue has no parent plan and no approved item plan. Its body cites the merge
 
 Read at the base commit (`c5_runtime.py`, `c5_workflow.py`, `docs/operations/verifier-c5-sizing.md`, `docs/operations/verifier-mutation.md`, and every test that reads a workflow file):
 
-- No check reads `verifier-c5-sizing.yml` or its copy. `git grep -n "c5-sizing"` finds only the workflow, its copy, and prose in `docs/operations/verifier-c5-sizing.md` (lines 3, 17, 37, 41) and `docs/operations/verifier-mutation.md`. The only workflow paths `c5_runtime.py` names are `WORKFLOW` and `COMPANION_WORKFLOW` (lines 328-329), the main and companion mutation workflows.
+- No check reads the rows of `verifier-c5-sizing.yml` or its copy. `infra/scripts/lifecycle/check-offline.sh`, run by the required check "Lifecycle verification", reads the workflow only for its triggers, `queue`, environments and Azure identity (`check_workflows`, lines 92-120) and lints it with `actionlint` (lines 174-181); neither reads a shard row or the source pin. `git grep -n "c5-sizing"` finds only the workflow, its copy, and prose in `docs/operations/verifier-c5-sizing.md` (lines 3, 17, 37, 41) and `docs/operations/verifier-mutation.md`. The only workflow paths `c5_runtime.py` names are `WORKFLOW` and `COMPANION_WORKFLOW` (lines 328-329), the main and companion mutation workflows.
 - An admitted sizing receipt is bound by the checker's own pins, written after the run: `C04_S` (`c5_runtime.py` line 2970), `C04_RECEIPTS` (lines 2971-3021) and the inventory digest checked in `consumer_receipt_inventory` (line 2766). `consumer_timing_linked` (lines 2791-2822) requires the receipt's `source_commit` to equal the pin and its canonical digest to equal the pinned digest. Target bytes are read from the git tree at the pinned source (line 928). The checker never reads the run, its `workflow_sha` or the workflow file.
-- `local-shard` checks that the shard is in `workflow.SHARDS` (lines 4135-4136) and that the checkout is clean and committed (lines 4149-4151). It compares the commit and target with no external pin.
+- `local-shard` checks that the shard is in `workflow.SHARDS` (lines 4136-4137) and that the checkout is clean and committed (lines 4149-4151). It compares the commit and target with no external pin.
 - One documented step relies on the workflow file: `docs/operations/verifier-c5-sizing.md` line 3, "After the protected workflow change merges, the control session verifies the pinned source and the 50 matrix rows, checks for an existing run and dispatches once on `main` if needed." Hari's merge of the workflow was the reviewed statement of which commit and which rows a dispatch may measure.
 
 So no gate in `c5_runtime.py` relies on the workflow pinning the rows. The plan keeps the documented step: R12 moves the control session's verification to before the dispatch, against the rows file at `source_sha`. What it does not keep is Hari's merge as a review of each campaign's source and rows before the run. Open question Q1 asks Hari to accept that.
@@ -235,6 +242,14 @@ and, in the paragraph that starts `The workflow checks the source commit and the
 
 `Each shard job checks the source commit and the SHA-256 of its target before it runs the selection.`
 
+and, in the paragraph that starts `` `verifier-c5-sizing.yml` measures the 50 ``, replace
+
+`The default source is `e3f04e8e386767e98c721e24de95dd0b0d52088b`, the commit of`
+
+with
+
+`The source was `e3f04e8e386767e98c721e24de95dd0b0d52088b`, the commit of`
+
 No other line of the runbook changes.
 
 ## 5. Requirements
@@ -295,7 +310,9 @@ The SHA-256 values were computed by script (`hashlib.sha256`) on 2026-12-05; a t
 | R6 item 2 | T3e rows not array | `{"rows": {}}` | `sizing rows malformed` |
 | R6 item 2 | T3f not UTF-8 | bytes `{"rows": ["\xff"]}` | `sizing rows malformed` |
 | R6 item 2 | T3g non-finite | `{"rows": [NaN]}` | `sizing rows malformed` |
+| R6 item 2 | T3h duplicate key in a row | first row written as `{"shard": "alpha-p2", "shard": "alpha-p2", "target": "A/Alpha.cs", "target_sha256": "5a234229c5d8fbc9bc29e25613d164ff492a29d159d06728832afc89b8122355"}` | `sizing rows malformed` |
 | R6 item 3 | T4a empty | `{"rows": []}` | `sizing rows count` |
+| R6 item 3 | T4d one row, boundary | `{"rows": [<alpha-p2 row>]}` | exit 0; stdout `matrix={"include":[{"shard":"alpha-p2","target":"A/Alpha.cs","target_sha256":"5a234229c5d8fbc9bc29e25613d164ff492a29d159d06728832afc89b8122355"}]}` and a newline; stderr empty |
 | R6 item 3 | T4b 256 rows, boundary | `c5_workflow.py` defines `SHARDS = {f'gamma-p{i}': 'A/Alpha.cs' for i in range(1, 258)}`; 256 rows `gamma-p1` to `gamma-p256`, each with Alpha's hash | exit 0; the decoded `include` has 256 entries, first `gamma-p1`, last `gamma-p256` |
 | R6 item 3 | T4c 257 rows | as T4b with 257 rows, `gamma-p1` to `gamma-p257` | `sizing rows count` |
 | R4 | T5a no module | `c5_workflow.py` deleted | `sizing shards unavailable` |
@@ -317,6 +334,7 @@ The SHA-256 values were computed by script (`hashlib.sha256`) on 2026-12-05; a t
 | R6 item 10 | T11c character | as T11a with `'A/Al pha.cs'` | `sizing row target invalid` |
 | R6 item 11 | T12a uppercase hash | first row hash `5A234229C5D8FBC9BC29E25613D164FF492A29D159D06728832AFC89B8122355` | `sizing row hash invalid` |
 | R6 item 11 | T12b 63 characters | first row hash Alpha's hash without its last character | `sizing row hash invalid` |
+| R6 item 11 | T12c 65 characters | first row hash `5a234229c5d8fbc9bc29e25613d164ff492a29d159d06728832afc89b81223550` (Alpha's hash followed by `0`) | `sizing row hash invalid` |
 | R6 item 12 | T13 target missing | `src/Parchwell.Verifier/B/Beta.cs` deleted | `sizing row target missing` |
 | R6 item 13 | T14 hash mismatch | first row hash `559e13b58d6de5b4b81928c67b1b3e6fbe77b91daed639f04f3262531617c834` | `sizing row target hash mismatch` |
 | R6 order | T15a row order | rows: `alpha-p3` (unknown), then a row without `target` | `sizing row unknown shard` |
@@ -343,9 +361,9 @@ None of these has an offline test: a `workflow_dispatch` workflow runs only from
 
 - DA1. A matrix built with `fromJSON` from the `rows` job's output, with `fail-fast: false`, starts one job per `include` entry, sets `matrix.shard`, `matrix.target` and `matrix.target_sha256`, and does not cancel the other jobs when one fails. Basis: the fromJSON matrix example on the expressions page; `fail-fast` with such a matrix is not stated on the pages read.
 - DA2. In the `rows` job, after `actions/checkout` with `persist-credentials: false`, `git -C source fetch --no-tags --quiet origin '+refs/heads/*:refs/remotes/origin/*'` succeeds without credentials, because the repository is public, and `git branch --remotes --contains` then lists each branch that contains `source_sha`.
-- DA3. When the `rows` job fails, the `diagnostic` job that `needs` it does not run. Basis: the workflow-syntax page, read only through a summary on 2026-12-05 ("If a job fails or is skipped, all jobs that need it are skipped"); not read verbatim.
+- DA3. When the `rows` job fails, the `diagnostic` job that `needs` it does not run. Basis, inferred from two documented statements quoted in [plan check 7437825831](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/731#issuecomment-7437825831): the workflow-syntax page, under `jobs.<job_id>.needs`, "If a job fails or is skipped, all jobs that need it are skipped" "unless the jobs use a conditional expression that causes the job to continue"; the expressions page, "A default status check of `success()` is applied unless you include one of these functions." The `diagnostic` job's condition holds no status function.
 
-The job output is at most 256 rows of about 200 bytes, about 51 KB, an estimate dated 2026-12-05 from the row format in section 4.1. The workflow-syntax page's output limit of 1 MB per job was read only through the same summary, so it is not relied on beyond this estimate; a breach would fail the run, not admit a wrong receipt.
+The job output is at most 256 rows of about 200 bytes, about 51 KB, an estimate dated 2026-12-05 from the row format in section 4.1. The workflow-syntax page states "Outputs can be a maximum of 1 MB per job" (quoted in the same check).
 
 ## 9. Acceptance commands
 
@@ -357,6 +375,7 @@ Run in the implementing session's workspace, on the pull request head:
 4. `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base "$(git merge-base origin/main HEAD)" --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`: status `not_applicable` (route 2 below).
 5. `npm run check:docs`: each warning fixed or explained under docs/agents/pull-requests.md rule 8.
 6. The required checks ".NET verification" and "Lifecycle verification" pass on the pull request.
+7. With the pinned tools installed by `bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/tools" ci` (or any directory outside the repository) and that directory on `PATH`: `actionlint .github/workflows/verifier-c5-sizing.yml`: exit 0 and no output.
 
 ## 10. Plan-check questions
 
@@ -370,7 +389,7 @@ Run in the implementing session's workspace, on the pull request head:
 
 1. ".NET verification", unit tests: `.github/workflows/dotnet-verification.yml` line 149 runs `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py' -v`, which picks up `test_c5_sizing_rows.py`. It accepts the change when the tests pass (acceptance command 1).
 2. ".NET verification", C5 qualification: lines 150-154 run `c5_runtime.py check`, with `--base` on a pull request. In `check` (`c5_runtime.py` lines 3647-3660), with a base, the result is `not_applicable` unless `input_maps` differ, `RUNNER` or a key of `CAMPAIGN_LIMITS` changed (line 330: `WORKFLOW` and `COMPANION_WORKFLOW`, the mutation workflows), or the qualification file changed. `input_maps` (lines 568-604) selects named files and, under project roots, only `.cs`, `.csproj`, `.props`, `.targets` and `.resx` files, so the two new `.py` files, the sizing workflow and the runbook do not enter it. On `merge_group` there is no base, and the check validates the head; its inputs equal `main`'s, so it returns what it returns on `main`. The projection export bound `MAX_FILES = 4096` (`c5_projection.py` line 18) is not reached: `git ls-files | wc -l` gives 1415 at the base commit.
-3. ".NET verification" and "Lifecycle verification" otherwise: no other step reads the changed paths (`git grep -n "c5-sizing"` at the base commit finds no script or test).
+3. "Lifecycle verification": `.github/workflows/dotnet-verification.yml` lines 215-217 run `infra/scripts/lifecycle/check-offline.sh`. Its `check_workflows` (lines 92-120) reads every `.github/workflows/*.yml`; `verifier-c5-sizing.yml` has no entry in `expected_triggers` (lines 73-91), and the new text has no `queue`, no `environment`, no `pull_request`, `pull_request_target` or `merge_group` trigger and no duplicate key, so it accepts. Lines 174-181 run `actionlint` 1.7.12 with shellcheck 0.11.0 (`infra/scripts/lifecycle/install-tools.sh` lines 24-25) on the workflow. Run in the planning session on 2026-12-05: the text of section 4.3 followed by base lines 201-253 (146 lines, SHA-256 `aa129965557ed06d3a21bfc118e47b011e32fc1e2613ffba7d7d2d61fc3ca291`), linted by actionlint 1.7.12 and shellcheck 0.11.0 downloaded from the URLs in `install-tools.sh` lines 24-25 and matched to their SHA-256 values there, gave exit 0 and no output; the same command reported SC2086 on a probe copy with an unquoted variable, which shows shellcheck ran. Acceptance command 7 repeats the lint on the pull request's file. No other step reads the changed paths (`git grep -n "c5-sizing"` at the base commit finds no script or test). "Terraform verification" reads only `infra` and `tests/terraform` (`dotnet-verification.yml` lines 259-286).
 4. The next sizing campaign, a later step the goal depends on: the workflow itself (DA1 to DA3), and admission of its receipts, which stays with the checker's pins (`C04_S` pattern, `c5_runtime.py` lines 2970-3029) and changes in that campaign's own pull request.
 
 ## 11. Deferred work
@@ -385,9 +404,9 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 ## 13. Sources
 
 - Issue #731 body; [decision 7437570057](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/731#issuecomment-7437570057).
-- At `d9eb130adbf77bfe148db44f2c90eabf465e0871`: `.github/workflows/verifier-c5-sizing.yml` (lines 1-253), `.github/workflows/dotnet-verification.yml` (lines 134-154), `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` (lines 328-330, 568-604, 928, 2766, 2791-2822, 2970-3029, 3618-3670, 4135-4151), `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` (lines 311-318), `tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py` (line 18), `docs/operations/verifier-c5-sizing.md`, `docs/agents/factory-implementation.md` "Merge autonomy" (line 85).
+- At `d9eb130adbf77bfe148db44f2c90eabf465e0871`: `.github/workflows/verifier-c5-sizing.yml` (lines 1-253), `.github/workflows/dotnet-verification.yml` (lines 134-154), `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` (lines 328-330, 568-604, 928, 2766, 2791-2822, 2970-3029, 3618-3670, 4135-4151), `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` (lines 311-318), `tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py` (line 18), `docs/operations/verifier-c5-sizing.md`, `docs/agents/factory-implementation.md` "Merge autonomy" (line 85), `infra/scripts/lifecycle/check-offline.sh` (lines 72-127, 152-183), `infra/scripts/lifecycle/install-tools.sh` (lines 24-25).
 - `items/696/plan-merge-autonomy.md` at `7c0e96b8985c1f4aa62c7719d07c1fd6395f6e80`, section 5, C5 item 4.
-- [GitHub Actions limits](https://docs.github.com/en/actions/reference/limits); [expressions, fromJSON](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions); [run job variations](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations); [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) (summary only, see DA3); [actions/checkout README at 3d3c42e5aac5ba805825da76410c181273ba90b1](https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/README.md). All read 2026-12-05.
+- [GitHub Actions limits](https://docs.github.com/en/actions/reference/limits); [expressions, fromJSON](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions); [run job variations](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations); [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) (read through a summary in this session; the passages relied on are quoted verbatim in plan check 7437825831); [actions/checkout README at 3d3c42e5aac5ba805825da76410c181273ba90b1](https://github.com/actions/checkout/blob/3d3c42e5aac5ba805825da76410c181273ba90b1/README.md). All read 2026-12-05.
 
 ## 14. Open questions for Hari
 
