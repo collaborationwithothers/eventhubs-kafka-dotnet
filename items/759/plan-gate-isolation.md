@@ -1,6 +1,6 @@
 # gate-isolation contract-grade plan (issue #759)
 
-Revision 1. Base commit: `3efa72828735203c906dce0c1ae77d32c490b74c` (`main` when this plan was written).
+Revision 2. Base commit: `3efa72828735203c906dce0c1ae77d32c490b74c` (`main` when this plan was written).
 
 This plan makes each merge-autonomy gate step run before any step that runs pull-request code in its job, and runs every Python call of a gate step, and each gate's unit-test step, with `python3 -I`. A test pins the order and the flags. One pull request does it; it touches only Hari-only paths, so it goes to Hari.
 
@@ -94,7 +94,7 @@ A gate step is a workflow step whose `run` text contains `scripts/gate-route.py`
 - R4. WHEN the workflow is read, THEN job `dotnet-verification` has a gate step containing `--gate G3 ` and job `build-file-gate` has a gate step containing `--gate G4 `.
 - R5. WHEN a line of the workflow contains `-p <file>` for a gate unit-test file, THEN the line is exactly `        run: python3 -I -m unittest discover -s scripts/tests -p <file> -v`; and each of `test_build_file_gate.py`, `test_mutation_gate_inputs.py` and `test_gate_route.py` occurs on exactly one such line.
 - R6. WHEN `scripts/tests/test_gate_route.py` runs, THEN a test checks R1 to R5 against the real workflow and fails on any violation, and a second test shows the check rejecting each mutant of section 6.
-- R7. WHEN `infra/scripts/phase/tests/test_workflow.py` runs, THEN `B10AbruptWorkflowTests.BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` equals the SHA-256 of the workflow on the pull request head (`1e42693d2ab0d693d09e4aefedbd41305a53f7142b5e78adb11052ac3c0d1baf` when 3.2 does not apply), and the comment above `BASE_WORKFLOWS` ends `..., and the build-file gate of issue #730, and the gate order and isolated mode of issue #759.` in place of `..., and the build-file gate of issue #730.`
+- R7. WHEN `infra/scripts/phase/tests/test_workflow.py` runs, THEN `B10AbruptWorkflowTests.BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` equals the SHA-256 of the workflow on the pull request head (`1e42693d2ab0d693d09e4aefedbd41305a53f7142b5e78adb11052ac3c0d1baf` when 3.2 does not apply), and in the comment above `BASE_WORKFLOWS` the line that ends `and the build-file gate of issue #730.` ends `and the build-file gate of issue #730, and the gate order and isolated mode of issue #759.` instead; the comment's last line, `# Actions checks out one commit; preservation must not require Git history.`, is unchanged
 - R8. WHEN `scripts/tests/test_mutation_gate_inputs.py` `WorkflowStepTests` runs, THEN its `STEP` literal holds the W4 and W5 lines, and its last assertion expects the W6 line.
 - R9. WHEN `scripts/tests/test_gate_route.py` `WorkflowContractTests.test_workflow_contract` runs, THEN the step after `Test the mutation gate input check` equals `      - name: Test the gate routing\n        run: python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v\n`.
 
@@ -188,7 +188,15 @@ None. The change runs only on GitHub-hosted runners in the existing workflow; no
 
 ## 13. Open questions for Hari
 
-None.
+Q1. The build-file gate's result can still be overridden after this plan. Raised by [plan check 7444096152](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/759#issuecomment-7444096152), finding 1, and confirmed by the planning session against the sources below.
+
+Evidence. The required status checks are `.NET verification` and `Lifecycle verification` (docs/agents/factory-implementation.md "Ruleset", line 51); the `Build-file gate` job is not one. Its result reaches `.NET verification` only through step `Check every test project passed`, which runs `python3 scripts/check-dotnet-matrix.py` with `BUILD_FILE_GATE_RESULT` (`.github/workflows/dotnet-verification.yml:220-226`); the script records a finding when a job result is not `success` (`scripts/check-dotnet-matrix.py:181-183`). That step is the last of job `dotnet-verification`. Before it, the job runs `python3 -m unittest` without `-I` (`Test the aggregate checker`, `Test the decision log`, lines 186-189), `infra/scripts/lifecycle/install-tools.sh` (line 196, not a protected path) and `Qualify verifier mutation runtime` (lines 200-213, code under `/tests/Parchwell.Verifier.Tests/Mutation/`, class A2). Any of them can rewrite `scripts/check-dotnet-matrix.py` on disk before it runs; a repository-root `unittest.py` is on no protected path. G3, and G2 once PR #750 merges, are not affected, because their own steps fail the job. As the issue body says, the exposure is live only once A1 to A3 are admitted for agent merge.
+
+Options:
+
+- (a) Recommended. Widen this pull request: in job `dotnet-verification`, move steps `Download verification reports` and `Check every test project passed` to directly after the gate steps, and run the check as `python3 -I scripts/check-dotnet-matrix.py ...`, with its `if: always()` and `env:` unchanged. The test of R6 then also treats that step as one that must precede every non-gate `run:` step of the job. Effect: one more file stays unchanged (`scripts/check-dotnet-matrix.py`), the workflow hash in 3.1 changes, and steps after a failed aggregate check are skipped, so a failing pull request shows fewer later diagnostics. This needs a new plan check.
+- (b) Make `Build-file gate` a required status check in the `main-protection` ruleset. Only Hari can do that; this plan is unchanged. The job's own gate step then decides, and that step already runs first under this plan.
+- (c) Keep this scope, and add a `Deferred work` entry: admission of class A1 (docs/agents/factory-implementation.md "Merge autonomy") is blocked until (a) or (b) is done.
 
 ## 14. Stop rule
 
