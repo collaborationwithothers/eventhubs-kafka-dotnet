@@ -301,8 +301,9 @@ class WholeFixture:
             actor = {"human": "supervised_human", "delegate": "delegate", "system": "system"}.get(
                 source_kind, fields["origin_label"],
             )
-            self.receipt("ingress", ingress, "ingress", {**fields, "origin_label": actor,
-                         "source_event": "ingress"}, owner)
+            actor_event = "hosted_exact_initial" if self.cloud and source_kind == "programmatic" else "ingress"
+            self.receipt("ingress", ingress, actor_event, {**fields, "origin_label": actor,
+                         "source_event": actor_event}, owner)
             if source_kind in ("programmatic", "human"):
                 self.readback["submitted_ids"].append(ingress)
         accepted_event = {
@@ -409,8 +410,18 @@ class WholeFixture:
         for row in [flush, *tree]:
             if alias not in row["details"]["related_ids"]:
                 row["details"]["related_ids"].append(alias)
+        edges = []
+        for row in tree:
+            if row["kind"] == "spawn":
+                fields = row["details"]["source_fields"]
+                row["details"]["reason"] = "open"
+                edges.append([fields["native_parent_agent_id"], fields["native_agent_id"], fields["native_edge_id"], "open"])
+        graph = {"capture_scope": self.source["capture_id"], "session_id": flush["session_id"], "root_id": ROOT,
+                 "members": sorted(self.own_sessions), "edges": sorted(edges)}
+        digest = hashlib.sha256(json.dumps(graph, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        artifact.update(initial_sha256=digest, final_sha256=digest)
         flush["details"]["ordinals"] = bounds
-        flush["details"]["source_fields"]["record_sha256"] = artifact["final_sha256"]
+        flush["details"]["source_fields"]["record_sha256"] = digest
 
     def bind_rollout(self, artifact):
         if artifact["owner_id"] == ROOT:
@@ -428,7 +439,9 @@ class WholeFixture:
                 details["related_ids"].append(artifact["artifact_alias"])
             details["ordinals"] = bounds
             details["source_fields"]["transcript_sha256"] = artifact["final_sha256"]
-        self.receipt_by_id(f'readback-{artifact["artifact_alias"]}')["details"]["ordinals"] = bounds
+        ready = self.receipt_by_id(f'readback-{artifact["artifact_alias"]}')["details"]
+        ready["ordinals"] = bounds
+        ready["related_ids"] = [artifact["artifact_alias"], *identifiers]
 
     def child_boundary(self, kind):
         if CHILD not in self.own_sessions:
@@ -650,11 +663,19 @@ def whole_claude_cloud():
         terminal = fixture.receipt_by_id("stop" if owner == ROOT else "child-stop")["details"]
         terminal["source_fields"]["transcript_sha256"] = transcript
         terminal["related_ids"].append(alias)
-        terminal["ordinals"] = fixture.receipt_by_id(f"readback-{alias}")["details"]["ordinals"]
-    alias, _ = fixture.artifact(ROOT, "native_otlp", ordinals=[0, 6])
-    fixture.fields(f"readback-{alias}").update(records_received=7, trace_rows=13, log_rows=4)
-    _, stored_digest = fixture.artifact(ROOT, "braintrust_scoped_rows", ordinals=[0, 16])
-    fixture.fields("flush")["record_sha256"] = stored_digest
+        ready = fixture.receipt_by_id(f"readback-{alias}")["details"]
+        terminal["ordinals"] = ready["ordinals"]
+        if owner != ROOT:
+            ready["related_ids"].extend(("child-stop", "flush"))
+            ready["source_fields"]["transcript_sha256"] = transcript
+    otlp_alias, otlp_digest = fixture.artifact(ROOT, "native_otlp", ordinals=[0, 6])
+    fixture.fields(f"readback-{otlp_alias}").update(records_received=7, trace_rows=13, log_rows=4)
+    stored_alias, stored_digest = fixture.artifact(ROOT, "braintrust_scoped_rows", ordinals=[0, 16])
+    for alias in (otlp_alias, stored_alias):
+        fixture.receipt_by_id(f"readback-{alias}")["details"]["related_ids"].append("flush")
+        fixture.receipt_by_id("flush")["details"]["related_ids"].append(alias)
+    binding = [fixture.source["capture_id"], OLD, otlp_digest, stored_digest]
+    fixture.fields("flush")["record_sha256"] = hashlib.sha256(json.dumps(binding, separators=(",", ":")).encode()).hexdigest()
     transcript_digest = fixture.artifacts[0]["final_sha256"]
     fixture.fields("stop")["transcript_sha256"] = transcript_digest
     fixture.fields("ordinary-stop")["transcript_sha256"] = transcript_digest
@@ -1806,6 +1827,49 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertEqual(None if response is None else 5, report["combined"]["model_steps"])
                 self.assertEqual(98 if response is None else None, report["combined"]["output_tokens"])
 
+    def test_whole_session_codex_requires_distinct_submit_acceptance_and_custody(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_codex(human=True)))
+        for invalid in ("missing submit hook", "durable receipt used for custody", "wrong durable event", "missing custody digest"):
+            with self.subTest(invalid=invalid):
+                fixture = whole_codex(human=True)
+                if invalid == "missing submit hook":
+                    fixture.receipt_by_id("submit")["details"]["source_event"] = "item_completed"
+                    fixture.fields("submit")["source_event"] = "item_completed"
+                elif invalid == "durable receipt used for custody":
+                    fixture.admissions[0]["provenance_id"] = "durable-submit"
+                    fixture.readback["submitted_ids"][0] = "durable-submit"
+                    fixture.fields("submit")["ingress_id"] = "durable-submit"
+                    fixture.fields("durable-submit").update(origin_label="supervised_human", ingress_id="durable-submit")
+                elif invalid == "wrong durable event":
+                    fixture.fields("durable-submit")["source_event"] = "ingress"
+                else:
+                    fixture.fields("ingress-submit")["digest"] = None
+                incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
+                self.assertEqual({**clean["combined"], "user_requests": None}, incomplete["combined"])
+
+    def test_whole_session_codex_rejects_conflicting_native_attempt_outcomes(self):
+        for ordinal in (1, None):
+            with self.subTest(failed_attempt_number=ordinal):
+                fixture = whole_codex()
+                pre = fixture.fields("pre-response-1")
+                fields = {**pre, "terminal_status": "failed", "attempt_ordinals": [ordinal] if ordinal else []}
+                fixture.receipt("attempt_failed_before_response", "conflicting-post", "PostModelRequest", fields,
+                                attempt=ordinal, ordinals=fields["attempt_ordinals"], related_ids=["pre-response-1"])
+                fixture.move_receipts_before(("conflicting-post",), "generation-response-1")
+                if ordinal:
+                    self.reject(self.whole_entry(fixture))
+                else:
+                    incomplete = self.assert_whole_incomplete(fixture)
+                    self.assertEqual(4, incomplete["combined"]["model_steps"])
+
+        fixture = whole_codex()
+        conflicting = deepcopy(fixture.receipt_by_id("generation-response-1"))
+        conflicting["id"] = "other-response-receipt"
+        conflicting["details"]["source_fields"]["native_response_id"] = "other-response"
+        fixture.receipts.append(conflicting)
+        fixture.move_receipts_before((conflicting["id"],), "generation-response-1")
+        self.reject(self.whole_entry(fixture))
+
     def test_whole_session_source_readback_and_owner_lifecycle(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
         for missing in ("alias", "digest", "ordinal match", "nonempty interval", "detached extent"):
@@ -1839,6 +1903,23 @@ class SessionUsageTests(unittest.TestCase):
                               record_sha256=artifact["final_sha256"],
                               details={"related_ids": [artifact["artifact_alias"]], "ordinals": bounds})
         self.assert_whole_incomplete(fixture)
+
+        fixture = whole_codex()
+        fixture.receipts.remove(fixture.receipt_by_id("readback-agent-child-scoped_rollout"))
+        self.assert_whole_incomplete(fixture)
+
+        fixture = whole_claude_cloud()
+        fixture.receipts.remove(fixture.receipt_by_id("readback-agent-child-native_transcript"))
+        self.assert_whole_incomplete(fixture)
+
+        for kind in ("native_otlp", "braintrust_scoped_rows"):
+            with self.subTest(substituted_source_hash=kind):
+                fixture = whole_claude_cloud()
+                artifact = next(row for row in fixture.artifacts if row["kind"] == kind)
+                digest = metadata_digest("unrelated-scope")
+                artifact.update(initial_sha256=digest, final_sha256=digest)
+                fixture.fields(f'readback-{artifact["artifact_alias"]}')["record_sha256"] = digest
+                self.assert_whole_incomplete(fixture)
 
         fixture = whole_claude_local()
         fixture.move_receipts_before(("readback-agent-root-typed_ledger",), "typed-start")
@@ -1973,6 +2054,15 @@ class SessionUsageTests(unittest.TestCase):
 
 
     def test_whole_session_native_input_origin_requires_matching_independent_digest(self):
+        for build in (whole_claude_local, whole_claude_cloud, whole_codex, whole_antigravity):
+            fixture = build()
+            with self.subTest(unqualified_actor_source=fixture.adapter):
+                actor = fixture.receipt_by_id("ingress-submit")["details"]
+                actor["source_event"] = "unqualified_actor_source"
+                actor["source_fields"]["source_event"] = "unqualified_actor_source"
+                report = self.assert_whole_incomplete(fixture, "missing_user_requests")
+                self.assertIsNone(report["combined"]["user_requests"])
+
         fixture = whole_claude_local()
         fixture.fields("ingress-submit")["digest"] = None
         incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
@@ -2100,6 +2190,78 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertIn("source_incomplete", report["reasons"])
                 self.assertIsNone(report["combined"]["input_tokens"])
                 self.assertEqual(5, report["combined"]["model_steps"])
+
+    def test_whole_session_known_native_conflicts_survive_projection_gaps(self):
+        for projection in ("null identity", "omitted"):
+            with self.subTest(projection=projection):
+                fixture = whole_codex()
+                fixture.fields("generation-response-3")["native_response_id"] = "response-1"
+                fixture.fields("witness-response-3")["native_response_id"] = "response-1"
+                child = next(row for row in fixture.generations if row["agent_id"] == CHILD)
+                if projection == "null identity":
+                    child["response_id"] = None
+                else:
+                    fixture.generations.remove(child)
+                self.reject(self.whole_entry(fixture))
+
+        for conflicting in (False, True):
+            with self.subTest(usage_disagreement=conflicting):
+                fixture = whole_codex()
+                details = fixture.receipt_by_id("generation-response-1")["details"]
+                details["source_fields"]["token_counters"][0] = None
+                details["source_fields"]["native_total_tokens"] = None
+                details["usage"]["input_tokens"] = None
+                additional = deepcopy(fixture.receipt_by_id("witness-response-1"))
+                additional.update(id="additional-response-1", sequence=len(fixture.receipts))
+                if conflicting:
+                    details = additional["details"]
+                    details["usage"]["input_tokens"] += 1
+                    details["source_fields"]["token_counters"][0] += 1
+                    details["source_fields"]["native_total_tokens"] += 1
+                fixture.receipts.append(additional)
+                fixture.generations.append({**fixture.generations[0], "corroborating_receipt": additional["id"]})
+                entry = self.whole_entry(fixture)
+                if conflicting:
+                    self.reject(entry)
+                else:
+                    (report,) = self.whole_reports(entry, status=3)
+                    self.assertEqual(["missing_tokens", "source_incomplete"], report["reasons"])
+                    self.assertEqual(4, report["combined"]["model_steps"])
+                    self.assertIsNone(report["combined"]["input_tokens"])
+
+    def test_whole_session_lineage_withholds_the_affected_child(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
+        for edge in (None, "substituted-edge"):
+            with self.subTest(edge=edge):
+                fixture = whole_codex()
+                fixture.fields("spawn")["native_edge_id"] = edge
+                report = self.assert_whole_incomplete(fixture, "missing_agent")
+                child = next(row for row in report["agents"] if row["agent_id"] == CHILD)
+                self.assertEqual(dict.fromkeys(METRICS), child["metrics"])
+                self.assertEqual([], child["models"])
+                self.assertEqual(dict.fromkeys(METRICS), report["subagents"])
+                self.assertEqual(dict.fromkeys(METRICS), report["combined"])
+                self.assertEqual(clean["main"], report["main"])
+
+    def test_whole_session_replay_withholds_only_the_affected_owner(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_antigravity()))
+        for owner in (ROOT, CHILD):
+            with self.subTest(owner=owner):
+                fixture = whole_antigravity()
+                prior_id = next(identity for identity in fixture.fields("resume")["repeated_generation_ids"]
+                                if fixture.receipt_by_id(identity)["owner_id"] == owner)
+                fixture.receipts.remove(fixture.receipt_by_id(f"replay-{prior_id}"))
+                report = self.assert_whole_incomplete(fixture, "overlapping_history")
+                agent = next(row for row in report["agents"] if row["agent_id"] == owner)
+                self.assertFalse(agent["complete"])
+                self.assertEqual(["overlapping_history", "source_incomplete"], agent["reasons"])
+                for field in ("model_steps", *METRICS[2:]):
+                    self.assertIsNone(agent["metrics"][field])
+                    self.assertIsNone(report["combined"][field])
+                unaffected = "main" if owner == CHILD else "subagents"
+                self.assertEqual(clean[unaffected], report[unaffected])
+                affected = "subagents" if owner == CHILD else "main"
+                self.assertEqual(agent["metrics"], report[affected])
 
     def test_whole_session_resume_proves_all_prior_responses(self):
         for mismatch in ("missing prefix ID", "missing replay witness", "different replay usage", "different normalization",
