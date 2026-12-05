@@ -136,8 +136,6 @@ jobs:
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
-      - name: Test the build-file gate
-        run: python3 -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
       - name: Check build files against the allowlist
         env:
           PARCHWELL_EVENT: ${{ github.event_name }}
@@ -149,12 +147,14 @@ jobs:
           case "$PARCHWELL_EVENT" in
             pull_request|merge_group)
               base=$(git merge-base "$PARCHWELL_HEAD_SHA" refs/remotes/origin/main)
-              python3 scripts/gate-route.py --gate G4 -- python3 scripts/build-file-gate.py check --base "$base" --head "$PARCHWELL_HEAD_SHA"
+              python3 -I scripts/gate-route.py --gate G4 -- python3 -I scripts/build-file-gate.py check --base "$base" --head "$PARCHWELL_HEAD_SHA"
               ;;
             *)
               echo "build-file-gate: not applied to $PARCHWELL_EVENT events"
               ;;
           esac
+      - name: Test the build-file gate
+        run: python3 -I -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
   dotnet-verification:
     name: .NET verification
     needs: [dotnet-tests, worker-images, build-file-gate]
@@ -179,14 +179,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$PARCHWELL_EVENT" = merge_group ]; then
-            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --merge-group --head HEAD
+            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --merge-group --head HEAD
           else
-            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD
+            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD
           fi
       - name: Check verifier tests against main
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py
+        run: python3 -I scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py
+      - name: Download verification reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dotnet-verification-*
+          path: ${{ runner.temp }}/dotnet-verification-reports
+          merge-multiple: false
+      - name: Check every test project passed
+        if: always()
+        env:
+          DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
+          WORKER_IMAGES_RESULT: ${{ needs.worker-images.result }}
+          BUILD_FILE_GATE_RESULT: ${{ needs.build-file-gate.result }}
+        run: python3 -I scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT"
       - name: Test the verifier test gate
         run: python3 -I -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v
       - name: Test the aggregate checker
@@ -194,9 +207,9 @@ jobs:
       - name: Test the decision log
         run: python3 -m unittest discover -s scripts/tests -p test_decision_log.py -v
       - name: Test the mutation gate input check
-        run: python3 -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v
+        run: python3 -I -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v
       - name: Test the gate routing
-        run: python3 -m unittest discover -s scripts/tests -p test_gate_route.py -v
+        run: python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v
       - name: Install pinned offline tools
         run: |
           bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci
@@ -217,19 +230,6 @@ jobs:
             args+=(--base "$PARCHWELL_BASE_SHA")
           fi
           python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py "${args[@]}"
-      - name: Download verification reports
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: dotnet-verification-*
-          path: ${{ runner.temp }}/dotnet-verification-reports
-          merge-multiple: false
-      - name: Check every test project passed
-        if: always()
-        env:
-          DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
-          WORKER_IMAGES_RESULT: ${{ needs.worker-images.result }}
-          BUILD_FILE_GATE_RESULT: ${{ needs.build-file-gate.result }}
-        run: python3 scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT"
   lifecycle-verification:
     name: Lifecycle verification
     runs-on: ubuntu-24.04
