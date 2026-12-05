@@ -32,12 +32,12 @@ EDITOR_OTHER_BOT = {"__typename": "Bot", "login": "other[bot]", "databaseId": 5}
 
 
 def state(code_sha=H, code_status="completed", code_findings=False, security_sha=H, security_status="completed",
-          security_findings=None):
+          security_findings=None, code_unresolved=False, security_unresolved=None):
     return {
-        "code_review": {"commit_sha": code_sha, "has_any_findings": code_findings, "has_unresolved_findings": False,
-                        "status": code_status},
+        "code_review": {"commit_sha": code_sha, "has_any_findings": code_findings,
+                        "has_unresolved_findings": code_unresolved, "status": code_status},
         "security_review": {"commit_sha": security_sha, "has_any_findings": security_findings,
-                            "has_unresolved_findings": None, "status": security_status},
+                            "has_unresolved_findings": security_unresolved, "status": security_status},
     }
 
 
@@ -47,17 +47,59 @@ def summary(comment_id=1, user=CODEX, body=None):
     return {"id": comment_id, "node_id": f"node-{comment_id}", "user": dict(user), "body": body}
 
 
-def finding(comment_id, badge="P2", commit=H, security=False, review=None, user=CODEX, reply_to=None, body=None):
+def finding(comment_id, badge="P2", commit=H, security=False, review=None, user=CODEX, reply_to=None, body=None,
+            created=None, path="scripts/a.py"):
     if body is None:
         body = ("![%s Badge] finding" % badge) if badge else "a comment with no badge"
         if security:
             body = SECURITY + "\n" + body
+    item = {"id": comment_id, "node_id": f"node-{comment_id}", "user": dict(user), "body": body,
+            "original_commit_id": commit, "in_reply_to_id": reply_to, "pull_request_review_id": review,
+            "path": path}
+    if created is not None:
+        item["created_at"] = created
+    return item
+
+
+def review(review_id, body, user=CODEX, commit=None, submitted=None):
+    item = {"id": review_id, "node_id": f"review-node-{review_id}", "user": dict(user), "body": body}
+    if commit is not None:
+        item["commit_id"] = commit
+    if submitted is not None:
+        item["submitted_at"] = submitted
+    return item
+
+
+def at(clock):
+    """A valid time on the day of the cases, from `hh:mm` or `hh:mm:ss`."""
+    return f"2026-12-05T{clock}:00Z" if len(clock) == 5 else f"2026-12-05T{clock}Z"
+
+
+def reply(comment_id, to, body="Not valid: the approved plan sets this.", clock="10:15", association="MEMBER",
+          user=OTHER_USER):
     return {"id": comment_id, "node_id": f"node-{comment_id}", "user": dict(user), "body": body,
-            "original_commit_id": commit, "in_reply_to_id": reply_to, "pull_request_review_id": review}
+            "author_association": association, "in_reply_to_id": to, "created_at": at(clock),
+            "updated_at": at(clock), "original_commit_id": H}
 
 
-def review(review_id, body, user=CODEX):
-    return {"id": review_id, "node_id": f"review-node-{review_id}", "user": dict(user), "body": body}
+def request(comment_id=960, body="@codex review\n\n---\nfooter", clock="10:20", association="MEMBER", user=OTHER_USER):
+    return {"id": comment_id, "node_id": f"node-{comment_id}", "user": dict(user), "body": body,
+            "author_association": association, "created_at": at(clock), "updated_at": at(clock)}
+
+
+def codex_comment(comment_id, body, clock):
+    return {"id": comment_id, "node_id": f"node-{comment_id}", "user": dict(CODEX), "body": body,
+            "author_association": "NONE", "created_at": at(clock), "updated_at": at(clock)}
+
+
+MARKER = "<!-- codex-review-receipt:v1 -->"
+RC = MARKER + "\n\nCodex Review: Didn't find any major issues.\n\n**Reviewed commit:** `1111111111`\n"
+RS = (MARKER + "\n\n### Codex Security Review\n\nSecurity review completed. No security issues were found in this "
+      "pull request.\n\n**Reviewed commit:** `1111111111`\n")
+RV = MARKER + "\n\n### Codex Review\n\n**Reviewed commit:** `1111111111`\n"
+PB = "Not valid: the approved plan sets this."
+F5, F6, F7 = "5" * 40, "6" * 40, "7" * 40
+C1, C2, C3, C4 = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 
 
 class World:
@@ -77,6 +119,8 @@ class World:
         self.paged = {}
         self.calls = []
         self.thread_pages = 0
+        self.commits = [H]
+        self.graphql_errors = set()
 
     def resolve(self, comment_id, resolved=True):
         self.resolved[f"node-{comment_id}"] = resolved
@@ -98,6 +142,7 @@ class World:
             f"{prefix}/issues/{N}/comments": self.issue_comments,
             f"{prefix}/pulls/{N}/comments": self.review_comments,
             f"{prefix}/pulls/{N}/reviews": self.reviews,
+            f"{prefix}/pulls/{N}/commits": [{"sha": sha} for sha in self.commits],
         }
         if route in self.paged:
             return 200, self.paged[route](page)
@@ -120,6 +165,8 @@ class World:
             return 200, {"data": {"repository": {"pullRequest": {"reviewThreads": {
                 "nodes": chunk, "pageInfo": {"hasNextPage": more, "endCursor": str(start + 100)}}}}}}
         node_id = variables["id"]
+        if node_id in self.graphql_errors:
+            return 200, {"errors": [{"message": "x"}], "data": {}}
         if node_id in self.missing_nodes:
             return 200, {"data": {"node": None}}
         last_edited, editors = self.edits.get(node_id, (None, []))
@@ -272,23 +319,22 @@ class FindingTests(GateTestCase):
     def test_p0_on_older_unresolved(self):
         self.add(finding(102, "P0", commit=E))
         self.world.resolve(102, False)
-        self.expect("blocking-finding-raised")
+        self.expect("", code=0)
 
     def test_p1_on_older_resolved(self):
         self.add(finding(103, "P1", commit=E))
         self.world.resolve(103)
-        lines = self.expect("blocking-finding-raised")
-        self.assertIn("103", lines[1])
+        self.expect("", code=0)
 
     def test_security_p1_on_older_resolved(self):
         self.add(finding(104, "P1", commit=E, security=True))
         self.world.resolve(104)
-        self.expect("blocking-finding-raised")
+        self.expect("", code=0)
 
     def test_security_p1_on_head_unresolved(self):
         self.add(finding(105, "P1", security=True))
         self.world.resolve(105, False)
-        self.expect("blocking-finding-raised")
+        self.expect("blocking-finding-raised,unresolved-blocking-finding")
 
     def test_security_p2_on_older_resolved(self):
         self.add(finding(115, "P2", commit=E, security=True))
@@ -388,6 +434,486 @@ class FindingTests(GateTestCase):
         self.world.resolve(115)
         self.expect("", code=0)
         self.assertEqual(2, self.world.thread_pages)
+
+
+class ClearingTests(GateTestCase):
+    """R9a, R18, R19 and R20: a Codex receipt after the session's reply and request clears a finding."""
+
+    def first_case(self):
+        self.world.review_comments = [finding(101, "P1", review=900, created=at("10:00")), reply(201, 101)]
+        self.world.reviews = [review(900, RV, commit=H, submitted=at("10:00"))]
+        self.world.issue_comments = [summary(), request(), codex_comment(950, RC, "10:30")]
+
+    def drop_comment(self, comment_id):
+        self.world.issue_comments = [c for c in self.world.issue_comments if c["id"] != comment_id]
+
+    def test_p1_on_head_cleared_by_comment_receipt(self):
+        self.first_case()
+        self.expect("", code=0)
+
+    def test_receipt_without_reply(self):
+        self.first_case()
+        self.world.review_comments = [self.world.review_comments[0]]
+        lines = self.expect("blocking-finding-raised")
+        self.assertIn("101", lines[1])
+
+    def test_receipt_without_request(self):
+        self.first_case()
+        self.drop_comment(960)
+        self.expect("blocking-finding-raised")
+
+    def test_request_before_reply(self):
+        self.first_case()
+        self.world.issue_comments[1] = request(clock="10:10")
+        self.expect("blocking-finding-raised")
+
+    def test_request_same_second_as_reply(self):
+        self.first_case()
+        self.world.issue_comments[1] = request(clock="10:15")
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_same_second_as_request(self):
+        self.first_case()
+        self.world.issue_comments[2] = codex_comment(950, RC, "10:20")
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_before_request(self):
+        self.first_case()
+        self.world.issue_comments[1] = request(clock="10:35")
+        self.expect("blocking-finding-raised")
+
+    def test_request_security_form(self):
+        self.first_case()
+        self.world.issue_comments[1] = request(body="@codex security review")
+        self.expect("", code=0)
+
+    def test_request_other_text(self):
+        self.first_case()
+        self.world.issue_comments[1] = request(body="please @codex review")
+        self.expect("blocking-finding-raised")
+
+    def test_request_untrusted(self):
+        self.first_case()
+        self.world.issue_comments[1] = request(association="NONE")
+        self.expect("blocking-finding-raised")
+
+    def test_request_edited(self):
+        self.first_case()
+        self.world.edited("node-960", [], last_edited=at("10:25"))
+        self.expect("blocking-finding-raised")
+
+    def test_request_updated_at_only(self):
+        self.first_case()
+        self.world.issue_comments[1]["updated_at"] = at("10:20:32")
+        self.expect("", code=0)
+
+    def test_request_node_missing(self):
+        self.first_case()
+        self.world.missing_nodes.add("node-960")
+        self.expect("blocking-finding-raised")
+
+    def test_request_edit_read_error(self):
+        self.first_case()
+        self.world.graphql_errors.add("node-960")
+        self.expect("api-error")
+
+    def test_reply_untrusted(self):
+        self.first_case()
+        self.world.review_comments[1] = reply(201, 101, association="NONE")
+        self.expect("blocking-finding-raised")
+
+    def test_reply_by_codex(self):
+        self.first_case()
+        self.world.review_comments[1] = reply(201, 101, user=CODEX)
+        self.expect("blocking-finding-raised")
+
+    def test_reply_owner(self):
+        self.first_case()
+        self.world.review_comments[1] = reply(201, 101, association="OWNER")
+        self.expect("", code=0)
+
+    def test_reply_collaborator(self):
+        self.first_case()
+        self.world.review_comments[1] = reply(201, 101, association="COLLABORATOR")
+        self.expect("", code=0)
+
+    def test_reply_bad_time(self):
+        self.first_case()
+        self.world.review_comments[1]["created_at"] = "2026-12-05 10:15:00"
+        self.expect("blocking-finding-raised")
+
+    def test_own_review_not_clearing(self):
+        self.first_case()
+        self.drop_comment(950)
+        self.world.reviews = [review(900, RV, commit=H, submitted=at("10:40"))]
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_other_commit(self):
+        self.first_case()
+        self.world.issue_comments[2] = codex_comment(950, RC.replace("1111111111", "2222222222"), "10:30")
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_prefix_seven(self):
+        self.first_case()
+        self.world.issue_comments[2] = codex_comment(950, RC.replace("1111111111", "1111111"), "10:30")
+        self.expect("", code=0)
+
+    def test_receipt_prefix_six(self):
+        self.first_case()
+        self.world.issue_comments[2] = codex_comment(950, RC.replace("1111111111", "111111"), "10:30")
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_other_kind(self):
+        self.first_case()
+        self.world.issue_comments[2] = codex_comment(950, RS, "10:30")
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_other_author(self):
+        self.first_case()
+        self.world.issue_comments[2]["user"] = dict(OTHER_USER)
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_without_marker(self):
+        self.first_case()
+        self.world.issue_comments[2] = codex_comment(950, RC.split("\n", 1)[1], "10:30")
+        self.expect("blocking-finding-raised")
+
+    def test_receipt_bad_time(self):
+        self.first_case()
+        self.world.issue_comments[2]["created_at"] = "2026-12-05 10:30:00"
+        self.expect("blocking-finding-raised")
+
+    def test_finding_without_created_at(self):
+        self.first_case()
+        del self.world.review_comments[0]["created_at"]
+        self.expect("blocking-finding-raised")
+
+    def review_receipt_case(self, **changes):
+        self.first_case()
+        self.drop_comment(950)
+        self.world.reviews.append(review(902, changes.pop("body", RV), commit=changes.pop("commit", H),
+                                         submitted=changes.pop("submitted", at("10:30")), **changes))
+        self.world.review_comments.append(finding(130, "P2", review=902, created=at("10:30")))
+
+    def test_cleared_by_later_review_receipt(self):
+        self.review_receipt_case()
+        self.expect("", code=0)
+
+    def test_review_receipt_older_commit(self):
+        self.review_receipt_case(commit=E)
+        self.expect("blocking-finding-raised")
+
+    def test_review_receipt_no_submitted_at(self):
+        self.review_receipt_case(submitted=None)
+        self.expect("blocking-finding-raised")
+
+    def test_review_receipt_bad_submitted_at(self):
+        self.review_receipt_case(submitted="2026-12-05 10:30:00")
+        self.expect("blocking-finding-raised")
+
+    def test_review_receipt_other_author(self):
+        self.review_receipt_case(user=OTHER_USER)
+        self.expect("blocking-finding-raised")
+
+    def test_review_receipt_other_kind(self):
+        self.review_receipt_case(body=RV.replace("### Codex Review", "### Codex Security Review"))
+        self.expect("blocking-finding-raised,unresolved-blocking-finding")
+
+    def test_security_p1_cleared_on_head_still_unresolved(self):
+        self.world.review_comments = [finding(105, "P1", security=True, created=at("10:00")), reply(202, 105)]
+        self.world.resolve(105)
+        self.world.issue_comments = [summary(), request(), codex_comment(951, RS, "10:30")]
+        self.expect("unresolved-blocking-finding")
+
+    def test_security_p1_older_unresolved(self):
+        self.world.review_comments = [finding(106, "P1", commit=E, security=True)]
+        self.world.resolve(106, False)
+        self.expect("unresolved-blocking-finding")
+
+    def test_edited_receipt(self):
+        self.first_case()
+        self.world.edited("node-950", [EDITOR_PERSON])
+        self.expect("comment-edited-by-other")
+
+
+class RepeatTests(GateTestCase):
+    """R9d and R19: a finding raised again after a pushback goes to Hari."""
+
+    def repeat_case(self, commits=None):
+        self.world.review_comments = [
+            finding(101, "P1", commit=E, review=901, created=at("09:00")), reply(201, 101, clock="09:30"),
+            finding(131, "P1", review=902, created=at("10:00")),
+        ]
+        self.world.commits = commits or [E, H]
+
+    def clear_131(self):
+        self.world.review_comments.append(reply(203, 131))
+        self.world.issue_comments += [request(), codex_comment(950, RC, "10:30")]
+
+    def test_repeat_same_path(self):
+        self.repeat_case()
+        lines = self.expect("blocking-finding-repeated")
+        self.assertIn("131", lines[1])
+        self.assertIn("101", lines[1])
+
+    def test_repeat_cleared_still_fails(self):
+        self.repeat_case()
+        self.clear_131()
+        self.expect("blocking-finding-repeated")
+
+    def test_repeat_on_older_commit(self):
+        self.repeat_case()
+        self.world.review_comments[2]["original_commit_id"] = E
+        self.expect("blocking-finding-repeated")
+
+    def test_repeat_needs_reply(self):
+        self.repeat_case()
+        del self.world.review_comments[1]
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_reply_after_finding(self):
+        self.repeat_case()
+        self.world.review_comments[1] = reply(201, 101, clock="10:05")
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_reply_same_second(self):
+        self.repeat_case()
+        self.world.review_comments[1] = reply(201, 101, clock="10:00")
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_reply_bad_time(self):
+        self.repeat_case()
+        self.world.review_comments[1]["created_at"] = "2026-12-05 09:30:00"
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_earlier_finding_bad_time(self):
+        self.repeat_case()
+        self.world.review_comments[0]["created_at"] = "2026-12-05 09:00:00"
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_untrusted_reply(self):
+        self.repeat_case()
+        self.world.review_comments[1] = reply(201, 101, clock="09:30", association="NONE")
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_owner_reply(self):
+        self.repeat_case()
+        self.world.review_comments[1] = reply(201, 101, clock="09:30", association="OWNER")
+        self.expect("blocking-finding-repeated")
+
+    def test_repeat_collaborator_reply(self):
+        self.repeat_case()
+        self.world.review_comments[1] = reply(201, 101, clock="09:30", association="COLLABORATOR")
+        self.expect("blocking-finding-repeated")
+
+    def test_repeat_same_second_findings(self):
+        self.repeat_case()
+        self.world.review_comments[0]["created_at"] = at("10:00")
+        self.world.review_comments[1] = reply(201, 101, clock="09:30")
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_other_path(self):
+        self.repeat_case()
+        self.world.review_comments[2]["path"] = "scripts/b.py"
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_other_kind(self):
+        self.repeat_case()
+        self.world.review_comments[0]["body"] = SECURITY + "\n" + self.world.review_comments[0]["body"]
+        self.world.resolve(101)
+        self.expect("blocking-finding-raised")
+
+    def test_repeat_and_new(self):
+        self.repeat_case()
+        self.world.review_comments.append(finding(132, "P1", review=902, created=at("10:00"), path="scripts/c.py"))
+        self.expect("blocking-finding-raised,blocking-finding-repeated")
+
+    def fix_case(self, body="Fixed in `5555555`.", commits=None):
+        self.repeat_case(commits or [E, F5, H])
+        self.world.review_comments[1] = reply(201, 101, body=body, clock="09:30")
+
+    def test_after_fix_is_round(self):
+        self.fix_case()
+        self.expect("blocking-finding-raised")
+
+    def test_after_fix_cleared(self):
+        self.fix_case()
+        self.world.review_comments.append(reply(203, 131))
+        self.world.issue_comments += [request(), codex_comment(950, RC, "10:30")]
+        self.expect("", code=0)
+
+    def test_fix_reply_unknown_commit(self):
+        self.fix_case(commits=[E, H])
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_names_finding_commit(self):
+        self.fix_case(body="Fixed in `2222222`.", commits=[E, H])
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_ambiguous_prefix(self):
+        self.fix_case(commits=[E, "5555555a" + "0" * 32, "5555555b" + "0" * 32, H])
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_not_first_line(self):
+        self.fix_case(body="Thanks.\nFixed in `5555555`.")
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_commit_before_finding(self):
+        self.fix_case(commits=[F5, E, H])
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_finding_commit_not_listed(self):
+        self.fix_case(commits=[F5, H])
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_edited(self):
+        self.fix_case()
+        self.world.edited("node-201", [], last_edited=at("09:45"))
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_updated_at_only(self):
+        self.fix_case()
+        self.world.review_comments[1]["updated_at"] = at("09:30:01")
+        self.expect("blocking-finding-raised")
+
+    def test_fix_reply_node_missing(self):
+        self.fix_case()
+        self.world.missing_nodes.add("node-201")
+        self.expect("blocking-finding-repeated")
+
+    def test_fix_reply_edit_read_error(self):
+        self.fix_case()
+        self.world.graphql_errors.add("node-201")
+        self.expect("api-error")
+
+    def test_fix_and_pushback_replies(self):
+        self.fix_case()
+        self.world.review_comments.append(reply(204, 101, clock="09:40"))
+        self.expect("blocking-finding-repeated")
+
+    def test_commits_list_http_500(self):
+        self.fix_case()
+        self.world.overrides[f"/repos/{REPOSITORY}/pulls/{N}/commits"] = (500, None)
+        self.expect("api-error")
+
+
+class FixRoundTests(GateTestCase):
+    """R9e: more than three reviewed commits with a P0 or P1 go to Hari."""
+
+    FXH = "Fixed in `1111111`."
+
+    def rounds(self, *specs):
+        """Each spec is (finding id, commit, review id, clock or None, path, fix reply body)."""
+        self.world.commits = [C1, F5, C2, F6, C3, F7, C4, H]
+        for finding_id, commit, review_id, clock, path, body in specs:
+            self.world.review_comments.append(
+                finding(finding_id, "P1", commit=commit, review=review_id, created=at(clock) if clock else None,
+                        path=path))
+            self.world.review_comments.append(reply(finding_id + 1000, finding_id, body=body, clock="09:05"))
+
+    def three(self):
+        return [(141, C1, 911, "09:00", "scripts/a.py", "Fixed in `5555555`."),
+                (142, C2, 912, "09:10", "scripts/b.py", "Fixed in `6666666`."),
+                (143, C3, 913, "09:20", "scripts/c.py", "Fixed in `7777777`.")]
+
+    def test_three_rounds_pass(self):
+        self.rounds(*self.three())
+        self.expect("", code=0)
+
+    def test_fourth_round_fails(self):
+        self.rounds(*self.three(), (144, C4, 914, "09:30", "scripts/d.py", self.FXH))
+        lines = self.expect("fix-rounds-exceeded")
+        self.assertIn("144", lines[1])
+
+    def test_fourth_round_on_head_cleared_still_fails(self):
+        self.rounds(*self.three(), (144, H, 914, "09:30", "scripts/d.py", PB))
+        self.world.review_comments.append(reply(205, 144, clock="09:35"))
+        self.world.issue_comments += [request(clock="09:40"), codex_comment(950, RC, "09:50")]
+        self.expect("fix-rounds-exceeded")
+
+    def test_one_commit_many_reviews_is_one_round(self):
+        self.rounds(*[(141 + i, C1, 911 + i, None, f"scripts/{name}.py", "Fixed in `5555555`.")
+                      for i, name in enumerate("abcd")])
+        self.expect("", code=0)
+
+    def test_code_and_security_same_commit_one_round(self):
+        self.rounds(*self.three())
+        self.world.review_comments.append(finding(146, "P1", commit=C3, security=True, review=916, path="scripts/e.py"))
+        self.world.resolve(146)
+        self.expect("", code=0)
+
+    def test_p2_commits_not_rounds(self):
+        self.rounds(*self.three())
+        self.world.review_comments.append(finding(145, "P2", commit=C4, review=915))
+        self.expect("", code=0)
+
+    def test_rounds_one_review_four_commits(self):
+        self.rounds((141, C1, 911, None, "scripts/a.py", "Fixed in `5555555`."),
+                    (142, C2, 911, None, "scripts/b.py", "Fixed in `6666666`."),
+                    (143, C3, 911, None, "scripts/c.py", "Fixed in `7777777`."),
+                    (144, C4, 911, None, "scripts/d.py", self.FXH))
+        self.expect("fix-rounds-exceeded")
+
+    def test_round_without_time_ordered_last(self):
+        self.rounds((140, C4, 910, None, "scripts/e.py", self.FXH), *self.three())
+        lines = self.expect("fix-rounds-exceeded")
+        self.assertIn("140", lines[1])
+        for other in ("141", "142", "143"):
+            self.assertNotIn(other, lines[1])
+
+
+class UnresolvedReportTests(GateTestCase):
+    """R9c: Codex's own state line still reports unresolved findings."""
+
+    def setUp(self):
+        super().setUp()
+        self.world.review_comments = [finding(103, "P1", commit=E)]
+        self.world.resolve(103)
+
+    def set_state(self, **changes):
+        self.world.issue_comments = [summary(body="x\n<!-- codex-review-state:v1 " + json.dumps(state(**changes))
+                                             + " -->\n")]
+
+    def set_raw(self, new_state):
+        self.world.issue_comments = [summary(body="x\n<!-- codex-review-state:v1 " + json.dumps(new_state) + " -->\n")]
+
+    def test_codex_reports_unresolved_code(self):
+        self.set_state(code_unresolved=True)
+        lines = self.expect("codex-reports-unresolved")
+        self.assertIn("code", lines[1])
+
+    def test_codex_reports_unresolved_security(self):
+        self.set_state(security_unresolved=True)
+        lines = self.expect("codex-reports-unresolved")
+        self.assertIn("security", lines[1])
+
+    def test_unresolved_without_p0_p1(self):
+        self.world.review_comments = [finding(107, "P2")]
+        self.set_state(code_unresolved=True)
+        self.expect("", code=0)
+
+    def test_unresolved_off_head_no_claim(self):
+        self.set_state(code_sha=E, code_unresolved=True)
+        self.expect("code-review-not-on-head")
+
+    def test_unresolved_false_no_claim(self):
+        self.set_state(code_unresolved=False, security_unresolved=False)
+        self.expect("", code=0)
+
+    def test_unresolved_null_no_claim(self):
+        self.set_state(code_unresolved=None, security_unresolved=None)
+        self.expect("", code=0)
+
+    def test_unresolved_absent_no_claim(self):
+        absent = state()
+        del absent["code_review"]["has_unresolved_findings"]
+        del absent["security_review"]["has_unresolved_findings"]
+        self.set_raw(absent)
+        self.expect("", code=0)
+
+    def test_unresolved_string_no_claim(self):
+        self.set_state(code_unresolved="true")
+        self.expect("", code=0)
 
 
 class ApiTests(GateTestCase):
