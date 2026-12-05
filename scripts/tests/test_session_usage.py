@@ -1843,17 +1843,20 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertEqual(None if response is None else 5, report["combined"]["model_steps"])
                 self.assertEqual(98 if response is None else None, report["combined"]["output_tokens"])
 
-    def test_whole_session_cloud_reconciles_completed_logs_with_model_spans(self):
-        fixture = whole_claude_cloud()
-        (clean,) = self.whole_reports(self.whole_entry(fixture))
-        fixture.move_receipts_before(("log-request-4",), "ready")
-        (late,) = self.whole_reports(self.whole_entry(fixture))
-        self.assertEqual(clean["combined"], late["combined"])
-
-        fixture.fields("log-request-4").update(native_request_id="unmatched-request", native_response_id="unmatched-request",
-                                               native_message_id="unmatched-message", native_attempt_id="unmatched-attempt")
-        incomplete = self.assert_whole_incomplete(fixture)
-        self.assertEqual(clean["combined"], incomplete["combined"])
+    def test_whole_session_cloud_reconciles_request_logs_with_model_spans(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_claude_cloud()))
+        for outcome in ("completed", "interrupted"):
+            with self.subTest(request_outcome=outcome):
+                fixture = whole_claude_cloud()
+                fixture.move_receipts_before(("log-request-4",), "ready")
+                (late,) = self.whole_reports(self.whole_entry(fixture))
+                self.assertEqual(clean["combined"], late["combined"])
+                fixture.fields("log-request-4").update(
+                    native_request_id="unmatched-request", native_response_id="unmatched-request",
+                    native_message_id="unmatched-message", native_attempt_id="unmatched-attempt", terminal_status=outcome,
+                )
+                incomplete = self.assert_whole_incomplete(fixture)
+                self.assertEqual(clean["combined"], incomplete["combined"])
 
     def test_whole_session_requires_exhaustive_durable_acceptances(self):
         variants = (
@@ -1895,6 +1898,16 @@ class SessionUsageTests(unittest.TestCase):
                     fixture.fields("durable-submit")["source_event"] = "ingress"
                 else:
                     fixture.fields("ingress-submit")["digest"] = None
+                incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
+                self.assertEqual({**clean["combined"], "user_requests": None}, incomplete["combined"])
+
+        for before in ("root-task-complete", "flush"):
+            with self.subTest(unaccounted_human_before=before):
+                fixture = whole_codex(human=True)
+                fields = {**fixture.fields("ingress-steer"), "ingress_id": "external-human",
+                          "accepted_id": "unmatched-human", "digest": metadata_digest("unmatched-human")}
+                fixture.receipt("ingress", "external-human", "ingress", fields)
+                fixture.move_receipts_before(("external-human",), before)
                 incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
                 self.assertEqual({**clean["combined"], "user_requests": None}, incomplete["combined"])
 
@@ -2395,6 +2408,15 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertEqual(dict.fromkeys(METRICS), child["metrics"])
                 self.assertEqual(dict.fromkeys(METRICS), result["combined"])
                 self.assertEqual(clean["main"], result["main"])
+
+        fixture = whole_codex()
+        fixture.receipt_by_id("spawn")["session_id"] = OLD
+        fixture.fields("spawn")["native_session_id"] = OLD
+        result = self.assert_whole_incomplete(fixture, "missing_agent")
+        child = next(row for row in result["agents"] if row["agent_id"] == CHILD)
+        self.assertEqual(dict.fromkeys(METRICS), child["metrics"])
+        self.assertEqual(dict.fromkeys(METRICS), result["combined"])
+        self.assertEqual(clean["main"], result["main"])
 
         (root_only,) = self.whole_reports(self.whole_entry(whole_codex(child=False)))
         self.assertEqual(0, root_only["subagents"]["model_steps"])

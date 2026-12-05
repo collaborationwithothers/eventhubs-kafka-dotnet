@@ -959,7 +959,7 @@ def whole_receipt_digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def whole_codex_tree_digest(session, close, tree):
+def whole_codex_tree_digest(session, close, tree, receipts):
     inventories = [row for row in tree if row["kind"] == "inventory"]
     if len(inventories) != 1:
         return None
@@ -977,8 +977,11 @@ def whole_codex_tree_digest(session, close, tree):
         fields = whole_fields(row)
         owner = fields["native_agent_id"]
         parent, edge, state = fields["native_parent_agent_id"], fields["native_edge_id"], row["details"]["reason"]
+        start = receipts.get(fields["lifecycle_start_id"])
         if (owner != row["owner_id"] or row["session_id"] != fields["native_session_id"] or owner == session.root
-                or owner not in members or parent not in members or edge is None or state is None):
+                or owner not in members or parent not in members or edge is None or state is None
+                or not whole_boundary_is(start, "start", "SubagentStart", owner, row["session_id"],
+                                         whole_fields(close)["capture_scope"])):
             return None
         indexed(edges, owner, [parent, owner, edge, state])
     if edges.keys() != set(members) - {session.root} or len({row[2] for row in edges.values()}) != len(edges):
@@ -987,11 +990,11 @@ def whole_codex_tree_digest(session, close, tree):
                                  "root_id": session.root, "members": sorted(members), "edges": sorted(edges.values())})
 
 
-def whole_codex_tree_readback(session, close, capture, tree, artifact):
+def whole_codex_tree_readback(session, close, capture, tree, artifact, receipts):
     if close is None or not tree or not whole_boundary_is(close, {"terminal", "flush"}, "process_exit",
                                                             session.root, close["session_id"], capture):
         return False
-    digest = whole_codex_tree_digest(session, close, tree)
+    digest = whole_codex_tree_digest(session, close, tree, receipts)
     alias = artifact["artifact_alias"]
     bounds = [close["sequence"], max(marker["sequence"] for marker in tree)]
     return (digest is not None and digest == artifact["initial_sha256"] == artifact["final_sha256"]
@@ -1062,7 +1065,8 @@ def whole_source_readback(session, data, receipts, native_sessions):
             if session.adapter == "claude-local" and digest != flush["record_sha256"]:
                 return False
         if kind == "thread_spawn_edges":
-            if session.adapter != "codex-local" or not whole_codex_tree_readback(session, close, data["capture_id"], codex_tree, row):
+            if session.adapter != "codex-local" or not whole_codex_tree_readback(
+                    session, close, data["capture_id"], codex_tree, row, receipts):
                 return False
         observed.add((owner, scope, kind))
     if not expected <= observed:
@@ -1204,6 +1208,12 @@ def whole_input_custody(session, data, receipts, native_sessions, start, stop):
     if not whole_durable_admissions_match(session, admissions, receipts, start, stop, codex_turns):
         return False
 
+    actor_receipts = {receipt["id"] for receipt in receipts.values() if receipt["kind"] == "ingress"
+                      and (whole_event(receipt) in {"ingress", "hosted_exact_initial"}
+                           or whole_fields(receipt)["origin_label"] == "supervised_human")}
+    if not actor_receipts <= {row["provenance_id"] for row in data["inputs"]}:
+        return False
+
     submitted = set(custody["submitted_ids"])
     if len(submitted) != len(custody["submitted_ids"]):
         return False
@@ -1247,7 +1257,7 @@ def whole_cloud_projection(session, receipts, native_session, close, start, stop
     parent_links = {}
     root_interactions = set()
     model_tokens = {}
-    completed_log_requests = set()
+    logged_requests = set()
     logs = 0
     for row in receipts.values():
         kind = row["kind"]
@@ -1277,10 +1287,9 @@ def whole_cloud_projection(session, receipts, native_session, close, start, stop
                 root_interactions.add(row["id"])
         elif kind == "corroboration" and event == "claude_code.api_request":
             logs += 1
-            if fields["terminal_status"] in {"completed", "success", "successfully_completed", "DONE"}:
-                completed_log_requests.add(fields["native_request_id"])
+            logged_requests.add(fields["native_request_id"])
 
-    if not completed_log_requests <= model_tokens.keys():
+    if not logged_requests <= model_tokens.keys():
         return False
     check_cycles(parent_links)
     if any(parent not in parent_links for span, parents in parent_links.items()
@@ -1679,7 +1688,7 @@ def whole_inventory(session, data, receipts, window):
         close = receipts.get(data["window"]["flush"])
         artifacts = data["window"]["native_system"]["custody"]["source_readback"]
         inventory_complete = inventory_complete and any(
-            row["kind"] == "thread_spawn_edges" and whole_codex_tree_readback(session, close, data["capture_id"], tree, row)
+            row["kind"] == "thread_spawn_edges" and whole_codex_tree_readback(session, close, data["capture_id"], tree, row, receipts)
             for row in artifacts
         )
     start_events, stop_events = WHOLE_AGENT_EVENTS[session.adapter]
