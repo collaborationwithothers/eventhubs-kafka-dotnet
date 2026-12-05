@@ -362,29 +362,43 @@ class MoveTests(GateTest):
         self.assertPass(self.move("Judge/JudgeTests.cs", "Component/notes.txt"))
 
 
-class ExceptionTests(GateTest):
-    def hash_of(self, repo, path=CONFIG):
-        code, out, err = repo.run("hash", "--base", "main", "--head", "head", "--path", path)
-        self.assertEqual(code, 0, err)
-        self.assertEqual(len(out), 1)
-        self.assertRegex(out[0], r"^[0-9a-f]{64}$")
-        return out[0]
+def hash_of(repo, path=CONFIG):
+    """SHA-256 of the git diff of path from main to head, as the removed hash command computed it."""
+    merge_base = repo.git("merge-base", "main", "head")
+    diff = subprocess.run(
+        [
+            "git", "-c", "core.quotePath=true", "-c", "diff.noprefix=false",
+            "-c", "diff.mnemonicPrefix=false", "-c", "diff.relative=false",
+            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--text",
+            "--full-index", "--diff-algorithm=myers", "--unified=3",
+            "--src-prefix=a/", "--dst-prefix=b/", merge_base, "head", "--", path,
+        ],
+        cwd=repo.root, env=repo.env, capture_output=True, check=True,
+    ).stdout
+    return hashlib.sha256(diff).hexdigest()
 
+
+class ExceptionTests(GateTest):
     def lowered_with_exception(self, mangle=False):
         repo = self.repo()
         put_thresholds(**{"break": 59})(repo)
         repo.commit("lower")
-        digest = self.hash_of(repo)
+        digest = hash_of(repo)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
         if mangle:
             digest = digest[:-1] + ("0" if digest[-1] != "0" else "1")
         repo.write(EXCEPTIONS, EXCEPTIONS_TEXT + f"{digest} {CONFIG}\n")
         repo.commit("exception")
         return repo, digest
 
-    def test_t11a_named_change_is_excused(self):
-        repo, digest = self.lowered_with_exception()
+    def test_t11a_exception_line_no_longer_excuses(self):
+        repo, _ = self.lowered_with_exception()
         code, out, err = repo.run("check", "--base", "main", "--head", "head")
-        self.assertEqual((code, out), (0, [f"EXCUSED threshold_lowered {CONFIG}: {digest}", PASS]), err)
+        self.assertEqual(
+            (code, out),
+            (1, [f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (1 failures)"]),
+            err,
+        )
 
     def test_t11b_different_hash_excuses_nothing(self):
         repo, _ = self.lowered_with_exception(mangle=True)
@@ -392,28 +406,14 @@ class ExceptionTests(GateTest):
         self.assertEqual(code, 1, err)
         self.assertEqual(out[0], f"FAIL threshold_lowered {CONFIG}: break 60 -> 59")
 
-    def test_t11c_hash_matches_documented_command(self):
+    def test_t11c_hash_command_removed(self):
         repo = self.repo()
         put_thresholds(**{"break": 59})(repo)
         repo.commit("lower")
-        merge_base = repo.git("merge-base", "main", "head")
-        diff = subprocess.run(
-            [
-                "git", "-c", "core.quotePath=true", "-c", "diff.noprefix=false",
-                "-c", "diff.mnemonicPrefix=false", "-c", "diff.relative=false",
-                "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--text",
-                "--full-index", "--diff-algorithm=myers", "--unified=3",
-                "--src-prefix=a/", "--dst-prefix=b/", merge_base, "head", "--", CONFIG,
-            ],
-            cwd=repo.root, env=repo.env, capture_output=True, check=True,
-        ).stdout
-        self.assertEqual(self.hash_of(repo), hashlib.sha256(diff).hexdigest())
+        self.assertError(repo, "hash", "--base", "main", "--head", "head", "--path", CONFIG)
 
-    def test_t12_invalid_exception_line(self):
-        self.assertRejected(
-            lambda repo: repo.write(EXCEPTIONS, EXCEPTIONS_TEXT + f"xyz {CONFIG}\n"),
-            [f"FAIL invalid_exception_line {EXCEPTIONS}: line 5"],
-        )
+    def test_t12_former_exception_path_is_ignored(self):
+        self.assertPass(lambda repo: repo.write(EXCEPTIONS, EXCEPTIONS_TEXT + f"xyz {CONFIG}\n"))
 
 
 class ErrorTests(GateTest):
@@ -491,54 +491,36 @@ class AttributeTests(GateTest):
             ],
         )
 
-    def test_t19b_hash_ignores_attributes(self):
+    def test_t19b_attributes_cannot_hide_threshold(self):
         repo = self.repo()
         put_thresholds(**{"break": 59})(repo)
         repo.write(".gitattributes", "*.json -diff\n")
         repo.commit("lower with attributes")
-        args = ("hash", "--base", "main", "--head", "head", "--path", CONFIG)
-        repo.git("checkout", "-q", "main")
-        at_main = repo.run(*args)
-        repo.git("checkout", "-q", "head")
-        at_head = repo.run(*args)
-        self.assertEqual(at_main[0], 0, at_main[2])
-        self.assertEqual(at_main, at_head)
-        merge_base = repo.git("merge-base", "main", "head")
-        with tempfile.TemporaryDirectory() as scratch:
-            env = dict(
-                repo.env, GIT_WORK_TREE=scratch, GIT_INDEX_FILE=os.path.join(scratch, "i"),
-                GIT_ATTR_NOSYSTEM="1",
-            )
-            text = subprocess.run(
-                ["git", "-c", "core.attributesFile=/dev/null", "diff", "--text", "--no-renames",
-                 merge_base, "head", "--", CONFIG],
-                cwd=repo.root, env=env, capture_output=True, text=True, check=True,
-            ).stdout
-        self.assertIn('-      "break": 60', text.splitlines())
-        self.assertIn('+      "break": 59', text.splitlines())
-        self.assertFalse(any(line.startswith("Binary files") for line in text.splitlines()))
+        code, out, err = repo.run("check", "--base", "main", "--head", "head")
+        self.assertEqual(code, 1, err)
+        self.assertEqual(
+            out,
+            [f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (1 failures)"],
+        )
 
 
 class OrderAndIsolationTests(GateTest):
-    def test_failures_print_before_excused_lines(self):
+    def test_former_exception_does_not_excuse(self):
         repo = self.repo()
         repo.write(EXCL, js(["T.One"]))
         put_thresholds(**{"break": 59})(repo)
         repo.commit("weaken both")
-        digest = subprocess.run(
-            ["python3", str(SCRIPT), "hash", "--base", "main", "--head", "head", "--path", EXCL],
-            cwd=repo.root, capture_output=True, text=True, check=True,
-        ).stdout.strip()
+        digest = hash_of(repo, path=EXCL)
         repo.write(EXCEPTIONS, EXCEPTIONS_TEXT + f"{digest} {EXCL}\n")
-        repo.commit("excuse the excluded entry")
+        repo.commit("former exception line for the excluded entry")
         code, out, err = repo.run("check", "--base", "main", "--head", "head")
         self.assertEqual(code, 1, err)
         self.assertEqual(
             out,
             [
+                f"FAIL excluded_entry_removed {EXCL}: T.Two",
                 f"FAIL threshold_lowered {CONFIG}: break 60 -> 59",
-                f"EXCUSED excluded_entry_removed {EXCL}: {digest}",
-                "mutation-gate-inputs: rejected (1 failures)",
+                "mutation-gate-inputs: rejected (2 failures)",
             ],
         )
 
@@ -568,11 +550,12 @@ class WorkflowStepTests(unittest.TestCase):
         "        if: ${{ !cancelled() }}\n"
         "        env:\n"
         "          PARCHWELL_EVENT: ${{ github.event_name }}\n"
+        "          GH_TOKEN: ${{ github.token }}\n"
         "        run: |\n"
         "          if [ \"$PARCHWELL_EVENT\" = merge_group ]; then\n"
-        "            python3 scripts/mutation-gate-inputs.py check --merge-group --head HEAD\n"
+        "            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --merge-group --head HEAD\n"
         "          else\n"
-        "            python3 scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD\n"
+        "            python3 scripts/gate-route.py --gate G3 -- python3 scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD\n"
         "          fi\n"
     )
 
