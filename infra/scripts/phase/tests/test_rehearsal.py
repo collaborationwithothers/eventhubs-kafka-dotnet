@@ -64,8 +64,21 @@ STUB = textwrap.dedent('''
         print("member " + role + " " + behaviour, flush=True)
         if behaviour == "kill":
             os.kill(os.getpid(), signal.SIGKILL)
-        if behaviour.startswith("sleep"):  # "sleep3" runs for 3 s, so the C04 phase C1 pause preparation still finds the pod Running
-            time.sleep(float(behaviour[5:] or 60))
+        if behaviour == "afterstart":  # runs until the start line Job has started, so the C04 phase C1 pause preparation finds the pod Running
+            logs = store.parent / "logs"
+            for _ in range(1200):
+                if list(logs.glob("*-start-line.*.stdout")):
+                    break
+                time.sleep(0.05)
+        if behaviour == "paused":  # runs until the runner has resumed it twice (the two C04 phase C1 pauses)
+            resumed = []
+            signal.signal(signal.SIGCONT, lambda number, frame: resumed.append(number))
+            for _ in range(1200):
+                if len(resumed) >= 2:
+                    break
+                time.sleep(0.05)
+        if behaviour == "sleep":
+            time.sleep(60)
         sys.exit(1 if behaviour == "fail" else 0)
     if worker == "verifier" and os.environ["Verifier__Mode"] == "consumer-verify":
         phase = os.environ["Verifier__Phase"]
@@ -96,6 +109,10 @@ def job_text(name, deadline, container, image, args, env):
 class ScriptedEmulator(rehearsal.Emulator):
     """The real emulator with a scripted `helm`: it writes the Job the chart would render, with the fields the stub reads."""
 
+    def __init__(self, *arguments, **options):
+        super().__init__(*arguments, **options)
+        self.inherited = (*self.inherited, 'STUB_SCRIPT', 'STUB_LOG')
+
     def helm_template(self, values, seconds):
         document = json.loads(Path(values).read_text())
         runtime = document['runtime']
@@ -123,13 +140,18 @@ class FastPhase(phase.Phase):
     for the repeats it creates (an empty tuple means no pause).
     """
     pauses = ()
+    pause_seconds = 1
+    stop_length = (0.5, 5.0)
 
     def sleep(self, seconds):
         time.sleep(min(seconds, 0.05))
 
     def consumer_repeats(self):
         repeats = super().consumer_repeats()
-        type(repeats).run.__globals__['PAUSE_AFTER_START_LINE_SECONDS'] = self.pauses  # the module globals of the repeat code
+        scope = type(repeats).run.__globals__  # the module globals of the repeat code
+        scope['PAUSE_AFTER_START_LINE_SECONDS'] = self.pauses
+        scope['PAUSE_SECONDS'] = self.pause_seconds
+        scope['PAUSE_STOP_LENGTH_MINIMUM'], scope['PAUSE_STOP_LENGTH_MAXIMUM'] = self.stop_length
         return repeats
 
 
@@ -273,12 +295,14 @@ class RehearsalTests(unittest.TestCase):
         runner = self.script()
         runner.emulator_class = IssuesUnsupported
         self.rehearse(runner)
-        self.assert_cleaned(runner, 1)
+        self.assert_cleaned(runner, 1, hosts=False)
 
-    def assert_cleaned(self, runner, configurations):
+    def assert_cleaned(self, runner, configurations, hosts=True):
         self.assertEqual(configurations, len(runner.emulators))
         for emulator in runner.emulators:
             self.assertEqual({}, emulator.processes)
+            self.assertEqual(hosts, bool(emulator.started))
+            self.assertTrue(all(host.process.poll() is not None for host in emulator.started))
         removals = [call for call in runner.docker_calls if call[:2] == ['rm', '-f']]
         self.assertEqual(configurations, len(removals))
 
@@ -351,7 +375,7 @@ class RehearsalTests(unittest.TestCase):
 
     def test_c04_c0_repeat_runs_three_subject_instances(self):
         os.environ['PARCHWELL_SCENARIO'] = 'C04'
-        runner = self.script(members={'C0': {'subject': 'kill', 'witness': 'exit0'}, 'C1': {'subject': 'sleep3', 'witness': 'exit0'}})
+        runner = self.script(members={'C0': {'subject': 'kill', 'witness': 'exit0'}, 'C1': {'subject': 'afterstart', 'witness': 'exit0'}})
         code, report, _ = self.rehearse(runner)
         self.assertEqual(0, code, report)
         self.assertEqual('C04', report['scenario'])
@@ -377,18 +401,85 @@ class RehearsalTests(unittest.TestCase):
             finally:
                 emulator.stop_all()
 
-    def test_c04_pause_exec_is_not_emulated_yet(self):
-        """C04 phase C1 pauses the subject with `kubectl exec` (consumer_repeat.py, merged after the plan was written). The emulator does not
-        handle exec, so a C04 rehearsal ends there with the named failure. This test records that gap; it changes when exec is emulated."""
+    def test_c04_c1_pauses_run_through_the_emulated_exec(self):
+        """C04 phase C1 stops and resumes the subject twice with `kubectl exec` (decision 7444769639). The repeat code's own pause thread runs here
+        with shortened delays; the stub subject exits only after it has been resumed twice."""
         os.environ['PARCHWELL_SCENARIO'] = 'C04'
-        runner = self.script(members={'C0': {'subject': 'exit0', 'witness': 'exit0'}, 'C1': {'subject': 'sleep4', 'witness': 'exit0'}})
+        runner = self.script(members={'C0': {'subject': 'exit0', 'witness': 'exit0'}, 'C1': {'subject': 'paused', 'witness': 'exit0'}})
         runner.phase_class = type('PausingPhase', (FastPhase,), {'pauses': (1, 2)})
         code, report, stderr = self.rehearse(runner)
-        self.assertEqual(1, code)
-        self.assertEqual('rehearsal_command_unsupported', report['failure'])
-        self.assertIn('kubectl exec', stderr)
-        self.assertEqual('counted', report['configurations'][0]['outcome'])
-        self.assertEqual('C1', report['configurations'][1]['configuration'])
+        self.assertEqual(0, code, (report, stderr))
+        self.assertEqual(['counted', 'counted'], [item['outcome'] for item in report['configurations']])
+        directory = self.output / 'C1' / 'artifacts'
+        document = json.loads(next(directory.glob('*-consumer-subject/pause.json')).read_text())
+        self.assertEqual('complete', document['outcome'])
+        self.assertEqual([1, 2], [item['index'] for item in document['pauses']])
+        for item in document['pauses']:
+            self.assertEqual(0, item['stop_exit_code'])
+            self.assertTrue(0.5 <= item['stop_length_seconds'] <= 5.0, item)
+
+    def test_exec_emulation_stops_and_resumes_the_host(self):
+        module = rehearsal.repeat_module()
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'import time; time.sleep(30)'])
+            try:
+                path = self.job_file(directory, 'j-exec', 600)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                host = emulator.processes['j-exec']
+
+                def exec_command(script, *rest, pod=None):
+                    output = Path(directory) / 'exec.txt'
+                    code = emulator.run(['kubectl', 'exec', '-n', 'parchwell', pod or host.pod, '-c', 'enrichment-consumer', '--request-timeout=30s', '--',
+                                         'bash', '-c', script, *rest], 60, output=output, maximum=4096)
+                    return code, output.read_text()
+
+                def state():
+                    return Path(f'/proc/{host.process.pid}/stat').read_text().rsplit(')', 1)[1].split()[0] if sys.platform == 'linux' else None
+
+                code, text = exec_command(module.STOP_SCRIPT)
+                self.assertEqual(0, code)
+                lines = text.split()
+                self.assertEqual(str(host.process.pid), lines[0])
+                self.assertRegex(lines[1], r'^[0-9]{10}\.[0-9]{9}$')
+                time.sleep(0.2)
+                if sys.platform == 'linux':
+                    self.assertEqual('T', state())
+                code, text = exec_command(module.CONT_SCRIPT, '_', lines[0])
+                self.assertEqual(0, code)
+                self.assertRegex(text, r'^[0-9]{10}\.[0-9]{9}\n$')
+                time.sleep(0.2)
+                if sys.platform == 'linux':
+                    self.assertEqual('S', state())
+                self.assertEqual(3, exec_command(module.CONT_SCRIPT, '_', str(host.process.pid + 1))[0])  # no process matches
+                self.assertEqual(3, exec_command(module.STOP_SCRIPT, pod='no-such-pod')[0])
+                self.assertEqual(0, exec_command(module.CONT_ANY_SCRIPT)[0])
+                with contextlib.redirect_stderr(io.StringIO()):  # any other exec stays unsupported
+                    self.assertEqual(97, exec_command('echo hi')[0])
+                    self.assertEqual(97, emulator.run(['kubectl', 'exec', '-n', 'parchwell', host.pod, '--', 'ls'], 5))
+            finally:
+                emulator.stop_all()
+
+    def test_closed_emulator_runs_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'pass'])
+            emulator.stop_all()
+            path = self.job_file(directory, 'j-closed', 600)
+            with self.assertRaises(rehearsal.Aborted):
+                emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60)
+
+    def test_certificate_host_that_writes_no_files_fails(self):
+        runner = self.script()
+        runner.run_certificate_host = lambda directory, build: 0
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual(2, code)
+        self.assertEqual('rehearsal_certificate_failed', report['failure'])
+
+    def test_missing_result_has_null_reasons(self):
+        runner = self.script()
+        runner.broker_logs = 'starting\n'
+        with patch.object(rehearsal, 'BROKER_READY_SECONDS', 0.3), patch.object(rehearsal.time, 'sleep', lambda seconds: REAL_SLEEP(0.05)):
+            code, report, _ = self.rehearse(runner)
+        self.assertEqual([None, None], [item['reasons'] for item in report['configurations']])
 
     # -- R2.7 ---------------------------------------------------------------------------------------------------------------
 

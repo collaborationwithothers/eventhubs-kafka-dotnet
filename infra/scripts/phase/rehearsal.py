@@ -8,6 +8,7 @@ section 5.3) that runs the production worker against a local SASL_SSL Kafka brok
 It tests the harness and the design of a scenario. It never tests Event Hubs or Kubernetes, and its result is never evidence.
 The contract is the plan for issue 736, revision r4, sections 5.4 to 5.7. docs/operations/rehearsal.md describes it for operators.
 """
+import importlib.util
 import json
 import os
 import re
@@ -59,6 +60,27 @@ LIFECYCLE = "infra/scripts/lifecycle/lifecycle.sh"
 FIELD_PATHS = ("metadata.name", "metadata.uid", "spec.nodeName")
 SYNTHETIC_CLIENT = "rehearsal-workload-client"
 POD_SUFFIX_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789"
+# The only variables a host inherits from the runner. A .NET host reads every variable as configuration, so anything else in an operator's
+# shell (DOTNET_ENVIRONMENT, Kafka__*, ConsumerProcessing__*) could silently change the worker and make a local rehearsal differ from CI.
+INHERITED_ENVIRONMENT = ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "DOTNET_ROOT", "DOTNET_CLI_HOME", "DOTNET_NOLOGO",
+                         "DOTNET_CLI_TELEMETRY_OPTOUT")
+_REPEAT_MODULE = []
+
+
+def repeat_module():
+    """consumer_repeat.py loaded for its pause scripts: the emulator recognizes the scripts the live code sends, by equality."""
+    if not _REPEAT_MODULE:
+        spec = importlib.util.spec_from_file_location("parchwell_consumer_repeat_scripts", Path(__file__).with_name("consumer_repeat.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _REPEAT_MODULE.append(module)
+    return _REPEAT_MODULE[0]
+
+
+def pod_time():
+    """The time `date +%s.%N` prints: seconds and nine digits of nanoseconds since the epoch."""
+    now = time.time_ns()
+    return f"{now // 10**9}.{now % 10**9:09d}"
 
 
 class Aborted(BaseException):
@@ -94,9 +116,11 @@ class HostProcess:
         return self.process.poll() is None
 
     def finish(self):
-        """Record the end time once; every reader sees the same value."""
-        if self.finished_at is None and self.process.poll() is not None:
+        """Read the exit status once and record the end time with it. Returns the return code, or None while the process runs."""
+        code = self.process.poll()
+        if code is not None and self.finished_at is None:
             self.finished_at = datetime.now(timezone.utc)
+        return code
 
 
 class Emulator:
@@ -108,12 +132,14 @@ class Emulator:
         self.build = build
         self.bootstrap = bootstrap
         self.certificate_path = certificate_path
-        self.environ = dict(os.environ)
+        self.inherited = INHERITED_ENVIRONMENT
         if host_command is not None:
             self.host_command = host_command
         self.processes = {}  # job name -> its latest HostProcess; `kubectl delete job` forgets it
         self.unsupported = []
         self.abort_after_unsupported = False
+        self.closed = False  # set when the configuration ends or the runner is told to stop: no command runs and no host starts afterwards
+        self.started = []  # every host process this emulator started, for the cleanup check
         self.lock = threading.RLock()
         self.store = self.directory / "store"
         self.artifacts = self.directory / "artifacts"
@@ -123,7 +149,7 @@ class Emulator:
     def run(self, args, seconds, output=None, maximum=4 * 1024 * 1024):
         """Return the exit code the live command would return. An argv that no form below matches returns 97 and is recorded."""
         args = [str(item) for item in args]
-        if self.abort_after_unsupported and self.unsupported:
+        if self.closed or (self.abort_after_unsupported and self.unsupported):
             raise Aborted()
         try:
             code, content = self.dispatch(args, seconds)
@@ -148,6 +174,9 @@ class Emulator:
             return self.wait_job(args[3], int(args[4])), b""
         if head == ["bash", LIFECYCLE] and len(args) in (4, 5) and args[2] == "collect-job":
             return self.collect_job(args[3], args[4] if len(args) == 5 else None), b""
+        if (args[:4] == ["kubectl", "exec", "-n", "parchwell"] and len(args) in (12, 14) and args[5:11] == [
+                "-c", CONTAINER_NAME, "--request-timeout=30s", "--", "bash", "-c"] and (len(args) == 12 or re.fullmatch(r"_ [0-9]{1,10}", " ".join(args[12:])))):
+            return self.exec_pause(args[4], args[11], args[12:])
         if args[:3] == ["kubectl", "delete", "job"] and len(args) == 11 and args[4:] == [
                 "-n", "parchwell", "--ignore-not-found", "--cascade=foreground", "--wait=true", "--timeout=90s", "--request-timeout=30s"]:
             return self.delete_job(args[3]), b""
@@ -199,13 +228,15 @@ class Emulator:
             return 1
         worker = found.group(1)
         with self.lock:
+            if self.closed:
+                return 1
             existing = self.processes.get(name)
             if existing is not None and existing.running():
                 return 1
             pod = name + "-" + "".join(secrets.choice(POD_SUFFIX_CHARACTERS) for _ in range(5))
             host = HostProcess(name, worker, pod, str(uuid.uuid4()), "rehearsal-node", container["name"], int(spec["activeDeadlineSeconds"]))
             assembly = self.assembly(worker)
-            environment = {key: value for key, value in self.environ.items() if not key.startswith("PARCHWELL_REHEARSAL_")}
+            environment = {key: os.environ[key] for key in self.inherited if key in os.environ}
             fields = {"metadata.name": host.pod, "metadata.uid": host.uid, "spec.nodeName": host.node}
             for item in container.get("env") or []:
                 if "value" in item:
@@ -229,6 +260,7 @@ class Emulator:
             host.timer.daemon = True
             host.timer.start()
             self.processes[name] = host
+            self.started.append(host)
         return 0
 
     def assembly(self, worker):
@@ -292,13 +324,12 @@ class Emulator:
             host = self.processes.get(job)
         if host is None:
             return json.dumps({"items": []}).encode()
-        host.finish()
-        running = host.running()
-        if running:
+        code = host.finish()
+        if code is None:
             phase = "Running"
             state = {"running": {"startedAt": stamp(host.started_at)}}
         else:
-            code = pod_exit_code(host.process.returncode)
+            code = pod_exit_code(code)
             phase = "Succeeded" if code == 0 else "Failed"
             state = {"terminated": {"exitCode": code, "startedAt": stamp(host.started_at), "finishedAt": stamp(host.finished_at),
                                     "reason": "Completed" if code == 0 else "Error"}}
@@ -312,6 +343,34 @@ class Emulator:
         if host is None:
             return 1, b""
         return 0, host.stdout.read_bytes()
+
+    def exec_pause(self, pod, script, rest):
+        """The C04 phase C1 pause and resume (decision 7444769639): the one `kubectl exec` the emulator handles.
+
+        The live scripts find the subject's process in /proc by its command line, print its PID and the pod's time, and send SIGSTOP or SIGCONT.
+        Here the process is the local host of the Job with that pod name. The local host is not started as `dotnet /app/Parchwell.Enrichment.dll`,
+        so the matcher of the live scripts is not exercised; the exit codes follow the scripts (3 when no process matches). Any other exec is unsupported.
+        """
+        module = repeat_module()
+        with self.lock:
+            host = next((item for item in self.processes.values() if item.pod == pod and item.running()), None)
+        if script in (module.STOP_SCRIPT, module.CONT_ANY_SCRIPT) and not rest:
+            signal_number = signal.SIGSTOP if script == module.STOP_SCRIPT else signal.SIGCONT
+            if host is None:
+                return 3, b""
+            output = f"{host.process.pid}\n{pod_time()}\n"
+        elif script == module.CONT_SCRIPT and len(rest) == 2:
+            signal_number = signal.SIGCONT
+            if host is None or host.process.pid != int(rest[1]):
+                return 3, b""
+            output = pod_time() + "\n"
+        else:
+            return UNSUPPORTED_EXIT, b""
+        try:
+            os.kill(host.process.pid, signal_number)
+        except ProcessLookupError:
+            return 1, b""
+        return 0, output.encode()
 
     # -- the blob store ---------------------------------------------------------------------------------------------
 
@@ -356,8 +415,9 @@ class Emulator:
     # -- cleanup ------------------------------------------------------------------------------------------------------
 
     def stop_all(self):
-        """R2.4: no host process of this configuration remains."""
+        """R2.4: no host process of this configuration remains, and none starts afterwards."""
         with self.lock:
+            self.closed = True
             hosts = list(self.processes.values())
             self.processes.clear()
         for host in hosts:
@@ -396,7 +456,7 @@ class Rehearsal:
 
     def run_certificate_host(self, directory, build):
         project, host = CERTIFICATE_HOST
-        environment = {key: value for key, value in os.environ.items() if not key.startswith("PARCHWELL_REHEARSAL_")}
+        environment = {key: os.environ[key] for key in INHERITED_ENVIRONMENT if key in os.environ}
         environment.update(PARCHWELL_REHEARSAL_HOST="1", PARCHWELL_REHEARSAL_CERTIFICATE_DIR=str(directory))
         result = subprocess.run(["dotnet", str(self.host_assembly(project, build)), "-class", host, "-noColor"], cwd=self.repo, env=environment,
                                 capture_output=True, timeout=300, check=False)
@@ -421,10 +481,10 @@ class Rehearsal:
             print("missing or invalid PARCHWELL_REHEARSAL_ROOT or PARCHWELL_REHEARSAL_BUILD", file=sys.stderr)
             return EXIT_BEFORE_START
         root = Path(root_text).resolve()
+        if root.exists() and (not root.is_dir() or any(root.iterdir())):
+            return self.stop_early("rehearsal_root_not_empty", selected, None)  # checked first: no report may overwrite an earlier rehearsal's
         if selected not in SUPPORTED:
             return self.stop_early("rehearsal_scenario_unsupported", selected, root)
-        if root.exists() and (not root.is_dir() or any(root.iterdir())):
-            return self.stop_early("rehearsal_root_not_empty", selected, None)
         root.mkdir(parents=True, exist_ok=True)
         self.report = {"schema_version": 1, "scenario": selected, "source_commit": self.source_commit(), "configurations": [], "result": "fail",
                        "failure": None}
@@ -435,6 +495,9 @@ class Rehearsal:
             signal.signal(signal.SIGTERM, previous)
 
     def terminated(self, _number, _frame):
+        """SIGTERM: close every emulator first, so a thread of the repeat code cannot start another host while the main thread unwinds."""
+        for emulator in self.emulators:
+            emulator.closed = True
         raise SystemExit(143)
 
     def stop_early(self, name, selected, root):
@@ -491,7 +554,7 @@ class Rehearsal:
     @staticmethod
     def entry(configuration, outcome, verify_wait=None, root_status=None, consumer_status=None, reasons=None):
         return {"configuration": configuration, "outcome": outcome, "verify_wait": verify_wait, "root_status": root_status,
-                "consumer_status": consumer_status, "reasons": reasons if reasons is not None else []}
+                "consumer_status": consumer_status, "reasons": reasons}
 
     # -- one configuration ---------------------------------------------------------------------------------------------------
 
@@ -632,7 +695,7 @@ class Rehearsal:
         wait = record["wait"]
         result_path = directory / "store" / "verifier" / run_id / phase_name.upper() / "r1" / "result.json"
         root_status = consumer_status = None
-        reasons = []
+        reasons = None  # null when result.json is absent (plan 5.4)
         if result_path.is_file():
             document = json.loads(result_path.read_text(encoding="utf-8"))
             root_status = document.get("status")
