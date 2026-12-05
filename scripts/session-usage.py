@@ -961,9 +961,12 @@ def whole_receipt_digest(value):
 
 def whole_codex_tree_digest(session, close, tree, receipts):
     inventories = [row for row in tree if row["kind"] == "inventory"]
-    if len(inventories) != 1:
+    if not inventories:
         return None
     inventory = inventories[0]
+    recorded = ("owner_id", "session_id", "sequence", "details")
+    if any(any(copy[key] != inventory[key] for key in recorded) for copy in inventories[1:]):
+        return None
     fields = whole_fields(inventory)
     members = fields["members"]
     if (inventory["owner_id"] != session.root or fields["native_agent_id"] != session.root
@@ -1706,7 +1709,7 @@ def whole_inventory(session, data, receipts, window):
             tree.append(receipt)
         if kind == "inventory":
             if (receipt["owner_id"] != session.root or fields["native_agent_id"] != session.root
-                    or fields["native_parent_agent_id"] is not None):
+                    or fields["native_parent_agent_id"] is not None or fields["ancestry"]):
                 raise SourceError
             members = set(fields["members"])
             if not members <= declared:
@@ -2088,11 +2091,10 @@ def whole_pre_model(native, receipts, turns):
     match_keys = ("native_session_id", "native_agent_id", "native_turn_id", "native_request_id",
                   "native_attempt_id", "source_class")
     observed = whole_fields(native)
-    if observed["native_request_id"] is None or observed["native_attempt_id"] is None:
-        return None
     if (observed["native_agent_id"], observed["native_session_id"]) != (native["owner_id"], native["session_id"]):
         raise SourceError
     after_number = whole_codex_attempt_number(native)
+    known_after_number = whole_codex_known_attempt_number(native)
     matching = None
     for related_id in native["details"]["related_ids"]:
         before = receipts.get(related_id)
@@ -2101,14 +2103,19 @@ def whole_pre_model(native, receipts, turns):
         fields = whole_fields(before)
         if (before["kind"] != "corroboration" or (before["owner_id"], before["session_id"])
                 != (native["owner_id"], native["session_id"])
-                or any(fields[key] is not None and observed[key] != fields[key] for key in match_keys)):
+                or any(fields[key] is not None and observed[key] is not None and observed[key] != fields[key]
+                       for key in match_keys)):
             raise SourceError
-        before_number = whole_codex_attempt_number(before)
-        if (any(fields[key] is None for key in match_keys) or before_number is None or after_number is None
-                or before["sequence"] >= native["sequence"] or not whole_codex_in_turn(before, turns)
+        if before["sequence"] >= native["sequence"] or not whole_codex_in_turn(before, turns):
+            continue
+        known_before_number = whole_codex_known_attempt_number(before)
+        if known_before_number is not None and known_after_number is not None and known_before_number != known_after_number:
+            raise SourceError
+        if (any(fields[key] is None or observed[key] is None for key in match_keys)
+                or whole_codex_attempt_number(before) is None or after_number is None
                 or not whole_codex_pre_without_response(before)):
             continue
-        if before_number != after_number or matching is not None and matching["sequence"] != before["sequence"]:
+        if matching is not None and matching["sequence"] != before["sequence"]:
             raise SourceError
         matching = before
     return matching["id"] if matching is not None else None
@@ -2122,6 +2129,17 @@ def whole_codex_attempt_number(receipt):
             and details["ordinals"] == fields["attempt_ordinals"] == [number]):
         return number
     return None
+
+
+def whole_codex_known_attempt_number(receipt):
+    details, fields = receipt["details"], whole_fields(receipt)
+    known = {}
+    if details["attempt"] is not None:
+        indexed(known, "number", details["attempt"])
+    for ordinals in (details["ordinals"], fields["attempt_ordinals"]):
+        if ordinals and len(ordinals) == 1:
+            indexed(known, "number", ordinals[0])
+    return known.get("number")
 
 
 def whole_codex_pre_without_response(receipt):
@@ -2140,28 +2158,24 @@ def whole_codex_record_pre_evidence(receipt, known):
             indexed(known, key, details[key])
     if details["ordinals"]:
         indexed(known, "ordinals", details["ordinals"])
-    if details["attempt"] is not None:
-        indexed(known, "attempt_number", details["attempt"])
-    for ordinals in (details["ordinals"], fields["attempt_ordinals"]):
-        if ordinals and len(ordinals) == 1:
-            indexed(known, "attempt_number", ordinals[0])
+    number = whole_codex_known_attempt_number(receipt)
+    if number is not None:
+        indexed(known, "attempt_number", number)
     for key, values in (("raw", fields["token_counters"]), ("normalized", token_values(details["usage"]))):
         for slot, value in enumerate(values):
             if value is not None:
                 indexed(known, (key, slot), value)
 
 
-def whole_codex_pre_alias(receipt):
-    alias = whole_fields(receipt)["native_attempt_id"]
-    return (receipt["session_id"], receipt["owner_id"], alias, receipt["sequence"]) if alias is not None else None
+def whole_codex_pre_slot(receipt):
+    return receipt["session_id"], receipt["owner_id"], receipt["sequence"]
 
 
-def whole_codex_attempt_identity(receipt):
+def whole_codex_attempt_identity(receipt, number):
     fields = whole_fields(receipt)
     if (fields["native_agent_id"], fields["native_session_id"]) != (receipt["owner_id"], receipt["session_id"]):
         raise SourceError
-    number = whole_codex_attempt_number(receipt)
-    if fields["native_request_id"] is None or fields["native_attempt_id"] is None or number is None:
+    if fields["native_request_id"] is None or number is None or number <= 0:
         return None
     return (receipt["session_id"], receipt["owner_id"], fields["native_turn_id"], fields["native_request_id"],
             fields["source_class"], number)
@@ -2185,16 +2199,17 @@ def whole_codex_unresolved_attempts(receipts, turns):
             continue
         if fields["source_class"] != "sampling" or not whole_codex_in_turn(post, turns):
             continue
-        identity = whole_codex_attempt_identity(post)
+        identity = whole_codex_attempt_identity(post, whole_codex_known_attempt_number(post))
         if identity is not None:
             known = outcomes[identity]
-            indexed(known, "attempt", fields["native_attempt_id"])
+            if fields["native_attempt_id"] is not None:
+                indexed(known, "attempt", fields["native_attempt_id"])
             indexed(known, "outcome", outcome)
             if fields["native_response_id"] is not None:
                 indexed(known, "response", fields["native_response_id"])
         pre_id = whole_pre_model(post, receipts, turns)
         if pre_id is not None:
-            indexed(paired, identity, whole_codex_pre_alias(receipts[pre_id]))
+            indexed(paired, identity, whole_codex_pre_slot(receipts[pre_id]))
     closed_pre = set(paired.values())
     unresolved = set()
     pre_deliveries = defaultdict(list)
@@ -2202,20 +2217,18 @@ def whole_codex_unresolved_attempts(receipts, turns):
         if pre["kind"] != "corroboration" or whole_event(pre) != "PreModelRequest":
             continue
         fields = whole_fields(pre)
-        identity = whole_codex_attempt_identity(pre)
-        alias = whole_codex_pre_alias(pre)
-        if identity is not None and fields["source_class"] == "sampling" and whole_codex_in_turn(pre, turns):
+        in_turn = fields["source_class"] == "sampling" and whole_codex_in_turn(pre, turns)
+        number = whole_codex_known_attempt_number(pre) if in_turn else None
+        identity = whole_codex_attempt_identity(pre, number)
+        if identity is not None and fields["native_attempt_id"] is not None:
             indexed(outcomes[identity], "attempt", fields["native_attempt_id"])
-        if alias is None:
-            unresolved.add(pre["owner_id"])
-        else:
-            pre_deliveries[alias].append(pre)
-    for alias, copies in pre_deliveries.items():
+        pre_deliveries[whole_codex_pre_slot(pre)].append(pre)
+    for slot, copies in pre_deliveries.items():
         if any(whole_fields(pre)["source_class"] == "sampling" and whole_codex_in_turn(pre, turns) for pre in copies):
             known = {}
             for pre in copies:
                 whole_codex_record_pre_evidence(pre, known)
-        if alias not in closed_pre or not all(whole_codex_pre_without_response(pre) for pre in copies):
+        if slot not in closed_pre or not all(whole_codex_pre_without_response(pre) for pre in copies):
             unresolved.add(copies[0]["owner_id"])
     return unresolved
 

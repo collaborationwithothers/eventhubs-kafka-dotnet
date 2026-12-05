@@ -2032,6 +2032,8 @@ class SessionUsageTests(unittest.TestCase):
             ("missing outer attempt", {"attempt": None}, {}, False),
             ("missing outer and native ordinals", {"ordinals": None}, {"attempt_ordinals": []}, False),
             ("missing attempt count", {}, {"native_attempt_count": None}, False),
+            ("missing attempt alias", {}, {"native_attempt_id": None}, False),
+            ("different alias with native ordinal", {"attempt": None}, {"native_attempt_id": "other-attempt"}, True),
         )
         for case, changes, native_changes, conflict in cases:
             for link in ("unlinked", "first", "last"):
@@ -2052,14 +2054,41 @@ class SessionUsageTests(unittest.TestCase):
                     else:
                         self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
 
-        fixture = whole_codex()
-        repeat = deepcopy(fixture.receipt_by_id("pre-response-1"))
-        repeat["id"] = "repeated-pre"
-        repeat["details"]["attempt"] = None
-        fixture.receipts.append(repeat)
-        links = fixture.receipt_by_id("generation-response-1")["details"]["related_ids"]
-        links[links.index("pre-response-1")] = repeat["id"]
-        self.assert_whole_incomplete(fixture, "unverified_mapping")
+        for missing in ("number", "alias"):
+            with self.subTest(only_partial_link=missing):
+                fixture = whole_codex()
+                repeat = deepcopy(fixture.receipt_by_id("pre-response-1"))
+                repeat["id"] = "repeated-pre"
+                if missing == "number":
+                    repeat["details"]["attempt"] = None
+                else:
+                    repeat["details"]["source_fields"]["native_attempt_id"] = None
+                fixture.receipts.append(repeat)
+                links = fixture.receipt_by_id("generation-response-1")["details"]["related_ids"]
+                links[links.index("pre-response-1")] = repeat["id"]
+                self.assert_whole_incomplete(fixture, "unverified_mapping")
+
+    def test_whole_session_codex_compares_known_ordinals_across_a_partial_pre_post_link(self):
+        cases = (
+            ("native ordinal", None, None, [2]),
+            ("outer ordinal list", None, [2], []),
+            ("outer attempt", 2, None, []),
+            ("equal native ordinal", None, None, [1]),
+            ("missing ordinal", None, None, []),
+        )
+        for evidence, attempt, outer_ordinals, native_ordinals in cases:
+            for missing_alias in (None, "pre-response-1", "generation-response-1"):
+                with self.subTest(evidence=evidence, missing_alias=missing_alias):
+                    fixture = whole_codex()
+                    details = fixture.receipt_by_id("pre-response-1")["details"]
+                    details.update(attempt=attempt, ordinals=outer_ordinals)
+                    details["source_fields"]["attempt_ordinals"] = native_ordinals
+                    if missing_alias is not None:
+                        fixture.fields(missing_alias)["native_attempt_id"] = None
+                    if attempt == 2 or outer_ordinals == [2] or native_ordinals == [2]:
+                        self.reject(self.whole_entry(fixture))
+                    else:
+                        self.assert_whole_incomplete(fixture, "unverified_mapping")
 
     def test_whole_session_codex_requires_terminal_outcome_for_every_native_pre_model_attempt(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
@@ -2816,6 +2845,22 @@ class SessionUsageTests(unittest.TestCase):
                 fields["members"] = [ROOT, CHILD]
                 fields["native_parent_agent_id"] = CHILD
                 self.reject(self.whole_entry(fixture))
+                fields["native_parent_agent_id"] = None
+                fields["ancestry"] = [CHILD]
+                self.reject(self.whole_entry(fixture))
+
+    def test_whole_session_codex_accepts_equal_inventory_delivery(self):
+        for child in (False, True):
+            fixture = whole_codex(child=child)
+            with self.subTest(child=child):
+                (clean,) = self.whole_reports(self.whole_entry(fixture))
+                repeat = deepcopy(fixture.receipt_by_id("inventory"))
+                repeat["id"] = "repeated-inventory"
+                fixture.receipts.append(repeat)
+                self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+
+                repeat["details"]["related_ids"] = []
+                self.assert_whole_incomplete(fixture, "missing_agent")
 
     def test_whole_session_replay_withholds_only_the_affected_owner(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_antigravity()))
