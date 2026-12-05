@@ -5,7 +5,7 @@ roles:
   - LoadGenProducer
   - EnrichmentConsumer
   - VerifierConsumer
-profile: profiles/c01-consumer.yaml
+profile: profiles/c04-consumer.yaml
 
 configurations:
   C0: {}
@@ -32,7 +32,7 @@ measures:
   - {id: verifier.reorder, role: VerifierConsumer}
 
 consumer_processing:
-  window_ms: 360000
+  window_ms: 420000
   completion_deadline_ms: 30000
   configurations:
     C0:
@@ -42,3 +42,4 @@ consumer_processing:
     C1:
       subject_instances: 1
       debug: cgrp
+      pause: {after_start_line_ms: [60000, 150000], duration_ms: 15000}
