@@ -1,7 +1,8 @@
 """Tests for scripts/build-file-gate.py. Test IDs T1 to T29 are those of items/730/plan-build-file-gate.md section 6.
 
-Each test builds a temporary git repository holding the plan's base fixture, commits one head change,
+Each test but one builds a temporary git repository holding the plan's base fixture, commits one head change,
 and runs the gate as a subprocess with an explicit allowlist, exception file and fake restore command.
+The exception, the subcommand helper test, loads the script as a module and calls the helper directly.
 """
 import hashlib
 import json
