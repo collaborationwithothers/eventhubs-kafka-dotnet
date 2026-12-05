@@ -236,7 +236,11 @@ internal static class Program
         }
     }
 
-    internal static IHost BuildConsumerProcessingHost(Action<HostApplicationBuilder>? configure = null)
+    // registerTelemetry replaces the Azure Monitor telemetry registration when it is not null. The local rehearsal host
+    // (tests/Parchwell.Enrichment.Tests/Rehearsal) passes a no-op so that no telemetry provider or exporter exists. A null value keeps
+    // the production registration, so the deployed behaviour is unchanged.
+    internal static IHost BuildConsumerProcessingHost(Action<HostApplicationBuilder>? configure = null,
+        Action<IServiceCollection>? registerTelemetry = null)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder([]);
         builder.Logging.ClearProviders();
@@ -255,7 +259,9 @@ internal static class Program
             string repeat = configuration["ConsumerProcessing:RepeatNumber"] ?? string.Empty;
             options.EnrichmentGroupId = $"{run}-{phase.ToLowerInvariant()}-r{repeat}-consumers";
         });
-        RegisterTelemetry(builder.Services, configuration, configuration["ConsumerProcessing:ScenarioId"], configuration["ConsumerProcessing:RunId"]);
+        if (registerTelemetry is null)
+            RegisterTelemetry(builder.Services, configuration, configuration["ConsumerProcessing:ScenarioId"], configuration["ConsumerProcessing:RunId"]);
+        else registerTelemetry(builder.Services);
         RegisterNativeMonitoring(builder.Services, configuration, configuration["ConsumerProcessing:ScenarioId"], configuration["ConsumerProcessing:RunId"]);
         builder.Services.AddParchwellKafkaAuthentication(options =>
         {
