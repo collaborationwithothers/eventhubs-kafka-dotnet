@@ -5,6 +5,9 @@ The `Codex review gate` job of .github/workflows/dotnet-verification.yml runs
 this script. In enforce mode (event `merge_group`) it binds the merge-group
 commit to the pull request head, then checks that Codex's code and security
 reviews completed on that head and that no blocking Codex finding stands. A
+review counts as completed on the head when Codex's state line says so, or,
+when the line is stale, when Codex posted a receipt for the head after the
+summary comment last changed (issue 761). A
 P0 or P1 finding blocks only while Codex's own later review of the head has not
 cleared it: the session answers it, requests a new review, and a receipt that
 Codex posts afterwards clears it. A repeat of a finding after a pushback, a
@@ -315,6 +318,24 @@ def receipts(comments, reviews):
     return found
 
 
+def completion_receipts(found, kind, updated, head, shas):
+    """R21 (b): the receipts of `kind` that show a review of the head completed after the summary last changed.
+
+    A receipt counts when the summary has a valid `updated_at`, the receipt is strictly later, and it names the
+    head and no other commit in the commits list. A summary without a valid `updated_at` never counts one.
+    """
+    if not valid_time(updated):
+        return []
+    return [
+        entry
+        for entry in found
+        if entry[1] == kind
+        and entry[2] > updated
+        and entry[3](head)
+        and not any(entry[3](sha) for sha in shas if sha != head)
+    ]
+
+
 def review_requests(client, comments):
     """R20: trusted, unedited issue comments that ask Codex for a review. Returns their creation times."""
     times = []
@@ -462,18 +483,28 @@ def check(client, mode, env, event, result, known):
         else:
             result.fail("summary-malformed", "the state line of comment %s is not the expected JSON" % summaries[0].get("id"))
 
+    # R21 reads the reviews and the commits list before it records a not-on-head failure, so a failed read
+    # is an api-error alone.
+    reviews = client.rest_list(f"/repos/{repository}/pulls/{number}/reviews")
+    shas = [str(c.get("sha")) for c in client.rest_list(f"/repos/{repository}/pulls/{number}/commits")]
+    found = receipts(comments, reviews)
+    completion = {}
     if state is not None:
         for key, name, label in (
             ("code_review", "code-review-not-on-head", "code"),
             ("security_review", "security-review-not-on-head", "security"),
         ):
             review = state[key]
-            if not (review["commit_sha"] == head and review["status"] == "completed"):
+            if review["commit_sha"] == head and review["status"] == "completed":
+                continue
+            later = completion_receipts(found, label, summaries[0].get("updated_at"), head, shas)
+            if later:
+                completion[label] = later
+            else:
                 result.fail(name, f"{label} review state is {review['status']} on {review['commit_sha']}")
 
     review_comments = client.rest_list(f"/repos/{repository}/pulls/{number}/comments")
     findings = [c for c in review_comments if is_codex(c) and c.get("in_reply_to_id") is None]
-    reviews = client.rest_list(f"/repos/{repository}/pulls/{number}/reviews")
     security_reviews = {
         r.get("id") for r in reviews if is_codex(r) and SECURITY_REVIEW_TEXT in str(r.get("body") or "")
     }
@@ -489,12 +520,10 @@ def check(client, mode, env, event, result, known):
     unclassified = [f for f in findings if priority(f) is None]
     if unclassified:
         result.fail("finding-unclassified", "no badge on comment " + ids(unclassified))
-    shas = [str(c.get("sha")) for c in client.rest_list(f"/repos/{repository}/pulls/{number}/commits")]
     kind_of = lambda f: "security" if is_security(f) else "code"
     blocking = [f for f in findings if priority(f) in (0, 1)]
     replies = trusted_replies(review_comments, blocking)
     requests = review_requests(client, comments)
-    found = receipts(comments, reviews)
     repeats = find_repeats(client, blocking, replies, kind_of, shas)
     clearing = []
     raised = []
@@ -544,7 +573,7 @@ def check(client, mode, env, event, result, known):
     to_check = list(summaries) + list(findings)
     seen_reviews = {f.get("pull_request_review_id") for f in findings}
     to_check += [codex_reviews[i] for i in sorted(seen_reviews, key=str) if i in codex_reviews]
-    for item in clearing:
+    for item in clearing + [entry[0] for entries in completion.values() for entry in entries]:
         if not any(item is known for known in to_check):
             to_check.append(item)
     edited = [item for item in to_check if edited_by_other_item(client, item)]
@@ -557,6 +586,12 @@ def check(client, mode, env, event, result, known):
             result.fail("finding-missing", "code review reports findings but none is present")
         if state["security_review"].get("has_any_findings") is True and not [f for f in findings if is_security(f)]:
             result.fail("finding-missing", "security review reports findings but none is present")
+
+    # R22: a review counted only through a later receipt must have posted its findings under that receipt.
+    for label in ("code", "security"):
+        for entry in sorted((e for e in completion.get(label, []) if e[4] is not None), key=lambda e: e[4]):
+            if not [f for f in findings if kind_of(f) == label and f.get("pull_request_review_id") == entry[4]]:
+                result.fail("finding-missing", f"{label} review receipt {entry[4]} has no finding")
 
 
 def edited_by_other_item(client, item):

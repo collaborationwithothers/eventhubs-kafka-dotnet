@@ -41,10 +41,13 @@ def state(code_sha=H, code_status="completed", code_findings=False, security_sha
     }
 
 
-def summary(comment_id=1, user=CODEX, body=None):
+def summary(comment_id=1, user=CODEX, body=None, updated=None):
     if body is None:
         body = "Codex Review\n<!-- codex-review-state:v1 " + json.dumps(state()) + " -->\n"
-    return {"id": comment_id, "node_id": f"node-{comment_id}", "user": dict(user), "body": body}
+    item = {"id": comment_id, "node_id": f"node-{comment_id}", "user": dict(user), "body": body}
+    if updated is not None:
+        item["updated_at"] = updated
+    return item
 
 
 def finding(comment_id, badge="P2", commit=H, security=False, review=None, user=CODEX, reply_to=None, body=None,
@@ -1055,6 +1058,131 @@ class MissingFindingTests(GateTestCase):
 
     def test_has_any_findings_null(self):
         self.expect("", code=0)
+
+
+class StaleStateTests(GateTestCase):
+    """R21 (b) and R22: a later Codex receipt for the head completes a review the state line still shows as running."""
+
+    def stale(self, updated=None, **kwargs):
+        body = "x\n<!-- codex-review-state:v1 " + json.dumps(state(**kwargs)) + " -->\n"
+        self.world.issue_comments = [summary(1, body=body, updated=updated)]
+
+    def stale_security(self, updated=at("19:32:23"), **kwargs):
+        self.stale(updated, **dict({"security_status": "running"}, **kwargs))
+
+    def security_receipt(self, clock="19:33:37", body=RS, comment_id=970):
+        self.world.issue_comments.append(codex_comment(comment_id, body, clock))
+
+    def test_stale_security_state_later_comment_receipt_passes(self):
+        self.stale_security()
+        self.security_receipt()
+        self.expect("", code=0)
+
+    def test_stale_security_state_receipt_same_second_fails(self):
+        self.stale_security()
+        self.security_receipt("19:32:23")
+        self.expect("security-review-not-on-head")
+
+    def test_stale_security_state_receipt_one_second_later_passes(self):
+        self.stale_security()
+        self.security_receipt("19:32:24")
+        self.expect("", code=0)
+
+    def test_stale_security_state_earlier_receipt_fails(self):
+        self.stale_security()
+        self.security_receipt("19:32:22")
+        self.expect("security-review-not-on-head")
+
+    def test_stale_security_state_no_update_time_fails(self):
+        self.stale_security(updated=None)
+        self.security_receipt()
+        self.expect("security-review-not-on-head")
+
+    def test_stale_security_state_invalid_update_time_fails(self):
+        self.stale_security(updated="2026-12-05T19:32:23.000Z")
+        self.security_receipt()
+        self.expect("security-review-not-on-head")
+
+    def test_stale_security_state_receipt_other_commit_fails(self):
+        self.stale_security()
+        self.security_receipt(body=RS.replace("1111111111", "2222222222"))
+        self.expect("security-review-not-on-head")
+
+    def test_stale_security_state_receipt_prefix_ambiguous_fails(self):
+        self.stale_security()
+        self.security_receipt()
+        self.world.commits = ["1111111111" + "0" * 30, H]
+        self.expect("security-review-not-on-head")
+
+    def test_stale_security_state_code_receipt_fails(self):
+        self.stale_security()
+        self.security_receipt(body=RC)
+        self.expect("security-review-not-on-head")
+
+    def test_stale_security_state_receipt_other_account_fails(self):
+        self.stale_security()
+        self.security_receipt()
+        self.world.issue_comments[-1]["user"] = dict(OTHER_USER)
+        self.expect("security-review-not-on-head")
+
+    def test_security_state_on_earlier_commit_later_receipt_passes(self):
+        self.stale(updated=at("19:32:23"), security_sha="2" * 40)
+        self.security_receipt()
+        self.expect("", code=0)
+
+    def code_review_receipt(self, with_finding, commit=H):
+        self.stale(updated=at("10:29:59"), code_status="running")
+        self.world.reviews = [review(980, RV, commit=commit, submitted=at("10:30"))]
+        if with_finding:
+            self.world.review_comments = [finding(981, badge="P2", review=980)]
+
+    def test_stale_code_state_later_review_receipt_with_finding_passes(self):
+        self.code_review_receipt(True)
+        self.expect("", code=0)
+
+    def test_stale_code_state_review_receipt_without_finding_fails(self):
+        self.code_review_receipt(False)
+        lines = self.expect("finding-missing")
+        self.assertEqual("codex-review-gate: detail finding-missing: code review receipt 980 has no finding", lines[1])
+
+    def test_stale_security_state_review_receipt_without_finding_fails(self):
+        self.stale_security()
+        body = MARKER + "\n\n### Codex Security Review\n\n**Reviewed commit:** `1111111111`\n"
+        self.world.reviews = [review(982, body, commit=H, submitted=at("19:33:37"))]
+        lines = self.expect("finding-missing")
+        self.assertEqual("codex-review-gate: detail finding-missing: security review receipt 982 has no finding", lines[1])
+
+    def test_stale_code_state_review_receipt_other_commit_fails(self):
+        self.code_review_receipt(True, commit="2" * 40)
+        self.expect("code-review-not-on-head")
+
+    def test_both_states_stale_both_receipts_pass(self):
+        self.stale(updated=at("10:30"), code_status="running", security_status="running")
+        self.world.issue_comments.append(codex_comment(970, RC, "10:31"))
+        self.world.issue_comments.append(codex_comment(971, RS, "10:32"))
+        self.expect("", code=0)
+
+    def test_completed_state_ignores_receipts(self):
+        self.world.issue_comments = [summary(1, updated=at("10:30"))]
+        self.world.reviews = [review(980, RV, commit=H, submitted=at("10:31"))]
+        self.expect("", code=0)
+
+    def test_completion_receipt_edited_by_other_fails(self):
+        self.stale_security()
+        self.security_receipt()
+        self.world.edited("node-970", [EDITOR_PERSON])
+        self.expect("comment-edited-by-other")
+
+    def test_stale_state_commits_list_error_fails(self):
+        self.stale_security()
+        self.security_receipt()
+        self.world.overrides[f"/repos/{REPOSITORY}/pulls/{N}/commits"] = (500, None)
+        self.expect("api-error")
+
+    def test_report_mode_stale_security_state_later_receipt(self):
+        self.stale_security()
+        self.security_receipt()
+        self.expect("", code=0, event="pull_request")
 
 
 class WorkflowContractTests(unittest.TestCase):
