@@ -1,9 +1,21 @@
 # Plan: thumbs-up-list (issue #742)
 
-Revision: r1
+Revision: r2
 Base commit: `7005e9aa15fa6da83caeade5ecd34364484c0f9b` (`main`)
 
 This plan narrows the decisions that need Hari's thumbs-up to five subjects: money and Azure runs, publication, scope, the hard safety rules, and merge gates. Every other decision that relaxes a gate or cap, accepts a risk by name or amends an approved plan is recorded without the confirmation line. The change is one pull request that edits two lines of docs/agents/factory.md; no script, skill or AGENTS.md text changes.
+
+## Changes since r1
+
+r1 was commit `f989ee934209b0c3d242f767ee6b80cb2d323bd5`, checked in [plan check 7440781301](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/742#issuecomment-7440781301).
+
+- Blocking finding 1: change 1 now says "A decision of that kind that touches none of the five" and ends with a sentence that defines "such a decision" for the rest of line 138, so the three later uses mean only decisions that need the thumbs-up.
+- P2: the size estimate is recounted by script: about 290 words.
+- P2: the "Goal and authority" claim that every plan touching the five subjects is reserved to Hari is narrowed, naming `/infra/scripts/` as an exception.
+- P2: R4 to R6 are written in WHEN/THEN form.
+- The `npm run check:docs` route is added to question (d).
+
+Blocking findings 2 and 3 are the two open questions; they wait for Hari.
 
 ## Goal and authority
 
@@ -18,7 +30,7 @@ The [Control action 7440625207](https://github.com/collaborationwithothers/event
 
 What the thumbs-up does today (issue body, "What the thumbs-up does today"): it is a signature, not a review. `scripts/decision-log.py` lines 127 to 146 report whether `haripraghash` reacted `+1` at or after the comment's last edit. It is the only evidence that an agent-recorded decision's words are Hari's.
 
-Strongest counterargument, stated for Hari. A decision outside the five subjects, recorded by `haripraghash-bot`, will have no proof of origin. An agent could record a plan amendment Hari never gave. Two facts limit that cost. First, the control session already approves plan amendments without a thumbs-up, for plans that "Control session" "Plan approval" does not reserve (docs/agents/factory.md line 181, "A revision of a plan approved under this section is an amendment that the control session may approve"). Second, every plan that touches the five subjects is reserved to Hari by that section's items 2, 3, 4, 8 and 9 (lines 161 to 169). The residual is therefore an agent-recorded amendment, reorder or named risk inside work that is not reserved, which an agent could already approve itself under that section.
+Strongest counterargument, stated for Hari. A decision outside the five subjects, recorded by `haripraghash-bot`, will have no proof of origin. An agent could record a plan amendment Hari never gave. Two facts limit that cost. First, the control session already approves plan amendments without a thumbs-up, for plans that "Control session" "Plan approval" does not reserve (docs/agents/factory.md line 181, "A revision of a plan approved under this section is an amendment that the control session may approve"). Second, most plans that touch the five subjects are reserved to Hari by that section's items 2, 3, 4, 8 and 9 (lines 161 to 169). Not all: no reserved path pattern covers `/infra/scripts/`, which holds `infra/scripts/lifecycle/lifecycle.sh` (hard safety rule 6; docs/agents/factory-implementation.md lines 48 and 84 to 87). A decision on such a plan still keeps the thumbs-up under subject 4. The residual is therefore an agent-recorded amendment, reorder or named risk inside work that touches none of the five subjects.
 
 How a wrong record is caught (issue item 3). The recording session shows Hari each recorded point, with the comment link, before it acts (`.agents/skills/implement-plan/SKILL.md` line 25, "Decisions given in chat"). Hari corrects a wrong record with a later `## Decision` (docs/agents/factory.md line 138, "A correction is a later `## Decision` comment"). Hari's later merge of a pull request is not a catch: Hari has stated that he reads neither plans nor diffs (issue body; docs/agents/factory-implementation.md "Merge autonomy" line 63). A record that no chat read-back showed Hari is checked by nothing. The plan states that residual in the rule text (R3). Whether to add a periodic digest is open question 2.
 
@@ -61,11 +73,11 @@ R2. WHEN such a decision touches none of the five subjects, THEN it is recorded 
 
 R3. WHEN a recording session cannot tell whether a decision touches one of the five subjects, THEN it adds the line. WHEN a comment carries the line, THEN it needs the thumbs-up whatever it touches. WHEN a reading session finds a decision that touches one of the five subjects without the line, THEN it treats it as unconfirmed (unchanged sentence).
 
-R4. The rule text states the residual: a decision recorded without the line rests on the recording session's record alone, the chat read-back is its only check, and a record no read-back showed Hari is checked by nothing.
+R4. WHEN a decision is recorded without the line, THEN the rule text states the residual: a decision recorded without the line rests on the recording session's record alone, the chat read-back is its only check, and a record no read-back showed Hari is checked by nothing.
 
-R5. The "Status:" paragraph records the amendment.
+R5. WHEN the pull request changes "Item lifecycle" step 3, THEN the "Status:" paragraph records the amendment.
 
-R6. No other text of docs/agents/factory.md changes, and no other file changes.
+R6. WHEN the pull request is opened, THEN no other text of docs/agents/factory.md changes and no other file changes.
 
 Failure path: WHEN the old sentence in "Literal changes" does not occur exactly once in docs/agents/factory.md at the implementer's base, THEN the implementer stops under the stop rule.
 
@@ -80,7 +92,7 @@ A decision that relaxes a gate or cap, accepts a risk by name, or amends an appr
 with exactly this text:
 
 ```text
-A decision that relaxes a gate or cap, accepts a risk by name, or amends an approved plan also needs a thumbs-up reaction from `haripraghash` on the comment that records it, which carries the line `Confirmation: thumbs-up required`, when it touches one of these five subjects: (1) money, or a run of a workflow that reaches Azure, judged from the workflow's file on `main`, which includes each such decision under AGENTS.md hard safety rule 8; (2) publication: a path or label of class H1 in docs/agents/factory-implementation.md "Merge autonomy", a verdict, or AGENTS.md GOVERNANCE "Verdict integrity"; (3) scope beyond the frozen inventory of docs/blueprint.md section 12, its deferred list included; (4) an AGENTS.md hard safety rule; (5) AGENTS.md GOVERNANCE "Merge rule", a gate or class of docs/agents/factory-implementation.md "Merge autonomy", or the closed list of agent-mergeable paths or a rule of the `main-protection` ruleset in its "Ruleset". Such a decision that touches none of the five, for example one that reorders tracked items, amends a plan, accepts a named risk inside a plan, or relaxes a cap on planning or review work, is recorded without that line and needs no thumbs-up. A recording session that cannot tell whether a decision touches one of the five adds the line, and a comment that carries the line needs the thumbs-up whatever it touches.
+A decision that relaxes a gate or cap, accepts a risk by name, or amends an approved plan also needs a thumbs-up reaction from `haripraghash` on the comment that records it, which carries the line `Confirmation: thumbs-up required`, when it touches one of these five subjects: (1) money, or a run of a workflow that reaches Azure, judged from the workflow's file on `main`, which includes each such decision under AGENTS.md hard safety rule 8; (2) publication: a path or label of class H1 in docs/agents/factory-implementation.md "Merge autonomy", a verdict, or AGENTS.md GOVERNANCE "Verdict integrity"; (3) scope beyond the frozen inventory of docs/blueprint.md section 12, its deferred list included; (4) an AGENTS.md hard safety rule; (5) AGENTS.md GOVERNANCE "Merge rule", a gate or class of docs/agents/factory-implementation.md "Merge autonomy", or the closed list of agent-mergeable paths or a rule of the `main-protection` ruleset in its "Ruleset". A decision of that kind that touches none of the five, for example one that reorders tracked items, amends a plan, accepts a named risk inside a plan, or relaxes a cap on planning or review work, is recorded without that line and needs no thumbs-up. A recording session that cannot tell whether a decision touches one of the five adds the line, and a comment that carries the line needs the thumbs-up whatever it touches. Below, "such a decision" means a decision that needs that thumbs-up under this rule.
 ```
 
 Change 2, docs/agents/factory.md line 138. Replace exactly this text:
@@ -150,10 +162,11 @@ None. The change is prose; nothing deployed reads it.
 - Required status checks `.NET verification` and `Lifecycle verification` (docs/agents/factory-implementation.md line 51). Both are jobs of `.github/workflows/dotnet-verification.yml`, which triggers on `pull_request` and `merge_group` with no `paths` filter (lines 3 to 9), and whose lifecycle job runs `infra/scripts/lifecycle/check-offline.sh` (line 264). No test reads "Item lifecycle" step 3: `git grep -l -E 'factory\.md|thumbs-up required' -- tests scripts/tests src infra/scripts` lists only `scripts/tests/test_decision_log.py`, `src/Parchwell.Scenarios/` files and `tests/Parchwell.Scenarios.Tests/ScenarioLoaderTests.cs`; the `src/` and `tests/` files cite the plan template's repeat minimum, and the first checks the marker line and the script's own output text, which this plan does not change.
 - `scripts/decision-log.py`, which every session runs to read decisions: it reads the marker at line 18 and lines 69 to 70 and the reaction at lines 127 to 146. The plan keeps the marker text, so it accepts the change; T8 shows it.
 - The merge queue, which runs the same required checks on the merge-group commit (AGENTS.md "GitHub issues and pull requests").
+- `npm run check:docs` (`scripts/check-docs.mjs`), run before the cold review under docs/agents/pull-requests.md rule 8 and by the advisory `docs-advisory.yml`. It is advisory, not a required check; acceptance command 2 requires no warning on the changed lines.
 
 ## Size estimate
 
-Estimate, made 2026-12-05 from the literal changes above: 1 file, 2 lines changed (lines 7 and 138), about 230 words added. Size is reported, not enforced.
+Estimate, made 2026-12-05 from the literal changes above: 1 file, 2 lines changed (lines 7 and 138), about 290 words added, counted by script over the literal blocks. Size is reported, not enforced.
 
 ## Sources
 
