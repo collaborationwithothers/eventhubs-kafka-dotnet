@@ -1,10 +1,20 @@
 # C04 verdict contract-grade plan
 
-Revision: 1. Base commit: `main` at `50a0f3167236a186553a2ae09adfe272d1189e23`.
+Revision: 2. Base commit: `main` at `50a0f3167236a186553a2ae09adfe272d1189e23`.
 
 This plan covers one pull request, `c04-verdict`. It publishes the C04 evidence pack and proposed verdict from run 47503551219. Recomputed from the two phase candidates, no C1 repeat showed a rebalance loop, so H3 is `not_tested` and `scenarios/C04/expected.yaml` selects `untestable`; H1 (C0) is `inconclusive` because no C0 repeat was counted.
 
 Item: C04, constant rebalancing at a low session timeout, and a crash-looping consumer [issue #741; parents #597 split entry 7, and #651]. Workload data is synthetic. Every number below is copied from a pinned run artifact or a cited source, or computed from them by script on 2026-12-05; no number is an estimate unless labelled.
+
+## 0. What changed
+
+Revision 2 applies [check 7440005978](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/741#issuecomment-7440005978) to revision 1 (commit `39b2c5c87dfc68951f31c3848ebcf82bdcfb1f2d`):
+- Finding 1, with the check's literal text: section 3.3 precondition 8 names the header line as `module.eventhubs.azurerm_eventhub_namespace.this[0*** will be created`, as the masked logs hold it (no `]` after `***`).
+- Finding 2 is a decision for Hari, not a plan change; it is listed as Q1 in section 13.
+- The check's P2: section 10 now names the case where `scenarios/C04/expected.yaml` or `scenario.yaml` on `main` no longer equals its pinned hash.
+- The check's two informational notes: section 1 cites the approved c04-run plan, and section 12 (d) adds the required `Lifecycle verification` check with the check's evidence.
+
+Finding 1 changes the text of a gate check, so this revision needs a new check (docs/agents/factory.md "Item lifecycle" step 1).
 
 ## 1. Goal and authority
 
@@ -25,6 +35,8 @@ Authority, in creation order:
 Approval route: the plan is reserved to Hari under docs/agents/factory.md "Control session" "Plan approval" reserved items 2 (protected paths `/results/` and `README.md`) and 3 (the pull request is labelled `verdict`). It needs Hari's `## Approval`.
 
 Evidence handed over, not sources: [#651 control action 7437706385](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7437706385) (job-log reading), the [C0 diagnosis 7437798334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7437798334) and the [mutation control action 7434757476](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7434757476). Every value used here was re-read from the artifacts by script, and they agree.
+
+The approved c04-run plan, `items/651/plan-c04-run.md` revision 4 at `dbc7b9c598d9a32b65754a63dc3779be80a3f374` (approval [7407399371](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7407399371)), lists this verdict under "Deferred work" with two prerequisites, the C04 dispatch and the mutation acceptance of its 3D.7 M11; both are met (run 47503551219; run 47498237638, section 3.6). Its `scenarios/C04/expected.yaml` text is the file this plan pins (section 3.1).
 
 Precedent: the C06 verdict, `items/680/plan-c06-verdict.md` revision 3 at `cba0603b120078ae4b4f40eeafeced8989000057`, implemented by pull request #681 (merged 2026-12-04T07:39:43Z). This plan follows its shape: a generator with a self-test, a receipt, the results JSON and report, and one README row.
 
@@ -126,7 +138,7 @@ Then the preconditions, in this order:
 5. Each C1 repeat: the subject's, the witness's and the load generator's `pods.json` each list one pod whose single container terminated with exit code 0.
 6. Each archive manifest has `archive_complete` true and `gaps` `[]`. The C1 manifest has no object with a non-null `gap_code`. The C0 manifest has exactly 15 such objects, 3 per repeat; each has `gap_code` `configured_self_kill`, `kind` `native_monitoring_index`, `required` false and `state` `missing`, and its `source.name` contains the `pod_uid` of one of that repeat's three `instance-end.json` members.
 7. Every repeat of both configurations has producer `counts` `{ok 600, loss 0, phantom 0, reported_failure 0, duplicate 0, reorder 0}` and `broker_count` `{role "LoadGenProducer", maximum 16, first_post_drain 16, lower_bound true}`.
-8. `probe.log` line 1585 ends with `sku = "Premium"`, line 1570 with `capacity = 1` and line 1579 with `location = "uksouth"`; `full-C3.log` lines 1411, 1396 and 1405 likewise, after removing ANSI escape sequences and folding runs of spaces to one. Each of those lines follows the line `module.eventhubs.azurerm_eventhub_namespace.this[0***] will be created` (probe.log line 1567, full-C3.log line 1393) by fewer than 25 lines. The generator copies no log text; the report cites the line numbers only.
+8. `probe.log` line 1585 ends with `sku = "Premium"`, line 1570 with `capacity = 1` and line 1579 with `location = "uksouth"`; `full-C3.log` lines 1411, 1396 and 1405 likewise, after removing ANSI escape sequences and folding runs of spaces to one. Each of those lines follows the line `module.eventhubs.azurerm_eventhub_namespace.this[0*** will be created` (probe.log line 1567, full-C3.log line 1393) by fewer than 25 lines. The generator copies no log text; the report cites the line numbers only.
 
 ### 3.4 Pinned C0 evidence (G11)
 
@@ -362,7 +374,7 @@ Run from the repository root, with the inputs of section 3.1 in a scratch direct
 
 ## 10. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope; when a pinned hash differs from a fresh download; when G2 to G5, G10 or G11 fails on the real inputs (a finding under "Verdict integrity", not a fix); when any of #702, #708, #710, #712, #718 or #723 is not merged; when a `verifier-c5-mutation.yml` run on `main` newer than 47498237638 has completed without success; or when an open question below is unanswered.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope; when a pinned hash differs from a fresh download; when `scenarios/C04/expected.yaml` or `scenarios/C04/scenario.yaml` on `main` no longer equals its pinned hash, for example after the #651 c04-redesign `c04r-expected` pull request merges (the published verdict then needs a new plan revision); when G2 to G5, G10 or G11 fails on the real inputs (a finding under "Verdict integrity", not a fix); when any of #702, #708, #710, #712, #718 or #723 is not merged; when a `verifier-c5-mutation.yml` run on `main` newer than 47498237638 has completed without success; or when an open question below is unanswered.
 
 ## 11. Choices made under "Act or ask"
 
@@ -384,10 +396,15 @@ Ordinary reversible choices within authority (docs/agents/factory.md "Act or ask
 
 (d) Routes:
 - The required `.NET verification` check: `.github/workflows/dotnet-verification.yml` lines 3 to 9 on `main` at `50a0f3167236a186553a2ae09adfe272d1189e23` trigger on every `pull_request` and `merge_group` with no path filter. No test under `tests/` reads `results/` or `README.md` (`git grep -n -E 'results/C|README\.md' -- tests` at that commit finds none). The C06 verdict pull request, which changed the same classes of path, passed every check on its head `ce2b89af607ba342aeaf930c484860897356acbd` (check-runs API, read 2026-12-05) and merged.
+- The required `Lifecycle verification` check: `.github/workflows/dotnet-verification.yml` lines 167 to 220 at `50a0f3167236a186553a2ae09adfe272d1189e23` run `infra/scripts/tests`, `scripts/tests/test_azure_cli_session.py`, `infra/scripts/lifecycle/check-offline.sh` and the chart load-generator check; none reads `results/`, `README.md` or `docs/operations/evidence/` (check 7440005978, route list). #681 passed it.
 - `npm run check:docs` (`scripts/` docs check, acceptance step 7): advisory, as in the C06 pull request.
 - The mutation acceptance of docs/agents/factory.md "Evidence pack": satisfied by run 47498237638 on the run head (section 3.6); this pull request changes no mutation input.
 - The merge queue route of AGENTS.md "GitHub issues and pull requests": Hari merges, as for #681.
+- The `implement-plan` selection route (docs/agents/factory.md "Item lifecycle" step 3, item-level approval under step 2): not shown to accept until Q1 is answered.
 
 ## 13. Open questions for Hari
 
-None.
+Q1. Item-level approval of #741 (check 7440005978 finding 2). `implement-plan` verifies item-level approval using the listed parent items (docs/agents/factory.md "Item lifecycle" steps 2 and 3). #741 lists #597 and #651. #597 carries `ready-for-agent` (event 2026-11-28T07:37:31Z, actor `haripraghash-bot`), and [#597 decision 7237175612](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/597#issuecomment-7237175612) says that label covers every child of the batch, but a parent decision binds a child only when a decision or approval on the child links and adopts it, and #741 has none. #651 has no `ready-for-agent` event. Options:
+- (a) Recommended: Hari's `## Approval` of this plan also links and adopts decision 7237175612 for #741, so the #597 label is the item approval of #741. It needs no new label and changes nothing else.
+- (b) Hari applies `ready-for-agent` to #741.
+Effect on the verdict route: without one of them, the implementing session may hand off at selection, and the verdict pull request waits.
