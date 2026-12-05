@@ -1,0 +1,67 @@
+# Installed at .github/workflows/scenario-rehearsal.yml; committed copy at docs/operations/workflows/scenario-rehearsal.yml.txt; the two are byte-identical (AGENTS.md hard safety rule 8).
+name: Scenario rehearsal
+run-name: Rehearsal ${{ inputs.scenario }}
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Consumer scenario to rehearse locally against a Kafka broker in Docker (no Azure resource is used)
+        type: choice
+        required: true
+        default: C01
+        options:
+          - C01
+          - C03
+          - C10
+          - C04
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      PARCHWELL_SCENARIO: ${{ inputs.scenario }}
+      PARCHWELL_REHEARSAL_BUILD: Release
+    steps:
+      - name: Require the main branch
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+      - name: Check out the main head this run started from
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install and verify pinned tools
+        id: tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-rehearsal-tools" ci
+          printf '%s\n' "$RUNNER_TEMP/parchwell-rehearsal-tools" >> "$GITHUB_PATH"
+      - name: Set up pinned SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Build the solution
+        id: build
+        shell: bash
+        run: dotnet build Parchwell.slnx -c Release
+      - name: Rehearse the scenario
+        id: rehearse
+        shell: bash
+        run: |
+          set -euo pipefail
+          PARCHWELL_REHEARSAL_ROOT="$RUNNER_TEMP/rehearsal" "$RUNNER_TEMP/parchwell-rehearsal-tools/venv/bin/python" infra/scripts/phase/phase.py rehearse
+      - name: Upload the rehearsal report
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rehearsal-${{ inputs.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rehearsal/rehearsal-report.json
+          if-no-files-found: warn
