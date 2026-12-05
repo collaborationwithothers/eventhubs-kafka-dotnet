@@ -66,7 +66,7 @@ The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRep
 | `kubectl delete job` | ends the process with SIGKILL and forgets the Job |
 | `kubectl get pods` | one pod for the Job, with a `terminated` state once the process ended (exit code 137 for SIGKILL) |
 | `kubectl logs` | the process's standard output |
-| `kubectl exec` of the C04 phase C1 pause and resume | the stop script sends SIGSTOP to the Job's host process and prints its process ID and the time (`date +%s.%N` format); the continue scripts send SIGCONT and print the time. Exit 3 when no process matches, as in the live scripts. Any other `kubectl exec` is unsupported |
+| `kubectl exec` of the C04 phase C1 pause and resume | the stop script sends SIGSTOP to the Job's host process and prints its process ID and the time (`date +%s.%N` format); the continue script with a PID sends SIGCONT and prints the time, and the continue script without a PID prints the PID and the time as the stop script does. Exit 3 when the Job's pod has no running host process: in the live scripts exit 3 means that no process matched, but kubectl's own failure code for a pod that does not exist is not rehearsed. Any other `kubectl exec` is unsupported |
 | `az storage blob list`, `show`, `download` | the file store under `<root>/<configuration>/store` |
 
 Any other command returns exit 97, and the rehearsal ends with `rehearsal_command_unsupported`.
