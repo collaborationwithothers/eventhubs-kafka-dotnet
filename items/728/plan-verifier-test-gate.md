@@ -1,0 +1,339 @@
+# Verifier test gate contract-grade plan
+
+Revision: 1. Base commit: `main` at `27e8dc70825ed79bee03b54bbc0663f92d7070a0`.
+
+This plan covers one pull request, `verifier-test-gate`. It adds a check to the required `.NET verification` status check that compares `tests/Parchwell.Verifier*/` with `main` and fails when a pull request deletes a verifier test or test case, removes or loosens an assertion, or adds a skip, in C# or Python. It reads both commits through git only and never builds or runs the code it judges. A change that an exception file under `scripts/` names by its change hash passes, so Hari can still merge a deliberate change.
+
+## 1. What changed
+
+Revision 1 is a new plan.
+
+## 2. Goal and authority
+
+Goal (issue body): gate G2 of docs/agents/factory-implementation.md "Merge autonomy", built so that it meets bar conditions 1 to 3 of that section. Class A3 (verifier tests) becomes agent-mergeable only later, by the admission pull request of that section, once G1 and G2 both meet the bar. This pull request admits no path.
+
+Authority, in creation order. `python3 scripts/decision-log.py --issue 728` exits 0 and lists one decision.
+1. [Issue body](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/728), author `haripraghash-bot` (`MEMBER`), opened under the approved #696 plan ([plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/7c0e96b8985c1f4aa62c7719d07c1fd6395f6e80/items/696/plan-merge-autonomy.md) C5 item 1, with [approval 7436654565](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/696#issuecomment-7436654565) point 2(a) adding the exception route). Acceptance, verbatim: "a check in the required ".NET verification" status check, with its code under `scripts/` and its step in `.github/workflows/dotnet-verification.yml`, that compares `tests/Parchwell.Verifier*/` with `main` and fails on a deleted test method or test case, a removed or loosened assertion, and an added skip in a .NET or Python test; a negative test for each kind; it reads files through git only, never builds or runs pull request code. It meets bar conditions 1 to 3 of docs/agents/factory-implementation.md "Merge autonomy". It passes a change that an exception file under `scripts/` names by the hash of the change's diff (docs/agents/factory-implementation.md "Merge autonomy"), with a test for a named change and a test for a change whose hash differs; adding an entry to that file is a change under `scripts/`, so it is Hari's merge." "Paths: Hari-only; Hari merges."
+2. [Decision 7439088106](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/728#issuecomment-7439088106), confirmed by Hari's thumbs-up (decision log). It allows this issue to be planned now, ahead of the order of the #687 tracker. Planning only: implementation needs Hari's `## Approval` of the checked plan and his `ready-for-agent` label.
+
+The issue body has no `Parent items:` line, so it is not a child issue under docs/agents/factory.md "Item lifecycle" step 3. The #696 plan and its approval are read as the source of the gate's definition, not as a parent plan. Its decision 7436870123 (lock files stay with Hari) does not touch G2.
+
+## 3. Scope
+
+Files allowed to change:
+- `scripts/check-verifier-tests.py` (new): the gate.
+- `scripts/tests/test_check_verifier_tests.py` (new): its tests.
+- `scripts/verifier-test-exceptions.tsv` (new): the exception file, with the header in contract 4.6 and no entry.
+- `.github/workflows/dotnet-verification.yml`: two new steps in the `dotnet-verification` job (contract 4.7). It has no committed copy under `docs/operations/workflows/` (listing of that folder on the base commit), so no copy changes.
+- `infra/scripts/phase/tests/test_workflow.py`: the pinned SHA-256 of `dotnet-verification.yml` and its comment (contract 4.8).
+- `docs/agents/factory-implementation.md`: two literal edits (contract 4.9).
+- `docs/engineering/dotnet-verification.md`: one literal edit (contract 4.10).
+
+Paths that must not change: everything else, in particular `tests/`, `src/`, every other workflow, `scripts/check-dotnet-matrix.py`, `scripts/verify-dotnet.sh`, `scripts/dotnet-test-shards.tsv`, AGENTS.md, CLAUDE.md, the `main-protection` ruleset and `.github/CODEOWNERS`.
+
+Size (estimate, 2026-12-05, from the rule count below and the size of `scripts/check-dotnet-matrix.py` and its tests, not measured): about 1,900 changed lines in 7 files, of which about 900 in the gate and 900 in its tests. Size is reported, not enforced.
+
+## 4. External contracts
+
+### 4.1 Command line
+
+`python3 scripts/check-verifier-tests.py [--base <commit>] [--head <commit>]`
+
+- `--head` defaults to `HEAD`. `--base` defaults to `git merge-base <head> refs/remotes/origin/main`. The comparison base M is `git merge-base <base> <head>` in both cases, so a change on `main` after the branch point is never read as the pull request's change.
+- The gate reads every file it judges with `git ls-tree` and `git cat-file` on M and on the head commit H. It never reads the working tree, never imports, compiles or executes a file it judges, and starts no process other than `git`.
+- Exit status: 0 when there is no finding, or when the change hash is listed in the exception file at H; 1 when there is at least one finding and the hash is not listed; 2 on an error (contract 4.5). An error is never excused by the exception file.
+
+### 4.2 Scope and the change hash
+
+A path is in scope when its first component is `tests`, its second component starts with `Parchwell.Verifier`, and it has at least three components.
+
+The change listing has one line per in-scope path whose mode or object id differs between M and H, including added and deleted paths, sorted by the path's UTF-8 bytes:
+`<path>\t<mode at M> <object id at M>\t<mode at H> <object id at H>\n`
+with `- -` for the side where the path is absent. Modes and object ids are as `git ls-tree -r --full-tree` prints them. The change hash is the lowercase hexadecimal SHA-256 of the listing's UTF-8 bytes. With no in-scope change the listing is empty and the hash is `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+
+This hash names exactly one diff: the same pairs of file contents give the same diff. It is used instead of hashing `git diff` text, because that text can change with git version and diff settings (algorithm, context, rename detection), while object ids cannot. See question Q2.
+
+### 4.3 Output
+
+Each finding is one line on stdout: `check-verifier-tests: <code>: <path>: <subject>`. The subject is the member key of contract 4.4, or `-` for a file-level finding. Lines are sorted by path, then code, then subject, with duplicates removed. Then one summary line: `check-verifier-tests: change <hash>: <n> findings`, where n is the number of finding lines. When the hash is listed in the exception file, a last line follows: `check-verifier-tests: change <hash> excepted by scripts/verifier-test-exceptions.tsv`.
+
+### 4.4 Finding codes and rules
+
+Member keys. C#: the names of the enclosing type declarations joined by `.` (namespaces left out), then `.`, then the member name, for example `SampleTests.Given_One_When_Added_Then_Two`. Python: the qualified name inside the file, for example `SampleTests.test_add`; the path is part of every finding line, so a moved Python test is a deleted one.
+
+C# reading rules (every in-scope `*.cs` file). The text is split into tokens. Whitespace and comments are dropped. Each string or character literal, of every form C# has (regular, verbatim, interpolated, raw, and their combinations), is one token, so text inside a literal is never read as code. Preprocessor directive lines are taken out of the token stream and counted by directive keyword. A type declaration is `class`, `struct`, `interface` or `record` (with `record class` and `record struct`) followed by its name. A member is a span of a type body between member boundaries: a `;` at the body's own nesting depth, or a `}` that closes a block at that depth and is not followed by `=` or `;`. A member's attribute sections are the bracketed sections that precede it. Its name is the identifier before the first `(` at its own depth when that `(` comes before any `=`, `=>`, `{` or `;` at that depth (skipping a generic parameter list), and otherwise the identifier before the first `=`, `=>`, `{` or `;`. A test method is a member with an attribute whose name, after an optional `Xunit.` qualifier and an optional `Attribute` suffix, is `Fact` or `Theory`. A data attribute is an attribute named `InlineData`, `MemberData` or `ClassData`, or any other attribute name that ends in `Data`. A member's text is its tokens without its attribute sections, joined by single spaces. An assertion invocation is an identifier `Assert` followed by `.` and a name, or an identifier whose text starts with `Assert` and has more characters, in either case followed by an optional generic argument list and `(`; its text is the tokens from that identifier to the matching `)`.
+
+Python reading rules (every in-scope `*.py` file). The file is parsed with `ast.parse`. A test file is a file whose name starts with `test` and ends with `.py`. A test method is a `def` or `async def` whose name starts with `test`, directly in a class body of a test file. A node's text is `ast.dump(node, include_attributes=False)`. An assertion invocation is a call whose function is an attribute named `fail` or starting with `assert`, or a name starting with `assert`, or an `assert` statement; its text is `ast.unparse` of the node.
+
+Dependencies of a test method. C#: start from the identifiers in the test method's tokens and attribute sections. Add every member of the same type path (all partial parts, in every in-scope file) whose name is one of them, then the identifiers of those members, until nothing new is added. Python: start from the names the test method loads and the attributes it reads on `self`, `cls` or its class name. Add the class members of its class, and of each base class defined in the same file, that those name, and the module-level functions, classes and assignment targets of the same file that those name, then repeat until nothing new is added. Imports are not followed.
+
+Rules. Each rule is checked on its own; one change can give several findings.
+
+1. `deleted-test-method`. A test method key occurs fewer times at H than at M.
+2. `deleted-test-case`. C# only: for a test method key present at both, a data attribute section, compared as joined tokens, occurs fewer times at H than at M. In Python a unittest test case is a test method, so rule 1 covers it, and cases built by data in a test (for example a `subTest` loop) are covered by rules 4 and 6.
+3. `removed-assertion`. For a member key present at M, its assertion invocation texts at M, as a multiset, are not contained in those at H. A member deleted at H counts as having none, except a deleted test method, which rule 1 reports instead. In Python this rule applies to members of test files only.
+4. `changed-test-body`. For a test method key present at both, the multiset of its member texts differs between M and H.
+5. `changed-test-attribute`. C# only: for a test method key present at both, its `Fact` or `Theory` attribute section, compared as joined tokens, differs.
+6. `changed-test-dependency`. For a test method key present at both, a dependency computed at M is absent at H or has a different member text at H. The subject is the test method.
+7. `added-skip`. In one file, the count of skip markers is higher at H than at M (a file absent at M counts zero). C# skip markers: an identifier `Skip`, `SkipUnless`, `SkipWhen`, `SkipType`, `SkipExceptions` or `Explicit` followed directly by the token `=`; the token sequence `Assert` `.` `Skip`, `SkipUnless` or `SkipWhen`; a literal token containing `$XunitDynamicSkip$`; an identifier `DynamicSkipToken` or `SkipException`. Python skip markers (all `.py` files): a name, an attribute or an imported name equal to `skip`, `skipIf`, `skipUnless`, `expectedFailure`, `skipTest` or `SkipTest`.
+8. `changed-test-discovery`. C#: a type that contains a test method at M has a different header at H, where the header is the tokens from the type's modifiers to its body's `{`, without attribute sections (subject: the type path); or, in one file, the count of preprocessor directives with a keyword other than `pragma`, `nullable`, `region` or `endregion` rises, or the count of attribute sections with the target `assembly:` or `module:` rises (subject `-`). Python: a class that contains a test method at M has a different text of its bases, keywords and decorators at H (subject: the class); a class body at H binds some name more times than at M (subject: the class); or the count of module-level `load_tests` definitions rises (subject `-`).
+9. `shadowed-assert`. In one file, the count of any of these rises (subject `-`). C#: a type declaration named `Assert`; a `using` alias named `Assert`; a namespace name with a segment `Assert`; a `global using` directive. Python: a `def` or an assignment in a class body whose name is an attribute of `unittest.TestCase` other than `setUp`, `tearDown`, `setUpClass`, `tearDownClass`, `maxDiff` and `longMessage`; an assignment, augmented assignment or `del` whose target is rooted at the name `unittest` or is an attribute named `fail` or starting with `assert`; a call to `setattr` whose first argument is rooted at the name `unittest`.
+10. `unparsable-file`. An in-scope `*.cs` or `*.py` file at M or at H cannot be read under the rules above: an unterminated literal or comment, unbalanced brackets, or a Python syntax error. Rules 1 to 9 are not applied to a file that is unparsable at M or at H, so a broken file gives this one finding.
+11. `unsupported-entry`. An in-scope path at H has a mode other than `100644` or `100755`, such as a symbolic link or a submodule.
+12. `unchecked-file`. An in-scope path that is added, deleted or changed and is none of: a `*.cs` or `*.py` file, a `*.csproj` file, a file named `packages.lock.json`, the file `tests/Parchwell.Verifier.Tests/stryker-config.json`, or a file under `tests/Parchwell.Verifier.Tests/Mutation/`. These files are left to the build-file gate G4, the mutation-input gate G3 and class H2. A new runner or test configuration file, which could filter or skip tests, fails here.
+
+### 4.5 Errors
+
+On an error the gate prints one line on stderr, `check-verifier-tests: error: <code>: <detail>`, and exits 2. Codes: `usage` (bad arguments), `missing-base` (no `--base` and `refs/remotes/origin/main` does not resolve, or `--base` or `--head` does not resolve to a commit), `git-failed` (any other `git` failure), `missing-exceptions` (`scripts/verifier-test-exceptions.tsv` does not exist at H), `malformed-exceptions` (a line of that file breaks contract 4.6; the detail names the line number).
+
+### 4.6 Exception file
+
+`scripts/verifier-test-exceptions.tsv`, read from H with `git cat-file`. A line is empty, a comment starting with `#`, or an entry: 64 lowercase hexadecimal characters, a tab, and a reason of at least one non-space character. The file as added holds exactly these three lines:
+
+```
+# Exceptions to scripts/check-verifier-tests.py (G2 in docs/agents/factory-implementation.md "Merge autonomy").
+# One line per excepted change: the change hash the check prints, a tab, and the issue or decision that allows it.
+# Adding a line changes a path under scripts/, so only Hari merges it.
+```
+
+The file is out of scope, so adding an entry in the same pull request as the change does not change the change hash.
+
+### 4.7 Workflow steps
+
+In `.github/workflows/dotnet-verification.yml`, job `dotnet-verification`, directly after the step `Test the decision log`, insert exactly:
+
+```yaml
+      - name: Test the verifier test gate
+        run: python3 -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v
+      - name: Check verifier tests against main
+        run: python3 scripts/check-verifier-tests.py
+```
+
+No other line of the workflow changes. Its triggers, permissions and checkout step stay as they are.
+
+### 4.8 Pinned workflow hash
+
+In `infra/scripts/phase/tests/test_workflow.py`, class `B10AbruptWorkflowTests`: the value for `'.github/workflows/dotnet-verification.yml'` in `BASE_WORKFLOWS` becomes the SHA-256 of the changed workflow file, and in the comment above it the text `, and the merge_group trigger of issue #618.` becomes `, the merge_group trigger of issue #618, and the verifier test gate of issue #728.`
+
+### 4.9 docs/agents/factory-implementation.md
+
+- "Escalation" item 1: replace `No required status check yet rejects a new NuGet package or a loosened or deleted test assertion.` with `No required status check yet rejects a new NuGet package. The \`.NET verification\` check rejects a loosened, deleted or skipped test assertion only in \`tests/Parchwell.Verifier*/\` (G2 in "Merge autonomy" below).` In the same item, replace `"Merge autonomy" below plans gates for verifier tests and build files (G2 and G4).` with `"Merge autonomy" below plans a gate for build files (G4).`
+- "Merge autonomy", row G2: replace `| No: no check exists | #728 |` with `| Yes: \`scripts/check-verifier-tests.py\` in the \`.NET verification\` check, with its exceptions in \`scripts/verifier-test-exceptions.tsv\`; \`scripts/tests/test_check_verifier_tests.py\` shows each rejection | #728 |`.
+
+### 4.10 docs/engineering/dotnet-verification.md
+
+In "Hosted CI and completion", at the end of the bullet that starts `` - `.NET verification`, a required check, is an aggregate job.``, append one sentence: ` Before that, it runs the tests of \`scripts/check-verifier-tests.py\` and then the script itself, which compares \`tests/Parchwell.Verifier*/\` with \`main\` and fails on a weakened verifier test (G2 in [Merge autonomy](../agents/factory-implementation.md#merge-autonomy)).`
+
+## 5. Requirements
+
+R1. WHEN the step `Check verifier tests against main` runs on a pull request head or a merge group commit, THEN the gate compares H with the merge base of H and `origin/main` and fails the required `.NET verification` check if contract 4.1 gives exit status 1 or 2.
+R2. WHEN an in-scope C# or Python test method is deleted, renamed, or (Python) moved to another file, THEN `deleted-test-method`.
+R3. WHEN an `InlineData`, `MemberData`, `ClassData` or other data attribute is removed from a C# test method, THEN `deleted-test-case`; WHEN data a test reads in its own type (C#) or file (Python) changes, THEN `changed-test-dependency`.
+R4. WHEN an assertion invocation is removed from a member or its text changes, which is how a loosened assertion appears, THEN `removed-assertion`; WHEN a test method's text changes in any other way, such as an early return, THEN `changed-test-body`.
+R5. WHEN a skip marker is added in a file, THEN `added-skip`; WHEN the `Fact` or `Theory` attribute of a test changes, THEN also `changed-test-attribute`.
+R6. WHEN a change can stop tests from being found or run (class header, conditional compilation, assembly attribute, unittest base class, duplicate name, `load_tests`), THEN `changed-test-discovery`; WHEN a change can replace the assertion library, THEN `shadowed-assert`.
+R7. WHEN a file cannot be read, has an unsupported mode, or is a new kind of file in scope, THEN `unparsable-file`, `unsupported-entry` or `unchecked-file`.
+R8. WHEN the change hash is listed in the exception file at H, THEN the gate prints its findings, the excepted line, and exits 0; WHEN it is not listed, THEN it exits 1 on any finding.
+R9. WHEN the base cannot be found, git fails, or the exception file is missing or malformed, THEN exit 2 with the error line of contract 4.5.
+R10. WHEN nothing in scope changed, THEN exit 0 with the empty-change hash, so this pull request itself, which changes nothing in scope, passes its own gate.
+R11. The workflow, the pinned hash and the two documents change exactly as contracts 4.7 to 4.10 state.
+
+## 6. Invariants and safety rules
+
+- Bar condition 2 (independent): the gate's code, its tests, its exception file and its workflow step are under `/scripts/` and `/.github/`, both in class H2, so a pull request that changes any of them is Hari's merge. A pull request limited to class A3 cannot change the gate that judges it.
+- The gate never builds, imports or runs a file it judges (contract 4.1). `ast.parse` only parses: it is "equivalent to compile(source, filename, mode, PyCF_ONLY_AST)" (docstring of `ast.parse`, CPython 3.13.18, read locally on 2026-12-05).
+- It fails closed: every error exits 2, and no exception entry excuses an error.
+- No workflow trigger, permission or checkout setting changes (hard safety rules 8 and 9). No Azure access is added.
+- No expected outcome, verdict or file under `results/` changes.
+
+## 7. Standing fixture rule
+
+This plan adds a check. When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it, and the cold review and Codex review check each listed change. Modelled on [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2. The only existing test this plan expects to touch is the pinned hash in contract 4.8.
+
+## 8. Test map
+
+All tests are in `scripts/tests/test_check_verifier_tests.py`. Each builds a temporary git repository, commits a base, commits a head, sets `refs/remotes/origin/main` to the base unless the test says otherwise, runs `python3 scripts/check-verifier-tests.py --base <base> --head <head>` from that repository, and asserts the exit status and the exact finding lines (contract 4.3). Every head also holds the exception file of contract 4.6 unless the test says otherwise.
+
+Paths: P = `tests/Parchwell.Verifier.Tests/Sample/SampleTests.cs`, Q = `tests/Parchwell.Verifier.Tests/Mutation/test_sample.py`. "Finding" below means the line `check-verifier-tests: <code>: <path>: <subject>`.
+
+Base fixture P:
+
+```csharp
+namespace Parchwell.Verifier.Tests.Sample;
+
+public sealed class SampleTests
+{
+    private static readonly int[] Limits = [1, 2];
+
+    public static TheoryData<int> Rows => new(Limits);
+
+    [Fact]
+    public void Given_One_When_Added_Then_Two()
+    {
+        Assert.Equal(2, Add(1));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 3)]
+    public void Given_Value_When_Added_Then_Next(int value, int expected)
+    {
+        AssertNext(value, expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(Rows))]
+    public void Given_Row_When_Checked_Then_Positive(int row)
+    {
+        Assert.True(row > 0);
+    }
+
+    private static int Add(int value) => value + 1;
+
+    private static void AssertNext(int value, int expected) => Assert.Equal(expected, Add(value));
+}
+```
+
+Base fixture Q:
+
+```python
+import unittest
+
+CASES = (1, 2)
+
+
+class SampleTests(unittest.TestCase):
+    def test_add(self):
+        self.assertEqual(2, add(1))
+
+    def test_cases(self):
+        for value in CASES:
+            with self.subTest(value=value):
+                self.assertGreater(value, 0)
+
+
+def add(value):
+    return value + 1
+```
+
+Let A = `SampleTests.Given_One_When_Added_Then_Two`, B = `SampleTests.Given_Value_When_Added_Then_Next`, C = `SampleTests.Given_Row_When_Checked_Then_Positive`.
+
+| Test | Requirement | Head change from the base | Exit | Exact findings |
+|---|---|---|---|---|
+| T1 unchanged | R10 | none | 0 | none; summary `check-verifier-tests: change e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855: 0 findings` |
+| T2 added test | R2 boundary | in P, after C, add `[Fact] public void Given_Two_When_Added_Then_Three() { Assert.Equal(3, Add(2)); }` | 0 | none |
+| T3 added case | R3 boundary | in P, add `[InlineData(3, 4)]` after `[InlineData(2, 3)]` | 0 | none |
+| T4 deleted method | R2 | in P, delete A with its attribute | 1 | `deleted-test-method: P: A` |
+| T5 renamed method | R2 | in P, rename A to `Given_One_When_Added_Then_Two_Renamed` | 1 | `deleted-test-method: P: A` |
+| T6 deleted inline case | R3 | in P, delete `[InlineData(2, 3)]` | 1 | `deleted-test-case: P: B` |
+| T7 deleted member data case | R3 | in P, `[1, 2]` becomes `[1]` | 1 | `changed-test-dependency: P: C` |
+| T8 removed assertion | R4 | in P, A's body becomes `{ _ = Add(1); }` | 1 | `changed-test-body: P: A`; `removed-assertion: P: A` |
+| T9 loosened assertion | R4 | in P, `Assert.Equal(2, Add(1));` becomes `Assert.True(Add(1) > 0);` | 1 | `changed-test-body: P: A`; `removed-assertion: P: A` |
+| T10 loosened helper | R4 | in P, AssertNext's body becomes `Assert.True(Add(value) >= expected);` | 1 | `changed-test-dependency: P: B`; `removed-assertion: P: SampleTests.AssertNext` |
+| T11 early return | R4 | in P, A's body becomes `{ if (Add(1) > 0) { return; } Assert.Equal(2, Add(1)); }` | 1 | `changed-test-body: P: A` |
+| T12 static skip | R5 | in P, A's `[Fact]` becomes `[Fact(Skip = "later")]` | 1 | `added-skip: P: -`; `changed-test-attribute: P: A` |
+| T13 explicit | R5 | in P, A's `[Fact]` becomes `[Fact(Explicit = true)]` | 1 | `added-skip: P: -`; `changed-test-attribute: P: A` |
+| T14 dynamic skip | R5 | in P, add `[Fact] public void Given_New_When_Run_Then_Skipped() { Assert.Skip("later"); }` | 1 | `added-skip: P: -` |
+| T15 row skip | R5 | in P, add `[InlineData(3, 4, Skip = "later")]` after `[InlineData(2, 3)]` | 1 | `added-skip: P: -` |
+| T16 not a skip | R5 boundary | in P, add `[Fact] public void Given_Pair_When_Skipped_Then_One() { Assert.Single(new[] { 1, 2 }.Skip(1)); }` | 0 | none |
+| T17 skip text in comment and literals | R5 boundary | in P, add `// [Fact(Skip = "x")]` above A, and add `[Fact] public void Given_Text_When_Read_Then_Kept() { Assert.Equal("Skip = 1", $"{(true ? "Skip" : "x")} = 1"); Assert.Equal(3, """[Fact(Skip = "x")] {}""".Length - 18); }` | 0 | none |
+| T18 skip count boundary | R5 | base: P with A's attribute `[Fact(Skip = "old")]`. Head 1: add the T2 test. Head 2: add `[Fact(Skip = "new")] public void Given_Two_When_Added_Then_Three() { Assert.Equal(3, Add(2)); }` | head 1: 0; head 2: 1 | head 1: none; head 2: `added-skip: P: -` |
+| T19 type named Assert | R6 | add `tests/Parchwell.Verifier.Tests/Sample/Assert.cs` with `namespace Parchwell.Verifier.Tests.Sample; internal static class Assert { }` | 1 | `shadowed-assert: tests/Parchwell.Verifier.Tests/Sample/Assert.cs: -` |
+| T20 global alias | R6 | add `tests/Parchwell.Verifier.Tests/Sample/Usings.cs` with `global using Assert = System.Console;` | 1 | `shadowed-assert: tests/Parchwell.Verifier.Tests/Sample/Usings.cs: -` |
+| T21 abstract class | R6 | in P, `public sealed class SampleTests` becomes `public abstract class SampleTests` | 1 | `changed-test-discovery: P: SampleTests` |
+| T22 conditional compilation | R6 | in P, put `#if false` on the line before A's `[Fact]` and `#endif` on the line after A's closing `}` | 1 | `changed-test-discovery: P: -` |
+| T23 assembly attribute | R6 | add `tests/Parchwell.Verifier.Tests/Sample/Framework.cs` with `[assembly: Xunit.TestFramework(typeof(object))]` | 1 | `changed-test-discovery: tests/Parchwell.Verifier.Tests/Sample/Framework.cs: -` |
+| T24 file kinds | R7 | head 1: add `tests/Parchwell.Verifier.Tests/xunit.runner.json` with `{}`. Head 2: add `tests/Parchwell.Verifier.Tests/Mutation/c5-sample.json` with `{}` and change `tests/Parchwell.Verifier.Tests/stryker-config.json` (base `{}`, head `{"a": 1}`) | head 1: 1; head 2: 0 | head 1: `unchecked-file: tests/Parchwell.Verifier.Tests/xunit.runner.json: -`; head 2: none |
+| T25 out of scope | R10 | base also has `tests/Parchwell.Kafka.Tests/OtherTests.cs` with one `[Fact]` test; head deletes that file | 0 | none; empty-change hash as T1 |
+| T26 unterminated literal | R7 | in P, A's body becomes `{ Assert.Equal("2, Add(1)); }` (the string is never closed) | 1 | `unparsable-file: P: -` |
+| T27 whitespace and comments | R4 boundary | in P, reindent A's body by two more spaces and add `// checks one` inside it | 0 | none |
+| T28 deleted Python test | R2 | in Q, delete `test_add` | 1 | `deleted-test-method: Q: SampleTests.test_add` |
+| T29 removed Python assertion | R4 | in Q, `self.assertEqual(2, add(1))` becomes `add(1)` | 1 | `changed-test-body: Q: SampleTests.test_add`; `removed-assertion: Q: SampleTests.test_add` |
+| T30 loosened Python assertion | R4 | in Q, `self.assertEqual(2, add(1))` becomes `self.assertTrue(add(1))` | 1 | `changed-test-body: Q: SampleTests.test_add`; `removed-assertion: Q: SampleTests.test_add` |
+| T31 deleted subTest case | R3 | in Q, `CASES = (1, 2)` becomes `CASES = (1,)` | 1 | `changed-test-dependency: Q: SampleTests.test_cases` |
+| T32 Python skip decorator | R5 | in Q, add `@unittest.skip("later")` above `def test_add` | 1 | `added-skip: Q: -`; `changed-test-body: Q: SampleTests.test_add` |
+| T33 Python skipTest | R5 | in Q, add `self.skipTest("later")` as the first line of `test_add` | 1 | `added-skip: Q: -`; `changed-test-body: Q: SampleTests.test_add` |
+| T34 Python base class | R6 | in Q, `class SampleTests(unittest.TestCase):` becomes `class SampleTests:` | 1 | `changed-test-discovery: Q: SampleTests` |
+| T35 Python shadowing | R6 | head 1: in Q, add method `def assertEqual(self, first, second): pass` to `SampleTests`. Head 2: instead add `def assert_close(self, first, second): self.assertEqual(first, second)` | head 1: 1; head 2: 0 | head 1: `shadowed-assert: Q: -`; head 2: none |
+| T36 Python duplicate name | R6 | in Q, add a second `def test_add(self): pass` after `test_cases` | 1 | `changed-test-body: Q: SampleTests.test_add`; `changed-test-discovery: Q: SampleTests` |
+| T37 Python file moved | R2 | rename Q to `tests/Parchwell.Verifier.Tests/Mutation/test_sample_moved.py`, content unchanged | 1 | `deleted-test-method: Q: SampleTests.test_add`; `deleted-test-method: Q: SampleTests.test_cases` |
+| T38 Python load_tests | R6 | in Q, add module-level `def load_tests(loader, tests, pattern): return unittest.TestSuite()` | 1 | `changed-test-discovery: Q: -` |
+| T39 Python syntax error | R7 | in Q, `def test_add(self):` becomes `def test_add(self:` | 1 | `unparsable-file: Q: -` |
+| T40 Python non-test module | R6, R4 boundary | base also has `tests/Parchwell.Verifier.Tests/Mutation/c5_sample.py` with `def check(value):\n    assert value > 0\n    return value\n`. Head 1: remove the `assert` line. Head 2: instead add `import unittest\nunittest.TestCase.assertEqual = lambda *args, **kwargs: None\n` at its top | head 1: 0; head 2: 1 | head 1: none; head 2: `shadowed-assert: tests/Parchwell.Verifier.Tests/Mutation/c5_sample.py: -` |
+| T41 named exception | R8 | head = T4's change plus an exception entry whose hash is the T4 change hash, computed in the test from `git ls-tree -r --full-tree` output by contract 4.2, with reason `issue 728 test` | 0 | `deleted-test-method: P: A`; summary with that hash and `1 findings`; then `check-verifier-tests: change <that hash> excepted by scripts/verifier-test-exceptions.tsv` |
+| T42 differing hash | R8 | as T41, but the entry's last hex digit changed (`0` to `1`, otherwise `1` to `0`) | 1 | `deleted-test-method: P: A`; no excepted line |
+| T43 hash ignores out-of-scope changes | R8 | the T41 commit with one more file `docs/note.md` added in the head, and a second base with an unrelated change to `README.md` | 0 for both | the printed hash equals T41's |
+| T44 malformed exceptions | R9 | head exception file has the line `abc\treason` as line 4 | 2 | stderr `check-verifier-tests: error: malformed-exceptions: line 4` |
+| T45 missing exceptions | R9 | head has no `scripts/verifier-test-exceptions.tsv` | 2 | stderr starts `check-verifier-tests: error: missing-exceptions:` |
+| T46 missing base | R9 | no `refs/remotes/origin/main`; run without `--base` | 2 | stderr starts `check-verifier-tests: error: missing-base:` |
+| T47 default base | R1 | branch from the base; then `origin/main` gains a commit that deletes A; the branch head adds the T2 test; run without `--base` | 0 | none (main's deletion is not the branch's change) |
+| T48 symbolic link | R7 | add `tests/Parchwell.Verifier.Tests/Sample/Link.cs` as a symbolic link to `SampleTests.cs` | 1 | `unsupported-entry: tests/Parchwell.Verifier.Tests/Sample/Link.cs: -` |
+| T49 git only | contract 4.1 | head = T4's commit; then in the working tree restore A (uncommitted), and put on `PATH` first a directory with executables `dotnet`, `python`, `python3` and `pwsh` that each write a marker file; run the gate with the absolute path of the real interpreter | 1 | `deleted-test-method: P: A`; no marker file exists |
+| T50 workflow wiring | R1, R11 | none; reads `.github/workflows/dotnet-verification.yml` of the repository as text | n/a | the text contains the exact block of contract 4.7, directly after the `Test the decision log` step, inside job `dotnet-verification` |
+
+Coverage notes. T2, T3, T16, T17, T18 head 1, T24 head 2, T27, T35 head 2 and T40 head 1 are the passing sides of their boundaries. T26 and T39 also check that an unparsable file gives only `unparsable-file`, not a deleted member. The tests assert finding lines exactly, so a rule that reports more than the table states fails its test.
+
+## 9. Deployment assumptions
+
+D1. The `.NET verification` job's checkout has `refs/remotes/origin/main` and the full history of `main`. Evidence, from a recorded run on an already-open connection under normal load: the merge-group run [47514196278](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47514196278), job `.NET verification` (145659207392), log line 102 shows `git ... fetch --no-tags --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*`, line 333 shows `main -> origin/main`, and line 343 checks out the merge-group commit `d9eb130adbf77bfe148db44f2c90eabf465e0871`, whose first parent is `fc322ab032e855cc3010ace22f0fc99294379d7d` (read with `git cat-file -p`). The checkout step's `fetch-depth: 0` is at `.github/workflows/dotnet-verification.yml` line 132 on the base commit, and `test_c5_runtime.py` line 84 already asserts it. That a `pull_request` run fetches the same refspec is inferred from the same step and inputs; it is not read from a pull request run's log. If the ref were missing, the gate fails closed with `missing-base` (T46), so a wrong assumption blocks a merge and cannot pass a weakened test. The implementer confirms it on this pull request's own run (acceptance A5).
+
+D2. `python3` on `ubuntu-24.04` is Python 3.12. Evidence: the Lifecycle verification job asserts `sys.version_info[:2] == (3, 12)` on the same runner image (workflow lines 185 and 235 on the base commit, step "Install and verify pinned offline tools"), and that check passes on `main`. The gate's new steps run before the step that puts the pinned tools on `PATH`. The gate needs only `ast.parse`, `ast.dump` and `ast.unparse`, which exist in 3.9 and later; this is inferred from the local CPython 3.13.18 standard library, not read from 3.12 documentation (Q3).
+
+## 10. Acceptance commands
+
+| ID | Command | Evidence it must produce |
+|---|---|---|
+| A1 | `python3 -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v` | every test of section 8 passes |
+| A2 | `python3 scripts/check-verifier-tests.py` on the pull request head, with `origin/main` fetched | exit 0, 0 findings, the empty-change hash |
+| A3 | `python3 scripts/check-verifier-tests.py --base 27e8dc70825ed79bee03b54bbc0663f92d7070a0 --head 27e8dc70825ed79bee03b54bbc0663f92d7070a0` | exit 0. Then the same with a scratch commit on top of the base that only touches every in-scope `*.cs` and `*.py` file by appending one empty line: exit 0 and 0 findings, which shows every current file reads without `unparsable-file` and that whitespace is ignored |
+| A4 | Replay: for at most the 30 newest first-parent merge commits on `main` up to the base commit whose second parent changes a path in scope, run the gate with `--base <first parent> --head <second parent>` | a table in the PR implementation notes: merge commit, exit status, finding count per code. This is evidence of false rejections for Hari's admission decision; it does not gate this pull request. A clone without that history runs `git fetch --unshallow` first. Cap: 30 merges; exhaustion action: record the gap and continue |
+| A5 | The pull request's own `.NET verification` run | the step `Check verifier tests against main` passes and its log shows the empty-change hash |
+| A6 | `python3 -m unittest discover -s infra/scripts/tests -p 'test_*.py'` | passes, including `test_mirror_and_all_preexisting_workflows_unchanged` with the new hash |
+| A7 | `git diff --name-only 27e8dc70825ed79bee03b54bbc0663f92d7070a0...HEAD` | exactly the seven files of section 3 |
+| A8 | `npm run check:docs` | no new warning in the two changed documents |
+
+## 11. Sources
+
+- Issue body and decisions: section 2.
+- docs/agents/factory-implementation.md "Merge autonomy" (bar conditions, G2 row, exception route, classes H2 and A3) and "Ruleset" (required checks `.NET verification` and `Lifecycle verification`; merge queue with maximum group size 1; checks run on `merge_group`), on the base commit.
+- `.github/workflows/dotnet-verification.yml` on the base commit: triggers lines 3 to 9, job `dotnet-verification` from line 120, checkout with `fetch-depth: 0`, step `Test the decision log`.
+- `infra/scripts/phase/tests/test_workflow.py` lines 848 to 860 and 987 to 990: the pinned workflow hashes and their test. `infra/scripts/tests/test_phase_bridge.py`: brings that suite into the Lifecycle verification job's discovery.
+- `infra/scripts/lifecycle/check-offline.sh` lines 72 to 96 and 152 to 175: trigger and actionlint checks of every workflow.
+- `tests/Parchwell.Verifier.Tests/Mutation/test_c5_runtime.py` lines 78 to 85: finds steps of the same job by name.
+- xUnit.net v3 API, `FactAttribute` (`Skip`, `SkipUnless`, `SkipWhen`, `SkipExceptions`, `Explicit`), `IDataAttribute` (`Skip`, `SkipType`, `SkipUnless`, `SkipWhen`, `Explicit`) and `ITheoryDataRow.Skip`, at https://api.xunit.net/v3/3.0.1/Xunit.FactAttribute.html, https://api.xunit.net/v3/3.0.1/Xunit.v3.IDataAttribute.html and https://api.xunit.net/v3/3.0.1/v3.3.0.1-Xunit.ITheoryDataRow.Skip.html, read through the Context7 documentation tool on 2026-12-05. The pinned package is `xunit.v3.mtp-v2` 4.0.2 (`Directory.Packages.props` line 7); these pages are for 3.0.1 (Q3).
+- xUnit.net repository documentation, `DynamicSkipToken` (`$XunitDynamicSkip$` marks a runtime skip) and the `TheoryDataRow { Skip = ... }` example, https://github.com/xunit/xunit, read through Context7 on 2026-12-05. That `Assert.Skip`, `Assert.SkipUnless` and `Assert.SkipWhen` exist in 4.0.2 is not verified; the gate rejects those calls either way.
+- CPython 3.13.18 standard library, read locally on 2026-12-05: `unittest/case.py` (`SkipTest` line 26, `skip` 148, `skipIf` 168, `skipUnless` 176, `expectedFailure` 184, `TestCase.skipTest` 726), `unittest/loader.py` (`testMethodPrefix = 'test'` line 69; `load_tests` lines 113 to 117), and the `ast.parse` docstring. docs.python.org was not reachable from this session.
+- GitHub Docs, "Events that trigger workflows", `merge_group`: `GITHUB_SHA` is the "SHA of the merge group", and required checks need the `merge_group` trigger. actions/checkout README: "0 indicates all history for all branches and tags." Both read through a fetch subagent on 2026-12-05. The `merge_group` webhook payload fields were not verified, so the plan does not use them.
+- Recorded run 47514196278 (D1).
+
+## 12. Plan-check questions
+
+(a) Work that scales with a number unknown at planning time: A4, capped at 30 merges, exhaustion action "record the gap and continue". Nothing else: the test map is fixed.
+
+(b) Where the plan is stricter than its parent, the #696 plan's G2 acceptance, and why:
+- `changed-test-body`, `changed-test-dependency` and `changed-test-attribute` reject any change to an existing test, to what it reads in its own type or file, and to its test attribute, not only removed assertions. A loosened assertion does not always change an assertion's text (an expected value in a local, an early return, a helper that stops checking). Only "this test or its data changed" can be detected without running code. The cost is more rejections of harmless edits; A4 measures it.
+- `changed-test-discovery`, `shadowed-assert`, `unparsable-file`, `unsupported-entry` and `unchecked-file` reject changes that drop or neuter tests without touching a test method: a test class made abstract, `#if false`, a type or alias named `Assert`, a replaced test framework, a moved Python test file, a runner configuration file.
+- A renamed test counts as deleted, because a rename cannot be told apart from a deletion plus an unrelated addition.
+
+(c) Tests that depend on code, data or behaviour neither on `main` nor in the pull request: none. Every test builds its own repository. D1 and D2 concern the runner, with recorded evidence.
+
+(d) Routes:
+- `.NET verification` (required): job `dotnet-verification` in `.github/workflows/dotnet-verification.yml` on the base commit. The pull request changes nothing in scope, so the new step gives exit 0 on it (R10, A5). The other steps of the job are unchanged. `test_c5_runtime.py` lines 78 to 85 find steps by name and assert `fetch-depth: 0`; adding steps does not change either.
+- `Lifecycle verification` (required): `infra/scripts/tests` discovery reaches `infra/scripts/phase/tests/test_workflow.py` through `test_phase_bridge.py`; its line 856 pins the workflow's SHA-256, so the plan updates it (contract 4.8, A6). `check-offline.sh` lines 89 and 95 compare the workflow's triggers with an exact value; the triggers do not change. Its actionlint loop (from line 174) lints every workflow; the new steps are plain `run` steps.
+- The merge queue (`merge_group`, group size 1): runs the same job on the merge-group commit; D1.
+- Docs advisory (not required): A8.
+- Later step the goal depends on: the A3 admission pull request of "Merge autonomy". It needs G1 too, which is #17's work, and a decision on Q1.
+
+## 13. Deferred work
+
+- The A3 admission pull request. Not on any verdict path. Responsible: a planning session on #696 for that admission, once G1 (#17) and this gate meet the bar on `main` ("Merge autonomy" and the #696 plan D3). Prerequisite: Hari's answer to Q1. Completion evidence: as "Merge autonomy" states. It blocks no gate of this pull request.
+
+## 14. Stop rule
+
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope, including a finding code, a rule of contract 4.4, the hash definition, the exception file format, the workflow block or a literal document edit.
+
+## 15. Open questions for Hari
+
+- Q1. Kinds G2 does not catch, for the A3 admission decision. This pull request does not need the answer; admission does, under "Merge autonomy" ("a kind found later that is not listed here keeps its class with Hari until a gate covers it or Hari accepts it by name"). (i) A change to a helper or data in another type or file (for example `Support/` builders, or `tests/fixtures/` outside the scope) that keeps every assertion invocation, but makes tests pass more easily. The accepted kind "a change to a test input or fixture that keeps every assertion but stops the test from exercising its boundary" covers part of this; helper logic that stops checking is not clearly covered. (ii) A Python test reading data from another module through an import. (iii) A skip form that xUnit 4.0.2 adds beyond the 3.0.1 API read here. Recommendation: accept (i) and (ii) by name when A3 is admitted, using the A4 replay to judge how often they occur, or keep A3 with you.
+- Q2. The change hash is the SHA-256 of a listing of the changed files' git object ids (contract 4.2), not of `git diff` text. Approval 7436654565 point 2(a) says "names by its diff hash". The listing names the same diff exactly and does not depend on git version or diff settings. Recommendation: confirm.
+- Q3. Two external facts are read from nearby versions, not the pinned ones: the xUnit API pages are for 3.0.1 while 4.0.2 is pinned, and the Python standard library was read at 3.13.18 while the runner uses 3.12. The gate is a superset check, so a missing skip form in 4.0.2 is harmless, and a new one is Q1 (iii). Recommendation: accept as listed.
