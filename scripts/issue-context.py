@@ -558,12 +558,21 @@ def collect(issue, role, parents, requested, old, path):
     for comment in evidence.comments.values():
         if comment.kinds or comment is newest:
             evidence.add_links(comment)
-    retained = set().union(*(old[key] for key in DECLARATIONS)) if old else set()
-    adopted = set(old["linked_decision_ids"]) if old else set()
+    retained = set()
+    adopted = set()
+    old_reads = {}
+    if old:
+        old_reads = {row["id"]: row["body"] for row in old["report"]["reads"] if row["id"] is not None}
+        retained.update(*(old[key] for key in DECLARATIONS))
+        adopted.update(old["linked_decision_ids"])
+        old_scope = {old["issue"], *old["parents"]}
+        # Refresh linked authority that entered the read set, even if its referring text changed.
+        retained.update(
+            row["id"] for row in old["report"]["candidates"]
+            if row["issue"] not in old_scope and row["id"] in old_reads and row["kind"] in AUTHORITY_KINDS
+        )
     evidence.read_links(old, retained, adopted | requested["linked_decision_ids"])
     stored = declarations(requested, old, evidence)
-    old_reads = {row["id"]: row["body"] for row in old["report"]["reads"]
-                 if row["id"] is not None} if old else {}
     edited_comments = current_edits(old, evidence, old_reads)
     reads, reread = collect_reads(evidence, stored, old, role, newest, edited_comments)
     candidates = []
@@ -824,8 +833,8 @@ def arguments(argv):
                              help="Read selected trusted comments.")
         command.add_argument("--authority-comment", action="extend", nargs="+", type=cli_id, metavar="ID",
                              help="Record authority used by the session and read those comments.")
-        command.add_argument("--parent", action="extend", nargs="+", type=cli_id, metavar="N",
-                             help="Read this declared set of parent issues.")
+        command.add_argument("--parent", action="extend", nargs="*", type=cli_id, metavar="N",
+                             help="Replace the declared parents. Supply no IDs to clear the set.")
         command.add_argument("--linked-decision", action="extend", nargs="+", type=cli_id, metavar="ID",
                              help="Record linked decisions explicitly adopted by the session.")
     return parser.parse_args(argv)

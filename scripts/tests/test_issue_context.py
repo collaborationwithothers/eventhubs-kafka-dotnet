@@ -566,6 +566,45 @@ class IssueContextTests(unittest.TestCase):
         self.fail_route(linked_route(2), 404)
         self.catchup("--read-comment", 2, status=3)
 
+    def test_refresh_linked_authority_after_referring_link_is_removed(self):
+        target = comment(2, "## Approval\nSynthetic linked approval", 8)
+        decision = comment(1, f"## Decision\nSee {target['html_url']}")
+        self.serve_issue(issue(), [decision])
+        self.serve(linked_route(2), target)
+        self.assert_read(self.catchup(), target, "linked-candidate")
+        self.assertEqual([], self.saved()["linked_decision_ids"])
+
+        self.serve_issue(issue(), [{**decision, "body": "## Decision\nSource link removed.",
+                                    "updated_at": stamp(2)}])
+        updated = {**target, "body": "## Approval\nUpdated synthetic approval.",
+                   "updated_at": stamp(2)}
+        self.serve(linked_route(2), updated)
+        report = self.refresh()
+        self.assert_change(report, "linked-edited", number=8, record_id=2)
+        self.assert_read(report, updated, "linked-candidate")
+        self.assertEqual([], self.saved()["linked_decision_ids"])
+
+        self.fail_route(linked_route(2), 404)
+        report = self.refresh()
+        self.assert_change(report, "linked-deleted", number=8, record_id=2)
+        self.assertNotIn(2, self.by_id(report, "reads"))
+        self.assertEqual([], self.refresh()["changes"])
+
+    def test_clear_final_declared_parent(self):
+        parent = comment(2, "## Approval\nSynthetic parent approval", 8)
+        self.serve_issue(issue())
+        self.serve_issue(issue(8), [parent])
+        self.assert_read(self.catchup("--parent", 8), parent, "authority-candidate")
+        self.assertEqual([8], self.saved()["parents"])
+        self.assert_read(self.refresh(), parent, "authority-candidate")
+
+        report = self.refresh("--parent")
+        self.assertEqual([], self.saved()["parents"])
+        self.assertEqual([7], [row["number"] for row in report["issues"]])
+        self.assert_change(report, "parent-removed", number=8)
+        self.assertNotIn(2, self.by_id(report, "reads"))
+        self.assertEqual([], self.refresh()["changes"])
+
     def test_linked_comment_deleted_from_same_issue(self):
         target = comment(2, "## Approval\nSynthetic target")
         decision = comment(1, f"## Decision\nSee {target['html_url']}")
