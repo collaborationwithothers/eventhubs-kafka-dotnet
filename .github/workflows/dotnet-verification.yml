@@ -130,10 +130,22 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - name: Reject weakened mutation gate inputs
+        if: ${{ !cancelled() }}
+        env:
+          PARCHWELL_EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$PARCHWELL_EVENT" = merge_group ]; then
+            python3 scripts/mutation-gate-inputs.py check --merge-group --head HEAD
+          else
+            python3 scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD
+          fi
       - name: Test the aggregate checker
         run: python3 -m unittest discover -s scripts/tests -p test_check_dotnet_matrix.py -v
       - name: Test the decision log
         run: python3 -m unittest discover -s scripts/tests -p test_decision_log.py -v
+      - name: Test the mutation gate input check
+        run: python3 -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v
       - name: Install pinned offline tools
         run: |
           bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci
