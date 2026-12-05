@@ -83,7 +83,6 @@ B_KEY = "SampleTests.Given_Value_When_Added_Then_Next"
 C_KEY = "SampleTests.Given_Row_When_Checked_Then_Positive"
 WORKFLOW_BLOCK = (
     "      - name: Check verifier tests against main\n"
-    "        if: ${{ !cancelled() }}\n"
     "        env:\n"
     "          GH_TOKEN: ${{ github.token }}\n"
     "        run: python3 scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py\n"
