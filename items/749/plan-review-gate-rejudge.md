@@ -1,10 +1,12 @@
 # review-gate-rejudge contract-grade plan (issue #749)
 
-Revision: r1
+Revision: r2
+
+Changes since r1, answering [plan check 7441847216](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441847216): finding 1, a receipt now clears a finding only when it comes after a trusted pushback reply and is not the finding's own review (new R19, R9a); finding 2, DA8 rewritten with the #744 evidence; finding 3, a repeat now fails whatever later receipt or commit (R9d, `test_repeat_cleared`, E2); finding 4, R9b applies to every security finding whatever its badge, as decision 7438008023 point 1 requires, and Q4 asks whether to loosen that (E1, section 6). Finding 5 is section 14.
 
 Base commit: `11f467c0849df9098914641a7a92c42d13cb4111` (`main`, 2026-12-05, the merge of PR #743).
 
-This plan changes the `Codex review gate` so that a P0 or P1 Codex finding blocks only while Codex's own latest review of the head says so. A finding that the implementing session fixed or answered, and that Codex's later completed review of the head did not raise again, no longer sends the pull request to Hari. When Codex raises the same finding again after the session pushed back, or its state line still reports unresolved findings, the gate fails and the pull request goes to Hari.
+This plan changes the `Codex review gate` so that a P0 or P1 Codex finding blocks only while Codex's own latest review of the head says so. A finding that the implementing session fixed or answered, and that Codex's later completed review of the head did not raise again, no longer sends the pull request to Hari. When Codex raises the same finding again after the session pushed back, or its state line still reports unresolved findings, the gate fails and the pull request goes to Hari. Security findings keep the #17 rule that they block until resolved, whatever their badge.
 
 ## 1. Goal and authority
 
@@ -28,7 +30,7 @@ Name of this pull request: `review-gate-rejudge`. The plan is one pull request; 
 
 Files allowed to change:
 
-- `scripts/codex-review-gate.py` (requirements R9a, R9c, R9d, R16 and R18 of section 4, the failure order of 3.1, and the module docstring)
+- `scripts/codex-review-gate.py` (requirements R9a, R9b, R9c, R9d, R16, R18 and R19 of section 4, the failure order of 3.1, and the module docstring)
 - `scripts/tests/test_codex_review_gate.py` (the tests of section 6 only)
 - `docs/agents/factory-implementation.md` (edit E1 of 3.3 only)
 - `docs/agents/pull-requests.md` (edit E2 of 3.3 only)
@@ -36,7 +38,7 @@ Files allowed to change:
 
 Paths that must not change: every other path, in particular every file under `.github/workflows/` and `docs/operations/workflows/`, `infra/scripts/phase/tests/test_workflow.py`, `CLAUDE.md`, `docs/agents/factory.md`, `results/`, and every `expected.yaml`.
 
-Out of scope: making `Codex review gate` a required status check (Hari, after merge; section 10), the live ruleset, the escapes metric and the merge workflow of #17, and any change to R1 to R8, R9b, R10 to R15 or R17 of the #17 plan.
+Out of scope: making `Codex review gate` a required status check (Hari, after merge; section 10), the live ruleset, the escapes metric and the merge workflow of #17, and any change to R1 to R8, R10 to R15 or R17 of the #17 plan.
 
 ## 3. External contracts
 
@@ -61,11 +63,11 @@ The constants of the #17 plan section 3.4 are unchanged. Added:
 
 E1, docs/agents/factory-implementation.md "Escalation" item 2. Replace the text "and more strictly: a pull request on which Codex ever raised a P0 or P1 finding fails it, so that pull request merges only through Hari, and every Codex security finding fails it until resolved, whatever its badge ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023))." with:
 
-> with these rules: a P0 or P1 finding fails it only while Codex raised it on the head commit and no later Codex review of that commit has cleared it, or while Codex's latest completed review of the head reports unresolved findings, so Codex's own later review decides ([decision 7441572991](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441572991)); and every Codex security finding of P2 or P3 fails it until resolved ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023)). A valid finding that Codex wrongly drops on its re-review of the head passes; decision 7441572991 accepts that risk by name. When Codex raises a P0 or P1 finding again after the session pushed back, the gate fails, and docs/agents/pull-requests.md rule 10 sends the pull request to Hari.
+> with these rules: a P0 or P1 finding fails it only while Codex raised it on the head commit and no Codex review of that commit after the session's answer has cleared it, or while Codex's latest completed review of the head reports unresolved findings, so Codex's own later review decides ([decision 7441572991](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441572991)); a P0 or P1 finding that Codex raises again on the same file after the session answered an earlier one fails it on every later head, so that pull request merges only through Hari; and every Codex security finding fails it until resolved, whatever its badge ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023)). A valid finding that Codex wrongly drops on its re-review of the head passes; decision 7441572991 accepts that risk by name.
 
 E2, docs/agents/pull-requests.md rule 10, line 40 on the base commit. Replace the bullet "- P0 or P1: fix it, or answer `Not valid:` with evidence (rule 9). Rule 8's third paragraph still applies." with:
 
-> - P0 or P1: fix it, or answer `Not valid:` with evidence (rule 9). Then resolve its review thread and request a new Codex review of the head: `@codex review` for a code finding, `@codex security review` for a security finding. When that review raises a P0 or P1 finding of the same kind on the same file again, or Codex's state line for that review reports `has_unresolved_findings` true, answer no further round: hand off to Hari under AGENTS.md GOVERNANCE "Handoffs", linking the findings and your replies. The `Codex review gate` fails such a pull request as `blocking-finding-repeated` or `codex-reports-unresolved` (docs/agents/factory-implementation.md "Escalation" item 2). Rule 8's third paragraph still applies.
+> - P0 or P1: fix it, or answer `Not valid:` with evidence (rule 9). Then resolve its review thread and request a new Codex review of the head: `@codex review` for a code finding, `@codex security review` for a security finding. When that review raises a P0 or P1 finding of the same kind on the same file again, or Codex's state line for that review reports `has_unresolved_findings` true, answer no further round: hand off to Hari under AGENTS.md GOVERNANCE "Handoffs", linking the findings and your replies. The `Codex review gate` fails such a pull request as `blocking-finding-repeated`, on every later head, or as `codex-reports-unresolved` (docs/agents/factory-implementation.md "Escalation" item 2). Rule 8's third paragraph still applies.
 
 E3, AGENTS.md GOVERNANCE "Merge rule", line 53 on the base commit. Replace "- Codex's review raised no P0 or P1 finding, or each finding is resolved in a later commit and Codex has re-reviewed;" with:
 
@@ -83,13 +85,15 @@ R18 Receipts. A receipt is one of:
 
 A receipt's kind is security when its body contains `Codex Security Review`, otherwise code. A Codex item that lacks the marker, a comment that lacks the reviewed-commit line, and any item from another account are not receipts. A receipt whose time is not in the time format of 3.2 is not a receipt.
 
-R9a Raised on the head (replaces R9a of the #17 plan). For each P0 or P1 finding F: WHEN `original_commit_id` of F equals H AND no receipt clears F THEN F fails. A receipt clears F WHEN its kind equals F's kind, its commit matches H, and both F's `created_at` and the receipt's time are in the time format and the receipt's time is later than F's `created_at`. A finding whose `created_at` is not in the time format is never cleared. Each failing F is reported as `blocking-finding-repeated` when R9d holds for it, otherwise as `blocking-finding-raised`, with the comment `id`s in the detail line. A P0 or P1 finding whose `original_commit_id` differs from H never fails under R9a; R5 and R6 require Codex's completed reviews of H, and R9c reads them.
+R19 Pushback. A pushback on a finding F is a review comment of N whose `in_reply_to_id` equals F's `id`, whose author is not the Codex account, whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR` (the trusted set of AGENTS.md hard safety rule 12, without the Codex account), and whose `created_at` is in the time format. F is answered when it has at least one pushback.
+
+R9a Raised on the head (replaces R9a of the #17 plan). For each P0 or P1 finding F: WHEN `original_commit_id` of F equals H AND no receipt clears F THEN F fails as `blocking-finding-raised`, with the comment `id`s in the detail line. A receipt clears F only WHEN all hold: its kind equals F's kind; its commit matches H; it is not F's own review (a review receipt whose `id` equals F's `pull_request_review_id` never clears F); F has a pushback; and F's `created_at`, that pushback's `created_at` and the receipt's time are all in the time format, with the receipt's time later than both. A finding whose `created_at` is not in the time format is never cleared. A receipt earlier than every pushback on F, such as a concurrent Codex run on the same head, never clears F. A P0 or P1 finding whose `original_commit_id` differs from H never fails under R9a; R5 and R6 require Codex's completed reviews of H, and R9c reads them. A finding that is a repeat under R9d is reported under R9d instead.
 
 R9c Codex still reports unresolved. WHEN at least one P0 or P1 finding exists, of any commit, AND R4 found one well-formed state AND, for `code_review` or for `security_review`, `commit_sha` equals H, `status` equals `completed` and `has_unresolved_findings` is the JSON value `true` THEN `codex-reports-unresolved`, with the review kinds (`code`, `security`) in the detail line. `false`, `null` or an absent key makes no claim. With no P0 or P1 finding, R9c never fails, so R11 is unchanged.
 
-R9d Repeat. A finding G that fails under R9a is a repeat WHEN an earlier P0 or P1 finding F exists with all of: F's `id` differs from G's; both `created_at` values are in the time format and F's is earlier than G's; F's `path` and G's `path` are equal strings; F's kind equals G's kind; and the review comments of N include a comment whose `in_reply_to_id` equals F's `id` and whose author is not the Codex account (3.4 of the #17 plan). The detail line of `blocking-finding-repeated` names G's `id` and the `id` of each such F.
+R9d Repeat. A P0 or P1 finding G is a repeat WHEN an earlier P0 or P1 finding F exists with all of: F's `id` differs from G's; F has a pushback (R19); F's `created_at`, the `created_at` of a pushback on F and G's `created_at` are in the time format, and that pushback is earlier than G; F's `path` and G's `path` are equal strings; and F's kind equals G's kind. WHEN any finding is a repeat THEN `blocking-finding-repeated`, whatever G's `original_commit_id`, whatever receipt or pushback follows G, and whatever later commit is pushed. No later review clears it, so that pull request merges only through Hari (direction point 3). The detail line names G's `id` and the `id` of each such F.
 
-R9b, security findings of P2 or P3: unchanged. A security finding of P0 or P1 is judged by R9a and R9c only; see open question Q4.
+R9b Security finding (changed only in its badge scope). The definition of a security finding and the resolution rule are as in the #17 plan. WHEN a security finding of any badge is unresolved under that rule THEN `unresolved-blocking-finding` ([decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023) point 1, "every Codex security finding blocks until resolved, whatever its badge"). On `main`, R9a of the #17 plan failed every security P0 or P1, so this keeps point 1 in force for them; a security P0 or P1 is also judged by R9a, R9c and R9d. Open question Q4 asks whether to loosen this.
 
 R16 Edited by another account: unchanged, except that the Codex items it checks also include every receipt that clears a finding under R9a. An edited receipt fails as `comment-edited-by-other`.
 
@@ -98,7 +102,8 @@ R13 Result: unchanged. Every name of 3.1 fails the gate in enforce mode.
 ## 5. Invariants and safety rules
 
 - The workflow, its trigger, its job and its permissions do not change (AGENTS.md hard safety rules 8 and 9). The script still writes nothing to GitHub.
-- Fail closed: a missing, malformed or unexpected receipt never clears a finding. Every case the gate cannot judge stays a failure.
+- Fail closed: a missing, malformed or unexpected receipt never clears a finding, and no receipt clears a finding before a trusted pushback on it (R19). Every case the gate cannot judge stays a failure.
+- A repeat (R9d) fails on every later head; only Hari's bypass merges that pull request.
 - Only the Codex account (`user.id` 199175422, `user.type` `Bot`) can produce a receipt, a finding or a state line. Thread resolution is read only by R9b, as before. R9a never reads thread state, and R9c reads only Codex's own state line, so a thread resolved by the agent account cannot by itself make a P0 or P1 finding pass (issue constraint 1). It can change what Codex writes in the state line at its next review: see DA9.
 - Residual accepted by name in decision 7441572991 point 2: a valid P0 or P1 finding that Codex drops on its re-review of the head passes.
 - Residual named for Hari (Q2): a finding that Codex still counts on the head but neither re-posts nor reports as unresolved passes. PR #706 shows such a state: after the session left a P2 code finding unfixed with a reply, Codex's re-review of `ca585a3f` posted "Didn't find any major issues" and its state line read `has_any_findings` true, `has_unresolved_findings` false.
@@ -114,23 +119,28 @@ Receipt bodies, written with `\n` for a newline:
 - RS (security comment receipt): `<!-- codex-review-receipt:v1 -->\n\n### Codex Security Review\n\nSecurity review completed. No security issues were found in this pull request.\n\n**Reviewed commit:** `1111111111`\n`
 - RV (code review receipt body): `<!-- codex-review-receipt:v1 -->\n\n### Codex Review\n\n**Reviewed commit:** `1111111111`\n`
 
-Changed tests (expected values change because R9a changes; each change is required by decision 7441572991, not by the fixture rule):
+Changed tests (expected values change because R9a and R9b change; each change is required by decision 7441572991 or by keeping decision 7438008023 point 1 in force, not by the fixture rule):
 
 | Test | Input | Expected on `main` | Expected after this plan |
 |---|---|---|---|
 | `test_p0_on_older_unresolved` | unchanged | `failures=blocking-finding-raised`, exit 1 | `codex-review-gate: PASS pr=7 head=1111...1111`, exit 0 |
 | `test_p1_on_older_resolved` | unchanged | `failures=blocking-finding-raised`, detail names 103, exit 1 | `PASS`, exit 0; the detail assertion is removed with the failure |
-| `test_security_p1_on_older_resolved` | unchanged | `failures=blocking-finding-raised`, exit 1 | `PASS`, exit 0 |
+| `test_security_p1_on_older_resolved` | unchanged | `failures=blocking-finding-raised`, exit 1 | `PASS`, exit 0 (R9b: thread resolved and commit E) |
+| `test_security_p1_on_head_unresolved` | unchanged | `failures=blocking-finding-raised`, exit 1 | `failures=blocking-finding-raised,unresolved-blocking-finding`, exit 1 |
 
-Unchanged tests whose expected values stay as on `main`: `test_p1_on_head_unresolved`, `test_p1_on_head_resolved`, `test_security_p1_on_head_unresolved`, `test_raised_and_unresolved_both`, `test_first_badge_wins`, `test_findings_with_summary_missing`, `test_comment_pagination`, and every other test of the #17 plan. Their P0 or P1 findings are on H with no receipt, so R9a still fails them.
+Unchanged tests whose expected values stay as on `main`: `test_p1_on_head_unresolved`, `test_p1_on_head_resolved`, `test_raised_and_unresolved_both`, `test_first_badge_wins`, `test_findings_with_summary_missing`, `test_comment_pagination`, and every other test of the #17 plan. Their P0 or P1 findings are on H with no pushback and no receipt, so R9a still fails them.
 
-New tests:
+New tests. "Reply 201" means a review comment with `id` 201, `user.id` 2, `user.type` User, `author_association` `MEMBER`, `in_reply_to_id` 101 and the `created_at` the case gives.
 
 | Test | Requirement | Input change from the default | Expected |
 |---|---|---|---|
-| `test_p1_on_head_cleared_by_comment_receipt` | R9a, R18 | finding 101 P1 code on H, `created_at` 2026-12-05T10:00:00Z, `pull_request_review_id` 900; Codex review 900 body RV, `commit_id` H, `submitted_at` 2026-12-05T10:00:00Z; reply 201 by `user.id` 2 with `in_reply_to_id` 101; Codex issue comment 950 body RC, `created_at` 2026-12-05T10:30:00Z | `PASS`, exit 0 |
-| `test_receipt_before_finding` | R9a | as above, 950 `created_at` 2026-12-05T09:59:59Z | `failures=blocking-finding-raised`; detail names 101; exit 1 |
-| `test_receipt_same_second` | R9a | as above, 950 `created_at` 2026-12-05T10:00:00Z | `failures=blocking-finding-raised`, exit 1 |
+| `test_p1_on_head_cleared_by_comment_receipt` | R9a, R18, R19 | finding 101 P1 code on H, `created_at` 2026-12-05T10:00:00Z, `pull_request_review_id` 900; Codex review 900 body RV, `commit_id` H, `submitted_at` 2026-12-05T10:00:00Z; reply 201 at 2026-12-05T10:15:00Z; Codex issue comment 950 body RC, `created_at` 2026-12-05T10:30:00Z | `PASS`, exit 0 |
+| `test_receipt_without_pushback` | R9a, R19 | as above without reply 201 | `failures=blocking-finding-raised`; detail names 101; exit 1 |
+| `test_receipt_before_pushback` | R9a, R19 | as the first, reply 201 at 2026-12-05T10:45:00Z | `failures=blocking-finding-raised`, exit 1 |
+| `test_receipt_same_second_as_pushback` | R9a | as the first, 950 `created_at` 2026-12-05T10:15:00Z | `failures=blocking-finding-raised`, exit 1 |
+| `test_pushback_untrusted` | R19 | as the first, reply 201 `author_association` `NONE` | `failures=blocking-finding-raised`, exit 1 |
+| `test_pushback_by_codex` | R19 | as the first, reply 201 by the Codex account | `failures=blocking-finding-raised`, exit 1 |
+| `test_own_review_not_clearing` | R9a | as the first without comment 950, review 900 `submitted_at` 2026-12-05T10:20:00Z | `failures=blocking-finding-raised`, exit 1 |
 | `test_receipt_other_commit` | R9a, R18 | as the first, RC with reviewed commit `2222222222` | `failures=blocking-finding-raised`, exit 1 |
 | `test_receipt_prefix_seven` | R18 | as the first, RC with reviewed commit `1111111` | `PASS`, exit 0 |
 | `test_receipt_prefix_six` | R18 | as the first, RC with reviewed commit `111111` | `failures=blocking-finding-raised`, exit 1 |
@@ -139,16 +149,19 @@ New tests:
 | `test_receipt_without_marker` | R18 | as the first, 950 body RC without its first line | `failures=blocking-finding-raised`, exit 1 |
 | `test_receipt_bad_time` | R18 | as the first, 950 `created_at` `2026-12-05 10:30:00` | `failures=blocking-finding-raised`, exit 1 |
 | `test_finding_without_created_at` | R9a | as the first, finding 101 has no `created_at` | `failures=blocking-finding-raised`, exit 1 |
-| `test_security_p1_cleared_by_security_receipt` | R9a, R18 | finding 105 P1 security on H, `created_at` 2026-12-05T10:00:00Z, thread unresolved; Codex issue comment 951 body RS, `created_at` 2026-12-05T10:30:00Z | `PASS`, exit 0 |
-| `test_cleared_by_later_review_receipt` | R9a, R18, R11 | finding 101 as in the first, without comment 950; Codex review 902 body RV, `commit_id` H, `submitted_at` 2026-12-05T10:30:00Z; finding 130 P2 code on H, review 902, `created_at` 2026-12-05T10:30:00Z | `PASS`, exit 0 |
+| `test_cleared_by_later_review_receipt` | R9a, R18, R11 | as the first without comment 950; Codex review 902 body RV, `commit_id` H, `submitted_at` 2026-12-05T10:30:00Z; finding 130 P2 code on H, review 902, `created_at` 2026-12-05T10:30:00Z | `PASS`, exit 0 |
 | `test_review_receipt_older_commit` | R9a, R18 | as above, review 902 `commit_id` E | `failures=blocking-finding-raised`, exit 1 |
-| `test_repeat_same_path` | R9d | finding 101 P1 code on E, `created_at` 2026-12-05T09:00:00Z, path `scripts/a.py`; reply 201 by `user.id` 2 to 101; finding 131 P1 code on H, `created_at` 2026-12-05T10:00:00Z, path `scripts/a.py` | `failures=blocking-finding-repeated`; detail names 131 and 101; exit 1 |
-| `test_repeat_needs_reply` | R9d | as above without reply 201 | `failures=blocking-finding-raised`, exit 1 |
-| `test_repeat_codex_reply_not_pushback` | R9d | as `test_repeat_same_path`, reply 201 by the Codex account | `failures=blocking-finding-raised`, exit 1 |
+| `test_security_p1_cleared_on_head_still_unresolved` | R9a, R9b | finding 105 P1 security on H, `created_at` 2026-12-05T10:00:00Z, thread resolved; a reply 202 as reply 201 but to 105, at 2026-12-05T10:15:00Z; Codex issue comment 951 body RS, `created_at` 2026-12-05T10:30:00Z | `failures=unresolved-blocking-finding`, exit 1 (R9b: commit H) |
+| `test_security_p1_older_unresolved` | R9b | finding 106 P1 security on E, thread unresolved; state `security_review.has_unresolved_findings` null | `failures=unresolved-blocking-finding`, exit 1 |
+| `test_repeat_same_path` | R9d | finding 101 P1 code on E, `created_at` 2026-12-05T09:00:00Z, path `scripts/a.py`; reply 201 at 2026-12-05T09:30:00Z; finding 131 P1 code on H, `created_at` 2026-12-05T10:00:00Z, path `scripts/a.py` | `failures=blocking-finding-repeated`; detail names 131 and 101; exit 1 |
+| `test_repeat_cleared_still_fails` | R9d | as above, plus reply 203 as reply 201 but to 131, at 2026-12-05T10:15:00Z, and Codex issue comment 950 body RC, `created_at` 2026-12-05T10:30:00Z | `failures=blocking-finding-repeated`, exit 1 |
+| `test_repeat_on_older_commit` | R9d | as `test_repeat_same_path`, 131 `original_commit_id` E | `failures=blocking-finding-repeated`, exit 1 |
+| `test_repeat_needs_pushback` | R9d | as `test_repeat_same_path` without reply 201 | `failures=blocking-finding-raised`, exit 1 |
+| `test_repeat_pushback_after_finding` | R9d | as `test_repeat_same_path`, reply 201 at 2026-12-05T10:05:00Z | `failures=blocking-finding-raised`, exit 1 |
+| `test_repeat_untrusted_pushback` | R9d, R19 | as `test_repeat_same_path`, reply 201 `author_association` `NONE` | `failures=blocking-finding-raised`, exit 1 |
 | `test_repeat_other_path` | R9d | as `test_repeat_same_path`, 131 path `scripts/b.py` | `failures=blocking-finding-raised`, exit 1 |
-| `test_repeat_other_kind` | R9d | as `test_repeat_same_path`, 101 carries the security marker | `failures=blocking-finding-raised`, exit 1 |
+| `test_repeat_other_kind` | R9d | as `test_repeat_same_path`, 101 carries the security marker and its thread is resolved | `failures=blocking-finding-raised`, exit 1 |
 | `test_repeat_and_new` | R9a, R9d, R13 | as `test_repeat_same_path`, plus finding 132 P1 code on H, `created_at` 2026-12-05T10:00:00Z, path `scripts/c.py` | `failures=blocking-finding-raised,blocking-finding-repeated`, exit 1 |
-| `test_repeat_cleared` | R9a, R9d | as `test_repeat_same_path`, plus comment 950 body RC, `created_at` 2026-12-05T10:30:00Z | `PASS`, exit 0 |
 | `test_codex_reports_unresolved_code` | R9c | finding 103 P1 code on E, thread resolved; state `code_review.has_unresolved_findings` true | `failures=codex-reports-unresolved`; detail names `code`; exit 1 |
 | `test_codex_reports_unresolved_security` | R9c | finding 103 as above; state `security_review.has_unresolved_findings` true | `failures=codex-reports-unresolved`; detail names `security`; exit 1 |
 | `test_unresolved_without_p0_p1` | R9c, R11 | finding 107 P2 code on H, unresolved; state `code_review.has_unresolved_findings` true | `PASS`, exit 0 |
@@ -156,7 +169,7 @@ New tests:
 | `test_unresolved_false_no_claim` | R9c | finding 103 as above; both `has_unresolved_findings` false | `PASS`, exit 0 |
 | `test_edited_receipt` | R16 | as `test_p1_on_head_cleared_by_comment_receipt`, comment 950's `userContentEdits` holds one `User` entry | `failures=comment-edited-by-other`, exit 1 |
 
-Standing fixture rule (plan rule 2): when an existing test's fixture is rejected by a check this plan adds, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what this plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it. The cold review and Codex review check each listed change. Model: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2. The three changed tests above are required by this plan, not by the fixture rule; the pull request description lists them for the "Code Review Rules" P1 on loosened assertions.
+Standing fixture rule (plan rule 2): when an existing test's fixture is rejected by a check this plan adds, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what this plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it. The cold review and Codex review check each listed change. Model: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2. The four changed tests above are required by this plan, not by the fixture rule; the pull request description lists them for the "Code Review Rules" P1 on loosened assertions.
 
 ## 7. Deployment assumptions
 
@@ -164,7 +177,7 @@ Evidence below was read on 2026-12-05 through REST (`gh api`), from stored GitHu
 
 DA7 Receipt form. Each completed Codex review that the session requests posts a receipt of R18: a review receipt when it has findings (for example review 6204110401 on #743, `commit_id` `46e8b999...`, and review 6204253354 on #744), and a comment receipt with a reviewed-commit line when it has none (comments 7241865953 on #619, 7414038629 on #706, 7252941219 on #639, and the security receipt 7440793933 on #743). Not every review posts one: the clean re-review of `526e5db2` on #744 and the clean review on #732 updated only the state line. Consequence: a finding on H that a clean review of H does not clear by a receipt keeps failing, and the pull request goes to Hari. This is a liveness risk only, covered by the fail-closed tests; it needs no acceptance by name.
 
-DA8 Re-review of the same head. After a reply-only pushback, `@codex review` on an unchanged head starts a new review of that head and posts a receipt. Evidence: none in the sample; no pull request was found where Codex reviewed the same commit twice. Consequence if false: a reply-only pushback cannot clear a finding on the same head, and the pull request goes to Hari. Liveness only, as DA7.
+DA8 Re-review of the same head. After a reply-only pushback, `@codex review` on an unchanged head starts a new review of that head and posts a receipt. Evidence: Codex does review one commit more than once. On #744, commit `e55b3a8798` got a clean security comment receipt (7441007404, 16:05:33Z) and then a security review with a finding (6204253354, 16:07:06Z), apparently from two security runs started by the session's code and security requests at 15:58:23Z and 15:58:24Z ([plan check 7441847216](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/749#issuecomment-7441847216) finding 2). No case was found of a re-review requested after a reply-only pushback. Liveness consequence if false: a reply-only pushback cannot clear a finding on the same head, and the pull request goes to Hari. Safety consequence of concurrent runs: in the reverse order, a clean receipt could follow a finding with no answer; R9a closes this by clearing only with a receipt later than a trusted pushback (`test_receipt_without_pushback`, `test_receipt_before_pushback`). A concurrent clean run that finishes after the pushback but started before it still clears; that is Codex's review of the head not raising the finding, within the risk decision 7441572991 point 2 accepts. Evidence taking as stated at the top of this section.
 
 DA9 Meaning of `has_unresolved_findings`. Codex sets it at review time from whether its findings' threads are resolved, and does not refresh it when a thread is resolved later. Evidence, inference only: on #617 the state line's last update (12:17:03Z) says `true` with a P2 finding on the head, and `haripraghash-bot`, which cannot bypass the ruleset, merged it at 12:34:45Z, so its thread was resolved after that update if conversation resolution was required then ("Ruleset" row "Require conversation resolution"); #626 and #665 show the same state but were merged by Hari, who can bypass; on #639 and #706 it reads `false` with a finding the session had answered. No official page describes the field. Two consequences. Liveness: a session that resolves the thread after the re-review leaves `true` on H, and R9c fails the pull request; E2 therefore orders resolve before re-review. Safety: the agent account resolving a thread before the re-review can turn `true` into `false`; then only a re-posted finding (R9a) blocks. That is the residual of section 5 that Q2 asks Hari about. No test can cover it.
 
@@ -201,15 +214,15 @@ A5 The hosted `.NET verification` and `Lifecycle verification` checks pass on th
 
 ## 11. Size estimate
 
-Estimate, 2026-12-05, based on the current script (435 lines) and test file (562 lines): script about 70 changed lines, tests about 260 added and 6 changed lines, the three documents 3 changed lines in total; 5 files, about 340 changed lines. Size is reported, not enforced.
+Estimate, 2026-12-05, based on the current script (435 lines) and test file (562 lines): script about 90 changed lines, tests about 330 added and 8 changed lines, the three documents 3 changed lines in total; 5 files, about 430 changed lines. Size is reported, not enforced.
 
 ## 12. Plan-check questions
 
 (a) Runtime-sized work: none new. The receipts come from lists the gate already pages under R12 and R15 (cap 50 pages of 100, exhaustion `api-error`). R9d compares each failing finding with earlier findings; the count is bounded by the same page cap.
 
-(b) Stricter than the parent plan: there is no parent plan. Against the #17 plan the change is looser by decision 7441572991. It is stricter in three places: R9d names a repeat; R9c fails on Codex's own unresolved report once a P0 or P1 exists; and E2 makes the session hand off after one pushback round on a repeated finding.
+(b) Stricter than the parent plan: there is no parent plan. Against the #17 plan the change is looser by decision 7441572991. It is stricter in four places: R9d fails a repeat on every later head; R9c fails on Codex's own unresolved report once a P0 or P1 exists; R9a clears only after a trusted pushback (R19); and E2 makes the session hand off after one pushback round on a repeated finding. R9b is unchanged in effect: every security finding still blocks until resolved.
 
-(c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: none of the unit tests; each uses in-memory responses. The live behaviour they model is DA7 to DA9.
+(c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: none of the unit tests; each uses in-memory responses. The live behaviour they model is DA7 to DA9, including the order of Codex's runs on one head (DA8).
 
 (d) Routes: section 8.
 
@@ -231,7 +244,7 @@ Q2 Accept by name the residual of section 5 and DA9: a finding that Codex still 
 
 Q3 Confirm that AGENTS.md "Merge rule" joins the scope with edit E3. Without it, a reply-only pushback that Codex accepts still needs Hari's merge, which contradicts "Hari does nothing" in direction point 2. Recommendation: include E3.
 
-Q4 Confirm the reading for security findings of P0 or P1: they are judged by Codex's later review (R9a, R9c), not by R9b's thread-and-commit rule. On `main` they never pass, so decision 7438008023 point 1 ("blocks until resolved") had no separate effect on them. Under this reading a security P1 answered with reasons clears when Codex's security re-review of the head posts a clean receipt. The alternative, also applying R9b, means a security P0 or P1 raised on the head can clear only with a new commit. Recommendation: this plan's reading.
+Q4 Should security findings of P0 or P1 be judged by Codex's later review alone? This plan keeps [decision 7438008023](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/17#issuecomment-7438008023) point 1 in force: every security finding, whatever its badge, also needs R9b's resolution (thread resolved and raised on an earlier commit). So a security P0 or P1 raised on the head clears only with a new commit, even after a clean security re-review (`test_security_p1_cleared_on_head_still_unresolved`). Loosening it would let a reply-only pushback clear a security P0 or P1, as direction point 2 does for code findings. It would also make a security P1 easier to clear than a security P2 unless R9b were loosened too. Recommendation: keep point 1 as written; loosen only by a decision that names the security badges it covers.
 
 ## 15. Stop rule
 
