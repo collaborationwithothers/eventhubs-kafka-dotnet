@@ -1986,19 +1986,42 @@ class SessionUsageTests(unittest.TestCase):
         self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
         post_links.pop()
 
-        fields = repeat["details"]["source_fields"]
-        original_model = fields["native_model"]
-        fields["native_model"] = "unknown-model"
-        report = self.assert_whole_incomplete(fixture)
-        self.assertEqual(clean["combined"], report["combined"])
+        for boundary in ("generation-response-4", "root-task-complete"):
+            with self.subTest(boundary=boundary):
+                repeat["sequence"] = fixture.receipt_by_id(boundary)["sequence"]
+                report = self.assert_whole_incomplete(fixture)
+                self.assertEqual(clean["combined"], report["combined"])
 
-        post_links.append(repeat["id"])
+    def test_whole_session_codex_reconciles_partial_pre_model_metadata(self):
+        fixture = whole_codex()
+        (clean,) = self.whole_reports(self.whole_entry(fixture))
+        repeat = deepcopy(fixture.receipt_by_id("pre-response-1"))
+        repeat["id"] = "repeated-pre"
+        fixture.receipts.append(repeat)
+        fields = repeat["details"]["source_fields"]
+        post_links = fixture.receipt_by_id("generation-response-1")["details"]["related_ids"]
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                if linked:
+                    post_links.append(repeat["id"])
+                fields["native_model"] = None
+                self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+                fields["native_model"] = "another-model"
+                self.reject(self.whole_entry(fixture))
+                if linked:
+                    post_links.pop()
+
+        fields.update(native_model=None, native_message_id="observed-pre-message")
+        self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+        conflict = deepcopy(repeat)
+        conflict["id"] = "conflicting-pre"
+        conflict["details"]["source_fields"]["native_message_id"] = "other-pre-message"
+        fixture.receipts.append(conflict)
         self.reject(self.whole_entry(fixture))
-        post_links.pop()
-        fields["native_model"] = original_model
-        repeat["sequence"] = fixture.receipt_by_id("root-task-complete")["sequence"]
-        report = self.assert_whole_incomplete(fixture)
-        self.assertEqual(clean["combined"], report["combined"])
+        fixture.receipts.remove(conflict)
+
+        post_links.remove("pre-response-1")
+        self.assert_whole_incomplete(fixture, "unverified_mapping")
 
     def test_whole_session_codex_requires_terminal_outcome_for_every_native_pre_model_attempt(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
@@ -2702,6 +2725,29 @@ class SessionUsageTests(unittest.TestCase):
                 fixture.fields(receipt_id)["native_session_id"] = wrong_scope
                 report = self.assert_whole_incomplete(fixture, "missing_agent")
                 self.assertEqual(dict.fromkeys(METRICS), report["subagents"])
+                self.assertEqual(dict.fromkeys(METRICS), report["combined"])
+
+    def test_whole_session_validates_all_root_inventory_anchors(self):
+        cases = (
+            (whole_claude_cloud, "native_session_id", NEW),
+            (whole_claude_cloud, "lifecycle_start_id", "successor"),
+            (whole_claude_cloud, "lifecycle_stop_id", "ready"),
+            (whole_antigravity, "native_session_id", CHILD),
+            (whole_antigravity, "lifecycle_start_id", "child-start"),
+            (whole_antigravity, "lifecycle_stop_id", "child-stop"),
+        )
+        for build, key, value in cases:
+            fixture = build()
+            with self.subTest(adapter=fixture.adapter, field=key):
+                original = fixture.receipt_by_id("inventory")
+                conflict = deepcopy(original)
+                conflict["id"] = "contradictory-inventory"
+                conflict["details"]["source_fields"][key] = value
+                fixture.receipts.append(conflict)
+                self.reject(self.whole_entry(fixture))
+
+                fixture.receipts.remove(original)
+                report = self.assert_whole_incomplete(fixture, "missing_agent")
                 self.assertEqual(dict.fromkeys(METRICS), report["combined"])
 
     def test_whole_session_replay_withholds_only_the_affected_owner(self):

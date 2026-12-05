@@ -1689,7 +1689,9 @@ def whole_inventory(session, data, receipts, window):
     declared = set(session.agent_ids)
     known = {}
     inventory_event, spawn_event = WHOLE_INVENTORY_EVENTS[session.adapter]
+    window_start, window_stop = (data["window"][key] for key in ("start", "stop"))
     inventory_scopes = set()
+    inventory_anchors = defaultdict(dict)
     spawns = {}
     tree = []
     for receipt in receipts.values():
@@ -1703,8 +1705,15 @@ def whole_inventory(session, data, receipts, window):
             members = set(fields["members"])
             if not members <= declared:
                 raise SourceError
-            if (whole_event(receipt) == inventory_event and members == declared and len(fields["members"]) == len(members)
-                    and fields["native_session_id"] == receipt["session_id"]):
+            if whole_event(receipt) != inventory_event:
+                continue
+            anchors = inventory_anchors[receipt["session_id"]]
+            for key in ("native_session_id", "lifecycle_start_id", "lifecycle_stop_id"):
+                if fields[key] is not None:
+                    indexed(anchors, key, fields[key])
+            if (members == declared and len(fields["members"]) == len(members)
+                    and fields["native_session_id"] == receipt["session_id"]
+                    and (fields["lifecycle_start_id"], fields["lifecycle_stop_id"]) == (window_start, window_stop)):
                 inventory_scopes.add(receipt["session_id"])
         elif kind == "spawn":
             owner = verify_membership(fields["native_agent_id"], session)
@@ -1717,11 +1726,10 @@ def whole_inventory(session, data, receipts, window):
         agent = verify_membership(row["agent_id"], session)
         indexed(known, agent, row)
     start_events, stop_events = WHOLE_AGENT_EVENTS[session.adapter]
-    windows = data["window"]
     capture = data["capture_id"]
     opening_scopes = {}
     for agent, row in known.items():
-        opening = receipts.get(windows["start"] if agent == session.root else row["start"])
+        opening = receipts.get(window_start if agent == session.root else row["start"])
         if opening is None:
             continue
         event, scope = whole_event(opening), opening["session_id"]
@@ -2080,13 +2088,12 @@ def whole_pre_model(native, receipts, turns):
                     != (native["owner_id"], native["session_id"]) or
                     any(observed[key] != whole_fields(before)[key] for key in match_keys)):
                 raise SourceError
-            if matching is not None and whole_codex_pre_evidence(matching) != whole_codex_pre_evidence(before):
+            if matching is not None and matching["sequence"] != before["sequence"]:
                 raise SourceError
             matching = before
     if matching is None or matching["sequence"] >= native["sequence"] or not whole_codex_in_turn(matching, turns):
         return None
-    before_fields = whole_fields(matching)
-    if before_fields["native_response_id"] is not None or before_fields["token_semantics"] != "unavailable":
+    if not whole_codex_pre_without_response(matching):
         return None
     before_number, after_number = map(whole_codex_attempt_number, (matching, native))
     if before_number is None or after_number is None:
@@ -2106,8 +2113,24 @@ def whole_codex_attempt_number(receipt):
     return None
 
 
-def whole_codex_pre_evidence(receipt):
-    return receipt["sequence"], receipt["details"]
+def whole_codex_pre_without_response(receipt):
+    fields = whole_fields(receipt)
+    return fields["native_response_id"] is None and fields["token_semantics"] == "unavailable"
+
+
+def whole_codex_record_pre_evidence(receipt, known):
+    """Compare recorded native facts independently of the projection links."""
+    details, fields = receipt["details"], whole_fields(receipt)
+    for key, value in fields.items():
+        if key != "token_counters" and value is not None and (key != "parent_span_ids" or value):
+            indexed(known, key, value)
+    for key in ("exit_code", "active", "reason"):
+        if details[key] is not None:
+            indexed(known, key, details[key])
+    for key, values in (("raw", fields["token_counters"]), ("normalized", token_values(details["usage"]))):
+        for slot, value in enumerate(values):
+            if value is not None:
+                indexed(known, (key, slot), value)
 
 
 def whole_codex_attempt_identity(receipt):
@@ -2148,8 +2171,9 @@ def whole_codex_unresolved_attempts(receipts, turns):
                 indexed(known, "response", fields["native_response_id"])
         pre_id = whole_pre_model(post, receipts, turns)
         if pre_id is not None:
-            indexed(paired, identity, whole_codex_pre_evidence(receipts[pre_id]))
+            indexed(paired, identity, receipts[pre_id]["sequence"])
     unresolved = set()
+    pre_evidence = defaultdict(dict)
     for pre in receipts.values():
         if pre["kind"] != "corroboration" or whole_event(pre) != "PreModelRequest":
             continue
@@ -2157,7 +2181,8 @@ def whole_codex_unresolved_attempts(receipts, turns):
         identity = whole_codex_attempt_identity(pre)
         if identity is not None and fields["source_class"] == "sampling" and whole_codex_in_turn(pre, turns):
             indexed(outcomes[identity], "attempt", fields["native_attempt_id"])
-            if paired.get(identity) == whole_codex_pre_evidence(pre):
+            whole_codex_record_pre_evidence(pre, pre_evidence[identity, pre["sequence"]])
+            if paired.get(identity) == pre["sequence"] and whole_codex_pre_without_response(pre):
                 continue
         unresolved.add(pre["owner_id"])
     return unresolved
