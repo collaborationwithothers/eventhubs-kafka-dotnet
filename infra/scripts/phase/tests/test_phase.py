@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import Mock, patch
 
 REPO = Path(__file__).resolve().parents[4]
@@ -2412,6 +2413,79 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         content = T17_CANDIDATE.encode('ascii')
         self.assertEqual(hashlib.sha256(content).hexdigest(), T17_CANDIDATE_SHA256)
         check_b10_final_candidate_transport(content)
+
+
+class RequireRehearsalTests(unittest.TestCase):
+    """R3.2 to R3.4 of the rehearsal plan (issue 736, pull request 3b): the gate that requires a passing rehearsal of this commit."""
+    SHA = 'a' * 40
+    URL = ('https://api.github.com/repos/example-owner/example-repo/actions/workflows/scenario-rehearsal.yml/runs'
+           '?head_sha=' + 'a' * 40 + '&status=success&event=workflow_dispatch&per_page=100')
+
+    def run_gate(self, scenario, body=None, error=None):
+        environment = {'PARCHWELL_SCENARIO': scenario, 'GITHUB_REPOSITORY': 'example-owner/example-repo', 'GITHUB_SHA': self.SHA, 'GITHUB_TOKEN': 'synthetic-token'}
+        response = Mock()
+        response.read.return_value = body if isinstance(body, bytes) else json.dumps(body).encode()
+        response.__enter__ = lambda instance: instance
+        response.__exit__ = lambda *arguments: False
+        output = io.StringIO()
+        with patch.dict(os.environ, environment, clear=True), \
+                patch('urllib.request.urlopen', side_effect=error, return_value=response) as opened, \
+                contextlib.redirect_stdout(output):
+            code = phase.main(['require-rehearsal'])
+        return code, output.getvalue(), opened
+
+    def run_record(self, **changes):
+        record = {'id': 4242, 'head_sha': self.SHA, 'head_branch': 'main', 'path': '.github/workflows/scenario-rehearsal.yml',
+                  'conclusion': 'success', 'display_title': 'Rehearsal C01'}
+        record.update(changes)
+        return record
+
+    def test_matching_run_passes_with_one_request_of_the_documented_shape(self):
+        code, output, opened = self.run_gate('C01', {'workflow_runs': [self.run_record()]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
+        opened.assert_called_once()
+        request = opened.call_args.args[0]
+        self.assertEqual(self.URL, request.full_url)
+        self.assertEqual({'Authorization': 'Bearer synthetic-token', 'Accept': 'application/vnd.github+json',
+                          'X-github-api-version': '2022-11-28', 'User-agent': 'parchwell-lifecycle'}, dict(request.header_items()))
+        self.assertEqual(60, opened.call_args.kwargs['timeout'])
+
+    def test_each_of_the_five_fields_wrong_in_turn_fails(self):
+        for changes in ({'head_sha': 'b' * 40}, {'head_branch': 'claude/x'}, {'path': '.github/workflows/other.yml'},
+                        {'conclusion': 'failure'}, {'display_title': 'Rehearsal C04'}):
+            with self.subTest(changes=changes):
+                code, output, _ = self.run_gate('C01', {'workflow_runs': [self.run_record(**changes)]})
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), (code, output))
+
+    def test_a_later_matching_run_is_found_after_a_nonmatching_one(self):
+        code, output, _ = self.run_gate('C04', {'workflow_runs': [self.run_record(display_title='Rehearsal C01'), self.run_record(id=7, display_title='Rehearsal C04')]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=7\n'), (code, output))
+
+    def test_empty_run_list_fails(self):
+        self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C03', {'workflow_runs': []})[:2])
+
+    def test_request_failure_and_malformed_bodies_are_unavailable(self):
+        cases = ({'error': urllib.error.URLError('synthetic')}, {'error': TimeoutError()}, {'body': []},
+                 {'body': {'total_count': 0}}, {'body': {'workflow_runs': 'x'}}, {'body': b'not json'})
+        for case in cases:
+            with self.subTest(case=repr(case)):
+                code, output, _ = self.run_gate('C10', **case)
+                self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
+
+    def test_missing_token_is_unavailable_without_a_request(self):
+        output = io.StringIO()
+        with patch.dict(os.environ, {'PARCHWELL_SCENARIO': 'C01', 'GITHUB_REPOSITORY': 'example-owner/example-repo', 'GITHUB_SHA': self.SHA}, clear=True), \
+                patch('urllib.request.urlopen') as opened, contextlib.redirect_stdout(output):
+            code = phase.main(['require-rehearsal'])
+        self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output.getvalue()))
+        opened.assert_not_called()
+
+    def test_other_scenarios_are_not_gated_and_send_no_request(self):
+        for scenario in ('A01', 'B04', 'B10', 'C06', 'C18', 'probe-batch'):
+            with self.subTest(scenario=scenario):
+                code, output, opened = self.run_gate(scenario, {'workflow_runs': []})
+                self.assertEqual((0, 'rehearsal_gate=not_applicable\n'), (code, output))
+                opened.assert_not_called()
 
 
 if __name__ == '__main__':
