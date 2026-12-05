@@ -1016,13 +1016,14 @@ class ScenarioRehearsalWorkflowTests(unittest.TestCase):
         self.assertNotIn('id-token', self.text)
         self.assertNotIn('concurrency', self.workflow)
 
-    def test_job_and_step_sequence(self):
+    def test_rehearsal_workflow_contract(self):
         self.assertEqual('ubuntu-24.04', self.job['runs-on'])
         self.assertEqual('360', self.job['timeout-minutes'])
         self.assertEqual({'PARCHWELL_SCENARIO': '${{ inputs.scenario }}', 'PARCHWELL_REHEARSAL_BUILD': 'Release'}, self.job['env'])
         self.assertEqual(['guard', 'checkout', 'tools', None, 'build', 'rehearse', 'upload'], [step.get('id') for step in self.steps])
         by_id = {step['id']: step for step in self.steps if 'id' in step}
-        self.assertEqual('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', by_id['checkout']['uses'] + ' # v7.0.1')
+        self.assertEqual('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', by_id['checkout']['uses'])
+        self.assertIn('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n', self.text)
         self.assertEqual({'ref': '${{ github.sha }}', 'persist-credentials': 'false'}, by_id['checkout']['with'])
         self.assertEqual('actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68', self.steps[3]['uses'])
         self.assertEqual({'global-json-file': 'global.json'}, self.steps[3]['with'])
