@@ -2090,6 +2090,44 @@ class SessionUsageTests(unittest.TestCase):
                     else:
                         self.assert_whole_incomplete(fixture, "unverified_mapping")
 
+    def test_whole_session_codex_compares_linked_attempts_before_turn_qualification(self):
+        for gap in ("missing pre turn", "missing post turn", "late pre"):
+            for ordinal in (1, 2):
+                with self.subTest(gap=gap, ordinal=ordinal):
+                    fixture = whole_codex()
+                    pre = fixture.receipt_by_id("pre-response-1")
+                    pre["details"].update(attempt=None, ordinals=None)
+                    pre["details"]["source_fields"]["attempt_ordinals"] = [ordinal]
+                    if gap == "missing pre turn":
+                        fixture.fields(pre["id"])["native_turn_id"] = None
+                    elif gap == "missing post turn":
+                        fixture.fields("generation-response-1")["native_turn_id"] = None
+                    else:
+                        fixture.move_receipts_before((pre["id"],), "witness-response-1")
+                    if ordinal == 2:
+                        self.reject(self.whole_entry(fixture))
+                    else:
+                        (report,) = self.whole_reports(self.whole_entry(fixture), status=3)
+                        self.assertIn("source_incomplete", report["reasons"])
+
+    def test_whole_session_codex_rejects_reused_native_attempt_aliases(self):
+        cases = ((False, False), (True, False), (True, True))
+        for reused, partial in cases:
+            with self.subTest(reused=reused, partial=partial):
+                fixture = whole_codex()
+                (clean,) = self.whole_reports(self.whole_entry(fixture))
+                for receipt_id in ("pre-response-2", "generation-response-2", "witness-response-2"):
+                    details = fixture.receipt_by_id(receipt_id)["details"]
+                    fields = details["source_fields"]
+                    details.update(attempt=2, ordinals=[2])
+                    fields.update(native_request_id=None if partial else "response-1", attempt_ordinals=[2])
+                    if reused:
+                        fields["native_attempt_id"] = "attempt-response-1"
+                if reused:
+                    self.reject(self.whole_entry(fixture))
+                else:
+                    self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+
     def test_whole_session_codex_requires_terminal_outcome_for_every_native_pre_model_attempt(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
         clean_agents = {agent["agent_id"]: agent for agent in clean["agents"]}
