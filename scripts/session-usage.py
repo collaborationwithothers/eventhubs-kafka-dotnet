@@ -1033,6 +1033,7 @@ def whole_cloud_projection(session, receipts, native_session, close, start, succ
     structural_events = {"claude_code.interaction", "claude_code.tool", "claude_code.tool.execution",
                          "claude_code.tool.blocked_on_user"}
     parent_links = {}
+    root_interactions = set()
     model_tokens = {}
     logs = 0
     for row in receipts.values():
@@ -1058,11 +1059,14 @@ def whole_cloud_projection(session, receipts, native_session, close, start, succ
             parent_links[row["id"]] = fields["parent_span_ids"]
         elif kind == "corroboration" and event in structural_events:
             parent_links[row["id"]] = fields["parent_span_ids"]
+            if event == "claude_code.interaction" and row["owner_id"] == session.root:
+                root_interactions.add(row["id"])
         elif kind == "corroboration" and event == "claude_code.api_request":
             logs += 1
 
     check_cycles(parent_links)
-    if any(parent not in parent_links for parents in parent_links.values() for parent in parents):
+    if any(parent not in parent_links for span, parents in parent_links.items()
+           if span not in root_interactions for parent in parents):
         return False
     parent_rows = sorted((span, parents) for span, parents in parent_links.items() if parents)
     token_rows = sorted(model_tokens.values())

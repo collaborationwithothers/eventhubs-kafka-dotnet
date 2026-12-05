@@ -532,8 +532,8 @@ def whole_claude_cloud():
     fixture = WholeFixture("claude-cloud", [opus, haiku])
     fixture.admission("submit", timestamp=2)
     graph = (
-        ("main-interaction", "claude_code.interaction", (), ROOT),
-        ("task-interaction", "claude_code.interaction", (), ROOT),
+        ("main-interaction", "claude_code.interaction", ("outside-capture",), ROOT),
+        ("task-interaction", "claude_code.interaction", ("outside-capture",), ROOT),
         ("main-tool", "claude_code.tool", ("main-interaction",), ROOT),
         ("child-execution", "claude_code.tool.execution", ("main-tool",), CHILD),
         ("task-tool", "claude_code.tool", ("task-interaction",), ROOT),
