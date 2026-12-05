@@ -64,8 +64,8 @@ STUB = textwrap.dedent('''
         print("member " + role + " " + behaviour, flush=True)
         if behaviour == "kill":
             os.kill(os.getpid(), signal.SIGKILL)
-        if behaviour == "sleep":
-            time.sleep(60)
+        if behaviour.startswith("sleep"):  # "sleep3" runs for 3 s, so the C04 phase C1 pause preparation still finds the pod Running
+            time.sleep(float(behaviour[5:] or 60))
         sys.exit(1 if behaviour == "fail" else 0)
     if worker == "verifier" and os.environ["Verifier__Mode"] == "consumer-verify":
         phase = os.environ["Verifier__Phase"]
@@ -117,10 +117,20 @@ class ScriptedEmulator(rehearsal.Emulator):
 
 
 class FastPhase(phase.Phase):
-    """Phase with short sleeps, so the readiness and end-confirmation polls of the repeat code do not take seconds."""
+    """Phase with short sleeps, so the readiness and end-confirmation polls of the repeat code do not take seconds.
+
+    It also shortens the C04 phase C1 pauses, which the repeat code starts 60 s and 150 s after the start line: `pauses` replaces those delays
+    for the repeats it creates (an empty tuple means no pause).
+    """
+    pauses = ()
 
     def sleep(self, seconds):
         time.sleep(min(seconds, 0.05))
+
+    def consumer_repeats(self):
+        repeats = super().consumer_repeats()
+        type(repeats).run.__globals__['PAUSE_AFTER_START_LINE_SECONDS'] = self.pauses  # the module globals of the repeat code
+        return repeats
 
 
 class ScriptedRehearsal(rehearsal.Rehearsal):
@@ -163,7 +173,7 @@ class RehearsalTests(unittest.TestCase):
         self.stub.write_text(STUB)
         self.script_path = self.root / 'script.json'
         self.output = self.root / 'rehearsal'
-        environment = patch.dict(os.environ, {'PATH': os.environ.get('PATH', ''), 'PARCHWELL_SCENARIO': 'C04', 'PARCHWELL_REHEARSAL_ROOT': str(self.output),
+        environment = patch.dict(os.environ, {'PATH': os.environ.get('PATH', ''), 'PARCHWELL_SCENARIO': 'C01', 'PARCHWELL_REHEARSAL_ROOT': str(self.output),
                                               'PARCHWELL_REHEARSAL_BUILD': 'Release', 'STUB_SCRIPT': str(self.script_path),
                                               'STUB_LOG': str(self.root / 'stub.log')}, clear=True)
         environment.start()
@@ -191,12 +201,11 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(['counted', 'counted'], [item['outcome'] for item in report['configurations']])
         self.assertEqual(['C0', 'C1'], [item['configuration'] for item in report['configurations']])
         self.assertEqual(1, report['schema_version'])
-        self.assertEqual('C04', report['scenario'])
+        self.assertEqual('C01', report['scenario'])
         self.assertRegex(report['source_commit'], r'^[0-9a-f]{40}$')
         self.assertIsNone(report['failure'])
-        # C04 phase C0 runs three subject instances under one Job name (R2.6), so the stub logged more than one enrichment member start.
         starts = [json.loads(line) for line in (self.root / 'stub.log').read_text().splitlines()]
-        self.assertGreaterEqual(sum(1 for item in starts if item['args'] == ['--consumer-processing']), 2 + 2 + 2)
+        self.assertEqual(2 + 2, sum(1 for item in starts if item['args'] == ['--consumer-processing']))  # a subject and a witness per configuration
 
     def test_rehearse_fails_when_one_configuration_not_counted(self):
         runner = self.script(c1=UNCOUNTED)
@@ -341,9 +350,11 @@ class RehearsalTests(unittest.TestCase):
                 emulator.stop_all()
 
     def test_c04_c0_repeat_runs_three_subject_instances(self):
-        runner = self.script(members={'C0': {'subject': 'kill', 'witness': 'exit0'}, 'C1': {'subject': 'exit0', 'witness': 'exit0'}})
+        os.environ['PARCHWELL_SCENARIO'] = 'C04'
+        runner = self.script(members={'C0': {'subject': 'kill', 'witness': 'exit0'}, 'C1': {'subject': 'sleep3', 'witness': 'exit0'}})
         code, report, _ = self.rehearse(runner)
         self.assertEqual(0, code, report)
+        self.assertEqual('C04', report['scenario'])
         subject_starts = [item for item in map(json.loads, (self.root / 'stub.log').read_text().splitlines()) if item['job'].endswith('r1-consumer-subject')]
         self.assertEqual(3 + 1, len(subject_starts))  # three instances in C0, one subject in C1
 
@@ -365,6 +376,19 @@ class RehearsalTests(unittest.TestCase):
                 self.assertEqual(['/application', 'x', 'rehearsal-node'], [values['C'], values['D'], values['E']])
             finally:
                 emulator.stop_all()
+
+    def test_c04_pause_exec_is_not_emulated_yet(self):
+        """C04 phase C1 pauses the subject with `kubectl exec` (consumer_repeat.py, merged after the plan was written). The emulator does not
+        handle exec, so a C04 rehearsal ends there with the named failure. This test records that gap; it changes when exec is emulated."""
+        os.environ['PARCHWELL_SCENARIO'] = 'C04'
+        runner = self.script(members={'C0': {'subject': 'exit0', 'witness': 'exit0'}, 'C1': {'subject': 'sleep4', 'witness': 'exit0'}})
+        runner.phase_class = type('PausingPhase', (FastPhase,), {'pauses': (1, 2)})
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual(1, code)
+        self.assertEqual('rehearsal_command_unsupported', report['failure'])
+        self.assertIn('kubectl exec', stderr)
+        self.assertEqual('counted', report['configurations'][0]['outcome'])
+        self.assertEqual('C1', report['configurations'][1]['configuration'])
 
     # -- R2.7 ---------------------------------------------------------------------------------------------------------------
 
@@ -389,7 +413,7 @@ class RehearsalTests(unittest.TestCase):
             check('rehearsal_broker_not_ready', 1, lambda r: r.docker_codes.update(exec=1))
         os.environ['PARCHWELL_SCENARIO'] = 'A01'
         check('rehearsal_scenario_unsupported', 2)
-        os.environ['PARCHWELL_SCENARIO'] = 'C04'
+        os.environ['PARCHWELL_SCENARIO'] = 'C01'
         shutil_rmtree(self.output)
         (self.output).mkdir()
         (self.output / 'stale').write_text('x')

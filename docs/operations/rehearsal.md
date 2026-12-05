@@ -101,4 +101,5 @@ The 120 s is a policy value of the plan, not a measurement. A failure at exit 1 
 
 - A rehearsal result is never evidence, and nothing in `results/` cites it.
 - The workflow that runs the rehearsal and the gate that requires a passing rehearsal are separate pull requests of the same plan.
+- C04 phase C1 pauses the subject twice with `kubectl exec` (issue 651, merged after the plan of issue 736 was written). The emulator has no emulation for `kubectl exec`, so a rehearsal of C04 ends with `rehearsal_command_unsupported` once the first pause starts. `test_c04_pause_exec_is_not_emulated_yet` records this gap. C01, C03 and C10, and C04 phase C0, are not affected.
 - The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.
