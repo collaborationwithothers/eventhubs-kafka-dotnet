@@ -245,7 +245,7 @@
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifierKafkaTokenProviderRetryTests.cs": "de1964b4ce15aadbaa5c9cc1a206e147ca5ffebc5117b89c6a5a9e9d762b339d",
     "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifyInputCapacityTests.cs": "3d18f76238ce406b8e4c46c9b949ef1dfec4a8da574927d914d14ced0de5e128",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerArtifactTests.cs": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03",
-    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679",
+    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": "c2aecccb15fc0132729bc6ad118dbba1bf55e7120603faac254fd4aff2de79fb",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerHeldSetBoundaryTests.cs": "14cf1137a57b7133348d8b70deab5bb94ef2d9fc6bcc3fa032c97f2d073cd27a",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": "1c8b07c9e3a7e957c9ec30ee2fae88cf3126ea24a06f2d88ea1cc561a4514618",
@@ -10281,9 +10281,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
@@ -11008,9 +11009,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
@@ -11816,9 +11818,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
@@ -12612,9 +12615,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
@@ -13558,9 +13562,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
@@ -14511,9 +14516,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
@@ -15743,9 +15749,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": {
             "basis": [
@@ -17417,9 +17424,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": {
             "basis": [
@@ -18745,9 +18753,10 @@
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": {
             "basis": [
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
             ],
-            "current_sha256": "51a1c02c73c14d57a24e3ce4307399638c7e29a03bd1fbe9ff8ad38b20bd2679"
+            "current_sha256": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": {
             "basis": [
