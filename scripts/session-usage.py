@@ -1690,6 +1690,11 @@ def whole_inventory(session, data, receipts, window):
     known = {}
     inventory_event, spawn_event = WHOLE_INVENTORY_EVENTS[session.adapter]
     window_start, window_stop = (data["window"][key] for key in ("start", "stop"))
+    capture = data["capture_id"]
+    root_opening = receipts.get(window_start)
+    root_scope = root_opening["session_id"] if root_opening is not None else None
+    if not whole_boundary_is(root_opening, "start", "SessionStart", session.root, root_scope, capture):
+        root_scope = None
     inventory_scopes = set()
     inventory_anchors = defaultdict(dict)
     spawns = {}
@@ -1700,21 +1705,27 @@ def whole_inventory(session, data, receipts, window):
         if kind in WHOLE_INVENTORY_KINDS and whole_event(receipt) == inventory_event:
             tree.append(receipt)
         if kind == "inventory":
-            if receipt["owner_id"] != session.root or fields["native_agent_id"] != session.root:
+            if (receipt["owner_id"] != session.root or fields["native_agent_id"] != session.root
+                    or fields["native_parent_agent_id"] is not None):
                 raise SourceError
             members = set(fields["members"])
             if not members <= declared:
                 raise SourceError
             if whole_event(receipt) != inventory_event:
                 continue
-            anchors = inventory_anchors[receipt["session_id"]]
+            envelope_scope = receipt["session_id"]
+            same_window = (root_scope in {envelope_scope, fields["native_session_id"]}
+                           or fields["lifecycle_start_id"] == window_start or fields["lifecycle_stop_id"] == window_stop)
+            anchors = inventory_anchors[root_scope if same_window else envelope_scope]
+            indexed(anchors, "envelope_scope", envelope_scope)
+            indexed(anchors, "members", members)
             for key in ("native_session_id", "lifecycle_start_id", "lifecycle_stop_id"):
                 if fields[key] is not None:
                     indexed(anchors, key, fields[key])
             if (members == declared and len(fields["members"]) == len(members)
-                    and fields["native_session_id"] == receipt["session_id"]
+                    and fields["native_session_id"] == envelope_scope
                     and (fields["lifecycle_start_id"], fields["lifecycle_stop_id"]) == (window_start, window_stop)):
-                inventory_scopes.add(receipt["session_id"])
+                inventory_scopes.add(envelope_scope)
         elif kind == "spawn":
             owner = verify_membership(fields["native_agent_id"], session)
             parent = fields["native_parent_agent_id"]
@@ -1726,16 +1737,17 @@ def whole_inventory(session, data, receipts, window):
         agent = verify_membership(row["agent_id"], session)
         indexed(known, agent, row)
     start_events, stop_events = WHOLE_AGENT_EVENTS[session.adapter]
-    capture = data["capture_id"]
-    opening_scopes = {}
+    opening_scopes = {session.root: root_scope} if root_scope is not None else {}
     for agent, row in known.items():
-        opening = receipts.get(window_start if agent == session.root else row["start"])
+        if agent == session.root:
+            continue
+        opening = receipts.get(row["start"])
         if opening is None:
             continue
         event, scope = whole_event(opening), opening["session_id"]
         if event in start_events and whole_boundary_is(opening, "start", event, agent, scope, capture):
             opening_scopes[agent] = scope
-    inventory_complete = inventory_scopes == {opening_scopes.get(session.root)}
+    inventory_complete = root_scope is not None and inventory_scopes == {root_scope}
     parent_ids = {agent: row["parent_id"] for agent, row in known.items() if row["parent_id"] is not None}
     check_cycles({agent: (parent,) for agent, parent in parent_ids.items()})
     if session.adapter == "codex-local":
@@ -2080,27 +2092,26 @@ def whole_pre_model(native, receipts, turns):
         return None
     if (observed["native_agent_id"], observed["native_session_id"]) != (native["owner_id"], native["session_id"]):
         raise SourceError
+    after_number = whole_codex_attempt_number(native)
     matching = None
     for related_id in native["details"]["related_ids"]:
         before = receipts.get(related_id)
-        if before is not None and whole_event(before) == "PreModelRequest":
-            if (before["kind"] != "corroboration" or (before["owner_id"], before["session_id"])
-                    != (native["owner_id"], native["session_id"]) or
-                    any(observed[key] != whole_fields(before)[key] for key in match_keys)):
-                raise SourceError
-            if matching is not None and matching["sequence"] != before["sequence"]:
-                raise SourceError
-            matching = before
-    if matching is None or matching["sequence"] >= native["sequence"] or not whole_codex_in_turn(matching, turns):
-        return None
-    if not whole_codex_pre_without_response(matching):
-        return None
-    before_number, after_number = map(whole_codex_attempt_number, (matching, native))
-    if before_number is None or after_number is None:
-        return None
-    if before_number != after_number:
-        raise SourceError
-    return matching["id"]
+        if before is None or whole_event(before) != "PreModelRequest":
+            continue
+        fields = whole_fields(before)
+        if (before["kind"] != "corroboration" or (before["owner_id"], before["session_id"])
+                != (native["owner_id"], native["session_id"])
+                or any(fields[key] is not None and observed[key] != fields[key] for key in match_keys)):
+            raise SourceError
+        before_number = whole_codex_attempt_number(before)
+        if (any(fields[key] is None for key in match_keys) or before_number is None or after_number is None
+                or before["sequence"] >= native["sequence"] or not whole_codex_in_turn(before, turns)
+                or not whole_codex_pre_without_response(before)):
+            continue
+        if before_number != after_number or matching is not None and matching["sequence"] != before["sequence"]:
+            raise SourceError
+        matching = before
+    return matching["id"] if matching is not None else None
 
 
 def whole_codex_attempt_number(receipt):
@@ -2122,15 +2133,27 @@ def whole_codex_record_pre_evidence(receipt, known):
     """Compare recorded native facts independently of the projection links."""
     details, fields = receipt["details"], whole_fields(receipt)
     for key, value in fields.items():
-        if key != "token_counters" and value is not None and (key != "parent_span_ids" or value):
+        if key != "token_counters" and value is not None and (key not in {"parent_span_ids", "attempt_ordinals"} or value):
             indexed(known, key, value)
     for key in ("exit_code", "active", "reason"):
         if details[key] is not None:
             indexed(known, key, details[key])
+    if details["ordinals"]:
+        indexed(known, "ordinals", details["ordinals"])
+    if details["attempt"] is not None:
+        indexed(known, "attempt_number", details["attempt"])
+    for ordinals in (details["ordinals"], fields["attempt_ordinals"]):
+        if ordinals and len(ordinals) == 1:
+            indexed(known, "attempt_number", ordinals[0])
     for key, values in (("raw", fields["token_counters"]), ("normalized", token_values(details["usage"]))):
         for slot, value in enumerate(values):
             if value is not None:
                 indexed(known, (key, slot), value)
+
+
+def whole_codex_pre_alias(receipt):
+    alias = whole_fields(receipt)["native_attempt_id"]
+    return (receipt["session_id"], receipt["owner_id"], alias, receipt["sequence"]) if alias is not None else None
 
 
 def whole_codex_attempt_identity(receipt):
@@ -2171,20 +2194,29 @@ def whole_codex_unresolved_attempts(receipts, turns):
                 indexed(known, "response", fields["native_response_id"])
         pre_id = whole_pre_model(post, receipts, turns)
         if pre_id is not None:
-            indexed(paired, identity, receipts[pre_id]["sequence"])
+            indexed(paired, identity, whole_codex_pre_alias(receipts[pre_id]))
+    closed_pre = set(paired.values())
     unresolved = set()
-    pre_evidence = defaultdict(dict)
+    pre_deliveries = defaultdict(list)
     for pre in receipts.values():
         if pre["kind"] != "corroboration" or whole_event(pre) != "PreModelRequest":
             continue
         fields = whole_fields(pre)
         identity = whole_codex_attempt_identity(pre)
+        alias = whole_codex_pre_alias(pre)
         if identity is not None and fields["source_class"] == "sampling" and whole_codex_in_turn(pre, turns):
             indexed(outcomes[identity], "attempt", fields["native_attempt_id"])
-            whole_codex_record_pre_evidence(pre, pre_evidence[identity, pre["sequence"]])
-            if paired.get(identity) == pre["sequence"] and whole_codex_pre_without_response(pre):
-                continue
-        unresolved.add(pre["owner_id"])
+        if alias is None:
+            unresolved.add(pre["owner_id"])
+        else:
+            pre_deliveries[alias].append(pre)
+    for alias, copies in pre_deliveries.items():
+        if any(whole_fields(pre)["source_class"] == "sampling" and whole_codex_in_turn(pre, turns) for pre in copies):
+            known = {}
+            for pre in copies:
+                whole_codex_record_pre_evidence(pre, known)
+        if alias not in closed_pre or not all(whole_codex_pre_without_response(pre) for pre in copies):
+            unresolved.add(copies[0]["owner_id"])
     return unresolved
 
 

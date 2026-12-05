@@ -2023,6 +2023,44 @@ class SessionUsageTests(unittest.TestCase):
         post_links.remove("pre-response-1")
         self.assert_whole_incomplete(fixture, "unverified_mapping")
 
+    def test_whole_session_codex_compares_pre_attempt_numbers_before_qualifying_links(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
+        cases = (
+            ("different ordinal", {"attempt": 2, "ordinals": [2]}, {"attempt_ordinals": [2]}, True),
+            ("different native ordinal", {"attempt": None, "ordinals": None}, {"attempt_ordinals": [2]}, True),
+            ("different attempt count", {}, {"native_attempt_count": 2}, True),
+            ("missing outer attempt", {"attempt": None}, {}, False),
+            ("missing outer and native ordinals", {"ordinals": None}, {"attempt_ordinals": []}, False),
+            ("missing attempt count", {}, {"native_attempt_count": None}, False),
+        )
+        for case, changes, native_changes, conflict in cases:
+            for link in ("unlinked", "first", "last"):
+                with self.subTest(case=case, link=link):
+                    fixture = whole_codex()
+                    repeat = deepcopy(fixture.receipt_by_id("pre-response-1"))
+                    repeat["id"] = "repeated-pre"
+                    repeat["details"].update(changes)
+                    repeat["details"]["source_fields"].update(native_changes)
+                    fixture.receipts.append(repeat)
+                    links = fixture.receipt_by_id("generation-response-1")["details"]["related_ids"]
+                    if link == "first":
+                        links.insert(0, repeat["id"])
+                    elif link == "last":
+                        links.append(repeat["id"])
+                    if conflict:
+                        self.reject(self.whole_entry(fixture))
+                    else:
+                        self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+
+        fixture = whole_codex()
+        repeat = deepcopy(fixture.receipt_by_id("pre-response-1"))
+        repeat["id"] = "repeated-pre"
+        repeat["details"]["attempt"] = None
+        fixture.receipts.append(repeat)
+        links = fixture.receipt_by_id("generation-response-1")["details"]["related_ids"]
+        links[links.index("pre-response-1")] = repeat["id"]
+        self.assert_whole_incomplete(fixture, "unverified_mapping")
+
     def test_whole_session_codex_requires_terminal_outcome_for_every_native_pre_model_attempt(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
         clean_agents = {agent["agent_id"]: agent for agent in clean["agents"]}
@@ -2749,6 +2787,35 @@ class SessionUsageTests(unittest.TestCase):
                 fixture.receipts.remove(original)
                 report = self.assert_whole_incomplete(fixture, "missing_agent")
                 self.assertEqual(dict.fromkeys(METRICS), report["combined"])
+
+    def test_whole_session_rejects_conflicting_copies_of_the_root_inventory(self):
+        for build, foreign_scope, start in ((whole_claude_cloud, NEW, "successor"),
+                                            (whole_antigravity, CHILD, "child-start")):
+            fixture = build()
+            with self.subTest(adapter=fixture.adapter):
+                (clean,) = self.whole_reports(self.whole_entry(fixture))
+                repeated = deepcopy(fixture.receipt_by_id("inventory"))
+                repeated["id"] = "repeated-inventory"
+                fixture.receipts.append(repeated)
+                self.assertEqual([clean], self.whole_reports(self.whole_entry(fixture)))
+
+                fields = repeated["details"]["source_fields"]
+                repeated["session_id"] = foreign_scope
+                self.reject(self.whole_entry(fixture))
+
+                fields.update(native_session_id=foreign_scope, lifecycle_start_id=start)
+                self.reject(self.whole_entry(fixture))
+
+                fixture.receipts.remove(repeated)
+                repeated = deepcopy(fixture.receipt_by_id("inventory"))
+                repeated["id"] = "repeated-inventory"
+                fixture.receipts.append(repeated)
+                fields = repeated["details"]["source_fields"]
+                fields["members"] = [ROOT]
+                self.reject(self.whole_entry(fixture))
+                fields["members"] = [ROOT, CHILD]
+                fields["native_parent_agent_id"] = CHILD
+                self.reject(self.whole_entry(fixture))
 
     def test_whole_session_replay_withholds_only_the_affected_owner(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_antigravity()))
