@@ -1658,6 +1658,22 @@ class SessionUsageTests(unittest.TestCase):
         fixture.move_receipts_before(("generation-request-5", "witness-request-5"), "stop")
         report = self.assert_whole_incomplete(fixture)
         self.assertEqual(clean["combined"]["input_tokens"], report["combined"]["input_tokens"])
+        for moved, boundary in (
+            (("ordinary-stop",), "child-start"),
+            (("generation-request-5", "witness-request-5"), "ready"),
+        ):
+            with self.subTest(outside_idle_stop=moved):
+                fixture = whole_claude_cloud()
+                fixture.move_receipts_before(moved, boundary)
+                incomplete = self.assert_whole_incomplete(fixture)
+                self.assertEqual(clean["combined"], incomplete["combined"])
+
+        fixture = whole_claude_cloud()
+        for identity in ("start", "submit", "ordinary-stop", "ready", "stop", "successor", "flush"):
+            fixture.fields(identity)["observed_unix_ns"] *= 10
+        fixture.fields("child-start")["observed_unix_ns"] = 21
+        fixture.fields("child-stop")["observed_unix_ns"] = 31
+        self.assert_whole_incomplete(fixture)
         for value in (None, 0):
             with self.subTest(submit_timestamp=value):
                 fixture = whole_claude_cloud()
@@ -1847,6 +1863,26 @@ class SessionUsageTests(unittest.TestCase):
                 incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
                 self.assertEqual({**clean["combined"], "user_requests": None}, incomplete["combined"])
 
+    def test_whole_session_codex_requires_acceptance_inside_the_owning_turn(self):
+        for human, moved, before in (
+            (True, ("ingress-steer", "steer", "durable-steer"), "stop"),
+            (True, ("durable-steer",), "stop"),
+            (True, ("steer",), "root-task-started"),
+            (False, ("submit", "durable-submit"), "stop"),
+        ):
+            with self.subTest(human=human, moved=moved, before=before):
+                fixture = whole_codex(human=human)
+                (clean,) = self.whole_reports(self.whole_entry(fixture))
+                fixture.move_receipts_before(moved, before)
+                incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
+                self.assertEqual({**clean["combined"], "user_requests": None}, incomplete["combined"])
+
+        fixture = whole_codex()
+        (clean,) = self.whole_reports(self.whole_entry(fixture))
+        fixture.move_receipts_before(("ingress-submit",), "turn-start")
+        (report,) = self.whole_reports(self.whole_entry(fixture))
+        self.assertEqual(clean["combined"], report["combined"])
+
     def test_whole_session_codex_rejects_conflicting_native_attempt_outcomes(self):
         for ordinal in (1, None):
             with self.subTest(failed_attempt_number=ordinal):
@@ -1878,7 +1914,8 @@ class SessionUsageTests(unittest.TestCase):
                 anchors = [fixture.receipt_by_id(receipt)["details"] for receipt in ("session-meta-child", "task_complete")]
                 artifact = next(row for row in fixture.artifacts if row["artifact_alias"] == "agent-child-scoped_rollout")
                 if missing == "alias":
-                    anchors[0]["related_ids"].remove(artifact["artifact_alias"])
+                    ready = fixture.receipt_by_id("readback-agent-child-scoped_rollout")["details"]
+                    ready["related_ids"].remove(artifact["artifact_alias"])
                 elif missing == "digest":
                     digest = metadata_digest("unmatched-reopen")
                     artifact.update(initial_sha256=digest, final_sha256=digest)
@@ -1944,8 +1981,10 @@ class SessionUsageTests(unittest.TestCase):
                 fixture = whole_codex()
                 fixture.receipts.remove(fixture.receipt_by_id(receipt))
                 if receipt == "session-meta-child":
-                    incomplete = self.assert_whole_incomplete(fixture)
-                    self.assertEqual(clean["combined"], incomplete["combined"])
+                    incomplete = self.assert_whole_incomplete(fixture, "missing_agent")
+                    self.assertEqual(clean["main"], incomplete["main"])
+                    self.assertEqual(dict.fromkeys(METRICS), incomplete["subagents"])
+                    self.assertEqual(dict.fromkeys(METRICS), incomplete["combined"])
                 else:
                     incomplete = self.assert_whole_incomplete(fixture, "missing_model_steps", "missing_tokens")
                     unknown_child_usage = {**dict.fromkeys(METRICS), "user_requests": 0}
@@ -1958,8 +1997,13 @@ class SessionUsageTests(unittest.TestCase):
                 marker = fixture.receipt_by_id("session-meta-child")["details"]
                 target = marker["source_fields"] if field == "source" else marker
                 target[field] = value
-                report = self.assert_whole_incomplete(fixture)
-                self.assertEqual(clean["combined"], report["combined"])
+                report = self.assert_whole_incomplete(fixture, "missing_agent")
+                self.assertEqual(clean["main"], report["main"])
+                self.assertEqual(dict.fromkeys(METRICS), report["combined"])
+
+        fixture = whole_codex()
+        fixture.receipt_by_id("session-meta-child")["details"]["related_ids"][0] = "conflicting-parent"
+        self.reject(self.whole_entry(fixture))
 
         for receipt, field, value in (
             ("inventory", "source_event", "unrelated-evidence"),
@@ -2017,20 +2061,20 @@ class SessionUsageTests(unittest.TestCase):
         for marker in ("root-task-started", "root-task-complete"):
             fixture = whole_codex()
             fixture.receipts.remove(fixture.receipt_by_id(marker))
-            self.assert_whole_incomplete(fixture)
+            self.assert_whole_incomplete(fixture, "missing_user_requests")
 
         fixture = whole_codex()
         for marker in ("turn-start", "turn-complete"):
             fixture.receipt_by_id(marker)["details"]["related_ids"].append("turn-foreign")
         for receipt in ("generation-response-1", "pre-response-1", "witness-response-1"):
             fixture.fields(receipt)["native_turn_id"] = "turn-foreign"
-        self.assert_whole_incomplete(fixture, "missing_model_steps", "missing_tokens")
+        self.assert_whole_incomplete(fixture, "missing_model_steps", "missing_tokens", "missing_user_requests")
 
         fixture = whole_codex()
         marker = fixture.receipt_by_id("session-meta-child")
         marker.update(kind="corroboration")
         marker["details"]["source_fields"] = fixture.fields("pre-response-3").copy()
-        self.assert_whole_incomplete(fixture)
+        self.assert_whole_incomplete(fixture, "missing_agent")
 
         fixture = whole_claude_local()
         fixture.receipt_by_id("typed-step-request-1")["details"]["ordinals"] = [10]
@@ -2229,6 +2273,39 @@ class SessionUsageTests(unittest.TestCase):
                     self.assertEqual(4, report["combined"]["model_steps"])
                     self.assertIsNone(report["combined"]["input_tokens"])
 
+    def test_whole_session_antigravity_compares_raw_partition_without_a_total(self):
+        for uncached_difference in (0, 1):
+            with self.subTest(uncached_difference=uncached_difference):
+                fixture = whole_antigravity()
+                for receipt in ("generation-agent-root-12", "witness-agent-root-12"):
+                    details = fixture.receipt_by_id(receipt)["details"]
+                    details["source_fields"]["token_counters"][2] = None
+                    details["usage"].update(input_tokens=None, cached_input_tokens=None)
+                fixture.fields("witness-agent-root-12")["token_counters"][0] += uncached_difference
+                if uncached_difference:
+                    self.reject(self.whole_entry(fixture))
+                else:
+                    report = self.assert_whole_incomplete(fixture, "missing_tokens")
+                    self.assertEqual(8, report["combined"]["model_steps"])
+                    self.assertIsNone(report["combined"]["input_tokens"])
+
+    def test_whole_session_keeps_known_response_steps_without_model_mapping(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
+        for missing in ("projection", "native", "witness", "all"):
+            with self.subTest(missing_model=missing):
+                fixture = whole_codex()
+                if missing in {"projection", "all"}:
+                    fixture.generations[0]["model"] = None
+                if missing in {"native", "all"}:
+                    fixture.fields("generation-response-1")["native_model"] = None
+                if missing in {"witness", "all"}:
+                    fixture.fields("witness-response-1")["native_model"] = None
+                report = self.assert_whole_incomplete(fixture, "unverified_mapping")
+                self.assertEqual(clean["combined"]["model_steps"], report["combined"]["model_steps"])
+                self.assertEqual(clean["subagents"], report["subagents"])
+                self.assertIsNone(report["combined"]["input_tokens"])
+                self.assertIsNone(report["combined"]["output_tokens"])
+
     def test_whole_session_lineage_withholds_the_affected_child(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_codex()))
         for edge in (None, "substituted-edge"):
@@ -2242,6 +2319,15 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertEqual(dict.fromkeys(METRICS), report["subagents"])
                 self.assertEqual(dict.fromkeys(METRICS), report["combined"])
                 self.assertEqual(clean["main"], report["main"])
+
+        fixture = whole_codex(child=False)
+        (root_only,) = self.whole_reports(self.whole_entry(fixture))
+        self.assertEqual(0, root_only["subagents"]["model_steps"])
+        fixture.receipts.remove(fixture.receipt_by_id("inventory"))
+        report = self.assert_whole_incomplete(fixture, "missing_agent")
+        self.assertEqual(root_only["main"], report["main"])
+        self.assertEqual(dict.fromkeys(METRICS), report["subagents"])
+        self.assertEqual(dict.fromkeys(METRICS), report["combined"])
 
     def test_whole_session_replay_withholds_only_the_affected_owner(self):
         (clean,) = self.whole_reports(self.whole_entry(whole_antigravity()))
@@ -2262,6 +2348,29 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertEqual(clean[unaffected], report[unaffected])
                 affected = "subagents" if owner == CHILD else "main"
                 self.assertEqual(agent["metrics"], report[affected])
+
+    def test_whole_session_replays_require_exact_links_for_known_native_steps(self):
+        (clean,) = self.whole_reports(self.whole_entry(whole_antigravity()))
+        for receipt_link, output_difference in (("generation-agent-root-1", 0), ("unmatched-link", 0), ("unmatched-link", 1)):
+            with self.subTest(receipt_link=receipt_link, output_difference=output_difference):
+                fixture = whole_antigravity()
+                original = fixture.receipt_by_id("replay-generation-agent-root-1")
+                repeat = deepcopy(original)
+                repeat.update(id="another-root-step-1-replay", sequence=len(fixture.receipts))
+                repeat["details"]["related_ids"] = [receipt_link]
+                repeat["details"]["source_fields"]["token_counters"][1] += output_difference
+                repeat["details"]["usage"]["output_tokens"] += output_difference
+                fixture.receipts.append(repeat)
+                fixture.move_receipts_before((repeat["id"],), "pre-invocation-resumed")
+                if receipt_link == "generation-agent-root-1":
+                    (report,) = self.whole_reports(self.whole_entry(fixture))
+                    self.assertEqual(clean["combined"], report["combined"])
+                else:
+                    report = self.assert_whole_incomplete(fixture, "overlapping_history")
+                    self.assertEqual(clean["subagents"], report["subagents"])
+                    for scope in ("main", "combined"):
+                        for field in ("model_steps", *METRICS[2:]):
+                            self.assertIsNone(report[scope][field])
 
     def test_whole_session_resume_proves_all_prior_responses(self):
         for mismatch in ("missing prefix ID", "missing replay witness", "different replay usage", "different normalization",
