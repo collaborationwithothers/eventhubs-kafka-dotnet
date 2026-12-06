@@ -379,6 +379,19 @@ class PublisherTests(unittest.TestCase):
         for path in self.receipts.iterdir():
             path.unlink()
 
+        attributed = OfflineService()
+        attributed.query_override = lambda s: {"data": [
+            dict(deepcopy(row), span_attributes={
+                **row["span_attributes"], "created_by_api_key_id": "backend-attribution"})
+            for row in s.rows]}
+        status, receipt, _, _, attributed, _ = self.invoke(
+            publish=True, service=attributed)
+        self.assertEqual(status, 0)
+        self.assertEqual(receipt["status"], "verified")
+        self.assertEqual(len(attributed.queries), 1)
+        for path in self.receipts.iterdir():
+            path.unlink()
+
         cases = [
             ("wrong-project", lambda svc: setattr(svc, "project_name", "other"), "project_mismatch"),
             ("missing-deleted-at", lambda svc: setattr(svc, "project_override",
@@ -398,6 +411,10 @@ class PublisherTests(unittest.TestCase):
               lambda s: {"data": [*deepcopy(s.rows[:1]),
                                   dict(deepcopy(s.rows[1]), metrics={"factory_input_tokens": 999}),
                                   *deepcopy(s.rows[2:])]}), "readback_mismatch"),
+            ("changed-name", lambda svc: setattr(svc, "query_override",
+              lambda s: {"data": [dict(deepcopy(s.rows[0]),
+                                  span_attributes={"name": "other"}),
+                                  *deepcopy(s.rows[1:])]}), "readback_mismatch"),
             ("changed-null", lambda svc: setattr(svc, "query_override",
               lambda s: {"data": [*deepcopy(s.rows[:2]), dict(deepcopy(s.rows[2]),
                                   metadata={**s.rows[2]["metadata"],

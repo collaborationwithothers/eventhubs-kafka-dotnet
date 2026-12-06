@@ -355,7 +355,10 @@ def matching_rows(rows, events, acknowledged):
         if row is None:
             continue
         if any(row.get(key) != event[key] for key in (
-                "span_id", "root_span_id", "span_parents", "span_attributes", "metadata", "metrics")):
+                "span_id", "root_span_id", "span_parents", "metadata", "metrics")):
+            return False
+        attributes = row.get("span_attributes")
+        if not isinstance(attributes, dict) or attributes.get("name") != event["span_attributes"]["name"]:
             return False
         if any(row.get(key) is not None for key in CONTENT):
             return False
