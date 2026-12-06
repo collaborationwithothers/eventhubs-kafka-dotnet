@@ -51,6 +51,7 @@ on:
         required: false
         default: false
 permissions:
+  actions: read
   contents: read
   id-token: write
 concurrency:
@@ -102,6 +103,12 @@ jobs:
         id: select
         shell: bash
         run: python3 infra/scripts/phase/phase.py validate-scenario
+      - name: Require a passing rehearsal of this commit
+        id: rehearsal
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 infra/scripts/phase/phase.py require-rehearsal
       - name: Install the pinned Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:

@@ -129,7 +129,7 @@ class WorkflowTests(unittest.TestCase):
                       'type': 'boolean', 'required': 'false', 'default': 'false'},
             'test_native_authentication': {'description': 'Build three native librdkafka OIDC producers beside the custom-handler control (selected authentication controls only)',
                       'type': 'boolean', 'required': 'false', 'default': 'false'}}}}, self.workflow['on'])
-        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, self.workflow['concurrency'])
         phase_spec = importlib.util.spec_from_file_location('phase_for_workflow', REPO / 'infra/scripts/phase/phase.py')
         phase = importlib.util.module_from_spec(phase_spec)
@@ -138,6 +138,23 @@ class WorkflowTests(unittest.TestCase):
             ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
             self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
         self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C03', 'C04', 'C06', 'C10', 'C18'], sorted(phase.SCENARIOS))
+
+    def test_rehearsal_gate_precedes_prepare(self):
+        """R3.2 of the rehearsal plan (issue 736): the gate is one step of job probe, after select and before the Terraform install."""
+        for name, job in self.all_jobs.items():
+            self.assertEqual(name == 'probe', 'rehearsal' in self.steps(job), name)
+        steps = self.jobs['probe']['steps']
+        ids = [step.get('id') for step in steps]
+        index = ids.index('rehearsal')
+        self.assertEqual('select', ids[index - 1])
+        self.assertEqual('Install the pinned Terraform', steps[index + 1]['name'])
+        step = steps[index]
+        self.assertEqual({'name': 'Require a passing rehearsal of this commit', 'id': 'rehearsal', 'shell': 'bash',
+                          'env': {'GITHUB_TOKEN': '${{ github.token }}'},
+                          'run': 'python3 infra/scripts/phase/phase.py require-rehearsal'}, step)
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        for job in self.all_jobs.values():
+            self.assertNotIn('permissions', job)
 
     def test_job_topology_routing_and_main_guards(self):
         self.assertEqual(['probe', 'full-C0', 'full-C3'], list(self.jobs))
@@ -306,7 +323,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_final_workload_predicates_and_exact_job_order(self):
         expected_ids = {
-            'probe': 'guard checkout select tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
+            'probe': 'guard checkout select rehearsal tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
             'full-C0': 'guard checkout select tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
             'full-C3': 'guard checkout select allowed stop_prepare login azure_session tools prepare images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy stop science_report report'.split(),
         }
@@ -848,13 +865,13 @@ esac
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
         '.github/workflows/dotnet-verification.yml': 'b465f8efebac3c9491fc2d0882c362d7a009376af3354f275b46b5188052b17c',
-        '.github/workflows/scenario.yml': '716d87b96a2f5b57d249e7ed75bce1346f6fb89eddfb25d1ffc98f7c24d62357',
+        '.github/workflows/scenario.yml': '25e93c331c0a5f453122575357ef56574a127ac144824b6c37bcaa0d7db89e9b',
         '.github/workflows/sweeper.yml': 'fdff4a41ab1df0ade1c8e6d216adaeba6aba13dc6415b0b184de1101d7dc2234',
         '.github/workflows/verifier-c5-mutation.yml': '35ca316b4b016ef79e7433eb38251c1774fe04a3c819b94af07c5f916ef0e68a',
     }
