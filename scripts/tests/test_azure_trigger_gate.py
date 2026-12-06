@@ -306,6 +306,98 @@ class CommandLineTests(Case):
         self.assertEqual((code, out), (2, ""))
 
 
+HOSTED = (
+    "ubuntu-slim ubuntu-latest ubuntu-24.04 ubuntu-22.04 ubuntu-26.04 windows-latest windows-2025 "
+    "windows-2025-vs2026 windows-2022 ubuntu-24.04-arm ubuntu-22.04-arm ubuntu-26.04-arm windows-11-arm "
+    "windows-11-vs2026-arm macos-15-intel macos-26-intel macos-latest macos-15 macos-26 xcode-27"
+).split()
+
+
+def runner_workflow(runs_on, on="pull_request"):
+    """The plan's `W` with job `run`'s `runs-on` replaced by the given YAML value."""
+    return f"on: {on}\njobs:\n  run:\n    runs-on: {runs_on}\n    steps:\n      - run: 'true'\n"
+
+
+class RunnerTests(Case):
+    def expect_runner(self, runs_on, marker):
+        with self.subTest(runs_on=runs_on):
+            self.expect_findings(runner_workflow(runs_on), finding("a.yml", "pull_request", marker))
+
+    def test_t30_private_network_runner(self):
+        for runs_on in (
+            "'${{ vars.PARCHWELL_RUNNER_LABEL }}'",
+            "'${{vars.parchwell_runner_label}}'",
+            "\"${{ vars['PARCHWELL_RUNNER_LABEL'] }}\"",
+            "['${{ vars.PARCHWELL_RUNNER_LABEL }}']",
+        ):
+            self.expect_runner(runs_on, "runs-on:parchwell-runner")
+
+    def test_t31_other_expressions(self):
+        for runs_on in ("'${{ matrix.os }}'", "'${{ vars.PARCHWELL_RUNNER_LABEL_2 }}'", "'${{ inputs.runner }}'"):
+            self.expect_runner(runs_on, "runs-on:expression")
+
+    def test_t32_mapping(self):
+        for runs_on in ("{group: build-runners}", "{labels: ubuntu-24.04}", "{group: g, labels: [ubuntu-24.04]}"):
+            self.expect_runner(runs_on, "runs-on:mapping")
+
+    def test_t33_unknown_labels(self):
+        for runs_on in ("self-hosted", "Ubuntu-24.04", "ubuntu-20.04", "[ubuntu-24.04, gpu]", "'ubuntu-24.04 '"):
+            self.expect_runner(runs_on, "runs-on:label")
+
+    def test_t34_hosted_labels_pass(self):
+        self.assertEqual(len(HOSTED), 20)
+        for runs_on in (*HOSTED, "[ubuntu-24.04]", "[ubuntu-latest, ubuntu-latest]"):
+            with self.subTest(runs_on=runs_on):
+                self.expect_pass(runner_workflow(runs_on))
+
+    def test_t35_missing_runner(self):
+        self.expect_findings(
+            "on: pull_request\njobs:\n  run:\n    steps:\n      - run: 'true'\n",
+            finding("a.yml", "pull_request", "runs-on:missing"),
+        )
+
+    def test_t36_runner_marker_order(self):
+        steps = "    steps:\n      - run: 'true'\n"
+        text = (
+            "on: pull_request\njobs:\n"
+            f"  a:\n    runs-on: self-hosted\n{steps}"
+            f"  b:\n{steps}"
+            f"  c:\n    runs-on: {{group: g}}\n{steps}"
+            f"  d:\n    runs-on: '${{{{ matrix.os }}}}'\n{steps}"
+            f"  e:\n    runs-on: '${{{{ vars.PARCHWELL_RUNNER_LABEL }}}}'\n{steps}"
+            f"  f:\n    runs-on: [self-hosted, linux]\n{steps}"
+        )
+        self.expect_findings(
+            text,
+            finding(
+                "a.yml",
+                "pull_request",
+                "runs-on:parchwell-runner,runs-on:expression,runs-on:mapping,runs-on:label,runs-on:missing",
+            ),
+        )
+
+    def test_t37_runner_in_a_called_workflow(self):
+        self.put("b.yml", runner_workflow("'${{ vars.PARCHWELL_RUNNER_LABEL }}'", on="workflow_call"))
+        self.expect_findings(
+            "on: pull_request\njobs:\n  call:\n    uses: ./.github/workflows/b.yml\n",
+            finding("a.yml", "pull_request", "reusable:./.github/workflows/b.yml"),
+        )
+
+    def test_t38_private_runner_without_forbidden_trigger_passes(self):
+        on = "{workflow_dispatch: {}, schedule: [{cron: '0 0 * * *'}]}"
+        self.expect_pass(runner_workflow("'${{ vars.PARCHWELL_RUNNER_LABEL }}'", on=on))
+
+    def test_t39_unreadable_runner(self):
+        for runs_on in ("[]", "[[a]]", "[{a: b}]", "{}"):
+            with self.subTest(runs_on=runs_on):
+                self.put("a.yml", runner_workflow(runs_on))
+                code, out, err = self.run_gate()
+                self.assertEqual((code, out), (1, ""), err)
+                prefix = f"{PREFIX}unreadable: .github/workflows/a.yml: "
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertTrue(err.startswith(prefix) and err[len(prefix):].strip(), err)
+
+
 R10_BLOCK = """\
       - name: Check Azure workflow triggers
         if: ${{ !cancelled() }}

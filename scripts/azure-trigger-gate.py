@@ -21,6 +21,41 @@ ENVIRONMENT_MARKERS = {
 }
 LOCAL_CALL = re.compile(r"\./\.github/workflows/[A-Za-z0-9._-]+\.ya?ml")
 LOGIN_ACTION = re.compile(r"^azure/login(@|/|$)", re.IGNORECASE)
+RUNNER_SELECTOR = re.compile(r"vars\s*(\.\s*|\[\s*['\"])parchwell_runner_label\b", re.IGNORECASE)
+# The "Workflow label" column of "Standard GitHub-hosted runners for public repositories"
+# (https://docs.github.com/en/actions/reference/runners/github-hosted-runners, read 2026-12-06).
+# Adding or removing a label changes the contract of this check.
+HOSTED_LABELS = frozenset(
+    (
+        "ubuntu-slim",
+        "ubuntu-latest",
+        "ubuntu-24.04",
+        "ubuntu-22.04",
+        "ubuntu-26.04",
+        "windows-latest",
+        "windows-2025",
+        "windows-2025-vs2026",
+        "windows-2022",
+        "ubuntu-24.04-arm",
+        "ubuntu-22.04-arm",
+        "ubuntu-26.04-arm",
+        "windows-11-arm",
+        "windows-11-vs2026-arm",
+        "macos-15-intel",
+        "macos-26-intel",
+        "macos-latest",
+        "macos-15",
+        "macos-26",
+        "xcode-27",
+    )
+)
+RUNNER_MARKERS = (
+    "runs-on:parchwell-runner",
+    "runs-on:expression",
+    "runs-on:mapping",
+    "runs-on:label",
+    "runs-on:missing",
+)
 AZURE_SECRET = re.compile(r"secrets\s*(\.\s*|\[\s*['\"])(azure|arm)_", re.IGNORECASE)
 
 
@@ -110,6 +145,17 @@ def validate(document):
         check_permissions(job, f"job `{name}`")
         if "uses" in job and not isinstance(job["uses"], str):
             raise Unreadable(f"`uses` of job `{name}` is not a string")
+        if "runs-on" in job:
+            runner = job["runs-on"]
+            valid = (
+                isinstance(runner, str)
+                or (isinstance(runner, list) and runner and all(isinstance(item, str) for item in runner))
+                or (isinstance(runner, dict) and runner)
+            )
+            if not valid:
+                raise Unreadable(
+                    f"`runs-on` of job `{name}` is not a string, a non-empty list of strings or a non-empty mapping"
+                )
     return [event.lower() for event in events], jobs
 
 
@@ -133,6 +179,24 @@ def environment_name(job):
     if isinstance(environment, dict):
         return environment["name"]
     return environment
+
+
+def runner_markers(job):
+    """The `runs-on:` markers of one job (plan R13)."""
+    found = set()
+    runner = job.get("runs-on")
+    if runner is None:
+        if "uses" not in job:
+            found.add("runs-on:missing")
+    elif isinstance(runner, dict):
+        found.add("runs-on:mapping")
+    else:
+        for label in [runner] if isinstance(runner, str) else runner:
+            if "${{" in label:
+                found.add("runs-on:parchwell-runner" if RUNNER_SELECTOR.search(label) else "runs-on:expression")
+            elif label not in HOSTED_LABELS:
+                found.add("runs-on:label")
+    return found
 
 
 def markers(root, relative, chain, context):
@@ -161,6 +225,8 @@ def markers(root, relative, chain, context):
         found_markers.append("azure/login")
     if AZURE_SECRET.search(text):
         found_markers.append("secrets:azure")
+    runner_found = set().union(*(runner_markers(job) for job in jobs.values()))
+    found_markers.extend(marker for marker in RUNNER_MARKERS if marker in runner_found)
     for job in jobs.values():
         uses = job.get("uses")
         if uses is None:
