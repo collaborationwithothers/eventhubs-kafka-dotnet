@@ -47,6 +47,7 @@ internal sealed record ConsumerProcessingPlan
                 "heartbeat.interval.ms" => IntegerInRange(value, 1, 3600000),
                 "max.poll.interval.ms" => IntegerInRange(value, 1, 86400000),
                 "enable.auto.offset.store" => value is "true" or "false",
+                "partition.assignment.strategy" => value is "cooperative-sticky",
                 _ => throw new InvalidOperationException("consumer_setting_not_supported")
             };
             if (!valid) throw new InvalidOperationException("consumer_plan_invalid");

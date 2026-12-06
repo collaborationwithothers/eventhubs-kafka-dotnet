@@ -38,7 +38,12 @@ public sealed class ScenarioOverrideMetadataTests
                 AssertNewEntry(setting, "heartbeat.interval.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.EnrichmentConsumer, "C02", 1, 3_600_000, inventories: ["C02", "C08"]);
                 Assert.Equal(["C08"], setting.OmissionInventoryIds);
             },
-            setting => AssertNewEntry(setting, "partition.assignment.strategy", KafkaScenarioOverrideValueKind.Omission, KafkaClientRole.EnrichmentConsumer, "C08", 0, 0),
+            setting =>
+            {
+                AssertNewEntry(setting, "partition.assignment.strategy", KafkaScenarioOverrideValueKind.String, KafkaClientRole.EnrichmentConsumer, "C07", 0, 0,
+                    allowed: ["cooperative-sticky"], inventories: ["C07", "C08"]);
+                Assert.Equal(["C08"], setting.OmissionInventoryIds);
+            },
             setting => AssertNewEntry(setting, "max.poll.interval.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.EnrichmentConsumer, "C03", 1, 86_400_000),
             setting => AssertNewEntry(setting, "enable.auto.offset.store", KafkaScenarioOverrideValueKind.Boolean, KafkaClientRole.EnrichmentConsumer, "C10", 0, 1),
             setting =>
@@ -67,7 +72,7 @@ public sealed class ScenarioOverrideMetadataTests
             },
             setting => AssertNewEntry(setting, "acks", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "B06", -1, 1000),
             setting => AssertNewEntry(setting, "linger.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "B07", 0, 900_000));
-        Assert.All(settings.Where(setting => setting.Key is not ("connections.max.idle.ms" or "session.timeout.ms" or "heartbeat.interval.ms")), setting => Assert.Empty(setting.OmissionInventoryIds));
+        Assert.All(settings.Where(setting => setting.Key is not ("connections.max.idle.ms" or "session.timeout.ms" or "heartbeat.interval.ms" or "partition.assignment.strategy")), setting => Assert.Empty(setting.OmissionInventoryIds));
     }
 
     [Theory]

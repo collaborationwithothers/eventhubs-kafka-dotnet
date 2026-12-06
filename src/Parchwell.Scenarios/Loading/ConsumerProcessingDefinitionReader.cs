@@ -15,6 +15,9 @@ internal static class ConsumerProcessingDefinitionReader
     private const int C10KillCount = 110;
     private const int C01KillCount = 1;
     private const int StopAfterStartLineMs = 60000;
+    private const int C07StopAfterStartLineMs = 180000;
+    private const int C07OverlapAfterStartLineMs = 60000;
+    private const int C07WindowMs = 900000;
     private const int SubjectInstances = 2;
     private const string SubjectInstanceId = "c06-subject";
     private const string WitnessInstanceId = "c06-witness";
@@ -26,13 +29,14 @@ internal static class ConsumerProcessingDefinitionReader
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id is "C18" or "C02";
+        var isOverlapItem = definition.Id == "C07";
         var isStaticItem = definition.Id == "C06";
         var isCrashLoopItem = definition.Id == "C04";
         var modes = Modes(definition.Id);
-        var declares = isKillItem || isStopItem || isStaticItem || isCrashLoopItem || modes.Count != 0;
+        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || modes.Count != 0;
         if (node is null)
         {
             if (declares)
@@ -56,7 +60,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_shape", "Expected exactly the window_ms, completion_deadline_ms and configurations fields.");
             return null;
         }
-        var windowMs = isCrashLoopItem ? C04WindowMs : WindowMs;
+        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : WindowMs;
         if (windowNode is not ScalarNode { IsPlain: true } window || window.Value != windowMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(windowNode, Root + ".window_ms", "consumer_processing_literal", $"The window must be {windowMs} milliseconds.");
         if (deadlineNode is not ScalarNode { IsPlain: true, Value: "30000" })
@@ -74,6 +78,7 @@ internal static class ConsumerProcessingDefinitionReader
         var staticMemberships = ImmutableDictionary.CreateBuilder<string, ConsumerStaticMembershipDeclaration>(StringComparer.Ordinal);
         var debugContexts = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.Ordinal);
         var pauses = ImmutableDictionary.CreateBuilder<string, ConsumerPauseDeclaration>(StringComparer.Ordinal);
+        var overlaps = ImmutableDictionary.CreateBuilder<string, ConsumerOverlapDeclaration>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -85,6 +90,11 @@ internal static class ConsumerProcessingDefinitionReader
             if (isStopItem)
             {
                 ReadStopEntry(validation, definition.Id, id, entry, path, stops);
+                continue;
+            }
+            if (isOverlapItem)
+            {
+                ReadOverlapEntry(validation, id, entry, path, stops, overlaps, subjectInstances);
                 continue;
             }
             if (isCrashLoopItem)
@@ -121,8 +131,9 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_experiment", "Repeats, faults, gate, roles, measures and overrides must equal the fixed experiment.");
         return new ConsumerProcessingDefinition(windowMs, CompletionDeadlineMs, slowMessages.ToImmutable(), killCounts.ToImmutable())
         {
-            EveryMemberSettings = definition.Id == "C02",
+            EveryMemberSettings = definition.Id is "C02" or "C07",
             Stops = stops.ToImmutable(),
+            Overlaps = overlaps.ToImmutable(),
             SubjectInstances = subjectInstances.ToImmutable(),
             StaticMemberships = staticMemberships.ToImmutable(),
             DebugContexts = debugContexts.ToImmutable(),
@@ -160,6 +171,7 @@ internal static class ConsumerProcessingDefinitionReader
         ("C06", _) => ["EnrichmentConsumer:session.timeout.ms=120000"],
         ("C04", "C1") => ["EnrichmentConsumer:session.timeout.ms=6000"],
         ("C02", "C1") => ["EnrichmentConsumer:heartbeat.interval.ms=10000"],
+        ("C07", "C1") => ["EnrichmentConsumer:partition.assignment.strategy=cooperative-sticky"],
         _ => []
     };
 
@@ -193,6 +205,33 @@ internal static class ConsumerProcessingDefinitionReader
         if (modeNode is not ScalarNode { IsPlain: true, Value: var mode } || !StringComparer.Ordinal.Equals(mode, expectedMode))
             validation.Error(modeNode, path + ".stop.shutdown_mode", "consumer_processing_literal", $"The shutdown mode must be {expectedMode}.");
         stops[id] = new ConsumerStopDeclaration(StopAfterStartLineMs, expectedMode);
+    }
+
+    // C07: an entry holds exactly stop, overlap and subject_instances. The stop is read as C18's and C02's are, with its own literal. The overlap holds exactly after_start_line_ms.
+    private static void ReadOverlapEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, ConsumerStopDeclaration>.Builder stops,
+        ImmutableDictionary<string, ConsumerOverlapDeclaration>.Builder overlaps, ImmutableDictionary<string, int>.Builder subjectInstances)
+    {
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 3 ||
+            !entryMap.Fields.TryGetValue("stop", out var stopNode) || stopNode is not MapNode stopMap || stopMap.Fields.Count != 2 ||
+            !stopMap.Fields.TryGetValue("after_start_line_ms", out var afterNode) || !stopMap.Fields.TryGetValue("shutdown_mode", out var modeNode) ||
+            !entryMap.Fields.TryGetValue("overlap", out var overlapNode) || overlapNode is not MapNode overlapMap || overlapMap.Fields.Count != 1 ||
+            !overlapMap.Fields.TryGetValue("after_start_line_ms", out var overlapAfterNode) ||
+            !entryMap.Fields.TryGetValue("subject_instances", out var instancesNode))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly stop with the after_start_line_ms and shutdown_mode fields, overlap with the after_start_line_ms field, and subject_instances.");
+            return;
+        }
+        if (afterNode is not ScalarNode { IsPlain: true, Value: "180000" })
+            validation.Error(afterNode, path + ".stop.after_start_line_ms", "consumer_processing_literal", "The stop must come 180000 milliseconds after the start line.");
+        if (modeNode is not ScalarNode { IsPlain: true, Value: "close" })
+            validation.Error(modeNode, path + ".stop.shutdown_mode", "consumer_processing_literal", "The shutdown mode must be close.");
+        if (overlapAfterNode is not ScalarNode { IsPlain: true, Value: "60000" })
+            validation.Error(overlapAfterNode, path + ".overlap.after_start_line_ms", "consumer_processing_literal", "The second subject instance must start 60000 milliseconds after the start line.");
+        if (instancesNode is not ScalarNode { IsPlain: true, Value: "2" })
+            validation.Error(instancesNode, path + ".subject_instances", "consumer_processing_literal", "The number of subject instances must be 2.");
+        stops[id] = new ConsumerStopDeclaration(C07StopAfterStartLineMs, "close");
+        overlaps[id] = new ConsumerOverlapDeclaration(C07OverlapAfterStartLineMs);
+        subjectInstances[id] = SubjectInstances;
     }
 
     // C06: an entry holds exactly stop, subject_instances and debug, and C1 also static_membership with exactly subject and witness.
