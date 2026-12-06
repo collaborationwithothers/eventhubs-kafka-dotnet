@@ -61,6 +61,7 @@ public sealed class ConsumerProcessingWorkerTests
 
     [Theory]
     [InlineData("C18", null)]
+    [InlineData("C02", null)]
     [InlineData("C06", null)]
     [InlineData("C04", null)]
     [InlineData("C19", "consumer_identity_invalid")]

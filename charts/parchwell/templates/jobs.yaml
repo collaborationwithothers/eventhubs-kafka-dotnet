@@ -190,7 +190,7 @@ spec:
             - name: Verifier__ConsumerRecordContainer
               value: consumer-record
             {{- end }}
-            {{- if and $consumer (eq $mode "verify") (has $.Values.scenario_id (list "C18" "C06")) }}
+            {{- if and $consumer (eq $mode "verify") (has $.Values.scenario_id (list "C18" "C06" "C02")) }}
             - name: Verifier__ConsumerSubjectProcessEndUtc
               value: {{ $r.consumer_subject_process_end_utc | quote }}
             - name: Verifier__ConsumerSubjectPodUid

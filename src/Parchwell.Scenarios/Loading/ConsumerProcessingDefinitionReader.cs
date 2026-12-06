@@ -26,9 +26,9 @@ internal static class ConsumerProcessingDefinitionReader
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause).
         var isKillItem = definition.Id is "C10" or "C01";
-        var isStopItem = definition.Id == "C18";
+        var isStopItem = definition.Id is "C18" or "C02";
         var isStaticItem = definition.Id == "C06";
         var isCrashLoopItem = definition.Id == "C04";
         var modes = Modes(definition.Id);
@@ -84,7 +84,7 @@ internal static class ConsumerProcessingDefinitionReader
             }
             if (isStopItem)
             {
-                ReadStopEntry(validation, id, entry, path, stops);
+                ReadStopEntry(validation, definition.Id, id, entry, path, stops);
                 continue;
             }
             if (isCrashLoopItem)
@@ -121,6 +121,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_experiment", "Repeats, faults, gate, roles, measures and overrides must equal the fixed experiment.");
         return new ConsumerProcessingDefinition(windowMs, CompletionDeadlineMs, slowMessages.ToImmutable(), killCounts.ToImmutable())
         {
+            EveryMemberSettings = definition.Id == "C02",
             Stops = stops.ToImmutable(),
             SubjectInstances = subjectInstances.ToImmutable(),
             StaticMemberships = staticMemberships.ToImmutable(),
@@ -158,6 +159,7 @@ internal static class ConsumerProcessingDefinitionReader
         ("C01", "C1") => ["EnrichmentConsumer:session.timeout.ms=45000"],
         ("C06", _) => ["EnrichmentConsumer:session.timeout.ms=120000"],
         ("C04", "C1") => ["EnrichmentConsumer:session.timeout.ms=6000"],
+        ("C02", "C1") => ["EnrichmentConsumer:heartbeat.interval.ms=10000"],
         _ => []
     };
 
@@ -175,8 +177,8 @@ internal static class ConsumerProcessingDefinitionReader
         killCounts[id] = expected;
     }
 
-    // C18: an entry holds exactly stop, a mapping with exactly after_start_line_ms and shutdown_mode.
-    private static void ReadStopEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, ConsumerStopDeclaration>.Builder stops)
+    // C18 and C02: an entry holds exactly stop, a mapping with exactly after_start_line_ms and shutdown_mode.
+    private static void ReadStopEntry(NodeValidation validation, string item, string id, InputNode entry, string path, ImmutableDictionary<string, ConsumerStopDeclaration>.Builder stops)
     {
         if (entry is not MapNode entryMap || entryMap.Fields.Count != 1 || !entryMap.Fields.TryGetValue("stop", out var stopNode) ||
             stopNode is not MapNode stopMap || stopMap.Fields.Count != 2 ||
@@ -185,7 +187,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(entry, path, "consumer_processing_shape", "Expected exactly one stop with the after_start_line_ms and shutdown_mode fields.");
             return;
         }
-        var expectedMode = id == "C0" ? "close" : "dispose";
+        var expectedMode = item == "C02" || id == "C0" ? "close" : "dispose";
         if (afterNode is not ScalarNode { IsPlain: true, Value: "60000" })
             validation.Error(afterNode, path + ".stop.after_start_line_ms", "consumer_processing_literal", "The stop must come 60000 milliseconds after the start line.");
         if (modeNode is not ScalarNode { IsPlain: true, Value: var mode } || !StringComparer.Ordinal.Equals(mode, expectedMode))

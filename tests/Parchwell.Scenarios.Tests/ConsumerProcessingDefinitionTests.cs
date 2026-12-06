@@ -167,7 +167,7 @@ public sealed class ConsumerProcessingDefinitionTests
 
     private const string DefinitionD = """
         schema_version: 1
-        id: C02
+        id: C05
         baseline: Parchwell.Kafka
         roles:
           - LoadGenProducer
@@ -222,7 +222,7 @@ public sealed class ConsumerProcessingDefinitionTests
     {
         try
         {
-            var loaded = await Load("C02", yaml, Text("scenarios/profiles/saturation-ramp.yaml"), "saturation-ramp");
+            var loaded = await Load("C05", yaml, Text("scenarios/profiles/saturation-ramp.yaml"), "saturation-ramp");
             using var services = ScenarioTestData.Provider(KafkaClientRole.LoadGenProducer, KafkaClientRole.EnrichmentConsumer);
             new ScenarioResolver(services.GetRequiredService<KafkaConfigurationFactory>()).Resolve(loaded);
             return "";

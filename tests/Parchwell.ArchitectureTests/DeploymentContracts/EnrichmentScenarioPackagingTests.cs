@@ -18,6 +18,7 @@ public sealed class EnrichmentScenarioPackagingTests
     [InlineData("C10")]
     [InlineData("C01")]
     [InlineData("C18")]
+    [InlineData("C02")]
     [InlineData("C06")]
     [InlineData("C04")]
     public void Given_EnrichmentProject_When_ContentIsRead_Then_EveryConsumerScenarioIsPublished(string scenario)

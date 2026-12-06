@@ -34,6 +34,7 @@ public sealed class ChartContractTests
             value => Assert.Equal("B06", value.GetString()),
             value => Assert.Equal("B07", value.GetString()),
             value => Assert.Equal("C01", value.GetString()),
+            value => Assert.Equal("C02", value.GetString()),
             value => Assert.Equal("C03", value.GetString()),
             value => Assert.Equal("C04", value.GetString()),
             value => Assert.Equal("C06", value.GetString()),
