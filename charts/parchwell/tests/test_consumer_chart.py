@@ -24,8 +24,6 @@ SUBJECT_ENV = {'Verifier__ConsumerSubjectProcessEndUtc': ('value', SUBJECT_END_U
 # Runtime values of the C07 verify Job only (plan c07-run 3A.5), from overlap-start.json.
 OVERLAP_STARTED_UTC = '2026-12-07T10:01:00Z'
 OVERLAP_VALUES = {'consumer_overlap_confirmed': 'true', 'consumer_overlap_started_utc': OVERLAP_STARTED_UTC}
-OVERLAP_ENV = {'Verifier__ConsumerOverlapConfirmed': ('value', 'true'),
-               'Verifier__ConsumerOverlapStartedUtc': ('value', OVERLAP_STARTED_UTC)}
 OPTIONS_FILE = 'src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingOptions.cs'
 PROGRAM_FILE = 'src/Parchwell.Enrichment/Program.cs'
 # Names the worker reads, in the order of plan section 3.4 rule 5.
