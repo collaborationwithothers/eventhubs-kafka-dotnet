@@ -66,3 +66,5 @@ Each rule applies when the plan has the case it names. The plan-check skill veri
    - (e) the line `The evaluation is not run if that count is unaffordable.`
 
    The plan proposes no run when fewer distinct cases exist than (c) needs, or when (d) exceeds a spend cap that the plan's authorities set; it states the shortfall and lists the choice under "Open questions for Hari". Otherwise Hari's approval of the plan, which states the count and its cost, is the judgement that the count is affordable. Hari's example: "about 35 all-pass cases for a 90% lower bound at 95% confidence" ([#697 decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) item 2). Basis: [#720](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720).
+
+7. **Repeat timeline.** When the plan sets or changes a scenario's configurations, kill or stop sequence, load duration or member windows, it carries the `Repeat timeline:` field of docs/agents/factory.md "Plan template", filled as that field states.
