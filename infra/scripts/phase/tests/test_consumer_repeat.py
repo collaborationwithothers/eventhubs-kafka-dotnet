@@ -1106,19 +1106,32 @@ class C06SuccessorTests(unittest.TestCase):
 
     def test_a_torn_read_of_the_state_file_is_retried_and_an_unreadable_file_is_a_safety_stop(self):
         # The main thread rewrites phase-status.json in place, so the stop thread can read it half written.
+        # The lock keeps this test's real reads and writes apart, so only the three injected tears can fail a read.
         failures = {'left': 3}
+        reads = []
+        file_lock = threading.Lock()
         saved = consumer_repeat.ConsumerRepeats.safety_stop
+        saved_save_state = phase.Phase.save_state
 
         def torn(instance):
             if failures['left'] > 0 and threading.current_thread() is not threading.main_thread():
                 failures['left'] -= 1
+                reads.append('torn')
                 raise phase.Failure('torn')
-            return saved(instance)
+            with file_lock:
+                if threading.current_thread() is not threading.main_thread():
+                    reads.append('read')
+                return saved(instance)
 
-        with patch.object(consumer_repeat, 'SAFETY_READ_RETRY_SECONDS', 0):
+        def locked_save_state(instance, *args, **kwargs):
+            with file_lock:
+                return saved_save_state(instance, *args, **kwargs)
+
+        with patch.object(consumer_repeat, 'SAFETY_READ_RETRY_SECONDS', 0), patch.object(phase.Phase, 'save_state', locked_save_state):
             self.assertEqual(0, self.run_repeats(extra=[patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop', torn)]))
         self.assertEqual(2, self.fake.subject_applies)  # the successor was applied after the retries
         self.assertEqual(0, failures['left'])
+        self.assertEqual(['torn', 'torn', 'torn', 'read'], reads)  # only the injected tears failed a read
         self.setUp()
 
         def unreadable(instance):
