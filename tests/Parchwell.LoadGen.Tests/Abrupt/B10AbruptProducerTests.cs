@@ -660,7 +660,7 @@ public sealed class B10AbruptProducerTests
         _ = DateTimeOffset.ParseExact(root.GetProperty("clock_utc").GetString()!, "O", CultureInfo.InvariantCulture);
         var firstChance = root.GetProperty("first_chance").EnumerateArray().ToArray();
         Assert.InRange(firstChance.Length, 1, 16);
-        // The event fires again for each rethrow of the same exception, so the guard exception can appear more than once.
+        // Observed locally: the event fires again for each rethrow of the same exception, so the guard exception can appear more than once.
         bool IsGuard(JsonElement item) => item.GetProperty("type").GetString() == "System.IO.InvalidDataException" &&
             item.GetProperty("message").GetString()!.StartsWith("b10_abrupt_guard_failed", StringComparison.Ordinal);
         Assert.Contains(firstChance, IsGuard);
@@ -685,7 +685,7 @@ public sealed class B10AbruptProducerTests
     public async Task Given_ExceptionsOutsideTheCallFlow_When_DescribingFirstRun_Then_FirstChanceListOmitsThem()
     {
         await using var fixture = new Fixture(); fixture.StartReports();
-        // A handler registered by an earlier call must not leak: this call's own flow throws before the call.
+        // This test's own flow throws before the call, so that exception must not appear in the list.
         try { throw new InvalidOperationException("synthetic_before_call"); } catch (InvalidOperationException) { }
         fixture.Native.OnProduce = (_, callback) =>
         {
