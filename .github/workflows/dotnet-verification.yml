@@ -278,6 +278,23 @@ jobs:
           BUILD_FILE_GATE_RESULT: ${{ needs.build-file-gate.result }}
           MUTATION_QUALIFICATION_RESULT: ${{ needs.mutation-qualification.result }}
         run: python3 -I scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT" "mutation-qualification=$MUTATION_QUALIFICATION_RESULT"
+      - name: Check Azure workflow triggers
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel_name=pyyaml-6.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+          mkdir -p "$RUNNER_TEMP/azure-trigger-gate-wheel"
+          wheel="$RUNNER_TEMP/azure-trigger-gate-wheel/$wheel_name"
+          curl --fail --silent --show-error --location --proto '=https' --output "$wheel" "https://files.pythonhosted.org/packages/8b/9d/b3589d3877982d4f2329302ef98a8026e7f4443c765c46cfecc8858c6b4b/$wheel_name"
+          printf '%s  %s\n' ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc "$wheel" | sha256sum --check --strict
+          python3 -I -m venv "$RUNNER_TEMP/azure-trigger-gate"
+          "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I -m pip install --no-index --no-deps --disable-pip-version-check "$wheel"
+          "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I scripts/azure-trigger-gate.py
+      - name: Test the Azure trigger gate
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I -m unittest discover -s scripts/tests -p test_azure_trigger_gate.py -v
       - name: Test the verifier test gate
         run: python3 -I -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v
       - name: Test the aggregate checker
