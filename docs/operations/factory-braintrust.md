@@ -4,6 +4,24 @@ A repository startup hook starts a local metadata receiver and a Braintrust forw
 
 This is the [approved startup plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7454896644) for the [factory telemetry issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682). The prior [documentation implementation](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/777#issuecomment-7454606843) had no local listener. Its exporter received connection refusals, so that session has no usable capture.
 
+## Publish a closed local session
+
+The local publisher takes one validated session-usage manifest for Claude Code local, Codex local or Antigravity local. It writes a private preview by default. Publishing is opt-in and requires exact Braintrust readback before it reports success. This procedure follows the [approved local publisher plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7459679846).
+
+Create an owner-only directory outside this repository and every worktree for receipts. Keep a separate regular JSON connection file there with mode `0600` and exactly `api_url`, `project_id` and `api_key`. The URL must be `https://api-eu.braintrust.dev`; the project ID is the dedicated pilot's UUID. Never place that file or a native export in the repository, a worktree, a model prompt or a public issue comment. The publisher checks the project ID, exact name `factory-telemetry-pilot` and absence of a deletion timestamp before insertion.
+
+```sh
+python3 scripts/publish-session-usage.py --manifest /absolute/private/manifest.json --connection-file /absolute/private/braintrust.json --receipt-dir /absolute/private/receipts --task-id public-factory-task
+```
+
+Inspect the generated `preview` receipt privately. It contains the exact proposed metadata events and no credential. Then add `--publish` to the same command only when that projection is appropriate to store. The publisher invokes the committed collector once per command. A single invocation accepts one session, with at most eight declared agents. Its receipt uses a new name and never overwrites an earlier one.
+
+The publisher sends one task wrapper and one agent summary per reported agent. Native session and agent IDs, prompt and response bodies, paths, costs and unknown report fields never enter the event projection. A known native child link becomes an opaque parent span link. An unknown parent remains unlinked, with `parent_link_status` set to `unknown`. Null usage values remain null in metadata and have no numeric metric. The `factory_*` metrics are agent summary counts; they are not native response-level large language model traces. An incomplete collector report stays `observed_window` with its reasons and cannot establish whole-session coverage.
+
+Before any network request, a publish invocation creates an owner-only diagnostic file beside the receipt. The file holds only the sanitized event projection, validated acknowledgement row IDs, measured readback counts and a fixed mismatch description. It contains no prompt, response, credential, cursor value or returned user identifier. The projection is limited to 128 KiB and the complete diagnostic to 256 KiB. A missing or oversized diagnostic yields `diagnostic_error`, stops further network work and cannot count as delivery. Keep the diagnostic and receipt outside the repository and all worktrees.
+
+After one insertion, the publisher checks acknowledged row IDs against an exact-run SQL readback, including span graph, metadata, metrics and empty content columns. It follows a bounded Braintrust cursor to a terminal page. For a wrapper or unlinked child, a returned null parent list represents the same absent edge as an empty list; linked agents still require their exact parent. It permits at most ten pages per traversal, five short traversals and fifteen read requests total. It never retries insertion. Only `verified` with `readback_verified=true` and a terminal readback establishes storage for that run. `publish_unconfirmed`, `readback_mismatch` and `diagnostic_error` leave it unverified. The receipt reports the measured read count; the diagnostic preserves the first fixed mismatch without an additional service query. Public reporting may include only aggregate counts, coverage and whether readback was verified.
+
 ## Enable the dedicated environment
 
 After the protected startup pull request merges to `main`, set `FACTORY_TELEMETRY_CAPTURE=1` in the existing `telemetry-682-probe` Claude Cloud environment. Keep its existing Braintrust Network secret. Do not put a Braintrust credential in a normal environment variable or in the repository. The receiver binds only to `127.0.0.1:4318`; the forwarder reads the project configuration from `BRAINTRUST_API_URL` and `BRAINTRUST_PROJECT_ID` and accepts only the approved EU host and `factory-telemetry-pilot` project.
