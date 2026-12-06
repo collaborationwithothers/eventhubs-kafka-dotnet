@@ -2,7 +2,7 @@
 
 The first closed Claude Cloud factory trace reached Braintrust but left model requests unmatched. A later diagnostic launched the chat title as its first request and never reached a final answer. This pull request adds a precise UI launch and close procedure, then qualifies one fresh read-only factory session without excluding unexplained usage.
 
-Revision: R1. Date: 2026-12-06. Base main commit: `6a91cbc0b90bfba64cf01cd45ea0c0c1a18694d3`.
+Revision: R2. Date: 2026-12-06. Base main commit: `6a91cbc0b90bfba64cf01cd45ea0c0c1a18694d3`.
 
 ## Goal and authority
 
@@ -22,7 +22,7 @@ Append this subsection to `docs/operations/factory-braintrust.md` after its curr
 
 ### Repeat the closed-session source check
 
-> The earlier query-source diagnostic used a command-line description as the first chat request and did not complete its task. For this repeat, open the new-session screen at `claude.ai/code`. Select exactly this repository at `main` and `telemetry-682-probe` before sending a message. Use a single-repository chat outside a Claude Project thread. Do not launch with `claude --cloud <description>`: its description is submitted as a request and is not the frozen task below. Do not reuse a prior chat or a run ID. If the UI cannot show the selected repository, ref and environment before the first message, stop without starting the attempt.
+> The earlier query-source diagnostic used a command-line description as the first chat request and did not complete its task. For this repeat, open the new-session screen at `claude.ai/code`. Select exactly this repository at `main` and `telemetry-682-probe` before sending a message. Use a single-repository chat outside a Claude Project thread. Do not launch with `claude --cloud <description>`: its description is submitted as a request and is not the frozen task below. Do not reuse a prior chat or a run ID. If the UI cannot show the selected repository, ref and environment before the first message, stop without sending a message and consume the one attempt.
 >
 > First send only: `Run python3 .claude/hooks/factory-telemetry.py status and report its JSON. Make no file change, GitHub write or workflow dispatch.` Require `status=ready`, both readiness flags true, the source commit equal to the independently observed `main` commit, and a new run ID. Independently hash the hosted session ID using the runbook's existing normalization and compare it with the receipt. A failed ready check consumes the attempt; send no task request.
 >
@@ -62,7 +62,7 @@ If the documentation check rejects an existing fixture, retain its assertions an
 
 ## Deployment assumptions
 
-The existing hook's prior closed qualification was observed in a fresh idle single-repository hosted chat, not under load. It proved local drain and Braintrust storage but not complete model-source reconciliation. The failed later diagnostic was started through the CLI and did not finish; it does not test the new UI route. The UI environment selector is documented, but its availability for this account and the live response inventory are checked only during the bounded attempt. A missing selector or native source consumes or prevents that attempt as specified and makes no success claim. No new deployed code or package is assumed by this documentation pull request.
+The existing hook's prior closed qualification was observed in a fresh idle single-repository hosted chat, not under load. It proved local drain and Braintrust storage but not complete model-source reconciliation. The failed later diagnostic was started through the CLI and did not finish; it does not test the new UI route. On 2026-12-06, a read-only preflight in this account's authenticated Claude Code new-session screen selected `telemetry-682-probe` and observed the environment, `collaborationwithothers/eventhubs-kafka-dotnet` repository and `main` branch displayed together before any prompt. No message was sent and no session was launched. This settles selector availability at preflight time only. The live attempt rechecks selection and capture readiness; a missing selector or native source consumes that attempt and makes no success claim. The response inventory remains a runtime diagnostic with an explicit incomplete result if any join fails. No new deployed code or package is assumed by this documentation pull request.
 
 ## Acceptance commands and evidence
 
