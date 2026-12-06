@@ -29,6 +29,8 @@ After acting, post one comment on the issue headed `## Control action`, stating 
 
 When you ask, post a comment on the issue that starts with `**Decision needed:**`, and give the point at which waiting starts to cost time with your recommendation. When a finding or question falls under docs/agents/factory.md "Control session" "Engineering choices", decide it yourself and record it as that rule sets, instead of asking. An item on the ask list is never an engineering choice.
 
+Before you bring Hari a question about a live fact, or a plan whose open question or deployment assumption concerns one, apply docs/agents/factory.md "Item lifecycle" step 1 "Live facts" yourself. Where that rule keeps the fact from Hari, send your reads to the session that raised it, or send the plan for revision under "Plan revisions" below with them.
+
 Worked cases from issues #404 and #651:
 
 | Case | Action |
