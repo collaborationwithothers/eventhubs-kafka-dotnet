@@ -2,6 +2,7 @@
 """Publish a closed local session's verified usage summary to Braintrust."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ PROJECT_NAME = "factory-telemetry-pilot"
 ADAPTERS = {"claude-local", "codex-local", "antigravity-local"}
 TASK = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 MODEL = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
+SAFE_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 UUID = re.compile(r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[1-8][a-fA-F0-9]{3}-[89aAbB][a-fA-F0-9]{3}-[a-fA-F0-9]{12}\Z")
 USAGE = (
     "model_steps", "user_requests", "input_tokens", "output_tokens",
@@ -32,13 +34,12 @@ REASONS = {
 }
 CONTENT = ("input", "output", "expected", "error", "tags")
 SELECT = "id,span_id,root_span_id,span_parents,span_attributes,metadata,metrics,input,output,expected,error,tags"
+PROJECTION_BYTES = 131072
+DIAGNOSTIC_BYTES = 262144
+MISSING = object()
 
 
 class InvalidSource(Exception):
-    pass
-
-
-class ProjectMismatch(Exception):
     pass
 
 
@@ -47,6 +48,10 @@ class PublishUnconfirmed(Exception):
 
 
 class ReadbackMismatch(Exception):
+    pass
+
+
+class DiagnosticError(Exception):
     pass
 
 
@@ -314,20 +319,125 @@ def connection(path, roots):
     value = read_file(private_path(path, roots), 64 * 1024)
     exact_object(value, ("api_url", "project_id", "api_key"))
     if value["api_url"] != HOST or not isinstance(value["project_id"], str) or not UUID.fullmatch(value["project_id"]):
-        raise ProjectMismatch
+        raise InvalidSource
     if not isinstance(value["api_key"], str) or not value["api_key"]:
-        raise ProjectMismatch
+        raise InvalidSource
     return value
 
 
-def verify_project(settings):
-    status, body, _headers = request_json(
-        "GET", f"{HOST}/v1/project/{settings['project_id']}", None, settings["api_key"])
-    if status != 200 or not isinstance(body, dict):
-        raise ProjectMismatch
-    if (body.get("id") != settings["project_id"] or body.get("name") != PROJECT_NAME
-            or "deleted_at" not in body or body["deleted_at"] is not None):
-        raise ProjectMismatch
+def canonical_json(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                      allow_nan=False).encode("utf-8")
+
+
+def observed(value=MISSING, *, no_response=False, cursor=False, count=False):
+    if no_response:
+        return {"present": None, "type": None, "numeric_count": None, "sha256": None}
+    if value is MISSING:
+        return {"present": False, "type": "missing", "numeric_count": None, "sha256": None}
+    if value is None:
+        kind = "null"
+    elif type(value) is bool:
+        kind = "boolean"
+    elif type(value) in (int, float):
+        kind = "number"
+    elif isinstance(value, str):
+        kind = "string"
+    elif isinstance(value, list):
+        kind = "array"
+    elif isinstance(value, dict):
+        kind = "object"
+    else:
+        kind = "string"
+    digest = None
+    if not cursor:
+        try:
+            digest = hashlib.sha256(canonical_json(value)).hexdigest()
+        except (TypeError, ValueError, OverflowError, UnicodeError):
+            pass
+    numeric = value if count and type(value) is int and value >= 0 else None
+    return {"present": True, "type": kind, "numeric_count": numeric, "sha256": digest}
+
+
+def finding(category, field, event_index=None, value=MISSING, *,
+            no_response=False, cursor=False, count=False):
+    return {
+        "category": category, "field": field, "event_index": event_index,
+        "observed": observed(value, no_response=no_response, cursor=cursor, count=count),
+    }
+
+
+def write_diagnostic(directory, name, document, *, initial=False):
+    data = canonical_json(document)
+    if len(data) > DIAGNOSTIC_BYTES:
+        raise DiagnosticError
+    path = directory / name
+    if initial:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as target:
+                target.write(data)
+                target.flush()
+                os.fsync(target.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return path
+    temporary = directory / f".{name}.{uuid.uuid4().hex}.tmp"
+    try:
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as target:
+            target.write(data)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return path
+
+
+class Diagnostic:
+    def __init__(self, directory, run_id, events):
+        self.directory = directory
+        self.name = f"{run_id}.diagnostic.json"
+        self.created = False
+        self.document = {
+            "version": 1, "run_id": run_id, "publication_status": "pending",
+            "projected_events": events, "acknowledged_row_ids": None,
+            "expected_rows": len(events), "observed_rows": None,
+            "read_queries": 0, "mismatch": None,
+            "backend_added_field_names": [], "backend_added_omitted_count": 0,
+        }
+        self.persist()
+
+    def persist(self):
+        try:
+            write_diagnostic(self.directory, self.name, self.document,
+                             initial=not self.created)
+        except (OSError, ValueError, TypeError, DiagnosticError) as error:
+            raise DiagnosticError from error
+        self.created = True
+
+    def fail(self, status, mismatch):
+        self.document["publication_status"] = status
+        self.document["mismatch"] = mismatch
+        self.persist()
+
+    def record_backend_names(self, rows):
+        names = self.document["backend_added_field_names"]
+        for row in rows:
+            attributes = row.get("span_attributes") if isinstance(row, dict) else None
+            if not isinstance(attributes, dict):
+                continue
+            for key in attributes:
+                if key == "name" or key in names:
+                    continue
+                if (not isinstance(key, str) or not SAFE_ID.fullmatch(key)
+                        or len(names) >= 16):
+                    self.document["backend_added_omitted_count"] += 1
+                else:
+                    names.append(key)
+        names.sort()
 
 
 def acknowledged_ids(body, count):
@@ -335,70 +445,177 @@ def acknowledged_ids(body, count):
         raise PublishUnconfirmed
     ids = body["row_ids"]
     if not isinstance(ids, list) or len(ids) != count or any(
-            not isinstance(value, str) or not value for value in ids):
+            not isinstance(value, str) or not SAFE_ID.fullmatch(value) for value in ids):
         raise PublishUnconfirmed
     if len(set(ids)) != count:
         raise PublishUnconfirmed
     return ids
 
 
-def matching_rows(rows, events, acknowledged):
-    if not isinstance(rows, list) or len(rows) > len(events):
-        return False
-    if any(not isinstance(row, dict) or not isinstance(row.get("id"), str) for row in rows):
-        return False
-    by_id = {row["id"]: row for row in rows}
-    if len(by_id) != len(rows) or not set(by_id).issubset(acknowledged):
-        return False
-    for event, row_id in zip(events, acknowledged):
-        row = by_id.get(row_id)
-        if row is None:
-            continue
-        if any(row.get(key) != event[key] for key in (
-                "span_id", "root_span_id", "span_parents", "metadata", "metrics")):
-            return False
-        attributes = row.get("span_attributes")
-        if not isinstance(attributes, dict) or attributes.get("name") != event["span_attributes"]["name"]:
-            return False
-        if any(row.get(key) is not None for key in CONTENT):
-            return False
-    return True
+def compare_exact(expected, actual, field, index):
+    if isinstance(expected, dict):
+        if not isinstance(actual, dict):
+            return finding("field_mismatch", field, index, actual)
+        for key in expected:
+            if key not in actual:
+                return finding("field_mismatch", f"{field}.{key}", index)
+        if set(actual) != set(expected):
+            enclosure = "metadata" if field.startswith("metadata") else "metrics"
+            return finding("field_mismatch", enclosure, index, actual)
+        for key, value in expected.items():
+            mismatch = compare_exact(value, actual[key], f"{field}.{key}", index)
+            if mismatch:
+                return mismatch
+        return None
+    if type(actual) is not type(expected) or actual != expected:
+        metric = field.startswith("metrics.") or (
+            field.startswith("metadata.usage.") and field.rsplit(".", 1)[-1] in USAGE)
+        return finding("field_mismatch", field, index, actual, count=metric)
+    return None
 
 
-def exact_readback(settings, run_id, events, acknowledged):
-    query = (f"SELECT {SELECT} FROM project_logs('{settings['project_id']}') "
-             f"WHERE metadata.pilot_run_id='{run_id}' LIMIT {len(events) + 1}")
-    for attempt in range(5):
-        if attempt:
-            time.sleep(2)
-        status, body, headers = request_json(
-            "POST", f"{HOST}/btql", {"query": query, "fmt": "json"}, settings["api_key"])
-        if status != 200 or not isinstance(body, dict) or "data" not in body:
-            raise ReadbackMismatch
-        if ({"x-bt-cursor", "x-amz-meta-bt_cursor"} & set(headers)
-                or {"cursor", "next_cursor"} & set(body)):
-            raise ReadbackMismatch
-        rows = body["data"]
-        if not isinstance(rows, list) or len(rows) > len(events):
-            raise ReadbackMismatch
-        if not matching_rows(rows, events, acknowledged):
-            raise ReadbackMismatch
-        if len(rows) < len(events):
-            continue
-        return
+def compare_page(rows, events, acknowledged, seen_ids):
+    by_id = {row_id: index for index, row_id in enumerate(acknowledged)}
+    indexed = []
+    for row in rows:
+        if not isinstance(row, dict):
+            return finding("query_shape", "query.data", value=row)
+        row_id = row.get("id", MISSING)
+        if not isinstance(row_id, str) or row_id not in by_id or row_id in seen_ids:
+            return finding("row_id", "row.id", value=row_id)
+        seen_ids.add(row_id)
+        indexed.append((by_id[row_id], row))
+    for index, row in sorted(indexed):
+        event = events[index]
+        for key in ("span_id", "root_span_id", "span_parents"):
+            actual = row.get(key, MISSING)
+            expected = event[key]
+            if key == "span_parents" and expected == [] and (
+                    index == 0 or event["metadata"].get("parent_link_status") == "unknown"):
+                if actual is None or actual == []:
+                    continue
+            if type(actual) is not type(expected) or actual != expected:
+                return finding("field_mismatch", key, index, actual)
+        attributes = row.get("span_attributes", MISSING)
+        name = attributes.get("name", MISSING) if isinstance(attributes, dict) else attributes
+        if name != event["span_attributes"]["name"]:
+            return finding("field_mismatch", "span_attributes.name", index, name)
+        for key in ("metadata", "metrics"):
+            mismatch = compare_exact(event[key], row.get(key, MISSING), key, index)
+            if mismatch:
+                return mismatch
+        for key in CONTENT:
+            actual = row.get(key, MISSING)
+            if actual is not MISSING and actual is not None:
+                return finding("forbidden_content", key, index, actual)
+    return None
+
+
+def readback_failure(diagnostic, mismatch):
+    diagnostic.fail("readback_mismatch", mismatch)
     raise ReadbackMismatch
+
+
+def exact_readback(settings, run_id, events, acknowledged, diagnostic):
+    base = (f"SELECT {SELECT} FROM project_logs('{settings['project_id']}') "
+            f"WHERE metadata.pilot_run_id='{run_id}' "
+            f"ORDER BY _pagination_key DESC LIMIT {len(events) + 1}")
+    for traversal in range(5):
+        if traversal:
+            time.sleep(2)
+        rows_seen = set()
+        cursors_seen = set()
+        row_count = 0
+        cursor = None
+        for page in range(10):
+            if diagnostic.document["read_queries"] >= 15:
+                readback_failure(diagnostic, finding(
+                    "row_count", "query.row_count", value=row_count, count=True))
+            query = base
+            if cursor is not None:
+                query += " OFFSET '" + cursor.replace("'", "''") + "'"
+            diagnostic.document["read_queries"] += 1
+            try:
+                status, body, headers = request_json(
+                    "POST", f"{HOST}/btql", {"query": query, "fmt": "json"},
+                    settings["api_key"])
+            except (OSError, ValueError, TypeError, urllib.error.URLError):
+                readback_failure(diagnostic, finding(
+                    "query_transport", "query.response", no_response=True))
+            if status != 200:
+                readback_failure(diagnostic, finding(
+                    "query_transport", "query.response", value=status))
+            if not isinstance(body, dict):
+                readback_failure(diagnostic, finding(
+                    "query_shape", "query.response", value=body))
+            page_rows = body.get("data", MISSING)
+            if not isinstance(page_rows, list):
+                readback_failure(diagnostic, finding(
+                    "query_shape", "query.data", value=page_rows))
+            row_count += len(page_rows)
+            diagnostic.document["observed_rows"] = row_count
+            if row_count > len(events):
+                readback_failure(diagnostic, finding(
+                    "row_count", "query.row_count", value=row_count, count=True))
+            diagnostic.record_backend_names(page_rows)
+            mismatch = compare_page(page_rows, events, acknowledged, rows_seen)
+            if mismatch is not None:
+                readback_failure(diagnostic, mismatch)
+            header_found = "x-bt-cursor" in headers
+            body_found = "cursor" in body
+            header_cursor = headers.get("x-bt-cursor")
+            body_cursor = body.get("cursor")
+            for present, value in ((header_found, header_cursor), (body_found, body_cursor)):
+                if present and (not isinstance(value, str) or not value
+                                or len(value) > 4096):
+                    readback_failure(diagnostic, finding(
+                        "cursor", "query.cursor", value=value, cursor=True))
+            if header_found and body_found and header_cursor != body_cursor:
+                readback_failure(diagnostic, finding(
+                    "cursor", "query.cursor", value=body_cursor, cursor=True))
+            next_cursor = header_cursor if header_found else body_cursor if body_found else None
+            if next_cursor is not None:
+                if next_cursor in cursors_seen or page == 9:
+                    readback_failure(diagnostic, finding(
+                        "cursor", "query.cursor", value=next_cursor, cursor=True))
+                cursors_seen.add(next_cursor)
+                if diagnostic.document["read_queries"] >= 15:
+                    readback_failure(diagnostic, finding(
+                        "row_count", "query.row_count", value=row_count, count=True))
+                diagnostic.persist()
+                cursor = next_cursor
+                continue
+            if row_count == len(events):
+                if rows_seen != set(acknowledged):
+                    readback_failure(diagnostic, finding(
+                        "row_id", "row.id", value=MISSING))
+                diagnostic.document["publication_status"] = "verified"
+                diagnostic.document["mismatch"] = None
+                diagnostic.persist()
+                return diagnostic.document["read_queries"]
+            if traversal == 4 or diagnostic.document["read_queries"] >= 15:
+                readback_failure(diagnostic, finding(
+                    "row_count", "query.row_count", value=row_count, count=True))
+            diagnostic.persist()
+            break
+    readback_failure(diagnostic, finding(
+        "row_count", "query.row_count",
+        value=diagnostic.document["observed_rows"], count=True))
 
 
 def receipt_document(status, *, run_id=None, adapter=None, source_version=None,
                      coverage=None, complete=None, row_count=None,
-                     projected_events=None):
+                     projected_events=None, read_queries=None,
+                     diagnostic_file=None):
     return {
         "version": 1, "status": status, "run_id": run_id,
         "adapter": adapter, "source_version": source_version,
         "coverage": coverage, "complete": complete, "row_count": row_count,
         "readback_verified": status == "verified",
+        "read_queries": read_queries,
         "failure": status if status not in ("preview", "verified") else None,
         "projected_events": projected_events if status == "preview" else None,
+        "diagnostic_file": diagnostic_file,
     }
 
 
@@ -412,6 +629,59 @@ def write_receipt(directory, document):
     return path
 
 
+def perform_publish(settings, run_id, events, diagnostic):
+    try:
+        project_status, project_body, _headers = request_json(
+            "GET", f"{HOST}/v1/project/{settings['project_id']}",
+            None, settings["api_key"])
+    except (OSError, ValueError, TypeError, urllib.error.URLError):
+        diagnostic.fail("project_mismatch", finding(
+            "project_guard", "project.http_status", no_response=True))
+        return "project_mismatch"
+    if project_status != 200:
+        diagnostic.fail("project_mismatch", finding(
+            "project_guard", "project.http_status", value=project_status))
+        return "project_mismatch"
+    if not isinstance(project_body, dict):
+        diagnostic.fail("project_mismatch", finding(
+            "project_guard", "project.id", value=project_body))
+        return "project_mismatch"
+    for key, expected in (("id", settings["project_id"]),
+                          ("name", PROJECT_NAME), ("deleted_at", None)):
+        actual = project_body.get(key, MISSING)
+        if actual != expected:
+            diagnostic.fail("project_mismatch", finding(
+                "project_guard", f"project.{key}", value=actual))
+            return "project_mismatch"
+    diagnostic.persist()
+    try:
+        insert_status, inserted, _headers = request_json(
+            "POST", f"{HOST}/v1/project_logs/{settings['project_id']}/insert",
+            {"events": events}, settings["api_key"])
+    except (OSError, ValueError, TypeError, urllib.error.URLError):
+        diagnostic.fail("publish_unconfirmed", finding(
+            "insert_transport", "insert.response", no_response=True))
+        return "publish_unconfirmed"
+    if insert_status != 200:
+        diagnostic.fail("publish_unconfirmed", finding(
+            "insert_transport", "insert.response", value=insert_status))
+        return "publish_unconfirmed"
+    try:
+        acknowledged = acknowledged_ids(inserted, len(events))
+    except PublishUnconfirmed:
+        raw_ids = inserted.get("row_ids", MISSING) if isinstance(inserted, dict) else inserted
+        diagnostic.fail("publish_unconfirmed", finding(
+            "insert_acknowledgement", "insert.row_ids", value=raw_ids))
+        return "publish_unconfirmed"
+    diagnostic.document["acknowledged_row_ids"] = acknowledged
+    diagnostic.persist()
+    try:
+        exact_readback(settings, run_id, events, acknowledged, diagnostic)
+    except ReadbackMismatch:
+        return "readback_mismatch"
+    return "verified"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--manifest", required=True, help="Absolute path to one collector manifest.")
@@ -423,6 +693,7 @@ def main(argv=None):
     status = "invalid_source"
     details = {}
     receipt_dir = None
+    diagnostic = None
     try:
         roots = worktrees()
         receipt_dir = private_path(args.receipt_dir, roots, directory=True)
@@ -443,31 +714,25 @@ def main(argv=None):
         if not args.publish:
             status = "preview"
             details["projected_events"] = events
+            details["read_queries"] = 0
         else:
-            try:
-                settings = connection(args.connection_file, roots)
-                verify_project(settings)
-            except (InvalidSource, ProjectMismatch, OSError, ValueError, urllib.error.URLError):
-                status = "project_mismatch"
-            else:
-                try:
-                    insert_status, inserted, _headers = request_json(
-                        "POST", f"{HOST}/v1/project_logs/{settings['project_id']}/insert",
-                        {"events": events}, settings["api_key"])
-                    if insert_status != 200:
-                        raise PublishUnconfirmed
-                    acknowledged = acknowledged_ids(inserted, len(events))
-                except (PublishUnconfirmed, OSError, ValueError, urllib.error.URLError):
-                    status = "publish_unconfirmed"
-                else:
-                    try:
-                        exact_readback(settings, run_id, events, acknowledged)
-                    except (ReadbackMismatch, OSError, ValueError, urllib.error.URLError):
-                        status = "readback_mismatch"
-                    else:
-                        status = "verified"
+            settings = connection(args.connection_file, roots)
+            if len(canonical_json(events)) > PROJECTION_BYTES:
+                raise DiagnosticError
+            diagnostic = Diagnostic(receipt_dir, run_id, events)
+            details["diagnostic_file"] = diagnostic.name
+            status = perform_publish(settings, run_id, events, diagnostic)
+            if status in ("verified", "readback_mismatch"):
+                details["read_queries"] = diagnostic.document["read_queries"]
+    except DiagnosticError:
+        status = "diagnostic_error"
+        if diagnostic is not None and diagnostic.created:
+            details["diagnostic_file"] = diagnostic.name
+            if diagnostic.document["read_queries"] > 0:
+                details["read_queries"] = diagnostic.document["read_queries"]
     except (InvalidSource, OSError, ValueError, TypeError, subprocess.SubprocessError):
         status = "invalid_source"
+        details = {}
     if receipt_dir is None:
         print("publish-session-usage: invalid_source", file=sys.stderr)
         return 1
