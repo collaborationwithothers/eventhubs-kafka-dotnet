@@ -1,11 +1,21 @@
 # ADR split contract-grade plan
 
-Revision: R1
+Revision: R2
 Issue: #780
 Base commit: `2607b9770286927987fbbddf5085a87ea68b0888` (`main`, read 2026-12-06)
 Pull requests: one, "ADR split"
 
-This plan moves each of the 23 decision records (ADRs) in docs/blueprint.md section 4 into its own file, `docs/adr/ADR-<NNN>.md`, with its text unchanged. Section 4 becomes an index that keeps every ADR heading, so every existing link to an ADR heading still resolves. Every rule and document that cites an ADR by its place in the blueprint is repointed to the ADR file, except files agents must not edit and four lines kept on purpose, and a fixed search proves it.
+This plan moves each of the 23 decision records (ADRs) in docs/blueprint.md section 4 into its own file, `docs/adr/ADR-<NNN>.md`, with its text unchanged. Section 4 becomes an index that keeps every ADR heading, so every existing link to an ADR heading still resolves. Every rule and document that cites an ADR by its place in the blueprint is repointed to the ADR file, except files agents must not edit and five lines kept on purpose, and a fixed search proves it.
+
+## Changes in R2
+
+From plan check 7455395434 (R1):
+
+- Finding 1: `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs` is no longer changed; its line is kept as K5. Section 2 forbids changing any verifier mutation shared input; D1 names the mutation runtime step; T11 added. Design-changing: scope.
+- Finding 2: G9 no longer narrows any rubric row; every row reads every ADR in `docs/adr/`, and the "names an ADR" row is dropped as no longer needed. Section 1 records why. Design-changing: a gate.
+- Finding 3: sections 8 and 10 now consider the `claude-cloud` adapter. Q1 is answered by Hari's decision 7455409367 ("accept"), so the assumption moves to section 8 with that link and "Open questions for Hari" states `None`.
+- Finding 4 (`apply in revision`): the count in section 6 is corrected to the check's literal text.
+- P2s: T3's first regex now requires the warning under the ADR-001 file before the ADR-002 file; R1 renames a link whose text is "the blueprint"; R3 covers words between the ID and "in"; D2 cites lines 233 to 286.
 
 ## 1. Goal and authority
 
@@ -16,14 +26,16 @@ Authority, in creation order:
 1. Issue #780 body (`updated_at` 2026-12-06T09:22:09Z), scope items 1 to 6 and "Measurement". It is the specification.
 2. #687 [decision 7455055534](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7455055534), which the issue body opens under and links. Its points 1 and 2 match scope items 1, 3 and 4. Point 3 (order) does not change this plan.
 3. #780 comment 7455061559 (`## Control action`) records that the control session started this planning session. It is not a decision.
+4. #780 [decision 7455409367](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/780#issuecomment-7455409367) (2026-12-06T09:50:23Z): Hari accepts the measurement risk of R1's Q1.
 
-No `## Decision` or `## Approval` comment exists on #780 (catch-up 2026-12-06, 2 comments). #780 is not a child issue under docs/agents/factory.md "Item lifecycle" step 3: its body has no `Parent items:` line. #687 decisions other than 7455055534 are not adopted on #780 and do not bind this plan.
+Decision 7455409367 is the only `## Decision` or `## Approval` comment on #780 (refresh 2026-12-06, 5 comments). #780 is not a child issue under docs/agents/factory.md "Item lifecycle" step 3: its body has no `Parent items:` line. #687 decisions other than 7455055534 are not adopted on #780 and do not bind this plan.
 
 Readings of the issue that this plan takes, each stated so the plan check can test it:
 
 - "Cites an ADR by its blueprint location" means a citation that names docs/blueprint.md, the blueprint, a blueprint anchor or blueprint section 4 as the place to read an ADR. A bare `ADR-<NNN>` with no blueprint location is not such a citation and is not changed: it resolves through the index (requirement R3) and the documentation check (route D3). 183 tracked files name an `ADR-` and three digits on the base commit (`git grep -l -E 'ADR-0[0-9]{2}' | wc -l`); rewriting them all is outside scope item 4.
 - A citation pinned to a commit (`blob/<40-hex SHA>/docs/blueprint.md`, or a comment that says "at the cited commit") resolves at that commit and is not changed.
 - A receipt under `docs/operations/` records what happened in a past session. Its lines describe that session; they do not tell a session what to read. The two receipt lines the search finds are kept (K1, K2 in section 6).
+- "Where a rule can name the specific ADRs that apply, it names them": no rule in scope can do so with a shown, reproducible basis. The R1 revision proposed per-row ADR lists for the `repo-review` rubric; plan check 7455395434, finding 2, showed rows that left out ADRs that apply to them (for example ADR-003 for `charts/parchwell/templates/serviceaccounts.yaml` line 13). A narrower list changes what the cold review checks, so this plan keeps every rubric row reading every ADR, now from `docs/adr/` (G9). Narrowing needs its own selection method and Hari's decision; it is not deferred work of this plan, because nothing here depends on it.
 
 ## 2. Scope
 
@@ -47,7 +59,6 @@ Changed files:
 - `docs/engineering/dotnet.md`
 - `docs/engineering/terraform.md`
 - `docs/traces/C11.md`
-- `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs` (line 13, an XML documentation comment)
 - `scripts/tests/docs-check.test.mjs` (one added test)
 - these 22 files under `docs/operations/`: `a01-runner.md`, `a01-workflow.md`, `b10-abrupt-contract.md`, `b10-workflow.md`, `c06-static-smoke.md`, `c18-stop-smoke.md`, `idle-connection-capture-counter-contract.md`, `idle-connection-capture-design.md`, `idle-connection-capture-flow-label-contract.md`, `idle-observation-contract.md`, `kafka-authentication.md`, `kafka-baseline.md`, `kafka-configuration-explained.md`, `lifecycle.md`, `loadgen-contract.md`, `phantom-spike/README.md`, `probe-v2-smoke-contract.md`, `scenario-contract.md`, `single-action-contract.md`, `statistics-bridge.md`, `terraform.md`, `verifier-contract.md`.
 
@@ -57,7 +68,8 @@ Every other path must not change. In particular:
 
 - `results/`, every `expected.yaml`, `items/` (other than this plan file on the plan branch), and the third-party skills pinned in `skills-lock.json` (`code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grilling`, `improve-codebase-architecture`, `research`, `tdd`, `writing-for-agents`) under `.agents/skills/` and `.claude/skills/`. Scope item 5.
 - `.github/`, `docs/operations/workflows/`, `CLAUDE.md`, `.claude/`, `.codex/`, `scripts/docs-rules.mjs`, `scripts/check-docs.mjs`, `.remarkrc.mjs`, `package.json`, `package-lock.json`, every `*.csproj`, `*.sln*` and `packages.lock.json`.
-- `docs/operations/factory-overview/receipt.md`, `docs/operations/issue-212-receipt.md`, `tests/Parchwell.Kafka.Tests/Configuration/ApprovedConfigurationContract.cs`, `tests/Parchwell.Scenarios.Tests/ApprovedScenarioConfigurationContract.cs` (the kept lines K1 to K4).
+- `docs/operations/factory-overview/receipt.md`, `docs/operations/issue-212-receipt.md`, `tests/Parchwell.Kafka.Tests/Configuration/ApprovedConfigurationContract.cs`, `tests/Parchwell.Scenarios.Tests/ApprovedScenarioConfigurationContract.cs`, `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs` (the kept lines K1 to K5).
+- Every path that is a key of `shared_inputs` in `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` (404 keys on the base commit), and that file itself. A change to any of them makes the required step "Qualify verifier mutation runtime" reject the pull request (route D1). No file in "Files allowed to change" is such a key (T11).
 
 CLAUDE.md has no blueprint or ADR-location citation on the base commit (`git grep -n -i blueprint -- CLAUDE.md` prints nothing), so it does not change. `.claude/agents/` has none either (`git grep -n -i -E 'blueprint|ADR' -- .claude/agents` prints nothing).
 
@@ -146,20 +158,19 @@ G8. docs/agents/factory-implementation.md:
 - G8a, line 85, row H2 of the class table: `` `/docs/blueprint.md`, `` becomes `` `/docs/blueprint.md`, `/docs/adr/`, ``. `docs/adr/` is already protected by the `/docs/` pattern of "Ruleset" and matches no A class, so it stays with Hari either way; G8a names it beside the blueprint it came from. The 15 required-reviewer patterns and `.github/CODEOWNERS` do not change.
 - G8b, line 105: `docs/blueprint.md ADR-018 "Consequences"` becomes `docs/adr/ADR-018.md "Consequences"`.
 
-G9. `.agents/skills/repo-review/SKILL.md` rubric, lines 27 to 32 replaced, and two rows added, so the rubric rows from `| .NET code or tests |` to `| `charts/`, `infra/scripts/`, `scripts/` |` read exactly:
+G9. `.agents/skills/repo-review/SKILL.md` rubric, lines 27 to 32 replaced, and one row added, so the rubric rows from `| .NET code or tests |` to `| `charts/`, `infra/scripts/`, `scripts/` |` read exactly:
 
 ```
-| .NET code or tests | docs/engineering/dotnet.md; in `docs/adr/`: ADR-001, ADR-003, ADR-005, ADR-006, ADR-007, ADR-012 to ADR-017 and ADR-019 to ADR-022 |
-| Terraform | docs/engineering/terraform.md; in `docs/adr/`: ADR-002, ADR-003, ADR-004, ADR-007, ADR-008, ADR-010, ADR-011 and ADR-020 |
-| Kafka client settings | docs/blueprint.md "Workloads (.NET 10, Confluent.Kafka 2.16.0 pinned)": every setting traceable to an inventory item; in `docs/adr/`: ADR-003, ADR-005 and ADR-015 |
-| `scenarios/`, `results/` | AGENTS.md verdict integrity; in `docs/adr/`: ADR-012 to ADR-015, ADR-019 to ADR-023 |
-| `.github/workflows/` | AGENTS.md safety rules 8 and 9; in `docs/adr/`: ADR-018, ADR-020 to ADR-023 |
-| `charts/`, `infra/scripts/`, `scripts/` | in `docs/adr/`: ADR-008, ADR-010, ADR-014, ADR-017, ADR-018 and ADR-020 to ADR-022 |
+| .NET code or tests | docs/engineering/dotnet.md; every ADR in `docs/adr/` |
+| Terraform | docs/engineering/terraform.md; ADR-011; every ADR in `docs/adr/` |
+| Kafka client settings | docs/blueprint.md "Workloads (.NET 10, Confluent.Kafka 2.16.0 pinned)": every setting traceable to an inventory item; every ADR in `docs/adr/` |
+| `scenarios/`, `results/` | AGENTS.md verdict integrity; every ADR in `docs/adr/` |
+| `.github/workflows/` | AGENTS.md safety rules 8 and 9; every ADR in `docs/adr/` |
+| `charts/`, `infra/scripts/`, `scripts/` | every ADR in `docs/adr/` |
 | `docs/adr/` | each changed ADR file; the ADR index in docs/blueprint.md section 4 |
-| a file in the review scope whose text names an ADR (`ADR-` and three digits) | that ADR's file in `docs/adr/` |
 ```
 
-The last row keeps the existing final row (`| a file that a rule elsewhere in the repository cites by name | the citing rule |`) after it, unchanged. The ADRs named per row were chosen by the ADR titles and by counting, in each prototype ADR file, mentions of Terraform, charts, workflows, .NET and scenarios (planning session, 2026-12-06). ADR-009 (a deferred option) and no other ADR is left out of every row; the last row brings in any ADR that a touched file names. ADR-021 and ADR-022 stay in the .NET row, though they apply only to B10 and the consumer items, because a change to shared code can affect those items without naming them.
+The existing final row (`| a file that a rule elsewhere in the repository cites by name | the citing rule |`) stays after them, unchanged. Each row reads the same ADRs as today; only their location changes. See section 1 for why no row names a narrower list.
 
 G10. CONTEXT.md lines 3 and 4. Current: `The context, glossary, and design for this repo live in [docs/blueprint.md](docs/blueprint.md).` and `docs/blueprint.md is authoritative; if this pointer and the blueprint ever disagree, the blueprint wins.` New:
 `The context, glossary, and design for this repo live in [docs/blueprint.md](docs/blueprint.md) and the architecture decision records (ADRs) it indexes under `docs/adr/`.`
@@ -172,12 +183,12 @@ G11. README.md line 98. Current: `- [docs/blueprint.md](docs/blueprint.md): thes
 And docs/engineering/documentation-checks.md gets this paragraph directly after the table that ends with the row `| ADR references | ... |`, with a blank line before and after:
 `ADR files live in `docs/adr/`. The ADR index in docs/blueprint.md section 4 keeps one level-three heading per ADR, so those headings are the definitions this table names. The level-one heading of an ADR file is a reference, not a definition.`
 
-R5. WHEN the search of section 6 runs on the pull request head, THEN every line it classes `C` either contains the literal text `ADR index` or is one of K1 to K4, and every line it classes `P` is identical, by path, line number and text, to the base commit's `P` lines (30 lines).
+R5. WHEN the search of section 6 runs on the pull request head, THEN every line it classes `C` either contains the literal text `ADR index` or is one of K1 to K5, and every line it classes `P` is identical, by path, line number and text, to the base commit's `P` lines (30 lines).
 
 R6. WHEN a line of the section 6 inventory has disposition R1, R2-R4 or R5, THEN the implementer rewrites it by these rules, keeping the rest of the line:
-- R1. A link destination `<prefix>blueprint.md#adr-<NNN>-<slug>`, where `<prefix>` is one or more `../`, becomes `<prefix>adr/ADR-<NNN>.md`.
+- R1. A link destination `<prefix>blueprint.md#adr-<NNN>-<slug>`, where `<prefix>` is one or more `../`, becomes `<prefix>adr/ADR-<NNN>.md`. Where the link text is `the blueprint` or `blueprint`, the link text becomes `ADR-<NNN>`, so the text names what the link opens (for example `docs/operations/terraform.md` line 5).
 - R2. A link whose text names one ADR and whose destination is `<prefix>blueprint.md` gets the destination `<prefix>adr/ADR-<NNN>.md`. Where the link text names the blueprint and an ADR, as in `[blueprint workload and ADR-008](../blueprint.md)`, split it into a blueprint link and an ADR link, here `[blueprint workload](../blueprint.md#workload) and [ADR-008](../adr/ADR-008.md)`.
-- R3. Plain text: `docs/blueprint.md ADR-<NNN>` becomes `docs/adr/ADR-<NNN>.md`; `ADR-<NNN> in docs/blueprint.md` becomes `docs/adr/ADR-<NNN>.md`; `blueprint ADR-<NNN>`, `Blueprint [ADR-<NNN>](...)`, `ADR-<NNN> in the blueprint`, `ADR-<NNN> in [the blueprint](...)` and `ADR-<NNN> in the [blueprint](...)` become a link `[ADR-<NNN>](<prefix>adr/ADR-<NNN>.md)`, keeping any following words such as `"Amendment 1"`. In `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs` line 13, `ADR-015 in docs/blueprint.md.` becomes `docs/adr/ADR-015.md.`
+- R3. Plain text: `docs/blueprint.md ADR-<NNN>` becomes `docs/adr/ADR-<NNN>.md`; `ADR-<NNN> in docs/blueprint.md` becomes `docs/adr/ADR-<NNN>.md`; `blueprint ADR-<NNN>`, `Blueprint [ADR-<NNN>](...)`, `ADR-<NNN> in the blueprint`, `ADR-<NNN> in [the blueprint](...)` and `ADR-<NNN> in the [blueprint](...)` become a link `[ADR-<NNN>](<prefix>adr/ADR-<NNN>.md)`. The same holds when words stand between the ID and `in`, as in `ADR-022 "Amendment 1" in [the blueprint](../blueprint.md)` (`docs/operations/c06-static-smoke.md` line 5), which becomes `[ADR-022](../adr/ADR-022.md) "Amendment 1"`.
 - R4. Reference-style links: `[ADR-<NNN>][blueprint]` becomes `[ADR-<NNN>][adr-<NNN>]` with the definition `[adr-<NNN>]: ../adr/ADR-<NNN>.md` added beside the file's other definitions; `[ADR-003/013/015][blueprint]` becomes `[ADR-003][adr-003], [ADR-013][adr-013] and [ADR-015][adr-015]`; `[ADRs][blueprint]` becomes `[ADRs][adr-index]` with the definition `[adr-index]: ../blueprint.md#4-key-decisions`. A `[blueprint]: ../blueprint.md` definition that no reference uses afterwards is removed.
 - R5. A reference definition whose destination is `<prefix>blueprint.md#adr-<NNN>-<slug>` gets the destination `<prefix>adr/ADR-<NNN>.md`.
 
@@ -194,7 +205,7 @@ Failure paths: R2 and R1 fail when `check_adr_split.py` exits 1; the implementer
 - Verdict integrity (AGENTS.md GOVERNANCE "Verdict integrity"): nothing under `results/`, no `expected.yaml` and no verdict changes. `git diff --name-only B...HEAD` lists no such path.
 - The text of every ADR is unchanged (R1, C2), checked by script, so no decision changes in substance.
 - No workflow changes, so AGENTS.md hard safety rules 8 and 9 are untouched.
-- No new project, package, assembly reference or script under `scripts/` other than the added test in `scripts/tests/docs-check.test.mjs`.
+- No new project, package, assembly reference or script under `scripts/` other than the added test in `scripts/tests/docs-check.test.mjs`. No `.cs` file and no verifier mutation input changes.
 - The plan writes no number that was not measured or counted by a command recorded here (AGENTS.md hard safety rule 11).
 - The pull request touches Hari-only paths and Hari merges it (AGENTS.md GOVERNANCE "Merge rule"; the issue body).
 
@@ -261,15 +272,16 @@ main()
 
 Output counts on the base commit `2607b9770286927987fbbddf5085a87ea68b0888` (planning session, 2026-12-06): `TOTAL lines=121 P=30 C=91`. Lines per pattern, a line counted once per pattern it matches: F1 64, F2 41, F3 10, F4 5, F5 4, F6 3. The same counts and lines were read on `85e5e9b55e0c50fe6fa4f4777f027441576f3df7`; the only change between the two commits is one AGENTS.md line outside these hits.
 
-The patterns find citations by blueprint location. They do not find governance lines that name docs/blueprint.md as the home of design decisions without naming an ADR: those were found by reading every `blueprint` line in AGENTS.md, CLAUDE.md, CONTEXT.md, README.md, docs/agents/, docs/engineering/, `.agents/skills/` and `.claude/agents/` (`git grep -n -i blueprint -- AGENTS.md CLAUDE.md CONTEXT.md README.md docs/agents/ docs/engineering/ .agents/skills/ .claude/agents/`, 71 lines on the base commit, 41 of them README.md inventory links to `#frozen-inventory` or `#inventory-amendment-1-approved-by-hari-2026-10-12`). They add G1, G5, G6c, G6d, G6f, G8a, G10 and G11.
+The patterns find citations by blueprint location. They do not find governance lines that name docs/blueprint.md as the home of design decisions without naming an ADR: those were found by reading every `blueprint` line in AGENTS.md, CLAUDE.md, CONTEXT.md, README.md, docs/agents/, docs/engineering/, `.agents/skills/` and `.claude/agents/` (`git grep -n -i blueprint -- AGENTS.md CLAUDE.md CONTEXT.md README.md docs/agents/ docs/engineering/ .agents/skills/ .claude/agents/`, 82 lines on the base commit, 39 of them README.md inventory links to `#frozen-inventory` or `#inventory-amendment-1-approved-by-hari-2026-10-12`). They add G1, G5, G6c, G6d, G6f, G8a, G10 and G11.
 
 Kept lines (class `C`, unchanged on purpose):
 
 - K1 `docs/operations/factory-overview/receipt.md:92`: a receipt row recording a past confirmation.
 - K2 `docs/operations/issue-212-receipt.md:51`: a receipt describing what a past cold review applied.
 - K3 `tests/Parchwell.Kafka.Tests/Configuration/ApprovedConfigurationContract.cs:11` and K4 `tests/Parchwell.Scenarios.Tests/ApprovedScenarioConfigurationContract.cs:11`: `// Harness choices and inventory tags: blueprint ADRs and frozen section 12 at the cited commit.` The cited commit is pinned in each file (`Blueprint` constant, `blob/b8a25359c8c531c20b0950f3981b6c22a867df1e/docs/blueprint.md`).
+- K5 `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs:13`: `/// with the inventory items it serves. Rule and conflict policy: ADR-015 in docs/blueprint.md.` The file is a key of `shared_inputs` in `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` (line 58), so any edit fails the required step "Qualify verifier mutation runtime" unless the qualification is renewed (plan check 7455395434, finding 1). Renewal is out of proportion to a comment. The line keeps working: the index heading of ADR-015 links to its file.
 
-Inventory of the 91 `C` lines on the base commit, with disposition (R1 to R5: rule of R6; G: literal text of R4; K: kept):
+Inventory of the 91 `C` lines on the base commit, with disposition (R1 to R5: rule of R6; G: literal text of R4; K: kept). 86 lines change and 5 are kept.
 
 | Line | Patterns | Disposition |
 |---|---|---|
@@ -361,7 +373,7 @@ Inventory of the 91 `C` lines on the base commit, with disposition (R1 to R5: ru
 | `docs/operations/verifier-contract.md:303` | F1 | R1 |
 | `docs/operations/verifier-contract.md:412` | F1 | R1 |
 | `docs/traces/C11.md:24` | F3 | R2-R4 |
-| `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs:13` | F4 | R2-R4 |
+| `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs:13` | F4 | K |
 | `tests/Parchwell.Kafka.Tests/Configuration/ApprovedConfigurationContract.cs:11` | F2 | K |
 | `tests/Parchwell.Scenarios.Tests/ApprovedScenarioConfigurationContract.cs:11` | F2 | K |
 
@@ -371,14 +383,15 @@ Inventory of the 91 `C` lines on the base commit, with disposition (R1 to R5: ru
 |---|---|---|---|
 | R1, R2, C2, C3 | T1 `python3 -I <scratch>/check_adr_split.py B` from the repository root | the pull request head against base `B` | 23 lines `ADR-<NNN> heading=ok body=ok index=ok`, ADR-001 to ADR-023 in order, then `ADRs: 23; mismatches: 0; unexpected files in docs/adr: none; blueprint outside section 4 unchanged: yes`; exit 0 |
 | R3, C4 | T2 `npm ci --ignore-scripts && npm run check:docs` on `B` and on the head, both with the change staged or committed | base and head | exit 0 both; the head's warning lines (path, position, message) are exactly the base's. On `85e5e9b5` the base reported 5 warnings: `docs/agents/factory.md` 9:48 and 231:413 `Undefined identifier: S0`; `items/404/pr2-receipt.md` 80:411 missing file; `items/435/plan-verification-speed.md` 80:122 missing heading; `items/471/state.md` 2:1 punctuation. A prototype of R1, R2 and the R1 rewrites on that commit reported the same 5. |
-| R7 | T3 the added test in `scripts/tests/docs-check.test.mjs`, named `ADR files under docs/adr resolve through the blueprint index and define nothing` | fixture files: `docs/blueprint.md` = the file's existing `blueprint` constant plus `\n[docs/adr/ADR-001.md](adr/ADR-001.md)\n`; `docs/adr/ADR-001.md` = `# ADR-001: Example\n\nSee ADR-001 and ADR-002. Source S1.\n`; `docs/adr/ADR-002.md` = `# ADR-002: Not indexed\n` | `status` 0; output matches `/docs\/adr\/ADR-001\.md[\s\S]*Undefined identifier: ADR-002/` and `/docs\/adr\/ADR-002\.md[\s\S]*Undefined identifier: ADR-002/`; output does not match `/Undefined identifier: ADR-001\|Undefined identifier: S1\b/` (the `\|` is the regex alternation `|`); output does not match `/Duplicate definition\|missing-file\|missing-heading/`. Boundary: ADR-001 is indexed and resolves from an ADR file; ADR-002 has a file but no index heading and is reported, so a missing index entry is caught. |
+| R7 | T3 the added test in `scripts/tests/docs-check.test.mjs`, named `ADR files under docs/adr resolve through the blueprint index and define nothing` | fixture files: `docs/blueprint.md` = the file's existing `blueprint` constant plus `\n[docs/adr/ADR-001.md](adr/ADR-001.md)\n`; `docs/adr/ADR-001.md` = `# ADR-001: Example\n\nSee ADR-001 and ADR-002. Source S1.\n`; `docs/adr/ADR-002.md` = `# ADR-002: Not indexed\n` | `status` 0; output matches `/docs\/adr\/ADR-001\.md\n[^\n]*Undefined identifier: ADR-002[\s\S]*docs\/adr\/ADR-002\.md\n/` (the warning under the ADR-001 file's own heading line, before the ADR-002 file's) and `/docs\/adr\/ADR-002\.md[\s\S]*Undefined identifier: ADR-002/`; output does not match `/Undefined identifier: ADR-001\|Undefined identifier: S1\b/` (the `\|` is the regex alternation `|`); output does not match `/Duplicate definition\|missing-file\|missing-heading/`. Boundary: ADR-001 is indexed and resolves from an ADR file; ADR-002 has a file but no index heading and is reported, so a missing index entry is caught. In the prototype, removing `and ADR-002` from the ADR-001 fixture made this test fail. |
 | R7 | T4 `npm run test:docs` | head | every test passes; the count is the base count plus 1 (28 plus 1 on `85e5e9b5`, counted in the prototype) |
-| R5, R6, R8 | T5 `python3 -I <scratch>/adr_refs.py \| grep '^C' \| grep -v -F 'ADR index'` on the head working tree | head | exactly four lines, in this order: K1, K2, K3, K4 (paths and line numbers of section 6) |
+| R5, R6, R8 | T5 `python3 -I <scratch>/adr_refs.py \| grep '^C' \| grep -v -F 'ADR index'` on the head working tree | head | exactly five lines, in path order: K1, K2, K5, K3, K4 (paths and line numbers of section 6) |
 | R5 | T6 `diff <(python3 -I <scratch>/adr_refs.py B \| grep '^P') <(python3 -I <scratch>/adr_refs.py \| grep '^P')` | base and head | no output, exit 0 |
 | Scope | T7 `git diff --name-only B...HEAD` | head | only paths in section 2 "Files allowed to change"; none under `results/`, `items/`, `.github/`, `docs/operations/workflows/`, `.claude/`, `.codex/`, third-party skills, and no `expected.yaml` |
 | R4 | T8 `git diff B...HEAD -- AGENTS.md CONTEXT.md README.md docs/agents/ docs/engineering/documentation-checks.md .agents/skills/repo-review/SKILL.md` read against G1 to G11 | head | each G text present literally; no other line of those files changed |
-| Build | T9 docs/agents/pull-requests.md "Verification gates", which include the .NET verification for the change to `KafkaBaseline.cs` | head | as that section sets |
+| Build | T9 docs/agents/pull-requests.md "Verification gates", as they apply to a change with no `.cs` file | head | as that section sets |
 | R9 | T10 section 10 | replay | the record section 10 sets |
+| Scope, D1 | T11 `python3 -I -c 'import json,subprocess,sys; k=json.load(open("tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json"))["shared_inputs"].keys(); c=subprocess.run(["git","diff","--name-only",sys.argv[1]+"...HEAD"],capture_output=True,text=True,check=True).stdout.split(); bad=sorted(set(c)&set(k)); print("shared inputs changed:", bad or "none"); sys.exit(1 if bad else 0)' B` | head | `shared inputs changed: none`; exit 0 |
 
 `check_adr_split.py`, run from the repository root as `python3 -I <scratch>/check_adr_split.py <base commit>`, not committed:
 
@@ -436,13 +449,13 @@ The planning session ran a prototype of R1, R2 and the R1 rewrites on `85e5e9b5`
 
 None for the documentation change: no container, image, chart or runtime behaviour is involved.
 
-The measurement (section 10) assumes that `scripts/session-usage.py` can read the implementing session's transcript with its `claude-local` adapter at source version 2.1.337. Evidence: this planning session's container ran Claude Code 2.1.337 (`claude --version`, 2026-12-06); `scripts/session-usage.py --help` lists `claude-local 2.1.337` as supported. The collector was not run in this session. The assumption has no offline test, so it is listed under "Open questions for Hari" (Q1). If it fails, R9 records the gap and states no number.
+The measurement (section 10) assumes that `scripts/session-usage.py` can read the implementing session's transcript with its `claude-local` adapter at source version 2.1.337. Its `claude-cloud` adapter (`scripts/session-usage.py` line 21, source `braintrust-whole-v1` at 2.1.337) reads a Braintrust capture instead; the #687 control session's handoff 7455073859 reports that no Braintrust capture has landed yet, so section 10 uses `claude-cloud` only if the implementing session has a complete Braintrust export, and `claude-local` otherwise. Evidence: this planning session's container ran Claude Code 2.1.337 (`claude --version`, 2026-12-06); `scripts/session-usage.py --help` lists `claude-local 2.1.337` as supported. The collector was not run in this session. The assumption has no offline test. Hari accepted this risk by name in [decision 7455409367](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/780#issuecomment-7455409367), answering Q1 of R1: if the collector cannot read the implementing session's usage, the pull request records the gap and states no before-and-after number, and the split still ships. R9 sets that.
 
 ## 9. Routes (plan-check question (d))
 
-D1. Required status check `.NET verification` (`.github/workflows/dotnet-verification.yml` lines 158 to 161, at the base commit), which needs `.NET tests`, `Worker image smoke` and `Build-file gate`. The change touches one C# file, an XML documentation comment in `src/Parchwell.Kafka/Configuration/KafkaBaseline.cs`; the build treats warnings as errors and the text stays ASCII and well-formed. `Build-file gate` (lines 120 to 157) judges only `*.csproj`, `*.sln*` and `packages.lock.json`, none touched. "Reject weakened mutation gate inputs" (lines 175 to 185) and "Check verifier tests against main" (lines 186 to 189) judge only the mutation inputs and `tests/Parchwell.Verifier*/`, none touched. No test reads a file this plan changes, except `scripts/tests/test_session_usage.py` lines 855 to 856, which hash AGENTS.md at test time and so accept any content.
+D1. Required status check `.NET verification` (`.github/workflows/dotnet-verification.yml` lines 158 to 232, at the base commit), which needs `.NET tests`, `Worker image smoke` and `Build-file gate`. The change touches no `.cs`, `*.csproj`, `*.sln*` or `packages.lock.json` file. `Build-file gate` (lines 120 to 157) judges only those build files. "Reject weakened mutation gate inputs" (lines 175 to 185) and "Check verifier tests against main" (lines 186 to 189) judge only the mutation inputs and `tests/Parchwell.Verifier*/`, none touched. "Qualify verifier mutation runtime" (lines 219 to 232) runs `c5_runtime.py check` and rejects when a key of `shared_inputs` in `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` changes hash (`tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py` lines 3446 to 3447 add `stale_inputs`; line 4379 exits 1); the R1 revision's edit of `KafkaBaseline.cs` would have tripped it (plan check 7455395434, finding 1), so R2 keeps that line (K5), and T11 shows no changed path is such a key. Of the 404 keys on the base commit, the only ones under `docs/` or ending `.md` are `docs/operations/a01-runtime-limits.json` and `tests/fixtures/verifier-v1/README.md`, neither changed. No test reads a file this plan changes, except `scripts/tests/test_session_usage.py` lines 855 to 856, which hash AGENTS.md at test time and so accept any content.
 
-D2. Required status check `Lifecycle verification` (lines 233 to 283): unit tests under `infra/scripts/tests` and `scripts/tests/test_azure_cli_session.py`, and `infra/scripts/lifecycle/check-offline.sh`. None reads a file this plan changes (`git grep -n -E '\.md' -- infra/scripts/tests` prints only AGENTS.md text inside expected strings and `summary.md`).
+D2. Required status check `Lifecycle verification` (lines 233 to 286): unit tests under `infra/scripts/tests` and `scripts/tests/test_azure_cli_session.py`, and `infra/scripts/lifecycle/check-offline.sh`. None reads a file this plan changes (`git grep -n -E '\.md' -- infra/scripts/tests` prints only AGENTS.md text inside expected strings and `summary.md`).
 
 D3. The documentation check `npm run check:docs` and `npm run test:docs` (`package.json` lines 7 and 8; `scripts/docs-rules.mjs`; `.remarkrc.mjs`), run by `.github/workflows/docs-advisory.yml` lines 21 to 23 (advisory, not required) and by docs/agents/pull-requests.md "Verification gates" before the cold review. `scripts/docs-rules.mjs` lines 26 to 39 register ADR definitions only from level-three headings in docs/blueprint.md, and lines 62 to 64 and 83 to 86 resolve every other file's ADR and source references against them; C3 keeps those headings, and the ADR files define no sources, so their source IDs resolve against the blueprint. The prototype in section 7 shows it accepts the change.
 
@@ -456,12 +469,12 @@ No later step of the goal depends on another route.
 
 ## 10. Measurement (issue "Measurement")
 
-The comparable cold review is a paired replay of one past cold review: the review of pull request #652 (merge commit `e316aa1953953ea278b8a9791d7a57ce9eff0741`, 3 test files, 198 added lines), whose files match the rubric row ".NET code or tests" that G9 narrows. The same review input runs once with the rubric and blueprint of `B` and once with those of the pull request head.
+The comparable cold review is a paired replay of one past cold review: the review of pull request #652 (merge commit `e316aa1953953ea278b8a9791d7a57ce9eff0741`, 3 test files, 198 added lines), whose files match the rubric row ".NET code or tests". Because G9 keeps every row reading every ADR, the replay measures the change of layout only: the ADRs read from 23 files and a smaller blueprint instead of from one 252,881-byte file. The same review input runs once with the rubric and blueprint of `B` and once with those of the pull request head.
 
 1. Review input, written once to the scratchpad: `git diff e316aa1953953ea278b8a9791d7a57ce9eff0741^1 e316aa1953953ea278b8a9791d7a57ce9eff0741 -- ':(top)' > <scratch>/replay-652.diff`. Specification: `git show 33188c1f9f8512e47ede4689dd5281b35365c7b2:items/647/plan-test-clock-timers.md > <scratch>/replay-647-plan.md` (the head of `origin/claude/647-plan`, the plan revision #652's description names), and the body of issue #647. Mode: comprehensive. Reviewed revision `e316aa1953953ea278b8a9791d7a57ce9eff0741`; comparison revision its first parent.
 2. Before: before editing any file, `git worktree add --detach <scratch>/replay-before B`, then spawn the `repo-reviewer` agent without a `model` parameter (CLAUDE.md "Before opening a pull request" item 2) with this prompt, paths filled in: `Measurement replay for issue 780; this is not a review of this session's work. Work only in <scratch>/replay-before: read files there and run git there. Apply .agents/skills/repo-review/SKILL.md as it is in that directory to the review diff <scratch>/replay-652.diff in comprehensive mode, reviewed revision e316aa1953953ea278b8a9791d7a57ce9eff0741, comparison revision its first parent. Specification: <scratch>/replay-647-plan.md and issue 647. Report as the skill sets.`
 3. After: when the authored change is committed and before the pull request's own cold review, `git worktree add --detach <scratch>/replay-after <that commit>` and spawn `repo-reviewer` the same way, with `replay-after` in place of `replay-before`.
-4. Collect: write a version-1 manifest for `scripts/session-usage.py` naming this session's `claude-local` export at source version 2.1.337 and the two replay agents, under the contract `scripts/session-usage.py --help` states and the examples in `scripts/tests/test_session_usage.py`; run `python3 -I scripts/session-usage.py --manifest <absolute path>`.
+4. Collect: write a version-1 manifest for `scripts/session-usage.py` naming this session's export, `claude-cloud` with a complete Braintrust export if one exists and `claude-local` at source version 2.1.337 otherwise, and the two replay agents, under the contract `scripts/session-usage.py --help` states and the examples in `scripts/tests/test_session_usage.py`; run `python3 -I scripts/session-usage.py --manifest <absolute path>`.
 5. Record, in the pull request description and in the completion or handoff comment: the collector's exit status; for each replay agent, the usage fields the report gives, verbatim; the model each replay ran on, as reported; and each replay's `Findings:` line. Label the numbers "observed in one paired replay on <date>, one run per arm", with no saving claimed beyond them (AGENTS.md hard safety rule 11). With exit 2, 3 or 4, record the exit status and the report's gap lines and state no number.
 
 Cap: two replay runs and one collector run. Exhaustion action: `record the gap and continue`. The replay findings are not acted on and are not rounds of this pull request's cold review under AGENTS.md "Before opening a pull request" rule 8. Cost: not estimated; there is no measured basis for a token count of a `repo-reviewer` run in this repository.
@@ -474,15 +487,15 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 
 (a) Effort that scales with a number unknown at planning time: the count of `C` lines at the implementing base. It is 91 on the base commit; cap 120 under R8, exhaustion action `push -wip and hand off to the next session`. The measurement: cap of section 10, exhaustion action `record the gap and continue`. Cold-review rounds: the existing budget of AGENTS.md "Before opening a pull request" rule 8.
 
-(b) Stricter than the parent: #780 has no parent plan. Against the issue body, the plan adds: the rubric row that brings in any ADR a touched file names (G9), `docs/adr/` in two change-detection lists (G6d, G6f) and in class H2 (G8a), and the review rule G4. Each keeps today's coverage now that ADRs are outside docs/blueprint.md, or enforces the index that R3 depends on.
+(b) Stricter than the parent: #780 has no parent plan. Against the issue body, the plan adds: `docs/adr/` in two change-detection lists (G6d, G6f) and in class H2 (G8a), the rubric row for `docs/adr/` (G9), and the review rule G4. Each keeps today's coverage now that ADRs are outside docs/blueprint.md, or enforces the index that R3 depends on.
 
-(c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none for T1 to T9; T2 to T4 use the locked `node_modules` from `package-lock.json` on `main`. T10 depends on the collector reading this session's transcript (section 8, Q1).
+(c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none for T1 to T9; T2 to T4 use the locked `node_modules` from `package-lock.json` on `main`. T10 depends on the collector reading this session's usage (section 8; risk accepted by decision 7455409367).
 
 (d) Routes: section 9.
 
 ## 13. Size estimate
 
-Estimate, basis the prototype of 2026-12-06 on `85e5e9b5` (24 files, 737 insertions, 622 deletions for the 23 ADR files and the blueprint) plus the 87 lines that R6 and R4 rewrite: about 70 files, 850 insertions and 710 deletions. Size is reported, not enforced (`plan-pr` "Plan rules" rule 4).
+Estimate, basis the prototype of 2026-12-06 on `85e5e9b5` (24 files, 737 insertions, 622 deletions for the 23 ADR files and the blueprint) plus the 86 lines that R6 and R4 rewrite: about 69 files, 850 insertions and 710 deletions. Size is reported, not enforced (`plan-pr` "Plan rules" rule 4).
 
 ## 14. Sources
 
@@ -492,7 +505,7 @@ Estimate, basis the prototype of 2026-12-06 on `85e5e9b5` (24 files, 737 inserti
 
 ## 15. Open questions for Hari
 
-Q1. Accept by name the risk that `scripts/session-usage.py` cannot read the implementing cloud session's transcript completely with its `claude-local` adapter at source version 2.1.337 (section 8). If it cannot, the pull request records the gap and no before-and-after number, and the measurement the issue asks for waits for the #682 capture work. The alternative is to hold this item until a traced session is shown to work, which the #687 control session's handoff 7455073859 reports is not yet the case for the cloud capture.
+None. Q1 of R1 (the measurement risk) was answered by Hari's [decision 7455409367](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/780#issuecomment-7455409367) ("accept"); section 8 records it.
 
 ## 16. Deferred work
 
