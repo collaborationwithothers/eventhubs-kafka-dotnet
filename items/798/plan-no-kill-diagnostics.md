@@ -1,10 +1,21 @@
 # Issue 798 contract-grade plan: no-kill diagnostics
 
-Revision: r1. Base commit: `e34c3494dcbe39161a61c0dae24fb7153b0af0f6` (`main` on 2026-12-06).
+Revision: r2. Base commit: `e34c3494dcbe39161a61c0dae24fb7153b0af0f6` (`main` on 2026-12-06).
 
-This plan does not fix the race that issue 798 asks for, because the cause could not be found. The failing run did not record why the producer stopped, and 1,600 local repetitions did not fail. The plan adds one pull request that makes the next failure of this kind print its own cause, and asks Hari whether to accept that in place of the fix for now (Open question 1).
+This plan does not fix the race that issue 798 asks for, because the cause could not be found. The failing run did not record why the producer stopped, and 2,200 local repetitions of the producer run did not fail. The plan adds one pull request that makes the next failure of this kind print the no-kill reason and the exceptions the producer swallowed on the way, and asks Hari whether to accept that in place of the fix for now (Open question 1).
 
 The pull request changes only files under `tests/Parchwell.LoadGen.Tests/Abrupt/`. No path matches a pattern of the "Required reviewers" row of docs/agents/factory-implementation.md "Ruleset" (line 48 at the base commit). No project file, no `Parchwell.Verifier*` path and no other Hari-only path is touched. So the pull request stays eligible as the live test of the agent merge route of issue 774.
+
+## Changes in r2
+
+r2 answers the plan check [7461836312](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/798#issuecomment-7461836312) of r1. Its blocking finding 3 is design-changing, so r2 needs a new check.
+
+- Finding 3: the contract of section 4 gains `first_chance` (the producer's swallowed exceptions with their `Attach` throw site and facts); new R6, T1 expectations and T4; finding 4 in section 2.1 states why the `no_kill` reason alone is coarse; Open question 1 option (a) states the remaining limit.
+- N1: the repetition count is 2,200 (section 2.2, computed by script), not 1,600.
+- N2: section 10 names "Sequence to start the factory" step 6.
+- N3: section 13 names who notices a recurrence.
+- N4: section 2.2 states that no requirement depends on the uncommitted probes.
+- Findings 1 and 2 (the open questions) stand for Hari. Size estimate updated.
 
 ## 1. Goal and authority
 
@@ -27,12 +38,13 @@ The plan departs from the issue's scope items 2 and 3 (fix the race; a regressio
 1. The failure is `Assert.Throws() Failure: No exception was thrown` for `SimulatedDeathException` at `tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptWireProducerTests.cs` line 215, called from line 74 ([job log of run 47349072643](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47349072643), job 145096416410, log lines 280 to 286 as fetched on 2026-12-06). That file is identical at the failing head `76ed8fb2` and the base commit: `git diff --stat 76ed8fb280771ce95ebf54aebd2e6995df430860 e34c3494dcbe39161a61c0dae24fb7153b0af0f6 -- tests/Parchwell.LoadGen.Tests/Abrupt/ src/Parchwell.LoadGen/Run/Abrupt/` lists no file.
 2. `B10AbruptProducer.RunFirstAsync` (`src/Parchwell.LoadGen/Run/Abrupt/B10AbruptProducer.cs` lines 64 to 101) returns normally only in two places. Line 85 (`return 4`) follows `selfKill()`, but the fixture's `selfKill` always throws `SimulatedDeathException` (`tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptProducerTests.cs` line 1045). The other place is the catch block at lines 87 to 99, which runs only when no `kill_intent` frame exists, appends a `no_kill` frame with a reason, and returns 3. So the failing run took the `no_kill` path: some step before the kill intent threw.
 3. An exception thrown after `kill_intent`, for example inside `AtKill`, propagates unchanged (line 87 filter). xUnit would then report a type mismatch, not "No exception was thrown". So the cause is before the kill intent, not in `terminalAtKill`, which only acts inside `AtKill` (`B10AbruptWireProducerTests.cs` line 207).
-4. Which of the twelve reasons in `B10AbruptWire.NoKillReasons` (`src/Parchwell.LoadGen/Run/Abrupt/B10AbruptWire.cs` line 122) was written is not known. The test does not print it, and the job's artifact download was refused by this session's network proxy (host `productionresultssa14.blob.core.windows.net`). The `b10_abrupt_stage` lines in the job log come from other tests in the same process and cannot be tied to the failing test.
-5. The fix for issue #456 (pull request #669) serialized report capture in `Fixture.Observe` (`B10AbruptProducerTests.cs` lines 1073 to 1084). It removed one interleaving: report timestamps published out of order. It did not touch any other concurrency in the fixture, so it cannot rule out a different no-kill reason.
+4. The `no_kill` reason alone is coarse. `RunFirstAsync` keeps only the failure name of the exception it catches and maps every name outside `B10AbruptWire.NoKillReasons` to `b10_abrupt_guard_failed` (`B10AbruptProducer.cs` lines 89 to 90). `B10AbruptParent.FailureName` maps any exception whose message prefix it does not list to `b10_abrupt_capture_gap`, and any `OperationCanceledException` to `b10_abrupt_deadline_exhausted` (`src/Parchwell.LoadGen/Run/Abrupt/B10AbruptParent.cs` lines 118 to 130). The exception itself and the facts `B10AbruptDiagnostics.Attach` registered for it (`B10AbruptDiagnostics.cs` lines 58 to 64) are dropped. So the plan also captures the swallowed exceptions (section 4, `first_chance`).
+5. Which of the twelve reasons in `B10AbruptWire.NoKillReasons` (`src/Parchwell.LoadGen/Run/Abrupt/B10AbruptWire.cs` line 122) was written is not known. The test does not print it, and the job's artifact download was refused by this session's network proxy (host `productionresultssa14.blob.core.windows.net`). The `b10_abrupt_stage` lines in the job log come from other tests in the same process and cannot be tied to the failing test.
+6. The fix for issue #456 (pull request #669) serialized report capture in `Fixture.Observe` (`B10AbruptProducerTests.cs` lines 1073 to 1084). It removed one interleaving: report timestamps published out of order. It did not touch any other concurrency in the fixture, so it cannot rule out a different no-kill reason.
 
 ### 2.2 Measured locally (synthetic workload, this cloud session, 4 cores, .NET runtime 10.0.13, Release build, 2026-12-06)
 
-Each probe was a temporary test file, removed before the plan was written. None is committed.
+Each probe was a temporary test file, removed before the plan was written. None is committed, so a plan check cannot rerun them; they explain why the plan does not propose a fix, and no requirement depends on them. Repetitions of the producer run: 1,000 + 600 + 600 = 2,200 in the stress probes, plus 300 instrumented runs (computed by script).
 
 - 1,000 sequential runs of the plain fixture's first run (`new Fixture()`, `ConfigureControl()`, `StartReports()`, `RunFirstAsync`): 1,000 simulated deaths, 0 returns.
 - Under six busy-loop processes: 600 runs of the plain fixture and 600 runs of `ProduceAsync(root, token, terminalAtKill: true)` in parallel: 0 failures.
@@ -66,6 +78,7 @@ One contract: the text of the exception that the new fixture method throws, beca
   - `frames`: an array with one object per frame of `Journal.Frames`, in order, each `{"sequence": <Frame.Sequence>, "kind": <Frame.Kind>, "observed_utc": <Frame.ObservedUtc>}`.
   - `exits`: the array of integers in `Fixture.Exits`, in order.
   - `clock_utc`: `Fixture.Advancing.GetUtcNow()` formatted with the round-trip format `"O"` and the invariant culture.
+  - `first_chance`: an array of the last 16 or fewer exceptions recorded under R6, oldest first, each `{"type": <the exception type's FullName>, "message": <Exception.Message>, "diagnostic": <the object B10AbruptDiagnostics.Bounded returns for that exception>}`. The `diagnostic` value is serialized as `B10AbruptDiagnostics.PlainSuffix` serializes it (`src/Parchwell.LoadGen/Run/Abrupt/B10AbruptDiagnostics.cs` line 173, with `B10AbruptWire.JsonOptions`); it carries the throw site and the facts that `Attach` registered. When computing `diagnostic` throws, the value is `null`.
 
 No other output format changes.
 
@@ -85,6 +98,8 @@ R4. WHEN this pull request merges, THEN each of the eight call sites below passe
    - `B10AbruptWarmLeaderTests.cs` lines 22 and 112
    - `B10AbruptWireProducerTests.cs` line 215 (inside `ProduceAsync`, used by 13 call sites in 4 files)
 
+R6. WHILE `RunFirstOrDescribeAsync` awaits `RunFirstAsync`, THEN it records each exception raised by the `AppDomain.CurrentDomain.FirstChanceException` event whose handler runs in this call's asynchronous flow, identified by an `AsyncLocal` value that the method sets before calling `RunFirstAsync`. It keeps only the last 16. The handler catches every exception it could raise and never rethrows, because an exception escaping that handler raises the event recursively ([AppDomain.FirstChanceException](https://learn.microsoft.com/en-us/dotnet/api/system.appdomain.firstchanceexception?view=net-10.0), Remarks, read 2026-12-06 with the Microsoft Learn documentation tool). The method removes the handler in a `finally` block on every path. Exceptions of parallel tests are excluded because their flow does not carry this call's `AsyncLocal` value ([AsyncLocal<T>](https://learn.microsoft.com/en-us/dotnet/api/system.threading.asynclocal-1?view=net-10.0): "ambient data that is local to a given asynchronous control flow"). Inferred, not stated by that page: producer continuations that run inside the report pump's clock advance run under the producer's execution context, as the `ExecutionContextCallback` frames of the stacks captured in section 2.2 show; T1 tests the capture end to end.
+
 R5. WHEN a site's `fixture` is not a `B10AbruptProducerTests.Fixture`, or passes arguments other than those in R4, THEN the implementer leaves that site unchanged and records it in the PR implementation notes. It does not widen the method.
 
 ## 6. Invariants and safety rules
@@ -99,7 +114,7 @@ R5. WHEN a site's `fixture` is not a `B10AbruptProducerTests.Fixture`, or passes
 T1 (R2, section 4). New test in `B10AbruptProducerTests`: `Given_GuardFailureBeforeKill_When_DescribingFirstRun_Then_MessageNamesNoKillReason`.
 - Input: the setup of the existing test `Given_MissingPersistenceOnGenuineCallback_When_Running_Then_GuardBlocksControl` (`B10AbruptProducerTests.cs` lines 632 to 639): `new Fixture()`, `StartReports()`, `Native.OnProduce = (_, callback) => callback(Report(status: null))`.
 - Call: `await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken))`.
-- Expected literal values: the message starts with `b10_fixture_returned_without_kill `; the JSON after that prefix has `return_value` `3`; `no_kill.reason` `"b10_abrupt_guard_failed"`; `no_kill.cross_restart_admitted` `false`; the last element of `frames` has `kind` `"no_kill"`; `frames` has the same count as `fixture.Journal.Frames` and the same kinds in order; each `sequence` equals the frame's position plus 1; `exits` is `[]`; `clock_utc` parses with `DateTimeOffset.ParseExact(value, "O", CultureInfo.InvariantCulture)`.
+- Expected literal values: the message starts with `b10_fixture_returned_without_kill `; the JSON after that prefix has `return_value` `3`; `no_kill.reason` `"b10_abrupt_guard_failed"`; `no_kill.cross_restart_admitted` `false`; the last element of `frames` has `kind` `"no_kill"`; `frames` has the same count as `fixture.Journal.Frames` and the same kinds in order; each `sequence` equals the frame's position plus 1; `exits` is `[]`; `clock_utc` parses with `DateTimeOffset.ParseExact(value, "O", CultureInfo.InvariantCulture)`; `first_chance` has at most 16 elements and contains an element with `type` `"System.IO.InvalidDataException"` whose `message` starts with `"b10_abrupt_guard_failed"` and whose `diagnostic` is not `null`.
 - Boundary: the no-kill path with no kill admitted (line 99 of `B10AbruptProducer.cs`, not line 93).
 
 T2 (R1). The eight sites of R4 are the regression for the pass path: each still expects `SimulatedDeathException` and passes on the branch. A change that swallowed or replaced the death exception would fail all eight.
@@ -107,6 +122,8 @@ T2 (R1). The eight sites of R4 are the regression for the pass path: each still 
 T3 (R1, propagation of a different exception). New test in `B10AbruptProducerTests`: `Given_ExceptionAfterKillIntent_When_DescribingFirstRun_Then_ExceptionPropagatesUnchanged`.
 - Input: `new Fixture()`, `ConfigureControl()`, `StartReports()`, and `AtKill = () => throw new InvalidDataException("synthetic_at_kill")`. `AtKill` runs after the `kill_intent` frame, so `RunFirstAsync` does not catch it (`B10AbruptProducer.cs` line 87).
 - Expected: `Assert.ThrowsAsync<InvalidDataException>` with message `"synthetic_at_kill"`, and no exception of type `InvalidOperationException` is thrown.
+
+T4 (R6, flow scoping). In T1's setup, the test throws and catches `new InvalidOperationException("synthetic_before_call")` in its own flow immediately before calling `RunFirstOrDescribeAsync`. Expected: no element of `first_chance` has `message` `"synthetic_before_call"`. The removal of the handler in `finally` has no test; the cold review checks it against R6.
 
 The coverage rules of docs/agents/pull-requests.md for verifier predicates do not apply: no verifier predicate changes.
 
@@ -130,7 +147,7 @@ Run from the repository root on the pull request branch.
 - G4 build-file gate (`dotnet-verification.yml` line 179, `scripts/build-file-gate.py`): judges only `*.csproj`, `*.sln*` and NuGet lock files (`build-file-gate.py` line 8). None changes.
 - G3 mutation inputs (`dotnet-verification.yml` lines 210 to 212 and 258 to 260, `scripts/mutation-gate-inputs.py` lines 76 to 79): reads only files under `tests/Parchwell.Verifier.Tests/`. None changes.
 - G2 verifier tests (`dotnet-verification.yml` line 265, `scripts/check-verifier-tests.py`): judges Verifier tests. None changes.
-- Merge route: AGENTS.md GOVERNANCE "Merge rule" and docs/agents/factory-implementation.md "Merge autonomy" item 6 (line 114): agent merge applies to a pull request that touches no protected path.
+- Merge route: AGENTS.md GOVERNANCE "Merge rule" and docs/agents/factory-implementation.md "Sequence to start the factory" step 6 (line 114): agent merge applies to a pull request that touches no protected path.
 
 ## 11. Plan-check questions
 
@@ -141,7 +158,7 @@ Run from the repository root on the pull request branch.
 
 ## 12. Size estimate
 
-Estimate, 2026-12-06, basis: eight one-line call-site edits, a method of about 20 lines and two tests of about 15 lines each: about 60 changed lines in 6 files.
+Estimate, 2026-12-06, basis: eight one-line call-site edits, a method of about 45 lines with the first-chance capture, and three tests of about 15 lines each: about 100 changed lines in 6 files.
 
 ## 13. Deferred work
 
@@ -149,7 +166,7 @@ Estimate, 2026-12-06, basis: eight one-line call-site edits, a method of about 2
    - Evidence: section 2; no cause established.
    - Verdict path: no. It is a flaky test in CI; it makes `.NET verification` fail intermittently and does not change any result.
    - Why deferral is proposed: without the `no_kill` reason, any fix would be speculative, and no regression could be shown to fail before it. Whether to defer is Open question 1.
-   - Responsible: a new planning session on issue 798, started by its control session.
+   - Responsible: a new planning session on issue 798, started by its control session. Noticing the recurrence: any session whose `.NET verification` run fails with a message containing `b10_fixture_returned_without_kill` posts the job log link on issue 798; the control session of issue 798 checks `dotnet-verification.yml` runs on `main` for that text when it next acts on the issue.
    - Stage and prerequisite: after this pull request merges and a CI log shows a failure whose message contains `b10_fixture_returned_without_kill`.
    - Workload bound: none in this plan.
    - Completion evidence: a merged pull request with a regression that fails on the code before it and passes after it.
@@ -160,13 +177,14 @@ Estimate, 2026-12-06, basis: eight one-line call-site edits, a method of about 2
 - Issue #798 body; [run 47349072643](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47349072643), job 145096416410 log.
 - Pull request #669 description and file list (one file, `B10AbruptProducerTests.cs`).
 - Files at the base commit, cited by line above.
+- `AppDomain.FirstChanceException` and `AsyncLocal<T>`: Microsoft Learn pages cited in R6, read 2026-12-06 with the Microsoft Learn documentation tool.
 - xunit.v3 4.0.2 failure output: measured locally (R3). Documentation tools: Context7 was queried for the xUnit assertion library and returned no matching page, so the claim rests on the local measurement only.
 - No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour is relied on (plan rule 1 does not apply).
 
 ## 15. Open questions for Hari
 
 1. The cause was not found, so this plan cannot deliver issue scope items 2 (fix the race) and 3 (a regression that fails before the fix). Options:
-   - (a) Recommended: approve this diagnostics pull request now and keep issue 798 open. The next recurrence prints its `no_kill` reason, and a new plan then fixes it with a real regression. Cost: the flake can recur once more before it is fixed.
+   - (a) Recommended: approve this diagnostics pull request now and keep issue 798 open. The next recurrence prints its `no_kill` reason, the swallowed exceptions with their throw sites and facts, and the frame sequence, and a new plan then fixes it with a real regression. Cost: the flake can recur once more before it is fixed. Limit: this names the step that failed, not the thread interleaving behind it, so the next plan may still need reasoning from source to find the race.
    - (b) Authorize a bounded reproduction attempt, for example a stated number of `workflow_dispatch` runs of `dotnet-verification.yml` on `main`, before any plan. Cost: runner time, with no assurance of a failure at a rate of about 1 in 100 runs.
    - (c) Keep the issue's scope and send the plan back for a speculative fix. Not recommended: no regression could be shown to fail before it.
 2. With option (a), does this pull request still serve as the live test of the agent merge route of issue 774? It touches no protected path (first section).
