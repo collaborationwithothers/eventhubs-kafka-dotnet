@@ -282,6 +282,7 @@ class WorkflowContractTests(unittest.TestCase):
     )
     REQUIRED_GATES = (
         ("dotnet-verification", "--gate G3 "),
+        ("mutation-qualification", "--gate G3 "),
         ("dotnet-verification", "--gate G2 "),
         ("build-file-gate", "--gate G4 "),
     )
@@ -289,7 +290,8 @@ class WorkflowContractTests(unittest.TestCase):
     AGGREGATE_RUN = (
         '        run: python3 -I scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" '
         'scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" '
-        '"worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT"\n'
+        '"worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT" '
+        '"mutation-qualification=$MUTATION_QUALIFICATION_RESULT"\n'
     )
 
     @staticmethod
@@ -371,12 +373,15 @@ class WorkflowContractTests(unittest.TestCase):
         job_end = "  lifecycle-verification:\n"
         aggregate = text[text.index(first_aggregate) : text.index(after_aggregate)]
         build_gate_step = text[text.index(build_gate) : text.index(build_test)]
+        dotnet_job = text[text.index("  dotnet-verification:\n") : text.index("  lifecycle-verification:\n")]
+        mutation_job = text[text.index("  mutation-qualification:\n") : text.index("  dotnet-verification:\n")]
+        isolated_gate = "-- python3 -I scripts/mutation-gate-inputs.py check --merge-group"
+        unisolated_gate = "-- python3 scripts/mutation-gate-inputs.py check --merge-group"
+        self.assertEqual(dotnet_job.count(isolated_gate), 1)
+        self.assertEqual(mutation_job.count(isolated_gate), 1)
         return {
             "M1": [("python3 -I scripts/gate-route.py --gate G4", "python3 scripts/gate-route.py --gate G4")],
-            "M2": [(
-                "-- python3 -I scripts/mutation-gate-inputs.py check --merge-group",
-                "-- python3 scripts/mutation-gate-inputs.py check --merge-group",
-            )],
+            "M2": [(dotnet_job, dotnet_job.replace(isolated_gate, unisolated_gate))],
             "M3": [(build_test, ""), (build_gate, build_test + build_gate)],
             "M4": [(
                 "python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v",
@@ -388,11 +393,12 @@ class WorkflowContractTests(unittest.TestCase):
             "M8": [(aggregate, ""), (job_end, aggregate + job_end)],
             "M9": [("run: python3 -I scripts/check-dotnet-matrix.py", "run: python3 scripts/check-dotnet-matrix.py")],
             "M10": [(verifier_gate, "")],
+            "M11": [(mutation_job, mutation_job.replace(isolated_gate, unisolated_gate))],
         }, text
 
     def test_gate_rules_reject_mutants(self):
         mutants, text = self.mutants()
-        self.assertEqual(len(mutants), 10)
+        self.assertEqual(len(mutants), 11)
         for name, edits in mutants.items():
             with self.subTest(mutant=name):
                 mutated = text

@@ -44,6 +44,9 @@ jobs:
             shard: b10-verify-b
             unit: Parchwell.Verifier.Tests--b10-verify-b
           - project: Parchwell.Verifier.Tests
+            shard: b10-final-sweep
+            unit: Parchwell.Verifier.Tests--b10-final-sweep
+          - project: Parchwell.Verifier.Tests
             shard: rest
             unit: Parchwell.Verifier.Tests--rest
     steps:
@@ -155,9 +158,53 @@ jobs:
           esac
       - name: Test the build-file gate
         run: python3 -I -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
+  mutation-qualification:
+    name: Mutation runtime qualification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reject weakened mutation gate inputs
+        if: ${{ !cancelled() }}
+        env:
+          PARCHWELL_EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PARCHWELL_EVENT" = merge_group ]; then
+            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --merge-group --head HEAD
+          else
+            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD
+          fi
+      - name: Install pinned offline tools
+        run: |
+          bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci
+          printf '%s\n' "$RUNNER_TEMP/parchwell-qualification-tools/venv/bin" >> "$GITHUB_PATH"
+      - name: Qualify verifier mutation runtime
+        env:
+          PARCHWELL_EVENT: ${{ github.event_name }}
+          PARCHWELL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PARCHWELL_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/run-mutation-tests.py --start-dir tests/Parchwell.Verifier.Tests/Mutation --pattern 'test_c5_*.py'
+          args=(check --head "$PARCHWELL_HEAD_SHA" --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json)
+          if [ "$PARCHWELL_EVENT" = pull_request ]; then
+            args+=(--base "$PARCHWELL_BASE_SHA")
+          fi
+          python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py "${args[@]}"
   dotnet-verification:
     name: .NET verification
-    needs: [dotnet-tests, worker-images, build-file-gate]
+    needs: [dotnet-tests, worker-images, build-file-gate, mutation-qualification]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -199,7 +246,8 @@ jobs:
           DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
           WORKER_IMAGES_RESULT: ${{ needs.worker-images.result }}
           BUILD_FILE_GATE_RESULT: ${{ needs.build-file-gate.result }}
-        run: python3 -I scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT"
+          MUTATION_QUALIFICATION_RESULT: ${{ needs.mutation-qualification.result }}
+        run: python3 -I scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT" "mutation-qualification=$MUTATION_QUALIFICATION_RESULT"
       - name: Test the verifier test gate
         run: python3 -I -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v
       - name: Test the aggregate checker
@@ -216,20 +264,8 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/parchwell-qualification-tools/venv/bin" >> "$GITHUB_PATH"
       - name: Test the Codex review gate
         run: python3 -m unittest discover -s scripts/tests -p test_codex_review_gate.py -v
-      - name: Qualify verifier mutation runtime
-        env:
-          PARCHWELL_EVENT: ${{ github.event_name }}
-          PARCHWELL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PARCHWELL_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py' -v
-          args=(check --head "$PARCHWELL_HEAD_SHA" --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json)
-          if [ "$PARCHWELL_EVENT" = pull_request ]; then
-            args+=(--base "$PARCHWELL_BASE_SHA")
-          fi
-          python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py "${args[@]}"
+      - name: Test the mutation test runner
+        run: python3 -I -m unittest discover -s scripts/tests -p test_run_mutation_tests.py -v
   lifecycle-verification:
     name: Lifecycle verification
     runs-on: ubuntu-24.04

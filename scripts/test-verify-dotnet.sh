@@ -200,11 +200,16 @@ run_case shard_a -- --project $verifier --shard b10-verify-a
 check_summary "S1 shard summary" '.shard == "b10-verify-a" and .projects == ["Parchwell.Verifier.Tests"] and .outcome == "partial_passed"'
 [[ "$output" == *"Partial verification passed"* ]] || fail "S14: a shard run must say it is not the full gate"
 
+run_case shard_final_sweep -- --project $verifier --shard b10-final-sweep
+[[ $status -eq 0 && $tested -eq 1 ]] || fail "S15: final sweep shard run exited $status and ran $tested test commands"
+[[ "$(grep '^TEST ' "$STUB_LOG")" == *"-- --filter-class $verifier.Component.B10FinalSweepHandlerTests --report-xunit-xml"* ]] || fail "S15: final sweep shard must run its class"
+[[ "$(grep '^TEST ' "$STUB_LOG")" != *--filter-not-class* ]] || fail "S15: a named shard must not pass --filter-not-class"
+
 run_case shard_rest -- --project $verifier --shard rest
 [[ $status -eq 0 && $tested -eq 1 ]] || fail "S2: rest run exited $status"
 [[ "$(grep '^TEST ' "$STUB_LOG")" == *"-- --filter-not-class ${verifier_all_classes}--report-xunit-xml"* ]] || fail "S2: rest must exclude every listed class in file order"
 [[ "$(grep '^TEST ' "$STUB_LOG")" != *"--filter-class "* ]] || fail "S2: rest must not pass --filter-class"
-[[ "$(grep -o 'Parchwell.Verifier.Tests.Component' <<<"$verifier_all_classes" | wc -l)" -eq 9 ]] || fail "S2: the Verifier shard file must list nine classes"
+[[ "$(grep -o 'Parchwell.Verifier.Tests.Component' <<<"$verifier_all_classes" | wc -l)" -eq 10 ]] || fail "S2: the Verifier shard file must list ten classes"
 
 run_case shard_equals -- --project=Parchwell.LoadGen.Tests --shard=b10-end-to-end
 [[ $status -eq 0 && $tested -eq 1 ]] || fail "S3: equals form exited $status"
@@ -232,7 +237,7 @@ reject_shard() {
 reject_shard shard_no_project "--shard needs exactly one --project." -- --shard rest
 reject_shard shard_two_projects "--shard needs exactly one --project." -- --project $verifier --project Parchwell.LoadGen.Tests --shard rest
 reject_shard shard_twice "--shard may be given once." -- --project $verifier --shard rest --shard rest
-reject_shard shard_unknown "Unknown --shard 'nope' for $verifier. Shards: b10-verify-a b10-verify-b rest" -- --project $verifier --shard nope
+reject_shard shard_unknown "Unknown --shard 'nope' for $verifier. Shards: b10-verify-a b10-verify-b b10-final-sweep rest" -- --project $verifier --shard nope
 reject_shard shard_unsharded "Parchwell.Scenarios.Tests has no shards in $repository_root/scripts/dotnet-test-shards.tsv." -- --project Parchwell.Scenarios.Tests --shard rest
 reject_shard shard_no_value "Usage: ./scripts/verify-dotnet.sh" -- --project $verifier --shard
 
@@ -378,7 +383,7 @@ run_case mutation_all --
 check_summary "M1 stage" '[.stages[].label] | index("Mutation-only Verifier test build") != null'
 run_case mutation_rest -- --project Parchwell.Verifier.Tests --shard rest
 [[ "$(grep -c '^MUTATION ' "$STUB_LOG")" -eq 1 ]] || fail "M2: the Verifier rest leg must build the mutation-only configuration once"
-for skipped in "--project Parchwell.Verifier.Tests --shard b10-verify-a" "--project Parchwell.Verifier.Tests --shard b10-verify-b" "--project Parchwell.LoadGen.Tests --shard rest" "--project Parchwell.Kafka.Tests"; do
+for skipped in "--project Parchwell.Verifier.Tests --shard b10-verify-a" "--project Parchwell.Verifier.Tests --shard b10-verify-b" "--project Parchwell.Verifier.Tests --shard b10-final-sweep" "--project Parchwell.LoadGen.Tests --shard rest" "--project Parchwell.Kafka.Tests"; do
     read -ra skipped_arguments <<<"$skipped"
     run_case mutation_skipped -- "${skipped_arguments[@]}"
     [[ "$(grep -c '^MUTATION ' "$STUB_LOG")" -eq 0 ]] || fail "M3: '$skipped' must not build the mutation-only configuration"
@@ -422,7 +427,7 @@ check_summary "F3 failure" '.failed_stages == [{"label":"Full-suite mutation Ver
 run_case full_suite_test_fail STUB_FULL_SUITE_TEST_STATUS=1 --
 [[ $status -eq 1 && $tested -eq 6 ]] || fail "F3: failing full-suite tests must fail the run after all tests (status $status, ran $tested)"
 check_summary "F3 test failure" '.failed_stages == [{"label":"Full-suite mutation Verifier tests","exit_code":1}] and .outcome == "failed"'
-for skipped in "--project Parchwell.Verifier.Tests --shard b10-verify-a" "--project Parchwell.Verifier.Tests --shard b10-verify-b" "--project Parchwell.LoadGen.Tests --shard rest" "--project Parchwell.Kafka.Tests"; do
+for skipped in "--project Parchwell.Verifier.Tests --shard b10-verify-a" "--project Parchwell.Verifier.Tests --shard b10-verify-b" "--project Parchwell.Verifier.Tests --shard b10-final-sweep" "--project Parchwell.LoadGen.Tests --shard rest" "--project Parchwell.Kafka.Tests"; do
     read -ra skipped_arguments <<<"$skipped"
     run_case full_suite_skipped -- "${skipped_arguments[@]}"
     [[ "$(grep -c '^FULL_SUITE_BUILD ' "$STUB_LOG")" -eq 0 && "$(grep -c '^FULL_SUITE_TEST ' "$STUB_LOG")" -eq 0 ]] || fail "F4: '$skipped' must not build or test the full-suite configuration"
