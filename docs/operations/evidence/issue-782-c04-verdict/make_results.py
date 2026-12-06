@@ -223,7 +223,7 @@ MS_ITEMS = [
     "- The same section: \"Make sure that your `request.timeout.ms` is at least the recommended value of 60000 and "
     "your `session.timeout.ms` is at least the recommended value of 30000. Having these settings too low could cause "
     "consumer time-outs, which then cause rebalances (which then cause more time-outs, which cause more rebalancing, "
-    "and so on)\"",
+    "and so on)\".",
     "- Microsoft's [Apache Kafka client configurations for Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations) "
     "(read 2026-12-06), librdkafka consumer table: `session.timeout.ms` recommended 30000, with a constraint from "
     "6000 to 300000; `heartbeat.interval.ms` 3000, \"Don't change this value\".",
@@ -836,7 +836,7 @@ def sources():
         f"(SHA-256 `{SCENARIO_SHA}`) and [scenarios/C04/expected.yaml]({REPO}/blob/{HEAD}/scenarios/C04/expected.yaml) (SHA-256 `{EXPECTED_SHA}`).",
         f"- Requirement sources: [issue 782, comment 7456358983]({DECISION_URL}) (the partitions concerned and the archive receipts, decision), "
         f"[issue 782, comment 7456397026]({DOWNLOAD_URL}) (the download list), [issue 782, comment 7456994684]({ROWS_URL}) (the rows), "
-        f"[#651 7440582594]({REPO}/issues/651#issuecomment-7440582594), [#651 7438691182]({REPO}/issues/651#issuecomment-7438691182), "
+        f"[#651 7440582594]({REPO}/issues/651#issuecomment-7440582594), [#651 7437844333]({REPO}/issues/651#issuecomment-7437844333), [#651 7438691182]({REPO}/issues/651#issuecomment-7438691182), "
         f"[#597 7254869823]({REPO}/issues/597#issuecomment-7254869823), [#597 7235680921]({REPO}/issues/597#issuecomment-7235680921) "
         f"and [#597 7236013792]({REPO}/issues/597#issuecomment-7236013792).",
         "- Microsoft, [Apache Kafka troubleshooting guide for Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-troubleshooting-guide) "
@@ -957,7 +957,7 @@ def check_g8(md, row):
     expect(md.isascii() and row.isascii(), "G8", "the rendered report or README row has a byte outside ASCII")
 
 
-def check_g9(ctx, md, row):
+def check_g9(ctx, md, row, json_text):
     values = derived(ctx)
     opening = fill(TITLE, values) + "\n\n" + fill(SUMMARY, values) + "\n\n" + VERDICT_LINE + "\n\n## In plain words\n\n"
     expect(md.startswith(opening), "G9", "the report opening differs from the title, summary, verdict line and plain-words heading")
@@ -977,7 +977,8 @@ def check_g9(ctx, md, row):
     required += MS_ITEMS + [fill(h, values) for h in HYPOTHESES] + NOT_TESTED
     for text in required:
         expect(text in md, "G9", f"required text is missing: {text[:60]}")
-    expect("47503551219" not in md and "47503551219" not in row, "G9", "the diagnosis run is named in the report")
+    expect("47503551219" not in md and "47503551219" not in row and "47503551219" not in json_text, "G9",
+           "the diagnosis run is named in the report or the JSON")
     expect(row.startswith("| C04 |"), "G9", "the README row does not start with the C04 cell")
 
 
@@ -1026,8 +1027,11 @@ def pipeline(raw, mode="render", hooks=None, committed=None):
     md = md_box[0]
     json_text = json.dumps(document, indent=2, ensure_ascii=True) + "\n"
     row = render_row(ctx)
+    json_box = [json_text]
+    hook("json", json_box)
+    json_text = json_box[0]
     check_g8(md, row)
-    check_g9(ctx, md, row)
+    check_g9(ctx, md, row, json_text)
     result = {"md": md, "json": json_text, "row": row}
     if mode == "check":
         files = committed if committed is not None else read_committed()
@@ -1039,10 +1043,10 @@ def pipeline(raw, mode="render", hooks=None, committed=None):
 
 
 def read_committed():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8").split("\n")
+    readme = (ROOT / "README.md").read_bytes().decode("utf-8").split("\n")
     return {
-        "md": (ROOT / MD_PATH).read_text(encoding="utf-8") if (ROOT / MD_PATH).exists() else "",
-        "json": (ROOT / JSON_PATH).read_text(encoding="utf-8") if (ROOT / JSON_PATH).exists() else "",
+        "md": (ROOT / MD_PATH).read_bytes().decode("utf-8") if (ROOT / MD_PATH).exists() else "",
+        "json": (ROOT / JSON_PATH).read_bytes().decode("utf-8") if (ROOT / JSON_PATH).exists() else "",
         "readme": readme[README_LINE - 1],
     }
 
@@ -1129,7 +1133,8 @@ def case_table():
 
     def rows_add(key, entry):
         def go(ctx):
-            ctx.rows[key]["partitions"].insert(0 if entry[0] == 7 else len(ctx.rows[key]["partitions"]), entry)
+            rows = ctx.rows[key]["partitions"]
+            rows.insert(sum(1 for p, _c in rows if p < entry[0]), entry)
         return at("parsed", go)
 
     def rows_move(ctx):
@@ -1219,6 +1224,7 @@ def case_table():
         ("rows_c1r5_extra", "G11", None, at("parsed", lambda ctx: ctx.rows[("C1", 5)]["partitions"].append((12, 1))), None),
         ("rows_partition_32", "G11", None, at("parsed", rows_move), None),
         ("rows_zero_count", "G11", None, rows_add(("C0", 1), (7, 0)), None),
+        ("diagnosis_run_in_json", "G9", None, {"json": lambda box: box.__setitem__(0, box[0] + "47503551219")}, None),
         ("rows_unsorted", "G11", None, at("parsed", swap_rows), None),
         ("candidate_count_moved", "G11", None, at("parsed", count_moved), None),
         ("non_ascii", "G8", None, md_replace("## Sources", "## Sources " + chr(0x2013)), None),

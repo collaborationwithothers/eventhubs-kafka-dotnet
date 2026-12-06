@@ -18,11 +18,25 @@ c89b1d52114f4ed0b5c284852ca46196859511844324a4eb82ac422ad7ceab61  c5-summary.zip
 81c675ecddefbb802b99b5c959f198112307c0348e1dbff999a6c911ae73ae89  full-C3.log
 ```
 
+Pinned members (SHA-256, checked by G1):
+
+```
+7c356c52b423873a1052bc6e1d89052f22ff2035420ccaf6586658dc533534c5  c04-C0-candidate.zip:candidate.json
+2858ee4781d5f26660b6e3a02103dc211678da4281d4d51764942b300f20f098  c04-C1-candidate.zip:candidate.json
+898cc276d9aa74d09b71421e20b094ee4429f698441589678fff3f786bc2c305  c04-C0-archive.zip:archive-receipt.json
+4cea1d104abcbd227680d0dc7b6d20902fcc1edf4ffd74ff6ce662b5a5c164d2  c04-C0-archive.zip:archive-manifest.json
+fa4d469235fc228415679964ddedc3f1301bbfb870e868a22365c798fbd93555  c04-C1-archive.zip:archive-receipt.json
+776aedc752de948a487574d87bddad90cd6e5b9110094b2e297fd6546d141f52  c04-C1-archive.zip:archive-manifest.json
+443588b8c8de9cc07fd73863356dcdb8285c3e70e2aa499ee67bced511569251  c5-summary.zip:summary.json
+```
+
+The five C1 `pause.json` members have the hashes of plan section 4.1 (checked by G6 against the manifest too).
+
 ## Generator runs (acceptance steps 2 to 5)
 
 - `python3 -I make_results.py --inputs "$IN"`: exit 0; wrote the two results files and printed the README row, which equals the row of plan section 4.7 byte for byte.
 - `--check`: exit 0, `PASS check`.
-- `--self-test`: `PASS real_inputs` and 50 `PASS <case>` lines, one per case of plan section 7 (names compared by script), exit 0.
+- `--self-test`: `PASS real_inputs` and 51 `PASS <case>` lines: the 50 cases of plan section 7 (names compared by script) and one added case, `diagnosis_run_in_json`, for the JSON half of R9, exit 0.
 - `python3 -m json.tool results/C04/2026-12-06.json`: exit 0.
 
 ## Mutation acceptance (acceptance step 6)
@@ -67,7 +81,8 @@ print("derived", len(want), "listed", len(got), "bytes", sum(b for _, b in want.
 - H3's verdict effects in `no_loop_any`, `error_outside_loop` and `c1_four_counted` cannot be G3's first difference, because the H2 row precedes the H3 row in the comparison order; those cases assert the recomputed H3 and verdict values directly. `c1_four_counted` changes the status after G2 runs, because G2 would otherwise fail first.
 - `cnp_zero`: raising `processed_once` changes the `records_during_c1` row before the finding is compared, so the case asserts the recomputed finding (no finding) directly.
 - `candidate_count_moved` skips G3 and G4, which compare the counts first, and shows that G11 reads the candidate and not a copy of the plan's table.
-- G11 check 3 cannot fail first when checks 1 and 2 pass for the count bound (counts of at least 1 that sum to the candidate count are each at most it); its pinned-total comparison is the part that can differ from check 1, and the case `rows_sum_short` is caught by check 1.
+- The verifier-term predicate of G9 (no verifier term before `## In plain words`) cannot fire: G9 first requires that the text before that heading equals the fixed title, summary and verdict line, which hold no such term. `verifier_term_early` therefore fails at the opening comparison.
+- G11 check 3 (each count at most the candidate count, and the row sum equal to the pinned total) cannot fail on any input the generator reads: G3 pins the candidate counts to the same values as the pinned totals, and check 1 fails first. Only an edit of the constants reaches it.
 
 ## Limits
 
