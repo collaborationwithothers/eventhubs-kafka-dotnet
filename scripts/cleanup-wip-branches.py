@@ -26,9 +26,10 @@ API = f'https://api.github.com/repos/{REPOSITORY}'
 RULES_URL = f'{API}/rules/branches/main?per_page=100&page=1'
 RULESET_URL = f'{API}/rulesets/{RULESET_ID}'
 REQUIRED_RULES = {'deletion', 'non_fast_forward'}
-# All bypass actors were verified as pull-request-only at this policy revision.
+# All bypass actors were verified as pull-request-only at this policy revision
+# (https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/797#issuecomment-7461299222).
 # A changed revision requires a new review; hidden metadata is never an empty list.
-REVIEWED_RULESET_UPDATED_AT = '2026-11-29T07:05:19.014Z'
+REVIEWED_RULESET_UPDATED_AT = '2026-12-05T22:02:24.519Z'
 DIRECT_WRITE_SAFE_BYPASS = {'never', 'pull_requests_only'}
 BRANCH_LIMIT = 100
 RUN_SECONDS = 900
