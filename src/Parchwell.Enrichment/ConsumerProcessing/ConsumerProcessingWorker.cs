@@ -217,7 +217,12 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         void PartitionEvent(string name, List<TopicPartition> partitions)
         {
             if (appendFailed || !recordOpen) return;
-            if (name == "assigned") { held.Clear(); held.UnionWith(partitions); }
+            // An eager assignment is a member's whole holding. A cooperative one is incremental: it adds to what the member holds (S56).
+            if (name == "assigned")
+            {
+                if (configuration!.Get("partition.assignment.strategy") != "cooperative-sticky") held.Clear();
+                held.UnionWith(partitions);
+            }
             else held.ExceptWith(partitions);
             int pending = buffered.Count;
             for (int index = 0; index < pending; index++)

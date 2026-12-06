@@ -4,7 +4,7 @@
 {{- include "parchwell.idleObservationJudgeJob" . -}}
 {{- else if has .Values.runtime.mode (list "single-action-v2" "single-action-v2-judge") -}}
 {{- include "parchwell.probeV2Job" . -}}
-{{- else if has .Values.runtime.mode (list "consumer-subject" "consumer-witness") -}}
+{{- else if has .Values.runtime.mode (list "consumer-subject" "consumer-witness" "consumer-overlap") -}}
 {{- include "parchwell.consumerJob" . -}}
 {{- else if eq .Values.runtime.mode "consumer-storage-check" -}}
 {{- include "parchwell.consumerStorageCheckJob" . -}}
@@ -190,7 +190,7 @@ spec:
             - name: Verifier__ConsumerRecordContainer
               value: consumer-record
             {{- end }}
-            {{- if and $consumer (eq $mode "verify") (has $.Values.scenario_id (list "C18" "C06" "C02")) }}
+            {{- if and $consumer (eq $mode "verify") (has $.Values.scenario_id (list "C18" "C06" "C02" "C07")) }}
             - name: Verifier__ConsumerSubjectProcessEndUtc
               value: {{ $r.consumer_subject_process_end_utc | quote }}
             - name: Verifier__ConsumerSubjectPodUid

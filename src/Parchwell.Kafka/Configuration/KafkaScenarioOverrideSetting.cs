@@ -54,6 +54,17 @@ public sealed class KafkaScenarioOverrideSetting
         AllowActivation = allowActivation;
     }
 
+    internal KafkaScenarioOverrideSetting(string key, ImmutableArray<string> allowedValues,
+        ImmutableArray<KafkaClientRole> supportedRoles, ImmutableArray<string> inventoryIds,
+        ImmutableArray<string> omissionInventoryIds, ImmutableArray<KafkaSettingSource> sources)
+        : this(key, allowedValues, false, false, supportedRoles, inventoryIds, sources)
+    {
+        // A string key that some items may also omit; each such item must already be one the entry serves.
+        if (omissionInventoryIds.IsDefaultOrEmpty || omissionInventoryIds.Any(id => !inventoryIds.Contains(id, StringComparer.Ordinal)))
+            throw new ArgumentException("Omission IDs must be a nonempty subset of the entry's inventory IDs.", nameof(omissionInventoryIds));
+        OmissionInventoryIds = omissionInventoryIds;
+    }
+
     internal KafkaScenarioOverrideSetting(string key, ImmutableArray<KafkaClientRole> supportedRoles,
         ImmutableArray<string> inventoryIds, ImmutableArray<KafkaSettingSource> sources)
         : this(key, KafkaScenarioOverrideValueKind.Integer, 0, 0, supportedRoles, inventoryIds, sources)
@@ -81,7 +92,7 @@ public sealed class KafkaScenarioOverrideSetting
     /// <summary>Gets whether a cited baseline omission can be activated by this entry.</summary>
     public bool AllowActivation { get; }
 
-    /// <summary>Gets the inventory IDs whose scenarios may also remove this integer key with the plain scalar <c>omit</c>; empty for every other entry.</summary>
+    /// <summary>Gets the inventory IDs whose scenarios may also remove this key with the plain scalar <c>omit</c>; empty for every other entry.</summary>
     public ImmutableArray<string> OmissionInventoryIds { get; } = [];
 
     /// <summary>Gets the exact, case-sensitive Kafka configuration key.</summary>
@@ -142,7 +153,7 @@ public static class KafkaScenarioOverridePolicy
         new(KafkaSettingKeys.GroupId, [], true, false, [KafkaClientRole.EnrichmentConsumer], ["C12"], [NativeConfiguration]),
         new(KafkaSettingKeys.SessionTimeoutMs, 1, 3_600_000, [KafkaClientRole.EnrichmentConsumer], ["C01", "C08"], ["C08"], [NativeConfiguration, NativeSource]),
         new(KafkaSettingKeys.HeartbeatIntervalMs, 1, 3_600_000, [KafkaClientRole.EnrichmentConsumer], ["C02", "C08"], ["C08"], [NativeConfiguration, NativeSource]),
-        new(KafkaSettingKeys.PartitionAssignmentStrategy, [KafkaClientRole.EnrichmentConsumer], ["C08"], [NativeConfiguration, NativeSource]),
+        new(KafkaSettingKeys.PartitionAssignmentStrategy, ["cooperative-sticky"], [KafkaClientRole.EnrichmentConsumer], ["C07", "C08"], ["C08"], [NativeConfiguration, NativeSource]),
         new(KafkaSettingKeys.MaxPollIntervalMs, KafkaScenarioOverrideValueKind.Integer, 1, 86_400_000, [KafkaClientRole.EnrichmentConsumer], ["C03"], [NativeConfiguration]),
         new(KafkaSettingKeys.EnableAutoOffsetStore, KafkaScenarioOverrideValueKind.Boolean, 0, 1, [KafkaClientRole.EnrichmentConsumer], ["C10"], [NativeConfiguration]),
         new(KafkaSettingKeys.Debug, ["cgrp", "topic,fetch,metadata"], false, true,
