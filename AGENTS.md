@@ -15,7 +15,7 @@ AGENTS.md is a Hari-only path (GOVERNANCE "Merge rule"), so each governance chan
 
 ### What this repo is
 
-A public portfolio repository under Hari's name. It tests Microsoft's guidance for Kafka clients on Azure Event Hubs, using Confluent.Kafka on .NET 10, and publishes what actually happens. Its product is the results in `results/`, not the code. A wrong published result costs more than a slow one.
+A public portfolio repository under Hari's name. It tests Microsoft's guidance for Kafka clients on Azure Event Hubs, using Confluent.Kafka on .NET 10, and publishes what actually happens. It has two products of equal priority: the results in `results/`, and the factory that produces them (docs/agents/factory.md). The factory is built to be reused in Hari's other repositories, with Antigravity, Claude and Codex as its long-term owners. A wrong published result costs more than a slow one.
 
 ### Scope
 
