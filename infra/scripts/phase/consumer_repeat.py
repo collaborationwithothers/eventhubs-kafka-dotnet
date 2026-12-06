@@ -46,6 +46,7 @@ STORAGE_CHECK_INTERVAL_SECONDS = 60
 STORAGE_CHECK_CAP_SECONDS = 1800
 STORAGE_CHECK_MODE = "consumer-storage-check"
 STORAGE_CHECK_NOT_READY = "consumer_storage_access_not_ready"
+REPEAT_NOT_COUNTED = "consumer_repeat_not_counted"
 # The pod prints cause= from ExceptionSummary.Describe, which never copies an exception message; its characters are fixed.
 STORAGE_CHECK_RESULT = re.compile(
     r"consumer_storage_check result=(ok|failed|probe_delete_failed|configuration_invalid)(?: cause=([A-Za-z0-9._`+?>()= -]{1,1024}))?")
@@ -289,11 +290,19 @@ class ConsumerRepeats:
         for repeat in SLOTS:
             if self.safety_stop():
                 self.skip_repeat(repeat, "safety_stop")
+            elif repeat > SLOTS[0] and self.first_repeat_not_counted():
+                self.skip_repeat(repeat, REPEAT_NOT_COUNTED)
             elif started + phase_seconds - time.monotonic() < reserve_seconds:
                 self.skip_repeat(repeat, "orchestration_deadline")
             else:
                 self.repeat(repeat)
         return int(any(record["outcome"] in BAD_OUTCOMES for record in self.p.state()["modes"]))
+
+    def first_repeat_not_counted(self):
+        """True when the verify of repeat 1 did not end with exit 0, or never ran (its wait is null): repeat 1 is then not counted, and
+        the later repeats of the configuration are skipped (issue 736, decision 7439120105 point 6)."""
+        verify = [record for record in self.p.state()["modes"] if record["repeat"] == SLOTS[0] and record["mode"] == "verify"]
+        return not verify or verify[-1]["wait"] != 0
 
     # -- storage access check ------------------------------------------------------------------------------
 
