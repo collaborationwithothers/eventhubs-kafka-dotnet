@@ -661,8 +661,10 @@ public sealed class B10AbruptProducerTests
         var firstChance = root.GetProperty("first_chance").EnumerateArray().ToArray();
         Assert.InRange(firstChance.Length, 1, 16);
         // The event fires again for each rethrow of the same exception, so the guard exception can appear more than once.
-        JsonElement guard = Assert.NotEmpty(firstChance.Where(item => item.GetProperty("type").GetString() == "System.IO.InvalidDataException" &&
-            item.GetProperty("message").GetString()!.StartsWith("b10_abrupt_guard_failed", StringComparison.Ordinal))).First();
+        bool IsGuard(JsonElement item) => item.GetProperty("type").GetString() == "System.IO.InvalidDataException" &&
+            item.GetProperty("message").GetString()!.StartsWith("b10_abrupt_guard_failed", StringComparison.Ordinal);
+        Assert.Contains(firstChance, IsGuard);
+        JsonElement guard = firstChance.First(IsGuard);
         JsonElement detail = guard.GetProperty("diagnostic").GetProperty("detail");
         Assert.Equal("CheckGuards", detail.GetProperty("member").GetString());
         Assert.Equal(1, detail.GetProperty("facts").GetProperty("faulted").GetInt64());
