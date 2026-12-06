@@ -390,7 +390,7 @@ public sealed class B10AbruptWireProducerTests(ITestOutputHelper output)
             var timer = new ManualTimer(this, callback, state);
             lock (timers) timers.Add(timer);
             timer.Change(dueTime, period);
-            // Notified after Change, so an observer that reacts by advancing the clock finds the timer already due.
+            // Notified after Change, so an observer that reacts by advancing the clock finds the timer armed with its due time.
             ManualTimerCreated?.Invoke(dueTime);
             return timer;
         }

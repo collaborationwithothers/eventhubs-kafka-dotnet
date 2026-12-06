@@ -1128,8 +1128,9 @@ public sealed class B10AbruptProducerTests
                     advanceWarmupClock!(TimeSpan.FromMilliseconds(1));
                     Observe();
                 };
-            // The report pump jumps the clock to the release only after the producer has armed its release wait
-            // (issue 798); a jump before that lets the producer read a time past the release and stop.
+            // When the producer runs on Advancing (no clock argument), the report pump jumps the clock to the release
+            // only after the producer has armed its release wait (issue 798); a jump before that lets the producer
+            // read a time past the release and stop. A fixture built with a clock argument is not gated.
             Advancing.ManualTimerCreated = due =>
             {
                 if (due > TimeSpan.FromSeconds(1) && due <= TimeSpan.FromSeconds(120) && Journal.Frames.Any(frame => frame.Kind == "cut"))
