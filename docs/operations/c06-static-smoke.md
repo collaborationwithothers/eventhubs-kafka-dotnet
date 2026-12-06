@@ -6,7 +6,7 @@ The smoke answers four questions that the C06 design depends on: whether Event H
 
 ## Workflow
 
-[C06 static smoke](../../.github/workflows/c06-static-smoke.yml) has one trigger, `workflow_dispatch`, with one input, `confirm_static_smoke`. A committed copy is at [workflows/c06-static-smoke.yml.txt](workflows/c06-static-smoke.yml.txt) and the two files are byte-identical. The workflow is the [C18 stop smoke](c18-stop-smoke.md) workflow with the changes of section 3.1 of the c06-static-smoke plan: the scenario is C06, the phase and configuration are C1, and the run kind is `smoke`. The `smoke` job applies and destroys the ephemeral environment in the shared `parchwell-ephemeral` concurrency group, and the `stop` job stops AKS. The sweeper counts a running smoke as an active dispatch.
+[C06 static smoke](../../.github/workflows/c06-static-smoke.yml) has one trigger, `workflow_dispatch`, with one input, `confirm_static_smoke`. The workflow is the [C18 stop smoke](c18-stop-smoke.md) workflow with the changes of section 3.1 of the c06-static-smoke plan: the scenario is C06, the phase and configuration are C1, and the run kind is `smoke`. The `smoke` job applies and destroys the ephemeral environment in the shared `parchwell-ephemeral` concurrency group, and the `stop` job stops AKS. The sweeper counts a running smoke as an active dispatch.
 
 The workflow has no `pull_request`, `pull_request_target` or `merge_group` trigger (AGENTS.md hard safety rule 9). Its `guard` step fails before any Azure login when the input is false or the ref is not `refs/heads/main`.
 
@@ -58,4 +58,4 @@ The labels come from new code in `infra/scripts/phase/c06_static_smoke.py`, not 
 
 ## Offline checks
 
-`infra/scripts/phase/tests/test_c06_static_smoke.py` runs the module against stub commands and a fake clock. `infra/scripts/tests/test_c06_static_smoke_workflow.py` checks the workflow's shape and its committed copy. `infra/scripts/lifecycle/check-offline.sh` compares the copy and runs actionlint on the workflow.
+`infra/scripts/phase/tests/test_c06_static_smoke.py` runs the module against stub commands and a fake clock. `infra/scripts/tests/test_c06_static_smoke_workflow.py` checks the workflow's shape. `infra/scripts/lifecycle/check-offline.sh` checks the workflow's structure and runs actionlint on the workflow.

@@ -685,9 +685,8 @@ class CleanupWipBranchesTests(unittest.TestCase):
         self.assertIn('ruleset: bypass list is hidden and reviewed policy or caller status does not match',
                       report.diagnostics)
 
-    def test_workflow_contract_and_mirror(self):
+    def test_workflow_contract(self):
         workflow = ROOT / '.github/workflows/cleanup-wip-branches.yml'
-        self.assertEqual(workflow.read_bytes(), (ROOT / 'docs/operations/workflows/cleanup-wip-branches.yml.txt').read_bytes())
         document = yaml.load(workflow.read_text(), Loader=yaml.BaseLoader)
         self.assertEqual(document['name'], 'Cleanup backup branches')
         self.assertEqual(document['on'], {'workflow_dispatch': ''})

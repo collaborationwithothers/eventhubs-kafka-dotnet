@@ -1,4 +1,3 @@
-# Installed at .github/workflows/scenario.yml; committed copy at docs/operations/workflows/scenario.yml.txt; the two are byte-identical (AGENTS.md hard safety rule 8).
 name: Scenario
 on:
   workflow_dispatch:

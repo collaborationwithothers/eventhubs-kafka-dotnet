@@ -32,9 +32,6 @@ class ToolsOfflineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
-            mirrors = root / 'docs/operations/workflows'
-            mirrors.mkdir(parents=True)
-            shutil.copy2(ROOT / 'docs/operations/workflows/sweeper.yml.txt', mirrors / 'sweeper.yml.txt')
             path = root / '.github/workflows/scenario.yml'
             document = CHECKER['load_yaml'](path.read_text())
             mutation(document)
@@ -59,9 +56,6 @@ class ToolsOfflineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
-            mirrors = root / 'docs/operations/workflows'
-            mirrors.mkdir(parents=True)
-            shutil.copy2(ROOT / 'docs/operations/workflows/sweeper.yml.txt', mirrors / 'sweeper.yml.txt')
             path = root / '.github/workflows/wait-timer-test.yml'
             document = CHECKER['load_yaml'](path.read_text())
             document['on'].update(push={'branches': ['main']})
@@ -73,9 +67,6 @@ class ToolsOfflineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
-            mirrors = root / 'docs/operations/workflows'
-            mirrors.mkdir(parents=True)
-            shutil.copy2(ROOT / 'docs/operations/workflows/sweeper.yml.txt', mirrors / 'sweeper.yml.txt')
             path = root / '.github/workflows/dotnet-verification.yml'
             document = CHECKER['load_yaml'](path.read_text())
             del document['on']['merge_group']
@@ -87,10 +78,6 @@ class ToolsOfflineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
-            mirrors = root / 'docs/operations/workflows'
-            mirrors.mkdir(parents=True)
-            for mirror in ('archive-smoke.yml.txt', 'b10-abrupt-trial.yml.txt', 'sweeper.yml.txt'):
-                shutil.copy2(ROOT / 'docs/operations/workflows' / mirror, mirrors / mirror)
             document = {'name': 'Synthetic', 'on': {'merge_group': {'types': ['checks_requested']}},
                         'permissions': permissions,
                         'jobs': {'run': {'runs-on': 'ubuntu-24.04', 'steps': steps}}}
@@ -112,10 +99,6 @@ class ToolsOfflineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shutil.copytree(ROOT / '.github/workflows', root / '.github/workflows')
-            mirrors = root / 'docs/operations/workflows'
-            mirrors.mkdir(parents=True)
-            for mirror in ('archive-smoke.yml.txt', 'b10-abrupt-trial.yml.txt', 'sweeper.yml.txt'):
-                shutil.copy2(ROOT / 'docs/operations/workflows' / mirror, mirrors / mirror)
             document = {'name': 'Synthetic', 'on': on, 'jobs': {'run': {
                 'runs-on': 'ubuntu-24.04', 'environment': environment, 'steps': [{'run': 'true'}]}}}
             (root / '.github/workflows/synthetic.yml').write_text(yaml.safe_dump(document, sort_keys=False))

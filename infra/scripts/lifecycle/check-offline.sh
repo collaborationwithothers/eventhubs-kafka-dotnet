@@ -118,12 +118,6 @@ def check_workflows(repository):
             for job in jobs.values():
                 if job.get('permissions', {}).get('id-token') == 'write' or any(str(step.get('uses', '')).startswith('azure/login@') for step in job.get('steps', [])):
                     raise ValueError(f'{path.name}: PR job requests Azure identity')
-    if (repository / '.github/workflows/archive-smoke.yml').read_bytes() != (repository / 'docs/operations/workflows/archive-smoke.yml.txt').read_bytes():
-        raise ValueError('archive smoke mirror differs')
-    if (repository / '.github/workflows/b10-abrupt-trial.yml').read_bytes() != (repository / 'docs/operations/workflows/b10-abrupt-trial.yml.txt').read_bytes():
-        raise ValueError('B10 abrupt trial mirror differs')
-    if (repository / '.github/workflows/sweeper.yml').read_bytes() != (repository / 'docs/operations/workflows/sweeper.yml.txt').read_bytes():
-        raise ValueError('sweeper mirror differs')
 
 
 def main():
@@ -164,12 +158,6 @@ for script in scripts/*.sh; do
     run shellcheck -x "$script"
   fi
 done
-run cmp .github/workflows/sweeper.yml docs/operations/workflows/sweeper.yml.txt
-run cmp .github/workflows/scenario.yml docs/operations/workflows/scenario.yml.txt
-run cmp .github/workflows/b10-abrupt-trial.yml docs/operations/workflows/b10-abrupt-trial.yml.txt
-run cmp .github/workflows/archive-smoke.yml docs/operations/workflows/archive-smoke.yml.txt
-run cmp .github/workflows/c18-stop-smoke.yml docs/operations/workflows/c18-stop-smoke.yml.txt
-run cmp .github/workflows/c06-static-smoke.yml docs/operations/workflows/c06-static-smoke.yml.txt
 run actionlint -ignore '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$' .github/workflows/cluster-smoke.yml .github/workflows/sweeper.yml .github/workflows/b10-abrupt-trial.yml .github/workflows/archive-smoke.yml .github/workflows/c18-stop-smoke.yml .github/workflows/c06-static-smoke.yml
 for workflow in .github/workflows/*.yml; do
   case "$workflow" in

@@ -20,7 +20,6 @@ MUTATION = Path(__file__).resolve().parent
 REPOSITORY = MUTATION.parents[2]
 VALIDATOR = MUTATION / "c5_sizing_rows.py"
 WORKFLOW = REPOSITORY / ".github" / "workflows" / "verifier-c5-sizing.yml"
-WORKFLOW_COPY = REPOSITORY / "docs" / "operations" / "workflows" / "verifier-c5-sizing.yml.txt"
 
 ROWS = "tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json"
 SHARDS_FILE = "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py"
@@ -245,13 +244,10 @@ class ValidatorTests(unittest.TestCase):
 class WorkflowTextTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.text = WORKFLOW_COPY.read_text(encoding="utf-8")
+        cls.text = WORKFLOW.read_text(encoding="utf-8")
 
     def lines(self):
         return self.text.split("\n")
-
-    def test_t16_copy(self):
-        self.assertEqual(WORKFLOW.read_bytes(), WORKFLOW_COPY.read_bytes())
 
     def test_t17_trigger(self):
         lines = self.lines()

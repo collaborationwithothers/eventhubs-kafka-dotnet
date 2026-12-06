@@ -40,7 +40,7 @@ public sealed class WorkflowAuthenticationContractTests
     [Fact]
     public void Given_LifecycleSweeper_When_Authenticated_Then_RenewalPrecedesIndependentCleanup()
     {
-        string[] lines = ReadJob("sweeper.yml.txt", "sweep");
+        string[] lines = ReadJob("sweeper.yml", "sweep");
         string[] steps = ReadSteps(lines);
         string login = Assert.Single(steps, step => step == LoginStep);
         string setup = Assert.Single(steps, step => step == InstallationStep);
@@ -79,7 +79,7 @@ public sealed class WorkflowAuthenticationContractTests
     [Fact]
     public void GivenRefreshPathWorkflowFlag_When_Dispatched_Then_DefaultOffTupleGatesEntryAndStop()
     {
-        string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot, "docs/operations/workflows", "scenario.yml.txt"));
+        string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot, ".github/workflows", "scenario.yml"));
         const string factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))";
         Assert.Contains("      test_handler_refresh_path:", lines);
         Assert.Contains("        description: Test our handler refresh path with a 5000 ms advertised expiry cap (selected authentication controls only)", lines);
@@ -93,7 +93,7 @@ public sealed class WorkflowAuthenticationContractTests
     [Fact]
     public void Given_NativeAuthenticationWorkflowFlag_When_Dispatched_Then_DefaultOffTupleGatesEveryJob()
     {
-        string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot, "docs/operations/workflows", "scenario.yml.txt"));
+        string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot, ".github/workflows", "scenario.yml"));
         Assert.Contains("      test_native_authentication:", lines);
         Assert.Contains("        description: Build three native librdkafka OIDC producers beside the custom-handler control (selected authentication controls only)", lines);
         Assert.Equal(5, lines.Count(line => line == "      PARCHWELL_TEST_NATIVE_AUTHENTICATION: ${{ inputs.test_native_authentication && 'true' || 'false' }}"));
@@ -104,7 +104,7 @@ public sealed class WorkflowAuthenticationContractTests
 
     private static string[] ReadJob(string file, string job)
     {
-        string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot, "docs/operations/workflows", file));
+        string[] lines = File.ReadAllLines(Path.Combine(RepositoryRoot, ".github/workflows", file));
         string heading = "  " + job + ":";
         Assert.Single(lines, line => line == heading);
         int start = Array.IndexOf(lines, heading);

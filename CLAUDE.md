@@ -6,7 +6,7 @@ Claude Code entry point. The first line imports AGENTS.md, which holds every too
 
 ## Model bindings
 
-Status: approved by Hari on 2026-10-12. The pull request for issue #286 amends this section (spawned sessions, and the Haiku row); Hari's merge of that pull request is the approval of the amendment. The pull request for issue #476 amends this section (the Control session row and the paragraph that explains it); Hari's merge of that pull request is the approval of that amendment. The pull request for issue #719 amends this section (the Code-location row and the paragraph that explains it); Hari's merge of that pull request is the approval of that amendment. Each workflow pins its model with `claude_args: --model <id>`.
+Status: approved by Hari on 2026-10-12. The pull request for issue #286 amends this section (spawned sessions, and the Haiku row); Hari's merge of that pull request is the approval of the amendment. The pull request for issue #476 amends this section (the Control session row and the paragraph that explains it); Hari's merge of that pull request is the approval of that amendment. The pull request for issue #719 amends this section (the Code-location row and the paragraph that explains it); Hari's merge of that pull request is the approval of that amendment. The pull request for issue #789 amends this section (the Haiku row's task list); Hari's merge of that pull request is the approval of that amendment. Each workflow pins its model with `claude_args: --model <id>`.
 
 | Role | Model |
 |---|---|
@@ -17,7 +17,7 @@ Status: approved by Hari on 2026-10-12. The pull request for issue #286 amends t
 | Code-location work (definition below) | `claude-sonnet-5-5` |
 | Tool-verified mechanical work (task list below) | `claude-haiku-5-5` |
 
-The Haiku row covers only these tasks, and only when a deterministic tool or script verifies the output afterwards: running the repository's checks and reporting their output; byte-equality checks between workflow files and their committed copies; ASCII and punctuation scans; counts and totals computed by script; fetching run logs and artifacts; polling run status. Work that needs judgement, or whose output no tool verifies, stays on Sonnet or Opus under the other rows. The Haiku row is a governance policy choice by Hari, decided on 2026-11-01 without measurement; it is not a measured result (AGENTS.md hard safety rule 11).
+The Haiku row covers only these tasks, and only when a deterministic tool or script verifies the output afterwards: running the repository's checks and reporting their output; ASCII and punctuation scans; counts and totals computed by script; fetching run logs and artifacts; polling run status. Work that needs judgement, or whose output no tool verifies, stays on Sonnet or Opus under the other rows. The Haiku row is a governance policy choice by Hari, decided on 2026-11-01 without measurement; it is not a measured result (AGENTS.md hard safety rule 11).
 
 The Control session row is `claude-opus-5-5` because the role makes judgement calls (the `control-session` skill, "Act or ask" and "Deferred work in plans"). Polling run status, fetching run logs and comparing heads go to `claude-haiku-5-5` subagents only as the Haiku row allows. Whether a cheaper model would do the judgement well enough is not measured.
 

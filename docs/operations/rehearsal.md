@@ -102,7 +102,7 @@ The 120 s is a policy value of the plan, not a measurement. A failure at exit 1 
 
 ## The workflow
 
-`.github/workflows/scenario-rehearsal.yml` (committed copy `docs/operations/workflows/scenario-rehearsal.yml.txt`) runs the rehearsal on a GitHub-hosted `ubuntu-24.04` runner. It triggers only on `workflow_dispatch`, with one input `scenario` (`C01`, `C03`, `C10` or `C04`), and its run name is `Rehearsal <scenario>`. It has `contents: read` permission, no environment, no secret and no `id-token`, so it holds no Azure credential. Only `main` is accepted.
+`.github/workflows/scenario-rehearsal.yml` runs the rehearsal on a GitHub-hosted `ubuntu-24.04` runner. It triggers only on `workflow_dispatch`, with one input `scenario` (`C01`, `C03`, `C10` or `C04`), and its run name is `Rehearsal <scenario>`. It has `contents: read` permission, no environment, no secret and no `id-token`, so it holds no Azure credential. Only `main` is accepted.
 
 Its single job has a 360-minute timeout, a policy value matching the scenario jobs' bound and not a measurement; a rehearsal cut off by it fails closed. The steps are: require `refs/heads/main`; check out the dispatched commit without persisted credentials; install the pinned tools with `install-tools.sh <dir> ci`, which provides Python 3.12 packages in `<dir>/venv`, `helm` and the rest; set up the SDK from `global.json`; `dotnet build Parchwell.slnx -c Release`; run `phase.py rehearse` with the venv Python; upload `rehearsal-report.json` as artifact `rehearsal-<scenario>-<run id>-<run attempt>`, also after a failure. The run concludes `success` only when `rehearse` exits 0.
 
@@ -110,7 +110,7 @@ A cancelled run: GitHub sends SIGINT to the step's entry process, which for a `r
 
 ## The gate
 
-Job `probe` of `.github/workflows/scenario.yml` (committed copy `docs/operations/workflows/scenario.yml.txt`) has a step `rehearsal`, "Require a passing rehearsal of this commit", after the step `select` and before any step that installs a tool, logs in to Azure or applies infrastructure. It runs `python3 infra/scripts/phase/phase.py require-rehearsal` with `GITHUB_TOKEN`, and the workflow's top-level `permissions` gain `actions: read` for it. Section 5.8 of the plan is the source.
+Job `probe` of `.github/workflows/scenario.yml` has a step `rehearsal`, "Require a passing rehearsal of this commit", after the step `select` and before any step that installs a tool, logs in to Azure or applies infrastructure. It runs `python3 infra/scripts/phase/phase.py require-rehearsal` with `GITHUB_TOKEN`, and the workflow's top-level `permissions` gain `actions: read` for it. Section 5.8 of the plan is the source.
 
 For a dispatch of C01, C03, C10 or C04, whatever its `run_kind`, the gate sends one `GET` of the runs of `scenario-rehearsal.yml` for the dispatched commit (`head_sha`, `status=success`, `event=workflow_dispatch`, `per_page=100`) and prints one of:
 
