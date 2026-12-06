@@ -68,4 +68,4 @@ A smoke result is not published ([split decision](https://github.com/collaborati
 
 ## Boundaries
 
-The worker makes no content checks (ADR-019 in the [blueprint](../blueprint.md)). It does not test K-37. It decides nothing about whether the idle period caused a failure. The judge, not the worker, applies the decision rules.
+The worker makes no content checks ([ADR-019](../adr/ADR-019.md)). It does not test K-37. It decides nothing about whether the idle period caused a failure. The judge, not the worker, applies the decision rules.

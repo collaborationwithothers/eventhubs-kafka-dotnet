@@ -2,7 +2,7 @@
 
 The workflows run Terraform and Kubernetes commands through portable lifecycle scripts. The cluster is reused; each run destroys its ephemeral layer and stops AKS when the dispatch ends. The first smoke run proves only the infrastructure path.
 
-This is C2 of the [approved redesign](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6383206899), implementing the [checked C2 plan, revision 2](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/158#issuecomment-6385938476). Lifecycle ownership is defined by [ADR-020](../blueprint.md#adr-020-the-workflow-owns-the-infrastructure-lifecycle-no-net-code-orchestrates) and [AGENTS.md](../../AGENTS.md#hard-safety-rules). The command bounds below are implementation policy choices from that plan, not measured capacities.
+This is C2 of the [approved redesign](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6383206899), implementing the [checked C2 plan, revision 2](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/158#issuecomment-6385938476). Lifecycle ownership is defined by [ADR-020](../adr/ADR-020.md) and [AGENTS.md](../../AGENTS.md#hard-safety-rules). The command bounds below are implementation policy choices from that plan, not measured capacities.
 
 ## Before live use
 

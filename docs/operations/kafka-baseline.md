@@ -45,11 +45,11 @@ The complete mapping is in [BaselineSettingsCatalog.cs][catalogue]; the independ
 | Consumer `allow.auto.create.topics` | `false` | Native consumer default; D01 |
 | `statistics.interval.ms` | `15000` | ADR-007's starting-point decision; H01/H02, plus producer A01/B10 |
 
-Values in this table are configuration literals, not runtime measurements. Their sources are the [Microsoft table][microsoft], [pinned native reference][native], [approved shared contract][plan] and [ADRs][blueprint]. The statistics interval requires an attached callback; the [statistics bridge contract](statistics-bridge.md) describes capture, evidence and metric emission.
+Values in this table are configuration literals, not runtime measurements. Their sources are the [Microsoft table][microsoft], [pinned native reference][native], [approved shared contract][plan] and [ADRs][adr-index]. The statistics interval requires an attached callback; the [statistics bridge contract](statistics-bridge.md) describes capture, evidence and metric emission.
 
 Microsoft's librdkafka table states a request-timeout default of `5000`, while the pinned native reference states `30000`; the recommendation remains `60000`. The native reference describes `request.timeout.ms` as broker-enforced and producer-only. Consumers receive their network `socket.timeout.ms` setting, without a producer request-timeout entry. [Microsoft][microsoft], [librdkafka v2.16.0][native].
 
-Java idle, linger, batching and idempotence values do not govern this .NET baseline. The generic troubleshooting idle recommendation also lacks a librdkafka label, so ADR-015 selects explicit native zero. Native code runs the Azure idle heuristic only when the idle property was not modified; a later A04 delta must distinguish an omitted key from explicit zero. [Microsoft configuration][microsoft], [troubleshooting][troubleshooting], [native default-path source][native-defaults], [ADR-015][blueprint].
+Java idle, linger, batching and idempotence values do not govern this .NET baseline. The generic troubleshooting idle recommendation also lacks a librdkafka label, so ADR-015 selects explicit native zero. Native code runs the Azure idle heuristic only when the idle property was not modified; a later A04 delta must distinguish an omitted key from explicit zero. [Microsoft configuration][microsoft], [troubleshooting][troubleshooting], [native default-path source][native-defaults], [ADR-015][adr-015].
 
 Managed key spelling matters: `sasl.mechanism`, `message.send.max.retries` and `acks=-1` are the selected .NET-compatible keys/values. Emit the native aliases `compression.type` and `max.in.flight` so the corresponding managed getters read the explicit values. Enrichment reset `latest` preserves the native default `largest` action and can be parsed by the managed enum getter. The metadata and independent tests record these exact emissions. [Native aliases][native], [managed getters][managed], [enum parsing][enum-parsing].
 
@@ -57,7 +57,7 @@ The managed delivery keys use `dotnet.producer.*`; fields `all` retain persisten
 
 ## Deliberate omissions
 
-Transactions, SAS credential settings and native OIDC client-secret settings are excluded under ADR-003/015. Consumer static membership remains unspecified for C06. The verifier fixes its group to `parchwell-verifier`, disables auto-commit, selects reset `error` and isolation `read_committed`; its offset-store and commit-interval settings remain unspecified under the assumption that it assigns explicit offsets and never stores or commits them. [ADR-003/013/015][blueprint], [approved omissions][plan].
+Transactions, SAS credential settings and native OIDC client-secret settings are excluded under ADR-003/015. Consumer static membership remains unspecified for C06. The verifier fixes its group to `parchwell-verifier`, disables auto-commit, selects reset `error` and isolation `read_committed`; its offset-store and commit-interval settings remain unspecified under the assumption that it assigns explicit offsets and never stores or commits them. [ADR-003][adr-003], [ADR-013][adr-013] and [ADR-015][adr-015], [approved omissions][plan].
 
 Omissions appear in `Omissions` with null metadata values and their own disposition; no null entries are sent to native configuration. The baseline factory supplies configuration without attaching handlers, constructing clients or implementing the verifier. Attach the [statistics bridge](statistics-bridge.md) through its callback contract and the separately planned custom refresh handler before live use. [Approved scope][plan].
 
@@ -118,6 +118,10 @@ These steps describe the committed workflow configuration. A successful hosted r
 
 [plan]: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/54#issuecomment-6174869137
 [blueprint]: ../blueprint.md
+[adr-index]: ../blueprint.md#4-key-decisions
+[adr-003]: ../adr/ADR-003.md
+[adr-013]: ../adr/ADR-013.md
+[adr-015]: ../adr/ADR-015.md
 [catalogue]: ../../src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs
 [setting-keys]: ../../src/Parchwell.Kafka/Configuration/KafkaSettingKeys.cs
 [contract]: ../../tests/Parchwell.Kafka.Tests/Configuration/ApprovedConfigurationContract.cs

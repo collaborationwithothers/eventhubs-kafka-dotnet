@@ -95,5 +95,6 @@ Rows marked unpublished have no published report. A dash means no published verd
 
 - [Kafka configuration explained](docs/operations/kafka-configuration-explained.md): a beginner's guide to each baseline setting, its units and how settings interact.
 - [Kafka baseline configuration](docs/operations/kafka-baseline.md): register workload roles, understand value selection and run verification.
-- [docs/blueprint.md](docs/blueprint.md): thesis, architecture, decisions, failure modes, the frozen inventory of 66 items plus amendment 1 (10 Kubernetes items), and the estimate.
+- [docs/blueprint.md](docs/blueprint.md): thesis, architecture, the decision index, failure modes, the frozen inventory of 66 items plus amendment 1 (10 Kubernetes items), and the estimate.
+- docs/adr/: one file per architecture decision record (ADR), listed in the [ADR index](docs/blueprint.md#4-key-decisions).
 - [docs/engineering/dotnet-verification.md](docs/engineering/dotnet-verification.md): reproduce the .NET foundation build, architecture gates and approved controls.
