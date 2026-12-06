@@ -19,8 +19,7 @@ public sealed class B10AbruptWarmLeaderTests
     {
         await using var fixture = Fixture();
         fixture.ConfigureControl(); fixture.StartReports();
-        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.Runner.RunFirstAsync(
-            B10AbruptProducerTests.Profile(), fixture.Identity, fixture.Options, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
         Assert.Equal(2, fixture.Native.WarmupCalls.Count);
         foreach (string arm in new[] { "same_instance", "cross_restart" })
         {
@@ -109,8 +108,7 @@ public sealed class B10AbruptWarmLeaderTests
         fixture.Native.OnWarmup = (_, callback) => { afterWarmup = 1; callback(B10AbruptProducerTests.Report()); };
         fixture.TransformReport = report => WithState(report, afterWarmup != 0 && Interlocked.Increment(ref afterWarmup) < 5 ? "INIT" : "UP");
         fixture.StartReports();
-        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.Runner.RunFirstAsync(
-            B10AbruptProducerTests.Profile(), fixture.Identity, fixture.Options, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
         foreach (var report in fixture.Journal.Frames.Where(frame => frame.Kind == "pre_acceptance_report"))
             Assert.True(B10AbruptStatistics.LeaderUp(await File.ReadAllTextAsync(Path.Combine(fixture.Root, "abrupt", report.Data.GetProperty("name").GetString()!), TestContext.Current.CancellationToken), "document-events", 0));
     }

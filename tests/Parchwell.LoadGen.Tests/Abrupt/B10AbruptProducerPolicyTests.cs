@@ -103,8 +103,7 @@ public sealed class B10AbruptProducerPolicyTests
         };
         fixture.StartReports();
 
-        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.Runner.RunFirstAsync(
-            B10AbruptProducerTests.Profile(), fixture.Identity, fixture.Options, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
 
         Assert.NotNull(rejectedId);
         var rejection = Assert.Single(fixture.Journal.Frames, frame => frame.Kind == "synchronous_rejection");

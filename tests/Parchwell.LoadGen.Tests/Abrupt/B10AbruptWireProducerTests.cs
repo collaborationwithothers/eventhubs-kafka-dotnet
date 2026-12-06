@@ -212,7 +212,7 @@ public sealed class B10AbruptWireProducerTests(ITestOutputHelper output)
             fixture.Journal.DrainAvailable().GetAwaiter().GetResult();
         };
         fixture.StartReports();
-        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.Runner.RunFirstAsync(B10AbruptProducerTests.Profile(), fixture.Identity, fixture.Options, cancellationToken));
+        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.RunFirstOrDescribeAsync(cancellationToken));
         await fixture.StopReportsAsync();
         byte[] bytes = await File.ReadAllBytesAsync(fixture.Journal.Path, cancellationToken);
         var snapshot = B10AbruptJournal.Read(bytes, identity, purpose);
