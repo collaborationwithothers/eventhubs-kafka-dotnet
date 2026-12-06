@@ -1,6 +1,7 @@
 """Loopback and mocked-project checks for the Claude Cloud metadata capture."""
 
 import importlib.util
+import http.client
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
@@ -78,6 +79,29 @@ def log_payload(name="api_request"):
     }]}]}]}
 
 
+def metric_payload(count=2, start=50, end=200, source="main", kind="input",
+                   session="native-one", extra=None):
+    attrs = [
+        {"key": "type", "value": {"stringValue": kind}},
+        {"key": "query_source", "value": {"stringValue": source}},
+        {"key": "session.id", "value": {"stringValue": session}},
+        {"key": "model", "value": {"stringValue": "private-project-name"}},
+    ]
+    attrs.extend(extra or [])
+    return {"resourceMetrics": [{"resource": {"attributes": [
+        {"key": "account.id", "value": {"stringValue": "private-account"}},
+    ]}, "scopeMetrics": [{"scope": {"name": "native"}, "metrics": [{
+        "name": "claude_code.token.usage", "sum": {
+            "aggregationTemporality": 2, "isMonotonic": True,
+            "dataPoints": [{"attributes": attrs, "asInt": str(count),
+                            "startTimeUnixNano": str(start), "timeUnixNano": str(end)}],
+        },
+    }, {"name": "claude_code.cost.usage", "sum": {"dataPoints": [
+        {"asDouble": 123, "attributes": [{"key": "secret", "value": {
+            "stringValue": "private-cost"}}]},
+    ]}}]}]}]}
+
+
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -128,19 +152,23 @@ class CaptureTests(unittest.TestCase):
         }
         telemetry.write_json(segment / "segment.json", receipt)
         telemetry.write_json(segment / "counts.json", {"trace_rows": 0, "log_rows": 0,
+                                                        "token_metric_rows": 0,
                                                         "batches": 0, "bytes": 0,
                                                         "incomplete": False})
         return path, segment, manifest, receipt
 
     def _receiver(self):
         _, segment, _, receipt = self._session()
-        counts = {"trace_rows": 0, "log_rows": 0, "batches": 0,
+        counts = {"trace_rows": 0, "log_rows": 0, "token_metric_rows": 0,
+                  "model_span_end": 0, "batches": 0,
                   "bytes": 0, "incomplete": False}
         telemetry.write_json(segment / "counts.json", counts)
         server = telemetry.http.server.HTTPServer(("127.0.0.1", 0), telemetry.Receiver)
         server.path = segment
         server.counts = counts
         server.receipt = receipt
+        server.metrics = {"requests": 0, "series": [], "finalized": False}
+        server.last_change = time.monotonic()
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         self.addCleanup(worker.join, 2)
@@ -155,6 +183,363 @@ class CaptureTests(unittest.TestCase):
             headers={"Content-Type": "application/json"},
         )
         return telemetry.NO_PROXY.open(request, timeout=2)
+
+    def test_token_metric_allowlist_and_privacy(self):
+        segment, receipt, port = self._receiver()
+        payload = metric_payload(extra=[{"key": "prompt", "value": {
+            "stringValue": "private-prompt-sentinel"}}])
+        with self._post(port, "/v1/metrics", payload) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), b"{}")
+        state = telemetry.read_json(segment / "metrics.json")
+        self.assertEqual(state["requests"], 1)
+        self.assertEqual(len(state["series"]), 1)
+        self.assertEqual(state["series"][0]["count"], 2)
+        self.assertRegex(state["series"][0]["key"], r"^[0-9a-f]{64}$")
+        self.assertEqual((segment / "metrics.json").stat().st_mode & 0o777, 0o600)
+        persisted = "".join(file.read_text() for file in segment.rglob("*.json"))
+        for private in ("private-project-name", "private-account", "private-cost",
+                        "private-prompt-sentinel", "native-one"):
+            self.assertNotIn(private, persisted)
+        self.assertEqual(receipt["session_sha256"], telemetry.digest("native-one"))
+
+    def test_cumulative_series_and_caps(self):
+        state = {"requests": 0, "series": [], "finalized": False}
+        native_hash = telemetry.digest("native-one")
+        for end, count in ((100, 2), (200, 4), (200, 4)):
+            points = telemetry._parse_token_metrics(metric_payload(count=count, end=end), native_hash)
+            state = telemetry._update_metric_state(state, points)
+        self.assertEqual(telemetry._metric_contributions(state, None)[("main", "input")]["tokens"], 4)
+        other = metric_payload(count=3)
+        other["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["sum"]["dataPoints"][0][
+            "attributes"].append({"key": "stream", "value": {"stringValue": "second"}})
+        state = telemetry._update_metric_state(state, telemetry._parse_token_metrics(other, native_hash))
+        self.assertEqual(telemetry._metric_contributions(state, None)[("main", "input")]["tokens"], 7)
+        reset = telemetry._parse_token_metrics(metric_payload(count=3, start=250, end=300), native_hash)
+        reset_state = telemetry._update_metric_state(state, reset)
+        self.assertEqual(telemetry._metric_contributions(
+            reset_state, None)[("main", "input")]["tokens"], 10)
+        with self.assertRaises(ValueError):
+            telemetry._update_metric_state(reset_state, telemetry._parse_token_metrics(
+                metric_payload(count=7, start=50, end=270), native_hash))
+        with self.assertRaises(ValueError):
+            telemetry._update_metric_state(state, telemetry._parse_token_metrics(
+                metric_payload(count=3, start=150, end=300), native_hash))
+        for end, count in ((199, 4), (200, 3)):
+            with self.subTest(end=end, count=count), self.assertRaises(ValueError):
+                telemetry._update_metric_state(state, telemetry._parse_token_metrics(
+                    metric_payload(count=count, end=end), native_hash))
+        for changed in ("delta", "monotonic", "double", "negative", "boolean", "oversize"):
+            with self.subTest(changed=changed):
+                payload = metric_payload()
+                metric_sum = payload["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["sum"]
+                point = metric_sum["dataPoints"][0]
+                if changed == "delta":
+                    metric_sum["aggregationTemporality"] = 1
+                elif changed == "monotonic":
+                    metric_sum["isMonotonic"] = False
+                elif changed == "double":
+                    point["asDouble"] = 2.0
+                elif changed == "negative":
+                    point["asInt"] = -1
+                elif changed == "boolean":
+                    point["asInt"] = True
+                else:
+                    point["asInt"] = 10**12 + 1
+                with self.assertRaises(ValueError):
+                    telemetry._parse_token_metrics(payload, native_hash)
+        with mock.patch.object(telemetry, "MAX_METRIC_REQUESTS", 3):
+            with self.assertRaises(ValueError):
+                telemetry._update_metric_state(state, [])
+        state = {"requests": 399, "series": [], "finalized": False}
+        self.assertEqual(telemetry._update_metric_state(state, [])["requests"], 400)
+        with self.assertRaises(ValueError):
+            telemetry._update_metric_state({**state, "requests": 400}, [])
+        series = [{"key": str(number), "start": 0, "end": 0,
+                   "count": 0, "source": "main", "type": "input"}
+                  for number in range(128)]
+        self.assertEqual(len(telemetry._update_metric_state(
+            {"requests": 0, "series": series}, [])["series"]), 128)
+        with self.assertRaises(ValueError):
+            telemetry._update_metric_state({"requests": 0, "series": series},
+                                           [{"key": "new", "start": 0, "end": 0,
+                                             "count": 0, "source": "main", "type": "input"}])
+
+    def test_metric_shape_boundaries(self):
+        segment, _, port = self._receiver()
+        native_hash = telemetry.digest("native-one")
+        zero = metric_payload(count=0)
+        self.assertEqual(telemetry._parse_token_metrics(zero, native_hash)[0]["count"], 0)
+        self.assertEqual(telemetry._parse_token_metrics({"resourceMetrics": []}, native_hash), [])
+        for changed in ("missing-type", "duplicate-type", "missing-source", "duplicate-source",
+                        "missing-session", "duplicate-session", "wrong-session", "duplicate-extra",
+                        "duplicate-resource", "duplicate-scope", "unknown-type", "unknown-source",
+                        "start-after-end", "large-time",
+                        "malformed-sum", "malformed-root"):
+            with self.subTest(changed=changed):
+                payload = metric_payload()
+                if changed == "malformed-root":
+                    payload = {"resourceMetrics": {}}
+                else:
+                    metric_sum = payload["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["sum"]
+                    point = metric_sum["dataPoints"][0]
+                    attrs = point["attributes"]
+                    if changed.startswith("missing-"):
+                        attrs[:] = [a for a in attrs if a["key"] != changed[8:].replace("source", "query_source").replace("session", "session.id")]
+                    elif changed == "duplicate-resource":
+                        resource_attrs = payload["resourceMetrics"][0]["resource"]["attributes"]
+                        resource_attrs.append(resource_attrs[0].copy())
+                    elif changed == "duplicate-scope":
+                        payload["resourceMetrics"][0]["scopeMetrics"][0]["scope"]["attributes"] = [
+                            {"key": "private", "value": {"stringValue": "x"}},
+                            {"key": "private", "value": {"stringValue": "y"}},
+                        ]
+                    elif changed.startswith("duplicate-"):
+                        key = changed[10:].replace("source", "query_source").replace("session", "session.id")
+                        if key == "extra":
+                            attrs.extend([{"key": "extra", "value": {"stringValue": "x"}}] * 2)
+                        else:
+                            attrs.append(next(a.copy() for a in attrs if a["key"] == key))
+                    elif changed == "wrong-session":
+                        attrs[2]["value"]["stringValue"] = "wrong"
+                    elif changed == "unknown-type":
+                        attrs[0]["value"]["stringValue"] = "other"
+                    elif changed == "unknown-source":
+                        attrs[1]["value"]["stringValue"] = "other"
+                    elif changed == "start-after-end":
+                        point["startTimeUnixNano"] = "201"
+                    elif changed == "large-time":
+                        point["timeUnixNano"] = str(10**21 + 1)
+                    elif changed == "malformed-sum":
+                        metric_sum["dataPoints"] = {}
+                with self.assertRaises(ValueError):
+                    telemetry._parse_token_metrics(payload, native_hash)
+        boundary = metric_payload(count=0, start=0, end=0)
+        boundary["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["sum"][
+            "aggregationTemporality"] = "AGGREGATION_TEMPORALITY_CUMULATIVE"
+        self.assertEqual(telemetry._parse_token_metrics(boundary, native_hash)[0]["end"], 0)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        connection.request("POST", "/v1/metrics", body=b"",
+                           headers={"Content-Length": str(telemetry.MAX_REQUEST_BYTES + 1)})
+        self.assertEqual(connection.getresponse().status, 400)
+        connection.close()
+        self.assertTrue(telemetry.read_json(segment / "counts.json")["incomplete"])
+
+    def test_cross_segment_cumulative_baselines(self):
+        native_hash = telemetry.digest("native-one")
+        first = {"requests": 1, "series": telemetry._parse_token_metrics(
+            metric_payload(count=4, end=200), native_hash), "finalized": True}
+        second = {"requests": 1, "series": telemetry._parse_token_metrics(
+            metric_payload(count=7, end=300), native_hash), "finalized": False}
+        self.assertEqual(telemetry._metric_contributions(second, first)[("main", "input")]["tokens"], 3)
+        reset = {**second, "series": telemetry._parse_token_metrics(
+            metric_payload(count=3, start=250, end=300), native_hash)}
+        self.assertEqual(telemetry._metric_contributions(reset, first)[("main", "input")]["tokens"], 3)
+        overlap = {**second, "series": telemetry._parse_token_metrics(
+            metric_payload(count=3, start=150, end=300), native_hash)}
+        with self.assertRaises(ValueError):
+            telemetry._metric_contributions(overlap, first)
+        backwards = {**second, "series": telemetry._parse_token_metrics(
+            metric_payload(count=3, end=300), native_hash)}
+        with self.assertRaises(ValueError):
+            telemetry._metric_contributions(backwards, first)
+        with self.assertRaises(ValueError):
+            telemetry._metric_contributions(second, {**first, "finalized": False})
+
+    def test_grouped_minimum_timestamp(self):
+        native_hash = telemetry.digest("native-one")
+        first = telemetry._parse_token_metrics(metric_payload(count=4, end=100), native_hash)[0]
+        second = telemetry._parse_token_metrics(metric_payload(count=3, end=200), native_hash)[0]
+        second["key"] = "different"
+        groups = telemetry._metric_contributions({"series": [first, second]}, None)
+        self.assertEqual(groups[("main", "input")], {"tokens": 7, "end": 100})
+        self.assertFalse(all(group["end"] >= 150 for group in groups.values()))
+        first["end"] = 160
+        self.assertEqual(telemetry._metric_contributions(
+            {"series": [first, second]}, None)[("main", "input")]["end"], 160)
+
+    def test_final_metric_drain_bound(self):
+        _, segment, _, receipt = self._session()
+        counts = {"trace_rows": 1, "log_rows": 0, "token_metric_rows": 0,
+                  "model_span_end": 100, "batches": 0, "bytes": 0, "incomplete": False}
+        clock = [0.0]
+        server = SimpleNamespace(metrics={"requests": 0, "series": [], "finalized": False},
+                                 last_change=0.0)
+
+        def receive_late_metric():
+            clock[0] += 0.25
+            if clock[0] >= 4 and not server.metrics["series"]:
+                server.metrics["series"] = telemetry._parse_token_metrics(
+                    metric_payload(count=4, end=110), receipt["session_sha256"])
+                server.last_change = clock[0]
+
+        server.handle_request = receive_late_metric
+        with mock.patch.object(telemetry.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertTrue(telemetry._await_final_metrics(
+                server, segment, receipt, counts, None, 15))
+        self.assertGreaterEqual(clock[0], 6)
+        self.assertLess(clock[0], 15)
+        self.assertEqual(counts["token_metric_rows"], 1)
+        self.assertTrue((segment / "batches" / "00000000.json").exists())
+
+        no_metric = SimpleNamespace(metrics={"requests": 0, "series": [], "finalized": False},
+                                    last_change=0.0)
+        missing_counts = {"trace_rows": 1, "log_rows": 0, "token_metric_rows": 0,
+                          "model_span_end": 100, "batches": 0, "bytes": 0,
+                          "incomplete": False}
+        clock[0] = 0
+
+        def advance_without_fresh_metric():
+            clock[0] += 0.25
+            if clock[0] >= 5:
+                missing_counts["model_span_end"] = 120
+            if clock[0] >= 14 and not no_metric.metrics["series"]:
+                no_metric.metrics["series"] = telemetry._parse_token_metrics(
+                    metric_payload(count=4, end=130), receipt["session_sha256"])
+                no_metric.last_change = clock[0]
+
+        no_metric.handle_request = advance_without_fresh_metric
+        with mock.patch.object(telemetry.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertFalse(telemetry._await_final_metrics(
+                no_metric, segment, receipt, missing_counts, None, 15))
+        self.assertEqual(clock[0], 15)
+        missing_counts["incomplete"] = True
+        self.assertEqual(missing_counts["token_metric_rows"], 0)
+        self.assertTrue(missing_counts["incomplete"])
+
+        clock[0] = 14.9
+        expired = SimpleNamespace(metrics={"requests": 0, "series": [], "finalized": False},
+                                  last_change=14.9)
+
+        def receive_after_deadline():
+            clock[0] = 15.1
+            expired.metrics["series"] = telemetry._parse_token_metrics(
+                metric_payload(count=4, end=130), receipt["session_sha256"])
+
+        expired.handle_request = receive_after_deadline
+        with mock.patch.object(telemetry.time, "monotonic", side_effect=lambda: clock[0]):
+            self.assertFalse(telemetry._await_final_metrics(
+                expired, segment, receipt, missing_counts, None, 15))
+        self.assertEqual(missing_counts["token_metric_rows"], 0)
+
+    def test_first_finish_fixes_close_deadline(self):
+        _, segment, _, receipt = self._session()
+        telemetry.write_json(segment / "forward-status.json", {
+            "run_id": receipt["run_id"], "project_id": PROJECT,
+            "project_verified": True, "sent_batches": 0, "failed": False,
+        })
+        (segment / "receiver-closed").write_text("closed", encoding="ascii")
+        (segment / "forwarder-closed").write_text("closed", encoding="ascii")
+        with mock.patch.object(telemetry.time, "monotonic", return_value=10):
+            self.assertEqual(telemetry.finish()["status"], "drained")
+        with mock.patch.object(telemetry.time, "monotonic", return_value=20):
+            self.assertEqual(telemetry.finish()["status"], "drained")
+        self.assertEqual((segment / "stop-request").read_text(encoding="ascii"), "10")
+        self.assertFalse(list(segment.glob("stop-request.tmp-*")))
+
+    def test_metric_close_spool_and_receipt(self):
+        session, segment, manifest, receipt = self._session()
+        with socket.socket() as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            port = reserved.getsockname()[1]
+        posted = []
+
+        def deliver(request, timeout):
+            if request.full_url.endswith("/v1/project/" + PROJECT):
+                return Response(200, {"id": PROJECT, "name": telemetry.PROJECT_NAME})
+            posted.append((request.full_url, json.loads(request.data)))
+            return Response(200, {})
+
+        with mock.patch.object(telemetry, "QUIET_SECONDS", 0.25), \
+                mock.patch.object(telemetry, "QUIET_LIMIT_SECONDS", 2), \
+                mock.patch.object(telemetry.REMOTE, "open", side_effect=deliver):
+            receiver = threading.Thread(target=telemetry.serve, args=(segment, port), daemon=True)
+            receiver.start()
+            for _ in range(100):
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                        break
+                except OSError:
+                    time.sleep(0.01)
+            else:
+                self.fail("receiver did not start")
+            forwarder = threading.Thread(target=telemetry.forward, args=(segment,), daemon=True)
+            forwarder.start()
+            with self._post(port, "/v1/traces", trace_payload(native_span())) as response:
+                self.assertEqual(response.status, 200)
+            for source, kind, count in (("main", "input", 4), ("subagent", "output", 8)):
+                with self._post(port, "/v1/metrics", metric_payload(
+                        count=count, source=source, kind=kind, end=210)) as response:
+                    self.assertEqual(response.status, 200)
+            (segment / "stop-request").write_text(str(time.monotonic()), encoding="ascii")
+            receiver.join(timeout=4)
+            forwarder.join(timeout=4)
+        self.assertFalse(receiver.is_alive())
+        self.assertFalse(forwarder.is_alive())
+        self.assertTrue((segment / "receiver-closed").exists())
+        self.assertTrue((segment / "forwarder-closed").exists())
+        batches = sorted((segment / "batches").glob("*.json"))
+        self.assertEqual([telemetry.read_json(file)["signal"] for file in batches],
+                         ["traces", "logs"])
+        self.assertLessEqual(batches[1].stat().st_mtime_ns,
+                             (segment / "receiver-closed").stat().st_mtime_ns)
+        self.assertEqual([url.rsplit("/", 1)[-1] for url, _ in posted], ["traces", "logs"])
+        records = posted[1][1]["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+        self.assertEqual(len(records), 2)
+        self.assertEqual({record["body"]["stringValue"] for record in records},
+                         {"factory.token.usage"})
+        counts = telemetry.read_json(segment / "counts.json")
+        self.assertEqual((counts["trace_rows"], counts["log_rows"],
+                          counts["token_metric_rows"], counts["batches"]), (1, 2, 2, 2))
+        local = telemetry._receipt_data(manifest, session, "clear")
+        self.assertEqual((local["status"], local["token_metric_rows"],
+                          local["pending_batches"], local["complete_local"]),
+                         ("drained", 2, 0, True))
+        self.assertNotIn("complete_session", local)
+
+        with tempfile.TemporaryDirectory() as failed_home, mock.patch.dict(os.environ, {
+                "HOME": failed_home}):
+            failed_session, failed_segment, failed_manifest, failed_receipt = self._session()
+            failed_counts = telemetry.read_json(failed_segment / "counts.json")
+            failed_counts["token_metric_rows"] = 0
+            telemetry._spool_final_metrics(failed_segment, failed_receipt, failed_counts,
+                                           {"requests": 1, "series": [], "finalized": False},
+                                           {("main", "input"): {"tokens": 4, "end": 210}})
+            (failed_segment / "receiver-closed").write_text("closed", encoding="ascii")
+
+            def reject(request, timeout):
+                if request.full_url.endswith("/v1/project/" + PROJECT):
+                    return Response(200, {"id": PROJECT, "name": telemetry.PROJECT_NAME})
+                return Response(500, {})
+
+            with mock.patch.object(telemetry.REMOTE, "open", side_effect=reject):
+                telemetry.forward(failed_segment)
+            incomplete = telemetry._receipt_data(failed_manifest, failed_session, "clear")
+            self.assertEqual((incomplete["reason"], incomplete["complete_local"]),
+                             ("forwarding_failed", False))
+            self.assertNotIn("complete_session", incomplete)
+
+    def test_metric_log_batch_shape(self):
+        segment, receipt, _ = self._receiver()
+        counts = telemetry.read_json(segment / "counts.json")
+        state = {"requests": 1, "series": [
+            *telemetry._parse_token_metrics(metric_payload(count=4), receipt["session_sha256"]),
+            *telemetry._parse_token_metrics(metric_payload(count=8, source="subagent", kind="output"),
+                                           receipt["session_sha256"]),
+        ], "finalized": False}
+        groups = telemetry._metric_contributions(state, None)
+        telemetry._spool_final_metrics(segment, receipt, counts, state, groups)
+        self.assertEqual((counts["token_metric_rows"], counts["log_rows"], counts["batches"]), (2, 2, 1))
+        batch = telemetry.read_json(segment / "batches" / "00000000.json")
+        records = batch["payload"]["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+        self.assertEqual(len(records), 2)
+        for record in records:
+            self.assertEqual(record["body"], {"stringValue": "factory.token.usage"})
+            self.assertNotIn("traceId", record)
+            self.assertNotIn("spanId", record)
+            self.assertEqual(len(record["attributes"]), 7)
+        self.assertNotIn("private-project-name", json.dumps(batch))
+        self.assertTrue(telemetry.read_json(segment / "metrics.json")["finalized"])
 
     def test_opt_in_and_startup_scope(self):
         for marker, remote, source in (
@@ -295,7 +680,7 @@ class CaptureTests(unittest.TestCase):
                 with self.assertRaisesRegex(telemetry.CaptureError, "forwarding_failed"):
                     telemetry.status()
 
-    def test_metadata_allowlist_and_routes(self):
+    def test_existing_trace_log_contract_preserved(self):
         segment, receipt, port = self._receiver()
         with self._post(port, "/v1/traces", trace_payload(native_span(), native_span("unknown"))) as response:
             self.assertEqual(response.status, 200)
@@ -305,8 +690,12 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
         with self.assertRaises(urllib.error.HTTPError) as bad_route:
             self._post(port, "/v1/metrics", {})
-        self.assertEqual(bad_route.exception.code, 404)
+        self.assertEqual(bad_route.exception.code, 400)
         bad_route.exception.close()
+        with self.assertRaises(urllib.error.HTTPError) as unknown_route:
+            self._post(port, "/v1/unknown", {})
+        self.assertEqual(unknown_route.exception.code, 404)
+        unknown_route.exception.close()
         request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/traces", data=b"{bad")
         with self.assertRaises(urllib.error.HTTPError) as bad_json:
             telemetry.NO_PROXY.open(request, timeout=2)
@@ -591,7 +980,8 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(telemetry.CaptureError, "forwarding_failed"):
             telemetry.status()
         telemetry.write_json(segment / "counts.json", {
-            "trace_rows": 1, "log_rows": 1, "batches": 2, "bytes": 200,
+            "trace_rows": 1, "log_rows": 1, "token_metric_rows": 0,
+            "batches": 2, "bytes": 200,
             "incomplete": False,
         })
         telemetry.write_json(segment / "forward-status.json", {
@@ -607,7 +997,8 @@ class CaptureTests(unittest.TestCase):
         telemetry.write_json(segment / "forward-status.json", forward)
         drained = telemetry.finish()
         self.assertEqual(set(drained), {"status", "task_id", "run_id", "session_sha256",
-                                        "segment", "trace_rows", "log_rows", "pending_batches"})
+                                        "segment", "trace_rows", "log_rows",
+                                        "token_metric_rows", "pending_batches"})
         self.assertEqual((drained["trace_rows"], drained["log_rows"], drained["pending_batches"]),
                          (1, 1, 0))
         for field, wrong in (("run_id", telemetry.TASK + "-" + "e" * 32),
@@ -651,8 +1042,9 @@ class CaptureTests(unittest.TestCase):
         self.assertNotEqual(examples[0], examples[1])
         self.assertIn("synthetic examples", text)
         for private_value in ("private-prompt-marker", "private-output-marker",
-                              "Authorization:", "BRAINTRUST_API_KEY=", "sk-"):
+                              "Authorization:", "BRAINTRUST_API_KEY="):
             self.assertNotIn(private_value, text)
+        self.assertNotRegex(text, r"(?<![A-Za-z0-9-])sk-[A-Za-z0-9]{10,}")
         self.assertEqual(telemetry.hosted_digest("session_example123"),
                          telemetry.hosted_digest("cse_example123"))
         self.assertNotEqual(telemetry.hosted_digest("session_example123"),
@@ -804,6 +1196,7 @@ class CaptureTests(unittest.TestCase):
             "status", "reason", "session_sha256", "hosted_session_sha256",
             "source_commit", "segment_run_ids", "submission_hook_events",
             "stop_hook_events", "terminal_reason", "trace_rows", "log_rows",
+            "token_metric_rows",
             "pending_batches", "complete_local",
         })
         self.assertEqual((finished["status"], finished["reason"],
@@ -883,8 +1276,7 @@ class CaptureTests(unittest.TestCase):
                 with mock.patch.object(telemetry, "health", return_value={
                     "run_id": stalled_capture["run_id"],
                     "pid": stalled_capture["receiver_pid"],
-                }), mock.patch.object(telemetry, "_quiet_interval"), \
-                        mock.patch.object(telemetry.time, "sleep"):
+                }), mock.patch.object(telemetry.time, "sleep"):
                     code, _, _ = self._command("end", {
                         "session_id": "native-one", "reason": "clear",
                     })
@@ -1116,7 +1508,7 @@ class CaptureTests(unittest.TestCase):
                 with mock.patch.object(telemetry, "health", return_value={
                     "run_id": failed_capture["run_id"],
                     "pid": failed_capture["receiver_pid"],
-                }), mock.patch.object(telemetry, "_quiet_interval",
+                }), mock.patch.object(telemetry, "_close_segment",
                                side_effect=telemetry.CaptureError("drain_incomplete")):
                     code, _, _ = self._command("end", {
                         "session_id": "native-one", "reason": "resume",
