@@ -1130,7 +1130,7 @@ time.sleep(30)
         return permitted, result
 
     def test_19_literal_install_failure_blocks_later_workloads(self):
-        template = (ROOT / 'docs/operations/workflows/scenario.yml.txt').read_text()
+        template = (ROOT / '.github/workflows/scenario.yml').read_text()
         lines = template.split('      - name: Enable renewable serialized Azure CLI session\n', 1)[1].splitlines()
         start = lines.index('        run: |') + 1
         literal = []

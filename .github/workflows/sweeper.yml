@@ -1,4 +1,3 @@
-# Installed at .github/workflows/sweeper.yml; committed copy at docs/operations/workflows/sweeper.yml.txt; the two are byte-identical (AGENTS.md hard safety rule 8).
 name: Destroy-only lifecycle sweeper
 on:
   workflow_dispatch:

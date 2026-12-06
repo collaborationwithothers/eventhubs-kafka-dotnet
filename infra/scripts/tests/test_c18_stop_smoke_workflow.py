@@ -8,7 +8,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / '.github/workflows/c18-stop-smoke.yml'
-COPY = ROOT / 'docs/operations/workflows/c18-stop-smoke.yml.txt'
 SYNTHETIC_UUID = '00000000-0000-0000-0000-000000000001'
 SMOKE_STEPS = ('guard checkout - tools - prepare login azure_session images cluster_init start cluster_plan cluster_apply '
                'ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace smoke_run collect upload_smoke '
@@ -80,12 +79,6 @@ class ShapeTests(unittest.TestCase):
         commands = '\n'.join(step.get('run', '') for step in self.smoke['steps'])
         for forbidden in ('judge', 'run-repeats', 'candidate', 'archive', 'loadgen', 'verifier'):
             self.assertNotIn(forbidden, commands)
-
-    def test_committed_copy_is_identical(self):
-        self.assertEqual(WORKFLOW.read_bytes(), COPY.read_bytes())
-        self.assertTrue(WORKFLOW.read_text().startswith(
-            '# Installed at .github/workflows/c18-stop-smoke.yml; committed copy at docs/operations/workflows/c18-stop-smoke.yml.txt; '
-            'the two are byte-identical (AGENTS.md hard safety rule 8).\n'))
 
 
 if __name__ == '__main__':

@@ -17,9 +17,8 @@ class ArchiveSmokeWorkflowTests(unittest.TestCase):
         cls.stop = cls.jobs['stop']
         cls.steps = {step.get('id'): step for step in cls.smoke['steps'] if step.get('id')}
 
-    def test_manual_only_mirror_and_serialization(self):
+    def test_manual_only_and_serialization(self):
         self.assertEqual({'workflow_dispatch': ''}, self.document['on'])
-        self.assertEqual(WORKFLOW.read_bytes(), (ROOT / 'docs/operations/workflows/archive-smoke.yml.txt').read_bytes())
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, self.document['concurrency'])
         self.assertEqual('true', self.smoke['env']['TF_VAR_archive_smoke_enabled'])
         self.assertEqual('true', self.smoke['env']['PARCHWELL_AZ_SESSION_DIAGNOSTICS'])

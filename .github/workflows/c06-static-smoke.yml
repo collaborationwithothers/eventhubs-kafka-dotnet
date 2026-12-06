@@ -1,4 +1,3 @@
-# Installed at .github/workflows/c06-static-smoke.yml; committed copy at docs/operations/workflows/c06-static-smoke.yml.txt; the two are byte-identical (AGENTS.md hard safety rule 8).
 name: C06 static smoke
 on:
   workflow_dispatch:

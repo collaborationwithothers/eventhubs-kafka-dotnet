@@ -1,4 +1,3 @@
-# Installed at .github/workflows/b10-abrupt-trial.yml; committed copy at docs/operations/workflows/b10-abrupt-trial.yml.txt; the two are byte-identical (AGENTS.md hard safety rule 8).
 name: B10 abrupt diagnostic trial
 on:
   workflow_dispatch:
