@@ -18,7 +18,7 @@ assessment_rules:
     member_consumer_errors, rebalance_events and, in C0, restart_rebalance
     (docs/operations/verifier-contract.md). rebalance_events counts each
     member's partition_event rows by kind after its first assigned row and
-    before the earliest registration time of any member plus the 360000 ms
+    before the earliest registration time of any member plus the 420000 ms
     window, so no member's final close is counted. restart_rebalance holds,
     for each subject instance after the first, the time from its registration to its first
     assigned row that holds at least one partition, and the witness's
@@ -34,7 +34,11 @@ assessment_rules:
   low_timeout: >-
     In C1 one subject instance runs session.timeout.ms 6000 and
     heartbeat.interval.ms 3000; the witness runs the baseline,
-    session.timeout.ms 30000. Neither is killed or stopped.
+    session.timeout.ms 30000. Neither is killed. The workflow stops the
+    subject's process with SIGSTOP for 15 s at 60 s and again at 150 s after
+    the start line returns, then resumes it with SIGCONT. 15 s is longer than
+    the subject's session timeout and shorter than the witness's. A repeat
+    whose pause did not succeed has no verifier result.
 
 configurations:
   C0:
@@ -97,9 +101,9 @@ verdict:
   confirmed_when: H3 holds.
   contradicted_when: H3 is contradicted.
   untestable_when: >-
-    H3 is not_tested, because no counted C1 repeat showed a rebalance loop at
-    session.timeout.ms 6000 on this namespace; the guidance says a low
-    session timeout could cause the loop, and this run did not produce it.
+    H3 is not_tested, because no counted C1 repeat showed a rebalance loop
+    although the subject's process was stopped twice for 15 s at
+    session.timeout.ms 6000.
   no_verdict_when: >-
     fewer than 5 C1 repeats are counted; the run is investigated, not
     published.
@@ -111,7 +115,10 @@ verdict:
     change the verdict.
   text_must_state:
     - The crash point and low-timeout settings in assessment_rules.
-    - The workload is synthetic and its load lasts 150 s, the same as C01's.
+    - >-
+      The workload is synthetic: 4 messages per second for 330 s with a 100
+      ms processing delay, longer and faster than C01's 150 s at 200 ms, so
+      that every partition receives messages after the last restart.
     - Kubernetes restart back-off is not tested; the restarts are new Jobs
       started by the workflow (docs/blueprint.md section 12, C04 row).
     - For a librdkafka consumer only the session.timeout.ms half of the
@@ -121,9 +128,15 @@ verdict:
     - A confirmed verdict covers the constant-rebalance half of the
       guidance, not the "don't get any records" half; the verdict is judged
       on rebalances alone, and the C1 record counts are reported separately.
+    - The rebalances in C1 were induced by stopping the subject's process;
+      the run does not show that a low session timeout alone causes a
+      self-sustaining loop.
+    - A process stop is not a platform or VM freeze; inventory item K08 is
+      not tested.
 
 sources:
   - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-troubleshooting-guide
   - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CHANGELOG.md
