@@ -102,6 +102,10 @@ def metric_payload(count=2, start=50, end=200, source="main", kind="input",
     ]}}]}]}]}
 
 
+def token_point(payload):
+    return payload["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]["sum"]["dataPoints"][0]
+
+
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -188,6 +192,9 @@ class CaptureTests(unittest.TestCase):
         segment, receipt, port = self._receiver()
         payload = metric_payload(extra=[{"key": "prompt", "value": {
             "stringValue": "private-prompt-sentinel"}}])
+        point = token_point(payload)
+        del point["asInt"]
+        point["asDouble"] = 2.0
         with self._post(port, "/v1/metrics", payload) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), b"{}")
@@ -195,6 +202,7 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(state["requests"], 1)
         self.assertEqual(len(state["series"]), 1)
         self.assertEqual(state["series"][0]["count"], 2)
+        self.assertIs(type(state["series"][0]["count"]), int)
         self.assertRegex(state["series"][0]["key"], r"^[0-9a-f]{64}$")
         self.assertEqual((segment / "metrics.json").stat().st_mode & 0o777, 0o600)
         persisted = "".join(file.read_text() for file in segment.rglob("*.json"))
@@ -202,10 +210,40 @@ class CaptureTests(unittest.TestCase):
                         "private-prompt-sentinel", "native-one"):
             self.assertNotIn(private, persisted)
         self.assertEqual(receipt["session_sha256"], telemetry.digest("native-one"))
+        counts = telemetry.read_json(segment / "counts.json")
+        telemetry._spool_final_metrics(segment, receipt, counts, state,
+                                       telemetry._metric_contributions(state, None))
+        batch = telemetry.read_json(segment / "batches" / "00000000.json")
+        records = batch["payload"]["resourceLogs"][0]["scopeLogs"][0]["logRecords"]
+        self.assertEqual(len(records), 1)
+        attrs = {attr["key"]: attr["value"] for attr in records[0]["attributes"]}
+        self.assertEqual(attrs["factory.metric.tokens"], {"intValue": "2"})
+        for private in ("private-project-name", "private-account", "private-cost",
+                        "private-prompt-sentinel", "native-one"):
+            self.assertNotIn(private, json.dumps(batch))
 
     def test_cumulative_series_and_caps(self):
-        state = {"requests": 0, "series": [], "finalized": False}
         native_hash = telemetry.digest("native-one")
+        first = metric_payload()
+        del token_point(first)["asInt"]
+        token_point(first)["asDouble"] = 2.0
+        mixed = {"requests": 0, "series": [], "finalized": False}
+        mixed = telemetry._update_metric_state(
+            mixed, telemetry._parse_token_metrics(first, native_hash))
+        mixed = telemetry._update_metric_state(
+            mixed, telemetry._parse_token_metrics(metric_payload(count=4), native_hash))
+        self.assertEqual(len(mixed["series"]), 1)
+        self.assertEqual(mixed["series"][0]["count"], 4)
+        self.assertIs(type(mixed["series"][0]["count"]), int)
+        self.assertEqual(telemetry._metric_contributions(mixed, None)[("main", "input")]["tokens"], 4)
+        for value in (0.0, 10**12 * 1.0):
+            with self.subTest(value=value):
+                boundary = metric_payload()
+                del token_point(boundary)["asInt"]
+                token_point(boundary)["asDouble"] = value
+                self.assertEqual(telemetry._parse_token_metrics(boundary, native_hash)[0]["count"],
+                                 int(value))
+        state = {"requests": 0, "series": [], "finalized": False}
         for end, count in ((100, 2), (200, 4), (200, 4)):
             points = telemetry._parse_token_metrics(metric_payload(count=count, end=end), native_hash)
             state = telemetry._update_metric_state(state, points)
@@ -271,6 +309,42 @@ class CaptureTests(unittest.TestCase):
         zero = metric_payload(count=0)
         self.assertEqual(telemetry._parse_token_metrics(zero, native_hash)[0]["count"], 0)
         self.assertEqual(telemetry._parse_token_metrics({"resourceMetrics": []}, native_hash), [])
+        invalid_values = {
+            "both": 2.0, "neither": None, "fraction": 2.5,
+            "negative": -1.0, "oversize": 1000000000001.0,
+            "boolean": True, "string": "2", "nan": float("nan"),
+            "infinity": float("inf"), "null": None,
+        }
+        for changed, value in invalid_values.items():
+            with self.subTest(changed=changed):
+                invalid = metric_payload()
+                point = token_point(invalid)
+                if changed != "both":
+                    del point["asInt"]
+                if changed != "neither":
+                    point["asDouble"] = value
+                with self.assertRaises(ValueError):
+                    telemetry._parse_token_metrics(invalid, native_hash)
+        rounded = metric_payload()
+        del token_point(rounded)["asInt"]
+        token_point(rounded)["asDouble"] = 2.0
+        raw = json.dumps(rounded).replace('"asDouble": 2.0',
+                                          '"asDouble": 2.0000000000000001')
+        self.assertIn('"asDouble": 2.0000000000000001', raw)
+        rounded_request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/v1/metrics", data=raw.encode(),
+            headers={"Content-Type": "application/json"})
+        with telemetry.NO_PROXY.open(rounded_request, timeout=2) as response:
+            self.assertEqual(response.status, 200)
+        self.assertEqual(telemetry.read_json(segment / "metrics.json")["series"][0]["count"], 2)
+        rejected = metric_payload()
+        del token_point(rejected)["asInt"]
+        token_point(rejected)["asDouble"] = 2.5
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self._post(port, "/v1/metrics", rejected)
+        self.assertEqual(error.exception.code, 400)
+        error.exception.close()
+        self.assertTrue(telemetry.read_json(segment / "counts.json")["incomplete"])
         for changed in ("missing-type", "duplicate-type", "missing-source", "duplicate-source",
                         "missing-session", "duplicate-session", "wrong-session", "duplicate-extra",
                         "duplicate-resource", "duplicate-scope", "unknown-type", "unknown-source",

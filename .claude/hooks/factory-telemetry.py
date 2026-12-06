@@ -6,6 +6,7 @@ import hashlib
 import http.server
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -427,9 +428,17 @@ def _parse_token_metrics(payload, native_hash):
                     source = _metric_dimension(attrs, "query_source", TOKEN_SOURCES)
                     if digest(_metric_dimension(attrs, "session.id")) != native_hash:
                         raise ValueError("metric session mismatch")
-                    if "asDouble" in point or "asInt" not in point:
+                    if ("asDouble" in point) == ("asInt" in point):
                         raise ValueError("invalid metric value")
-                    count = _metric_integer(point["asInt"], 10**12)
+                    if "asInt" in point:
+                        count = _metric_integer(point["asInt"], 10**12)
+                    else:
+                        value = point["asDouble"]
+                        if (type(value) not in {int, float}
+                                or (type(value) is float and not math.isfinite(value))
+                                or not 0 <= value <= 10**12 or value != int(value)):
+                            raise ValueError("invalid metric value")
+                        count = int(value)
                     start = _metric_integer(point.get("startTimeUnixNano"), 10**21)
                     end = _metric_integer(point.get("timeUnixNano"), 10**21)
                     if start > end:
