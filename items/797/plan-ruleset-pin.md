@@ -1,6 +1,11 @@
 # Plan: move the cleanup ruleset pin to the reviewed revision
 
-Issue: [#797](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/797). Pull request short name: `ruleset-pin`. Revision 1.
+Issue: [#797](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/797). Pull request short name: `ruleset-pin`. Revision 2.
+
+Changes since Revision 1, all from [plan check 7461437049](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/797#issuecomment-7461437049):
+- Finding 2: D2 is listed under "Open questions for Hari" as Q2, for acceptance by name.
+- Finding 3: D2 states that its evidence was taken idle (plan rule 3), with the check's literal text.
+- Finding 4: section 9's exhaustion action uses the form AGENTS.md "Before opening a pull request" rule 11 sets, with the check's literal text; the behaviour is unchanged.
 
 The backup-branch cleanup script refuses to delete anything because the `main-protection` ruleset changed on 2026-12-05 and the script only trusts the revision it was reviewed against. No check the workflow token can make replaces that pin (section 12), and Hari has now reviewed the new revision's bypass list, so this plan moves the pinned revision to `2026-12-05T22:02:24.519Z` and moves the tests with it. Nothing else in the script changes; one run of the cleanup workflow on `main` after merge shows that it deletes merged backups again.
 
@@ -68,7 +73,7 @@ All in `infra/scripts/tests/test_cleanup_wip_branches.py`. Every assertion now i
 ## 7. Deployment assumptions
 
 - D1. The workflow's own token reads the ruleset as the failing run did: `bypass_actors` hidden, and `current_user_can_bypass` `never` or `pull_requests_only`. Evidence, taken on fresh workflow runs on `main`, idle (no load): `scripts/cleanup-wip-branches.py` and the workflow are identical between run [47378161804](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47378161804) (2026-12-04, head `ef68e4380c6f8f8ea83cb40af593caba7ad84edc`, success, `deleted: 4`) and run [47670951708](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47670951708) (2026-12-06, head `e34c3494dcbe39161a61c0dae24fb7153b0af0f6`, failure) (`git diff --stat` between the two heads on those two files is empty). The failing run passed line 249 and stopped at line 259, so the caller status was safe or absent; a 2026-12-04 success through the hidden-list branch needs it safe. Inferred, not shown: that the caller status was safe rather than absent, and that it has not changed. No offline test covers the workflow token. Risk if wrong: the cleanup keeps refusing, fails closed and deletes nothing. The post-merge run (section 8, item 6) shows it. This assumption waits for Hari's acceptance by name (Q1).
-- D2. The ruleset stays at revision `2026-12-05T22:02:24.519Z` until the post-merge run. Read as `haripraghash-bot` at 2026-12-06T17:06:52Z on a fresh request: `updated_at` `2026-12-05T22:02:24.519Z`, no `bypass_actors`, `current_user_can_bypass` `never`, enforcement `active`, conditions `~DEFAULT_BRANCH`, rules include `deletion` and `non_fast_forward`; effective rules for `main` carry both with source `Repository` and ruleset 24907776. R1 covers a change before merge; a change after merge makes the run fail closed again, which the run reports.
+- D2. The ruleset stays at revision `2026-12-05T22:02:24.519Z` until the post-merge run. Read as `haripraghash-bot` at 2026-12-06T17:06:52Z on a fresh request, idle (no load): `updated_at` `2026-12-05T22:02:24.519Z`, no `bypass_actors`, `current_user_can_bypass` `never`, enforcement `active`, conditions `~DEFAULT_BRANCH`, rules include `deletion` and `non_fast_forward`; effective rules for `main` carry both with source `Repository` and ruleset 24907776. R1 covers a change before merge; a change after merge makes the run fail closed again, which the run reports. No offline test covers the interval from merge to the post-merge run; this assumption waits for Hari's acceptance by name (Q2).
 
 ## 8. Acceptance commands
 
@@ -81,7 +86,7 @@ All in `infra/scripts/tests/test_cleanup_wip_branches.py`. Every assertion now i
 
 ## 9. Deferred work
 
-- Post-merge cleanup run (acceptance command 6; issue body scope item 2). Evidence it is needed: the failing run 47670951708. On the verdict path: no; it is factory upkeep. Deferral is permitted because the workflow runs only on `refs/heads/main` (`.github/workflows/cleanup-wip-branches.yml` line 15) and checks out the dispatched `main` revision (line 22), so the new pin cannot run before merge. Responsible: the control session of issue 797; with none running, the next session Hari starts on this issue. Prerequisite: the pull request has merged and R1's read still returns the reviewed revision. Cap: one run. Exhaustion action: record the gap and hand off to Hari, with the run link and its summary; no second dispatch without his decision. Completion evidence: a `## Control action` comment on this issue with the run link and its summary counts. It blocks no gate.
+- Post-merge cleanup run (acceptance command 6; issue body scope item 2). Evidence it is needed: the failing run 47670951708. On the verdict path: no; it is factory upkeep. Deferral is permitted because the workflow runs only on `refs/heads/main` (`.github/workflows/cleanup-wip-branches.yml` line 15) and checks out the dispatched `main` revision (line 22), so the new pin cannot run before merge. Responsible: the control session of issue 797; with none running, the next session Hari starts on this issue. Prerequisite: the pull request has merged and R1's read still returns the reviewed revision. Cap: one run. Exhaustion action: `record the gap and continue`. A second dispatch is a decision beyond authority, so the session records the run link and its summary in a `## Control action` comment and hands off to Hari under AGENTS.md GOVERNANCE "Handoffs"; there is no second dispatch without his decision. Completion evidence: a `## Control action` comment on this issue with the run link and its summary counts. It blocks no gate.
 
 ## 10. Plan-check questions
 
@@ -126,6 +131,7 @@ The cost of keeping the pin. Every ruleset change stops the cleanup until Hari r
 ## 13. Open questions for Hari
 
 - Q1. Accept D1 by name: the workflow token's caller status is inferred, not shown, and only the post-merge run shows it. If it is wrong, the cleanup fails closed and deletes nothing.
+- Q2. Accept D2 by name: nothing tests that the ruleset stays at revision `2026-12-05T22:02:24.519Z` from merge to the post-merge run. If it changes, the run fails closed, deletes nothing and reports it; the pin then needs a new review.
 
 ## 14. Stop rule
 
