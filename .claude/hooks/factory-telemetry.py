@@ -587,8 +587,8 @@ def serve(path, port):
         finally:
             if time.monotonic() >= deadline and not (path / "stop-request").exists():
                 counts["incomplete"] = True
-            (path / "receiver-closed").write_text("closed", encoding="ascii")
             write_json(path / "counts.json", counts)
+            (path / "receiver-closed").write_text("closed", encoding="ascii")
 
 
 def accepted_otlp_response(response):
@@ -639,9 +639,11 @@ def forward(path):
                     accepted_otlp_response(response)
                 status_value["sent_batches"] += 1
                 write_json(path / "forward-status.json", status_value)
-            if (path / "receiver-closed").exists() and status_value["sent_batches"] == len(files):
-                (path / "forwarder-closed").write_text("closed", encoding="ascii")
-                return
+            if (path / "receiver-closed").exists():
+                final_files = sorted((path / "batches").glob("*.json"))
+                if status_value["sent_batches"] == len(final_files):
+                    (path / "forwarder-closed").write_text("closed", encoding="ascii")
+                    return
             time.sleep(0.5)
         raise ValueError("forward deadline")
     except (OSError, ValueError, KeyError, urllib.error.URLError):

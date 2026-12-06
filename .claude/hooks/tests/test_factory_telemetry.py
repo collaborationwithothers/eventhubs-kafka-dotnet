@@ -434,6 +434,32 @@ class CaptureTests(unittest.TestCase):
             telemetry.forward(segment)
         self.assertEqual(telemetry.read_json(segment / "forward-status.json")["sent_batches"], 1)
 
+    def test_forwarder_drains_batch_written_during_previous_post(self):
+        _, segment, _, receipt = self._session()
+        batch = {"signal": "traces", "payload": {"resourceSpans": []}}
+        telemetry.write_json(segment / "batches" / "00000000.json", batch)
+        sent = []
+
+        def deliver(request, timeout):
+            if request.full_url.endswith("/v1/project/" + PROJECT):
+                return Response(200, {"id": PROJECT, "name": telemetry.PROJECT_NAME})
+            sent.append(request.full_url)
+            if len(sent) == 1:
+                telemetry.write_json(segment / "batches" / "00000001.json", batch)
+                telemetry.write_json(segment / "counts.json", {
+                    "trace_rows": 0, "log_rows": 0, "batches": 2,
+                    "bytes": 0, "incomplete": False,
+                })
+                (segment / "receiver-closed").write_text("closed")
+            return Response(200, {})
+
+        with mock.patch.object(telemetry.REMOTE, "open", side_effect=deliver), \
+                mock.patch.object(telemetry.time, "sleep"):
+            telemetry.forward(segment)
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(telemetry.read_json(segment / "forward-status.json")["sent_batches"], 2)
+        self.assertTrue((segment / "forwarder-closed").exists())
+
     def test_capture_bounds_and_drain(self):
         segment, receipt, port = self._receiver()
         with mock.patch.object(telemetry, "MAX_RECORDS", 2):
