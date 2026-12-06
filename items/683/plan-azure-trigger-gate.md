@@ -2,7 +2,7 @@
 
 This plan adds one deterministic check to the required `.NET verification` status check. The check fails when a workflow under `.github/workflows/` that reaches Azure has a `pull_request`, `pull_request_target` or `merge_group` trigger (AGENTS.md hard safety rule 9). A rule-9 check already exists in `infra/scripts/lifecycle/check-offline.sh`, but it misses some workflow forms and lives on a path that is not protected; this plan does not remove it.
 
-Revision: r1. Base commit: `794e56a72235f6517e01a6fcefc827fd9e6d853e` (`main`, 2026-12-06). Pull requests: one, named "Azure trigger gate".
+Revision: r2. Base commit: `794e56a72235f6517e01a6fcefc827fd9e6d853e` (`main`, 2026-12-06). Pull requests: one, named "Azure trigger gate".
 
 ## Goal and authority
 
@@ -26,7 +26,7 @@ No parent plan applies: the issue body names no `Parent items:`. The issue has n
 The gaps in that existing check, each read from the lines above:
 
 1. It reads only `*.yml` (line 92: `glob('*.yml')`). GitHub also runs `.yaml` workflow files (source S1).
-2. It does not see `permissions: write-all`, a `parchwell-sweeper` environment on a pull-request trigger, `Azure/login` written with capitals, a reference to Azure credential secrets, or a job that calls a reusable workflow.
+2. It fails `permissions: write-all` (or any string `permissions`) under a forbidden trigger only by an uncaught `AttributeError` at lines 116 and 119, not by a finding; `main()` catches only `ValueError` and `OSError` (lines 143-147). It does not see a `parchwell-sweeper` environment on a pull-request trigger, `Azure/login` written with capitals, a reference to Azure credential secrets, or a job that calls a reusable workflow.
 3. Its path, `infra/scripts/`, matches no pattern of the "Required reviewers" row of docs/agents/factory-implementation.md "Ruleset". A pull request can weaken it without Hari's approval. Its PyYAML comes from `infra/scripts/lifecycle/install-tools.sh`, also unprotected.
 
 The new check closes these gaps. It lives under `/scripts/`, a Hari-only path (class H2 of docs/agents/factory-implementation.md "Merge autonomy"), and installs its own hash-pinned PyYAML in a step under `/.github/`, also Hari-only.
@@ -51,7 +51,7 @@ Files allowed to change:
 
 Paths that must not change: `AGENTS.md` (Code Review Rules stay as they are, per decision 7457397807 point 1), `infra/scripts/lifecycle/check-offline.sh`, `infra/scripts/tests/test_tools_offline.py`, every other file under `.github/workflows/`, every file under `docs/operations/workflows/`, `scripts/gate-route.py` and its tests, and the `main-protection` ruleset.
 
-Size: estimate, about 550 changed lines in 5 files (script about 180, tests about 330, workflow 21, documentation 1 line, hash test 2 lines). Basis: the scratch prototype of this session (50 lines of core logic) and the test map below; 2026-12-06. Size is reported, not enforced.
+Size: estimate, about 550 changed lines in 5 files (script about 180, tests about 330, workflow 17, documentation 1 line, hash test 2 lines). Basis: the scratch prototype of this session (50 lines of core logic) and the test map below; 2026-12-06. Size is reported, not enforced.
 
 ## External contracts
 
@@ -205,7 +205,7 @@ with the named change. `L(p, e, m)` means the line `azure-trigger-gate: forbidde
 | T22 several events and markers | R5, R8 | `a.yml`: `on: [merge_group, pull_request]`, job `x` with `environment: parchwell-sweeper` and `permissions: {id-token: write}`, job `y` with `environment: parchwell-scenarios`, step `azure/login@v2`, a step `env` `${{ secrets.AZURE_X }}`, job `z` with `uses: ./.github/workflows/c.yml` and no `c.yml` | stderr exactly two lines: `L(a.yml, pull_request, environment:parchwell-sweeper,environment:parchwell-scenarios,id-token:write,azure/login,secrets:azure,reusable:./.github/workflows/c.yml)` then the same with `merge_group` |
 | T23 file order and extensions | R1, R8 | `b.yaml`, `A.YML` and `sub/c.yml`, each `on: pull_request` with an `azure/login@v2` step; `d.txt` with the same text | stderr exactly three lines in this order: `L(A.YML, ...)`, `L(b.yaml, ...)`, `L(sub/c.yml, ...)`, each with `pull_request with azure/login` |
 | T24 ignored files pass | R1 | only `d.txt` with a forbidden trigger and `azure/login@v2` | exit 0; stdout `azure-trigger-gate: pass: 0 workflow files checked` |
-| T25 unreadable | R2 | one subcase per R2 condition: `on: [`; duplicate `on`; a `<<: *x` merge key; top-level list; no `on`; `on: [{a: b}]` (a list item that is not a string); no `jobs`; a job that is a list; `steps` that is a mapping; `environment: {url: x}`; `permissions: [a]`; job `uses: [a]` | each: exit 1; stdout empty; stderr one line that starts with `azure-trigger-gate: unreadable: .github/workflows/a.yml: ` and has a non-empty reason |
+| T25 unreadable | R2 | one subcase per R2 condition: `on: [`; duplicate `on`; a `<<: *x` merge key; top-level list; no `on`; `on: [{a: b}]` (a list item that is not a string); no `jobs`; `jobs: [a]`; a job that is a list; `steps` that is a mapping; `steps: [a]` on job `run`; `environment: {url: x}`; `permissions: [a]`; job `uses: [a]` | each: exit 1; stdout empty; stderr one line that starts with `azure-trigger-gate: unreadable: .github/workflows/a.yml: ` and has a non-empty reason |
 | T26 unreadable callee | R2, R6 | `a.yml` as T14; `b.yml` text `on: [` | exit 1; stderr two lines in order: `L(a.yml, pull_request, reusable:./.github/workflows/b.yml)`, then the `unreadable` line for `b.yml` |
 | T27 no workflow directory | R9 | an empty temporary root | exit 2; stdout empty; stderr exactly `azure-trigger-gate: error: no workflow directory` |
 | T28 usage error | CLI | argument `--unknown` | exit 2; stdout empty |
@@ -272,7 +272,7 @@ Prototype evidence: a 50-line scratch version of R1 to R6, run by this planning 
 
 ## Deferred work
 
-1. Remove the duplicate rule-9 code from `infra/scripts/lifecycle/check-offline.sh` lines 113-120. Optional; not on the verdict path. Deferral is permitted because the duplicate is stricter-or-equal and harmless. Responsible: a later item if Hari wants it. No gate blocked.
+1. Remove the duplicate rule-9 code from `infra/scripts/lifecycle/check-offline.sh` lines 113-120. Optional; not on the verdict path. Deferral is permitted because keeping the existing check can only add failures; it never removes a failure of the new check. Responsible: a later item if Hari wants it. No gate blocked.
 2. A separately named required status check for this script. Optional; it changes visibility, not enforcement, and needs Hari's ruleset edit. Responsible: Hari's decision. No gate blocked.
 3. Listing this check as a gate in docs/agents/factory-implementation.md "Merge autonomy". Optional; no class admission needs it. Responsible: a later governance item. No gate blocked.
 4. The issue body's "Claim to check" about docs/agents/factory.md "Escalation". Excluded by decision 7457397807 point 3. Not on this plan's path.
