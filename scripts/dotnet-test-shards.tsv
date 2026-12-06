@@ -3,8 +3,9 @@
 # other class of the project. Each line is read by scripts/verify-dotnet.sh and by
 # scripts/check-dotnet-matrix.py, which reject a file that breaks the rules that
 # docs/engineering/dotnet-verification.md ("Tiers, partial runs and failure reporting") states.
-# The nine Verifier classes are the xUnit collection "B10 abrupt verifier". Its tests run one at a
-# time and each class keeps its own fixture, so they are split across two shards by whole class.
+# The nine Verifier classes in the xUnit collection "B10 abrupt verifier" run one at a time,
+# with each class keeping its own fixture. They split across two shards by whole class.
+# B10FinalSweepHandlerTests runs in its own shard.
 Parchwell.LoadGen.Tests	b10-end-to-end	Parchwell.LoadGen.Tests.Abrupt.B10AbruptEndToEndTests
 Parchwell.Verifier.Tests	b10-verify-a	Parchwell.Verifier.Tests.Component.B10AbruptVerifyPredicateBoundaryTests
 Parchwell.Verifier.Tests	b10-verify-a	Parchwell.Verifier.Tests.Component.B10AbruptVerifyBoundaryTests
@@ -15,3 +16,4 @@ Parchwell.Verifier.Tests	b10-verify-b	Parchwell.Verifier.Tests.Component.B10Abru
 Parchwell.Verifier.Tests	b10-verify-b	Parchwell.Verifier.Tests.Component.B10AbruptVerifyTests
 Parchwell.Verifier.Tests	b10-verify-b	Parchwell.Verifier.Tests.Component.B10AbruptVerifyClassificationTests
 Parchwell.Verifier.Tests	b10-verify-b	Parchwell.Verifier.Tests.Component.B10ScientificThreeJobVerifyTests
+Parchwell.Verifier.Tests	b10-final-sweep	Parchwell.Verifier.Tests.Component.B10FinalSweepHandlerTests

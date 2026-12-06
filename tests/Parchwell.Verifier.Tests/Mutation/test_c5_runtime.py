@@ -78,8 +78,10 @@ class RequiredCheckIntegrationTests(unittest.TestCase):
     def invoke_step(self, event, fail_check, fail_discovery=False):
         import yaml
         workflow = yaml.safe_load((ROOT / '.github/workflows/dotnet-verification.yml').read_text())
-        job = workflow['jobs']['dotnet-verification']
-        self.assertEqual('.NET verification', job['name'])
+        aggregate = workflow['jobs']['dotnet-verification']
+        self.assertEqual('.NET verification', aggregate['name'])
+        self.assertIn('mutation-qualification', aggregate['needs'])
+        job = workflow['jobs']['mutation-qualification']
         checkout = next(step for step in job['steps'] if step['name'] == 'Check out repository')
         self.assertEqual(0, checkout['with']['fetch-depth'])
         step = next(step for step in job['steps'] if step['name'] == 'Qualify verifier mutation runtime')
@@ -88,7 +90,7 @@ class RequiredCheckIntegrationTests(unittest.TestCase):
             log = directory / 'calls'
             stub = directory / 'python3'
             stub.write_text('#!/bin/bash\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n'
-                            'if [[ "$1" = -m && "$FAIL_DISCOVERY" = yes ]]; then exit 1; fi\n'
+                            'if [[ "$1" == *run-mutation-tests.py && "$FAIL_DISCOVERY" = yes ]]; then exit 1; fi\n'
                             'if [[ "$1" == *c5_runtime.py && "$FAIL_CHECK" = yes ]]; then exit 1; fi\n')
             stub.chmod(0o755)
             env = {**os.environ, 'PATH': str(directory) + os.pathsep + os.environ['PATH'],
@@ -101,9 +103,10 @@ class RequiredCheckIntegrationTests(unittest.TestCase):
 
     def assert_c5_discovery(self, invocation):
         arguments = shlex.split(invocation)
-        self.assertEqual(['-m', 'unittest', 'discover'], arguments[:3])
-        self.assertEqual('tests/Parchwell.Verifier.Tests/Mutation', arguments[arguments.index('-s') + 1])
-        pattern = arguments[arguments.index('-p') + 1]
+        self.assertEqual('scripts/run-mutation-tests.py', arguments[0])
+        self.assertEqual('tests/Parchwell.Verifier.Tests/Mutation',
+                         arguments[arguments.index('--start-dir') + 1])
+        pattern = arguments[arguments.index('--pattern') + 1]
         for module in ('test_c5_runtime.py', 'test_c5_workflow.py',
                        'test_c5_cohort_runner.py', 'test_c5_cohort_aggregate.py'):
             with self.subTest(module=module):
