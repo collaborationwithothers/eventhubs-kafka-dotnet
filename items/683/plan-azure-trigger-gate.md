@@ -2,7 +2,18 @@
 
 This plan adds one deterministic check to the required `.NET verification` status check. The check fails when a workflow under `.github/workflows/` that reaches Azure has a `pull_request`, `pull_request_target` or `merge_group` trigger (AGENTS.md hard safety rule 9). From revision r3, a job that runs on the private-network runner, or on any runner the check cannot show to be GitHub-hosted, also counts as reaching Azure. A rule-9 check already exists in `infra/scripts/lifecycle/check-offline.sh`, but it misses some workflow forms and lives on a path that is not protected; this plan does not remove it.
 
-Revision: r3. Base commit: `e34c3494dcbe39161a61c0dae24fb7153b0af0f6` (`main`, 2026-12-06). Pull requests: one, named "Azure trigger gate". It is already open as pull request #796 (head `8a1bafd9a13e1b59c8bc00b17903c27de54d1554`, built from r2); the implementing session amends it to r3 and opens no new pull request (decision 7461309014 point 3).
+Revision: r4. Base commit: `e34c3494dcbe39161a61c0dae24fb7153b0af0f6` (`main`, 2026-12-06). Pull requests: one, named "Azure trigger gate". It is already open as pull request #796 (head `8a1bafd9a13e1b59c8bc00b17903c27de54d1554`, built from r2); the implementing session amends it to r3 and opens no new pull request (decision 7461309014 point 3).
+
+## Changes since r3
+
+r3 is commit `4bed8e3c6b7dabb132c87992d5e0c89aebc66cbb`, checked by [plan check 7461503492](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/683#issuecomment-7461503492). r4 applies that check:
+
+1. Its blocking finding 1: the assumption that the private-network runner carries none of the 20 hosted labels moves from "Limits of the runner markers" to "Deployment assumptions" and "Open questions for Hari", as docs/agents/factory.md "Item lifecycle" step 3 requires for an assumption no test covers.
+2. Its N1: the size total reads about 830 lines, the sum of its parts.
+3. Its N2: "Prototype evidence" names the r2 session and the r2 base commit.
+4. Its N3: S10 cites GitHub's statement that labels are case-insensitive.
+
+None of these changes a protocol sequence, gate, policy value, verdict rule, scientific text, safety property, external contract or the scope: the marker table, R1 to R13 and the test map are unchanged. So check 7461503492 still covers r4 under step 1.
 
 ## Changes since r2
 
@@ -64,7 +75,7 @@ Files allowed to change:
 
 Paths that must not change: `AGENTS.md` (Code Review Rules stay as they are, per decision 7457397807 point 1), `infra/scripts/lifecycle/check-offline.sh`, `infra/scripts/tests/test_tools_offline.py`, every other file under `.github/workflows/`, every file under `docs/operations/workflows/`, `scripts/gate-route.py` and its tests, and the `main-protection` ruleset.
 
-Size: estimate, about 850 changed lines in 5 files (script about 280, tests about 530, workflow 17, documentation 2 lines, hash test 2 lines). Basis: pull request #796 at head `8a1bafd9a13e1b59c8bc00b17903c27de54d1554` (script 239 lines, tests 369 lines, from the pull request's file list), plus about 40 script lines and about 160 test lines for R13 and its tests, estimated by this session on 2026-12-06. Size is reported, not enforced.
+Size: estimate, about 830 changed lines in 5 files (script about 280, tests about 530, workflow 17, documentation 2 lines, hash test 2 lines). Basis: pull request #796 at head `8a1bafd9a13e1b59c8bc00b17903c27de54d1554` (script 239 lines, tests 369 lines, from the pull request's file list), plus about 40 script lines and about 160 test lines for R13 and its tests, estimated by this session on 2026-12-06. Size is reported, not enforced.
 
 ## External contracts
 
@@ -257,10 +268,11 @@ The test file needs PyYAML 6.0.3 only through the script it runs; the test file 
 
 ## Deployment assumptions
 
-None waits for a decision. Two runtime facts were checked against recorded output, and the pull request's own hosted run checks them again, because R10's step runs on that pull request. R10 is unchanged in r3, and the r2 build of it has already run green on the hosted runner: [run 47671649454](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47671649454) (`pull_request`, head `8a1bafd9a13e1b59c8bc00b17903c27de54d1554`), job 146155280888 `.NET verification`, steps `Check Azure workflow triggers` and `Test the Azure trigger gate` both `success`, and job 146151967380 `Lifecycle verification`, step `Verify shell, workflows and rendered Kubernetes schemas` (actionlint with shellcheck on that file) `success`. Taken on a fresh hosted runner, idle.
+One assumption waits for a decision by Hari (assumption 3 below). Two runtime facts were checked against recorded output, and the pull request's own hosted run checks them again, because R10's step runs on that pull request. R10 is unchanged in r3, and the r2 build of it has already run green on the hosted runner: [run 47671649454](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47671649454) (`pull_request`, head `8a1bafd9a13e1b59c8bc00b17903c27de54d1554`), job 146155280888 `.NET verification`, steps `Check Azure workflow triggers` and `Test the Azure trigger gate` both `success`, and job 146151967380 `Lifecycle verification`, step `Verify shell, workflows and rendered Kubernetes schemas` (actionlint with shellcheck on that file) `success`. Taken on a fresh hosted runner, idle.
 
 1. The `ubuntu-24.04` hosted runner's `python3` is CPython 3.12 and can create a virtual environment with pip. Evidence: the `Lifecycle verification` job asserts `sys.version_info[:2] == (3, 12)` (`.github/workflows/dotnet-verification.yml` line 350) and runs `install-tools.sh`, which runs `python -m venv` and `pip install --no-index --no-deps <wheel>` (`infra/scripts/lifecycle/install-tools.sh` lines 126-128). That job passed in [run 47646832872](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47646832872) on `main` at the r2 base commit `794e56a72235f6517e01a6fcefc827fd9e6d853e` (job 146073601479, conclusion `success`), and in run 47671649454 above. Taken on a fresh hosted runner, idle.
 2. The runner can download the pinned wheel URL from `files.pythonhosted.org`. Evidence: the same job downloads the same URL and checks the same SHA-256 (`install-tools.sh` lines 31-32 and 125), in the same run. Taken on a fresh connection, idle.
+3. The private-network runner that `PARCHWELL_RUNNER_LABEL` selects carries none of the 20 hosted labels, so a job that asks for one of them does not run on it. R13 relies on this when it gives a hosted label no marker. Evidence: none. The runner's labels are a live setting; nothing in the repository registers them (plan check 7461503492, finding 1), no test covers them, and the sources read do not say how GitHub routes a job when a self-hosted runner carries a label equal to a hosted label. Listed under "Open questions for Hari" until Hari accepts the risk by name or confirms the labels. Taken: not taken.
 
 If PyPI is unreachable, the required check fails closed; it never passes without running the script.
 
@@ -268,7 +280,7 @@ Dry run by the r2 planning session on 2026-12-06, in a scratch worktree of the r
 
 Limits of the runner markers, stated for Hari and not deployment assumptions of a test:
 
-- A runner label is configurable on a self-hosted runner (S10: "You may pass in the `--no-default-labels` flag to prevent the `self-hosted` label from being applied"). Whether GitHub would send a job that asks for a hosted label, such as `ubuntu-24.04`, to a self-hosted runner that carries the same custom label is not stated in the sources read and is not verified. The check treats the 20 hosted labels as GitHub-hosted.
+- A runner label is configurable on a self-hosted runner (S10: "You may pass in the `--no-default-labels` flag to prevent the `self-hosted` label from being applied"). The check treats the 20 hosted labels as GitHub-hosted; that is deployment assumption 3.
 - GitHub adds and retires hosted labels. A workflow that uses a label added after 2026-12-06 and has a forbidden trigger fails the check until the list is updated; the list changes only through a pull request to `/scripts/`, which is a Hari-only path. A retired label stays accepted, which is harmless because GitHub then does not run the job on it.
 
 ## Plan-check questions (docs/agents/factory.md "Item lifecycle" step 1)
@@ -310,12 +322,12 @@ Each command runs on the implementation branch.
 - S7. GitHub Docs, "Reusing workflow configurations", section "`github` context": "When a reusable workflow is triggered by a caller workflow, the `github` context is always associated with the caller workflow." https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations, read 2026-12-06. So a called workflow runs on the caller's event, which is why R6 marks the caller.
 - S8. Same page, section "YAML anchors and aliases": anchors and aliases are supported. Merge keys (`<<`) are not stated; R2 treats them as unreadable.
 - S9. GitHub Docs, "GitHub-hosted runners reference", table "Standard GitHub-hosted runners for public repositories", column "Workflow label". https://docs.github.com/en/actions/reference/runners/github-hosted-runners, read 2026-12-06: this session fetched the page with `curl` and extracted the table rows by script, giving the 20 labels under "Hosted labels"; a web-fetch subagent's reading of the same page gave the same 20.
-- S10. GitHub Docs, "Workflow syntax for GitHub Actions", section `jobs.<job_id>.runs-on`, read 2026-12-06 the same way: "You can provide `runs-on` as: A single string; A single variable containing a string; An array of strings, variables containing strings, or a combination of both; A `key: value` pair using the `group` or `labels` keys"; "If you specify an array of strings or variables, your workflow will execute on any runner that matches all of the specified `runs-on` values"; "Runner groups can only have larger runners or self-hosted runners as members"; and, under "Choosing self-hosted runners", "When setting up a self-hosted runner, by default we will include the label `self-hosted`. You may pass in the `--no-default-labels` flag to prevent the `self-hosted` label from being applied." The page read does not state that `runs-on` is required; `runs-on:missing` marks a job without it, which can only add findings. It does not state whether labels are compared with case; R13 compares with case, which can only add findings.
+- S10. GitHub Docs, "Workflow syntax for GitHub Actions", section `jobs.<job_id>.runs-on`, read 2026-12-06 the same way: "You can provide `runs-on` as: A single string; A single variable containing a string; An array of strings, variables containing strings, or a combination of both; A `key: value` pair using the `group` or `labels` keys"; "If you specify an array of strings or variables, your workflow will execute on any runner that matches all of the specified `runs-on` values"; "Runner groups can only have larger runners or self-hosted runners as members"; and, under "Choosing self-hosted runners", "When setting up a self-hosted runner, by default we will include the label `self-hosted`. You may pass in the `--no-default-labels` flag to prevent the `self-hosted` label from being applied." The page read does not state that `runs-on` is required; `runs-on:missing` marks a job without it, which can only add findings. GitHub's self-hosted labels page states "Labels are case-insensitive." (https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/apply-labels, read 2026-12-06 by plan check 7461503492, not re-read by this session); R13 compares with case, so `Ubuntu-24.04` gets a `runs-on:label` finding (T33), which can only add findings.
 - Environment name case: not stated on https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments (read 2026-12-06). M1 compares without case, which can only add findings.
 
 GitHub pages were read through a web-fetch subagent; its quotes were short and verbatim. Microsoft Learn pages were read with the Microsoft Learn documentation tool. No Kafka, librdkafka or Confluent.Kafka behaviour is relied on.
 
-Prototype evidence: a 50-line scratch version of R1 to R6, run by this planning session on the base commit, read 17 files and found markers in the 8 workflows that log in to Azure and in none of `docs-advisory.yml` and `dotnet-verification.yml`, the only two with a forbidden trigger. The prototype is not committed.
+Prototype evidence: a 50-line scratch version of R1 to R6, run by the r2 planning session at `794e56a72235f6517e01a6fcefc827fd9e6d853e`, read 17 files and found markers in the 8 workflows that log in to Azure and in none of `docs-advisory.yml` and `dotnet-verification.yml`, the only two with a forbidden trigger. The prototype is not committed.
 
 ## Deferred work
 
@@ -327,7 +339,7 @@ Prototype evidence: a 50-line scratch version of R1 to R6, run by this planning 
 
 ## Open questions for Hari
 
-None.
+1. Deployment assumption 3. Does Hari accept by name the risk that the private-network runner may carry a label equal to one of the 20 hosted labels, so that a job on that label with a forbidden trigger is not marked? Options: (a) accept it by name in the `## Approval` of this revision, for example "I accept the risk that the private-network runner may carry a label equal to one of the 20 hosted labels; a job on that label is not marked"; (b) confirm the runner's live labels first, which is Deferred work item 5 done before approval. The plan's text, requirements and tests are the same under either answer.
 
 ## Stop rule
 
