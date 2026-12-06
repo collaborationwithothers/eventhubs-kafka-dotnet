@@ -210,7 +210,24 @@ class RunnerTests(unittest.TestCase):
             """)
             result = self.invoke(root, "--in-place")
             self.assertEqual(1, result.returncode)
-            self.assertIn("missing unittest ran-test summary", result.stdout)
+            self.assertIn("missing unittest completion summary", result.stdout)
+
+    def test_incomplete_summary_rejected_exits_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write(root / "mutation/test_c5_incomplete.py", """
+                import os
+                import sys
+                import unittest
+                class IncompleteSummaryTests(unittest.TestCase):
+                    def test_exit(self):
+                        sys.stderr.write('Ran 1 test in 0.000s\\n')
+                        sys.stderr.flush()
+                        os._exit(0)
+            """)
+            result = self.invoke(root, "--in-place")
+            self.assertEqual(1, result.returncode)
+            self.assertIn("missing unittest completion summary", result.stdout)
 
     def test_workflow_runs_runner_unit_tests(self):
         workflow = WORKFLOW.read_text()

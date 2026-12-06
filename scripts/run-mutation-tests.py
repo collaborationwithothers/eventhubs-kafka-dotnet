@@ -25,7 +25,8 @@ SLOW_FIRST = (
     "RunnerTests",
     "AggregationTests",
 )
-RAN_RE = re.compile(r"Ran (\d+) tests? in ")
+RAN_RE = re.compile(r"(?m)^Ran (\d+) tests? in [^\r\n]+$")
+OK_RE = re.compile(r"OK(?: \([^\r\n]*\))?")
 
 
 def positive_integer(value):
@@ -144,14 +145,14 @@ def run_class(root, start_dir, name, expected):
     result = subprocess.run([sys.executable, "-m", "unittest", name, "-v"],
                             cwd=root, env=env, capture_output=True, text=True, check=False)
     elapsed = time.monotonic() - started
-    summary = RAN_RE.search(result.stderr)
-    ran = int(summary.group(1)) if summary else None
-    summary_line = next((line for line in reversed(result.stderr.splitlines())
-                         if line.startswith(("OK", "FAILED"))), "")
+    summaries = list(RAN_RE.finditer(result.stderr))
+    ran = int(summaries[-1].group(1)) if summaries else None
+    lines = result.stderr.strip().splitlines()
+    summary_line = lines[-1] if lines else ""
     if result.returncode != 0:
         reason = f"exit code {result.returncode}"
-    elif ran is None:
-        reason = "missing unittest ran-test summary"
+    elif ran is None or not OK_RE.fullmatch(summary_line):
+        reason = "missing unittest completion summary"
     elif ran != expected:
         reason = f"count mismatch: ran {ran}, expected {expected}"
     elif "skipped=" in summary_line:
