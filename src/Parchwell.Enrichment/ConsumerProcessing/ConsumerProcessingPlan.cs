@@ -44,6 +44,7 @@ internal sealed record ConsumerProcessingPlan
             bool valid = key switch
             {
                 "session.timeout.ms" => IntegerInRange(value, 1, 3600000),
+                "heartbeat.interval.ms" => IntegerInRange(value, 1, 3600000),
                 "max.poll.interval.ms" => IntegerInRange(value, 1, 86400000),
                 "enable.auto.offset.store" => value is "true" or "false",
                 _ => throw new InvalidOperationException("consumer_setting_not_supported")

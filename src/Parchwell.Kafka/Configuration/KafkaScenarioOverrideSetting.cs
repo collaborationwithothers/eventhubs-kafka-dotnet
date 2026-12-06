@@ -141,7 +141,7 @@ public static class KafkaScenarioOverridePolicy
         new(KafkaSettingKeys.GroupProtocol, ["classic", "consumer"], false, false, [KafkaClientRole.EnrichmentConsumer], ["C08"], [NativeConfiguration, NativeSource]),
         new(KafkaSettingKeys.GroupId, [], true, false, [KafkaClientRole.EnrichmentConsumer], ["C12"], [NativeConfiguration]),
         new(KafkaSettingKeys.SessionTimeoutMs, 1, 3_600_000, [KafkaClientRole.EnrichmentConsumer], ["C01", "C08"], ["C08"], [NativeConfiguration, NativeSource]),
-        new(KafkaSettingKeys.HeartbeatIntervalMs, [KafkaClientRole.EnrichmentConsumer], ["C08"], [NativeConfiguration, NativeSource]),
+        new(KafkaSettingKeys.HeartbeatIntervalMs, 1, 3_600_000, [KafkaClientRole.EnrichmentConsumer], ["C02", "C08"], ["C08"], [NativeConfiguration, NativeSource]),
         new(KafkaSettingKeys.PartitionAssignmentStrategy, [KafkaClientRole.EnrichmentConsumer], ["C08"], [NativeConfiguration, NativeSource]),
         new(KafkaSettingKeys.MaxPollIntervalMs, KafkaScenarioOverrideValueKind.Integer, 1, 86_400_000, [KafkaClientRole.EnrichmentConsumer], ["C03"], [NativeConfiguration]),
         new(KafkaSettingKeys.EnableAutoOffsetStore, KafkaScenarioOverrideValueKind.Boolean, 0, 1, [KafkaClientRole.EnrichmentConsumer], ["C10"], [NativeConfiguration]),

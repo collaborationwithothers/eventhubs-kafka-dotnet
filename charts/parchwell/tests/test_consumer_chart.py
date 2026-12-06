@@ -11,10 +11,11 @@ import yaml
 from test_chart import (CHART, ROOT, FIXTURE, DEFAULTS, run, with_case, expected_environment, jobname,
                         option_properties, worker_setting_errors)
 
-PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'), ('C04', 'C0'), ('C04', 'C1'))
+PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'), ('C04', 'C0'), ('C04', 'C1'),
+         ('C02', 'C0'), ('C02', 'C1'))
 MEMBERS = ('subject', 'witness')
 ENRICHMENT_IMAGE = 'synthetic.azurecr.io/parchwell/enrichment@sha256:' + 'd' * 64
-# Runtime values of the C18 and C06 verify Jobs only (plan 5.1; C06: plan c06-run 3C.1): the subject's process end and pod uid, from pod-stop.json.
+# Runtime values of the C18, C06 and C02 verify Jobs only (plan 5.1; C06: plan c06-run 3C.1; C02: plan c02-run 3A.5): the subject's process end and pod uid, from pod-stop.json.
 SUBJECT_END_UTC = '2026-11-28T10:00:02Z'
 SUBJECT_POD_UID = '00000000-0000-0000-0000-000000000018'
 SUBJECT_VALUES = {'consumer_subject_process_end_utc': SUBJECT_END_UTC, 'consumer_subject_pod_uid': SUBJECT_POD_UID}
@@ -56,7 +57,7 @@ def case(item, configuration, mode, repeat=1):
     if mode == 'judge':
         runtime.pop('repeat')
         runtime.pop('loadgen_job_name')
-    if item in ('C18', 'C06') and mode == 'verify':
+    if item in ('C18', 'C06', 'C02') and mode == 'verify':
         runtime.update(SUBJECT_VALUES)
     return values
 
@@ -197,7 +198,7 @@ def verify_verifier(document, values):
         expected['Verifier__ConsumerRecordContainer'] = ('value', 'consumer-record')
         if mode == 'verify':
             expected['Verifier__Mode'] = ('value', 'consumer-verify')
-            if values['scenario_id'] in ('C18', 'C06'):
+            if values['scenario_id'] in ('C18', 'C06', 'C02'):
                 expected.update(SUBJECT_ENV)
     assert set(env) == set(expected), set(env) ^ set(expected)
     for name, entry in env.items():
@@ -273,7 +274,7 @@ def storage_check_negatives():
         mutate(lambda d: d['runtime'].pop('repeat')),
         mutate(lambda d: d['runtime'].update(phase='C1')),
         mutate(lambda d: d.update(scenario_id='A01')),
-        mutate(lambda d: d.update(scenario_id='C02')),
+        mutate(lambda d: d.update(scenario_id='C05')),
         mutate(lambda d: (d.update(configuration_id='C2'), d['runtime'].update(phase='C2'))),
     ]
 
@@ -297,7 +298,7 @@ def negatives():
     bad_cases = [
         mutate(good, lambda d: d.update(scenario_id='A01')),
         mutate(good, lambda d: d.update(scenario_id='B04', configuration_id='C1', runtime={**d['runtime'], 'phase': 'C1'})),
-        mutate(good, lambda d: d.update(scenario_id='C02')),
+        mutate(good, lambda d: d.update(scenario_id='C05')),
         mutate(good, lambda d: (d.update(configuration_id='C2'), d['runtime'].update(phase='C2'))),
         mutate(good, lambda d: (d.update(configuration_id='C3'), d['runtime'].update(phase='C3'))),
         mutate(good, lambda d: d['runtime'].update(phase='probe')),
@@ -321,8 +322,8 @@ def negatives():
     for mode in REJECTED_MODES:
         bad_cases.append(mutate(case('C03', 'C0', mode), lambda d: None))
     bad_cases.append(mutate(case('C03', 'C0', 'b10-sweep'), lambda d: (d['runtime'].pop('repeat'), d['runtime'].pop('loadgen_job_name'))))
-    # The two subject values belong to the C18 and C06 verify Jobs only (plan 5.1, V14; c06-run V13): required there, rejected everywhere else.
-    for item in ('C18', 'C06'):
+    # The two subject values belong to the C18, C06 and C02 verify Jobs only (plan 5.1, V14; c06-run V13; c02-run T1-6): required there, rejected everywhere else.
+    for item in ('C18', 'C06', 'C02'):
         stop_verify = case(item, 'C0', 'verify')
         for key in SUBJECT_VALUES:
             bad_cases.append(mutate(stop_verify, lambda d, key=key: d['runtime'].pop(key)))
@@ -333,7 +334,9 @@ def negatives():
                                       ('C06', 'C0', 'start-line'), ('C06', 'C1', 'loadgen'), ('C06', 'C0', 'judge'),
                                       ('C06', 'C0', 'consumer-subject'), ('C06', 'C1', 'consumer-witness'),
                                       ('C18', 'C0', 'start-line'), ('C18', 'C0', 'loadgen'), ('C18', 'C0', 'judge'),
-                                      ('C18', 'C0', 'consumer-subject'), ('C18', 'C1', 'consumer-witness')):
+                                      ('C18', 'C0', 'consumer-subject'), ('C18', 'C1', 'consumer-witness'),
+                                      ('C02', 'C0', 'start-line'), ('C02', 'C0', 'loadgen'), ('C02', 'C0', 'judge'),
+                                      ('C02', 'C0', 'consumer-subject'), ('C02', 'C1', 'consumer-witness')):
         bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(SUBJECT_VALUES)))
         for key, value in SUBJECT_VALUES.items():
             bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
@@ -361,6 +364,16 @@ def c06_static_render(directory, configuration, mode):
     assert renders['C18'].replace('C18', 'C06').replace('c18', 'c06') == renders['C06'], (configuration, mode)
 
 
+def c02_stop_render(directory, configuration, mode):
+    # c02-run T1-6: a C02 Job is the C18 Job of the same configuration with the scenario identifiers replaced.
+    renders = {}
+    for item in ('C18', 'C02'):
+        rendered = render(directory, f'equal-{item}-{configuration}-{mode}-c02', case(item, configuration, mode))
+        assert rendered.returncode == 0, rendered.stderr
+        renders[item] = rendered.stdout
+    assert renders['C18'].replace('C18', 'C02').replace('c18', 'c02') == renders['C02'], (configuration, mode)
+
+
 def assert_c18_equals_c01(directory, configuration, mode):
     # R8: a C18 member Job is the C01 Job of the same configuration with the scenario identifiers replaced.
     renders = {}
@@ -382,12 +395,12 @@ def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C03', 'C04', 'C06', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
     verifiers = list(verifier_cases())
-    assert len(members) == 36 and len(verifiers) == 20
+    assert len(members) == 44 and len(verifiers) == 24
     with tempfile.TemporaryDirectory(prefix='consumer-chart-') as name:
         directory = Path(name)
         for index, values in enumerate(members + verifiers):
@@ -412,6 +425,8 @@ def main():
             for member in MEMBERS:
                 assert_c18_equals_c01(directory, configuration, f'consumer-{member}')
                 c06_static_render(directory, configuration, f'consumer-{member}')
+                c02_stop_render(directory, configuration, f'consumer-{member}')
+            c02_stop_render(directory, configuration, 'verify')
         for index, values in enumerate(storage_check_cases()):
             rendered = render(directory, f'storage-check-{index}', values)
             assert rendered.returncode == 0, (index, rendered.stderr)
