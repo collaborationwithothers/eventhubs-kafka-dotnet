@@ -436,6 +436,17 @@ def start():
             return 0
         if health() is not None:
             raise CaptureError("scope_mismatch")
+        earlier_receipt_file = session_path / "receipt.json"
+        earlier_gap = None
+        if earlier_receipt_file.exists():
+            earlier_receipt = read_json(earlier_receipt_file)
+            if (earlier_receipt.get("session_sha256") != native_digest
+                    or earlier_receipt.get("hosted_session_sha256") != session_path.name
+                    or earlier_receipt.get("terminal_reason") != "resume"
+                    or earlier_receipt.get("reason") != "listener_unavailable"
+                    or event["source"] != "resume"):
+                raise CaptureError("scope_mismatch")
+            earlier_gap = earlier_receipt["reason"]
         try:
             source_commit = subprocess.check_output(
                 ["git", "-C", os.environ["CLAUDE_PROJECT_DIR"], "rev-parse", "HEAD"],
@@ -449,6 +460,9 @@ def start():
             "session_sha256": native_digest, "hosted_session_sha256": session_path.name,
             "source_commit": source_commit, "segment": 1, "boot_digest": current_boot,
         }
+        if earlier_gap:
+            manifest["previous_incomplete"] = True
+            manifest["previous_failure"] = earlier_gap
         write_json(manifest_file, manifest)
         start_server(session_path, manifest, 1)
         write_json(session_path / "receipt.json", _receipt_data(
@@ -660,16 +674,23 @@ def _receipt_data(manifest, session_path, terminal_reason, failure=None):
         isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in sent
     ) and batches >= sum(sent) else None)
     reason = failure
-    if reason is None and (manifest.get("previous_incomplete")
-                           or any(value is None or value.get("incomplete") for value in counts_values)):
-        reason = "drain_incomplete"
-    if reason is None and any(value is None or value.get("failed") for value in forward_values):
-        reason = "forwarding_failed"
-    if reason is None and any(value.get("project_id") != project_config()
-                              or not value.get("project_verified") for value in forward_values):
-        reason = "project_unverified"
-    if reason is None and any(value.get("run_id") != run_id for value, run_id in zip(forward_values, run_ids)):
-        reason = "scope_mismatch"
+    if reason in {None, "drain_incomplete"}:
+        if any(value is not None and value.get("failed") for value in forward_values):
+            reason = "forwarding_failed"
+        elif any(value is not None and (value.get("project_id") != project_config()
+                                        or not value.get("project_verified"))
+                 for value in forward_values):
+            reason = "project_unverified"
+        elif any(value is not None and value.get("run_id") != run_id
+                 for value, run_id in zip(forward_values, run_ids)):
+            reason = "scope_mismatch"
+        elif any(value is None for value in forward_values):
+            reason = "forwarding_failed"
+        elif manifest.get("previous_failure"):
+            reason = manifest["previous_failure"]
+        elif (manifest.get("previous_incomplete")
+              or any(value is None or value.get("incomplete") for value in counts_values)):
+            reason = "drain_incomplete"
     if reason is None and (pending != 0 or len(run_ids) != segment
                            or len(set(run_ids)) != len(run_ids)
                            or any(not isinstance(run_id, str) or not re.fullmatch(
