@@ -29,6 +29,12 @@ MAX_REQUEST_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_BYTES = 1024 * 1024
 QUIET_SECONDS = 2
 QUIET_LIMIT_SECONDS = 15
+MAX_METRIC_SERIES = 128
+MAX_METRIC_REQUESTS = 400
+TOKEN_TYPES = frozenset({"input", "output", "cacheRead", "cacheCreation"})
+TOKEN_SOURCES = frozenset({
+    "main", "subagent", "auxiliary", "plugin_model_complete", "plugin_model_classify",
+})
 END_REASONS = frozenset({"clear", "resume", "logout", "prompt_input_exit", "other"})
 SPAN_NAMES = frozenset({
     "claude_code.interaction", "claude_code.llm_request", "claude_code.tool",
@@ -335,6 +341,224 @@ def sanitize(payload, signal, run_id):
     }, kept
 
 
+def _metric_integer(value, maximum):
+    if isinstance(value, bool):
+        raise ValueError("invalid metric integer")
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 22:
+        number = int(value)
+    else:
+        raise ValueError("invalid metric integer")
+    if not 0 <= number <= maximum:
+        raise ValueError("metric integer out of range")
+    return number
+
+
+def _metric_attributes(value):
+    if not isinstance(value, list):
+        raise ValueError("invalid metric attributes")
+    result = {}
+    for attribute in value:
+        if not isinstance(attribute, dict) or not isinstance(attribute.get("key"), str):
+            raise ValueError("invalid metric attribute")
+        key = attribute["key"]
+        if key in result or not isinstance(attribute.get("value"), dict):
+            raise ValueError("duplicate or invalid metric attribute")
+        result[key] = attribute["value"]
+    return result
+
+
+def _metric_dimension(attributes, key, allowed=None):
+    value = attributes.get(key)
+    if not isinstance(value, dict) or not isinstance(value.get("stringValue"), str):
+        raise ValueError("missing metric dimension")
+    text = value["stringValue"]
+    if allowed is not None and text not in allowed:
+        raise ValueError("unknown metric dimension")
+    return text
+
+
+def _metric_scope_identity(root, scope, attributes):
+    resource = root.get("resource", {})
+    scope_value = scope.get("scope", {})
+    if not isinstance(resource, dict) or not isinstance(scope_value, dict):
+        raise ValueError("invalid metric scope")
+    resource_attrs = _metric_attributes(resource.get("attributes", []))
+    scope_attrs = _metric_attributes(scope_value.get("attributes", []))
+    canonical = {
+        "resource": {"schemaUrl": root.get("schemaUrl"),
+                     "attributes": sorted(resource_attrs.items())},
+        "scope": {"schemaUrl": scope.get("schemaUrl"),
+                  "name": scope_value.get("name"), "version": scope_value.get("version"),
+                  "attributes": sorted(scope_attrs.items())},
+        "point": sorted(attributes.items()),
+    }
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _parse_token_metrics(payload, native_hash):
+    if not isinstance(payload, dict) or not isinstance(payload.get("resourceMetrics"), list):
+        raise ValueError("invalid metric root")
+    points = []
+    for root in payload["resourceMetrics"]:
+        if not isinstance(root, dict) or not isinstance(root.get("scopeMetrics"), list):
+            raise ValueError("invalid metric scopes")
+        for scope in root["scopeMetrics"]:
+            if not isinstance(scope, dict) or not isinstance(scope.get("metrics"), list):
+                raise ValueError("invalid metric list")
+            for metric in scope["metrics"]:
+                if not isinstance(metric, dict):
+                    raise ValueError("invalid metric")
+                if metric.get("name") != "claude_code.token.usage":
+                    continue
+                metric_sum = metric.get("sum")
+                if (not isinstance(metric_sum, dict)
+                        or metric_sum.get("aggregationTemporality") not in
+                        {2, "AGGREGATION_TEMPORALITY_CUMULATIVE"}
+                        or metric_sum.get("isMonotonic") is not True
+                        or not isinstance(metric_sum.get("dataPoints"), list)):
+                    raise ValueError("invalid cumulative metric")
+                for point in metric_sum["dataPoints"]:
+                    if not isinstance(point, dict):
+                        raise ValueError("invalid metric point")
+                    attrs = _metric_attributes(point.get("attributes"))
+                    kind = _metric_dimension(attrs, "type", TOKEN_TYPES)
+                    source = _metric_dimension(attrs, "query_source", TOKEN_SOURCES)
+                    if digest(_metric_dimension(attrs, "session.id")) != native_hash:
+                        raise ValueError("metric session mismatch")
+                    if "asDouble" in point or "asInt" not in point:
+                        raise ValueError("invalid metric value")
+                    count = _metric_integer(point["asInt"], 10**12)
+                    start = _metric_integer(point.get("startTimeUnixNano"), 10**21)
+                    end = _metric_integer(point.get("timeUnixNano"), 10**21)
+                    if start > end:
+                        raise ValueError("invalid metric time")
+                    points.append({"key": _metric_scope_identity(root, scope, attrs),
+                                   "source": source, "type": kind, "start": start,
+                                   "end": end, "count": count})
+    return points
+
+
+def _update_metric_state(state, points):
+    updated = {**state, "requests": state["requests"] + 1,
+               "series": [item.copy() for item in state["series"]]}
+    if updated["requests"] > MAX_METRIC_REQUESTS:
+        raise ValueError("metric request cap")
+    by_identity = {(item["key"], item["start"]): item for item in updated["series"]}
+    for point in points:
+        identity = point["key"], point["start"]
+        previous = by_identity.get(identity)
+        if previous is None:
+            if len(updated["series"]) >= MAX_METRIC_SERIES:
+                raise ValueError("metric series cap")
+            same_key = [item for item in updated["series"] if item["key"] == point["key"]]
+            if same_key and point["start"] < max(item["end"] for item in same_key):
+                raise ValueError("overlapping metric reset")
+            updated["series"].append(point)
+            by_identity[identity] = point
+        elif (point["count"] < previous["count"] or point["end"] < previous["end"]
+              or point["source"] != previous["source"] or point["type"] != previous["type"]):
+            raise ValueError("metric counter moved backwards")
+        else:
+            if any(item["key"] == point["key"] and item["start"] > point["start"]
+                   and point["end"] > item["start"] for item in updated["series"]):
+                raise ValueError("overlapping metric reset")
+            previous["count"] = point["count"]
+            previous["end"] = point["end"]
+    return updated
+
+
+def _metric_contributions(state, prior):
+    if prior is not None and prior.get("finalized") is not True:
+        raise ValueError("unverified metric baseline")
+    baseline = {} if prior is None else {
+        (item["key"], item["start"]): item for item in prior["series"]
+    }
+    by_key = {}
+    if prior is not None:
+        for item in prior["series"]:
+            if item["key"] not in by_key or item["end"] > by_key[item["key"]]["end"]:
+                by_key[item["key"]] = item
+    groups = {}
+    for item in state["series"]:
+        old = baseline.get((item["key"], item["start"]))
+        if old is not None:
+            if item["count"] < old["count"] or item["end"] < old["end"]:
+                raise ValueError("metric baseline moved backwards")
+            attributable = item["count"] - old["count"]
+        elif item["key"] in by_key:
+            if item["start"] < by_key[item["key"]]["end"]:
+                raise ValueError("overlapping metric reset")
+            attributable = item["count"]
+        else:
+            attributable = item["count"]
+        group = groups.setdefault((item["source"], item["type"]),
+                                  {"tokens": 0, "end": item["end"]})
+        group["tokens"] += attributable
+        group["end"] = min(group["end"], item["end"])
+    return groups
+
+
+def _metric_log_batch(groups, run_id):
+    records = []
+    for (source, kind), group in sorted(groups.items()):
+        attributes = {
+            "pilot_run_id": {"stringValue": run_id},
+            "factory_task_id": {"stringValue": TASK},
+            "factory.metric.name": {"stringValue": "claude_code.token.usage"},
+            "factory.metric.query_source": {"stringValue": source},
+            "factory.metric.type": {"stringValue": kind},
+            "factory.metric.tokens": {"intValue": str(group["tokens"])},
+            "factory.metric.time_unix_nano": {"intValue": str(group["end"])},
+        }
+        records.append({"timeUnixNano": str(group["end"]),
+                        "body": {"stringValue": "factory.token.usage"},
+                        "attributes": [{"key": key, "value": value}
+                                       for key, value in attributes.items()]})
+    return {"resourceLogs": [{"resource": {"attributes": [{"key": "service.name",
+            "value": {"stringValue": "claude-code"}}]},
+            "scopeLogs": [{"scope": {"name": "factory-metadata-relay"},
+                           "logRecords": records}]}]}
+
+
+def _spool_final_metrics(path, receipt, counts, state, groups):
+    if len(groups) > len(TOKEN_SOURCES) * len(TOKEN_TYPES):
+        raise ValueError("metric row cap")
+    batch = {"signal": "logs", "payload": _metric_log_batch(groups, receipt["run_id"])}
+    batch_bytes = len(json.dumps(batch, separators=(",", ":"), sort_keys=True).encode())
+    rows = len(groups)
+    if (counts["trace_rows"] + counts["log_rows"] + rows > MAX_RECORDS
+            or counts["bytes"] + batch_bytes > MAX_BYTES):
+        raise ValueError("capture cap")
+    target = path / "batches" / f"{counts['batches']:08d}.json"
+    write_json(target, batch)
+    counts["bytes"] += batch_bytes
+    counts["batches"] += 1
+    counts["log_rows"] += rows
+    counts["token_metric_rows"] += rows
+    write_json(path / "counts.json", counts)
+    write_json(path / "metrics.json", {**state, "finalized": True})
+
+
+def _await_final_metrics(server, path, receipt, counts, prior, close_deadline):
+    while time.monotonic() < close_deadline:
+        if hasattr(server, "timeout"):
+            server.timeout = min(0.25, close_deadline - time.monotonic())
+        server.handle_request()
+        if time.monotonic() >= close_deadline:
+            return False
+        groups = _metric_contributions(server.metrics, prior)
+        fresh = bool(groups) and all(
+            group["end"] >= counts["model_span_end"] for group in groups.values()
+        )
+        if fresh and time.monotonic() - server.last_change >= QUIET_SECONDS:
+            if not counts["incomplete"]:
+                _spool_final_metrics(path, receipt, counts, server.metrics, groups)
+            return True
+    return False
+
+
 def segment_path(session_path, segment):
     return session_path / f"segment-{segment}"
 
@@ -526,6 +750,23 @@ def _current():
     return manifest, path, receipt
 
 
+def _request_stop(path):
+    target = path / "stop-request"
+    temporary = path / ("stop-request.tmp-" + uuid.uuid4().hex)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="ascii") as stream:
+            stream.write(str(time.monotonic()))
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(temporary, target)
+        except FileExistsError:
+            pass
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def status():
     manifest, path, receipt = _current()
     if manifest.get("previous_incomplete"):
@@ -559,8 +800,8 @@ def finish():
     manifest, path, receipt = _current()
     if manifest.get("previous_incomplete"):
         raise CaptureError("drain_incomplete")
-    (path / "stop-request").write_text("finish", encoding="ascii")
-    for _ in range(100):
+    _request_stop(path)
+    for _ in range(200):
         if (path / "receiver-closed").exists() and (path / "forwarder-closed").exists():
             break
         time.sleep(0.2)
@@ -578,6 +819,7 @@ def finish():
         "status": "drained", "task_id": TASK, "run_id": receipt["run_id"],
         "session_sha256": manifest["session_sha256"], "segment": manifest["segment"],
         "trace_rows": counts["trace_rows"], "log_rows": counts["log_rows"],
+        "token_metric_rows": counts["token_metric_rows"],
         "pending_batches": 0,
     }
 
@@ -677,24 +919,6 @@ def lifecycle(kind):
     return 0
 
 
-def _quiet_interval(path):
-    deadline = time.monotonic() + QUIET_LIMIT_SECONDS
-    previous = None
-    quiet_since = time.monotonic()
-    while time.monotonic() < deadline:
-        counts = read_json(path / "counts.json")
-        batches = counts.get("batches")
-        if not isinstance(batches, int) or isinstance(batches, bool) or batches < 0:
-            raise CaptureError("drain_incomplete")
-        if previous is None or batches != previous:
-            previous = batches
-            quiet_since = time.monotonic()
-        if time.monotonic() - quiet_since >= QUIET_SECONDS:
-            return
-        time.sleep(0.1)
-    raise CaptureError("drain_incomplete")
-
-
 def _close_segment(path, receipt):
     live = health(receipt["nonce"])
     if live == "foreign":
@@ -704,9 +928,8 @@ def _close_segment(path, receipt):
         raise CaptureError("scope_mismatch")
     if live is None and not (path / "receiver-closed").exists():
         raise CaptureError("listener_unavailable")
-    _quiet_interval(path)
-    (path / "stop-request").write_text("finish", encoding="ascii")
-    for _ in range(100):
+    _request_stop(path)
+    for _ in range(200):
         if (path / "receiver-closed").exists() and (path / "forwarder-closed").exists():
             break
         time.sleep(0.2)
@@ -735,6 +958,7 @@ def _receipt_data(manifest, session_path, terminal_reason, failure=None):
         return sum(values) if all(isinstance(value, int) and not isinstance(value, bool)
                                   and value >= 0 for value in values) else None
     trace_rows, log_rows, batches = total("trace_rows"), total("log_rows"), total("batches")
+    token_metric_rows = total("token_metric_rows")
     sent = [value.get("sent_batches") if isinstance(value, dict) else None for value in forward_values]
     pending = (batches - sum(sent) if batches is not None and all(
         isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in sent
@@ -773,7 +997,8 @@ def _receipt_data(manifest, session_path, terminal_reason, failure=None):
         "submission_hook_events": sum(item.get("kind") == "submit" for item in events),
         "stop_hook_events": sum(item.get("kind") == "stop" for item in events),
         "terminal_reason": terminal_reason, "trace_rows": trace_rows,
-        "log_rows": log_rows, "pending_batches": pending,
+        "log_rows": log_rows, "token_metric_rows": token_metric_rows,
+        "pending_batches": pending,
         "complete_local": reason is None,
     }
 
@@ -807,6 +1032,7 @@ def _blank_receipt(reason, native_digest=None, hosted_hash=None, terminal_reason
         "source_commit": source_commit, "segment_run_ids": [],
         "submission_hook_events": None, "stop_hook_events": None,
         "terminal_reason": terminal_reason, "trace_rows": None, "log_rows": None,
+        "token_metric_rows": None,
         "pending_batches": None, "complete_local": False,
     }
 
@@ -823,7 +1049,9 @@ class Receiver(http.server.BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
-        self.connection.settimeout(5)
+        deadline = getattr(self.server, "close_deadline", None)
+        remaining = 5 if deadline is None else min(5, max(0.001, deadline - time.monotonic()))
+        self.connection.settimeout(remaining)
 
     def do_GET(self):
         if self.path != "/health" or self.headers.get("X-Factory-Capture") != self.server.receipt["nonce"]:
@@ -837,7 +1065,7 @@ class Receiver(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
-        if self.path not in {"/v1/traces", "/v1/logs"}:
+        if self.path not in {"/v1/traces", "/v1/logs", "/v1/metrics"}:
             self.send_error(404)
             return
         counts = self.server.counts
@@ -856,6 +1084,18 @@ class Receiver(http.server.BaseHTTPRequestHandler):
             if len(raw) > MAX_REQUEST_BYTES:
                 raise ValueError("expanded request size")
             signal = self.path.rsplit("/", 1)[1]
+            if signal == "metrics":
+                points = _parse_token_metrics(json.loads(raw), self.server.receipt["session_sha256"])
+                state = _update_metric_state(self.server.metrics, points)
+                write_json(self.server.path / "metrics.json", state)
+                self.server.metrics = state
+                self.server.last_change = time.monotonic()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+                return
             clean, rows = sanitize(json.loads(raw), signal, self.server.receipt["run_id"])
             batch = {"signal": signal, "payload": clean}
             batch_bytes = len(json.dumps(batch, separators=(",", ":"), sort_keys=True).encode())
@@ -868,7 +1108,16 @@ class Receiver(http.server.BaseHTTPRequestHandler):
                 counts["bytes"] += batch_bytes
                 counts["batches"] += 1
                 counts["trace_rows" if signal == "traces" else "log_rows"] += rows
+                if signal == "traces":
+                    for root in clean["resourceSpans"]:
+                        for scope in root["scopeSpans"]:
+                            for span in scope["spans"]:
+                                if span.get("name") == "claude_code.llm_request":
+                                    counts["model_span_end"] = max(
+                                        counts["model_span_end"], int(span.get("endTimeUnixNano", 0)),
+                                    )
                 write_json(self.server.path / "counts.json", counts)
+                self.server.last_change = time.monotonic()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", "2")
@@ -883,17 +1132,39 @@ class Receiver(http.server.BaseHTTPRequestHandler):
 def serve(path, port):
     os.umask(0o077)
     receipt = read_json(path / "segment.json")
-    counts = {"trace_rows": 0, "log_rows": 0, "batches": 0, "bytes": 0, "incomplete": False}
+    counts = {"trace_rows": 0, "log_rows": 0, "token_metric_rows": 0,
+              "model_span_end": 0, "batches": 0, "bytes": 0, "incomplete": False}
     write_json(path / "counts.json", counts)
+    metrics = {"requests": 0, "series": [], "finalized": False}
+    write_json(path / "metrics.json", metrics)
+    prior = None
+    if read_json(path / "segment.json").get("segment") == 2:
+        previous = path.parent / "segment-1" / "metrics.json"
+        prior = read_json(previous) if previous.exists() else None
+        if prior is None or not prior.get("finalized"):
+            counts["incomplete"] = True
+            write_json(path / "counts.json", counts)
     with http.server.HTTPServer(("127.0.0.1", port), Receiver) as server:
         server.timeout = 0.25
         server.receipt = receipt
         server.counts = counts
+        server.metrics = metrics
+        server.last_change = time.monotonic()
         server.path = path
         deadline = time.monotonic() + CAP_SECONDS
         try:
             while time.monotonic() < deadline and not (path / "stop-request").exists():
                 server.handle_request()
+            if (path / "stop-request").exists():
+                try:
+                    requested_at = float((path / "stop-request").read_text(encoding="ascii"))
+                    close_deadline = requested_at + QUIET_LIMIT_SECONDS
+                    server.close_deadline = close_deadline
+                    if not _await_final_metrics(server, path, receipt, counts, prior,
+                                                close_deadline):
+                        counts["incomplete"] = True
+                except (OSError, ValueError, TypeError, KeyError):
+                    counts["incomplete"] = True
         finally:
             if time.monotonic() >= deadline and not (path / "stop-request").exists():
                 counts["incomplete"] = True
