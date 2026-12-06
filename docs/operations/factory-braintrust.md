@@ -1,0 +1,58 @@
+# Claude Cloud factory telemetry pilot
+
+A repository startup hook starts a local metadata receiver and a Braintrust forwarder for selected Claude Cloud factory sessions. Capture is opt-in through the dedicated cloud environment. A ready receipt and a Braintrust readback are required before a run counts as telemetry evidence.
+
+This is the [approved startup plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7454896644) for the [factory telemetry issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682). The prior [documentation implementation](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/777#issuecomment-7454606843) had no local listener. Its exporter received connection refusals, so that session has no usable capture.
+
+## Enable the dedicated environment
+
+After the protected startup pull request merges to `main`, set `FACTORY_TELEMETRY_CAPTURE=1` in the existing `telemetry-682-probe` Claude Cloud environment. Keep its existing Braintrust Network secret. Do not put a Braintrust credential in a normal environment variable or in the repository. The receiver binds only to `127.0.0.1:4318`; the forwarder reads the project configuration from `BRAINTRUST_API_URL` and `BRAINTRUST_PROJECT_ID` and accepts only the approved EU host and `factory-telemetry-pilot` project.
+
+The environment configures Claude's native OpenTelemetry Protocol (OTLP) exporter. OTLP is the format Claude uses to send traces and logs to the local receiver. These settings are required for the pilot:
+
+```text
+CLAUDE_CODE_ENABLE_TELEMETRY=1
+CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1
+OTEL_TRACES_EXPORTER=otlp
+OTEL_LOGS_EXPORTER=otlp
+OTEL_METRICS_EXPORTER=none
+OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+OTEL_TRACES_SAMPLER=always_on
+```
+
+Keep `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS`, `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_RAW_API_BODIES` and `ENABLE_BETA_TRACING_DETAILED` at `0`. The collector also strips fields outside its metadata allowlist before writing a batch. The committed hook is restricted to hosted sessions with the capture marker, so a local checkout does not start a receiver.
+
+The hook runs at session startup and resume. Claude's [cloud environment documentation](https://code.claude.com/docs/en/cloud-environments#setup-scripts-vs-sessionstart-hooks) distinguishes this from a setup script, whose cached filesystem does not retain running processes. Its [settings documentation](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions) says a single-repository cloud session outside a Claude Project thread reads committed repository hooks. Use that launch shape. A Project thread or a multi-repository session does not qualify for this pilot.
+
+## Qualify the first checkout from main
+
+Use one fresh, read-only Claude Cloud session with only `collaborationwithothers/eventhubs-kafka-dotnet`, ref `main`, and environment `telemetry-682-probe`. Do not give it an implementation task. In that session, read the receipt:
+
+```sh
+python3 .claude/hooks/factory-telemetry.py status
+```
+
+The successful JSON receipt has exactly `status`, `task_id`, `run_id`, `session_sha256`, `hosted_session_sha256`, `source_commit`, `segment`, `listener_ready` and `project_verified`. Require `status=ready`, both readiness flags `true`, `task_id=factory-claude-cloud`, and `source_commit` equal to the independently observed `main` checkout commit. Hash the independently observed hosted session ID after normalizing its `cse_` prefix to `session_`; it must equal `hosted_session_sha256`. Save a private launch record containing exactly `repository`, `ref`, `source_commit`, `environment`, `hosted_session_sha256` and this receipt's `run_id`. Never copy a previous run ID into it.
+
+Ask that same session one short, read-only question about this repository, then read back the exact `run_id` in Braintrust. Require at least one native `claude_code.llm_request` span and one `api_request` log linked to that run. Check that the native model response has numeric input and output token counters. The response and log must come from the fresh checkout. A successful local receipt or forwarded HTTP acknowledgement alone is insufficient. If either readback is missing, record the gap on the factory telemetry issue and do not hand an implementation to the control session as a verified trace.
+
+The approved plan allows one such preflight attempt. A failure consumes it. The plan's exhaustion action is `record the gap and continue` with independent work only.
+
+## Observe a real factory session
+
+After the preflight passes, the control session may start one separately authorized real implementation in a new single-repository Claude Cloud session from `main` in `telemetry-682-probe`. The operator records a new launch record and reads a new `status` receipt for that session. The run ID must differ from the preflight's run ID. It must not be inferred from an issue number or the older `FACTORY_TELEMETRY_TASK_ID` value.
+
+For illustration only, `factory-claude-cloud-11111111111111111111111111111111` is a preflight run ID and `factory-claude-cloud-22222222222222222222222222222222` is a different implementation run ID. These are synthetic examples, not captured sessions. Copy each real run ID from its own receipt.
+
+At the end of implementation, run:
+
+```sh
+python3 .claude/hooks/factory-telemetry.py finish
+```
+
+Require a `drained` receipt with nonnegative `trace_rows` and `log_rows` and `pending_batches=0`. Reconcile the Braintrust rows at that run ID with native response identifiers, input, output and cache token counters. Follow span parent IDs for any subagent. Count submitted human requests separately from model responses; do not infer one from the other. Report any unavailable metric as `null`. The finish receipt proves only the measured segment drained. Full-session coverage also needs independent native start, accepted input, child lifecycle when present, terminal and final drain evidence under the [native-close contract](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7443924966).
+
+One restart may create a second segment with a new run ID. Retain both segments and report any capture gap or unsent records. The configured segment limits are 30 minutes, 1,000 retained records and 20 MiB of sanitized data. A limit failure, rejected batch, project mismatch or pending drain makes the capture incomplete. The plan permits at most one real implementation as telemetry acceptance evidence; on failure, record the gap and continue independent work.
+
+Publish only aggregate counts, observed scope, the checkout commit and whether completeness was proved on the factory telemetry issue. Do not publish prompts, file contents, tool inputs or results, user identity, raw logs, a Network secret or a private launch record. Keep the existing offline usage collector and issue-context helper separate from this capture service.

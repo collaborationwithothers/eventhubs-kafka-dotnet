@@ -1,0 +1,688 @@
+"""Capture a bounded, metadata-only Claude Cloud segment for the factory pilot."""
+
+import fcntl
+import gzip
+import hashlib
+import http.server
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+
+TASK = "factory-claude-cloud"
+API_ORIGIN = "https://api-eu.braintrust.dev"
+PROJECT_NAME = "factory-telemetry-pilot"
+PORT = 4318
+CAP_SECONDS = 1800
+MAX_RECORDS = 1000
+MAX_BYTES = 20 * 1024 * 1024
+MAX_REQUEST_BYTES = 2 * 1024 * 1024
+MAX_RESPONSE_BYTES = 1024 * 1024
+SPAN_NAMES = frozenset({
+    "claude_code.interaction", "claude_code.llm_request", "claude_code.tool",
+    "claude_code.tool.execution", "claude_code.tool.blocked_on_user",
+    "claude_code.hook",
+})
+STRING_ATTRS = frozenset({
+    "event.name", "request_id", "client_request_id", "session.id", "agent_id",
+    "parent_agent_id", "gen_ai.system", "gen_ai.response.id",
+    "gen_ai.operation.name", "gen_ai.conversation.id", "span.type",
+    "query_source_safe", "llm_request.context", "tool_use_id",
+    "gen_ai.tool.call.id", "parent.source",
+})
+COUNT_ATTRS = frozenset({
+    "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens",
+    "cache_creation_1h_tokens", "cache_creation_5m_tokens",
+    "gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
+    "gen_ai.usage.cache_read.input_tokens", "gen_ai.usage.cache_write.input_tokens",
+    "gen_ai.usage.cache_creation.input_tokens",
+})
+MODEL_ATTRS = ("model", "gen_ai.request.model", "gen_ai.response.model")
+MODEL_RE = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
+STRING_RE = re.compile(r"[A-Za-z0-9._:-]{1,256}\Z")
+ID_RE = re.compile(r"[A-Za-z0-9_-]{1,256}\Z")
+HOSTED_RE = re.compile(r"(?:session|cse)_[A-Za-z0-9]+\Z")
+PROJECT_RE = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\Z")
+HEX_RE = re.compile(r"[0-9a-fA-F]+\Z")
+NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, newurl):
+        return None
+
+
+REMOTE = urllib.request.build_opener(NoRedirect)
+
+
+class CaptureError(Exception):
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def digest(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def hosted_digest(value):
+    if not isinstance(value, str) or not HOSTED_RE.fullmatch(value):
+        raise CaptureError("invalid_config")
+    return digest("session_" + value.split("_", 1)[1])
+
+
+def state_base():
+    return Path.home() / ".cache" / "factory-claude-cloud-capture"
+
+
+def state_dir():
+    return state_base() / hosted_digest(os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID"))
+
+
+def secure_dir(path):
+    if path.is_symlink():
+        raise CaptureError("scope_mismatch")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if path.stat().st_mode & 0o077:
+        raise CaptureError("scope_mismatch")
+
+
+def read_json(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise CaptureError("scope_mismatch") from error
+
+
+def write_json(path, value):
+    temporary = path.with_name(path.name + ".tmp-" + uuid.uuid4().hex)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+        json.dump(value, stream, separators=(",", ":"), sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
+    temporary.replace(path)
+
+
+def boot_digest():
+    try:
+        return hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_bytes().strip()).hexdigest()
+    except OSError as error:
+        raise CaptureError("invalid_config") from error
+
+
+def project_config():
+    api = os.environ.get("BRAINTRUST_API_URL")
+    project = os.environ.get("BRAINTRUST_PROJECT_ID", "")
+    if api != API_ORIGIN or not PROJECT_RE.fullmatch(project):
+        raise CaptureError("invalid_config")
+    try:
+        if str(uuid.UUID(project)) != project:
+            raise CaptureError("invalid_config")
+    except ValueError as error:
+        raise CaptureError("invalid_config") from error
+    return project
+
+
+def alive(pid):
+    if not isinstance(pid, int) or pid < 2:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def health(nonce=None):
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{PORT}/health",
+        headers={"X-Factory-Capture": nonce or ""},
+    )
+    try:
+        with NO_PROXY.open(request, timeout=0.5) as response:
+            if response.status != 200:
+                return "foreign"
+            return json.load(response)
+    except urllib.error.HTTPError:
+        return "foreign"
+    except urllib.error.URLError as error:
+        if isinstance(error.reason, (ConnectionRefusedError, TimeoutError)):
+            return None
+        raise CaptureError("listener_unavailable") from error
+    except (ValueError, OSError):
+        return "foreign"
+
+
+def _attr_string(attribute):
+    value = attribute.get("value", {})
+    if not isinstance(value, dict):
+        return None
+    text = value.get("stringValue")
+    return text if isinstance(text, str) else None
+
+
+def _safe_attribute(attribute):
+    if not isinstance(attribute, dict) or not isinstance(attribute.get("key"), str):
+        return None
+    key = attribute["key"]
+    value = attribute.get("value")
+    if not isinstance(value, dict):
+        return None
+    if key in STRING_ATTRS:
+        text = _attr_string(attribute)
+        fixed_values = {
+            "event.name": {"api_request"},
+            "llm_request.context": {"interaction", "tool", "standalone", "subagent"},
+            "query_source_safe": {
+                "sdk", "generate_session_title", "repl_main_thread",
+                "agent.builtin.general-purpose", "agent.custom",
+            },
+        }
+        if (text is not None and STRING_RE.fullmatch(text)
+                and (key not in fixed_values or text in fixed_values[key])):
+            return {"key": key, "value": {"stringValue": text}}
+    if key in COUNT_ATTRS or key == "duration_ms":
+        raw = value.get("intValue")
+        if isinstance(raw, str) and raw.isascii() and raw.isdecimal():
+            number = int(raw)
+        elif isinstance(raw, int) and not isinstance(raw, bool):
+            number = raw
+        else:
+            return None
+        if 0 <= number <= 10**12:
+            return {"key": key, "value": {"intValue": str(number)}}
+    if key == "success" and isinstance(value.get("boolValue"), bool):
+        return {"key": key, "value": {"boolValue": value["boolValue"]}}
+    return None
+
+
+def _envelope(record, signal):
+    fields = (
+        ("traceId", "spanId", "parentSpanId", "kind", "startTimeUnixNano", "endTimeUnixNano")
+        if signal == "traces" else
+        ("traceId", "spanId", "timeUnixNano", "observedTimeUnixNano", "severityNumber")
+    )
+    result = {}
+    for key in fields:
+        value = record.get(key)
+        if key in {"traceId", "spanId", "parentSpanId"}:
+            if isinstance(value, str) and len(value) in {16, 32} and HEX_RE.fullmatch(value):
+                result[key] = value
+        elif isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10**21:
+            result[key] = value
+        elif isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 21:
+            result[key] = value
+    if signal == "traces":
+        status = record.get("status", {})
+        if isinstance(status, dict) and status.get("code") in {0, 1, 2}:
+            result["status"] = {"code": status["code"]}
+    return result
+
+
+def sanitize(payload, signal, run_id):
+    if not isinstance(payload, dict):
+        raise ValueError("invalid OTLP object")
+    root_key, scope_key, item_key = (
+        ("resourceSpans", "scopeSpans", "spans") if signal == "traces"
+        else ("resourceLogs", "scopeLogs", "logRecords")
+    )
+    roots = payload.get(root_key)
+    if not isinstance(roots, list):
+        raise ValueError("invalid OTLP roots")
+    output_scopes = []
+    kept = 0
+    for root in roots:
+        if not isinstance(root, dict) or not isinstance(root.get(scope_key), list):
+            raise ValueError("invalid OTLP scope")
+        for scope in root[scope_key]:
+            if not isinstance(scope, dict) or not isinstance(scope.get(item_key), list):
+                raise ValueError("invalid OTLP items")
+            items = []
+            for item in scope[item_key]:
+                if not isinstance(item, dict) or not isinstance(item.get("attributes", []), list):
+                    raise ValueError("invalid OTLP record")
+                attrs = item.get("attributes", [])
+                name = item.get("name")
+                if signal == "traces":
+                    if name not in SPAN_NAMES:
+                        continue
+                elif not any(
+                    isinstance(a, dict) and a.get("key") == "event.name"
+                    and _attr_string(a) == "api_request" for a in attrs
+                ):
+                    continue
+                safe_attrs = [a for a in (_safe_attribute(a) for a in attrs) if a is not None]
+                safe = _envelope(item, signal)
+                native_model = next((
+                    _attr_string(a) for key in MODEL_ATTRS for a in attrs
+                    if isinstance(a, dict) and a.get("key") == key
+                    and _attr_string(a) is not None and MODEL_RE.fullmatch(_attr_string(a))
+                ), None)
+                metadata = {"pilot_run_id": run_id, "factory_task_id": TASK}
+                if native_model:
+                    metadata["native_model"] = native_model
+                if signal == "traces":
+                    safe["name"] = name
+                    safe_attrs.append({"key": "braintrust.metadata", "value": {
+                        "stringValue": json.dumps(metadata, separators=(",", ":"), sort_keys=True)
+                    }})
+                else:
+                    safe["body"] = {"stringValue": "claude_code.api_request"}
+                    safe_attrs.extend({"key": k, "value": {"stringValue": v}}
+                                      for k, v in metadata.items())
+                safe["attributes"] = safe_attrs
+                items.append(safe)
+                kept += 1
+            if items:
+                scope_name = (
+                    "factory-metadata-relay" if signal == "traces"
+                    else "com.anthropic.claude_code.events"
+                )
+                output_scopes.append({"scope": {"name": scope_name}, item_key: items})
+    return {
+        root_key: [{
+            "resource": {"attributes": [{"key": "service.name", "value": {
+                "stringValue": "claude-code"
+            }}]},
+            scope_key: output_scopes,
+        }]
+    }, kept
+
+
+def segment_path(session_path, segment):
+    return session_path / f"segment-{segment}"
+
+
+def start_server(session_path, manifest, segment):
+    path = segment_path(session_path, segment)
+    secure_dir(path)
+    secure_dir(path / "batches")
+    run_id = TASK + "-" + uuid.uuid4().hex
+    receipt = {
+        "run_id": run_id, "session_sha256": manifest["session_sha256"],
+        "hosted_session_sha256": manifest["hosted_session_sha256"],
+        "source_commit": manifest["source_commit"], "segment": segment,
+        "boot_digest": manifest["boot_digest"], "nonce": uuid.uuid4().hex,
+        "started_unix": time.time(),
+    }
+    write_json(path / "segment.json", receipt)
+    with (path / "receiver.log").open("x") as log:
+        child = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "serve", str(path), str(PORT)],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            start_new_session=True, close_fds=True,
+        )
+    ready = False
+    for _ in range(32):
+        if child.poll() is not None:
+            break
+        live = health(receipt["nonce"])
+        if isinstance(live, dict) and live.get("run_id") == run_id and live.get("pid") == child.pid:
+            receipt["receiver_pid"] = child.pid
+            write_json(path / "segment.json", receipt)
+            ready = True
+            break
+        if live == "foreign":
+            break
+        time.sleep(0.125)
+    if not ready:
+        if child.poll() is None:
+            child.terminate()
+        raise CaptureError("listener_unavailable")
+    with (path / "forwarder.log").open("x") as log:
+        forwarder = subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "forward", str(path)],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            start_new_session=True, close_fds=True,
+        )
+    receipt["forwarder_pid"] = forwarder.pid
+    write_json(path / "segment.json", receipt)
+    return receipt
+
+
+def start():
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
+        return 0
+    try:
+        event = json.load(sys.stdin)
+    except (ValueError, OSError) as error:
+        raise CaptureError("invalid_config") from error
+    if not isinstance(event, dict) or event.get("source") not in {"startup", "resume"}:
+        return 0
+    native_id = event.get("session_id")
+    if not isinstance(native_id, str) or not ID_RE.fullmatch(native_id):
+        raise CaptureError("invalid_config")
+    native_digest = digest(native_id)
+    os.umask(0o077)
+    project_config()
+    session_path = state_dir()
+    secure_dir(state_base())
+    secure_dir(session_path)
+    lock = session_path / "start.lock"
+    with lock.open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        manifest_file = session_path / "session.json"
+        old = read_json(manifest_file) if manifest_file.exists() else None
+        current_boot = boot_digest()
+        if old:
+            if (session_path / "scope-mismatch").exists():
+                raise CaptureError("scope_mismatch")
+            if old.get("session_sha256") != native_digest or old.get("hosted_session_sha256") != session_path.name:
+                (session_path / "scope-mismatch").write_text("mismatch", encoding="ascii")
+                raise CaptureError("scope_mismatch")
+            segment = old.get("segment")
+            if segment not in {1, 2}:
+                raise CaptureError("scope_mismatch")
+            previous = read_json(segment_path(session_path, segment) / "segment.json")
+            live = health(previous["nonce"])
+            if isinstance(live, dict):
+                if live.get("run_id") == previous["run_id"] and live.get("pid") == previous.get("receiver_pid"):
+                    return 0
+                raise CaptureError("scope_mismatch")
+            if live == "foreign":
+                raise CaptureError("scope_mismatch")
+            if event["source"] != "resume" or old.get("boot_digest") == current_boot or segment == 2:
+                raise CaptureError("listener_unavailable")
+            prior = segment_path(session_path, segment)
+            prior_counts = read_json(prior / "counts.json") if (prior / "counts.json").exists() else None
+            prior_forward = read_json(prior / "forward-status.json") if (prior / "forward-status.json").exists() else None
+            old["previous_incomplete"] = (
+                prior_counts is None or prior_forward is None
+                or bool(prior_counts.get("incomplete"))
+                or bool(prior_forward.get("failed"))
+                or not prior_forward.get("project_verified")
+                or prior_forward.get("run_id") != previous.get("run_id")
+                or prior_forward.get("project_id") != project_config()
+                or prior_forward.get("sent_batches") != prior_counts.get("batches")
+                or prior_counts.get("batches") != len(list((prior / "batches").glob("*.json")))
+            )
+            old["segment"] = 2
+            old["boot_digest"] = current_boot
+            write_json(manifest_file, old)
+            start_server(session_path, old, 2)
+            return 0
+        if health() is not None:
+            raise CaptureError("scope_mismatch")
+        try:
+            source_commit = subprocess.check_output(
+                ["git", "-C", os.environ["CLAUDE_PROJECT_DIR"], "rev-parse", "HEAD"],
+                stderr=subprocess.DEVNULL, timeout=3, text=True,
+            ).strip()
+        except (KeyError, OSError, subprocess.SubprocessError) as error:
+            raise CaptureError("invalid_config") from error
+        if not re.fullmatch(r"[0-9a-f]{40}", source_commit):
+            raise CaptureError("invalid_config")
+        manifest = {
+            "session_sha256": native_digest, "hosted_session_sha256": session_path.name,
+            "source_commit": source_commit, "segment": 1, "boot_digest": current_boot,
+        }
+        write_json(manifest_file, manifest)
+        start_server(session_path, manifest, 1)
+    return 0
+
+
+def _current():
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
+        raise CaptureError("not_opted_in")
+    project_config()
+    session_path = state_dir()
+    manifest = read_json(session_path / "session.json")
+    if (session_path / "scope-mismatch").exists():
+        raise CaptureError("scope_mismatch")
+    if manifest.get("hosted_session_sha256") != session_path.name:
+        raise CaptureError("scope_mismatch")
+    segment = manifest.get("segment")
+    if segment not in {1, 2}:
+        raise CaptureError("scope_mismatch")
+    path = segment_path(session_path, segment)
+    receipt = read_json(path / "segment.json")
+    if (receipt.get("session_sha256") != manifest.get("session_sha256")
+            or not re.fullmatch(r"factory-claude-cloud-[0-9a-f]{32}", receipt.get("run_id", ""))):
+        raise CaptureError("scope_mismatch")
+    return manifest, path, receipt
+
+
+def status():
+    manifest, path, receipt = _current()
+    if manifest.get("previous_incomplete"):
+        raise CaptureError("forwarding_failed")
+    counts = read_json(path / "counts.json")
+    if counts.get("incomplete"):
+        raise CaptureError("forwarding_failed")
+    live = health(receipt["nonce"])
+    if not isinstance(live, dict):
+        raise CaptureError("listener_unavailable" if live is None else "scope_mismatch")
+    if live.get("run_id") != receipt["run_id"] or live.get("pid") != receipt.get("receiver_pid"):
+        raise CaptureError("scope_mismatch")
+    if not alive(receipt.get("forwarder_pid")):
+        raise CaptureError("forwarding_failed")
+    forward = read_json(path / "forward-status.json") if (path / "forward-status.json").exists() else {}
+    if forward.get("run_id") != receipt["run_id"] or forward.get("project_id") != project_config() or not forward.get("project_verified"):
+        raise CaptureError("project_unverified")
+    if forward.get("failed"):
+        raise CaptureError("forwarding_failed")
+    return {
+        "status": "ready", "task_id": TASK, "run_id": receipt["run_id"],
+        "session_sha256": manifest["session_sha256"],
+        "hosted_session_sha256": manifest["hosted_session_sha256"],
+        "source_commit": manifest["source_commit"], "segment": manifest["segment"],
+        "listener_ready": True, "project_verified": True,
+    }
+
+
+def finish():
+    os.umask(0o077)
+    manifest, path, receipt = _current()
+    if manifest.get("previous_incomplete"):
+        raise CaptureError("drain_incomplete")
+    (path / "stop-request").write_text("finish", encoding="ascii")
+    for _ in range(100):
+        if (path / "receiver-closed").exists() and (path / "forwarder-closed").exists():
+            break
+        time.sleep(0.2)
+    if not (path / "receiver-closed").exists() or not (path / "forwarder-closed").exists():
+        raise CaptureError("drain_incomplete")
+    counts = read_json(path / "counts.json")
+    forward = read_json(path / "forward-status.json")
+    files = list((path / "batches").glob("*.json"))
+    if (counts.get("incomplete") or forward.get("failed") or not forward.get("project_verified")
+            or forward.get("run_id") != receipt["run_id"]
+            or forward.get("project_id") != project_config()
+            or forward.get("sent_batches") != len(files) or counts.get("batches") != len(files)):
+        raise CaptureError("drain_incomplete")
+    return {
+        "status": "drained", "task_id": TASK, "run_id": receipt["run_id"],
+        "session_sha256": manifest["session_sha256"], "segment": manifest["segment"],
+        "trace_rows": counts["trace_rows"], "log_rows": counts["log_rows"],
+        "pending_batches": 0,
+    }
+
+
+class Receiver(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
+    def do_GET(self):
+        if self.path != "/health" or self.headers.get("X-Factory-Capture") != self.server.receipt["nonce"]:
+            self.send_error(404)
+            return
+        data = json.dumps({"run_id": self.server.receipt["run_id"], "pid": os.getpid()}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        if self.path not in {"/v1/traces", "/v1/logs"}:
+            self.send_error(404)
+            return
+        counts = self.server.counts
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+            if not 0 <= length <= MAX_REQUEST_BYTES:
+                raise ValueError("request size")
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError("short body")
+            if self.headers.get("Content-Encoding") == "gzip":
+                with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
+                    raw = stream.read(MAX_REQUEST_BYTES + 1)
+            elif self.headers.get("Content-Encoding") not in {None, "identity"}:
+                raise ValueError("unsupported encoding")
+            if len(raw) > MAX_REQUEST_BYTES:
+                raise ValueError("expanded request size")
+            signal = self.path.rsplit("/", 1)[1]
+            clean, rows = sanitize(json.loads(raw), signal, self.server.receipt["run_id"])
+            batch = {"signal": signal, "payload": clean}
+            batch_bytes = len(json.dumps(batch, separators=(",", ":"), sort_keys=True).encode())
+            if counts["trace_rows"] + counts["log_rows"] + rows > MAX_RECORDS or counts["bytes"] + batch_bytes > MAX_BYTES:
+                raise ValueError("capture cap")
+            if rows:
+                batches = self.server.path / "batches"
+                target = batches / f"{counts['batches']:08d}.json"
+                write_json(target, batch)
+                counts["bytes"] += batch_bytes
+                counts["batches"] += 1
+                counts["trace_rows" if signal == "traces" else "log_rows"] += rows
+                write_json(self.server.path / "counts.json", counts)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            counts["incomplete"] = True
+            write_json(self.server.path / "counts.json", counts)
+            self.send_error(400)
+
+
+def serve(path, port):
+    os.umask(0o077)
+    receipt = read_json(path / "segment.json")
+    counts = {"trace_rows": 0, "log_rows": 0, "batches": 0, "bytes": 0, "incomplete": False}
+    write_json(path / "counts.json", counts)
+    with http.server.HTTPServer(("127.0.0.1", port), Receiver) as server:
+        server.timeout = 0.25
+        server.receipt = receipt
+        server.counts = counts
+        server.path = path
+        deadline = time.monotonic() + CAP_SECONDS
+        try:
+            while time.monotonic() < deadline and not (path / "stop-request").exists():
+                server.handle_request()
+        finally:
+            if time.monotonic() >= deadline and not (path / "stop-request").exists():
+                counts["incomplete"] = True
+            write_json(path / "counts.json", counts)
+            (path / "receiver-closed").write_text("closed", encoding="ascii")
+
+
+def accepted_otlp_response(response):
+    if response.status == 204:
+        if response.read(1):
+            raise ValueError("unexpected response body")
+        return
+    if response.status != 200:
+        raise ValueError("forward rejected")
+    raw = response.read(MAX_RESPONSE_BYTES + 1)
+    if not raw or len(raw) > MAX_RESPONSE_BYTES:
+        raise ValueError("invalid response size")
+    parsed = json.loads(raw)
+    if parsed != {}:
+        raise ValueError("partial or invalid acknowledgement")
+
+
+def forward(path):
+    os.umask(0o077)
+    receipt = read_json(path / "segment.json")
+    project = project_config()
+    status_value = {"run_id": receipt["run_id"], "project_id": project,
+                    "project_verified": False, "sent_batches": 0, "failed": False}
+    try:
+        request = urllib.request.Request(f"{API_ORIGIN}/v1/project/{project}")
+        with REMOTE.open(request, timeout=15) as response:
+            if response.status != 200:
+                raise ValueError("project response")
+            project_value = json.load(response)
+        if project_value.get("id") != project or project_value.get("name") != PROJECT_NAME:
+            raise ValueError("wrong project")
+        status_value["project_verified"] = True
+        write_json(path / "forward-status.json", status_value)
+        deadline = receipt["started_unix"] + CAP_SECONDS + 60
+        while time.time() < deadline:
+            files = sorted((path / "batches").glob("*.json"))
+            for file in files[status_value["sent_batches"]:]:
+                batch = read_json(file)
+                signal = batch["signal"]
+                if signal not in {"traces", "logs"}:
+                    raise ValueError("invalid spool signal")
+                body = json.dumps(batch["payload"], separators=(",", ":")).encode()
+                request = urllib.request.Request(
+                    f"{API_ORIGIN}/otel/v1/{signal}", data=body,
+                    headers={"Content-Type": "application/json", "x-bt-parent": f"project_id:{project}"},
+                )
+                with REMOTE.open(request, timeout=15) as response:
+                    accepted_otlp_response(response)
+                status_value["sent_batches"] += 1
+                write_json(path / "forward-status.json", status_value)
+            if (path / "receiver-closed").exists():
+                final_files = sorted((path / "batches").glob("*.json"))
+                if status_value["sent_batches"] == len(final_files):
+                    (path / "forwarder-closed").write_text("closed", encoding="ascii")
+                    return
+            time.sleep(0.5)
+        raise ValueError("forward deadline")
+    except (OSError, ValueError, KeyError, urllib.error.URLError):
+        status_value["failed"] = True
+        write_json(path / "forward-status.json", status_value)
+
+
+def main(argv):
+    if len(argv) == 2 and argv[1] == "startup":
+        try:
+            return start()
+        except (CaptureError, OSError, ValueError, KeyError, TypeError) as error:
+            reason = error.reason if isinstance(error, CaptureError) else "invalid_config"
+            print("Factory capture startup: " + reason, file=sys.stderr)
+            return 1
+    if len(argv) == 2 and argv[1] in {"status", "finish"}:
+        try:
+            result = status() if argv[1] == "status" else finish()
+            print(json.dumps(result, separators=(",", ":"), sort_keys=True))
+            return 0
+        except (CaptureError, OSError, ValueError, KeyError, TypeError) as error:
+            reason = error.reason if isinstance(error, CaptureError) else "scope_mismatch"
+            print(json.dumps({"status": "incomplete", "reason": reason}, separators=(",", ":")))
+            return 1
+    if len(argv) == 4 and argv[1] == "serve":
+        try:
+            serve(Path(argv[2]), int(argv[3]))
+            return 0
+        except (CaptureError, OSError, ValueError):
+            return 1
+    if len(argv) == 3 and argv[1] == "forward":
+        try:
+            forward(Path(argv[2]))
+            return 0
+        except (CaptureError, OSError, ValueError):
+            return 1
+    print("Usage: factory-telemetry.py startup|status|finish", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
