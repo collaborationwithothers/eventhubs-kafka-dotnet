@@ -1,0 +1,78 @@
+# Claude Cloud session-close capture contract-grade plan
+
+Revision R1. A factory session must leave a verifiable capture receipt when Claude Cloud ends or resumes. This pull request adds native lifecycle markers to the existing metadata-only Braintrust pilot and makes incomplete coverage explicit. It does not claim a saving or close the factory telemetry issue.
+
+## Goal and authority
+
+Hari's [factory backend and learning decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456815510) requires routine capture and an evidenced reviewed lesson loop before closure. The [approved startup plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7454896644) supplied a collector that starts at `SessionStart`. The [current runbook](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/c8eb7c3d75eb3174e3676e8c7731c9e686022700/docs/operations/factory-braintrust.md) says a drained segment alone does not prove whole-session coverage. The [real implementation readback](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456315374) has no independently verified terminal event. The earlier [lesson trial](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456720747) yielded no accepted comparison, so the learning loop remains separate work.
+
+Base `main`: `c8eb7c3d75eb3174e3676e8c7731c9e686022700`. The pull request is **Claude Cloud session-close capture**. The allowed files are `.claude/settings.json`, `.claude/hooks/factory-telemetry.py`, `.claude/hooks/tests/test_factory_telemetry.py`, and `docs/operations/factory-braintrust.md`. Every other path must not change, including workflows, `AGENTS.md`, `docs/agents/`, `scripts/session-usage.py`, `scripts/issue-context.py`, scenario inputs and `results/`. Estimated size: 200 to 400 changed lines in four files, estimated 2026-12-06 from the three new event handlers, persisted receipt and focused tests. This is an estimate, not a measured size.
+
+## External contracts
+
+- Keep the existing `SessionStart` hook, opt-in predicate, loopback receiver, project guard, metadata allowlist, segment limits, `status` JSON and `finish` JSON unchanged. Keep the existing `Stop` handoff hook unchanged. Add one command each for `UserPromptSubmit`, `Stop` and `SessionEnd` in `.claude/settings.json`. Each command invokes the same Python entry point with `submit`, `stop` or `end`; the `SessionEnd` command has `timeout: 60` seconds. Each returns success without state changes when `CLAUDE_CODE_REMOTE` is not `true` or `FACTORY_TELEMETRY_CAPTURE` is not `1`.
+- The event handlers accept JSON from stdin and use only `session_id`, the `SessionEnd` `reason` and an event's occurrence. They never store or forward `prompt`, `last_assistant_message`, transcript paths, user identity, tool inputs or content. Reject a mismatched session ID with `scope_mismatch`; reject invalid JSON, missing required ID or unsupported reason with `invalid_config`. The handlers never print the input JSON.
+- Persist lifecycle observations in the same private session directory: each accepted submission and stop receives a monotonically increasing sequence and UTC time; `end` records one terminal observation and the native reason. Accept exactly `clear`, `resume`, `logout`, `prompt_input_exit` and `other` as reasons. A `resume` end marks a segment boundary and does not by itself prove that the entire native session ended. Duplicated delivery of the same event is not assumed to be identifiable; a count derived from hook callbacks is labelled `submission_hook_events`, not `human_requests`. `human_requests` remains `null` without an independently reconciled source. No token total is inferred from a hook event.
+- `end` attempts a final drain of every live segment and writes a durable JSON receipt. A missing startup, missing native terminal, failed drain, rejected batch, unverified project, unmatched run ID or incomplete earlier segment yields `status: "incomplete"` with `reason` from `not_opted_in`, `invalid_config`, `scope_mismatch`, `listener_unavailable`, `project_unverified`, `forwarding_failed`, `drain_incomplete`, `native_terminal_missing`. Every receipt has exactly `status`, `reason`, `session_sha256`, `hosted_session_sha256`, `source_commit`, `segment_run_ids`, `submission_hook_events`, `stop_hook_events`, `terminal_reason`, `trace_rows`, `log_rows`, `pending_batches`, `complete_local`. A complete local receipt has `status: "drained"`, `reason: null`, `pending_batches: 0` and `complete_local: true`. Counters are nonnegative integers when known. `segment_run_ids` is an ordered array of one or two existing run IDs. The CLI `receipt` reads the persisted result without starting or stopping processes and exits 0 only for `complete_local: true`; it exits 1 for an incomplete receipt. Missing values in an incomplete receipt are JSON `null`, not zero. Keep the old `finish` command as a segment drain, not a whole-session proof.
+- The exact Braintrust run IDs are read back after the hosted run. Braintrust storage receipt, native model response identities, parent links and token counters are compared with the local receipt and the independently recorded hosted session ID. The issue report uses `complete_session: true` only when native start, a submitted hook event matched to a later native API request, each present child lifecycle, a final terminal event other than `resume`, every segment drain and exact-run Braintrust readback agree. Otherwise `complete_session: false` and the unavailable counters are `null`. A local receipt alone never establishes remote storage.
+
+## Numbered requirements
+
+1. WHEN a non-opted-in or local session emits any new hook event, THEN return successfully without a state directory, network request or capture output.
+2. WHEN an opted-in hosted session emits `UserPromptSubmit` or `Stop` with its startup session ID, THEN persist only the event kind, sequence and timestamp in the existing private session scope. WHEN the ID differs or input is invalid, THEN record no event and return the named failure.
+3. WHEN the matching hosted session emits `SessionEnd`, THEN record the terminal reason, drain its live segment and write a durable receipt. WHEN it cannot establish any required local fact, THEN write an incomplete receipt with a named reason and keep the segment evidence available.
+4. WHEN the session resumes after a boot change within the existing two-segment limit, THEN retain both segment run IDs and any earlier incomplete flag. A later healthy segment must not make an earlier gap complete.
+5. WHEN an operator evaluates the capture, THEN use `receipt` and exact-run Braintrust readback to reconcile native identities, parent-child relationships and token counts. Report hook submission callbacks separately from human requests and mark any unavailable field `null`.
+
+## Invariants and safety rules
+
+The hook must not delay or block the agent's normal response because Braintrust is unavailable. The session's ordinary `Stop` handoff check keeps its existing behavior. Lifecycle inputs are untrusted JSON and never enter a shell command. No prompt or response text, path, user identity, price or secret is persisted or forwarded. The receiver stays on loopback; no Azure credential or workflow dispatch is added. Braintrust is telemetry evidence, not issue authority or a verdict source. The two-segment, time, record and byte caps from the approved startup plan remain unchanged. Exhaustion action for a segment cap is `record the gap and continue`; it never upgrades the receipt to complete.
+
+## Test map
+
+| Requirement | Named test | Input and literal expected boundary |
+| --- | --- | --- |
+| 1 | `test_lifecycle_opt_in_scope` | For unset, `0`, local and remote-only markers, each of `submit`, `stop`, `end` exits 0 and creates no state. |
+| 2 | `test_lifecycle_markers_are_metadata_only` | Matching startup ID followed by two submissions and one stop yields sequence `1,2,3`, `submission_hook_events: 2`, `stop_hook_events: 1`; sentinel prompt, response and path strings are absent from persisted bytes and forwarded batches. Mismatched ID yields `scope_mismatch` and no added marker. |
+| 3 | `test_session_end_receipt_and_failures` | One model span, one request log and one valid terminal event with successful forwarding yield `status: drained`, `complete_local: true`, `trace_rows: 1`, `log_rows: 1`, `pending_batches: 0`. Invalid event JSON yields `invalid_config`; pending forward batch yields `status: incomplete`, `reason: drain_incomplete`, with missing counters `null`. A manual `finish` without terminal cannot produce `complete_local: true`. |
+| 4 | `test_lifecycle_restart_preserves_segments` | A simulated boot change with the same ID yields two ordered distinct run IDs. Prior incomplete forwarding stays incomplete after segment two drains. A third segment remains rejected under the existing limit. |
+| 5 | `test_receipt_examples_and_readback_rule` | Runbook fixture with one local drain and no remote readback states `complete_session: false` and `human_requests: null`. A complete example requires start, submitted input, terminal, both drains if restarted, linked child spans when present, matching native token counters and exact Braintrust run IDs. |
+
+If a new check rejects an existing fixture, change its setup while keeping every assertion and boundary; when invalid input is the fixture's purpose, keep that input and update only the exact expected value produced by the new check. List each fixture change and forcing check in the pull request notes. Do not remove or loosen an assertion.
+
+## Deployment assumptions
+
+- The [Claude hooks documentation](https://code.claude.com/docs/en/hooks) describes `UserPromptSubmit`, `Stop` and `SessionEnd` inputs and `SessionEnd` timeout, but it does not establish that the selected hosted environment delivers all three through a VM restart. This plan tests an already-open, idle hosted connection with one restart and a normal close. If the terminal hook does not arrive, report the gap and continue independent work; do not claim complete coverage.
+- The [current runbook](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/c8eb7c3d75eb3174e3676e8c7731c9e686022700/docs/operations/factory-braintrust.md) describes project authentication on the selected Claude Cloud environment. The first live run for this change uses a fresh, idle, public factory repository session and exact-run Braintrust readback. It does not establish behavior under arbitrary load or container eviction.
+
+## Acceptance commands and evidence
+
+1. Run `python3 -m unittest discover -s .claude/hooks/tests -p test_factory_telemetry.py`, `npm run check:docs` and `git diff --check`. Attach the named test dispositions, checked head and outputs. Mock Braintrust in tests; send no real content.
+2. After merge, run at most one public factory Claude Cloud session in `telemetry-682-probe` from `main`, with one explicit resume after a boot change if the hosted launcher supports it. Before the first prompt, record a new `status` receipt and independently record checkout commit and hosted session hash. Send one read-only factory question and one bounded subagent audit; close normally. Read the final `receipt` and each run ID from Braintrust. Compare native response IDs, parent IDs, input, output and cache token counts. Record `complete_session` and missing fields on the issue. A failed launch or missing terminal consumes this live attempt; exhaustion action is `record the gap and continue` with independent work. No scenario workflow or Azure run is authorized.
+
+## Plan-check answers
+
+1. Runtime-scaled work: one hosted session, one restart attempt, one subagent, at most two segments, and the existing per-segment time, record and byte caps. Exhaustion records the gap and continues independent work. The five named focused tests have fixed fixtures.
+2. This plan tightens only the earlier startup plan's coverage claim: it adds terminal proof without changing the collector's accepted telemetry projection, segment limits or helper contract.
+3. Hosted hook delivery after restart is a deployment assumption above. Offline tests prove command inputs, persistence, redaction, drain and failure handling. The live acceptance step tests the deployed hook route on a fresh idle connection; it does not infer success from documentation.
+4. Routes on base `c8eb7c3d75eb3174e3676e8c7731c9e686022700`: `.claude/settings.json` permits extra hook entries and the plan changes that file; `.claude/hooks/factory-telemetry.py` supplies `startup`, `status` and `finish`, and the plan adds the new commands; `.github/workflows/dotnet-verification.yml` triggers on every pull request and has no path filter; `package.json` defines `check:docs`. The plan adds tests in the existing unittest discovery path. The later lesson loop is separate and is not treated as this pull request's acceptance route.
+
+## Sources
+
+- [Current hook settings](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/c8eb7c3d75eb3174e3676e8c7731c9e686022700/.claude/settings.json), [capture implementation](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/c8eb7c3d75eb3174e3676e8c7731c9e686022700/.claude/hooks/factory-telemetry.py), [tests](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/c8eb7c3d75eb3174e3676e8c7731c9e686022700/.claude/hooks/tests/test_factory_telemetry.py), [runbook](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/c8eb7c3d75eb3174e3676e8c7731c9e686022700/docs/operations/factory-braintrust.md).
+- [Claude hook contract](https://code.claude.com/docs/en/hooks) for native events, input and timeout. The live behavior remains a deployment assumption.
+- [Latest factory scope decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456815510), [previous native readback](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456315374), [failed lesson comparison](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456720747).
+
+## Deferred work
+
+- A separate checked plan must make a reviewed lesson available to the next factory agent as evidence, not authority, and run a matched accepted-quality comparison. It must count lesson production, review, grading and revision tokens and turns before claiming improvement. The exhausted prior pair is not reused as a success.
+- A separate checked plan must qualify Braintrust ingestion on the remaining supported local paths with metadata-only delivery. The official coding-agent plugin journals raw local events before its span transform, so enabling it broadly is outside this plan. No personal session is inspected.
+- The already assigned after-helper comparison belongs to factory efficiency follow-up [#683]. Native Codex Cloud and Antigravity Remote Agents export qualification remain in [#734](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/734) and [#735](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/735). They are not closure gates for the factory telemetry issue.
+
+## Open questions for Hari
+
+None.
+
+## Stop rule
+
+If a live hook does not arrive, a metadata allowlist must expand, a new route is required or any requirement or scope must change, stop this pull request's implementation and hand off under AGENTS.md GOVERNANCE "Handoffs". Do not call a partial or locally drained segment a complete session.
