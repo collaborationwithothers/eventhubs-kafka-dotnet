@@ -117,12 +117,14 @@ jobs:
           global-json-file: global.json
       - name: Verify worker images start
         run: ./scripts/verify-worker-images.sh
-  dotnet-verification:
-    name: .NET verification
-    needs: [dotnet-tests, worker-images]
-    if: always()
+  build-file-gate:
+    name: Build-file gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,14 +132,90 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - name: Set up pinned .NET SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Check build files against the allowlist
+        env:
+          PARCHWELL_EVENT: ${{ github.event_name }}
+          PARCHWELL_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$PARCHWELL_EVENT" in
+            pull_request|merge_group)
+              base=$(git merge-base "$PARCHWELL_HEAD_SHA" refs/remotes/origin/main)
+              python3 -I scripts/gate-route.py --gate G4 -- python3 -I scripts/build-file-gate.py check --base "$base" --head "$PARCHWELL_HEAD_SHA"
+              ;;
+            *)
+              echo "build-file-gate: not applied to $PARCHWELL_EVENT events"
+              ;;
+          esac
+      - name: Test the build-file gate
+        run: python3 -I -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
+  dotnet-verification:
+    name: .NET verification
+    needs: [dotnet-tests, worker-images, build-file-gate]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reject weakened mutation gate inputs
+        if: ${{ !cancelled() }}
+        env:
+          PARCHWELL_EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PARCHWELL_EVENT" = merge_group ]; then
+            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --merge-group --head HEAD
+          else
+            python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD
+          fi
+      - name: Check verifier tests against main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py
+      - name: Download verification reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dotnet-verification-*
+          path: ${{ runner.temp }}/dotnet-verification-reports
+          merge-multiple: false
+      - name: Check every test project passed
+        if: always()
+        env:
+          DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
+          WORKER_IMAGES_RESULT: ${{ needs.worker-images.result }}
+          BUILD_FILE_GATE_RESULT: ${{ needs.build-file-gate.result }}
+        run: python3 -I scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT" "build-file-gate=$BUILD_FILE_GATE_RESULT"
+      - name: Test the verifier test gate
+        run: python3 -I -m unittest discover -s scripts/tests -p test_check_verifier_tests.py -v
       - name: Test the aggregate checker
         run: python3 -m unittest discover -s scripts/tests -p test_check_dotnet_matrix.py -v
       - name: Test the decision log
         run: python3 -m unittest discover -s scripts/tests -p test_decision_log.py -v
+      - name: Test the mutation gate input check
+        run: python3 -I -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v
+      - name: Test the gate routing
+        run: python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v
       - name: Install pinned offline tools
         run: |
           bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci
           printf '%s\n' "$RUNNER_TEMP/parchwell-qualification-tools/venv/bin" >> "$GITHUB_PATH"
+      - name: Test the Codex review gate
+        run: python3 -m unittest discover -s scripts/tests -p test_codex_review_gate.py -v
       - name: Qualify verifier mutation runtime
         env:
           PARCHWELL_EVENT: ${{ github.event_name }}
@@ -152,18 +230,6 @@ jobs:
             args+=(--base "$PARCHWELL_BASE_SHA")
           fi
           python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py "${args[@]}"
-      - name: Download verification reports
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: dotnet-verification-*
-          path: ${{ runner.temp }}/dotnet-verification-reports
-          merge-multiple: false
-      - name: Check every test project passed
-        if: always()
-        env:
-          DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
-          WORKER_IMAGES_RESULT: ${{ needs.worker-images.result }}
-        run: python3 scripts/check-dotnet-matrix.py "$RUNNER_TEMP/dotnet-verification-reports" scripts/dotnet-test-shards.tsv "dotnet-tests=$DOTNET_TESTS_RESULT" "worker-images=$WORKER_IMAGES_RESULT"
   lifecycle-verification:
     name: Lifecycle verification
     runs-on: ubuntu-24.04
@@ -218,6 +284,25 @@ jobs:
       - name: Verify the load generator accepts the rendered chart environment
         shell: bash
         run: python3 infra/scripts/lifecycle/command.py 900 -- bash charts/parchwell/tests/check-loadgen-host.sh
+  codex-review-gate:
+    name: Codex review gate
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check Codex review of the pull request head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/codex-review-gate.py
   terraform-verification:
     name: Terraform verification
     runs-on: ubuntu-24.04

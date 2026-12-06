@@ -67,8 +67,8 @@ public sealed class ScenarioKillPlanSourceTests
     {
         ConsumerProcessingPlan plan = Source(ScenarioPlanSourceTests.Options("C04", phase, "subject")).GetPlan("C04", phase)!;
         Assert.Equal(phase, plan.ConfigurationId);
-        Assert.Equal(200, plan.ProcessingDelayMs);
-        Assert.Equal(360000, plan.WindowMs);
+        Assert.Equal(100, plan.ProcessingDelayMs);
+        Assert.Equal(420000, plan.WindowMs);
         Assert.Null(plan.SlowMessage);
         Assert.Equal(killCount, plan.KillCount);
         Assert.False(plan.StopConfigured);
