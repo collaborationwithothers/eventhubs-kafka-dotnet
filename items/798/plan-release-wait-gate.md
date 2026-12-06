@@ -1,10 +1,18 @@
 # Issue 798 contract-grade plan: release-wait gate
 
-Revision: r1. Base commit: `f302391cf3ee02c61292ab29344d8e6695ab578b` (`main` on 2026-12-06).
+Revision: r2. Base commit: `f302391cf3ee02c61292ab29344d8e6695ab578b` (`main` on 2026-12-06).
 
 The recurring failure is a race in the test fixture, not in the producer. The fixture's report pump jumps the test clock to the 120 s release time as soon as it sees the `cut` frame, and then keeps adding 10 ms per loop. When the producer runs on another thread and has not yet read the clock, it reads a time past the release and stops with `b10_abrupt_control_incomplete`. This plan makes the pump wait until the producer has registered its release wait before it jumps, and adds a regression that fails on the current code and passes with the fix.
 
 The pull request changes only two files under `tests/Parchwell.LoadGen.Tests/Abrupt/`. No path matches a pattern of the "Required reviewers" row of docs/agents/factory-implementation.md "Ruleset". No project file, no `Parchwell.Verifier*` path, no file under `src/` and no other Hari-only path is touched.
+
+## Changes in r2
+
+r2 applies blocking findings B1, B2 and B3 of plan check [7466321852](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/798#issuecomment-7466321852), each marked `apply in revision`, with the literal text that check gives. None is design-changing under docs/agents/factory.md "Item lifecycle" step 1: each corrects a statement of fact or a citation, and no requirement, scope, contract, gate or open question changes.
+
+- B1 (section 7, T2): no existing test exercises R3; the WarmLeader citation is lines 138 to 148.
+- B2 (sections 4 and 10): the `Lifecycle verification` load generator host check also runs `B10AbruptWireProducerTests`, with a 120 s bound; added as a runner and a route.
+- B3 (section 7, T1 step 3): the release wait's due time is at most 119.8 s.
 
 ## 1. Goal and authority
 
@@ -59,7 +67,7 @@ Paths that must not change: everything else, including `src/`, every `*.csproj`,
 
 ## 4. External contracts
 
-None changes. The fixture is test code. The only things outside the pull request that read it are the Verifier tests that run the built `Parchwell.LoadGen.Tests.dll` class `B10AbruptWireProducerTests` to export wire artifacts (`tests/Parchwell.Verifier.Tests/Host/B10AbruptRejectionTests.cs` lines 92 to 99; `tests/Parchwell.Verifier.Tests/Support/B10AbruptVerifyEvidence.cs` line 177). Their exported bytes describe the same run; R3 keeps the pass path, and T2 covers it.
+None changes. The fixture is test code. Two runners outside the pull request run the built `Parchwell.LoadGen.Tests.dll` class `B10AbruptWireProducerTests` to export wire artifacts: the Verifier tests (`tests/Parchwell.Verifier.Tests/Host/B10AbruptRejectionTests.cs` lines 92 to 99, with a 60 s bound at line 104; `tests/Parchwell.Verifier.Tests/Support/B10AbruptVerifyEvidence.cs` line 177), and the `Lifecycle verification` load generator host check (`.github/workflows/dotnet-verification.yml` lines 403 to 406; `charts/parchwell/tests/test_loadgen_host.py` line 218; `charts/parchwell/tests/test_b10_abrupt_host.py` lines 100 to 106, with a 120 s bound at line 103). Their exported bytes describe the same run; R3 keeps the pass path, and T2 covers it.
 
 ## 5. Requirements
 
@@ -89,9 +97,9 @@ T1 (R1, R2; the regression). New test in `B10AbruptProducerTests`: `Given_CutWit
 - Input: `new Fixture()`; `await fixture.StartJournalAsync()`; `cut = await fixture.Journal.AppendCutAsync("synthetic-cut", cancellation)`; `written` = `cut.ObservedUtc` parsed; `release` = `cut.Data.release_utc` parsed; `fixture.StartReports()`.
 - Step 1: wait, with `SpinWait.SpinUntil` bounded at 10 s of real time, until `fixture.Clock.GetUtcNow() >= written + 200 ms`. Expected: the wait returns `true`.
 - Step 2. Expected: `fixture.Clock.GetUtcNow() < release`. Boundary: the pump has run at least 20 loops after the cut with no release wait registered. At the base commit this assertion fails, because the pump jumps to the release on the first loop that sees the cut (section 2.3).
-- Step 3: register the release wait as the producer does: `Task.Delay(release - fixture.Clock.GetUtcNow(), fixture.Clock, cancellation)`. Its due time is between 119.8 s and 120 s, so R2 applies. Expected: that task completes within 10 s of real time (`WaitAsync(TimeSpan.FromSeconds(10), cancellation)` does not throw), and afterwards `fixture.Clock.GetUtcNow() >= release`.
+- Step 3: register the release wait as the producer does: `Task.Delay(release - fixture.Clock.GetUtcNow(), fixture.Clock, cancellation)`. Its due time is at most 119.8 s, because step 1 left the clock at least 200 ms past the cut, and greater than 1 s unless the pump advanced the clock by more than 118.8 s between step 1 and step 3 (computed by script: `python3 -c "print(round(120-0.2,3), round(120-0.2-1,3))"` printed `119.8 118.8`), so R2 applies. Expected: that task completes within 10 s of real time (`WaitAsync(TimeSpan.FromSeconds(10), cancellation)` does not throw), and afterwards `fixture.Clock.GetUtcNow() >= release`.
 
-T2 (R1, R3, R4; the pass path). The existing tests that drive the release through the pump keep their inputs and expected values and pass on the branch, among them `Given_TerminalAfterCheckpointBeforeEof_When_Reconciling_Then_NoReplaySelectionIsPublished` (`B10AbruptWireProducerTests.cs` lines 68 to 82, the failing test), `Given_CompletedControlOriginal_When_ReleaseArrives_Then_ResendsOnceAndAdmitsKillWithoutCleanup` with `terminalAfterCut` false and true (`B10AbruptProducerTests.cs` lines 227 to 248, which covers `BeforeAdvanceRelease` after the gate), `Given_ClockAtReportCapture_When_FirstCrossRestartBinds_Then_ExportFixtureKeepsStrictTimestampOrder` (`B10AbruptWireProducerTests.cs` lines 26 to 57, a custom `ReleaseTarget`), and `Given_DeadlineReachedDuringRelease_When_Running_Then_NoKillFlushGetsZeroTime` (`B10AbruptWarmLeaderTests.cs` lines 137 to 146, a release target past the child deadline). The supplied-clock tests that use `CutRaceClock` (`Fixture.ForCutRace`, `B10AbruptProducerTests.cs` lines 1118 to 1125) cover R3.
+T2 (R1, R4; the pass path). The existing tests that drive the release through the pump keep their inputs and expected values and pass on the branch, among them `Given_TerminalAfterCheckpointBeforeEof_When_Reconciling_Then_NoReplaySelectionIsPublished` (`B10AbruptWireProducerTests.cs` lines 68 to 82, the failing test), `Given_CompletedControlOriginal_When_ReleaseArrives_Then_ResendsOnceAndAdmitsKillWithoutCleanup` with `terminalAfterCut` false and true (`B10AbruptProducerTests.cs` lines 227 to 248, which covers `BeforeAdvanceRelease` after the gate), `Given_ClockAtReportCapture_When_FirstCrossRestartBinds_Then_ExportFixtureKeepsStrictTimestampOrder` (`B10AbruptWireProducerTests.cs` lines 26 to 57, a custom `ReleaseTarget`), and `Given_DeadlineReachedDuringRelease_When_Running_Then_NoKillFlushGetsZeroTime` (`B10AbruptWarmLeaderTests.cs` lines 138 to 148, a release target past the child deadline). No existing test exercises R3: every fixture built with a `clock` argument either never starts the report pump or starts it with `advanceClock: false` (the two `Fixture.ForCutRace` tests, `B10AbruptProducerTests.cs` lines 266 and 333), so the pump never jumps there, at the base commit or with the fix. R3 keeps the base behaviour for such a fixture; no test in this plan covers it.
 
 No test is added for the race's thread interleaving itself: section 2.3 shows that a producer stall cannot be placed off the pump thread from a test seam without changing `src/`. T1 tests the fixture property that removes the race whatever thread the producer runs on.
 
@@ -121,6 +129,7 @@ Read on `main` at `f302391cf3ee02c61292ab29344d8e6695ab578b`.
 - G3 mutation inputs (workflow lines 210, 212, 258 and 260; `scripts/mutation-gate-inputs.py` lines 76 to 80): files under `tests/Parchwell.Verifier.Tests/` only. None changes. The mutation runtime qualification (workflow line 233, `c5_runtime.py`) depends on the Verifier test project closure, which does not reference `Parchwell.LoadGen.Tests` (plan check [7461836312](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/798#issuecomment-7461836312), routes); this plan changes no file in that closure.
 - G2 verifier tests (workflow line 265; `scripts/check-verifier-tests.py` lines 114 to 116, `in_scope` is `tests/Parchwell.Verifier*` only). None changes.
 - Verifier tests that run `B10AbruptWireProducerTests` from the built LoadGen test assembly (section 4). They go through `ProduceAsync` and `ExportFixture` (`B10AbruptWireProducerTests.cs` lines 164 to 215 and 287 to 297), which R1 and R2 change only in when the pump jumps. T2 covers that path.
+- `Lifecycle verification` load generator host check (`.github/workflows/dotnet-verification.yml` lines 403 to 406; `charts/parchwell/tests/check-loadgen-host.sh` line 11; `charts/parchwell/tests/test_loadgen_host.py` line 218; `charts/parchwell/tests/test_b10_abrupt_host.py` lines 22, 26 and 100 to 106). It builds `Parchwell.LoadGen.Tests` and runs the class `B10AbruptWireProducerTests` within 120 s. R1 and R2 change only when the pump jumps on that path; T2 covers it.
 - Merge route: AGENTS.md GOVERNANCE "Merge rule"; no changed path matches a "Required reviewers" pattern of docs/agents/factory-implementation.md "Ruleset", so the implementing session may merge through the merge queue under AGENTS.md "GitHub issues and pull requests".
 
 ## 11. Plan-check questions
