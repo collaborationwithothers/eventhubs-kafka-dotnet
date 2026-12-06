@@ -210,6 +210,12 @@ class TriggerAndOrderTests(Case):
                 top="permissions: {id-token: write}\n",
                 job_extra="    environment: parchwell-scenarios\n",
                 steps=steps,
+                more_jobs=(
+                    "  sweeper:\n    runs-on: ubuntu-24.04\n    environment: parchwell-sweeper\n"
+                    "    steps:\n      - run: 'true'\n"
+                    "  dynamic:\n    runs-on: ubuntu-24.04\n    environment: '${{ inputs.x }}'\n"
+                    "    steps:\n      - run: 'true'\n"
+                ),
             )
         )
 
@@ -300,23 +306,63 @@ class CommandLineTests(Case):
         self.assertEqual((code, out), (2, ""))
 
 
+R10_BLOCK = """\
+      - name: Check Azure workflow triggers
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel_name=pyyaml-6.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+          mkdir -p "$RUNNER_TEMP/azure-trigger-gate-wheel"
+          wheel="$RUNNER_TEMP/azure-trigger-gate-wheel/$wheel_name"
+          curl --fail --silent --show-error --location --proto '=https' --output "$wheel" "https://files.pythonhosted.org/packages/8b/9d/b3589d3877982d4f2329302ef98a8026e7f4443c765c46cfecc8858c6b4b/$wheel_name"
+          printf '%s  %s\\n' ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc "$wheel" | sha256sum --check --strict
+          python3 -I -m venv "$RUNNER_TEMP/azure-trigger-gate"
+          "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I -m pip install --no-index --no-deps --disable-pip-version-check "$wheel"
+          "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I scripts/azure-trigger-gate.py
+      - name: Test the Azure trigger gate
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/azure-trigger-gate/bin/python" -I -m unittest discover -s scripts/tests -p test_azure_trigger_gate.py -v
+"""
+
+
+class ExtraContractTests(Case):
+    def test_reusable_markers_are_listed_once(self):
+        self.put("b.yml", workflow("workflow_call", steps=LOGIN))
+        text = workflow(
+            "pull_request",
+            more_jobs="  one:\n    uses: ./.github/workflows/b.yml\n  two:\n    uses: ./.github/workflows/b.yml\n",
+        )
+        self.expect_findings(text, finding("a.yml", "pull_request", "reusable:./.github/workflows/b.yml"))
+
+    def test_help_is_a_usage_error(self):
+        code, out, _ = self.run_gate("-h")
+        self.assertEqual((code, out), (2, ""))
+
+    def test_deep_nesting_is_unreadable(self):
+        self.put("a.yml", "on: " + "[" * 5000 + "\n")
+        code, out, err = self.run_gate()
+        self.assertEqual((code, out), (1, ""))
+        self.assertTrue(err.startswith(f"{PREFIX}unreadable: .github/workflows/a.yml: "), err)
+        self.assertEqual(len(err.splitlines()), 1)
+
+
 class WiringTests(unittest.TestCase):
     def test_t29_wiring(self):
         text = (REPO / ".github" / "workflows" / "dotnet-verification.yml").read_text(encoding="utf-8")
-        start = text.index("      - name: Check Azure workflow triggers\n")
+        self.assertEqual(text.count(R10_BLOCK), 1)
         self.assertEqual(text.count("      - name: Check Azure workflow triggers\n"), 1)
+        start = text.index(R10_BLOCK)
         end_marker = "      - name: Test the verifier test gate\n"
-        end = text.index(end_marker)
-        self.assertLess(start, end)
-        block = text[start:end]
-        self.assertIn("      - name: Test the Azure trigger gate\n", block)
-        for forbidden in ("GH_TOKEN", "secrets.", "env:"):
-            self.assertNotIn(forbidden, block)
+        self.assertEqual(text[start + len(R10_BLOCK):].index(end_marker), 0)
         job = text.index("  dotnet-verification:\n")
         next_job = text.index("  lifecycle-verification:\n")
-        self.assertTrue(job < start < end < next_job)
-        before = text[job:start]
-        self.assertTrue(before.rstrip("\n").split("\n      - name: ")[-1].startswith("Check every test project passed"))
+        self.assertTrue(job < start < next_job)
+        before = text[job:start].rstrip("\n").split("\n      - name: ")[-1]
+        self.assertTrue(before.startswith("Check every test project passed"), before[:60])
+        for forbidden in ("GH_TOKEN", "secrets.", "env:"):
+            self.assertNotIn(forbidden, R10_BLOCK)
 
 
 if __name__ == "__main__":

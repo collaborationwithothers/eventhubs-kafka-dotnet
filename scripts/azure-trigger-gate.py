@@ -67,6 +67,8 @@ def read_document(yaml, loader, path):
         document = yaml.load(text, Loader=loader)
     except Unreadable:
         raise
+    except RecursionError as error:
+        raise Unreadable("YAML nesting is too deep") from error
     except yaml.YAMLError as error:
         reason = " ".join(str(error).split()) or "invalid YAML"
         raise Unreadable(f"invalid YAML: {reason}") from error
@@ -174,12 +176,12 @@ def markers(root, relative, chain, context):
             if not os.path.isfile(os.path.join(root, *callee.split("/"))):
                 raise Unreadable("callee is not a regular file")
             _, callee_markers = markers(root, callee, chain | {relative}, context)
-        except Unreadable:
+        except (Unreadable, RecursionError):
             found_markers.append(f"reusable:{uses}")
             continue
         if callee_markers:
             found_markers.append(f"reusable:{uses}")
-    return events, found_markers
+    return events, list(dict.fromkeys(found_markers))
 
 
 def workflow_files(root):
@@ -196,7 +198,7 @@ def workflow_files(root):
 
 
 def parse_arguments(argv):
-    parser = GateParser(prog="azure-trigger-gate.py", allow_abbrev=False)
+    parser = GateParser(prog="azure-trigger-gate.py", allow_abbrev=False, add_help=False)
     parser.add_argument("--root", default=".")
     return parser.parse_args(argv)
 
