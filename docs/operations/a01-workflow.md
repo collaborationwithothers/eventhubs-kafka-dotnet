@@ -2,7 +2,7 @@
 
 The A01 scenario workflow runs each phase as Kubernetes Jobs on the reused AKS cluster. All five repeat slots run before the verifier judge writes the phase candidate. The workflow retrieves that candidate and the pod evidence before it destroys the ephemeral environment.
 
-The [approved C6 plan, Revision 5](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/163#issuecomment-6388311497) and its [approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/163#issuecomment-6398356463) define this implementation. [ADR-020](../blueprint.md#adr-020-the-workflow-owns-the-infrastructure-lifecycle-no-net-code-orchestrates) owns lifecycle and judgement boundaries. The [chart contract](chart-contract.md), [verifier contract](verifier-contract.md) and [lifecycle commands](lifecycle.md#commands) own their respective interfaces.
+The [approved C6 plan, Revision 5](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/163#issuecomment-6388311497) and its [approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/163#issuecomment-6398356463) define this implementation. [ADR-020](../adr/ADR-020.md) owns lifecycle and judgement boundaries. The [chart contract](chart-contract.md), [verifier contract](verifier-contract.md) and [lifecycle commands](lifecycle.md#commands) own their respective interfaces.
 
 ## Jobs and approvals
 
@@ -72,7 +72,7 @@ Input, image, lifecycle, DNS, render, apply, unknown-wait, collection-error, saf
 
 ## Artifacts
 
-For phase `PHASE`, the workflow uploads `a01-PHASE-candidate-RUN_ID-RUN_ATTEMPT` and `a01-PHASE-pods-RUN_ID-RUN_ATTEMPT`. `PHASE` is `probe`, `C0` or `C3`; the suffixes are GitHub's run ID and attempt. The configured retention is 90 days, under [ADR-020](../blueprint.md#adr-020-the-workflow-owns-the-infrastructure-lifecycle-no-net-code-orchestrates). The [parent C6 entry](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6383206899) records the access basis: GitHub documents artifact downloads for signed-in users with read access; access by any signed-in GitHub user is an inference for this public repository.
+For phase `PHASE`, the workflow uploads `a01-PHASE-candidate-RUN_ID-RUN_ATTEMPT` and `a01-PHASE-pods-RUN_ID-RUN_ATTEMPT`. `PHASE` is `probe`, `C0` or `C3`; the suffixes are GitHub's run ID and attempt. The configured retention is 90 days, under [ADR-020](../adr/ADR-020.md). The [parent C6 entry](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6383206899) records the access basis: GitHub documents artifact downloads for signed-in users with read access; access by any signed-in GitHub user is an inference for this public repository.
 
 The candidate artifact contains only the judge's unchanged `candidate.json`. The pod artifact contains pod JSON, logs, per-Job `collection-status.json` and `phase-status.json`. Collection bounds remain those in [lifecycle commands](lifecycle.md#commands). No private inputs, Terraform outputs, values or rendered manifests are uploaded.
 

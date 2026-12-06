@@ -281,3 +281,17 @@ test('Unicode word characters do not delimit identifier references or ADR declar
   assert.deepEqual(undefinedIds, ['ADR-881', 'ADR-882', 'ADR-883', 'S882', 'S883'], result.output);
   assert.doesNotMatch(result.output, /Duplicate definition/);
 });
+
+test('ADR files under docs/adr resolve through the blueprint index and define nothing', t => {
+  const {run} = fixture(t, {
+    'docs/blueprint.md': blueprint + '\n[docs/adr/ADR-001.md](adr/ADR-001.md)\n',
+    'docs/adr/ADR-001.md': '# ADR-001: Example\n\nSee ADR-001 and ADR-002. Source S1.\n',
+    'docs/adr/ADR-002.md': '# ADR-002: Not indexed\n',
+  });
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /docs\/adr\/ADR-001\.md\n[^\n]*Undefined identifier: ADR-002[\s\S]*docs\/adr\/ADR-002\.md\n/, result.output);
+  assert.match(result.output, /docs\/adr\/ADR-002\.md[\s\S]*Undefined identifier: ADR-002/, result.output);
+  assert.doesNotMatch(result.output, /Undefined identifier: ADR-001|Undefined identifier: S1\b/);
+  assert.doesNotMatch(result.output, /Duplicate definition|missing-file|missing-heading/);
+});

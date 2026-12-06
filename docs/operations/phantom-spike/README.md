@@ -172,9 +172,9 @@ The implementation must follow the [.NET engineering standards][dotnet] and reta
 [factory]: ../../agents/factory.md#plan-template
 [dotnet]: ../../engineering/dotnet.md
 [review]: ../../../.agents/skills/repo-review/SKILL.md
-[adr-012]: ../../blueprint.md#adr-012-the-oracle-is-a-per-message-ledger-joined-into-four-outcome-classes
-[adr-013]: ../../blueprint.md#adr-013-a-run-is-the-window-between-high-watermarks-recorded-before-and-after-the-load-generator
-[adr-016]: ../../blueprint.md#adr-016-component-tests-cause-outcomes-for-real-with-testcontainers-kafka-and-toxiproxy-loss-is-simulated-and-says-so
+[adr-012]: ../../adr/ADR-012.md
+[adr-013]: ../../adr/ADR-013.md
+[adr-016]: ../../adr/ADR-016.md
 [kafka-image]: https://github.com/testcontainers/testcontainers-dotnet/blob/4.16.0/tests/Testcontainers.Kafka.Tests/Dockerfile
 [proxy-image]: https://github.com/testcontainers/testcontainers-dotnet/blob/4.16.0/tests/Testcontainers.Toxiproxy.Tests/Dockerfile
 [config]: https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md

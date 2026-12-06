@@ -24,12 +24,13 @@ Apply docs/agents/factory.md "Outcome responsibility" to this role.
 | `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `.agents/skills/`, `.claude/`, `.codex/` | AGENTS.md in full; CLAUDE.md in full; the governance read set ("Governance read set" below) in place of docs/agents/factory.md, docs/agents/factory-implementation.md and docs/agents/factory-control.md in full |
 | `items/` | docs/agents/factory.md "Outcome responsibility" with its subsections, "Authority reads", "Decision log", "Item lifecycle", "Control session" "Engineering choices" and "Plan template"; docs/agents/factory-implementation.md "Standing approval"; the `plan-pr` skill's "Plan rules" |
 | `docs/engineering/` | each changed document itself |
-| .NET code or tests | docs/engineering/dotnet.md; docs/blueprint.md ADRs |
-| Terraform | docs/engineering/terraform.md; ADR-011; docs/blueprint.md ADRs |
-| Kafka client settings | docs/blueprint.md "Workloads (.NET 10, Confluent.Kafka 2.16.0 pinned)": every setting traceable to an inventory item; docs/blueprint.md ADRs |
-| `scenarios/`, `results/` | AGENTS.md verdict integrity; docs/blueprint.md ADRs |
-| `.github/workflows/` | AGENTS.md safety rules 8 and 9; docs/blueprint.md ADRs |
-| `charts/`, `infra/scripts/`, `scripts/` | docs/blueprint.md ADRs |
+| .NET code or tests | docs/engineering/dotnet.md; every ADR in `docs/adr/` |
+| Terraform | docs/engineering/terraform.md; ADR-011; every ADR in `docs/adr/` |
+| Kafka client settings | docs/blueprint.md "Workloads (.NET 10, Confluent.Kafka 2.16.0 pinned)": every setting traceable to an inventory item; every ADR in `docs/adr/` |
+| `scenarios/`, `results/` | AGENTS.md verdict integrity; every ADR in `docs/adr/` |
+| `.github/workflows/` | AGENTS.md safety rules 8 and 9; every ADR in `docs/adr/` |
+| `charts/`, `infra/scripts/`, `scripts/` | every ADR in `docs/adr/` |
+| `docs/adr/` | each changed ADR file; the ADR index in docs/blueprint.md section 4 |
 | a file that a rule elsewhere in the repository cites by name | the citing rule |
 
 ## Governance read set
