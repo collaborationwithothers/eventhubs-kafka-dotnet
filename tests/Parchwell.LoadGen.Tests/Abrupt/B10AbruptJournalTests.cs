@@ -276,7 +276,7 @@ public sealed class B10AbruptJournalTests
     {
         await using var fixture = new B10AbruptProducerTests.Fixture(diagnosticIdentity: Identity);
         fixture.ConfigureControl(); fixture.StartReports();
-        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.Runner.RunFirstAsync(B10AbruptProducerTests.Profile(), fixture.Identity, fixture.Options, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
         var valid = fixture.Journal.Frames;
         AssertUsable(valid);
         string attempt = valid.Single(frame => frame.Kind == "prepared" && frame.Data.GetProperty("arm").GetString() == "cross_restart" && frame.Data.GetProperty("ordinal").GetInt32() == 1).Data.GetProperty("attempt_id").GetString()!;
