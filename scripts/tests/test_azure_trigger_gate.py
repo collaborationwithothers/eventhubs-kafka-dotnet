@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""Tests for scripts/azure-trigger-gate.py (hard safety rule 9)."""
+
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SCRIPT = REPO / "scripts" / "azure-trigger-gate.py"
+PREFIX = "azure-trigger-gate: "
+LOGIN = "      - uses: azure/login@v2\n"
+
+
+def workflow(on, top="", job_extra="", steps="      - run: 'true'\n", more_jobs=""):
+    """The plan's `W` with the named change: one job `run` on ubuntu-24.04."""
+    return (
+        f"on: {on}\n{top}jobs:\n  run:\n    runs-on: ubuntu-24.04\n{job_extra}"
+        f"    steps:\n{steps}{more_jobs}"
+    )
+
+
+def finding(path, event, markers):
+    return f"{PREFIX}forbidden-trigger: .github/workflows/{path}: {event} with {markers}"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = pathlib.Path(self.temp.name)
+        (self.root / ".github" / "workflows").mkdir(parents=True)
+
+    def put(self, name, text):
+        path = self.root / ".github" / "workflows" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def run_gate(self, *args, root=None):
+        result = subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), *(args or ("--root", str(root or self.root)))],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        return result.returncode, result.stdout, result.stderr
+
+    def expect_findings(self, text, *lines, name="a.yml"):
+        self.put(name, text)
+        code, out, err = self.run_gate()
+        self.assertEqual((code, out), (1, ""), err)
+        self.assertEqual(err, "".join(line + "\n" for line in lines))
+
+    def expect_pass(self, text, count=1, name="a.yml"):
+        self.put(name, text)
+        code, out, err = self.run_gate()
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(out, f"{PREFIX}pass: {count} workflow files checked\n")
+
+
+class CommittedTree(Case):
+    def test_t01_committed_tree(self):
+        expected = sum(
+            1
+            for directory, _, names in os.walk(REPO / ".github" / "workflows")
+            for name in names
+            if name.lower().endswith((".yml", ".yaml"))
+        )
+        code, out, err = self.run_gate("--root", str(REPO))
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, f"{PREFIX}pass: {expected} workflow files checked\n")
+
+
+class MarkerTests(Case):
+    def test_t02_environment(self):
+        self.expect_findings(
+            workflow("pull_request", job_extra="    environment: parchwell-scenarios\n"),
+            finding("a.yml", "pull_request", "environment:parchwell-scenarios"),
+        )
+
+    def test_t03_environment_mapping_and_case(self):
+        self.expect_findings(
+            workflow("[merge_group]", job_extra="    environment: {name: Parchwell-Sweeper}\n"),
+            finding("a.yml", "merge_group", "environment:parchwell-sweeper"),
+        )
+
+    def test_t04_environment_expression(self):
+        self.expect_findings(
+            workflow("{pull_request_target: {}}", job_extra="    environment: '${{ inputs.target }}'\n"),
+            finding("a.yml", "pull_request_target", "environment:expression"),
+        )
+
+    def test_t05_other_environment_passes(self):
+        self.expect_pass(workflow("pull_request", job_extra="    environment: parchwell-wait-timer-test\n"))
+
+    def test_t06_workflow_id_token(self):
+        self.expect_findings(
+            workflow("pull_request", top="permissions: {id-token: write}\n"),
+            finding("a.yml", "pull_request", "id-token:write"),
+        )
+
+    def test_t07_job_id_token(self):
+        self.expect_findings(
+            workflow("pull_request", job_extra="    permissions: {id-token: WRITE}\n"),
+            finding("a.yml", "pull_request", "id-token:write"),
+        )
+
+    def test_t08_write_all(self):
+        for top, job in (("permissions: write-all\n", ""), ("", "    permissions: Write-All\n")):
+            with self.subTest(top=top, job=job):
+                self.expect_findings(
+                    workflow("pull_request", top=top, job_extra=job),
+                    finding("a.yml", "pull_request", "id-token:write"),
+                )
+
+    def test_t09_id_token_none_and_read_all_pass(self):
+        for top in ("permissions: {id-token: none}\n", "permissions: read-all\n"):
+            with self.subTest(top=top):
+                self.expect_pass(workflow("pull_request", top=top))
+
+    def test_t10_azure_login(self):
+        for uses in ("azure/login@v2", "Azure/Login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6", "azure/login"):
+            with self.subTest(uses=uses):
+                self.expect_findings(
+                    workflow("pull_request", steps=f"      - uses: {uses}\n"),
+                    finding("a.yml", "pull_request", "azure/login"),
+                )
+
+    def test_t11_lookalike_action_passes(self):
+        self.expect_pass(workflow("pull_request", steps="      - uses: azure/login-helper@v1\n"))
+
+    def test_t12_secrets(self):
+        for value in ("${{ secrets.AZURE_CLIENT_ID }}", "${{ secrets [ 'arm_tenant_id' ] }}"):
+            with self.subTest(value=value):
+                self.expect_findings(
+                    workflow("pull_request", steps=f"      - run: 'true'\n        env:\n          X: \"{value}\"\n"),
+                    finding("a.yml", "pull_request", "secrets:azure"),
+                )
+
+    def test_t13_other_secret_passes(self):
+        steps = (
+            "      - run: 'true'\n        env:\n"
+            "          A: ${{ secrets.GITHUB_TOKEN }}\n          B: ${{ secrets.AZUREISH }}\n"
+        )
+        self.expect_pass(workflow("pull_request", steps=steps))
+
+
+class ReusableTests(Case):
+    CALLER = workflow("pull_request", steps="      - run: 'true'\n", more_jobs="  call:\n    uses: ./.github/workflows/b.yml\n")
+    CALL_LINE = finding("a.yml", "pull_request", "reusable:./.github/workflows/b.yml")
+
+    def test_t14_local_reusable_reaching_azure(self):
+        self.put("b.yml", workflow("workflow_call", steps=LOGIN))
+        self.expect_findings(self.CALLER, self.CALL_LINE)
+
+    def test_t15_local_reusable_without_markers_passes(self):
+        self.put("b.yml", workflow("workflow_call"))
+        self.expect_pass(self.CALLER, count=2)
+
+    def test_t16_missing_callee(self):
+        self.expect_findings(self.CALLER, self.CALL_LINE)
+
+    def test_t17_loop(self):
+        self.put("b.yml", "on: workflow_call\njobs:\n  call:\n    uses: ./.github/workflows/a.yml\n")
+        self.expect_findings(self.CALLER, self.CALL_LINE)
+
+    def test_t18_other_repository_and_other_forms(self):
+        for uses in (
+            "octo-org/repo/.github/workflows/x.yml@v1",
+            "./.github/workflows/../x.yml",
+            "./.github/workflows/sub/x.yml",
+        ):
+            with self.subTest(uses=uses):
+                self.expect_findings(
+                    workflow("pull_request", more_jobs=f"  call:\n    uses: {uses}\n"),
+                    finding("a.yml", "pull_request", f"reusable:{uses}"),
+                )
+
+    def test_t26_unreadable_callee(self):
+        self.put("b.yml", "on: [\n")
+        self.put("a.yml", self.CALLER)
+        code, out, err = self.run_gate()
+        self.assertEqual((code, out), (1, ""))
+        lines = err.splitlines()
+        self.assertEqual(len(lines), 2, err)
+        self.assertEqual(lines[0], self.CALL_LINE)
+        self.assertTrue(lines[1].startswith(f"{PREFIX}unreadable: .github/workflows/b.yml: "), lines[1])
+
+
+class TriggerAndOrderTests(Case):
+    def test_t19_trigger_forms(self):
+        cases = (
+            ("merge_group", "merge_group"),
+            ("[push, Pull_Request_Target]", "pull_request_target"),
+            ("{pull_request: {types: [opened]}, workflow_dispatch: {}}", "pull_request"),
+        )
+        for on, event in cases:
+            with self.subTest(on=on):
+                self.expect_findings(workflow(on, steps=LOGIN), finding("a.yml", event, "azure/login"))
+
+    def test_t20_allowed_triggers_pass(self):
+        on = "{workflow_dispatch: {}, schedule: [{cron: '0 0 * * *'}], push: {branches: [main]}}"
+        steps = LOGIN + "      - run: 'true'\n        env:\n          X: ${{ secrets.AZURE_X }}\n"
+        self.expect_pass(
+            workflow(
+                on,
+                top="permissions: {id-token: write}\n",
+                job_extra="    environment: parchwell-scenarios\n",
+                steps=steps,
+            )
+        )
+
+    def test_t21_no_marker_passes(self):
+        self.expect_pass(workflow("[pull_request, pull_request_target, merge_group]"))
+
+    def test_t22_several_events_and_markers(self):
+        text = (
+            "on: [merge_group, pull_request]\n"
+            "jobs:\n"
+            "  x:\n    runs-on: ubuntu-24.04\n    environment: parchwell-sweeper\n"
+            "    permissions: {id-token: write}\n    steps:\n      - run: 'true'\n"
+            "  y:\n    runs-on: ubuntu-24.04\n    environment: parchwell-scenarios\n"
+            "    steps:\n      - uses: azure/login@v2\n"
+            "      - run: 'true'\n        env:\n          X: ${{ secrets.AZURE_X }}\n"
+            "  z:\n    uses: ./.github/workflows/c.yml\n"
+        )
+        markers = (
+            "environment:parchwell-sweeper,environment:parchwell-scenarios,id-token:write,"
+            "azure/login,secrets:azure,reusable:./.github/workflows/c.yml"
+        )
+        self.expect_findings(
+            text,
+            finding("a.yml", "pull_request", markers),
+            finding("a.yml", "merge_group", markers),
+        )
+
+    def test_t23_file_order_and_extensions(self):
+        text = workflow("pull_request", steps=LOGIN)
+        for name in ("b.yaml", "A.YML", "sub/c.yml", "d.txt"):
+            self.put(name, text)
+        code, out, err = self.run_gate()
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(
+            err,
+            "".join(
+                finding(name, "pull_request", "azure/login") + "\n"
+                for name in ("A.YML", "b.yaml", "sub/c.yml")
+            ),
+        )
+
+    def test_t24_ignored_files_pass(self):
+        self.put("d.txt", workflow("pull_request", steps=LOGIN))
+        code, out, err = self.run_gate()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, f"{PREFIX}pass: 0 workflow files checked\n")
+
+
+class UnreadableTests(Case):
+    def test_t25_unreadable(self):
+        cases = {
+            "invalid yaml": "on: [\n",
+            "duplicate on": "on: pull_request\non: push\njobs: {}\n",
+            "merge key": "x: &x {a: b}\non: pull_request\njobs:\n  run:\n    <<: *x\n    runs-on: u\n",
+            "top-level list": "- a\n- b\n",
+            "no on": "jobs:\n  run:\n    runs-on: u\n",
+            "on list item not a string": "on: [{a: b}]\njobs: {}\n",
+            "no jobs": "on: pull_request\n",
+            "jobs list": "on: pull_request\njobs: [a]\n",
+            "job list": "on: pull_request\njobs:\n  run: [a]\n",
+            "steps mapping": "on: pull_request\njobs:\n  run:\n    steps: {a: b}\n",
+            "steps list of strings": "on: pull_request\njobs:\n  run:\n    steps: [a]\n",
+            "environment without name": "on: pull_request\njobs:\n  run:\n    environment: {url: x}\n    steps: []\n",
+            "permissions list": "on: pull_request\npermissions: [a]\njobs:\n  run:\n    steps: []\n",
+            "job uses list": "on: pull_request\njobs:\n  run:\n    uses: [a]\n",
+        }
+        for label, text in cases.items():
+            with self.subTest(label):
+                self.put("a.yml", text)
+                code, out, err = self.run_gate()
+                self.assertEqual((code, out), (1, ""), err)
+                prefix = f"{PREFIX}unreadable: .github/workflows/a.yml: "
+                lines = err.splitlines()
+                self.assertEqual(len(lines), 1, err)
+                self.assertTrue(lines[0].startswith(prefix), lines[0])
+                self.assertTrue(lines[0][len(prefix):].strip(), lines[0])
+
+
+class CommandLineTests(Case):
+    def test_t27_no_workflow_directory(self):
+        with tempfile.TemporaryDirectory() as empty:
+            code, out, err = self.run_gate(root=empty)
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, f"{PREFIX}error: no workflow directory\n")
+
+    def test_t28_usage_error(self):
+        code, out, _ = self.run_gate("--unknown")
+        self.assertEqual((code, out), (2, ""))
+
+
+class WiringTests(unittest.TestCase):
+    def test_t29_wiring(self):
+        text = (REPO / ".github" / "workflows" / "dotnet-verification.yml").read_text(encoding="utf-8")
+        start = text.index("      - name: Check Azure workflow triggers\n")
+        self.assertEqual(text.count("      - name: Check Azure workflow triggers\n"), 1)
+        end_marker = "      - name: Test the verifier test gate\n"
+        end = text.index(end_marker)
+        self.assertLess(start, end)
+        block = text[start:end]
+        self.assertIn("      - name: Test the Azure trigger gate\n", block)
+        for forbidden in ("GH_TOKEN", "secrets.", "env:"):
+            self.assertNotIn(forbidden, block)
+        job = text.index("  dotnet-verification:\n")
+        next_job = text.index("  lifecycle-verification:\n")
+        self.assertTrue(job < start < end < next_job)
+        before = text[job:start]
+        self.assertTrue(before.rstrip("\n").split("\n      - name: ")[-1].startswith("Check every test project passed"))
+
+
+if __name__ == "__main__":
+    unittest.main()
