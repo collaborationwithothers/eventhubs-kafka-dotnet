@@ -400,7 +400,8 @@ def start():
             prior_counts = read_json(prior / "counts.json") if (prior / "counts.json").exists() else None
             prior_forward = read_json(prior / "forward-status.json") if (prior / "forward-status.json").exists() else None
             prior_incomplete = (
-                prior_counts is None or prior_forward is None
+                bool(old.get("terminal_gap_reason"))
+                or prior_counts is None or prior_forward is None
                 or bool(prior_counts.get("incomplete"))
                 or bool(prior_forward.get("failed"))
                 or not prior_forward.get("project_verified")
@@ -592,22 +593,54 @@ def lifecycle(kind):
     native_id, reason = _lifecycle_input(kind)
     os.umask(0o077)
     if kind == "end":
-        missing_path = state_dir()
-        if not (missing_path / "session.json").exists():
-            secure_dir(state_base())
-            secure_dir(missing_path)
-            write_json(missing_path / "receipt.json", _blank_receipt(
-                "listener_unavailable", digest(native_id), missing_path.name, reason,
-            ))
-            return 0
+        session_path = state_dir()
+        secure_dir(state_base())
+        secure_dir(session_path)
+        with (session_path / "start.lock").open("a") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            manifest_file = session_path / "session.json"
+            if not manifest_file.exists():
+                earlier_file = session_path / "receipt.json"
+                if earlier_file.exists():
+                    earlier = read_json(earlier_file)
+                    if (earlier.get("session_sha256") != digest(native_id)
+                            or earlier.get("hosted_session_sha256") != session_path.name
+                            or earlier.get("complete_local")):
+                        raise CaptureError("scope_mismatch")
+                write_json(session_path / "receipt.json", _blank_receipt(
+                    "listener_unavailable", digest(native_id), session_path.name, reason,
+                ))
+                return 0
+            manifest = read_json(manifest_file)
+            if (manifest.get("session_sha256") != digest(native_id)
+                    or manifest.get("hosted_session_sha256") != session_path.name
+                    or (session_path / "scope-mismatch").exists()
+                    or manifest.get("segment") not in {1, 2}):
+                raise CaptureError("scope_mismatch")
+            path = segment_path(session_path, manifest["segment"])
+            if not (path / "segment.json").exists():
+                _append_lifecycle(session_path, manifest["segment"], kind, reason)
+                try:
+                    result = _receipt_data(manifest, session_path, reason, "listener_unavailable")
+                except (CaptureError, OSError, ValueError, KeyError, TypeError):
+                    result = _blank_receipt(
+                        "listener_unavailable", digest(native_id), session_path.name,
+                        reason, manifest.get("source_commit"),
+                    )
+                manifest["terminal_gap_reason"] = manifest.get("terminal_gap_reason") or "listener_unavailable"
+                write_json(manifest_file, manifest)
+                write_json(session_path / "receipt.json", result)
+                return 0
+            manifest, path, receipt = _lifecycle_scope(native_id)
+            _append_lifecycle(session_path, manifest["segment"], kind, reason)
+            _end_receipt(manifest, path, receipt, reason)
+        return 0
     manifest, path, receipt = _lifecycle_scope(native_id)
     session_path = path.parent
     with (session_path / "start.lock").open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
         manifest, path, receipt = _lifecycle_scope(native_id)
         _append_lifecycle(session_path, manifest["segment"], kind, reason)
-        if kind == "end":
-            _end_receipt(manifest, path, receipt, reason)
     return 0
 
 
@@ -673,7 +706,7 @@ def _receipt_data(manifest, session_path, terminal_reason, failure=None):
     pending = (batches - sum(sent) if batches is not None and all(
         isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in sent
     ) and batches >= sum(sent) else None)
-    reason = failure
+    reason = manifest.get("terminal_gap_reason") or failure
     if reason in {None, "drain_incomplete"}:
         if any(value is not None and value.get("failed") for value in forward_values):
             reason = "forwarding_failed"
@@ -727,6 +760,9 @@ def _end_receipt(manifest, path, receipt, terminal_reason):
             reason, manifest.get("session_sha256"), manifest.get("hosted_session_sha256"),
             terminal_reason, manifest.get("source_commit"),
         )
+    if result["reason"] not in {None, "native_terminal_missing"}:
+        manifest["terminal_gap_reason"] = manifest.get("terminal_gap_reason") or result["reason"]
+        write_json(session_path / "session.json", manifest)
     write_json(session_path / "receipt.json", result)
 
 
