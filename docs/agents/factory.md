@@ -218,6 +218,7 @@ Configurations: <settings varied, one line each>
 Fault injected: <none, or which harness capability>
 Measures: <metrics, verifier counts, KQL queries>
 Repeats: <at least 5 per configuration>
+Repeat timeline: <for each configuration, the timeline of one repeat from member start to verify, with each wait, kill, restart and load window in seconds, set against the verifier completion and counting rules it must meet, each cited by file and line>
 Harness changes needed: <none, or the capability to add>
 Enforced checks: <for a component that validates or rejects input, a numbered list of every check it enforces; "none" otherwise>
 Expected outcome file: scenarios/<ID>/expected.yaml (approved with this plan)
