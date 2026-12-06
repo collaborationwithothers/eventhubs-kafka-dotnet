@@ -1,0 +1,704 @@
+Revision: 1
+
+First revision. Written in parallel with the C02 pull requests of #806 under [#794 decision 7465075226](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7465075226); it is revised once those pull requests merge, where they change what it plans.
+
+# c07-run: C07 scenario, workflow, verifier and rehearsal
+
+This plan covers C07 ("Eager versus `cooperative-sticky` assignment under bursts") as one ordered set of five pull requests: `c07-member`, `c07-scenario`, `c07-workflow`, `c07-verifier` and `c07-rehearsal`. Together they let one rehearsal and then one dispatch of `scenario.yml` run five repeats of each configuration, in which a second subject instance joins while the first still runs and the first then leaves, under a load burst, and let the verifier report how many partitions the witness gave up and how long it stopped processing. No pull request dispatches anything or publishes a result.
+
+Each C07 pull request builds on the matching C02 pull request of the approved [c02-run plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463064178) (revision 3, `items/806/plan-c02-run.md` at `a231dab7e796eeb3ec49492ccfeac56949b54db7`), which is not on `main` yet. The expected outcome, every hypothesis, decision rule, threshold and verdict rule, the time limits and capacities, the workflow change, the mutation route, every dispatch and two deployment risks are Hari's; section 11 lists them, and this plan decides none of them.
+
+Base commit: `main` at `141da5f81822ca7e856ed84c6234617529369e6e`. Every repository citation below is read at that commit unless another ref is named. "C02 plan" means `items/806/plan-c02-run.md` at `a231dab7e796eeb3ec49492ccfeac56949b54db7`; "PR 809" means the open `c02-member` pull request at head `e8d4ed05e6cbabc4d7f2a56caa0cdf133e22ecc7`.
+
+## 1. Goal and authority
+
+Goal. After the five pull requests merge, a rehearsal of C07 passes on the merged `main` commit, and a dispatch of `.github/workflows/scenario.yml` with scenario `C07` runs five repeats of C0 (every member at the baseline `partition.assignment.strategy` `range,roundrobin`) and five of C1 (every member at `cooperative-sticky`). In each repeat the witness and the first subject instance start together; 60 s after the start line the workflow confirms the first instance still runs and starts the second subject instance as a new Job; 180 s after the start line it deletes the first instance's pod, which leaves with `Close`. All of this falls inside a 240 s burst of 30 messages per second. The verifier judges the three members, times the takeover of the first instance's partitions, and reports how many partitions the witness gave up and the longest time it processed nothing, around the join and around the leave. Today none of this runs:
+- No `scenarios/C07/` exists, and the consumer path admits C01, C03, C04, C06, C10 and C18 only (C02 plan section 2 cites each list; the C02 pull requests add C02).
+- The override policy admits `partition.assignment.strategy` only as an omission, for C08 only (`src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs` line 145), and the worker rejects the key as `consumer_setting_not_supported` (`src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingPlan.cs` lines 44 to 49).
+- Three places read an `assigned` row as a member's whole holding, which is wrong under `cooperative-sticky`, where Confluent.Kafka passes "an incremental assignment - are in addition to those already being consumed from" (S56): the verifier's `Held` (`src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` lines 154 to 158: `if(row.Event=="assigned")held=new HashSet<int>(row.Partitions??[])`), the workflow's readiness check (`infra/scripts/phase/consumer_repeat.py` lines 1279 to 1296: the last `partition_event` row only), and the worker's in-memory set (`ConsumerProcessingWorker.cs` line 220: `held.Clear(); held.UnionWith(partitions)`).
+- The takeover rules look for one `assigned` row that holds every partition the stopped instance held (`ConsumerJudgement.cs` lines 337 to 343 and 268 to 278), so a takeover split between two members, or across incremental rows, reads `no_reassignment`.
+- No workflow path starts a subject instance while another runs: a later instance reuses the first's Job name and starts only after the first has ended and its Job is deleted (`consumer_repeat.py` lines 832 to 873 and 957 to 1016), and the chart admits only the modes `consumer-subject` and `consumer-witness` (`charts/parchwell/templates/jobs.yaml` line 7).
+- Nothing in the verifier counts revoked partitions or measures a pause in processing (`ConsumerJudgement.cs`: the only time arithmetic on processed rows is C03's at line 201).
+
+Authority, in creation order (catch-up of #810 and its parent #794 on 2026-12-06 with `scripts/issue-context.py catchup --issue 810 --role planning --parent 794` and `scripts/decision-log.py --issue 810 --issue 794`, both exit 0):
+- The issue body of #810: split entry 3 of #794 ("C07: assignor setting, incremental holdings, burst stage, revoked and gap measures, overlap for the broker-side half of K-22, rehearsal, verifier, scenario and expected outcome"); predecessor #802 merged; the question; plan on top of the C02 plan and state each dependency on a C02 change not on `main` as a predecessor of the affected pull request; settle three open points (every use of partition-event rows in the verifier, whether the consumer path accepts a multi-stage profile, how the rehearsal can drive the overlap); carry the `Repeat timeline:` field; add C07 to the rehearsal runner, `REHEARSAL_GATED` and the rehearsal workflow's input before its first dispatch; the expected outcome, hypotheses, decision rules, verdict, every dispatch and every protected-path merge are Hari's; open points go under "Open questions for Hari".
+- [Decision 7465080194](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/810#issuecomment-7465080194) on #810 links and adopts, as written on #794: [7460439937](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7460439937) (the standing decision [#499 7234963031](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/499#issuecomment-7234963031), all four points); [7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530) (point 4: K-22's broker-side half tested in C07 with overlapping Jobs, the Deployment controller half stated as not tested; point 6: rehearsal entry before the first dispatch; point 7: the narrowing); [7461431864](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461431864) (the #794 label is the label point 1 of the standing decision reads for this issue); [7465075226](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7465075226) (planned now, in parallel with the C02 pull requests, with #802 as the only predecessor).
+- [#794 decisions 7461409221](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461409221) and [7461519041](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461519041) are not adopted on #810; context only.
+- docs/adr/ADR-022.md: the decision (lines 16 to 62), Amendment 1 (lines 64 to 105: "Stop", "Subject instances", "Members", "Consumer errors", "Rebalance count", "Takeover timing", "Configuration fidelity") and Amendment 2 (lines 107 to 146): "Group settings" (every C07 member runs the configuration's settings), "Holdings" (cooperative `assigned` rows add, eager rows replace, every holdings rule reads them this way, "Takeover timing" included), "Overlap" (the second instance starts J seconds after the start line while the first runs; T later than J; at most two subject instances at once), "Configuration fidelity", "Invalid run" (lines 127 to 139), and the K-22 consequence (line 142). docs/blueprint.md section 12: the C07 row (line 640) and its fold note (line 751).
+
+Evidence, not authority: [proposal revision 1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7460519809) (C07 rows); the C02 plan (approved for #806, not for #810: this plan reuses its contracts by citation and changes none of them); `results/C04/2026-12-06.md` line 11 (each later C04 subject instance was assigned partitions 33.336 to 47.791 s after it registered, on Event Hubs, eager, dynamic).
+
+Approval route. Under docs/agents/factory.md "Control session" "Plan approval", this plan is reserved to Hari: its files include protected paths (`expected.yaml`, `Parchwell.Verifier*/`, `/.*/` for the workflows, `*.csproj`, `/scripts/` for `run-mutation-tests.py`), it changes files under `/scenarios/` (reserved item 9), and it names runs of `scenario.yml`, which reaches Azure (reserved item 4). Point 1 of the standing decision approves a revision only when its newest fresh check states `Blocking findings: none` and section 11 states `None`. Section 11 does not state `None`, so this revision goes to Hari.
+
+## 1a. Plan template
+
+```
+Item: C07 Eager versus cooperative-sticky assignment under bursts
+Hypothesis: proposed in 3B.1 for Hari's decision (section 11, Q1): H1 the witness gives up no partition at the leave in C1; H2 it gives up some but not all at the join in C1; H3 it gives up every partition it holds at the join and some at the leave in C0; H4 its longest pause in processing around the leave is shorter in C1 than in C0; H5 the same around the join.
+Decision rules: 3B.1 as Hari decides, written into scenarios/C07/expected.yaml.
+Configurations: C0 every member at the baseline partition.assignment.strategy range,roundrobin; C1 every member at cooperative-sticky; every other setting at the baseline in both.
+Fault injected: the workflow starts the second subject instance 60 s after the start line while the first runs (ADR-022 Amendment 2 "Overlap"), and deletes the first instance's pod 180 s after the start line; it leaves with Close (Amendment 1 "Stop").
+Measures: reassignment, overlap_assigned_before_stop, witness_held_at_start, witness_revoked, witness_gap (3D.3), and the stop keys of C18 (docs/operations/verifier-contract.md).
+Repeats: 5 per configuration.
+Repeat timeline: below.
+Harness changes needed: the assignor setting and every-member settings (3A), the burst profile (3A.1), the overlapping Job (3C), cooperative holdings in the readiness check, worker and verifier (3A.4, 3C.2, 3D.2), the verifier keys (3D.3), the rehearsal overlap (3E).
+Enforced checks: none new beyond the extensions listed in section 4; one new invalid-run reason, consumer_overlap_unconfirmed, implements ADR-022 Amendment 2's overlap condition (3D.4).
+Expected outcome file: scenarios/C07/expected.yaml (approved with this plan, as Hari decides)
+```
+
+Repeat timeline (C0 and C1 are the same; only the members' assignor differs). Times are from the subject's apply unless stated; bounds are configured caps, not measurements.
+- S1, S2: render (bound 120 s) and apply (bound 60 s) the first subject instance, then the witness (`consumer_repeat.py` lines 424 to 425 and 1115 to 1132). Each member's 900000 ms window starts at its own `Subscribe` (3A.1; ADR-022 "Stop and observation boundary").
+- S3: readiness polls the member records every 5 s, capped at 300 s from the witness apply (lines 42 to 43), until both members' replayed holdings (3C.2) are disjoint and cover partitions 0 to 31. The start snapshot is taken in S4 (`StartLineHandler.cs` lines 31 to 53).
+- S3a: read the first instance's one running pod (bound 30 s, line 95), start its pod watch and log stream (lines 540 to 562), and render the overlap Job to its own file (3C.2 O1).
+- S4: the start line (Job deadline 150 s, line 92). `start_line_returned_at` is the runner time when S4 returns (lines 564 to 567); the overlap and the stop are both scheduled from that one value (3C.2 O2).
+- S4o: at `start_line_returned_at` + 60 s, read the first instance's pod (bound 30 s) and, when it is still running, apply the overlap Job (bound 60 s), on its own thread while S5 runs (3C.2 O3). The second instance then registers, subscribes and joins. C04's later instances were assigned 33.336 to 47.791 s after they registered (`results/C04/2026-12-06.md` line 11); the time from apply to registration is not measured (D2).
+- S4a: at `start_line_returned_at` + 180 s, delete the first instance's pod (`--wait=false`, bound 60 s, line 97) on the stop thread, as C18 does with 60 s (lines 564 to 579). The 120 s from S4o to S4a is a policy value: it is meant to let the join rebalance finish before the leave; `overlap_assigned_before_stop` (3D.3) records whether it did, and the decision rules count only repeats where it did.
+- S5: the load generator (Job deadline 1140 s, line 93) offers 30 messages per second for 240 s (`scenarios/profiles/c07-consumer.yaml`, 3A.1; one attempt is one message, `WorkloadGenerator.cs` lines 128 to 157). S4o and S4a fall inside the load when the load starts within 60 s of the start line (inference: the C18 repeat put its 60 s stop inside a 150 s load, `results/C18/2026-11-29.md`). With 100 ms of processing per message one member processes at most 10 messages per second, so 30 per second exceeds what two members can process and the members keep a backlog through both rebalances (arithmetic from the profile, not a measurement; the record append adds time to each message, not measured, ADR-022 "Consequences").
+- S6: wait for the first instance (remaining of 1800 s from its apply, line 91, plus the 90 s margin, line 57), collect (210 s, line 58); note `s6_ended_at`. S6o: wait for the overlap instance, anchored to its own apply as the C06 successor's is (lines 920 to 921), collect, delete and confirm. S7: the witness, whose window ends about 900 s after its `Subscribe`.
+- Stop evidence: the watch and log stream stop (25 s, line 96) and `pod-stop.json` is written; the end is confirmed only when a `terminated` event of the first pod's uid arrived after the delete and no later than `s6_ended_at` (lines 587 to 602).
+- S8: verify (Job deadline 750 s, line 94), completion deadline 30000 ms. Against the verifier's rules: every partition's committed frontier must reach its end offset E[p] (ADR-022 "Completion"). The load is 7200 messages; the backlog drains after the load ends with two members. Estimate, 2026-12-06, from the profile and the processing delay only: drained between about 345 s and 525 s after the start line, for a processing time per message of 100 ms to 150 ms; the 900 s window leaves the witness's close, which commits, after that. The window bound is 1620000 ms (`docs/operations/consumer-workflow.md` line 91).
+- Configured worst case of one repeat: `worst_case_seconds('C07')` is computed by the implementer from the formula at lines 142 to 197 with the overlap steps added (3C.2 O6); this plan bounds it at 6600 s, the reserve proposed in section 11 Q2.
+
+## 2. Scope
+
+An ordered set of five pull requests under docs/agents/factory.md "Item lifecycle" step 3 "Split by scope". Each merges green on its own. Merge order: `c07-member`, `c07-scenario`, `c07-workflow`, `c07-verifier`, `c07-rehearsal`, as for C02 and for the same reason: the rehearsal runs the verifier. Each touches a protected path, so Hari merges each.
+
+Predecessors (issue body; [decision 7465075226](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7465075226)). Each C07 pull request is built only after the C02 pull request it names has merged, because it extends what that pull request adds:
+- `c07-member` after `c02-member` (PR 809): the `EveryMemberSettings` flag on `ConsumerProcessingDefinition` and its use in the worker plan source and the loader (PR 809, `src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs`), and the integer-with-omission form of the override entries.
+- `c07-scenario` after `c02-scenario`: the load generator admission list and its tests.
+- `c07-workflow` after `c02-workflow`: C02 in `SCENARIOS`, `STOP_SCENARIOS`, `REHEARSAL_GATED`, the archive lists and `scenario.yml`.
+- `c07-verifier` after `c02-verifier`: the verifier's use of `EveryMemberSettings` (C02 plan 3D.2), the C02 keys, and the C02 receipt rule in `c5_runtime.py` (C02 plan 3D.7), which the C07 rule extends (3D.7).
+- `c07-rehearsal` after `c02-rehearsal`: the pod-delete form, the emulated watch and log stream (C02 plan 3E.2).
+
+Line numbers below are at the base commit. Where a C02 pull request changes the same lines first, the implementer applies the C07 change at the same member or list as it stands after that merge.
+
+### 2.1 Pull request 1: `c07-member`
+
+Files allowed to change:
+1. `scenarios/C07/scenario.yaml` (new; 3A.1 byte for byte) and `scenarios/profiles/c07-consumer.yaml` (new; 3A.1 byte for byte).
+2. `src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs`: one new constructor and line 145 (3A.2); `src/Parchwell.Scenarios/Resolution/ScenarioResolver.cs` only if 3A.2's omission test fails without a change there.
+3. `src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` and `src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs` (3A.3).
+4. `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingPlan.cs` (accepted keys), `ConsumerProcessingOptions.cs` line 27, `ScenarioConsumerProcessingPlanSource.cs` (admission, `RecordsConsumerErrors`, doc comment), `ConsumerProcessingWorker.cs` `PartitionEvent` (lines 217 to 230) only (3A.4).
+5. `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj`: one `Content` line for `scenarios/C07/scenario.yaml` and one for `scenarios/profiles/c07-consumer.yaml`, in the form of the C18 lines.
+6. `charts/parchwell/templates/_consumer.tpl`, `charts/parchwell/templates/jobs.yaml`, `charts/parchwell/values.schema.json`, `charts/parchwell/tests/test_consumer_chart.py` (3A.5).
+7. Tests: `tests/Parchwell.Kafka.Tests/Configuration/ScenarioOverrideMetadataTests.cs`; `tests/Parchwell.Scenarios.Tests/` (one new file `C07ConsumerProcessingDefinitionTests.cs`, and existing consumer definition tests under the fixture rule of section 5); `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/` (`ConsumerProcessingWorkerTests.cs`, the every-member plan source tests that PR 809 adds, and one new file `CooperativePartitionEventTests.cs`); `tests/Parchwell.ArchitectureTests/DeploymentContracts/EnrichmentScenarioPackagingTests.cs` and `ChartContractTests.cs`.
+8. `docs/operations/scenario-contract.md` and `docs/operations/chart-contract.md` (3A.6).
+9. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, only by what `renew` writes under 3A.7.
+
+### 2.2 Pull request 2: `c07-scenario`
+
+1. `scenarios/C07/expected.yaml` (new, protected; 3B.1 as Hari decides, byte for byte).
+2. `src/Parchwell.LoadGen/Run/Input/LoadGenHostOptions.cs` (admission list and summary comment) and `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj` (two `Content` lines, as in 2.1 item 5).
+3. `tests/Parchwell.LoadGen.Tests/Host/C03AdmissionTests.cs`: the C07 cases of 6.2.
+4. `docs/operations/consumer-workflow.md` line 1: "C07 has its scenario and load generator input; its workflow admission, verifier and rehearsal come with pull requests 3 to 5 of the C07 split." appended as one sentence.
+5. `c5-runtime-qualification.json`, only by what `renew` writes under 3A.7.
+
+### 2.3 Pull request 3: `c07-workflow`
+
+1. `.github/workflows/scenario.yml` (protected; hard safety rule 8), only at the places 3C.1 gives, as Hari decides (section 11 Q3).
+2. `infra/scripts/lifecycle/check-offline.sh` (the pinned options list, at the place 3C.1 gives C07 in the workflow).
+3. `infra/scripts/phase/phase.py`: `SCENARIOS`, `CONSUMER_SCENARIOS`, the stop-verify pair (lines 713 and 726) and its overlap pair (3C.2 O5), `job_name` only if the mode alone does not give the overlap Job its name, `REHEARSAL_GATED` and its comment.
+4. `infra/scripts/phase/consumer_repeat.py` (3C.2).
+5. `infra/scripts/lifecycle/lifecycle.sh`, only at the `collect-job` destination check (lines 289 to 300), and only if it rejects collecting the overlap Job under its own name.
+6. `infra/scripts/phase/archive.py` and `infra/scripts/phase/archive_pack.py` (3C.4).
+7. Tests: `infra/scripts/phase/tests/test_workflow.py`, `test_phase.py`, `test_consumer_repeat.py` (a C07 test class, the C07 budget pins, and the readiness cases of 6.3), `test_archive_consumer.py`, `test_archive_config.py`, `test_archive_pack.py`, and any test that pins a list this pull request extends, under the fixture rule.
+8. `docs/operations/consumer-workflow.md` (C07 in each list; the overlap step in "Order of one repeat"; the `overlap-start.json` keys) and `docs/operations/archive-smoke.md` (one C07 paragraph, in the C02 paragraph's form); `docs/operations/rehearsal.md` one sentence: "C07 is gated from pull request 3 of the C07 split; until pull request 5 merges, its rehearsal cannot pass, so no C07 dispatch can start."
+
+### 2.4 Pull request 4: `c07-verifier`
+
+1. `src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs`, `ScenarioConsumerVerificationPlanSource.cs`, `ConsumerArtifactCodec.cs` and `ConsumerArtifactReader.cs` (admission lists and doc comments; 3D.1).
+2. `src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` (3D.2, 3D.3, 3D.4) and `src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs` (passing the overlap options into the judgement request).
+3. `src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs` (predicate, key array and validator, placed after `RebalanceNames` and the C02 array, as C02 plan 3D.3 places its own); `src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs` (admission); `src/Parchwell.Verifier/VerifierHostOptions.cs` and `VerifierHostOptionsValidator.cs` (the two overlap options and messages).
+4. `src/Parchwell.Verifier/Parchwell.Verifier.csproj`: `Content` lines for the two C07 scenario files.
+5. Tests under `tests/Parchwell.Verifier.Tests/`: new files `Consumer/ConsumerCooperativeJudgementTests.cs` and `Consumer/ConsumerOverlapJudgementTests.cs`; C07 cases in `Consumer/PhaseWireConsumerTests.cs`, `Consumer/HostOptionsTests.cs`, `Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs`, `Judge/ConsumerPhaseJudgeTests.cs`, `Host/ConsumerJudgeOptionsTests.cs`; `Consumer/ConsumerHeldSetBoundaryTests.cs` only for the `Held` signature (fixture rule).
+6. `docs/operations/verifier-contract.md` (3D.5).
+7. Mutation files, only as 3D.6 sets: `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py`, `test_c5_runtime.py`, `c5-runtime-qualification.json`; `scripts/run-mutation-tests.py` (`SLOW_FIRST`, ordering only); `tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py` only in the three typed cohorts of `ConsumerPhaseEvidence.cs`; `tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json` only in commit S7 and removed in the commit after it; `docs/operations/verifier-mutation.md` (one section, "C07 measurement of two consumer targets") and `docs/operations/verifier-c5-sizing.md` (the "Current campaign" paragraph names the C07 campaign; the C02 paragraph moves under "Earlier consumer-verifier sizing runs").
+
+### 2.5 Pull request 5: `c07-rehearsal`
+
+1. `infra/scripts/phase/rehearsal.py` (3E.2).
+2. `.github/workflows/scenario-rehearsal.yml` (protected): the option `- C07` in the `scenario` input, and nothing else. Decided by [#794 decision 7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530) point 6.
+3. `infra/scripts/phase/tests/test_rehearsal.py` and `test_workflow.py` (the rehearsal options).
+4. `docs/operations/rehearsal.md` (3E.3).
+
+Paths that must not change in any of the five: `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `results/`, every `expected.yaml` other than `scenarios/C07/expected.yaml`, every `scenario.yaml` other than `scenarios/C07/scenario.yaml`, every existing file under `scenarios/profiles/`, `src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` (it already pins `partition.assignment.strategy` `range,roundrobin` tagged C07, line 147), `FrozenInventory.cs`, `KafkaSettingKeys.cs` (the key is at line 228), `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs` (the `partition_event` row already writes exactly the callback's partitions, lines 90 to 95), `docs/blueprint.md`, `docs/adr/`, every workflow under `.github/workflows/` other than `scenario.yml` (in `c07-workflow`) and `scenario-rehearsal.yml` (in `c07-rehearsal`), the mutation coordinator and companion workflows, `AGENTS.md` and `CLAUDE.md`. `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/`, `src/Parchwell.Kafka/` and `charts/` change only in `c07-member`; `src/Parchwell.LoadGen/` only in `c07-scenario`; `src/Parchwell.Verifier*/` only in `c07-verifier`; `infra/scripts/phase/rehearsal.py` only in `c07-rehearsal`.
+
+## 3. External contracts
+
+### 3A. `c07-member`
+
+#### 3A.1 Exact content of `scenarios/C07/scenario.yaml` and `scenarios/profiles/c07-consumer.yaml`
+
+The values marked in section 11 Q2 (window, stop and overlap times, profile) are proposals for Hari; the implementer commits the content as approved.
+
+```yaml
+schema_version: 1
+id: C07
+baseline: Parchwell.Kafka
+roles:
+  - LoadGenProducer
+  - EnrichmentConsumer
+  - VerifierConsumer
+profile: profiles/c07-consumer.yaml
+
+configurations:
+  C0: {}
+  C1:
+    EnrichmentConsumer:
+      partition.assignment.strategy: cooperative-sticky
+
+fault:
+  live: {kind: none}
+  component: {kind: none}
+
+repeats: 5
+
+gate: {kind: none}
+
+measures:
+  - {id: ledger.delivery_error_code, role: LoadGenProducer}
+  - {id: client.fatal_error, role: LoadGenProducer}
+  - {id: verifier.ok, role: VerifierConsumer}
+  - {id: verifier.loss, role: VerifierConsumer}
+  - {id: verifier.phantom, role: VerifierConsumer}
+  - {id: verifier.reported_failure, role: VerifierConsumer}
+  - {id: verifier.duplicate, role: VerifierConsumer}
+  - {id: verifier.reorder, role: VerifierConsumer}
+
+consumer_processing:
+  window_ms: 900000
+  completion_deadline_ms: 30000
+  configurations:
+    C0:
+      stop: {after_start_line_ms: 180000, shutdown_mode: close}
+      overlap: {after_start_line_ms: 60000}
+      subject_instances: 2
+    C1:
+      stop: {after_start_line_ms: 180000, shutdown_mode: close}
+      overlap: {after_start_line_ms: 60000}
+      subject_instances: 2
+```
+
+```yaml
+schema_version: 1
+id: c07-consumer
+seed: 1407
+tenants:
+  - {id: tenant01, weight: 1}
+documents_per_burst: 2000
+payloads:
+  uploaded:
+    - {size_bytes: 1024, weight: 1}
+  ocr-started:
+    - {size_bytes: 1024, weight: 1}
+  ocr-finished:
+    - {size_bytes: 1024, weight: 1}
+  classified:
+    - {size_bytes: 1024, weight: 1}
+  indexed:
+    - {size_bytes: 1024, weight: 1}
+stages:
+  - {id: burst30, offered_attempts_per_second: 30, duration_seconds: 240}
+consumer:
+  processing_delay_ms: 100
+```
+
+Why these values:
+- C0 names nothing: the baseline is `range,roundrobin` (`BaselineSettingsCatalog.cs` line 147), and the resolver rejects an override equal to the baseline as `no_op_override` (`ScenarioResolver.cs` lines 110 to 111). C1 names only the assignor. librdkafka says cooperative and eager strategies "must not be mixed" (S6 line 130), and every C07 member runs the configuration's settings (ADR-022 Amendment 2 "Group settings"), so no group mixes them.
+- The multi-stage question of the issue body: the consumer path accepts any nonempty stage list (`ProfileReader.cs` lines 148 to 176; `WorkloadGenerator.ValidateShape` lines 176 to 212; no consumer-path reader inspects the stages), and the verifier result codec rejects a `stages` array longer than 4 (`VerifierResultCodec.cs` line 533). One stage is enough here: the burst is the whole load, so both rebalances fall inside it. A second, quieter stage would add no evidence the decision rules read.
+- 1024-byte payloads keep the burst's ingress at about 30 KB/s (arithmetic), so the burst loads the members' processing, not Event Hubs' throughput, which this item does not test.
+- 100 ms processing, as C04's profile (`scenarios/profiles/c04-consumer.yaml`): 10 messages per second per member at most (arithmetic), so 30 per second keeps a backlog with two or three members.
+- 30 per second for 240 s gives 7200 messages; each member appends at most about 7200 processed rows, below 50,000 appends per blob (ADR-022 "Durability").
+- J = 60000 ms and T = 180000 ms: the 120 s between them is more than the 33.336 to 47.791 s from registration to assignment that C04 observed for a dynamic joiner on Event Hubs (`results/C04/2026-12-06.md` line 11), plus the unmeasured time from apply to registration (D2).
+- No `debug` contexts, for the reason in C02 plan 3A.1 (the C04 witness log was truncated at 1048576 bytes in 9 of 10 repeats).
+
+#### 3A.2 Override policy
+
+A new constructor of `KafkaScenarioOverrideSetting`: a string entry with allowed values and omission inventory IDs, in the form of the string constructor (lines 41 to 55) plus `omissionInventoryIds`, setting `ValueKind = String` and `OmissionInventoryIds`. Line 145 becomes:
+`new(KafkaSettingKeys.PartitionAssignmentStrategy, ["cooperative-sticky"], [KafkaClientRole.EnrichmentConsumer], ["C07", "C08"], ["C08"], [NativeConfiguration, NativeSource]),`
+The only allowed value is `cooperative-sticky`; S6 line 130 lists `range`, `roundrobin` and `cooperative-sticky`. C08 keeps its omission. The entry count is unchanged. The resolver omits a key when `value == "omit" && setting.OmissionInventoryIds.Contains(definition.Id)` whatever its kind (`ScenarioResolver.cs` lines 64 to 65); if a test of 6.1 T1-1 shows the string check (lines 77 to 78) runs first for an omitted string key, the implementer orders the checks so `omit` resolves for C08 and changes nothing else in the resolver.
+
+#### 3A.3 Loader
+
+`ConsumerProcessingDefinitionReader.cs`:
+- C07 is its own item kind, read by a new `ReadOverlapEntry`. Each configuration entry has exactly the keys `stop`, `overlap` and `subject_instances`. `stop` is read as for C18 and C02, with the literal `after_start_line_ms` 180000 for C07 and `shutdown_mode` `close` for C0 and C1. `overlap` has exactly the key `after_start_line_ms`, the plain scalar 60000. `subject_instances` is the plain scalar 2. A missing or extra key gives `consumer_processing_shape`; another literal gives `consumer_processing_literal`, at the path of the key, as for the other entries.
+- The window literal for C07 is 900000; the deadline 30000.
+- `ExpectedOverrides` gains `("C07", "C1") => ["EnrichmentConsumer:partition.assignment.strategy=cooperative-sticky"]`; C07 C0 falls to `_ => []`.
+- `EveryMemberSettings` (PR 809) is true for C02 and C07 and false for every other item. Its doc comment names both.
+- `ConsumerProcessingDefinition` gains `Overlaps`, an `init` dictionary of a new record `ConsumerOverlapDeclaration(int AfterStartLineMs)`, holding C07's two entries and empty for every other item; `Stops` and `SubjectInstances` hold C07's entries. Doc comments name C07 where they list the items that fill each dictionary.
+
+#### 3A.4 Worker
+
+- `ConsumerProcessingPlan.cs`: the accepted-key switch gains `"partition.assignment.strategy" => value is "cooperative-sticky"`. Any other value of that key throws `consumer_plan_invalid`, as an out-of-range integer does (line 51). Any other key stays `consumer_setting_not_supported`.
+- `ConsumerProcessingOptions.cs` line 27 and `ScenarioConsumerProcessingPlanSource.cs` admit C07. `RecordsConsumerErrors` is true for C07. With `EveryMemberSettings` true, the witness and both subject instances carry `{"partition.assignment.strategy": "cooperative-sticky"}` in C1 and an empty map in C0 (PR 809's rule, unchanged).
+- The overlap instance is a subject (3A.5: its `Role` is `subject`); the worker needs no other knowledge of the overlap. The stop applies to whichever subject instance's pod the workflow deletes; the worker's stop path is unchanged.
+- `ConsumerProcessingWorker.PartitionEvent` (lines 217 to 230): WHEN the consumer's effective `partition.assignment.strategy` is `cooperative-sticky`, THEN an `assigned` callback adds its partitions to `held` (`UnionWith`) without clearing it; otherwise it clears and adds, as today. The row written is unchanged. This keeps the in-memory set right for the pause path (lines 266 to 277, 290 to 294), which C07 does not use; it changes no row.
+- The worker sets only the `Action` handler variants (`ConsumerProcessingHandlers.cs` lines 22 to 27). Confluent.Kafka throws when a `Func` revoked or lost handler is set under `COOPERATIVE` (S12 lines 196 to 200) and calls `IncrementalAssign` and `IncrementalUnassign` itself after an `Action` handler (S12 lines 229 to 249 and 300 to 306), so no other worker change is needed (K-27 stays not tested, blueprint line 751).
+
+#### 3A.5 Chart
+
+- One new consumer mode, `consumer-overlap`, for the second subject instance. Its Job name is `parchwell.jobName` of that mode (`<run>-<phase>-r<n>-consumer-overlap`, `_helpers.tpl` line 25). It renders as the `consumer-subject` member of the same values in every respect except its name and its `Role` env value, which is `subject`, not the trimmed mode (`_consumer.tpl` line 10).
+- `consumer-overlap` is admitted only for scenario C07: `jobs.yaml` line 7's mode list, the schema's mode enums (`values.schema.json` lines 119 to 121, 838, 1240 and 1251) and a schema `if` that rejects the mode for any other scenario.
+- `consumerScenarios` (`_consumer.tpl` line 2) lists C07 in sorted position; the fail messages at lines 13 and 138 name it. `jobs.yaml` line 193's stop list and the schema's stop-verify `if` (line 1229) gain C07. The verify Job of C07 also takes `consumer_overlap_confirmed` and `consumer_overlap_started_utc` as `Verifier__ConsumerOverlapConfirmed` and `Verifier__ConsumerOverlapStartedUtc`; the schema requires both for C07 verify and forbids them otherwise.
+- The chart passes no Kafka setting to a member (`docs/operations/chart-contract.md` line 159), so no settings plumbing changes.
+
+#### 3A.6 Documentation
+
+`docs/operations/scenario-contract.md`: C07 joins each consumer list; the stop table gains `| stop.after_start_line_ms, C07, both configurations | 180000 |` and `| stop.shutdown_mode, C07 | close for C0 and C1 |`; a row `| overlap.after_start_line_ms, C07, both configurations | 60000 |` and `| subject_instances, C07 | 2 |`; the window row gives 900000 for C07; the override row states that `partition.assignment.strategy` accepts `cooperative-sticky` for C07 and an omission for C08; the every-member sentence that C02 plan 3A.6 adds names C07 too; the overrides table gains `| C07 | none | EnrichmentConsumer partition.assignment.strategy: cooperative-sticky |`. `docs/operations/chart-contract.md`: C07 where it names C02, and the `consumer-overlap` mode with its `Role` `subject` and its scenario restriction.
+
+#### 3A.7 Mutation runtime qualification
+
+As C02 plan 3A.7, with the basis text "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes." WHEN A3 reports a target re-measurement for `c07-member` or `c07-scenario`, THEN the implementer stops (section 13).
+
+### 3B. `c07-scenario`
+
+#### 3B.1 Proposed content of `scenarios/C07/expected.yaml`
+
+A proposal for Hari's decision (section 11 Q1); nothing in it is decided. It reads only the existing `counts`, `reassignment` and the keys of 3D.3.
+
+```yaml
+schema_version: 1
+id: C07
+subject: >-
+  librdkafka v2.16.0 names range, roundrobin and cooperative-sticky as its
+  assignment strategies, with range,roundrobin the default, and says
+  cooperative and eager strategies must not be mixed. Confluent.Kafka
+  v2.16.0 documents that under eager rebalancing the partitions passed to
+  the assigned handler are the entire set to consume from, with one revoked
+  or lost call for each assigned call, and that under cooperative
+  rebalancing they are an incremental assignment, in addition to those
+  already being consumed from. No Microsoft source read states which
+  strategies Event Hubs supports. This item asks how many partitions the
+  member that stays gives up, and how long it stops processing, when a new
+  member joins before an old one leaves during a load burst.
+
+assessment_rules:
+  counted_repeats: >-
+    complete_valid, with overlap_assigned_before_stop true and
+    reassignment.microseconds not null
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts,
+    reassignment, overlap_assigned_before_stop, witness_held_at_start,
+    witness_revoked and witness_gap (docs/operations/verifier-contract.md).
+    The join window runs from the workflow's apply of the second subject
+    instance to the first instance's stop_observed row; the leave window
+    runs from that row to the takeover, the earliest time at which the
+    witness and the second instance together hold every partition the first
+    instance held at that row. witness_revoked counts the partitions in the
+    witness's revoked and lost rows in each window. witness_gap is the
+    longest time in each window in which the witness had no message in
+    processing; the leave window for witness_gap ends at the start of the
+    witness's first message after the takeover.
+  stop_point: >-
+    Sixty seconds after the start line the workflow confirms that the first
+    subject instance still runs and starts the second as a new Job; 180
+    seconds after the start line it deletes the first instance's pod, with
+    the chart's 30 s termination grace, and that instance leaves with Close
+    (ADR-022 Amendments 1 and 2). Every member runs range,roundrobin in C0
+    and cooperative-sticky in C1; every other setting is the baseline.
+  window_policy: >-
+    The 120 s between the join and the leave, the 30 messages per second for
+    240 s and the 100 ms processing time are policy values, not
+    measurements. A repeat in which the second instance held no partition
+    before the stop is not counted, because its join and leave were not
+    separate.
+
+configurations:
+  C0:
+    H3_eager_gives_up_all:
+      question: >-
+        With range,roundrobin, does the witness give up every partition it
+        holds when the second instance joins, and give up partitions again
+        when the first leaves?
+      holds_when: >-
+        All 5 repeats counted, and in each
+        witness_revoked.join.revoked_partitions + lost_partitions equals
+        witness_held_at_start, and witness_revoked.leave.revoked_partitions
+        + lost_partitions is >= 1.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one either value is below
+        those bounds.
+      otherwise: inconclusive
+  C1:
+    H1_cooperative_leave_keeps_partitions:
+      question: >-
+        With cooperative-sticky, does the witness keep every partition it
+        holds when the first instance leaves?
+      holds_when: >-
+        All 5 repeats counted, and in each
+        witness_revoked.leave.revoked_partitions + lost_partitions is 0.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one it is >= 1.
+      otherwise: inconclusive
+    H2_cooperative_join_gives_up_some:
+      question: >-
+        With cooperative-sticky, does the witness give up some, but not all,
+        of its partitions when the second instance joins?
+      holds_when: >-
+        All 5 repeats counted, and in each
+        witness_revoked.join.revoked_partitions + lost_partitions is >= 1
+        and below witness_held_at_start.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one it equals
+        witness_held_at_start.
+      otherwise: inconclusive
+  both:
+    H4_leave_pause_shorter:
+      question: >-
+        Is the witness's longest pause in processing around the leave shorter
+        with cooperative-sticky than with range,roundrobin?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted, and the largest
+        witness_gap.leave_microseconds of C1 is below the smallest of C0.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 counted, and the median
+        witness_gap.leave_microseconds of C1 is >= the median of C0.
+      otherwise: inconclusive
+    H5_join_pause_shorter:
+      question: >-
+        Is the witness's longest pause in processing around the join shorter
+        with cooperative-sticky than with range,roundrobin?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted, and the largest
+        witness_gap.join_microseconds of C1 is below the smallest of C0.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 counted, and the median
+        witness_gap.join_microseconds of C1 is >= the median of C0.
+      otherwise: inconclusive
+    not_counted:
+      mode: finding
+      when: >-
+        At least one complete_valid repeat has overlap_assigned_before_stop
+        false or reassignment.microseconds null.
+      text: >-
+        In that repeat the second instance held no partition before the
+        first left, or the takeover was not seen, so the join and the leave
+        could not be judged apart. It is reported on its own line with the
+        repeats concerned.
+    reassignment:
+      mode: recorded_only
+      value: reassignment.microseconds per repeat
+    revoked:
+      mode: recorded_only
+      value: witness_held_at_start and witness_revoked per repeat
+    gaps:
+      mode: recorded_only
+      value: witness_gap per repeat
+    consumer_errors:
+      mode: finding
+      when: In at least one counted repeat, consumer_errors of any member is >= 1.
+      text: >-
+        A member recorded a consumer error. It is reported on its own line
+        with the codes and repeats concerned, and does not change the
+        verdict.
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. It is reported on
+        its own line, with the partitions concerned, and does not change the
+        verdict.
+
+verdict:
+  confirmed_when: >-
+    H1, H2 and H3 hold, and H4 holds: with cooperative-sticky the witness
+    gave up only partitions that moved, and paused for less time around the
+    leave, than with range,roundrobin.
+  contradicted_when: >-
+    H1 or H2 is contradicted, or H4 is contradicted: with cooperative-sticky
+    the witness gave up partitions it kept, or did not pause for less time.
+  no_verdict_when: neither of the above; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    H5, the reassignment, revoked and gap values, and the not_counted,
+    consumer_errors and committed_never_processed findings are published on
+    their own lines and do not change the verdict.
+  text_must_state:
+    - The stop point and window policy in assessment_rules.
+    - The workload is synthetic; its burst lasts 240 s at 30 messages per second.
+    - The overlap of two subject Jobs stands in for the broker-side half of a
+      rolling update surge (K-22); that Jobs look to the broker like a
+      Deployment's surge is inference, and the Deployment controller's
+      behaviour is not tested (ADR-022 Amendment 2).
+    - Eager to cooperative migration (K-26) and Confluent.Kafka handler
+      limits under cooperative rebalancing (K-27) are not tested
+      (docs/blueprint.md section 12, C07 note).
+    - No Microsoft source read states which assignment strategies Event Hubs
+      supports.
+
+sources:
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_cgrp.c
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/ConsumerBuilder.cs
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Consumer.cs
+```
+
+Why these hypotheses (sources and inference, for Hari's decision):
+- Eager (H3). Confluent.Kafka: "There will be exactly one call to the partitions revoked or partitions lost handler ... corresponding to every call to this handler" and the assigned partitions "represent the entire set of partitions to consume from" (S56). librdkafka's eager rejoin revokes the whole assignment before rejoining (S9 lines 5527 to 5535, 5572 to 5655). So at the join the witness gives up everything it holds. At the leave it gives up everything it holds then, which is at least one partition when the join gave it any (inference).
+- Cooperative (H1, H2). librdkafka computes the revoked set as the old assignment minus the new and issues a revoke only when that set is not empty; otherwise it issues an assign of the newly added partitions, which may be empty (S9 lines 5239 to 5310, `rd_kafka_cgrp_handle_assignment_cooperative`). At the leave nothing of the witness's moves (the leaver's partitions are added), so H1 expects 0. At the join the witness holds about half of 32 and a balanced three-member group holds about a third each (inference about the cooperative-sticky assignor's balance, which no source read states), so H2 expects some but not all.
+- Pauses (H4, H5). Under eager the witness holds nothing between its revoke and its next assign; under cooperative it keeps processing what it keeps (inference from the two paths above). The strict "largest below smallest" holds rule and the median contradiction rule are proposals; the gap between them is inconclusive.
+- Model, inference not measurement: if the witness has a backlog on every partition it holds, its pause outside a rebalance is one poll and one record append; the burst is sized so that it has one (S5 above), but no measurement says how long an append takes.
+
+#### 3B.2 Load generator admission
+
+`LoadGenHostOptions.cs` admits `"C07"` for phases C0 and C1 with configuration equal to phase, as it does C02 after `c02-scenario`. The load is `profiles/c07-consumer.yaml`.
+
+### 3C. `c07-workflow`
+
+#### 3C.1 Workflow (section 11 Q3)
+
+At each place `.github/workflows/scenario.yml` names C02 for the consumer route after `c02-workflow` (C02 plan 3C.1: the scenario option, the probe `PARCHWELL_PHASE` condition, the probe upload names, the `full-C0` skip, the `full-C3` phase condition, the case list and the `full-C3` upload names), C07 is added with the same value, and the artifact names use `c07` (`c07-C0`, `c07-C1`). The option `- C07` goes after `- C02`. No trigger, permission, environment, `timeout-minutes` or other job change; the `require-rehearsal` step is unchanged. `check-offline.sh` lists `'C07'` at the same place. The scientific run ID is `c07-<run_id>-<run_attempt>`. These changes are proposed for Hari's decision; no decision on #810 covers a `scenario.yml` change.
+
+#### 3C.2 Phase and repeat
+
+`phase.py`: `SCENARIOS` gains `"C07": {"C0": "C0", "C1": "C1"}`; `CONSUMER_SCENARIOS` gains `"C07"` in sorted position; the stop-verify pair (lines 713 and 726) admits C07; `REHEARSAL_GATED` gains `"C07"` and its comment cites this plan.
+
+`consumer_repeat.py`. C07 is in `STOP_SCENARIOS` and in a new `OVERLAP_SCENARIOS = ("C07",)`; it is not in `SUCCESSOR_SCENARIOS`, `INSTANCE_SCENARIOS` or `PAUSE_SCENARIOS`.
+- O0. Stop time. The stop delay becomes per scenario: 60 s for C18, C06 and C02, as `STOP_AFTER_START_LINE_SECONDS` is today (line 81), and 180 s for C07. `OVERLAP_AFTER_START_LINE_SECONDS = 60`. Both constants are compared with `scenarios/C07/scenario.yaml` by a test, as C04's are (lines 68 and 102 to 103).
+- O1. Render early. In S3a, after the first instance's pod read, the overlap Job (mode `consumer-overlap`) is rendered to `rendered-<overlap job>.yaml`, so no render runs on the overlap thread while S5 renders the load generator (the shared `Phase.render_code`, lines 857 to 858 and 998 to 1000). A failed render skips the repeat with reason `consumer_overlap_render_failed`, before the start line.
+- O2. One anchor. `stop_schedule` sets `start_line_returned_at` once; the overlap thread and the stop thread both schedule from that value.
+- O3. Overlap thread. At `start_line_returned_at` + 60 s it runs `kubectl get pods -n parchwell -l job-name=<first subject job> -o json --request-timeout=30s` (the form `running_pod` uses, lines 522 to 538; bound 30 s). `first_running` is true only when the result holds exactly one pod, its `metadata.uid` equals the pod uid read in S3a, its `status.phase` is `Running`, it has no `metadata.deletionTimestamp`, and its `enrichment-consumer` container status has `state.running` and no `state.terminated`. WHEN `first_running` is true, THEN it applies `rendered-<overlap job>.yaml` with `kubectl apply -f <file> --request-timeout=30s` (bound 60 s) and records `apply_started_at` immediately before the call. WHEN it is false or the read fails, THEN it applies nothing.
+- O4. Evidence. The thread writes `<first subject job>/overlap-start.json` with exactly these keys: `schema_version` 1, `dialect` `"c07_overlap_start"`, `first_pod`, `first_pod_uid`, `overlap_job`, `start_line_returned_at`, `scheduled_at`, `read_started_at`, `read_exit_code`, `first_running` (boolean), `apply_started_at` (null when not applied), `apply_exit_code` (null when not applied), `confirmed` (true exactly when `first_running` is true and `apply_exit_code` is 0). Times are UTC with seven fractional digits and `Z`, as `pod-stop.json`'s are. The state record `consumer-overlap` records the overlap Job's apply, wait and collection, as `consumer-successor` does for C06 (lines 268 to 278).
+- O5. Verify options. `phase.py` reads `overlap-start.json` and passes `consumer_overlap_confirmed` (`"true"` or `"false"`, from `confirmed`) and `consumer_overlap_started_utc` (`apply_started_at`, or `scheduled_at` when `apply_started_at` is null) to the C07 verify render. When the file cannot be read, the verify render fails, as it does for the stop pair (lines 724 to 729).
+- O6. Joins and ends. After S5, the main thread joins the overlap thread and the stop thread. S6 waits for the first instance as C18 does, with `stop_s6_ended`. S6o waits for the overlap Job when it was applied, anchored to its own apply, collects it under its own Job name, and deletes and confirms it as `delete_confirm(persist=False)` does. `skip_modes`, `not_started`, `stop_members` and the safety stop cover the overlap Job. `budget()` gives C07 its own pair (section 11 Q2 proposes `(9400, 6600)`, C06's), and `worst_case_seconds('C07')` adds the overlap steps (pod read 30 s, apply 60 s, its wait, margin, collection and delete-confirm) to C18's sum; WHEN the computed value exceeds the reserve, THEN the implementer stops (section 13).
+- O7. Readiness (lines 1237 to 1296). For C07 C1 only, a member's holding is the replay of all its `partition_event` rows in row-sequence order, where `assigned` adds and `revoked` and `lost` remove (ADR-022 Amendment 2 "Holdings"). The member is ready when its last `partition_event` row is `assigned` and the two replayed holdings are disjoint and cover 0 to 31. For every other scenario and phase the rule is unchanged. The count of two members is unchanged; the overlap instance starts after readiness.
+
+#### 3C.3 Records
+
+A C07 repeat appends the records of a C18 repeat plus `consumer-overlap`.
+
+#### 3C.4 Archive
+
+`archive.py` admits C07 as it admits C02 (`CONSUMER_SCENARIOS`, `STOP_SCENARIOS`, `POD_STOP_DIALECTS['C07'] = 'c18_pod_stop'`, the phases map and the run prefix `c07`), archives `overlap-start.json` beside `pod-stop.json`, and archives the overlap Job's collected logs under its Job name. `archive_pack.py` the same list.
+
+### 3D. `c07-verifier`
+
+#### 3D.1 Admission
+
+`IsConsumerScenario` and `IsStopScenario` admit C07; a new `IsOverlapScenario` is true for C07 only. `ScenarioConsumerVerificationPlanSource.cs`, `PhaseWireCodec.cs`, `ConsumerArtifactCodec.cs` and `ConsumerArtifactReader.cs` admit C07 where they admit the stop scenarios. The verification plan for C07 has two subject instances, the stop of 3A.1, and the overlap; its validation admits two instances with a stop and an overlap. The validator requires `consumer_overlap_confirmed` and `consumer_overlap_started_utc` for C07 consumer verify and rejects them otherwise; its messages name C07 where they name the stop scenarios.
+
+#### 3D.2 Settings and holdings
+
+- Settings fidelity: `EveryMemberSettings` is true for C07, so every member's expected settings are the configuration's (C02 plan 3D.2's rule, unchanged).
+- Holdings. `Held(member, sequence)` takes whether the configuration's `partition.assignment.strategy` is `cooperative-sticky`, from the plan's resolved subject settings. WHEN it is, THEN an `assigned` row adds its partitions; otherwise it replaces them, as today. `revoked` and `lost` remove theirs. Every caller passes the flag; for every scenario other than C07 C1 it is false, so every existing result is unchanged.
+- Members. The first instance is the subject the start snapshot names (`FirstInstance`, `ConsumerJudgement.cs` lines 236 to 241); the overlap instance is the other subject. Only the witness and the first instance take part in "Start order" (the `twoSubjects` path, line 82). The first instance's ending is the stop ending (`StopEndingValid`, lines 209 to 215); the overlap instance's is the completion receipt with no kill intent and no `stop_observed` row (`SuccessorEndingValid`, line 243).
+
+#### 3D.3 Block keys
+
+A complete C07 block carries the stop keys of C06 (`reassignment`, `shutdown_margin`, `consumer_errors`, `partition_events` with members `subject`, `successor`, `witness`, `subject_commit_entries_after_stop`), with `successor` naming the overlap instance and `reassignment` redefined below, and does not carry the C06 keys (`successor_same_partitions` and the others C06 projects) or the C02 keys. After them it carries four keys, in this order: `overlap_assigned_before_stop`, `witness_held_at_start`, `witness_revoked`, `witness_gap`. Let `F` be the first instance, `O` the overlap instance, `W` the witness, `stop` F's single `stop_observed` row, `Js` the time `consumer_overlap_started_utc`, `snap[m]` the member's `FirstReadLastRowSequence` in the start snapshot, and `H(m, t)` the holding of member m replayed by 3D.2 over its `partition_event` rows with `event_utc` at or before t.
+- `reassignment` is an object with exactly `microseconds` and `unavailable_reason`. WHEN F, O and W do not all have the same registration `node_name`, THEN `microseconds` is null and the reason `"different_nodes"`. Otherwise let `P` be F's holding replayed up to `stop`'s row sequence, and `A` the earliest `event_utc`, at or after `stop`'s, of an `assigned` row of W or O at which `P` is a subset of the union of `H(W, A)` and `H(O, A)`. `microseconds` is the floor in microseconds of `A` minus `stop`'s `event_utc`, and the reason null; when no such row exists, `microseconds` is null and the reason `"no_reassignment"`. Under eager this gives the same time as one row holding all of `P` when one member takes all of them.
+- `overlap_assigned_before_stop`: true exactly when O has a `partition_event` row with `event_utc` earlier than `stop`'s after which O's replayed holding is not empty.
+- `witness_held_at_start`: the size of W's holding replayed up to `snap[W]`.
+- `witness_revoked` is an object with exactly `join` and `leave`. Each is an object with exactly `revoked_rows`, `revoked_partitions`, `lost_rows` and `lost_partitions`, nonnegative integers, or `leave` is null:
+  - `join` counts W's `revoked` and `lost` rows with `event_utc` at or after `Js` and earlier than `stop`'s; `*_rows` is the number of rows of that kind and `*_partitions` the sum of their partition counts.
+  - `leave` counts the same with `event_utc` at or after `stop`'s and at or before `A`; null when `reassignment.microseconds` is null.
+- `witness_gap` is an object with exactly `join_microseconds` and `leave_microseconds`, each a nonnegative integer or null. For an interval [a, b], the longest idle time is the length, floored to microseconds, of the longest sub-interval of [a, b] that no interval [`processing_started_utc`, `processing_ended_utc`] of W's processed rows overlaps; [a, b] with no such row inside is idle throughout.
+  - `join_microseconds` is the longest idle time of [`Js`, `stop`'s `event_utc`].
+  - `leave_microseconds` is the longest idle time of [`stop`'s `event_utc`, `B`], where `B` is the `processing_started_utc` of W's first processed row that starts after `A`; null when `reassignment.microseconds` is null or no such row exists.
+
+J3 validation (`ConsumerPhaseEvidence.cs`): a complete C07 block that lacks any of these keys, carries another key, or has a value outside these shapes fails J3, as a missing stop key does today. An incomplete or invalid C07 block carries none of the four new keys.
+
+#### 3D.4 Validity
+
+One new invalid-run reason, `consumer_overlap_unconfirmed`: WHEN `consumer_overlap_confirmed` is false, THEN the repeat is invalid with that reason, checked before the member-count check, because a second instance that was never applied makes the member count wrong (ADR-022 Amendment 2 "Invalid run": "with an overlap configured, the workflow did not confirm that the first subject instance's process was still running when it started the second"). Every other condition of Amendment 2 "Invalid run" applies through the existing checks: one witness and two subject instances; the first instance with a `stop_observed` row and no kill intent, completion or fenced receipt; the overlap instance and the witness with their completion receipts; shutdown mode `close`; settings fidelity.
+
+#### 3D.5 Contract text
+
+`docs/operations/verifier-contract.md`: C07 joins the consumer pairs and the stop keys; one sentence defines the C07 `reassignment` and the four keys as 3D.3 does, citing this plan; one sentence states the cooperative holdings rule (3D.2) and `consumer_overlap_unconfirmed`; the projection order adds the four keys after the C02 keys.
+
+#### 3D.6 Mutation runtime qualification (section 11 Q4)
+
+`ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` are mutation targets and `c07-verifier` changes both, so it cannot qualify by `renew` (`c5_runtime.py` lines 3754 to 3755). The route is C02 plan 3D.6 M1 to M11, applied to `c07-verifier`, with these substitutions: the C02 rule's role is taken by the C07 rule of 3D.7; "`C04_S`" in M3, M4 and M6 reads "`C02_S`"; the shard count N at S7 is compared with the shard count of the two targets at `C02_S`; the basis text of M9 reads "C07 verifier (issue 810, items/810/plan-c07-run.md): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S7."; and S7 names the C07 source commit. Caps and exhaustion actions are as there: one sizing dispatch of `verifier-c5-sizing.yml` (ceiling N times 50 job-minutes), no re-cut without Hari's decision, `push -wip and hand off to the next session` at the first measurement, one dispatch each of `verifier-c5-mutation-companion.yml` and `verifier-c5-mutation.yml` after merge.
+
+#### 3D.7 C07 receipt rule in `c5_runtime.py`
+
+C02 plan 3D.7 K1 to K8, with every `C02_` constant read as the matching `C07_` constant, `C02_S` as `C07_S`, and `C04_S` as `C02_S`. So: K1 adds `C07_S`, `C07_RECEIPTS`, `C07_PROVIDER_INVENTORY_SHA256`, `C07_RUNNER_EXECUTION_SHA256` and `C07_COHORT_INVENTORY_SHA256`, all `None` until M7; K2 selects the C07 rule when `C07_S` is set, descends from `C02_S`, and the head descends from `C07_S`; a head that descends from `C02_S` but not `C07_S` keeps the C02 rule; K3 admits exactly one runner transition, from the runner at `C02_S` to the runner at `C07_S`, differing only in the six cohort hash values; K4 compares non-renewable inputs at `C02_S`, `C07_S` and the head; K5 to K7 as there; K8: with the C07 constants `None`, `check` and `renew` give the result they give after `c02-verifier` for every head. Code text and private names are the implementer's.
+
+### 3E. `c07-rehearsal`
+
+#### 3E.1 What the rehearsal must drive
+
+The rehearsal swaps `phase.run` for the emulator (`rehearsal.py` line 680). The overlap uses three command forms: the pod read of 3C.2 O3 (`kubectl get pods -n parchwell -l job-name=<job> -o json --request-timeout=30s`, already a form, lines 183 to 185, returning `Running` with `state.running` for a live host, lines 328 to 330); the apply of the overlap Job (already a form, lines 171 to 172; it starts a second host because the Job name differs, and the guard at lines 233 to 235 refuses only a second apply of the same name while it runs); and the pod delete that C02 plan 3E.2 adds. The emulated watch of C02 plan 3E.2 receives the terminated event from every host's `finish()`; with two subject hosts that is not enough.
+
+#### 3E.2 Rehearsal runner
+
+`rehearsal.py`:
+- `SUPPORTED` gains `"C07"`; the docstring names it.
+- `pods` reports, for a running host, `metadata.uid` (the host's pod uid), no `metadata.deletionTimestamp` before the delete form names its pod and that timestamp after, and an `enrichment-consumer` container status whose `state` is `running` while the process runs and `terminated` after, so 3C.2 O3's `first_running` reads true for a live first instance and false once its pod is deleted.
+- The emulated watch records only events of the pod named in the watch command: the deletion event when the delete form names that pod, and the terminated event of that pod's host. Events of any other host are not recorded. The emulated log stream copies the output of the host whose pod the stream names.
+- No other form changes.
+
+#### 3E.3 Rehearsal documentation
+
+`docs/operations/rehearsal.md`: C07 joins each list where C02 is; the table of emulated commands states that the pod read reports container state and deletion, that the watch and log stream follow only their named pod, and that the overlap Job is a second host; "Limits" gains: "A C07 rehearsal runs its members against Apache Kafka; its revoked counts and pauses are not evidence about Event Hubs."
+
+## 4. Requirements
+
+### 4A. `c07-member`
+
+- R1-1. WHEN C07 C1 declares `EnrichmentConsumer: partition.assignment.strategy: cooperative-sticky`, THEN the resolver accepts it; `range` or `roundrobin` gives the resolver's disallowed-value error; `range,roundrobin` gives `no_op_override`; `omit` for C07 is rejected; C08's `omit` still resolves.
+- R1-2. WHEN `scenarios/C07/scenario.yaml` is loaded, THEN the definition has, for C0 and C1, stop `(180000, "close")`, overlap 60000, two subject instances, window 900000, deadline 30000, `EveryMemberSettings` true and the overrides of 3A.3. WHEN an entry lacks `overlap`, THEN `consumer_processing_shape`; WHEN `overlap.after_start_line_ms` is not 60000 or `subject_instances` is not 2, THEN `consumer_processing_literal`.
+- R1-3. WHEN any other consumer item is loaded, THEN `Overlaps` is empty, and `EveryMemberSettings` is true only for C02.
+- R1-4. WHEN the worker builds the plan for C07 C1, THEN subject and witness both carry `{"partition.assignment.strategy": "cooperative-sticky"}`; for C07 C0 both carry an empty map; only the subject carries the stop; both record consumer errors.
+- R1-5. WHEN the plan applies `partition.assignment.strategy` with any value other than `cooperative-sticky`, THEN `consumer_plan_invalid`.
+- R1-6. WHEN a cooperative worker receives `assigned [0,1]` then `assigned [2]` then `revoked [1]`, THEN its in-memory holding is {0, 2}; an eager worker after `assigned [0,1]` then `assigned [2]` holds {2}. The rows written are the callbacks' partitions in both.
+- R1-7. WHEN the chart renders C07, THEN the `consumer-overlap` member equals the `consumer-subject` member except its name and that its `Role` is `subject`; the mode is rejected for every other scenario; the C07 verify Job requires the two stop values and the two overlap values.
+- R1-8. WHEN the Enrichment image is built, THEN it contains both C07 files.
+
+### 4B. `c07-scenario`
+
+- R2-1. `scenarios/C07/expected.yaml` equals 3B.1 as Hari decides, byte for byte.
+- R2-2. WHEN the load generator starts with scenario C07 and phase C0 or C1 equal to the configuration, THEN it admits it; any other C07 pair is rejected.
+
+### 4C. `c07-workflow`
+
+- R3-1. WHEN `scenario.yml` is dispatched with C07, THEN `probe` runs phase C0, `full-C0` is skipped and `full-C3` runs phase C1, with artifact names `c07-C0-*` and `c07-C1-*`.
+- R3-2. WHEN a C07 repeat runs, THEN it takes C18's steps with the stop at 180 s, the overlap of 3C.2 O1 to O6 at 60 s from the same anchor, and the C07 budget.
+- R3-3. WHEN the first instance is running at the overlap time, THEN the overlap Job is applied and `overlap-start.json` records `confirmed` true; WHEN its pod has a deletion timestamp, is not `Running`, has a terminated container, has another uid, or the read fails, THEN nothing is applied and `confirmed` is false.
+- R3-4. WHEN readiness runs for C07 C1, THEN it replays every `partition_event` row additively; WHEN for any other scenario or phase, THEN its rule is unchanged.
+- R3-5. WHEN `require-rehearsal` runs for C07 with no successful `Rehearsal C07` run for the dispatched commit on `main`, THEN the probe job fails at that step.
+- R3-6. WHEN the archive builds a C07 run, THEN it reads `pod-stop.json` as `c18_pod_stop`, keeps `overlap-start.json`, and prefixes the run `c07`.
+
+### 4D. `c07-verifier`
+
+- R4-1. WHEN `consumer-verify` runs for C07, THEN it admits the pair and requires the two stop options and the two overlap options; WHEN they are given for another scenario, THEN it rejects them.
+- R4-2. WHEN a C07 C1 member's `effective_settings` lack `partition.assignment.strategy` `cooperative-sticky`, THEN `consumer_configuration_mismatch`.
+- R4-3. WHEN the configuration is C07 C1, THEN holdings add on `assigned`; WHEN any other, THEN every existing judgement is unchanged.
+- R4-4. WHEN `consumer_overlap_confirmed` is false, THEN the repeat is invalid with `consumer_overlap_unconfirmed`.
+- R4-5. WHEN a C07 block is `complete_valid`, THEN it carries the keys of 3D.3 as defined there; J3 accepts it; WHEN any key is missing, extra or malformed, THEN J3 rejects it; WHEN another scenario's block carries any of the four new keys, THEN J3 rejects it.
+- R4-6. Mutation: 3D.6 and 3D.7.
+
+### 4E. `c07-rehearsal`
+
+- R5-1. WHEN the rehearsal runs C07, THEN each configuration's repeat starts the overlap host while the first runs, deletes the first by SIGTERM, confirms its end, and the verifier judges the repeat `complete_valid`.
+- R5-2. WHEN two subject hosts run, THEN the watch of the first records no event of the second.
+- R5-3. `scenario-rehearsal.yml` offers C07 and nothing else in it changes.
+
+## 5. Invariants and safety rules
+
+- Hard safety rules 1 to 3, 5 to 9 and 12: no pull request applies Terraform, holds Azure credentials or dispatches a workflow. Workflow changes are only those of 2.3 item 1 and 2.5 item 2; no trigger changes.
+- Verdict integrity: no `results/` file and no other scenario's expected outcome changes. `scenarios/C07/expected.yaml` is added once, with the content Hari decides.
+- Every scenario other than C07 keeps its holdings rule, readiness rule, takeover rule, budget and witness settings (R1-3, R3-4, R4-3).
+- At most two subject instances run at once (ADR-022 Amendment 2 "Overlap"): the overlap Job is applied once per repeat, only while the first runs.
+- Standing fixture rule. When an existing test's fixture is rejected by a new check, or names C07 as a non-consumer item, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises, for example replacing C07 with another inventory ID that is in `FrozenInventory.cs` and admitted nowhere on the consumer path, recorded with the reason; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it. The cold review and Codex review check each listed change. Basis: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2.
+
+## 6. Test map
+
+### 6.1 `c07-member`
+
+- T1-1 (R1-1), `ScenarioOverrideMetadataTests` and a resolver case: the entry is `String`, allowed `["cooperative-sticky"]`, inventory `["C07", "C08"]`, omission `["C08"]`; C07 C1 `cooperative-sticky` resolves; `range` and `roundrobin` are rejected at `configurations.C1.EnrichmentConsumer.partition.assignment.strategy`; `range,roundrobin` gives `no_op_override`; C07 `omit` is rejected; C08 `omit` resolves to an omission.
+- T1-2 (R1-2), `C07ConsumerProcessingDefinitionTests`: the committed file gives stops `(180000, "close")`, overlaps 60000, instances 2 for C0 and C1, window 900000, deadline 30000, overrides `[]` and `["EnrichmentConsumer:partition.assignment.strategy=cooperative-sticky"]`, flag true; `overlap.after_start_line_ms: 59999` and `60001` give `consumer_processing_literal`; `subject_instances: 1` gives `consumer_processing_literal`; an entry without `overlap` gives `consumer_processing_shape`; `stop.after_start_line_ms: 60000` gives `consumer_processing_literal`.
+- T1-3 (R1-3): for C01, C02, C03, C04, C06, C10 and C18, `Overlaps` is empty; the flag is true for C02 only among them.
+- T1-4 (R1-4, R1-5): C07 C1 subject and witness `ConsumerSettings` equal `{"partition.assignment.strategy": "cooperative-sticky"}`; C07 C0 both empty; a plan with `range` or `cooperative-sticky,range` throws `consumer_plan_invalid`.
+- T1-5 (R1-6), `CooperativePartitionEventTests`: the sequences and expected sets of R1-6.
+- T1-6 (R1-7), `test_consumer_chart.py`: `PAIRS` gains C07 C0 and C1; the `consumer-overlap` member equals the `consumer-subject` member with its name changed and `Role` `subject`; `consumer-overlap` for C18 fails to render; the C07 verify Job without either overlap value fails.
+- T1-7 (R1-8), `EnrichmentScenarioPackagingTests` `[InlineData("C07")]`; `ChartContractTests` the new enum order.
+
+### 6.2 `c07-scenario`
+
+- T2-1 (R2-1): A2.
+- T2-2 (R2-2), `C03AdmissionTests`: `("C07","C0","C0")` and `("C07","C1","C1")` admitted; `("C07","C0","C1")` and `("C07","C3","C3")` rejected.
+
+### 6.3 `c07-workflow`
+
+- T3-1 (R3-1), `test_workflow.py`: the options, phase expressions, skip, case list and artifact names with C07; `check-offline.sh` passes.
+- T3-2 (R3-2), `test_consumer_repeat.py`, a C07 class with a fake `Phase`: the overlap apply is issued at the anchor + 60 s and the delete at the anchor + 180 s from one `start_line_returned_at`; the overlap render happens before S4; `worst_case_seconds('C07')` equals the value the implementer computes and records, which is at most 6600; `budget('C07')` equals the pair Hari approves.
+- T3-3 (R3-3): a pod list with one `Running` pod of the S3a uid, a `running` container state and no deletion timestamp gives `confirmed` true and one apply; each of: a deletion timestamp, phase `Pending`, a `terminated` container state, another uid, two pods, read exit 1, gives `confirmed` false and no apply; the file has exactly the keys of 3C.2 O4.
+- T3-4 (R3-4): C07 C1 rows `assigned [0..15]`, `revoked [8..15]`, `assigned []` for the subject and `assigned [16..31]`, `assigned [8..15]` for the witness give `ready`; the same rows under C07 C0 give `coverage` (the subject's last assigned row is empty); C04 C1 rows keep their existing results.
+- T3-5 (R3-5), `test_phase.py`: `require_rehearsal` for C07 passes with a matching `Rehearsal C07` run, fails with none and with `Rehearsal C02`, and reports unavailable on an API failure.
+- T3-6 (R3-6), `test_archive_consumer.py`: a C07 phase archives with prefix `c07`, `POD_STOP_DIALECTS['C07'] == 'c18_pod_stop'`, and keeps `overlap-start.json`.
+
+### 6.4 `c07-verifier`
+
+Synthetic records on one node; the stop at T; `Js` at T - 120 s.
+- V1 (R4-1): C07 admitted with the four options; without either overlap option rejected; C18 with an overlap option rejected.
+- V2 (R4-2): a C07 C1 witness with `range,roundrobin` gives `consumer_configuration_mismatch`; with `cooperative-sticky`, valid.
+- V3 (R4-3), `ConsumerCooperativeJudgementTests`: under C07 C1, `assigned [0,1]`, `assigned [2]`, `revoked [1]` give `Held` {0, 2}; under C07 C0 the same rows give {2}; `ConsumerHeldSetBoundaryTests` keeps its expected values with the flag false.
+- V4 (R4-4): `consumer_overlap_confirmed` false gives invalid `consumer_overlap_unconfirmed`, even with only two members registered.
+- V5 (R4-5), `ConsumerOverlapJudgementTests`, takeover: F holds {0..10} at `stop`; W `assigned [0..5]` at T + 2 s and O `assigned [6..10]` at T + 3 s under C1 give `reassignment.microseconds` 3000000; with only W's row, `no_reassignment`; O on another node gives `different_nodes`.
+- V6: `overlap_assigned_before_stop`: O `assigned [20,21]` at T - 1 tick gives true; at exactly T gives false; O `assigned []` at T - 60 s only gives false.
+- V7: `witness_held_at_start` 16 when W's rows up to `snap[W]` replay to {16..31}.
+- V8: `witness_revoked.join`: W `revoked [26..31]` at `Js` + 30 s and `lost [25]` at `Js` + 31 s give `revoked_rows` 1, `revoked_partitions` 6, `lost_rows` 1, `lost_partitions` 1; a `revoked` row at exactly `Js` counts and one at `Js` - 1 tick does not; one at exactly T counts in `leave`, not `join`. `leave` is null when `reassignment.microseconds` is null.
+- V9: `witness_gap.join_microseconds`: W processed [`Js`+0, `Js`+0.1 s], [`Js`+0.2 s, `Js`+0.3 s], then nothing until [T - 0.1 s, T]: 119600000. No processed row in [`Js`, T]: 120000000. Overlapping rows [a, a + 0.2 s] and [a + 0.1 s, a + 0.3 s] leave no idle time between them.
+- V10: `witness_gap.leave_microseconds`: A at T + 3 s; W processed until T + 0.5 s, then its first processed row after A starts at T + 4 s: 3500000; no processed row after A: null.
+- V11 to V14 (R4-5), `ConsumerPhaseJudgeTests`: a complete C07 block with every key passes J3; without `witness_gap`, fails; with `witness_revoked.join.revoked_partitions` -1, fails; with `leave` an object while `reassignment.microseconds` is null, fails; a C02 or C18 block carrying `witness_gap` fails; the projection order places the four keys after the C02 keys.
+- V15 to V22 (3D.7), `test_c5_runtime.py`: C02 plan 6.4 V20 to V27 with the substitutions of 3D.7.
+
+### 6.5 `c07-rehearsal`
+
+- R5-T1 (R5-1), `test_rehearsal.py`: an emulator case with two fake hosts of different Job names: the pod read of the first returns `Running`, its uid, a `running` container state and no deletion timestamp; after the delete form names its pod, the read returns a deletion timestamp, and after its process ends, a `terminated` state.
+- R5-T2 (R5-2): with a watch on the first pod, the second host's `finish()` adds no event; the first host's adds its terminated event.
+- R5-T3 (R5-3), `test_workflow.py`: options `['C01', 'C03', 'C10', 'C04', 'C02', 'C07']`.
+
+## 7. Deployment assumptions
+
+Each assumption below is not covered by an offline test; each waits for Hari's acceptance by name or a smoke (section 11 Q5).
+- D1. Event Hubs accepts a classic-protocol group whose members all offer only `cooperative-sticky`, and completes its two-step cooperative rebalances. Evidence: none. No Microsoft source read names assignment strategies (Microsoft Learn search "Event Hubs Kafka partition.assignment.strategy cooperative-sticky incremental rebalance", 2026-12-06: no page names them). In the classic protocol the group leader, a client, computes the assignment (S6 line 130: "The elected group leader will use a strategy supported by all members"), so the coordinator needs only to pass the protocol name through (inference). Every Event Hubs result in `results/` ran the eager default. If it fails, readiness fails or the C1 repeats are not counted; the run is investigated.
+- D2. Three consumer pods (the witness and two subject instances, each requesting 500m CPU and 1Gi, `_consumer.tpl` lines 68 to 70) schedule together on the single `workload` node (`infra/cluster/aks.tf`, `Standard_D4ds_v5`, one node), and the overlap instance is assigned partitions within 120 s of its apply. Evidence: no repository run has run three consumer pods at once (C06 and C04 ran two); C04's later instances were assigned 33.336 to 47.791 s after they registered (`results/C04/2026-12-06.md` line 11), on fresh connections under 4 messages per second; the time from apply to registration is not in the results read. Live-fact read (docs/agents/factory.md "Item lifecycle" step 1 "Live facts"): the node's allocatable capacity. Read 1: `git grep -l -i allocatable -- results docs infra` at the base commit: one design document, no record of a run. Read 2: artifact `c04-C0-pods-47620005983-1` of run 47620005983 (C04, 2026-12-06), downloaded through the REST API, 124 files, searched for `allocatable`: no match. The records read do not show it. If the pod does not schedule, `overlap_assigned_before_stop` is false and the repeat is not counted, or the overlap instance's registration is missing and the repeat is invalid.
+
+## 8. Acceptance commands
+
+As C02 plan section 8, A1 to A8, with C07 in place of C02, `items/810/plan-c07-run.md` in place of the C02 plan path, and section 3A.1's two YAML blocks and 3B.1's block compared by A2 in the pull request that adds each file. A4 has no byte copy to compare: pull request #807 removed `docs/operations/workflows/` (`ls docs/operations/workflows` at the base commit: no such directory).
+
+## 9. Sources
+
+Documentation tools used: Microsoft Learn MCP server (`microsoft_docs_search`) for D1; the raw files at their pinned tags, read as text with `curl` from `raw.githubusercontent.com`, for S6, S9, S12 and S56 (Context7 was not used: it serves current documentation, not the pinned tags). Each read 2026-12-06.
+- S6. librdkafka v2.16.0 [CONFIGURATION.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md) (SHA-256 `b68b3e195018f0b77f32ddf9f2dde9c71642631e963571e5e382255a5d326f89`), line 130: `partition.assignment.strategy`, default `range,roundrobin`; "The elected group leader will use a strategy supported by all members of the group to assign partitions to group members"; "Cooperative and non-cooperative (eager)strategies must not be mixed"; "Available strategies: range, roundrobin, cooperative-sticky".
+- S9. librdkafka v2.16.0 [src/rdkafka_cgrp.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_cgrp.c) (SHA-256 `4929187b82e7c4baa5e5965bc41e9549d971c0879092959f38d2263b9d7881e1`): lines 5239 to 5310 (`rd_kafka_cgrp_handle_assignment_cooperative`: newly added and revoked sets; a revoke op only when the revoked set is not empty, followed by the assign; otherwise an assign op of the newly added set); lines 4943 to 4963 ("Immediately trigger the assign that follows this revoke. The protocol dictates this should occur even if the new assignment set is empty"); lines 5527 to 5535 and 5572 to 5655 (eager revoke-all and rejoin).
+- S12. Confluent.Kafka v2.16.0 [src/Confluent.Kafka/Consumer.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Consumer.cs) (SHA-256 `0b1b21af9f763a7fc5c81e81fed15a36eadb1c05cd0185a86fb45c6bad6cb3ad`), lines 179 to 330 (`RebalanceCallback`): lines 196 to 200 throw when a `Func` revoked or lost handler is set under `COOPERATIVE`; lines 229 to 249 `IncrementalAssign` after the assigned handler; lines 300 to 306 `IncrementalUnassign` after the revoked handler; the handler receives librdkafka's list as given, with no filter for an empty list.
+- S56. Confluent.Kafka v2.16.0 [ConsumerBuilder.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/ConsumerBuilder.cs) (SHA-256 `6b8923eb5d2a1ed6b0e9f61b2c22aa816e8d0d37c84bacf0d67d7aafd5b8a353`), lines 434 to 516: eager, "Partitions passed to the handler represent the entire set of partitions to consume from. There will be exactly one call to the partitions revoked or partitions lost handler ... corresponding to every call to this handler"; cooperative, "Partitions passed to the handler are an incremental assignment - are in addition to those already being consumed from."
+- Repository: docs/adr/ADR-022.md with its amendments; docs/blueprint.md section 12; the code and docs cited above at the base commit; `results/C04/2026-12-06.md`, `results/C06/2026-12-03.md` and `results/C18/2026-11-29.md` as named; the C02 plan and PR 809 as named.
+
+Confirmed and inferred. Confirmed by a cited source: S6's default, strategy list and no-mixing rule; S9's eager and cooperative revoke paths; S12's handler and incremental calls; S56's handler semantics. Inferred, and labelled so where used: that the coordinator only passes the protocol name through (D1); that the cooperative-sticky assignor balances three members to about a third each (3B.1); that the witness pauses only between revoke and assign under eager (3B.1); that the burst keeps a backlog (repeat timeline); that overlapping Jobs look to the broker like a surge (ADR-022 Amendment 2).
+
+## 10. Plan-check answers
+
+- (a) Steps whose effort scales with a number unknown at planning time: the mutation sizing of 3D.6, whose shard count N is known only at S7; caps and exhaustion actions as C02 plan 3D.6 sets (one sizing dispatch, ceiling N times 50 job-minutes, stop at the first measurement with `push -wip and hand off to the next session`, no re-cut without Hari). The acceptance campaign: one dispatch of each workflow. The rehearsal and scientific dispatches: one each, as Hari decides (section 11 Q6). Cold-review rounds follow docs/agents/pull-requests.md rule 8's budget. No other step is runtime-sized: repeats are 5, members 3, messages 7200.
+- (b) Stricter than the parent: no approved parent plan exists beyond the split entry and the #794 decisions. Against ADR-022 Amendment 2: 3C.2 O3 requires a running container and no deletion timestamp, not only a running pod, for "still running"; the decision rules count only repeats with `overlap_assigned_before_stop` true, a counting rule, not a validity check; the overlap is not applied when unconfirmed, which the ADR does not say.
+- (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: every C07 pull request depends on its C02 predecessor (section 2), which is approved but not merged; each is built only after that merge. V15 to V22 depend on the C02 rule of C02 plan 3D.7 existing on `main`. The M7 records depend on the sizing run between S7 and the pull request. D1 and D2 are deployment assumptions with no offline test.
+- (d) Routes the plan depends on, each read at the base commit unless a C02 pull request changes it first:
+  - The required `.NET verification` check, with the C5 runtime qualification step (`c5_runtime.py check`): `c07-member` and `c07-scenario` qualify by `renew` (3A.7); `c07-workflow` and `c07-rehearsal` change no input of the consumer targets; `c07-verifier` qualifies through the C07 rule (3D.6, 3D.7), which needs the C02 rule on `main`.
+  - `scenario.yml`'s `validate-scenario` (`phase.py` lines 85 to 89 and 391 to 401: membership in `SCENARIOS`), changed by 3C.2.
+  - `require-rehearsal` (`phase.py` lines 1814 to 1856): passes only for a successful `Rehearsal C07` run on the dispatched commit; `scenario-rehearsal.yml` line 2 (`run-name: Rehearsal ${{ inputs.scenario }}`) sets that title; 2.5 and 3E make the run possible.
+  - The rehearsal's judge (`rehearsal.py` lines 694 to 710): requires `complete_valid`, which `c07-verifier` provides.
+  - The readiness check (`consumer_repeat.py` lines 1237 to 1296): rejects a C07 C1 group today (`coverage` or `not_assigned` on an incremental last row); changed by 3C.2 O7, tested by T3-4.
+  - The verifier's start check (`ConsumerJudgement.cs` lines 159 to 168): replays `Held`, which rejects a cooperative start today; changed by 3D.2, tested by V3. It requires two snapshot members, which holds because the overlap starts 60 s after the start line returns.
+  - The chart's render of the C07 Jobs and of `consumer-overlap` (`jobs.yaml` line 7, `values.schema.json`): changed by 3A.5.
+  - `lifecycle.sh collect-job` (lines 289 to 300): collecting the overlap Job under its own name; 2.3 item 5 allows the change if it rejects.
+  - `verifier-c5-sizing.yml`, `c5_sizing_rows.py` and the mutation acceptance campaign on `main` (docs/operations/verifier-mutation.md lines 38 to 39): as C02 plan section 10 (d).
+  - The build-file gate and the verifier-test gate (`dotnet-verification.yml`; `scripts/build-file-gate.py`, `scripts/check-verifier-tests.py`, `scripts/gate-route.py`): the `Content` lines and the fixture-rule edits route to Hari's approving review of the head; every pull request of this plan is Hari-merged.
+  - The archive and judge of the scenario workflow (`archive.py`): changed by 3C.4.
+
+## 11. Open questions for Hari
+
+Each is Hari's under point 3 of the standing decision or under the issue body; this plan decides none.
+- Q1. Expected outcome: H1 to H5, the counted-repeat rule and the verdict rule of 3B.1, or other content. The "largest below smallest" and "median" rules of H4 and H5 are proposals.
+- Q2. Time limits, capacities and the test set: the overlap at 60 s and the stop at 180 s after the start line, the 900000 ms window, the profile `c07-consumer` (30 messages per second for 240 s, 100 ms processing, 1024-byte payloads), and a C07 phase budget of `(9400, 6600)`, C06's pair, with `worst_case_seconds('C07')` at most 6600 or the implementer stops.
+- Q3. The `scenario.yml` changes of 3C.1 (C07 as an input option and on the consumer route; no trigger change).
+- Q4. The mutation route of 3D.6 and 3D.7, including one sizing dispatch of `verifier-c5-sizing.yml` and one dispatch each of the companion and mutation workflows after `c07-verifier` merges.
+- Q5. D1 (Event Hubs and `cooperative-sticky`) and D2 (three consumer pods on one node; the overlap joins within 120 s): accept each by name, or one smoke dispatch first, which would itself need a decision with Hari's thumbs-up (AGENTS.md hard safety rule 8).
+- Q6. Dispatches: after all five pull requests merge and mutation acceptance passes, one `scenario-rehearsal.yml` dispatch with C07, then one `scenario.yml` dispatch with C07, both on `main` by the control session, the second recorded in a comment carrying `Confirmation: thumbs-up required`, as Hari decided for C02.
+
+## 12. Deferred work
+
+- Verdict pull request (split entry 6 of #794 proposal revision 1, "One verdict pull request each for C02, C07 and C14"). Not on this plan's path. Responsible: a later session after the C07 run. Gate it blocks: publication of a C07 result.
+- Mutation sizing, records and acceptance for `c07-verifier`. On the verdict path; the route, caps and exhaustion actions are in 3D.6, and only execution waits for its stage. Responsible: the `c07-verifier` implementing session, the control session for the dispatches, Hari for any re-cut. Completion evidence: a passing acceptance campaign on `main` that includes the `c07-verifier` merge. Gate it blocks: the dispatches of Q6.
+- The C07 rehearsal dispatch. On the verdict path; execution after all merges, as Q6 decides. Completion evidence: a successful `Rehearsal C07` run on the dispatched commit. Gate it blocks: the `scenario.yml` dispatch (R3-5).
+- Revision after the C02 pull requests merge ([decision 7465075226](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7465075226)). Preparation, not deferrable past the build of the first C07 pull request: the planning session revises this plan where a merged C02 pull request changes a file, list or rule it plans on, and names the new base commit. Responsible: the control session starts it. Gate it blocks: each C07 pull request's build.
+- K-22's Deployment controller half, K-26 and K-27: not tested, by #794 decision 7461393530 points 4 and 7; the expected outcome states it. No session.
+
+## 13. Stop rule
+
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan, the 3D.7 rule included; when a C02 predecessor of the pull request has not merged; when the merged C02 code differs from what section 2 names in a way this plan does not cover; at the 3D.6 stops of C02 plan 3D.6 as substituted; when a mutation target source changes after S7; when A3 reports a target re-measurement for `c07-member`, `c07-scenario`, `c07-workflow` or `c07-rehearsal`; when `worst_case_seconds('C07')` exceeds the approved reserve; or when a fixture change falls outside the standing fixture rule.
+
+## 14. Size estimate
+
+Estimates, 2026-12-06, by analogy with the C02 plan's section 14 and the file lists of section 2, not measured; size is reported, not enforced.
+- `c07-member`: about 22 files, about 550 changed lines.
+- `c07-scenario`: about 6 files, about 250 changed lines.
+- `c07-workflow`: about 16 files, about 700 changed lines (the overlap thread, the readiness replay and their tests).
+- `c07-verifier`: about 18 files, about 1000 changed lines, plus the M7 records, whose size scales with N, and the 3D.7 rule: about 150 to 300 lines in `c5_runtime.py` and 300 to 400 lines in `test_c5_runtime.py`, by analogy with the C04 and C02 rules.
+- `c07-rehearsal`: about 4 files, about 250 changed lines.
