@@ -1,6 +1,13 @@
-Revision: 1
+Revision: 2
 
-First revision.
+Changes since revision 1 (`56c0cb5599a80786b2879b6f9f812d4217d3371a`), from the [revision 1 check 7463258689](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463258689):
+- Finding 6: `witness_rejoin` times detection from the witness's earliest `revoked` or `lost` row and records which (3D.3, 3E.1, V8, V9, V28); librdkafka marks a rejoin that a 22 or 25 starts as lost, and Confluent.Kafka then calls the lost handler (S9 lines 5643 to 5655, S12 lines 289 to 293).
+- Finding 7: commit error codes are recorded in two windows, up to the detection row and after it, and the `commit_rejoin_signal` finding reads the detection kind and the codes (3D.3, 3B.1, V10).
+- Finding 8: the S8 timeline sentence replaced with the check's literal text.
+- The check's notes on Q1: H2 now also requires every counted C0 detection below 4000 ms, so it compares the two configurations (3B.1); the modelled chance stated in 3B.1 covers both.
+- P2-1, P2-3, P2-4 and P2-5 written into 3D.3, 6.5, 2.5 and 6.1; P2-2 added to M4 (proposed under Q3); P2-6 to P2-8 corrected (section 10, S11, line citations); section 10 gains the three routes and the stricter choice the check named.
+
+This revision changes a verifier contract and the proposed expected outcome, so it is design-changing under docs/agents/factory.md "Item lifecycle" step 1 and gets a fresh check.
 
 # c02-run: C02 scenario, workflow, verifier and rehearsal
 
@@ -35,11 +42,11 @@ Approval route. Under docs/agents/factory.md "Control session" "Plan approval", 
 
 ```
 Item: C02 heartbeat.interval.ms changed from default
-Hypothesis: proposed in 3B.1 for Hari's decision (Q1): H1 takeover within the interval plus 5000 ms (C0 and C1); H2 detection after 4000 ms in at least one C1 repeat; H3 no rebalance or consumer error before the stop in C1.
+Hypothesis: proposed in 3B.1 for Hari's decision (Q1): H1 takeover within the interval plus 5000 ms (C0 and C1); H2 detection before 4000 ms in every C0 repeat and after it in at least one C1 repeat; H3 no rebalance or consumer error before the stop in C1.
 Decision rules: proposed in 3B.1 (Q1), written into scenarios/C02/expected.yaml.
 Configurations: C0 every member at the baseline heartbeat.interval.ms 3000; C1 every member at heartbeat.interval.ms 10000; session.timeout.ms 30000 (baseline) in both.
 Fault injected: the workflow deletes the subject's pod 60 s after the start line; the subject leaves with Close (ADR-022 Amendment 1 "Stop").
-Measures: reassignment, steady_run, witness_rejoin, counts, shutdown_margin, consumer_errors, partition_events (3D.3; docs/operations/verifier-contract.md).
+Measures: reassignment, steady_run, witness_rejoin (detection time and kind, commit error codes), counts, shutdown_margin, consumer_errors, partition_events (3D.3; docs/operations/verifier-contract.md).
 Repeats: 5 per configuration.
 Repeat timeline: below.
 Harness changes needed: the setting and every-member settings (3A), the workflow admission (3C), the verifier keys (3D), the rehearsal pod delete (3E.2).
@@ -56,7 +63,7 @@ Repeat timeline (C0 and C1 are the same; only the members' heartbeat differs). T
 - S5: the load generator (Job deadline 1140 s, line 93) offers 4 attempts per second for 150 s (`scenarios/profiles/c01-consumer.yaml`), so the stop falls inside the load and the witness consumes the subject's partitions under load after the takeover.
 - S6: wait for the subject Job (remaining of 1800 s from its apply, line 91, plus the 90 s margin, line 57), collect (210 s, line 58); note `s6_ended_at`; S7 the same for the witness, whose window ends about 360 s after its `Subscribe`, after the load has ended; it closes, commits and writes its completion receipt.
 - Stop evidence: the watch and log stream stop (25 s, line 96) and `pod-stop.json` is written; the end is confirmed only when a `terminated` event of the pod's uid arrived after the delete and no later than `s6_ended_at` (lines 587 to 602).
-- S8: verify (Job deadline 750 s, line 94), with the completion deadline of 30000 ms (3A.1). Against the verifier's rules: every partition's committed frontier must reach its end offset E[p] (ADR-022 "Completion"); the witness's close after the load commits it, as in C18. The stop row, the takeover row and every `steady_run` and `witness_rejoin` row lie inside both members' windows, because the stop is about 60 s after the start line and each window lasts 360 s.
+- S8: verify (Job deadline 750 s, line 94), with the completion deadline of 30000 ms (3A.1). Against the verifier's rules: every partition's committed frontier must reach its end offset E[p] (ADR-022 "Completion"); the witness's close after the load commits it, as in C18. The stop row, the takeover row and every `steady_run` and `witness_rejoin` row lie inside both members' windows only when the time from the witness's `Subscribe` to the return of the start line, plus 60 s, falls inside its 360 s window, and the 150 s load ends early enough for the witness to consume its last messages inside that window. The configured caps of S3, S3a and S4 (300 s, 30 s and 150 s, `consumer_repeat.py` lines 42, 95 and 92) allow longer. That the repeats fit is an inference from C18, which ran this timeline with five repeats in each configuration (`results/C18/2026-11-29.md` line 3), not a bound.
 - Configured worst case of one repeat: `worst_case_seconds('C02')` 5097 s, as C18's (`test_consumer_repeat.py` line 1240), within the 5100 s reserve and the 7200 s phase budget (lines 40 to 41).
 
 ## 2. Scope
@@ -113,7 +120,7 @@ Files allowed to change:
 Files allowed to change:
 1. `infra/scripts/phase/rehearsal.py`: lines 3 and 29 (`SUPPORTED`), `HostProcess` (lines 101 to 123), `dispatch` (lines 167 to 192), `apply` (lines 219 to 264), `logs` (line 345) and `Rehearsal.repeat` (lines 679 to 684) (section 3E.2).
 2. `.github/workflows/scenario-rehearsal.yml` and its byte copy `docs/operations/workflows/scenario-rehearsal.yml.txt` (protected): the option `- C02` in the `scenario` input (lines 12 to 16), and nothing else. Decided by [#794 decision 7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530) point 6.
-3. `infra/scripts/phase/tests/test_rehearsal.py` (lines 506 and 584, and the new tests of section 6.5) and `test_workflow.py` line 1027 (the rehearsal options) with the SHA-256 pin of `scenario-rehearsal.yml` if `BASE_WORKFLOWS` holds one.
+3. `infra/scripts/phase/tests/test_rehearsal.py` (lines 506 and 584, and the new tests of section 6.5) and `test_workflow.py` line 1027 (the rehearsal options); `BASE_WORKFLOWS` holds no pin of `scenario-rehearsal.yml` (`test_workflow.py` lines 870 to 877), so none changes.
 4. `tests/Parchwell.Enrichment.Tests/Rehearsal/` one new test file `EnrichmentRehearsalHostStopTests.cs` (R5-T6).
 5. `docs/operations/rehearsal.md` lines 39, 50, 58, 60 to 70, 92, 105, 115, 126 and "Limits" (section 3E.3).
 
@@ -241,10 +248,13 @@ assessment_rules:
     null when the members ran on different nodes. steady_run counts each
     member's partition_event and consumer_error rows after the start
     snapshot and before the subject's stop_observed row.
-    witness_rejoin.revoked_microseconds runs from the stop_observed row to
-    the witness's first revoked row after it; witness_rejoin.commit_error_codes
-    lists the error codes of the witness's commit callbacks from the stop to
-    the takeover.
+    witness_rejoin.detection_microseconds runs from the stop_observed row to
+    the witness's first revoked or lost row after it, and
+    witness_rejoin.detection_event says which; a heartbeat response that
+    reports a rebalance in progress gives revoked, and a response that
+    reports error 22 or 25 gives lost. witness_rejoin lists the error codes
+    of the witness's commit callbacks from the stop to that row and from it
+    to the takeover.
   stop_point: >-
     The workflow deletes the subject's pod 60000 ms after the start line,
     with the chart's 30 s termination grace. The subject treats
@@ -290,14 +300,16 @@ configurations:
       otherwise: inconclusive
     H2_detection_follows_interval:
       question: >-
-        At heartbeat.interval.ms 10000, does the witness learn of the
-        subject's leave later than a 3000 ms interval would allow?
+        Does the witness learn of the subject's leave later at
+        heartbeat.interval.ms 10000 than a 3000 ms interval allows, while at
+        3000 it learns of it within that bound?
       holds_when: >-
-        All 5 repeats counted, and in at least one
-        witness_rejoin.revoked_microseconds is not null and >= 4000000.
+        All 5 repeats of C0 and of C1 counted; in each C0 repeat
+        witness_rejoin.detection_microseconds is not null and < 4000000; and in
+        at least one C1 repeat it is not null and >= 4000000.
       contradicted_when: >-
-        All 5 repeats counted, and in each witness_rejoin.revoked_microseconds
-        is not null and < 4000000.
+        All 5 repeats of C1 counted, and in each C1 repeat
+        witness_rejoin.detection_microseconds is not null and < 4000000.
       otherwise: inconclusive
     H3_steady_run_quiet:
       question: >-
@@ -314,21 +326,25 @@ configurations:
     commit_rejoin_signal:
       mode: finding
       when: >-
-        In at least one counted repeat, witness_rejoin.commit_error_codes
-        contains 22 or 25.
+        In at least one counted repeat, witness_rejoin.detection_event is lost,
+        or witness_rejoin.commit_error_codes_to_detection or
+        commit_error_codes_after_detection contains 22 or 25.
       text: >-
-        A commit callback of the witness between the stop and the takeover
-        reported ILLEGAL_GENERATION (22) or UNKNOWN_MEMBER_ID (25). librdkafka
-        v2.16.0 starts a rejoin on either from an offset commit response, so
-        in that repeat the takeover may not have waited for a heartbeat. It is
-        reported on its own line with the repeats concerned, and H2 is read
-        with it.
+        In that repeat the witness's rejoin may have started from a response
+        that reported ILLEGAL_GENERATION (22) or UNKNOWN_MEMBER_ID (25), which
+        librdkafka v2.16.0 handles by marking the assignment lost and
+        rejoining, from a heartbeat or an offset commit response, rather than
+        from a heartbeat that reported a rebalance in progress. The commit
+        codes in each window show whether a commit carried such a code; a code
+        after the detection row can also come from the witness's own commits
+        during the rejoin. It is reported on its own line with the repeats
+        concerned, and H2 is read with it.
     commit_rebalance_in_progress:
       mode: recorded_only
       value: >-
-        Per repeat, whether witness_rejoin.commit_error_codes contains 27
-        (REBALANCE_IN_PROGRESS), which librdkafka v2.16.0 does not act on in
-        a commit response.
+        Per repeat, whether either commit_error_codes list of witness_rejoin
+        contains 27 (REBALANCE_IN_PROGRESS), which librdkafka v2.16.0 does not
+        act on in a commit response.
     steady_run_c0:
       mode: recorded_only
       value: steady_run per member per repeat in C0, the baseline control for H3
@@ -337,7 +353,7 @@ configurations:
       value: reassignment.microseconds per repeat
     detection:
       mode: recorded_only
-      value: witness_rejoin.revoked_microseconds per repeat
+      value: witness_rejoin.detection_microseconds and detection_event per repeat
     committed_never_processed:
       mode: finding
       when: >-
@@ -384,7 +400,7 @@ sources:
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.h
 ```
 
-The H2 threshold has a modelled chance of a false `contradicted`. Inference, not a measurement: if the witness learns of the leave at its next heartbeat, and the stop falls at a uniformly random point of a 10000 ms interval, the chance that all five repeats detect before 4000 ms is 0.4 to the fifth power, 0.01024 (computed by script, 2026-12-06). The model ignores the join and callback delays.
+The H2 threshold has a modelled chance of a false `contradicted`. Inference, not a measurement: if the witness learns of the leave at its next heartbeat, and the stop falls at a uniformly random point of the interval, the chance that all five C1 repeats detect before 4000 ms is 0.4 to the fifth power, 0.01024, and so the chance that H2's C1 part holds is 0.98976 (computed by script, 2026-12-06). Under the same model every C0 detection falls below 3000 ms plus the callback delay. So H2 tests the heartbeat model more than it discriminates between outcomes: it is contradicted only if detection at 10000 is as fast as at 3000, for example because something other than the heartbeat starts the rejoin. The model ignores the join and callback delays. Q1 asks Hari whether that is the test he wants.
 
 #### 3B.2 Load generator admission
 
@@ -407,7 +423,7 @@ No trigger, permission, environment, `timeout-minutes` or other job change. The 
 
 #### 3C.2 Phase and repeat
 
-`phase.py`: `SCENARIOS` gains `"C02": {"C0": "C0", "C1": "C1"}`; `CONSUMER_SCENARIOS` gains `"C02"` in sorted position; lines 713 and 726 take `("C18", "C06", "C02")`; `REHEARSAL_GATED` becomes `("C01", "C03", "C10", "C04", "C02")` and the comment at line 1809 cites this plan. `consumer_repeat.py` line 61: `STOP_SCENARIOS = ("C18", "C06", "C02")`. C02 then takes C18's repeat unchanged: S3a, S4a, S6's stop note and `stop_end` (lines 540 to 602), `SUCCESSOR_SCENARIOS`, `INSTANCE_SCENARIOS` and `PAUSE_SCENARIOS` unchanged, and `budget()` gives C02 the default 7200 s phase and 5100 s reserve (lines 40 to 41, 200 to 216). `stop_write` (line 651) writes dialect `c18_pod_stop` for C02, because C02 has no `c06` state.
+`phase.py`: `SCENARIOS` gains `"C02": {"C0": "C0", "C1": "C1"}`; `CONSUMER_SCENARIOS` gains `"C02"` in sorted position; lines 713 and 726 take `("C18", "C06", "C02")`; `REHEARSAL_GATED` becomes `("C01", "C03", "C10", "C04", "C02")` and the comment at line 1809 cites this plan. `consumer_repeat.py` line 61: `STOP_SCENARIOS = ("C18", "C06", "C02")`. C02 then takes C18's repeat unchanged: S3a, S4a, S6's stop note and `stop_end` (lines 540 to 602), `SUCCESSOR_SCENARIOS`, `INSTANCE_SCENARIOS` and `PAUSE_SCENARIOS` unchanged, and `budget()` gives C02 the default 7200 s phase and 5100 s reserve (lines 40 to 41, 200 to 216). `stop_write` (line 655) writes dialect `c18_pod_stop` for C02, because C02 has no `c06` state.
 
 Gate in this pull request. With C02 in `REHEARSAL_GATED` from `c02-workflow`, a C02 dispatch fails at `require-rehearsal` until a passing C02 rehearsal of the dispatched commit exists, which needs `c02-rehearsal` (phase.py lines 1814 to 1856). So no ungated C02 dispatch is possible between the merges.
 
@@ -437,12 +453,19 @@ A complete C02 block carries, after the stop keys of C18 (`reassignment`, `shutd
 - `assigned`, `revoked`, `lost`: the number of the member's `partition_event` rows with that `event`, `row_sequence` greater than `snapshot[m]`, and `event_utc` earlier than `stop`'s `event_utc`.
 - `consumer_errors`: the number of the member's `consumer_error` rows with `row_sequence` greater than `snapshot[m]` and `event_utc` earlier than `stop`'s `event_utc`.
 
-`witness_rejoin` is an object with exactly the keys `revoked_microseconds`, `commit_rows`, `commit_error_codes` and `unavailable_reason`:
-- WHEN the subject's and the witness's registration `node_name` differ, THEN `revoked_microseconds`, `commit_rows` and `commit_error_codes` are null and `unavailable_reason` is `"different_nodes"`.
-- WHEN they are equal and `reassignment.microseconds` is null, THEN the three are null and `unavailable_reason` is `"no_reassignment"`.
-- Otherwise, let `A` be the witness `assigned` row that `reassignment` selects (`ConsumerJudgement.cs` lines 336 to 343). `unavailable_reason` is null. `revoked_microseconds` is the floor in microseconds (`FloorMicroseconds`, line 328) of the earliest witness `revoked` row's `event_utc` at or after `stop`'s `event_utc` and at or before `A`'s, minus `stop`'s `event_utc`, or null when no such row exists. `commit_rows` is the number of the witness's `commit` rows with `event_utc` at or after `stop`'s and at or before `A`'s. `commit_error_codes` is the ascending list of the distinct nonzero values among those rows' `error_code` and every `offsets[].error_code` of those rows; empty when none.
+`witness_rejoin` is an object with exactly the keys `detection_microseconds`, `detection_event`, `commit_rows_to_detection`, `commit_error_codes_to_detection`, `commit_rows_after_detection`, `commit_error_codes_after_detection` and `unavailable_reason`:
+- WHEN the subject's and the witness's registration `node_name` differ, THEN every key but `unavailable_reason` is null and `unavailable_reason` is `"different_nodes"`.
+- WHEN they are equal and `reassignment.microseconds` is null, THEN every key but `unavailable_reason` is null and `unavailable_reason` is `"no_reassignment"`.
+- Otherwise `unavailable_reason` is null. Let `A` be the witness `assigned` row that `reassignment` selects (`ConsumerJudgement.cs` lines 336 to 343), and `D` the witness's `partition_event` row with `event` `revoked` or `lost` whose `event_utc` is the earliest at or after `stop`'s `event_utc` and at or before `A`'s, ties broken by the lower `row_sequence`; `D` may not exist.
+  - `detection_event` is `D`'s `event` (`"revoked"` or `"lost"`), or null when `D` does not exist. `detection_microseconds` is the floor in microseconds (`FloorMicroseconds`, line 328) of `D`'s `event_utc` minus `stop`'s, or null when `D` does not exist.
+  - Let the end of the first window be `D`'s `event_utc`, or `A`'s when `D` does not exist. `commit_rows_to_detection` is the number of the witness's `commit` rows with `event_utc` at or after `stop`'s and at or before that end. `commit_rows_after_detection` is the number with `event_utc` after that end and at or before `A`'s; 0 when `D` does not exist.
+  - Each `commit_error_codes_...` key is the ascending list of the distinct nonzero values among the `error_code` and every `offsets[].error_code` of the rows its window counts; empty when none.
 
-J3 validation (`ConsumerPhaseEvidence.cs`): a complete C02 block that lacks either key, carries another key, or has a value outside these shapes fails J3, as a missing stop key does today. `unavailable_reason` is null, `"different_nodes"` or `"no_reassignment"`; when it is not null the other three are null; when it is null, `commit_rows` is a nonnegative integer, `commit_error_codes` is an array of distinct nonzero integers in ascending order, and `revoked_microseconds` is null or a nonnegative integer. An incomplete or invalid C02 block carries neither key.
+Why two kinds and two windows. A heartbeat response with `REBALANCE_IN_PROGRESS` starts an eager rejoin with the assignment not lost (S9 lines 3900 to 3906 and 5527 to 5535), so the worker writes a `revoked` row. An offset commit response with 25 or 22 calls `rd_kafka_cgrp_revoke_all_rejoin_maybe` with the assignment lost (S9 lines 4496 to 4497 and 4511 to 4512), which marks it lost before the revoke op (S9 lines 5643 to 5655), and Confluent.Kafka then calls the lost handler, not the revoked one (S12 lines 289 to 293), so the worker writes a `lost` row (`ConsumerProcessingWorker.cs` line 60). A heartbeat response with 25 or 22 does the same (S9 lines 3909 to 3921). The commit callback of the response that started the rejoin may reach the record before or after `D`, because the rebalance op is enqueued before the commit result is propagated (S9 lines 4496 to 4513 and 4573 to 4580; inference about their order in the application's queue), so the codes after `D` are kept, not dropped; codes after `D` can also come from the witness's own commits during the rejoin.
+
+J3 validation (`ConsumerPhaseEvidence.cs`): a complete C02 block that lacks either key, carries another key, or has a value outside these shapes fails J3, as a missing stop key does today. `steady_run` holds exactly its two members, each with exactly its four nonnegative integers. In `witness_rejoin`, `unavailable_reason` is null, `"different_nodes"` or `"no_reassignment"`; when it is not null every other key is null; when it is null, both `commit_rows_...` keys are nonnegative integers, both `commit_error_codes_...` keys are arrays of distinct nonzero integers in ascending order, `detection_event` is null, `"revoked"` or `"lost"`, and `detection_microseconds` is null exactly when `detection_event` is null, and otherwise a nonnegative integer. An incomplete or invalid C02 block carries neither key.
+
+Source placement in `ConsumerPhaseEvidence.cs`: every byte before the declaration of `RebalanceNames` (line 47) stays as at the base; the new key array and predicate go after it. The three typed mutation cohorts of that file pin mutant identities by line and column and bootstrap byte spans before it (`c5_workflow.py` lines 1250 to 1405), and 3D.7 K3 admits only their hash values changing.
 
 #### 3D.4 Validity
 
@@ -458,7 +481,7 @@ No new invalid-run condition. ADR-022 Amendment 2 "Invalid run" applies to C02 t
 - M1. After the cold review clears `c02-verifier`, the implementer runs A3 at the head and records which targets it reports relevant.
 - M2. The implementer adds the C02 receipt rule of 3D.7 to `c5_runtime.py`, with the tests of section 6.4 V20 to V27 in `test_c5_runtime.py`, before M3, so that S's review covers the rule with its constants unset.
 - M3. Runner cohorts. In `c5_workflow.py`, only the `source_sha256` and `inventory_sha256` values of the three `ConsumerPhaseEvidence` typed cohorts change, to the SHA-256 of `ConsumerPhaseEvidence.cs` at S and the inventory digest of the three cohorts at S. `TARGETS`, `PRIMARY_CUTS` and every other byte of the runner stay as at `C04_S` (`c5_runtime.py` line 2970).
-- M4. Stop and source S. The implementer commits the two target sources in the form it submits for review, with M2 and M3, and with `tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json` listing one row per physical shard of the two targets that `c5_workflow.py` `SHARDS` generates at that commit, each with its shard name, target path and the target's SHA-256 at that commit (docs/operations/verifier-c5-sizing.md "How a campaign is defined"). S is the full SHA of that commit. The implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py` on S as the sizing workflow does, pushes `claude/806-c02-verifier`, and stops at that first measurement (AGENTS.md "Before opening a pull request" rule 11). Before stopping it records in its handoff: the `check` output; S; the shard names and their count N; and each target's SHA-256 at S. WHEN `c5_workflow.py` raises while generating those shards at S, or N differs from the shard count of the two targets at `C04_S` (50), THEN no sizing runs and the handoff goes to Hari for a re-cut or companion-row decision. Exhaustion action: `push -wip and hand off to the next session`. A later change to either target source after S needs new measurement and is a stop (section 13). The commit after S deletes `c5-sizing-rows.json`; no pull request adds it to `main`.
+- M4. Stop and source S. The implementer commits the two target sources in the form it submits for review, with M2 and M3, and with `tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json` listing one row per physical shard of the two targets that `c5_workflow.py` `SHARDS` generates at that commit, each with its shard name, target path and the target's SHA-256 at that commit (docs/operations/verifier-c5-sizing.md "How a campaign is defined"). S is the full SHA of that commit. The implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py` on S as the sizing workflow does, and one case in `test_c5_runtime.py` that reads the runner and `ConsumerPhaseEvidence.cs` at `C04_S` and at S from git and asserts that K3 admits the transition, and records its output in the handoff; WHEN K3 rejects it, THEN no sizing runs and the handoff goes to Hari. It then pushes `claude/806-c02-verifier`, and stops at that first measurement (AGENTS.md "Before opening a pull request" rule 11). Before stopping it records in its handoff: the `check` output; S; the shard names and their count N; and each target's SHA-256 at S. WHEN `c5_workflow.py` raises while generating those shards at S, or N differs from the shard count of the two targets at `C04_S` (50), THEN no sizing runs and the handoff goes to Hari for a re-cut or companion-row decision. Exhaustion action: `push -wip and hand off to the next session`. A later change to either target source after S needs new measurement and is a stop (section 13). The commit after S deletes `c5-sizing-rows.json`; no pull request adds it to `main`.
 - M5. Sizing dispatch. The control session reads `verifier-c5-sizing.yml` on `main`, reads `c5-sizing-rows.json` at S, checks N and the rows against M4's handoff and that no sizing run for S exists, records S and N in a `## Control action` comment, and dispatches `verifier-c5-sizing.yml` once on `main` with `source_sha` S. Cap: one dispatch. Ceiling: N jobs with the workflow's 50 minute job limit, so at most N times 50 matrix job-minutes; a ceiling, not an elapsed-time estimate. Every artifact is downloaded before it expires (one day). The workflow has no environment and no Azure access.
 - M6. Re-cut and capacity. WHEN a shard's job times out, has no receipt, or its receipt fails a condition `check` enforces for a measured timing entry, THEN no second sizing dispatch runs and no cut moves; the control session hands off to Hari with the run link and the failing shards. Exhaustion action: hand off to Hari under AGENTS.md GOVERNANCE "Handoffs".
 - M7. Records. In `c02-verifier`, the N receipts replace the measured content of the two targets' records in `c5-runtime-qualification.json`: `source_sha256` the target's SHA-256 at S; one `hosted_complete` evidence row per shard with `source_commit` S, the run's artifact locator and the artifact ZIP's SHA-256; and one `kind: measured` timing entry per shard with `source_commit` S, whose values meet `consumer_timing_within_limits` (0 < observed seconds <= min(2650, estimated seconds), estimated seconds <= 2150, observed workers 1 or 2). The implementer then fills the 3D.7 constants (K1) from those records.
@@ -485,11 +508,13 @@ On the base, the consumer bridge links the two targets through the C04 rule for 
 
 Read with Context7 unavailable for source files; the source files were read as text at tag v2.16.0 (S9, S10), 2026-12-06. Confirmed by the source:
 - A heartbeat response with `REBALANCE_IN_PROGRESS` calls `rd_kafka_cgrp_group_is_rebalancing` (S9 lines 3900 to 3906), which, under an eager protocol, calls `rd_kafka_cgrp_revoke_all_rejoin_maybe(..., "rebalance in progress")` (S9 lines 5527 to 5535). The baseline `partition.assignment.strategy` is `range,roundrobin` (S6 line 130), which this plan reads as eager (inference: S6 says only that cooperative and non-cooperative strategies must not be mixed; C18's witness revoked its partitions on the takeover, `results/C18/2026-11-29.md`).
-- An offset commit response is handled by `rd_kafka_cgrp_op_handle_OffsetCommit` (S9 lines 4441 to 4588). It starts a rejoin for `UNKNOWN_MEMBER_ID` (lines 4488 to 4501, classic protocol) and for `ILLEGAL_GENERATION` when not already rebalancing (lines 4503 to 4513). `REBALANCE_IN_PROGRESS` reaches `default: break;` (line 4546) and starts nothing. The result, success or permanent error, is then propagated to the application's commit callback (lines 4573 to 4580), so the worker's commit row records it (`ConsumerRecordCodec.cs` lines 97 to 106: overall and per-entry error codes).
+- An offset commit response is handled by `rd_kafka_cgrp_op_handle_OffsetCommit` (S9 lines 4441 to 4588). It starts a rejoin for `UNKNOWN_MEMBER_ID` (lines 4488 to 4501, classic protocol) and for `ILLEGAL_GENERATION` when not already rebalancing (lines 4503 to 4513). `REBALANCE_IN_PROGRESS` reaches `default: break;` (lines 4548 to 4549) and starts nothing. The result, success or permanent error, is then propagated to the application's commit callback (lines 4573 to 4580), so the worker's commit row records it (`ConsumerRecordCodec.cs` lines 97 to 106: overall and per-entry error codes).
 - The error codes are `RD_KAFKA_RESP_ERR_ILLEGAL_GENERATION = 22`, `RD_KAFKA_RESP_ERR_UNKNOWN_MEMBER_ID = 25` and `RD_KAFKA_RESP_ERR_REBALANCE_IN_PROGRESS = 27` (S10 lines 481, 487 and 491).
 - In the classic protocol the heartbeat is sent from the `STEADY` join state when `heartbeat.interval.ms` has elapsed since the last (S9 lines 6808 to 6816).
 
-How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000, shorter than C1's 10000) can start the witness's rejoin earlier only if Event Hubs answers a commit with 22 or 25 during the rebalance; what Event Hubs returns is not documented in any source read and is the run's to observe. `witness_rejoin.commit_error_codes` (3D.3) records every such code between the stop and the takeover, the `commit_rejoin_signal` finding (3B.1) reports it, and H2 is read with it. `witness_rejoin.revoked_microseconds` separates detection from the rebalance that follows. Not covered: a rejoin started by a response that reaches no callback the worker records; the source read shows none for the witness in the steady state, but this plan did not read every code path of S9 (inference).
+- A rejoin started by 22 or 25, from a heartbeat (S9 lines 3909 to 3921) or a commit response, passes `assignment_lost` true, and `rd_kafka_cgrp_revoke_all_rejoin` marks the assignment lost before it schedules the revoke op (S9 lines 5643 to 5655); Confluent.Kafka v2.16.0 then calls the lost handler, not the revoked one (S12 lines 289 to 293). The worker writes a `lost` row from the lost handler and a `revoked` row from the revoked handler (`ConsumerProcessingWorker.cs` lines 59 to 60).
+
+How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000, shorter than C1's 10000) can start the witness's rejoin earlier only if Event Hubs answers a commit with 22 or 25 during the rebalance; what Event Hubs returns is not documented in any source read and is the run's to observe. `witness_rejoin` (3D.3) records the detection row's kind, `revoked` for the rebalance-in-progress path and `lost` for the 22 or 25 path, its time from the stop, and the commit codes before and after it; the `commit_rejoin_signal` finding (3B.1) reports a `lost` detection or a 22 or 25, and H2 is read with it. Not covered: a rejoin started by a response that reaches no callback the worker records; the source read shows none for the witness in the steady state, but this plan did not read every code path of S9 (inference).
 
 #### 3E.2 Rehearsal runner
 
@@ -557,7 +582,7 @@ How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000
 
 ### 6.1 `c02-member`
 
-- T1-1 (R1-1), `ScenarioOverrideMetadataTests`: line 36 asserts `heartbeat.interval.ms` is `Integer`, 1, 3600000, inventory `["C02", "C08"]`, omission `["C08"]`; line 66's exclusion gains `heartbeat.interval.ms`. A resolver case: C02 C1 10000 resolves; 0 and 3600001 give `setting_out_of_range`; 3000 gives `no_op_override`; C02 `omit` is rejected.
+- T1-1 (R1-1), `ScenarioOverrideMetadataTests`: line 36 asserts `heartbeat.interval.ms` is `Integer`, 1, 3600000, inventory `["C02", "C08"]`, omission `["C08"]`; line 66's exclusion gains `heartbeat.interval.ms`. A resolver case: C02 C1 10000 resolves; 0 and 3600001 give `setting_out_of_range`; 3000 gives `no_op_override`; C02 `omit` gives `setting_out_of_range` at `configurations.C1.EnrichmentConsumer.heartbeat.interval.ms` (`DefinitionReader.cs` lines 150 to 153; `ScenarioResolver.cs` lines 64 to 73 and 114).
 - T1-2 (R1-2), `C02ConsumerProcessingDefinitionTests`: loading the committed file gives the stops `(60000, "close")` for C0 and C1, window 360000, deadline 30000, overrides `[]` and `["EnrichmentConsumer:heartbeat.interval.ms=10000"]`, flag true; a C1 stop with `dispose` gives `consumer_processing_literal` at `consumer_processing.configurations.C1.stop.shutdown_mode`; a C02 file without `consumer_processing` gives `consumer_processing_required`.
 - T1-3 (R1-3): for C01, C03, C04, C06, C10 and C18 the flag is false.
 - T1-4 (R1-4, R1-5), `ScenarioEveryMemberPlanSourceTests`: C02 C1 subject and witness `ConsumerSettings` equal `{"heartbeat.interval.ms": "10000"}`; C02 C0 both empty; the witness's `ShutdownMode` null and the subject's `close`; `RecordsConsumerErrors` true for both; C04 C1 and C06 C0 witness empty.
@@ -588,12 +613,13 @@ How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000
   - V5: one witness `revoked` and one `assigned` at T - 1 tick after the snapshot: witness `revoked` 1, `assigned` 1; at exactly T: 0 (the bound is strict).
   - V6: a partition event at row sequence equal to `snapshot[m]`: not counted; at `snapshot[m]` + 1: counted.
   - V7: a consumer_error at T - 1 tick: `consumer_errors` 1; at T: 0.
-  - V8: witness `revoked` at T + 2.5 s and `assigned` holding the subject's partitions at T + 3 s: `revoked_microseconds` 2500000, `reassignment.microseconds` 3000000.
-  - V9: witness `revoked` at T - 1 tick only: `revoked_microseconds` null, `unavailable_reason` null.
-  - V10: witness commits at T - 1 tick (error 27), T (error 0, entry error 22), T + 1 s (error 25) and A + 1 tick (error 22): `commit_rows` 2, `commit_error_codes` [22, 25].
+  - V8: witness `revoked` at T + 2.5 s and `assigned` holding the subject's partitions at T + 3 s: `detection_microseconds` 2500000, `detection_event` `revoked`, `reassignment.microseconds` 3000000.
+  - V9: witness `revoked` at T - 1 tick only: `detection_microseconds` and `detection_event` null, `unavailable_reason` null, and every commit row up to `A` counts in the first window.
+  - V28: witness `lost` at T + 2 s and `revoked` at T + 2 s with a higher row sequence: `detection_event` `lost`, `detection_microseconds` 2000000; with `lost` at T + 2 s and `revoked` at T + 1 s: `revoked`, 1000000; a `lost` row at A + 1 tick is not counted.
+  - V10: `D` a `lost` row at T + 1 s; witness commits at T - 1 tick (error 27), T (error 0, entry error 22), T + 1 s (error 25), T + 2 s (error 27) and A + 1 tick (error 22): `commit_rows_to_detection` 2, `commit_error_codes_to_detection` [22, 25], `commit_rows_after_detection` 1, `commit_error_codes_after_detection` [27].
   - V11: members on different nodes: the three values null, reason `different_nodes`; no qualifying assigned row: reason `no_reassignment`.
   - V12: a commit row with a negative error code at T + 1 s: it appears first in the ascending list.
-- V13 to V16 (R4-4, R4-5), `ConsumerPhaseJudgeTests`: a complete C02 block with both keys passes J3; without `witness_rejoin`, fails; with `commit_error_codes` `[25, 22]`, fails; with reason `different_nodes` and `commit_rows` 0, fails; a C18 block with `steady_run` fails; an incomplete C02 block with either key fails.
+- V13 to V16 (R4-4, R4-5), `ConsumerPhaseJudgeTests`: a complete C02 block with both keys passes J3; without `witness_rejoin`, fails; with `commit_error_codes_to_detection` `[25, 22]`, fails; with `detection_event` `lost` and `detection_microseconds` null, fails; with reason `different_nodes` and `commit_rows_to_detection` 0, fails; a C18 block with `steady_run` fails; an incomplete C02 block with either key fails.
 - V17: the projection order of the judge's output places `steady_run` and `witness_rejoin` after the C04 keys.
 - V18: C18 and C06 blocks project as before (existing tests unchanged).
 - V19: `Host/ConsumerJudgeOptionsTests` admits C02 as C18.
@@ -612,7 +638,7 @@ How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000
 - R5-T1 (R5-1), `test_rehearsal.py`: an emulator case with a fake host process: the delete form sends SIGTERM to the matching pid, returns 0, keeps the Job; after the process ends, the watch holds the deletion event and then the terminated event before `wait_job` returns; `stop_end`'s `confirmed` is true.
 - R5-T2 (R5-2): the delete form with an unknown pod returns 1; a different argv (`--grace-period=0` added) returns 97.
 - R5-T3 (R5-3): a fake process that ignores SIGTERM is killed at the recorded grace (a short grace in the test), and the terminated event follows.
-- R5-T4: the emulated log stream holds the host's stdout and stderr; `failure_reason` reads a `consumer_processing_failed reason=` line written to stderr.
+- R5-T4: a host whose stdout is `consumer_storage_check result=ok\n` and whose stderr is `x\n` makes `logs` return exit 0 and the bytes `consumer_storage_check result=ok\nx\n`, and `storage_result(0, <that log>)` returns `("ok", "")` (`consumer_repeat.py` lines 352 and 361 to 364); the emulated log stream holds the host's stdout and stderr; `failure_reason` reads a `consumer_processing_failed reason=` line written to stderr.
 - R5-T5: line 584's loop renders `verify` for each C02 configuration with a `pod-stop.json` written by the emulated stop.
 - R5-T6, `EnrichmentRehearsalHostStopTests`: a running `EnrichmentRehearsalHost` in the subject role of a stop plan, sent SIGTERM, writes its `stop_observed` row and its stop receipt and exits 0. This settles offline that the local host turns SIGTERM into `ApplicationStopping` under the test runner (ADR-022 Amendment 1 cites S55 for `ConsoleLifetime` in the pod).
 - R5-T7 (R5-4), `test_workflow.py` line 1027: options `['C01', 'C03', 'C10', 'C04', 'C02']`; `cmp` of the workflow and its copy.
@@ -636,23 +662,24 @@ Each assumption below is not covered by an offline test.
 
 ## 9. Sources
 
-Documentation tools used: Microsoft Learn MCP server (`microsoft_docs_fetch`) for S1; the raw files at librdkafka tag v2.16.0, read as text with `curl` from `raw.githubusercontent.com`, for S6, S9 and S10 (Context7 was not used: it serves current documentation, not the pinned tag); S11 as cited by ADR-022 (S58). Each read 2026-12-06.
+Documentation tools used: Microsoft Learn MCP server (`microsoft_docs_fetch`) for S1; the raw files at librdkafka tag v2.16.0, read as text with `curl` from `raw.githubusercontent.com`, for S6, S9 and S10, and the raw files at their pinned refs for S11 and S12 (Context7 was not used: it serves current documentation, not the pinned tag). Each read 2026-12-06.
 - S1. Microsoft Learn, [Apache Kafka client configurations for Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations), librdkafka "Consumer only" table: `heartbeat.interval.ms` default 3000, recommended "3000 (keep default)", note "Don't change this value"; `session.timeout.ms` recommended 30000, constraint 6000 to 300000.
 - S6. librdkafka v2.16.0 [CONFIGURATION.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md) (SHA-256 of the file read: `b68b3e195018f0b77f32ddf9f2dde9c71642631e963571e5e382255a5d326f89`): line 130 `partition.assignment.strategy` default `range,roundrobin`; line 131 `session.timeout.ms`; line 132 `heartbeat.interval.ms`, range 1 to 3600000, default 3000, "Group session keepalive heartbeat interval"; line 138 `enable.auto.commit` default true; line 139 `auto.commit.interval.ms` default 5000.
 - S9. librdkafka v2.16.0 [src/rdkafka_cgrp.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_cgrp.c) (SHA-256 `4929187b82e7c4baa5e5965bc41e9549d971c0879092959f38d2263b9d7881e1`): lines 3900 to 3906 (heartbeat `REBALANCE_IN_PROGRESS`), 4441 to 4588 (offset commit response handling: 4488 to 4513 rejoin on unknown member and illegal generation, 4546 default, 4573 to 4580 propagation to the application), 5527 to 5535 (`rd_kafka_cgrp_group_is_rebalancing`, eager revoke and rejoin), 6808 to 6816 (classic heartbeat timer).
 - S10. librdkafka v2.16.0 [src/rdkafka.h](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.h) (SHA-256 `09f5d9bf81240b985d1adb83d1cb4e84faa7d0591de01478b2a47e776550cd1a`): lines 481, 487 and 491, error codes 22, 25 and 27.
-- S11 (blueprint S58). Apache Kafka `CommonClientConfigs.java` at `57babd98dbd6c80b55d98790ec29f25ff88bc09e`, lines 217 to 224, as ADR-022 Amendment 2 quotes it: heartbeats "facilitate rebalancing when new consumers join or leave the group"; "typically should be set no higher than 1/3" of `session.timeout.ms`; "It can be adjusted even lower to control the expected time for normal rebalances". Not re-read in this session; the quotation is ADR-022's.
+- S11 (blueprint S58). Apache Kafka [`CommonClientConfigs.java`](https://github.com/apache/kafka/blob/57babd98dbd6c80b55d98790ec29f25ff88bc09e/clients/src/main/java/org/apache/kafka/clients/CommonClientConfigs.java) at `57babd98dbd6c80b55d98790ec29f25ff88bc09e` (SHA-256 `ada76ba99eb16e04e9a7d978b4c73d1ced7facdd4516cdbddbcc261ed55ce44e`), lines 217 to 224, read as text 2026-12-06: heartbeats are used "to facilitate rebalancing when new consumers join or leave the group"; the value "typically should be set no higher than 1/3" of `session.timeout.ms`; "It can be adjusted even lower to control the expected time for normal rebalances." It describes the Java client and an Apache Kafka broker.
+- S12. Confluent.Kafka v2.16.0 [src/Confluent.Kafka/Consumer.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Consumer.cs) (SHA-256 `0b1b21af9f763a7fc5c81e81fed15a36eadb1c05cd0185a86fb45c6bad6cb3ad`), lines 289 to 293, read as text 2026-12-06: `kafkaHandle.AssignmentLost ? (partitionsLostHandler != null ? partitionsLostHandler(...) : partitionsRevokedHandler(...)) : partitionsRevokedHandler(...)`.
 - Repository: docs/adr/ADR-022.md with its amendments, docs/blueprint.md section 12; the code and docs cited in sections 1 to 3 at the base commit; `results/C18/2026-11-29.md`, `results/C04/2026-12-06.json` and `results/C04/2026-12-06.md` as named.
 
-Confirmed and inferred. Confirmed by a cited source: S1's values and note; S6's defaults and range; S9's handling of heartbeat and commit responses and the propagation of commit results; S10's codes. Inferred, and labelled so where used: that the baseline strategies are eager (3E.1); the detection model and its 0.01024 chance (3B.1); that no unrecorded response starts the steady witness's rejoin (3E.1); that the C02 runner transition needs only the cohort values (3D.6 M3; the sizing at S settles whether the cuts still fit).
+Confirmed and inferred. Confirmed by a cited source: S1's values and note; S6's defaults and range; S9's handling of heartbeat and commit responses, the lost marking and the propagation of commit results; S10's codes; S11's text; S12's handler choice. Inferred, and labelled so where used: that the baseline strategies are eager (3E.1); the order of the commit callback and the lost callback in the application's queue (3D.3); the detection model and its 0.01024 chance (3B.1); that no unrecorded response starts the steady witness's rejoin (3E.1); that the C02 runner transition needs only the cohort values (3D.6 M3; the sizing at S settles whether the cuts still fit).
 
 ## 10. Plan-check answers
 
 - (a) Steps whose effort scales with a number unknown at planning time: the mutation sizing of 3D.6, whose shard count N is known only at S (M4). Proposed caps (Q3): one sizing dispatch with a ceiling of N times 50 job-minutes (M5); no re-cut, re-measurement or companion change without Hari's decision (M4, M6, exhaustion action: hand off to Hari); the implementer stops at the first measurement (M4, `push -wip and hand off to the next session`). The acceptance campaign is capped at one dispatch of each workflow (M11). The rehearsal dispatch and the scientific dispatch are capped at one each (Q5). Cold-review rounds follow docs/agents/pull-requests.md rule 8's budget. No other step is runtime-sized: repeats are fixed at 5 and members at 2.
-- (b) Stricter than the parent: no approved parent plan exists beyond the split entry and the #794 decisions. Against ADR-022 Amendment 2, 3D.3 adds two recorded keys and no check; 3E.2's delete form returns 1 for an unknown pod, which no source sets.
+- (b) Stricter than the parent: no approved parent plan exists beyond the split entry and the #794 decisions. Against ADR-022 Amendment 2, 3D.3 adds two recorded keys and no check; 3E.2's delete form returns 1 for an unknown pod, which no source sets; and C02 declares no `debug` contexts (3A.1), a choice about evidence, not a check.
 - (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: V23 to V27 test the C02 rule on synthetic sources and receipts built by the existing harness; the M7 records depend on the sizing run between S and the pull request, produced by M4 and M5; R5-T6 depends on the test runner's signal handling, which it settles offline; D1 is a deployment assumption with no offline test (section 7).
 - (d) Routes the plan depends on, each read at the base commit:
-  - The required `.NET verification` check, including the C5 runtime qualification step that runs `c5_runtime.py check`: `c02-member`, `c02-scenario` and `c02-rehearsal` qualify by `renew` (3A.7); `c02-verifier` qualifies through the C02 rule it adds (3D.6, 3D.7; `c5_runtime.py` lines 3754 to 3755 show why `renew` alone cannot).
+  - The required `.NET verification` check, including the C5 runtime qualification step that runs `c5_runtime.py check`: `c02-member` and `c02-scenario` qualify by `renew` (3A.7); `c02-workflow` and `c02-rehearsal` change no input of `input_maps`, so A3 reports `qualified` without a renewal; `c02-verifier` qualifies through the C02 rule it adds (3D.6, 3D.7; `c5_runtime.py` lines 3754 to 3755 show why `renew` alone cannot).
   - `scenario.yml`'s `validate-scenario` (phase.py lines 85 to 89 and 391 to 401: membership in `SCENARIOS`), changed by 3C.2.
   - `require-rehearsal` (phase.py lines 1814 to 1856; `scenario.yml` lines 106 to 111): passes only for a successful `scenario-rehearsal.yml` run titled `Rehearsal C02` on the dispatched `main` commit; the title is `run-name: Rehearsal ${{ inputs.scenario }}` (`scenario-rehearsal.yml` line 3), and 3E.2 and 2.5 item 2 make that run possible.
   - The rehearsal's judge (rehearsal.py lines 694 to 710): requires the verifier's `complete_valid`, which `c02-verifier` provides for C02.
@@ -660,10 +687,13 @@ Confirmed and inferred. Confirmed by a cited source: S1's values and note; S6's 
   - The mutation acceptance campaign on `main` (docs/operations/verifier-mutation.md lines 38 to 39): M11.
   - The judge and archive of the scenario workflow (archive.py lines 312 to 315, 1734, 2327, 2336): changed by 3C.4.
   - The chart's render of the C02 Jobs (`_consumer.tpl` line 2, `values.schema.json`): changed by 3A.5.
+  - The build-file gate (`dotnet-verification.yml` lines 168 to 184; `scripts/build-file-gate.py`): the `Content` lines in `c02-member`, `c02-scenario` and `c02-verifier` are not allowlisted, and `scripts/gate-route.py` passes them in the merge queue only with Hari's approving review of the head. Every pull request of this plan is Hari-merged, so the route accepts at that review.
+  - The verifier-test gate (`dotnet-verification.yml` lines 262 to 265; `scripts/check-verifier-tests.py`): the fixture-rule edits in `PhaseWireConsumerTests.cs` lines 31 and 103 replace test cases, which it reports; routed to Hari's approving review of the head as above.
+  - The mutation-gate inputs check (`scripts/mutation-gate-inputs.py`): the plan changes no Stryker configuration, excluded list or budget; it accepts.
 
 ## 11. Open questions for Hari
 
-1. Q1, expected outcome. Adopt `scenarios/C02/expected.yaml` as 3B.1 proposes, or change it. The proposal's choices: (a) the takeover bound, interval plus 5000 ms (8000000 and 15000000 microseconds); (b) H2's detection threshold, 4000 ms; (c) H3 at C1 decides, C0 recorded as control; (d) the verdict maps "changing the value had an observed cost" to `confirmed` and "no observed cost" to `contradicted`; the alternative is no verdict and every line recorded only, because Microsoft gives no reason to test.
+1. Q1, expected outcome. Adopt `scenarios/C02/expected.yaml` as 3B.1 proposes, or change it. The proposal's choices: (a) the takeover bound, interval plus 5000 ms (8000000 and 15000000 microseconds); (b) H2's detection threshold, 4000 ms, with every C0 detection below it and at least one C1 detection at or above it; under the plan's model H2's C1 part holds with probability 0.98976, so H2 tests the heartbeat model rather than discriminating sharply (3B.1); (c) H3 at C1 decides, C0 recorded as control; (d) the verdict maps "changing the value had an observed cost" to `confirmed` and "no observed cost" to `contradicted`; the alternative is no verdict and every line recorded only, because Microsoft gives no reason to test.
 2. Q2, workflow change. Approve the `scenario.yml` changes of 3C.1 (C02 as an input option and on the consumer route; no trigger change). The `scenario-rehearsal.yml` option is already decided (#794 decision 7461393530 point 6).
 3. Q3, mutation route. Approve 3D.6 M1 to M11 and 3D.7 K1 to K8: the C02 checker rule with one runner transition limited to the cohort values; one sizing dispatch of `verifier-c5-sizing.yml` with `source_sha` S (ceiling N times 50 job-minutes); one dispatch each of `verifier-c5-mutation-companion.yml` and `verifier-c5-mutation.yml`, `suite` `full`, on the merged `main`; every re-cut, companion change or second dispatch back to you.
 4. Q4, deployment assumption D1 (section 7): accept by name, with no smoke run, or ask for a smoke.
