@@ -1,0 +1,179 @@
+schema_version: 1
+id: C02
+subject: >-
+  Microsoft recommends heartbeat.interval.ms 3000 for Event Hubs, "keep
+  default", with the note "Don't change this value", and gives no reason.
+  Apache Kafka's client documentation says heartbeats facilitate
+  rebalancing when consumers join or leave the group, and that the interval
+  can be adjusted lower to control the expected time for normal
+  rebalances. librdkafka v2.16.0 starts a member's rejoin from a heartbeat
+  response that reports a rebalance in progress, and not from an offset
+  commit response that reports the same.
+
+assessment_rules:
+  counted_repeats: complete_valid only; H1 and H2 also require reassignment.microseconds not null
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts, reassignment,
+    steady_run and witness_rejoin (docs/operations/verifier-contract.md).
+    Reassignment runs from the subject's stop_observed row to the first
+    assigned row of the witness that holds the subject's partitions; it is
+    null when the members ran on different nodes. steady_run counts each
+    member's partition_event and consumer_error rows after the start
+    snapshot and before the subject's stop_observed row.
+    witness_rejoin.detection_microseconds runs from the stop_observed row to
+    the witness's first revoked or lost row after it, and
+    witness_rejoin.detection_event says which; a heartbeat response that
+    reports a rebalance in progress gives revoked, and a response that
+    reports error 22 or 25 gives lost. witness_rejoin lists the error codes
+    of the witness's commit callbacks from the stop to that row and from it
+    to the takeover.
+  stop_point: >-
+    The workflow deletes the subject's pod 60000 ms after the start line,
+    with the chart's 30 s termination grace. The subject treats
+    ApplicationStopping as the stop request, finishes the message in
+    progress, appends a stop_observed row, calls Close and Dispose, and
+    writes a stop receipt (ADR-022 Amendment 1). Every member runs
+    heartbeat.interval.ms 3000 in C0 and 10000 in C1, with
+    session.timeout.ms 30000, enable.auto.commit true and
+    auto.commit.interval.ms 5000 (ADR-022 Amendment 2).
+  window_policy: >-
+    The takeover bound is heartbeat.interval.ms plus 5000 ms for the
+    rebalance after the witness learns of it; the 5000 ms is a policy value,
+    not a measurement. The detection threshold of H2 is 4000 ms: the 3000 ms
+    baseline interval plus 1000 ms for the revoked callback to reach the
+    witness's record; the 1000 ms is a policy value, not a measurement.
+
+configurations:
+  C0:
+    H1_takeover_within_interval_bound:
+      question: >-
+        With Close at heartbeat.interval.ms 3000, does the witness hold the
+        subject's partitions within the interval plus the rebalance
+        allowance?
+      holds_when: >-
+        All 5 repeats complete_valid, and in each reassignment.microseconds is
+        not null and < 8000000.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one reassignment.microseconds is
+        >= 8000000.
+      otherwise: inconclusive
+  C1:
+    H1_takeover_within_interval_bound:
+      question: >-
+        With Close at heartbeat.interval.ms 10000, does the witness hold the
+        subject's partitions within the interval plus the rebalance
+        allowance?
+      holds_when: >-
+        All 5 repeats complete_valid, and in each reassignment.microseconds is
+        not null and < 15000000.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one reassignment.microseconds is
+        >= 15000000.
+      otherwise: inconclusive
+    H2_detection_follows_interval:
+      question: >-
+        Does the witness learn of the subject's leave later at
+        heartbeat.interval.ms 10000 than a 3000 ms interval allows, while at
+        3000 it learns of it within that bound?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted; in each C0 repeat
+        witness_rejoin.detection_microseconds is not null and < 4000000; and in
+        at least one C1 repeat it is not null and >= 4000000.
+      contradicted_when: >-
+        All 5 repeats of C1 counted, and in each C1 repeat
+        witness_rejoin.detection_microseconds is not null and < 4000000.
+      otherwise: inconclusive
+    H3_steady_run_quiet:
+      question: >-
+        At heartbeat.interval.ms 10000, does the group run without a
+        rebalance or a consumer error before the stop that does not also
+        happen at the default 3000?
+      kinds: >-
+        A repeat shows a rebalance when steady_run assigned + revoked + lost
+        of either member is >= 1, and a consumer error when steady_run
+        consumer_errors of either member is >= 1.
+      holds_when: >-
+        All 5 repeats of C1 complete_valid, and in each every steady_run count
+        of both members is 0.
+      contradicted_when: >-
+        All 5 repeats of C0 counted, and for at least one kind, at least one
+        counted C1 repeat shows that kind and no counted C0 repeat shows it.
+      otherwise: inconclusive
+  both:
+    commit_rejoin_signal:
+      mode: finding
+      when: >-
+        In at least one counted repeat, witness_rejoin.detection_event is lost,
+        or witness_rejoin.commit_error_codes_to_detection or
+        commit_error_codes_after_detection contains 22 or 25.
+      text: >-
+        In that repeat the witness's rejoin may have started from a response
+        that reported ILLEGAL_GENERATION (22) or UNKNOWN_MEMBER_ID (25), which
+        librdkafka v2.16.0 handles by marking the assignment lost and
+        rejoining, from a heartbeat or an offset commit response, rather than
+        from a heartbeat that reported a rebalance in progress. The commit
+        codes in each window show whether a commit carried such a code; a code
+        after the detection row can also come from the witness's own commits
+        during the rejoin. It is reported on its own line with the repeats
+        concerned, and H2 is read with it.
+    commit_rebalance_in_progress:
+      mode: recorded_only
+      value: >-
+        Per repeat, whether either commit_error_codes list of witness_rejoin
+        contains 27 (REBALANCE_IN_PROGRESS), which librdkafka v2.16.0 does not
+        act on in a commit response.
+    steady_run_c0:
+      mode: recorded_only
+      value: steady_run per member per repeat in C0, the baseline H3 compares with
+    reassignment:
+      mode: recorded_only
+      value: reassignment.microseconds per repeat
+    detection:
+      mode: recorded_only
+      value: witness_rejoin.detection_microseconds and detection_event per repeat
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. With
+        auto.offset.reset latest, a subject partition that had no committed
+        offset when the subject stopped is reset to latest when the witness
+        takes it over, as in C18's result (inference from the baseline). It is
+        reported on its own line, with the partitions concerned, and does not
+        change the verdict.
+
+verdict:
+  confirmed_when: >-
+    H1 holds in C1, and H2 holds or H3 is contradicted: changing the value
+    had an observed cost, a later takeover or a rebalance or error in a
+    steady run.
+  contradicted_when: >-
+    H1 holds in C1, H2 is contradicted and H3 holds: changing the value had
+    no observed cost in this setup.
+  no_verdict_when: neither of the above; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    H1 in C0, the reassignment and detection values, steady_run in C0, the
+    commit_rejoin_signal finding, the commit_rebalance_in_progress values and
+    the committed_never_processed finding are published on their own lines
+    and do not change the verdict, except as H2's reading notes.
+  text_must_state:
+    - The stop point and window policy in assessment_rules.
+    - The workload is synthetic and its load lasts 150 s, the same as C18's.
+    - Every other heartbeat value, and a heartbeat against a session.timeout.ms
+      near its 6000 floor, are not tested (docs/blueprint.md section 12, C02
+      note).
+    - Microsoft gives no reason for "Don't change this value", so the verdict
+      judges an observed cost of one change, not Microsoft's reason.
+    - Takeover after a Close stop is the only leave tested; a member that ends
+      without Close, which C18 C1 measured, is not repeated here.
+
+sources:
+  - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations
+  - https://github.com/apache/kafka/blob/57babd98dbd6c80b55d98790ec29f25ff88bc09e/clients/src/main/java/org/apache/kafka/clients/CommonClientConfigs.java
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_cgrp.c
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.h
