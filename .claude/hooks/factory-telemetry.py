@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 import urllib.error
 import urllib.request
 import uuid
@@ -26,6 +27,9 @@ MAX_RECORDS = 1000
 MAX_BYTES = 20 * 1024 * 1024
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_BYTES = 1024 * 1024
+QUIET_SECONDS = 2
+QUIET_LIMIT_SECONDS = 15
+END_REASONS = frozenset({"clear", "resume", "logout", "prompt_input_exit", "other"})
 SPAN_NAMES = frozenset({
     "claude_code.interaction", "claude_code.llm_request", "claude_code.tool",
     "claude_code.tool.execution", "claude_code.tool.blocked_on_user",
@@ -390,12 +394,12 @@ def start():
                 raise CaptureError("scope_mismatch")
             if live == "foreign":
                 raise CaptureError("scope_mismatch")
-            if event["source"] != "resume" or old.get("boot_digest") == current_boot or segment == 2:
+            if event["source"] != "resume" or segment == 2:
                 raise CaptureError("listener_unavailable")
             prior = segment_path(session_path, segment)
             prior_counts = read_json(prior / "counts.json") if (prior / "counts.json").exists() else None
             prior_forward = read_json(prior / "forward-status.json") if (prior / "forward-status.json").exists() else None
-            old["previous_incomplete"] = (
+            prior_incomplete = (
                 prior_counts is None or prior_forward is None
                 or bool(prior_counts.get("incomplete"))
                 or bool(prior_forward.get("failed"))
@@ -404,11 +408,31 @@ def start():
                 or prior_forward.get("project_id") != project_config()
                 or prior_forward.get("sent_batches") != prior_counts.get("batches")
                 or prior_counts.get("batches") != len(list((prior / "batches").glob("*.json")))
+                or not (prior / "receiver-closed").exists()
+                or not (prior / "forwarder-closed").exists()
             )
+            lifecycle_file = session_path / "lifecycle.json"
+            lifecycle = read_json(lifecycle_file) if lifecycle_file.exists() else {}
+            events = lifecycle.get("events", [])
+            if not isinstance(events, list) or any(not isinstance(item, dict) for item in events):
+                raise CaptureError("scope_mismatch")
+            if any(item.get("kind") == "end" and item.get("reason") != "resume"
+                   for item in events if isinstance(item, dict)):
+                raise CaptureError("scope_mismatch")
+            if old.get("boot_digest") == current_boot:
+                if (prior_incomplete
+                        or not any(item.get("kind") == "end" and item.get("reason") == "resume"
+                                   and item.get("segment") == segment for item in events
+                                   if isinstance(item, dict))):
+                    raise CaptureError("listener_unavailable")
+            old["previous_incomplete"] = bool(old.get("previous_incomplete")) or prior_incomplete
             old["segment"] = 2
             old["boot_digest"] = current_boot
             write_json(manifest_file, old)
             start_server(session_path, old, 2)
+            write_json(session_path / "receipt.json", _receipt_data(
+                old, session_path, None, "native_terminal_missing",
+            ))
             return 0
         if health() is not None:
             raise CaptureError("scope_mismatch")
@@ -427,6 +451,9 @@ def start():
         }
         write_json(manifest_file, manifest)
         start_server(session_path, manifest, 1)
+        write_json(session_path / "receipt.json", _receipt_data(
+            manifest, session_path, None, "native_terminal_missing",
+        ))
     return 0
 
 
@@ -505,6 +532,199 @@ def finish():
         "trace_rows": counts["trace_rows"], "log_rows": counts["log_rows"],
         "pending_batches": 0,
     }
+
+
+def _lifecycle_input(kind):
+    try:
+        event = json.load(sys.stdin)
+    except (OSError, ValueError) as error:
+        raise CaptureError("invalid_config") from error
+    if not isinstance(event, dict):
+        raise CaptureError("invalid_config")
+    native_id = event.get("session_id")
+    if not isinstance(native_id, str) or not ID_RE.fullmatch(native_id):
+        raise CaptureError("invalid_config")
+    if kind == "end" and event.get("reason") not in END_REASONS:
+        raise CaptureError("invalid_config")
+    return native_id, event.get("reason") if kind == "end" else None
+
+
+def _lifecycle_scope(native_id):
+    manifest, path, receipt = _current()
+    if manifest.get("session_sha256") != digest(native_id):
+        raise CaptureError("scope_mismatch")
+    return manifest, path, receipt
+
+
+def _append_lifecycle(session_path, segment, kind, reason=None):
+    target = session_path / "lifecycle.json"
+    lifecycle = read_json(target) if target.exists() else {"events": []}
+    events = lifecycle.get("events")
+    if not isinstance(events, list) or any(not isinstance(item, dict) for item in events):
+        raise CaptureError("scope_mismatch")
+    marker = {
+        "kind": kind, "sequence": len(events) + 1,
+        "at_utc": datetime.now(timezone.utc).isoformat(), "segment": segment,
+    }
+    if reason is not None:
+        marker["reason"] = reason
+    events.append(marker)
+    write_json(target, {"events": events})
+
+
+def lifecycle(kind):
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
+        return 0
+    native_id, reason = _lifecycle_input(kind)
+    os.umask(0o077)
+    if kind == "end":
+        missing_path = state_dir()
+        if not (missing_path / "session.json").exists():
+            secure_dir(state_base())
+            secure_dir(missing_path)
+            write_json(missing_path / "receipt.json", _blank_receipt(
+                "listener_unavailable", digest(native_id), missing_path.name, reason,
+            ))
+            return 0
+    manifest, path, receipt = _lifecycle_scope(native_id)
+    session_path = path.parent
+    with (session_path / "start.lock").open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        manifest, path, receipt = _lifecycle_scope(native_id)
+        _append_lifecycle(session_path, manifest["segment"], kind, reason)
+        if kind == "end":
+            _end_receipt(manifest, path, receipt, reason)
+    return 0
+
+
+def _quiet_interval(path):
+    deadline = time.monotonic() + QUIET_LIMIT_SECONDS
+    previous = None
+    quiet_since = time.monotonic()
+    while time.monotonic() < deadline:
+        counts = read_json(path / "counts.json")
+        batches = counts.get("batches")
+        if not isinstance(batches, int) or isinstance(batches, bool) or batches < 0:
+            raise CaptureError("drain_incomplete")
+        if previous is None or batches != previous:
+            previous = batches
+            quiet_since = time.monotonic()
+        if time.monotonic() - quiet_since >= QUIET_SECONDS:
+            return
+        time.sleep(0.1)
+    raise CaptureError("drain_incomplete")
+
+
+def _close_segment(path, receipt):
+    live = health(receipt["nonce"])
+    if live == "foreign":
+        raise CaptureError("scope_mismatch")
+    if isinstance(live, dict) and (live.get("run_id") != receipt["run_id"]
+                                   or live.get("pid") != receipt.get("receiver_pid")):
+        raise CaptureError("scope_mismatch")
+    if live is None and not (path / "receiver-closed").exists():
+        raise CaptureError("listener_unavailable")
+    _quiet_interval(path)
+    (path / "stop-request").write_text("finish", encoding="ascii")
+    for _ in range(100):
+        if (path / "receiver-closed").exists() and (path / "forwarder-closed").exists():
+            break
+        time.sleep(0.2)
+    if not (path / "receiver-closed").exists() or not (path / "forwarder-closed").exists():
+        raise CaptureError("drain_incomplete")
+
+
+def _receipt_data(manifest, session_path, terminal_reason, failure=None):
+    segment = manifest.get("segment")
+    events_file = session_path / "lifecycle.json"
+    events = read_json(events_file).get("events", []) if events_file.exists() else []
+    if not isinstance(events, list):
+        raise CaptureError("scope_mismatch")
+    run_ids = []
+    counts_values = []
+    forward_values = []
+    for number in range(1, segment + 1):
+        path = segment_path(session_path, number)
+        segment_receipt = read_json(path / "segment.json") if (path / "segment.json").exists() else {}
+        if segment_receipt.get("run_id"):
+            run_ids.append(segment_receipt["run_id"])
+        counts_values.append(read_json(path / "counts.json") if (path / "counts.json").exists() else None)
+        forward_values.append(read_json(path / "forward-status.json") if (path / "forward-status.json").exists() else None)
+    def total(key):
+        values = [value.get(key) if isinstance(value, dict) else None for value in counts_values]
+        return sum(values) if all(isinstance(value, int) and not isinstance(value, bool)
+                                  and value >= 0 for value in values) else None
+    trace_rows, log_rows, batches = total("trace_rows"), total("log_rows"), total("batches")
+    sent = [value.get("sent_batches") if isinstance(value, dict) else None for value in forward_values]
+    pending = (batches - sum(sent) if batches is not None and all(
+        isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in sent
+    ) and batches >= sum(sent) else None)
+    reason = failure
+    if reason is None and (manifest.get("previous_incomplete")
+                           or any(value is None or value.get("incomplete") for value in counts_values)):
+        reason = "drain_incomplete"
+    if reason is None and any(value is None or value.get("failed") for value in forward_values):
+        reason = "forwarding_failed"
+    if reason is None and any(value.get("project_id") != project_config()
+                              or not value.get("project_verified") for value in forward_values):
+        reason = "project_unverified"
+    if reason is None and any(value.get("run_id") != run_id for value, run_id in zip(forward_values, run_ids)):
+        reason = "scope_mismatch"
+    if reason is None and (pending != 0 or len(run_ids) != segment
+                           or len(set(run_ids)) != len(run_ids)
+                           or any(not isinstance(run_id, str) or not re.fullmatch(
+                               r"factory-claude-cloud-[0-9a-f]{32}", run_id,
+                           ) for run_id in run_ids)):
+        reason = "drain_incomplete"
+    if reason is None and terminal_reason == "resume":
+        reason = "native_terminal_missing"
+    return {
+        "status": "drained" if reason is None else "incomplete", "reason": reason,
+        "session_sha256": manifest.get("session_sha256"),
+        "hosted_session_sha256": manifest.get("hosted_session_sha256"),
+        "source_commit": manifest.get("source_commit"), "segment_run_ids": run_ids,
+        "submission_hook_events": sum(item.get("kind") == "submit" for item in events),
+        "stop_hook_events": sum(item.get("kind") == "stop" for item in events),
+        "terminal_reason": terminal_reason, "trace_rows": trace_rows,
+        "log_rows": log_rows, "pending_batches": pending,
+        "complete_local": reason is None,
+    }
+
+
+def _end_receipt(manifest, path, receipt, terminal_reason):
+    failure = None
+    try:
+        _close_segment(path, receipt)
+    except (CaptureError, OSError, ValueError, KeyError, TypeError) as error:
+        failure = error.reason if isinstance(error, CaptureError) else "drain_incomplete"
+    session_path = path.parent
+    try:
+        result = _receipt_data(manifest, session_path, terminal_reason, failure)
+    except (CaptureError, OSError, ValueError, KeyError, TypeError) as error:
+        reason = error.reason if isinstance(error, CaptureError) else "scope_mismatch"
+        result = _blank_receipt(
+            reason, manifest.get("session_sha256"), manifest.get("hosted_session_sha256"),
+            terminal_reason, manifest.get("source_commit"),
+        )
+    write_json(session_path / "receipt.json", result)
+
+
+def _blank_receipt(reason, native_digest=None, hosted_hash=None, terminal_reason=None,
+                   source_commit=None):
+    return {
+        "status": "incomplete", "reason": reason,
+        "session_sha256": native_digest, "hosted_session_sha256": hosted_hash,
+        "source_commit": source_commit, "segment_run_ids": [],
+        "submission_hook_events": None, "stop_hook_events": None,
+        "terminal_reason": terminal_reason, "trace_rows": None, "log_rows": None,
+        "pending_batches": None, "complete_local": False,
+    }
+
+
+def stored_receipt():
+    if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
+        raise CaptureError("not_opted_in")
+    return read_json(state_dir() / "receipt.json")
 
 
 class Receiver(http.server.BaseHTTPRequestHandler):
@@ -668,6 +888,22 @@ def main(argv):
             reason = error.reason if isinstance(error, CaptureError) else "scope_mismatch"
             print(json.dumps({"status": "incomplete", "reason": reason}, separators=(",", ":")))
             return 1
+    if len(argv) == 2 and argv[1] in {"submit", "stop", "end"}:
+        try:
+            return lifecycle(argv[1])
+        except (CaptureError, OSError, ValueError, KeyError, TypeError) as error:
+            reason = error.reason if isinstance(error, CaptureError) else "invalid_config"
+            print("Factory capture " + argv[1] + ": " + reason, file=sys.stderr)
+            return 1
+    if len(argv) == 2 and argv[1] == "receipt":
+        try:
+            result = stored_receipt()
+            print(json.dumps(result, separators=(",", ":"), sort_keys=True))
+            return 0 if result.get("complete_local") is True else 1
+        except (CaptureError, OSError, ValueError, KeyError, TypeError) as error:
+            reason = error.reason if isinstance(error, CaptureError) else "scope_mismatch"
+            print(json.dumps({"status": "incomplete", "reason": reason}, separators=(",", ":")))
+            return 1
     if len(argv) == 4 and argv[1] == "serve":
         try:
             serve(Path(argv[2]), int(argv[3]))
@@ -680,7 +916,7 @@ def main(argv):
             return 0
         except (CaptureError, OSError, ValueError):
             return 1
-    print("Usage: factory-telemetry.py startup|status|finish", file=sys.stderr)
+    print("Usage: factory-telemetry.py startup|status|finish|submit|stop|end|receipt", file=sys.stderr)
     return 2
 
 
