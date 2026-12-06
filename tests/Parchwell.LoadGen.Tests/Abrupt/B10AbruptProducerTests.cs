@@ -224,6 +224,22 @@ public sealed class B10AbruptProducerTests
         Assert.True(fixture.Journal.Frames.Single(frame => frame.Kind == "pre_acceptance_report").Sequence < fixture.Journal.Frames.Single(frame => frame.Kind == "accepted").Sequence);
     }
 
+    [Fact]
+    public async Task Given_CutWithoutReleaseWait_When_ReportPumpRuns_Then_ClockStaysBeforeReleaseUntilWaitRegisters()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var fixture = new Fixture();
+        await fixture.StartJournalAsync();
+        var cut = await fixture.Journal.AppendCutAsync("synthetic-cut", cancellation);
+        DateTimeOffset written = DateTimeOffset.Parse(cut.ObservedUtc, CultureInfo.InvariantCulture);
+        DateTimeOffset release = DateTimeOffset.Parse(cut.Data.GetProperty("release_utc").GetString()!, CultureInfo.InvariantCulture);
+        fixture.StartReports();
+        Assert.True(SpinWait.SpinUntil(() => fixture.Clock.GetUtcNow() >= written + TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(10)));
+        Assert.True(fixture.Clock.GetUtcNow() < release);
+        await Task.Delay(release - fixture.Clock.GetUtcNow(), fixture.Clock, cancellation).WaitAsync(TimeSpan.FromSeconds(10), cancellation);
+        Assert.True(fixture.Clock.GetUtcNow() >= release);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1079,6 +1095,7 @@ public sealed class B10AbruptProducerTests
         internal Func<Task> FlushHook { get; set; } = () => Task.CompletedTask;
         private readonly object reportGate = new();
         private readonly bool advancesReports;
+        private volatile bool releaseWaitRegistered;
         private readonly bool warmupOnSuppliedClock;
         private readonly CancellationTokenSource reportStop = new();
         private Task? reportTask;
@@ -1111,6 +1128,13 @@ public sealed class B10AbruptProducerTests
                     advanceWarmupClock!(TimeSpan.FromMilliseconds(1));
                     Observe();
                 };
+            // The report pump jumps the clock to the release only after the producer has armed its release wait
+            // (issue 798); a jump before that lets the producer read a time past the release and stop.
+            Advancing.ManualTimerCreated = due =>
+            {
+                if (due > TimeSpan.FromSeconds(1) && due <= TimeSpan.FromSeconds(120) && Journal.Frames.Any(frame => frame.Kind == "cut"))
+                    releaseWaitRegistered = true;
+            };
             Native.OnFlush = () => Observe();
             Runner = new(() => { Constructions++; return native; }, Clock, Statistics, Journal, diagnosticIdentity: wireIdentity,
                 timeline: timeline, selfKill: () => { AtKill(); throw new SimulatedDeathException(); }, exit: code => Exits.Add(code), purpose: purpose);
@@ -1247,7 +1271,7 @@ public sealed class B10AbruptProducerTests
                         Advancing.Advance(TimeSpan.FromMilliseconds(10));
                     Observe();
                     B10AbruptWire.Frame? cut = Journal.Frames.LastOrDefault(frame => frame.Kind == "cut");
-                    if (advanceClock && !released && cut is not null)
+                    if (advanceClock && !released && cut is not null && (!advancesReports || releaseWaitRegistered))
                     {
                         released = true; BeforeAdvanceRelease?.Invoke();
                         Advancing.AdvanceTo(ReleaseTarget(DateTimeOffset.Parse(cut.Data.GetProperty("release_utc").GetString()!, CultureInfo.InvariantCulture)));

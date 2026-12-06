@@ -362,6 +362,8 @@ public sealed class B10AbruptWireProducerTests(ITestOutputHelper output)
         private long manualBase = -1;
         private long manualOffset;
         private bool frozen;
+        /// <summary>Called with the due time of each manual timer once it is armed; null by default.</summary>
+        internal Action<TimeSpan>? ManualTimerCreated { get; set; }
         internal void Tick() { if (!frozen) Interlocked.Increment(ref offset); }
         public override DateTimeOffset GetUtcNow() => initial.AddTicks(Interlocked.Read(ref offset));
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
@@ -388,6 +390,8 @@ public sealed class B10AbruptWireProducerTests(ITestOutputHelper output)
             var timer = new ManualTimer(this, callback, state);
             lock (timers) timers.Add(timer);
             timer.Change(dueTime, period);
+            // Notified after Change, so an observer that reacts by advancing the clock finds the timer already due.
+            ManualTimerCreated?.Invoke(dueTime);
             return timer;
         }
         private sealed class ManualTimer(HarnessClock clock, TimerCallback callback, object? state) : ITimer
