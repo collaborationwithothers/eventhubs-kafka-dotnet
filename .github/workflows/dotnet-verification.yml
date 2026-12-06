@@ -12,8 +12,30 @@ permissions:
   contents: read
 
 jobs:
+  scope-gate:
+    name: Docs skip gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify changed files
+        id: classify
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: python3 -I scripts/docs-skip-gate.py --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
   dotnet-tests:
     name: .NET tests (${{ matrix.unit }})
+    needs: [scope-gate]
+    if: ${{ needs.scope-gate.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -107,6 +129,8 @@ jobs:
           if-no-files-found: error
   worker-images:
     name: Worker image smoke
+    needs: [scope-gate]
+    if: ${{ needs.scope-gate.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -122,6 +146,8 @@ jobs:
         run: ./scripts/verify-worker-images.sh
   build-file-gate:
     name: Build-file gate
+    needs: [scope-gate]
+    if: ${{ needs.scope-gate.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -160,6 +186,7 @@ jobs:
         run: python3 -I -m unittest discover -s scripts/tests -p test_build_file_gate.py -v
   mutation-qualification:
     name: Mutation runtime qualification
+    needs: [scope-gate]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -185,10 +212,12 @@ jobs:
             python3 -I scripts/gate-route.py --gate G3 -- python3 -I scripts/mutation-gate-inputs.py check --base refs/remotes/origin/main --head HEAD
           fi
       - name: Install pinned offline tools
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         run: |
           bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci
           printf '%s\n' "$RUNNER_TEMP/parchwell-qualification-tools/venv/bin" >> "$GITHUB_PATH"
       - name: Qualify verifier mutation runtime
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         env:
           PARCHWELL_EVENT: ${{ github.event_name }}
           PARCHWELL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -204,7 +233,7 @@ jobs:
           python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py "${args[@]}"
   dotnet-verification:
     name: .NET verification
-    needs: [dotnet-tests, worker-images, build-file-gate, mutation-qualification]
+    needs: [scope-gate, dotnet-tests, worker-images, build-file-gate, mutation-qualification]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -235,13 +264,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py
       - name: Download verification reports
+        if: ${{ !cancelled() && (needs.scope-gate.result != 'success' || needs.scope-gate.outputs.docs_only != 'true') }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: dotnet-verification-*
           path: ${{ runner.temp }}/dotnet-verification-reports
           merge-multiple: false
       - name: Check every test project passed
-        if: always()
+        if: ${{ !cancelled() && (needs.scope-gate.result != 'success' || needs.scope-gate.outputs.docs_only != 'true') }}
         env:
           DOTNET_TESTS_RESULT: ${{ needs.dotnet-tests.result }}
           WORKER_IMAGES_RESULT: ${{ needs.worker-images.result }}
@@ -258,29 +288,62 @@ jobs:
         run: python3 -I -m unittest discover -s scripts/tests -p test_mutation_gate_inputs.py -v
       - name: Test the gate routing
         run: python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v
+      - name: Test the docs skip gate
+        run: python3 -I -m unittest discover -s scripts/tests -p test_docs_skip_gate.py -v
       - name: Install pinned offline tools
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         run: |
           bash infra/scripts/lifecycle/install-tools.sh "$RUNNER_TEMP/parchwell-qualification-tools" ci
           printf '%s\n' "$RUNNER_TEMP/parchwell-qualification-tools/venv/bin" >> "$GITHUB_PATH"
       - name: Test the Codex review gate
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         run: python3 -m unittest discover -s scripts/tests -p test_codex_review_gate.py -v
       - name: Test the mutation test runner
         run: python3 -I -m unittest discover -s scripts/tests -p test_run_mutation_tests.py -v
+      - name: Require passing scope gate
+        if: ${{ !cancelled() && needs.scope-gate.result != 'success' }}
+        env:
+          SCOPE_GATE_RESULT: ${{ needs.scope-gate.result }}
+        run: |
+          echo "Docs skip gate did not pass: $SCOPE_GATE_RESULT" >&2
+          exit 1
+      - name: Report docs-only verification skip
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only == 'true' }}
+        run: |
+          echo 'Docs-only change: aggregate and tool verification skipped.'
+          echo '### Docs-only change: aggregate and tool verification skipped.' >> "$GITHUB_STEP_SUMMARY"
   lifecycle-verification:
     name: Lifecycle verification
+    needs: [scope-gate]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Require passing scope gate
+        if: ${{ !cancelled() && needs.scope-gate.result != 'success' }}
+        env:
+          SCOPE_GATE_RESULT: ${{ needs.scope-gate.result }}
+        run: |
+          echo "Docs skip gate did not pass: $SCOPE_GATE_RESULT" >&2
+          exit 1
+      - name: Report docs-only lifecycle skip
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only == 'true' }}
+        run: |
+          echo 'Docs-only change: lifecycle verification skipped.'
+          echo '### Docs-only change: lifecycle verification skipped.' >> "$GITHUB_STEP_SUMMARY"
       - name: Check out repository
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Set up pinned .NET SDK
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
       - name: Install and verify pinned offline tools
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -302,22 +365,26 @@ jobs:
             exit "$status"
           fi
       - name: Upload failed pinned-tool installation log
-        if: ${{ failure() }}
+        if: ${{ failure() && needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: offline-tools-install-${{ github.job }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/parchwell-offline-tools-install.log
           if-no-files-found: ignore
       - name: Verify lifecycle with stub commands
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         shell: bash
         run: python3 infra/scripts/lifecycle/command.py 600 -- python3 -m unittest discover -s infra/scripts/tests -p 'test_*.py'
       - name: Verify renewable Azure CLI session
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         shell: bash
         run: python3 infra/scripts/lifecycle/command.py 60 -- python3 -m unittest discover -s scripts/tests -p test_azure_cli_session.py -v
       - name: Verify shell, workflows and rendered Kubernetes schemas
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         shell: bash
         run: python3 infra/scripts/lifecycle/command.py 600 -- bash infra/scripts/lifecycle/check-offline.sh
       - name: Verify the load generator accepts the rendered chart environment
+        if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         shell: bash
         run: python3 infra/scripts/lifecycle/command.py 900 -- bash charts/parchwell/tests/check-loadgen-host.sh
   codex-review-gate:
@@ -341,6 +408,8 @@ jobs:
         run: python3 scripts/codex-review-gate.py
   terraform-verification:
     name: Terraform verification
+    needs: [scope-gate]
+    if: ${{ needs.scope-gate.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
