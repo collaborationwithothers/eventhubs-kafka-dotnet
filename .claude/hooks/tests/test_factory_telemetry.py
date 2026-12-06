@@ -1,6 +1,7 @@
 """Loopback and mocked-project checks for the Claude Cloud metadata capture."""
 
 import importlib.util
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -97,6 +98,15 @@ class CaptureTests(unittest.TestCase):
         return mock.patch.object(telemetry.sys, "stdin", io.StringIO(json.dumps({
             "source": source, "session_id": session_id,
         })))
+
+    def _command(self, command, event=None):
+        output, errors = io.StringIO(), io.StringIO()
+        stream = io.StringIO("" if event is None else
+                             event if isinstance(event, str) else json.dumps(event))
+        with mock.patch.object(telemetry.sys, "stdin", stream), \
+                redirect_stdout(output), redirect_stderr(errors):
+            code = telemetry.main(["factory-telemetry.py", command])
+        return code, output.getvalue(), errors.getvalue()
 
     def _session(self):
         path = telemetry.state_dir()
@@ -559,6 +569,497 @@ class CaptureTests(unittest.TestCase):
             "stringValue": "private-prompt-marker"}})
         projected, _ = telemetry.sanitize(trace_payload(unsafe), "traces", receipt["run_id"])
         self.assertNotIn("private-prompt-marker", json.dumps(projected))
+
+    def test_lifecycle_opt_in_scope(self):
+        event = {"session_id": "native-one", "reason": "clear"}
+        for marker, remote in (("", "true"), ("0", "true"),
+                               ("1", "false"), ("1", "")):
+            for command in ("submit", "stop", "end"):
+                with self.subTest(marker=marker, remote=remote, command=command), \
+                        mock.patch.dict(os.environ, {
+                            "FACTORY_TELEMETRY_CAPTURE": marker,
+                            "CLAUDE_CODE_REMOTE": remote,
+                        }), mock.patch.object(telemetry.REMOTE, "open") as network:
+                    code, output, errors = self._command(command, event)
+                    self.assertEqual((code, output, errors), (0, "", ""))
+                    network.assert_not_called()
+                    self.assertFalse(telemetry.state_base().exists())
+
+    def test_lifecycle_markers_are_metadata_only(self):
+        session, segment, _, receipt = self._session()
+        private = {
+            "prompt": "private-prompt-marker",
+            "last_assistant_message": "private-output-marker",
+            "transcript_path": "private-path-marker",
+            "user_id": "private-user-marker",
+            "tool_input": "private-tool-marker",
+        }
+        for command in ("submit", "submit", "stop"):
+            code, output, errors = self._command(command, {
+                "session_id": "native-one", **private,
+            })
+            self.assertEqual((code, output, errors), (0, "", ""))
+        events = telemetry.read_json(session / "lifecycle.json")["events"]
+        self.assertEqual([event["kind"] for event in events], ["submit", "submit", "stop"])
+        self.assertEqual([event["sequence"] for event in events], [1, 2, 3])
+        self.assertTrue(all(event["at_utc"] for event in events))
+
+        code, output, errors = self._command("submit", {
+            "session_id": "native-other", **private,
+        })
+        self.assertEqual(code, 1)
+        self.assertIn("scope_mismatch", output + errors)
+        self.assertEqual(telemetry.read_json(session / "lifecycle.json")["events"], events)
+
+        projected, _ = telemetry.sanitize(
+            trace_payload(native_span()), "traces", receipt["run_id"])
+        telemetry.write_json(segment / "batches" / "00000000.json", {
+            "signal": "traces", "payload": projected,
+        })
+        (segment / "receiver-closed").write_text("closed")
+        posted = []
+
+        def deliver(request, timeout):
+            if request.data is not None:
+                posted.append(request.data)
+            if request.full_url.endswith("/v1/project/" + PROJECT):
+                return Response(200, {"id": PROJECT, "name": telemetry.PROJECT_NAME})
+            return Response(200, {})
+
+        with mock.patch.object(telemetry.REMOTE, "open", side_effect=deliver):
+            telemetry.forward(segment)
+        self.assertEqual(len(posted), 1)
+        persisted = b"".join(path.read_bytes() for path in session.rglob("*") if path.is_file())
+        for value in private.values():
+            with self.subTest(value=value):
+                self.assertNotIn(value.encode(), persisted)
+                self.assertNotIn(value.encode(), posted[0])
+        telemetry.write_json(segment / "counts.json", {
+            "trace_rows": 1, "log_rows": 0, "batches": 1,
+            "bytes": len(posted[0]), "incomplete": False,
+        })
+        with mock.patch.object(telemetry, "_close_segment"):
+            code, _, _ = self._command("end", {
+                "session_id": "native-one", "reason": "clear", **private,
+            })
+        self.assertEqual(code, 0)
+        local_receipt = telemetry.read_json(session / "receipt.json")
+        self.assertEqual((local_receipt["submission_hook_events"],
+                          local_receipt["stop_hook_events"]), (2, 1))
+        self.assertNotIn("human_requests", local_receipt)
+        for value in private.values():
+            self.assertNotIn(value.encode(), (session / "receipt.json").read_bytes())
+
+    def test_session_end_receipt_and_failures(self):
+        segment, capture, port = self._receiver()
+        session = segment.parent
+        with self._post(port, "/v1/traces", trace_payload(native_span())) as response:
+            self.assertEqual(response.status, 200)
+
+        delivered = []
+        posted = []
+
+        def deliver(request, timeout):
+            if request.full_url.endswith("/v1/project/" + PROJECT):
+                return Response(200, {"id": PROJECT, "name": telemetry.PROJECT_NAME})
+            posted.append(request.data)
+            return Response(200, {})
+
+        def delayed_batch_and_drain():
+            time.sleep(1)
+            with self._post(port, "/v1/logs", log_payload()) as response:
+                delivered.append(response.status)
+            deadline = time.monotonic() + 8
+            while not (segment / "stop-request").exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            if (segment / "stop-request").exists():
+                (segment / "receiver-closed").write_text("closed")
+
+        worker = threading.Thread(target=delayed_batch_and_drain, daemon=True)
+        worker.start()
+        forwarder = threading.Thread(target=telemetry.forward, args=(segment,), daemon=True)
+        with mock.patch.object(telemetry.REMOTE, "open", side_effect=deliver), \
+                mock.patch.object(telemetry, "health", return_value={
+            "run_id": capture["run_id"], "pid": capture["receiver_pid"],
+        }):
+            forwarder.start()
+            code, output, errors = self._command("end", {
+                "session_id": "native-one", "reason": "clear",
+            })
+        worker.join(timeout=2)
+        forwarder.join(timeout=2)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(forwarder.is_alive())
+        self.assertEqual(delivered, [200])
+        self.assertEqual(len(posted), 2)
+        self.assertEqual((code, output, errors), (0, "", ""))
+        self.assertEqual(len(list((segment / "batches").glob("*.json"))), 2)
+        finished = telemetry.read_json(session / "receipt.json")
+        self.assertEqual(set(finished), {
+            "status", "reason", "session_sha256", "hosted_session_sha256",
+            "source_commit", "segment_run_ids", "submission_hook_events",
+            "stop_hook_events", "terminal_reason", "trace_rows", "log_rows",
+            "pending_batches", "complete_local",
+        })
+        self.assertEqual((finished["status"], finished["reason"],
+                          finished["complete_local"], finished["terminal_reason"]),
+                         ("drained", None, True, "clear"))
+        self.assertEqual((finished["trace_rows"], finished["log_rows"],
+                          finished["pending_batches"]), (1, 1, 0))
+        self.assertEqual(finished["segment_run_ids"], [capture["run_id"]])
+        code, output, errors = self._command("receipt")
+        self.assertEqual((code, json.loads(output), errors), (0, finished, ""))
+
+        for malformed in ("{", json.dumps({"reason": "clear"}),
+                          json.dumps({"session_id": "native-one", "reason": "unknown"})):
+            with self.subTest(malformed=malformed):
+                code, output, errors = self._command("end", malformed)
+                self.assertEqual(code, 1)
+                self.assertIn("invalid_config", output + errors)
+                self.assertEqual(telemetry.read_json(session / "receipt.json"), finished)
+
+        with tempfile.TemporaryDirectory() as other_home, \
+                mock.patch.dict(os.environ, {"HOME": other_home}):
+            _, pending_segment, _, pending_capture = self._session()
+            telemetry.write_json(pending_segment / "counts.json", {
+                "trace_rows": 1, "log_rows": 0, "batches": 1,
+                "bytes": 20, "incomplete": False,
+            })
+            telemetry.write_json(pending_segment / "forward-status.json", {
+                "run_id": pending_capture["run_id"], "project_id": PROJECT,
+                "project_verified": True, "sent_batches": 0, "failed": False,
+            })
+            with mock.patch.object(telemetry, "_close_segment"):
+                code, output, errors = self._command("end", {
+                    "session_id": "native-one", "reason": "clear",
+                })
+            self.assertEqual((code, output, errors), (0, "", ""))
+            incomplete = telemetry.read_json(telemetry.state_dir() / "receipt.json")
+            self.assertEqual((incomplete["status"], incomplete["reason"],
+                              incomplete["complete_local"], incomplete["pending_batches"]),
+                             ("incomplete", "drain_incomplete", False, 1))
+            code, output, _ = self._command("receipt")
+            self.assertEqual((code, json.loads(output)), (1, incomplete))
+            (pending_segment / "counts.json").unlink()
+            with mock.patch.object(telemetry, "_close_segment"):
+                self._command("end", {"session_id": "native-one", "reason": "clear"})
+            missing = telemetry.read_json(telemetry.state_dir() / "receipt.json")
+            self.assertIsNone(missing["trace_rows"])
+            self.assertIsNone(missing["log_rows"])
+            self.assertIsNone(missing["pending_batches"])
+
+        with tempfile.TemporaryDirectory() as other_home, \
+                mock.patch.dict(os.environ, {"HOME": other_home}):
+            _, manual_segment, _, manual_capture = self._session()
+            telemetry.write_json(manual_segment / "forward-status.json", {
+                "run_id": manual_capture["run_id"], "project_id": PROJECT,
+                "project_verified": True, "sent_batches": 0, "failed": False,
+            })
+            (manual_segment / "receiver-closed").write_text("closed")
+            (manual_segment / "forwarder-closed").write_text("closed")
+            self.assertEqual(telemetry.finish()["status"], "drained")
+            code, output, _ = self._command("receipt")
+            self.assertEqual(code, 1)
+            self.assertFalse(json.loads(output).get("complete_local", False))
+
+        for failed, verified, expected_reason in (
+            (True, True, "forwarding_failed"),
+            (False, False, "project_unverified"),
+        ):
+            with self.subTest(expected_reason=expected_reason), \
+                    tempfile.TemporaryDirectory() as other_home, \
+                    mock.patch.dict(os.environ, {"HOME": other_home}):
+                _, stalled_segment, _, stalled_capture = self._session()
+                telemetry.write_json(stalled_segment / "forward-status.json", {
+                    "run_id": stalled_capture["run_id"], "project_id": PROJECT,
+                    "project_verified": verified, "sent_batches": 0,
+                    "failed": failed,
+                })
+                with mock.patch.object(telemetry, "health", return_value={
+                    "run_id": stalled_capture["run_id"],
+                    "pid": stalled_capture["receiver_pid"],
+                }), mock.patch.object(telemetry, "_quiet_interval"), \
+                        mock.patch.object(telemetry.time, "sleep"):
+                    code, _, _ = self._command("end", {
+                        "session_id": "native-one", "reason": "clear",
+                    })
+                self.assertEqual(code, 0)
+                self.assertFalse((stalled_segment / "forwarder-closed").exists())
+                stalled = telemetry.read_json(telemetry.state_dir() / "receipt.json")
+                self.assertEqual((stalled["status"], stalled["reason"],
+                                  stalled["complete_local"]),
+                                 ("incomplete", expected_reason, False))
+
+        for partial_segment in (1, 2):
+            with self.subTest(partial_segment=partial_segment), \
+                    tempfile.TemporaryDirectory() as other_home, \
+                    mock.patch.dict(os.environ, {"HOME": other_home}):
+                partial_session, first_path, manifest, first_capture = self._session()
+                if partial_segment == 2:
+                    telemetry.write_json(first_path / "forward-status.json", {
+                        "run_id": first_capture["run_id"], "project_id": PROJECT,
+                        "project_verified": True, "sent_batches": 0, "failed": False,
+                    })
+                    (first_path / "receiver-closed").write_text("closed")
+                    (first_path / "forwarder-closed").write_text("closed")
+                    manifest["segment"] = 2
+                    telemetry.write_json(partial_session / "session.json", manifest)
+                    telemetry.secure_dir(telemetry.segment_path(partial_session, 2))
+                else:
+                    (first_path / "segment.json").unlink()
+
+                original_receipt = {"sentinel": "preserve-on-mismatch"}
+                telemetry.write_json(partial_session / "receipt.json", original_receipt)
+                code, output, errors = self._command("end", {
+                    "session_id": "native-other", "reason": "clear",
+                })
+                self.assertEqual(code, 1)
+                self.assertIn("scope_mismatch", output + errors)
+                self.assertEqual(telemetry.read_json(partial_session / "receipt.json"),
+                                 original_receipt)
+
+                code, _, _ = self._command("end", {
+                    "session_id": "native-one", "reason": "clear",
+                })
+                self.assertEqual(code, 0)
+                partial = telemetry.read_json(partial_session / "receipt.json")
+                self.assertEqual(set(partial), set(finished))
+                self.assertEqual((partial["status"], partial["reason"],
+                                  partial["complete_local"], partial["terminal_reason"]),
+                                 ("incomplete", "listener_unavailable", False, "clear"))
+                self.assertEqual(partial["session_sha256"], telemetry.digest("native-one"))
+                self.assertEqual(partial["hosted_session_sha256"], partial_session.name)
+                self.assertEqual(partial["source_commit"], SOURCE)
+                self.assertIsNone(partial["pending_batches"])
+                self.assertEqual(partial["segment_run_ids"],
+                                 [] if partial_segment == 1 else [first_capture["run_id"]])
+
+    def test_lifecycle_restart_preserves_segments(self):
+        def drained_segment(path, run_id, *, failed=False):
+            telemetry.write_json(path / "counts.json", {
+                "trace_rows": 0, "log_rows": 0, "batches": 0,
+                "bytes": 0, "incomplete": False,
+            })
+            telemetry.write_json(path / "forward-status.json", {
+                "run_id": run_id, "project_id": PROJECT,
+                "project_verified": True, "sent_batches": 0, "failed": failed,
+            })
+            (path / "receiver-closed").write_text("closed")
+            (path / "forwarder-closed").write_text("closed")
+
+        def second_segment(path, manifest, number):
+            self.assertEqual(number, 2)
+            next_path = telemetry.segment_path(path, number)
+            telemetry.secure_dir(next_path)
+            telemetry.secure_dir(next_path / "batches")
+            next_run_id = telemetry.TASK + "-" + "e" * 32
+            telemetry.write_json(next_path / "segment.json", {
+                "run_id": next_run_id, "session_sha256": manifest["session_sha256"],
+                "hosted_session_sha256": manifest["hosted_session_sha256"],
+                "source_commit": manifest["source_commit"], "segment": number,
+                "boot_digest": manifest["boot_digest"], "nonce": "1" * 32,
+                "receiver_pid": 300, "forwarder_pid": 301,
+                "started_unix": time.time(),
+            })
+            drained_segment(next_path, next_run_id)
+
+        session, first, _, first_receipt = self._session()
+        drained_segment(first, first_receipt["run_id"])
+        with mock.patch.object(telemetry, "_close_segment"):
+            code, _, _ = self._command("end", {
+                "session_id": "native-one", "reason": "resume",
+            })
+        self.assertEqual(code, 0)
+        boundary = telemetry.read_json(session / "receipt.json")
+        self.assertEqual((boundary["status"], boundary["reason"], boundary["complete_local"]),
+                         ("incomplete", "native_terminal_missing", False))
+        with mock.patch.object(telemetry, "health", return_value=None), \
+                mock.patch.object(telemetry, "boot_digest", return_value="boot-one"), \
+                mock.patch.object(telemetry, "start_server", side_effect=second_segment) as launch:
+            code, _, _ = self._command("startup", {"source": "resume", "session_id": "native-one"})
+        self.assertEqual(code, 0)
+        launch.assert_called_once()
+        second = telemetry.segment_path(session, 2)
+        self.assertEqual(telemetry.read_json(session / "session.json")["segment"], 2)
+        with mock.patch.object(telemetry, "_close_segment"):
+            code, _, _ = self._command("end", {
+                "session_id": "native-one", "reason": "clear",
+            })
+        self.assertEqual(code, 0)
+        final = telemetry.read_json(session / "receipt.json")
+        self.assertEqual(final["segment_run_ids"], [
+            first_receipt["run_id"], telemetry.read_json(second / "segment.json")["run_id"],
+        ])
+        self.assertEqual((final["status"], final["reason"], final["complete_local"]),
+                         ("drained", None, True))
+        with mock.patch.object(telemetry, "health", return_value=None), \
+                mock.patch.object(telemetry, "boot_digest", return_value="boot-three"), \
+                mock.patch.object(telemetry, "start_server") as launch:
+            code, output, errors = self._command("startup", {
+                "source": "resume", "session_id": "native-one",
+            })
+        self.assertEqual(code, 1)
+        self.assertIn("listener_unavailable", output + errors)
+        launch.assert_not_called()
+        code, _, _ = self._command("startup", {
+            "source": "clear", "session_id": "native-other",
+        })
+        self.assertEqual(code, 0)
+        self.assertEqual(telemetry.read_json(session / "receipt.json"), final)
+        self.assertEqual(telemetry.read_json(session / "session.json")["session_sha256"],
+                         telemetry.digest("native-one"))
+
+        with tempfile.TemporaryDirectory() as other_home, \
+                mock.patch.dict(os.environ, {"HOME": other_home}):
+            incomplete_session, incomplete_segment, _, incomplete_receipt = self._session()
+            drained_segment(incomplete_segment, incomplete_receipt["run_id"], failed=True)
+            with mock.patch.object(telemetry, "_close_segment"):
+                code, _, _ = self._command("end", {
+                    "session_id": "native-one", "reason": "resume",
+                })
+            self.assertEqual(code, 0)
+            with mock.patch.object(telemetry, "health", return_value=None), \
+                    mock.patch.object(telemetry, "boot_digest", return_value="boot-one"), \
+                    mock.patch.object(telemetry, "start_server") as launch:
+                code, output, errors = self._command("startup", {
+                    "source": "resume", "session_id": "native-one",
+                })
+            self.assertEqual(code, 1)
+            self.assertIn("listener_unavailable", output + errors)
+            launch.assert_not_called()
+            self.assertEqual(telemetry.read_json(incomplete_session / "session.json")["segment"], 1)
+
+        for failed in (False, True):
+            with self.subTest(changed_boot_failed=failed), \
+                    tempfile.TemporaryDirectory() as other_home, \
+                    mock.patch.dict(os.environ, {"HOME": other_home}):
+                another_session, prior, _, prior_receipt = self._session()
+                drained_segment(prior, prior_receipt["run_id"], failed=failed)
+                with mock.patch.object(telemetry, "health", return_value=None), \
+                        mock.patch.object(telemetry, "boot_digest", return_value="boot-two"), \
+                        mock.patch.object(telemetry, "start_server", side_effect=second_segment):
+                    code, _, _ = self._command("startup", {
+                        "source": "resume", "session_id": "native-one",
+                    })
+                self.assertEqual(code, 0)
+                self.assertEqual(telemetry.read_json(another_session / "session.json")
+                                 ["previous_incomplete"], failed)
+                with mock.patch.object(telemetry, "_close_segment"):
+                    code, _, _ = self._command("end", {
+                        "session_id": "native-one", "reason": "clear",
+                    })
+                self.assertEqual(code, 0)
+                outcome = telemetry.read_json(another_session / "receipt.json")
+                self.assertEqual(len(outcome["segment_run_ids"]), 2)
+                self.assertEqual(outcome["complete_local"], not failed)
+                if failed:
+                    self.assertEqual(outcome["status"], "incomplete")
+                    self.assertIsNotNone(outcome["reason"])
+
+        with tempfile.TemporaryDirectory() as other_home, \
+                mock.patch.dict(os.environ, {"HOME": other_home}):
+            code, _, _ = self._command("end", {
+                "session_id": "native-one", "reason": "resume",
+            })
+            self.assertEqual(code, 0)
+            missing_start = telemetry.read_json(telemetry.state_dir() / "receipt.json")
+            self.assertEqual((missing_start["status"], missing_start["reason"],
+                              missing_start["complete_local"]),
+                             ("incomplete", "listener_unavailable", False))
+
+            def start_after_missing(path, manifest, number):
+                self.assertEqual(number, 1)
+                first_path = telemetry.segment_path(path, number)
+                telemetry.secure_dir(first_path)
+                telemetry.secure_dir(first_path / "batches")
+                run_id = telemetry.TASK + "-" + "d" * 32
+                telemetry.write_json(first_path / "segment.json", {
+                    "run_id": run_id, "session_sha256": manifest["session_sha256"],
+                    "hosted_session_sha256": manifest["hosted_session_sha256"],
+                    "source_commit": manifest["source_commit"], "segment": number,
+                    "boot_digest": manifest["boot_digest"], "nonce": "2" * 32,
+                    "receiver_pid": 400, "forwarder_pid": 401,
+                    "started_unix": time.time(),
+                })
+                drained_segment(first_path, run_id)
+
+            with mock.patch.object(telemetry, "health", return_value=None), \
+                    mock.patch.object(telemetry, "boot_digest", return_value="boot-one"), \
+                    mock.patch.object(telemetry.subprocess, "check_output", return_value=SOURCE), \
+                    mock.patch.object(telemetry, "start_server", side_effect=start_after_missing):
+                code, _, _ = self._command("startup", {
+                    "source": "resume", "session_id": "native-one",
+                })
+            self.assertEqual(code, 0)
+            with mock.patch.object(telemetry, "_close_segment"):
+                code, _, _ = self._command("end", {
+                    "session_id": "native-one", "reason": "clear",
+                })
+            self.assertEqual(code, 0)
+            later = telemetry.read_json(telemetry.state_dir() / "receipt.json")
+            self.assertEqual((later["status"], later["reason"], later["complete_local"]),
+                             ("incomplete", "listener_unavailable", False))
+
+        for resume_on_new_boot in (False, True):
+            with self.subTest(resume_on_new_boot=resume_on_new_boot), \
+                    tempfile.TemporaryDirectory() as other_home, \
+                    mock.patch.dict(os.environ, {"HOME": other_home}):
+                failed_session, failed_path, _, failed_capture = self._session()
+                drained_segment(failed_path, failed_capture["run_id"])
+                (failed_path / "receiver-closed").unlink()
+                (failed_path / "forwarder-closed").unlink()
+                with mock.patch.object(telemetry, "health", return_value={
+                    "run_id": failed_capture["run_id"],
+                    "pid": failed_capture["receiver_pid"],
+                }), mock.patch.object(telemetry, "_quiet_interval",
+                               side_effect=telemetry.CaptureError("drain_incomplete")):
+                    code, _, _ = self._command("end", {
+                        "session_id": "native-one", "reason": "resume",
+                    })
+                self.assertEqual(code, 0)
+                self.assertFalse((failed_path / "stop-request").exists())
+                failed_boundary = telemetry.read_json(failed_session / "receipt.json")
+                self.assertEqual((failed_boundary["status"], failed_boundary["reason"],
+                                  failed_boundary["complete_local"]),
+                                 ("incomplete", "drain_incomplete", False))
+
+                drained_segment(failed_path, failed_capture["run_id"])
+                if resume_on_new_boot:
+                    with mock.patch.object(telemetry, "health", return_value=None), \
+                            mock.patch.object(telemetry, "boot_digest", return_value="boot-two"), \
+                            mock.patch.object(telemetry, "start_server", side_effect=second_segment):
+                        code, _, _ = self._command("startup", {
+                            "source": "resume", "session_id": "native-one",
+                        })
+                    self.assertEqual(code, 0)
+                    self.assertEqual(telemetry.read_json(failed_session / "session.json")
+                                     ["segment"], 2)
+                with mock.patch.object(telemetry, "_close_segment"):
+                    code, _, _ = self._command("end", {
+                        "session_id": "native-one", "reason": "clear",
+                    })
+                self.assertEqual(code, 0)
+                final_after_gap = telemetry.read_json(failed_session / "receipt.json")
+                self.assertEqual((final_after_gap["status"], final_after_gap["reason"],
+                                  final_after_gap["complete_local"]),
+                                 ("incomplete", "drain_incomplete", False))
+                self.assertEqual(len(final_after_gap["segment_run_ids"]),
+                                 2 if resume_on_new_boot else 1)
+
+    def test_receipt_examples_and_readback_rule(self):
+        guide = (SCRIPT.parents[2] / "docs" / "operations" / "factory-braintrust.md")
+        runbook = guide.read_text(encoding="utf-8")
+        self.assertIn('"complete_session": false', runbook)
+        self.assertIn('"human_requests": null', runbook)
+        for required in (
+            "Outcome responsibility", "docs/agents/factory.md",
+            "one child", "final answer", "`/clear`", "old native session identity",
+            "root and child response IDs and parent links", "input, output and cache token",
+            "exact", "Braintrust", "final root response", "remote readback",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, runbook)
+        self.assertIn("A locally drained segment without remote readback remains incomplete", runbook)
 
 
 if __name__ == "__main__":

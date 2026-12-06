@@ -56,3 +56,30 @@ Require a `drained` receipt with nonnegative `trace_rows` and `log_rows` and `pe
 One restart may create a second segment with a new run ID. Retain both segments and report any capture gap or unsent records. The configured segment limits are 30 minutes, 1,000 retained records and 20 MiB of sanitized data. A limit failure, rejected batch, project mismatch or pending drain makes the capture incomplete. The plan permits at most one real implementation as telemetry acceptance evidence; on failure, record the gap and continue independent work.
 
 Publish only aggregate counts, observed scope, the checkout commit and whether completeness was proved on the factory telemetry issue. Do not publish prompts, file contents, tool inputs or results, user identity, raw logs, a Network secret or a private launch record. Keep the existing offline usage collector and issue-context helper separate from this capture service.
+
+## Qualify a closed native session
+
+The [approved close plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456931991) permits one new public factory session after this capture change merges. Before that attempt, verify read-only access to the old native transcript and saved result records with the existing [closed public probe](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7443924966). Verify that the same hosted chat can read the old receipt after `/clear`. Check whether the existing Stop handoff hook requires an issue comment in the selected environment. If native records or receipt access cannot be verified, record the gap without starting the live attempt.
+
+Start a fresh, idle, single-repository Claude Cloud chat from `main` in `telemetry-682-probe`. Before the first task prompt, record the checkout commit, a new `status` receipt and a separate SHA-256 hash of the hosted session ID. Check the receipt's commit and hosted-session hash against those independent observations. Keep the launch record private.
+
+Give the root agent one read-only request: read the Outcome responsibility paragraph in `docs/agents/factory.md`; delegate one child to read the coverage paragraph in this runbook; then give a final answer with the relevant line from each source and one concrete conclusion. Require that final answer before sending `/clear`. The plan permits one submitted task request, one child, one `/clear` and at most two capture segments. A failed launch, missing terminal event, missing native source or missing final span consumes the attempt.
+
+In the new native conversation created by `/clear`, before another task, run:
+
+```sh
+python3 .claude/hooks/factory-telemetry.py receipt
+```
+
+This command reads the previous native session's durable receipt. It does not create a new capture. A local receipt has exactly `status`, `reason`, `session_sha256`, `hosted_session_sha256`, `source_commit`, `segment_run_ids`, `submission_hook_events`, `stop_hook_events`, `terminal_reason`, `trace_rows`, `log_rows`, `pending_batches` and `complete_local`. It exits successfully only when `complete_local` is `true`. A `resume` end is a segment boundary and needs a later terminal end. The existing `finish` command drains one segment and cannot establish a native terminal.
+
+Read the old native transcript and saved Claude result records through the verified read-only route. Keep the transcript path private. Read back each exact `segment_run_ids` value from Braintrust. Match the old native session identity, the submitted hook event to a later native request, root and child response IDs and parent links, and the native input, output and cache token counters. Include the final root response. A locally drained segment without remote readback remains incomplete:
+
+```json
+{
+  "complete_session": false,
+  "human_requests": null
+}
+```
+
+Report `complete_session: true` on the factory telemetry issue only when the native start, matching submitted input, present child lifecycle, final `clear` event, every segment drain and exact-run Braintrust rows all reconcile. Report unavailable counts as `null`. `submission_hook_events` counts callbacks; it is not a count of distinct human requests. A local drain or forwarded HTTP acknowledgement does not establish remote storage or final exporter delivery. Record the gap and continue independent work if any required match fails. This qualification does not establish behavior under arbitrary load, eviction or a future Claude version.
