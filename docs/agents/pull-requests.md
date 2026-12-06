@@ -51,7 +51,7 @@ This section owns the order of the verification gates and what each one is. Othe
 
 1. Focused tests. Run the tests that cover the change while the change is still moving. `./scripts/verify-dotnet.sh --tier fast` and `./scripts/verify-dotnet.sh --project <name>` are partial runs for this step, and are cited as partial runs.
 2. Cold review, under rule 8.
-3. The pre-merge gate: the hosted `.NET verification` check on the pull request's final head, which runs every test, the `Tier=CGroupV2` tests included, except the B10 offline image test. Only `.github/workflows/b10-offline-image.yml` runs that test. GOVERNANCE "Merge rule" is unchanged.
+3. The pre-merge gate is the hosted `.NET verification` check on the pull request's final head. When `Docs skip gate` (`scope-gate`) succeeds with `docs_only=true`, that check runs its remaining gate steps and reports the docs-only skip while the `.NET tests` jobs do not run. When `scope-gate` succeeds with any other output, the check runs every test, the `Tier=CGroupV2` tests included, except the B10 offline image test. If `scope-gate` fails, `.NET verification` fails closed. Only `.github/workflows/b10-offline-image.yml` runs the B10 offline image test. GOVERNANCE "Merge rule" is unchanged.
 
 A required hosted workflow is the gate for a test suite it runs in full. Do not repeat that suite locally as a pre-PR gate. Step 1 focused tests, rule 8 cold review, plan acceptance commands and any check that no required hosted workflow runs remain required. The B10 offline image test remains outside the hosted `.NET verification` check; step 3 names its workflow.
 
