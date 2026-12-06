@@ -1,19 +1,18 @@
-Revision: 2
+Revision: 3
 
-Changes since revision 1 (`56c0cb5599a80786b2879b6f9f812d4217d3371a`), from the [revision 1 check 7463258689](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463258689):
-- Finding 6: `witness_rejoin` times detection from the witness's earliest `revoked` or `lost` row and records which (3D.3, 3E.1, V8, V9, V28); librdkafka marks a rejoin that a 22 or 25 starts as lost, and Confluent.Kafka then calls the lost handler (S9 lines 5643 to 5655, S12 lines 289 to 293).
-- Finding 7: commit error codes are recorded in two windows, up to the detection row and after it, and the `commit_rejoin_signal` finding reads the detection kind and the codes (3D.3, 3B.1, V10).
-- Finding 8: the S8 timeline sentence replaced with the check's literal text.
-- The check's notes on Q1: H2 now also requires every counted C0 detection below 4000 ms, so it compares the two configurations (3B.1); the modelled chance stated in 3B.1 covers both.
-- P2-1, P2-3, P2-4 and P2-5 written into 3D.3, 6.5, 2.5 and 6.1; P2-2 added to M4 (proposed under Q3); P2-6 to P2-8 corrected (section 10, S11, line citations); section 10 gains the three routes and the stricter choice the check named.
+Changes since revision 2 (`46b5a963a6a343edae1b8f030cbb9991f35a806a`), applying Hari's [decision 7463503844](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463503844) on the [decision request 7463442530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463442530):
+- Point 1: H3 compares C1 with C0; it is contradicted only by a rebalance or consumer error before the stop in C1 with none of that kind before the stop in C0 (3B.1, section 1a). H1, H2 and the verdict rule are unchanged; 3B.1 is now the decided content, no longer a proposal.
+- Point 3: 3D.7 K3 and K4 replaced with the literal texts of the request (revision 2 check finding 6).
+- Point 6: the revision 2 check's P2-1 (3D.6 M4), P2-2 (6.4 V10) and P2-3 (3E.2) written in as given.
+- Points 2, 4 and 5: section 11 states `None`; the answers are in section 11a; D1 is accepted by name (section 7); the dispatches are in section 11a and section 12.
 
-This revision changes a verifier contract and the proposed expected outcome, so it is design-changing under docs/agents/factory.md "Item lifecycle" step 1 and gets a fresh check.
+This revision applies Hari's answers. It changes a verdict rule and a contract, so it gets one fresh check (docs/agents/factory.md "Item lifecycle" step 1; `plan-pr` skill step 5).
 
 # c02-run: C02 scenario, workflow, verifier and rehearsal
 
 This plan covers C02 ("`heartbeat.interval.ms` changed from default") as one ordered set of five pull requests: `c02-member` (the setting, the every-member settings, the scenario definition and the worker, chart and loader admission), `c02-scenario` (the expected outcome and the load generator admission), `c02-workflow` (the scientific workflow runs C02 with C18's pod-delete stop, and C02 enters the rehearsal gate), `c02-verifier` (the verifier admits C02, checks every member's settings, and emits the takeover, steady-run and rejoin evidence), and `c02-rehearsal` (the local rehearsal runner emulates the pod delete, and the rehearsal workflow takes C02). Together they let one rehearsal and then one dispatch of `scenario.yml` produce a judged C02 run; no pull request dispatches anything or publishes a result.
 
-The expected outcome, every hypothesis, decision rule, threshold and verdict rule, the workflow changes not already decided, the mutation route and every dispatch are Hari's. Section 11 lists them; this plan proposes and decides none of them.
+The expected outcome, every hypothesis, decision rule, threshold and verdict rule, the workflow changes, the mutation route and every dispatch are Hari's; he decided them in decision 7463503844 (section 11a). This plan decides none of them.
 
 Base commit: `main` at `f1b7237e17a79a6ac32c27c0920c864ae483857d`. Every repository citation below is read at that commit unless another ref is named. The readers of this plan read the same files at `caa131bf70e2bf400f3acd396fa7e08e03a607d1`; `git diff --stat caa131bf70e2bf400f3acd396fa7e08e03a607d1 f1b7237e17a79a6ac32c27c0920c864ae483857d` lists only `docs/operations/factory-braintrust.md` and six files under `tests/Parchwell.Producer.Tests/Abrupt/` (pull requests #804 and #805), none of which this plan cites or changes.
 
@@ -30,20 +29,21 @@ Authority, in creation order (catch-up of #806 and its parent #794 on 2026-12-06
 - The issue body of #806: split entry 2 of #794 ("C02: setting, every-member settings, pod-delete rehearsal support and gate entry, verifier, admission, scenario and expected outcome"); predecessor #802 merged; the question; read [control session note 7461519262](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461519262) and resolve it with sources (section 3E); carry the `Repeat timeline:` field; add C02 to the rehearsal runner, `REHEARSAL_GATED` and the rehearsal workflow's input before its first dispatch; the expected outcome, hypotheses, decision rules, verdict, every dispatch and every protected-path merge are Hari's; open points go under "Open questions for Hari"; planning by Claude Code with this skill.
 - [Decision 7462806754](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7462806754) on #806 links and adopts, as written on #794: [7460439937](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7460439937) (the standing decision [#499 7234963031](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/499#issuecomment-7234963031), all four points: label as plan approval, literal in-scope fixes, what still goes to Hari, implementing tool); [7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530) (the seven answers: point 3, C02's changed value `heartbeat.interval.ms` 10000 with `session.timeout.ms` 30000; point 6, rehearsal entry before the first dispatch; point 7, the narrowing); [7461431864](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461431864) (the #794 label covers every child); [7461519041](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461519041) (C02 stays in the batch).
 - [#794 decision 7461409221](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461409221) (split entry 1 starts) is not adopted on #806; it is context only.
+- [decision 7463503844](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463503844) on #806: Hari's answers to Q1 to Q5 of revision 2 and the adoption of the revision 2 check's design fix and three plan-text fixes (section 11a).
 - docs/adr/ADR-022.md: the decision (lines 16 to 75), Amendment 1 (C18's "Stop", "Takeover timing", "Consumer errors", "Rebalance count", "Configuration fidelity" and "Invalid run"), and Amendment 2 (lines 107 to 146): "Group settings" (every member of C02 runs the configuration's settings), "Members" (Amendment 1's "Takeover timing" applies to C02), "Configuration fidelity" (every member must match the configuration), "Invalid run", and the consequence that the plan states how its timeline and decision rules account for rejoins started by other group responses. docs/blueprint.md section 12, the C02 row (line 635) and the C02 note (line 654).
 
 Evidence, not authority: [proposal revision 1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7460519809) (C02 rows) and the control session note 7461519262; `results/C18/2026-11-29.md` line 1 (with `Close` at the baseline, takeover 0.230 to 2.986 s after the stop); `results/C04/2026-12-06.json` `truncated_witness_logs` (section 3A.1).
 
 Label. `haripraghash` applied `ready-for-agent` to #806 at 2026-12-06T19:00:53Z (issue events, read 2026-12-06), after the decisions above; no comment accompanies it.
 
-Approval route. Under docs/agents/factory.md "Control session" "Plan approval", this plan is reserved to Hari: its files include protected paths (`/scenarios/`, `.github/workflows/`, the verifier), it changes files under `/scenarios/` (reserved item 9), and it names runs of `scenario.yml`, which reaches Azure (reserved item 4). Point 1 of the standing decision makes a revision approved only when its newest fresh check states `Blocking findings: none` and section 11 states `None`.
+Approval route. Under docs/agents/factory.md "Control session" "Plan approval", this plan is reserved to Hari: its files include protected paths (`/scenarios/`, `.github/workflows/`, the verifier), it changes files under `/scenarios/` (reserved item 9), and it names runs of `scenario.yml`, which reaches Azure (reserved item 4). Point 1 of the standing decision makes a revision approved only when its newest fresh check states `Blocking findings: none` and section 11 states `None`; the control session records that approval. A run of `scenario.yml` still needs its own decision with Hari's thumbs-up (section 11a, Q5).
 
 ## 1a. Plan template
 
 ```
 Item: C02 heartbeat.interval.ms changed from default
-Hypothesis: proposed in 3B.1 for Hari's decision (Q1): H1 takeover within the interval plus 5000 ms (C0 and C1); H2 detection before 4000 ms in every C0 repeat and after it in at least one C1 repeat; H3 no rebalance or consumer error before the stop in C1.
-Decision rules: proposed in 3B.1 (Q1), written into scenarios/C02/expected.yaml.
+Hypothesis: as decided (3B.1; decision 7463503844 point 1): H1 takeover within the interval plus 5000 ms (C0 and C1); H2 detection before 4000 ms in every C0 repeat and after it in at least one C1 repeat; H3 no rebalance or consumer error before the stop in C1 that does not also occur before the stop in C0.
+Decision rules: 3B.1 as decided, written into scenarios/C02/expected.yaml.
 Configurations: C0 every member at the baseline heartbeat.interval.ms 3000; C1 every member at heartbeat.interval.ms 10000; session.timeout.ms 30000 (baseline) in both.
 Fault injected: the workflow deletes the subject's pod 60 s after the start line; the subject leaves with Close (ADR-022 Amendment 1 "Stop").
 Measures: reassignment, steady_run, witness_rejoin (detection time and kind, commit error codes), counts, shutdown_margin, consumer_errors, partition_events (3D.3; docs/operations/verifier-contract.md).
@@ -51,7 +51,7 @@ Repeats: 5 per configuration.
 Repeat timeline: below.
 Harness changes needed: the setting and every-member settings (3A), the workflow admission (3C), the verifier keys (3D), the rehearsal pod delete (3E.2).
 Enforced checks: none new; the loader, worker and verifier checks of 3A.3, 3A.4, 3D.2 and 3D.3 extend existing checks to C02 and are listed in section 4.
-Expected outcome file: scenarios/C02/expected.yaml (approved with this plan, Q1)
+Expected outcome file: scenarios/C02/expected.yaml (approved with this plan; decision 7463503844 point 1)
 ```
 
 Repeat timeline (C0 and C1 are the same; only the members' heartbeat differs). Times run from the subject's apply; bounds are configured caps, not measurements.
@@ -86,7 +86,7 @@ Files allowed to change:
 ### 2.2 Pull request 2: `c02-scenario`
 
 Files allowed to change:
-1. `scenarios/C02/expected.yaml` (new, protected; section 3B.1 byte for byte, once Hari decides Q1).
+1. `scenarios/C02/expected.yaml` (new, protected; section 3B.1 byte for byte).
 2. `src/Parchwell.LoadGen/Run/Input/LoadGenHostOptions.cs` lines 61 to 67: `or "C02"` joins the admission and the summary comment names C02.
 3. `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj` lines 28 to 36: one `Content` line for `scenarios/C02/scenario.yaml`, in the form of the C18 line.
 4. `tests/Parchwell.LoadGen.Tests/Host/C03AdmissionTests.cs` lines 45 to 50, 64 to 69 and 95 to 100: the C02 cases of section 6.2.
@@ -96,7 +96,7 @@ Files allowed to change:
 ### 2.3 Pull request 3: `c02-workflow`
 
 Files allowed to change:
-1. `.github/workflows/scenario.yml` and its byte copy `docs/operations/workflows/scenario.yml.txt` (protected; hard safety rule 8), only at the places of section 3C.1, and only once Hari decides Q2.
+1. `.github/workflows/scenario.yml` and its byte copy `docs/operations/workflows/scenario.yml.txt` (protected; hard safety rule 8), only at the places of section 3C.1 (decision 7463503844 point 2).
 2. `infra/scripts/lifecycle/check-offline.sh` line 82 (`'C02'` joins the pinned options list at the place section 3C.1 gives it in the workflow).
 3. `infra/scripts/phase/phase.py` lines 26 to 34 (`SCENARIOS`), 36 (`CONSUMER_SCENARIOS`), 713 and 726 (the stop-verify pair), and 1809 to 1810 (`REHEARSAL_GATED` and its comment).
 4. `infra/scripts/phase/consumer_repeat.py` line 61 (`STOP_SCENARIOS`), and the docstring at line 1 and the `__main__` print list at lines 1300 to 1302 if they name the stop scenarios.
@@ -219,9 +219,9 @@ The range 1 to 3600000 is librdkafka's (S6 line 132). C08 keeps its omission. Th
 
 ### 3B. `c02-scenario`
 
-#### 3B.1 Proposed content of `scenarios/C02/expected.yaml`
+#### 3B.1 Exact content of `scenarios/C02/expected.yaml`
 
-This content is proposed for Hari's decision (Q1). It reads only the existing `counts` and `reassignment` and the two keys of section 3D.3. The implementer commits the content Hari decides, byte for byte; if Hari changes it, a revision of this plan carries his text before implementation.
+This is the content Hari decided in [decision 7463503844](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463503844) point 1: H1, H2 and the verdict rule as revision 2 proposed, and H3 comparing C1 with C0. It reads only the existing `counts` and `reassignment` and the two keys of section 3D.3. The implementer commits it byte for byte.
 
 ```yaml
 schema_version: 1
@@ -314,13 +314,18 @@ configurations:
     H3_steady_run_quiet:
       question: >-
         At heartbeat.interval.ms 10000, does the group run without a
-        rebalance or a consumer error before the stop?
+        rebalance or a consumer error before the stop that does not also
+        happen at the default 3000?
+      kinds: >-
+        A repeat shows a rebalance when steady_run assigned + revoked + lost
+        of either member is >= 1, and a consumer error when steady_run
+        consumer_errors of either member is >= 1.
       holds_when: >-
-        All 5 repeats complete_valid, and in each every steady_run count of
-        both members is 0.
+        All 5 repeats of C1 complete_valid, and in each every steady_run count
+        of both members is 0.
       contradicted_when: >-
-        In at least one counted repeat, a steady_run count of either member is
-        >= 1.
+        All 5 repeats of C0 counted, and for at least one kind, at least one
+        counted C1 repeat shows that kind and no counted C0 repeat shows it.
       otherwise: inconclusive
   both:
     commit_rejoin_signal:
@@ -347,7 +352,7 @@ configurations:
         act on in a commit response.
     steady_run_c0:
       mode: recorded_only
-      value: steady_run per member per repeat in C0, the baseline control for H3
+      value: steady_run per member per repeat in C0, the baseline H3 compares with
     reassignment:
       mode: recorded_only
       value: reassignment.microseconds per repeat
@@ -400,7 +405,7 @@ sources:
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka.h
 ```
 
-The H2 threshold has a modelled chance of a false `contradicted`. Inference, not a measurement: if the witness learns of the leave at its next heartbeat, and the stop falls at a uniformly random point of the interval, the chance that all five C1 repeats detect before 4000 ms is 0.4 to the fifth power, 0.01024, and so the chance that H2's C1 part holds is 0.98976 (computed by script, 2026-12-06). Under the same model every C0 detection falls below 3000 ms plus the callback delay. So H2 tests the heartbeat model more than it discriminates between outcomes: it is contradicted only if detection at 10000 is as fast as at 3000, for example because something other than the heartbeat starts the rejoin. The model ignores the join and callback delays. Q1 asks Hari whether that is the test he wants.
+The H2 threshold has a modelled chance of a false `contradicted`. Inference, not a measurement: if the witness learns of the leave at its next heartbeat, and the stop falls at a uniformly random point of the interval, the chance that all five C1 repeats detect before 4000 ms is 0.4 to the fifth power, 0.01024, and so the chance that H2's C1 part holds is 0.98976 (computed by script, 2026-12-06). Under the same model every C0 detection falls below 3000 ms plus the callback delay. So H2 tests the heartbeat model more than it discriminates between outcomes: it is contradicted only if detection at 10000 is as fast as at 3000, for example because something other than the heartbeat starts the rejoin. The model ignores the join and callback delays. Hari adopted H2 with this stated (decision 7463503844 point 1).
 
 #### 3B.2 Load generator admission
 
@@ -408,7 +413,7 @@ The H2 threshold has a modelled chance of a false `contradicted`. Inference, not
 
 ### 3C. `c02-workflow`
 
-#### 3C.1 Workflow (once Hari decides Q2)
+#### 3C.1 Workflow (decision 7463503844 point 2)
 
 At each place `.github/workflows/scenario.yml` names C18 for the consumer route, C02 is added with the same value, and the artifact names use `c02`:
 - lines 11 to 24: the option `- C02` after `- C04` (the last consumer option), so `test_workflow.py` line 671's `options[:10]` keeps its slice;
@@ -477,11 +482,11 @@ No new invalid-run condition. ADR-022 Amendment 2 "Invalid run" applies to C02 t
 
 #### 3D.6 Mutation runtime qualification
 
-`ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` are mutation targets, and `c02-verifier` changes both (3D.1, 3D.3). A target change cannot be renewed: `renew` raises `ValueError('target sources changed')` (`c5_runtime.py` lines 3754 to 3755). A change to `ConsumerPhaseEvidence.cs` also changes the `source_sha256` that the runner's three typed cohorts pin (`c04_cohort_masked`, `c5_runtime.py` lines 3150 to 3166), so the runner changes too. The route below is proposed for Hari's decision (Q3), modelled on the C04 route (`items/651/plan-c04-run.md` at `6221844dd0c7c8931bac5688d7076554b80ca3e4`, 3D.7 and 3D.8) and on [#651 decision 7425773824](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7425773824), which admitted the C04 runner transition. It changes no cut and no companion row.
+`ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` are mutation targets, and `c02-verifier` changes both (3D.1, 3D.3). A target change cannot be renewed: `renew` raises `ValueError('target sources changed')` (`c5_runtime.py` lines 3754 to 3755). A change to `ConsumerPhaseEvidence.cs` also changes the `source_sha256` that the runner's three typed cohorts pin (`c04_cohort_masked`, `c5_runtime.py` lines 3150 to 3166), so the runner changes too. The route below is Hari's decision on Q3 ([decision 7463503844](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463503844) point 3), modelled on the C04 route (`items/651/plan-c04-run.md` at `6221844dd0c7c8931bac5688d7076554b80ca3e4`, 3D.7 and 3D.8) and on [#651 decision 7425773824](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7425773824), which admitted the C04 runner transition. It changes no cut and no companion row.
 - M1. After the cold review clears `c02-verifier`, the implementer runs A3 at the head and records which targets it reports relevant.
 - M2. The implementer adds the C02 receipt rule of 3D.7 to `c5_runtime.py`, with the tests of section 6.4 V20 to V27 in `test_c5_runtime.py`, before M3, so that S's review covers the rule with its constants unset.
 - M3. Runner cohorts. In `c5_workflow.py`, only the `source_sha256` and `inventory_sha256` values of the three `ConsumerPhaseEvidence` typed cohorts change, to the SHA-256 of `ConsumerPhaseEvidence.cs` at S and the inventory digest of the three cohorts at S. `TARGETS`, `PRIMARY_CUTS` and every other byte of the runner stay as at `C04_S` (`c5_runtime.py` line 2970).
-- M4. Stop and source S. The implementer commits the two target sources in the form it submits for review, with M2 and M3, and with `tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json` listing one row per physical shard of the two targets that `c5_workflow.py` `SHARDS` generates at that commit, each with its shard name, target path and the target's SHA-256 at that commit (docs/operations/verifier-c5-sizing.md "How a campaign is defined"). S is the full SHA of that commit. The implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py` on S as the sizing workflow does, and one case in `test_c5_runtime.py` that reads the runner and `ConsumerPhaseEvidence.cs` at `C04_S` and at S from git and asserts that K3 admits the transition, and records its output in the handoff; WHEN K3 rejects it, THEN no sizing runs and the handoff goes to Hari. It then pushes `claude/806-c02-verifier`, and stops at that first measurement (AGENTS.md "Before opening a pull request" rule 11). Before stopping it records in its handoff: the `check` output; S; the shard names and their count N; and each target's SHA-256 at S. WHEN `c5_workflow.py` raises while generating those shards at S, or N differs from the shard count of the two targets at `C04_S` (50), THEN no sizing runs and the handoff goes to Hari for a re-cut or companion-row decision. Exhaustion action: `push -wip and hand off to the next session`. A later change to either target source after S needs new measurement and is a stop (section 13). The commit after S deletes `c5-sizing-rows.json`; no pull request adds it to `main`.
+- M4. Stop and source S. The implementer commits the two target sources in the form it submits for review, with M2 and M3, and with `tests/Parchwell.Verifier.Tests/Mutation/c5-sizing-rows.json` listing one row per physical shard of the two targets that `c5_workflow.py` `SHARDS` generates at that commit, each with its shard name, target path and the target's SHA-256 at that commit (docs/operations/verifier-c5-sizing.md "How a campaign is defined"). S is the full SHA of that commit. The implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py` on S as the sizing workflow does, and one case in `test_c5_runtime.py` that patches `C02_S`, `C02_RUNNER_EXECUTION_SHA256` and `C02_COHORT_INVENTORY_SHA256` with `mock.patch.object`, as line 5993 patches `C04_S`, to the SHA of the commit under test, the SHA-256 of `execution_runner()` of the runner at that commit and the inventory digest of the three cohorts at that commit, and asserts that the C02 runner transition returns True for the runner and `ConsumerPhaseEvidence.cs` at `C04_S` and at that commit, and records its output in the handoff; WHEN K3 rejects it, THEN no sizing runs and the handoff goes to Hari. It then pushes `claude/806-c02-verifier`, and stops at that first measurement (AGENTS.md "Before opening a pull request" rule 11). Before stopping it records in its handoff: the `check` output; S; the shard names and their count N; and each target's SHA-256 at S. WHEN `c5_workflow.py` raises while generating those shards at S, or N differs from the shard count of the two targets at `C04_S` (50), THEN no sizing runs and the handoff goes to Hari for a re-cut or companion-row decision. Exhaustion action: `push -wip and hand off to the next session`. A later change to either target source after S needs new measurement and is a stop (section 13). The commit after S deletes `c5-sizing-rows.json`; no pull request adds it to `main`.
 - M5. Sizing dispatch. The control session reads `verifier-c5-sizing.yml` on `main`, reads `c5-sizing-rows.json` at S, checks N and the rows against M4's handoff and that no sizing run for S exists, records S and N in a `## Control action` comment, and dispatches `verifier-c5-sizing.yml` once on `main` with `source_sha` S. Cap: one dispatch. Ceiling: N jobs with the workflow's 50 minute job limit, so at most N times 50 matrix job-minutes; a ceiling, not an elapsed-time estimate. Every artifact is downloaded before it expires (one day). The workflow has no environment and no Azure access.
 - M6. Re-cut and capacity. WHEN a shard's job times out, has no receipt, or its receipt fails a condition `check` enforces for a measured timing entry, THEN no second sizing dispatch runs and no cut moves; the control session hands off to Hari with the run link and the failing shards. Exhaustion action: hand off to Hari under AGENTS.md GOVERNANCE "Handoffs".
 - M7. Records. In `c02-verifier`, the N receipts replace the measured content of the two targets' records in `c5-runtime-qualification.json`: `source_sha256` the target's SHA-256 at S; one `hosted_complete` evidence row per shard with `source_commit` S, the run's artifact locator and the artifact ZIP's SHA-256; and one `kind: measured` timing entry per shard with `source_commit` S, whose values meet `consumer_timing_within_limits` (0 < observed seconds <= min(2650, estimated seconds), estimated seconds <= 2150, observed workers 1 or 2). The implementer then fills the 3D.7 constants (K1) from those records.
@@ -495,8 +500,8 @@ No new invalid-run condition. ADR-022 Amendment 2 "Invalid run" applies to C02 t
 On the base, the consumer bridge links the two targets through the C04 rule for a head that descends from `C04_S` (`c04_descends`, `c04_measurement_layout`, `c04_receipts`, `historical_c04_runner`; lines 2624 to 2700, 2737 to 2746, 3169 to 3200 and 3428 to 3431). The C02 rule adds a parallel path for a head that descends from the C02 source S. Code text, names of private helpers and their placement are the implementer's.
 - K1. Constants. `C02_S`, the full SHA of S; `C02_RECEIPTS`, one receipt digest per shard of the two targets at S, in the form `consumer_timing_linked` checks; `C02_PROVIDER_INVENTORY_SHA256`, the digest of the canonical `{shard name: evidence entry}` inventory of the N shards and `consumer-repeat-extension`, in the form `C04_PROVIDER_INVENTORY_SHA256` uses; `C02_RUNNER_EXECUTION_SHA256`, `execution_runner()` of the runner at S; `C02_COHORT_INVENTORY_SHA256`, the inventory digest of the three typed cohorts at S. Until M7 all five are `None`, and the C02 rule never applies.
 - K2. Selection. WHEN `C02_S` is set, `C02_S` descends from `C04_S`, and the head descends from `C02_S` (or is it), THEN the consumer bridge uses the C02 layout, receipts and inventory for the two targets; `consumer-repeat-extension` keeps its S4 context, maps and receipt. A head that descends from `C04_S` but not from `C02_S` keeps the C04 rule unchanged; any other head keeps today's rule.
-- K3. Runner transition. The C02 rule admits exactly one runner transition, from the runner at `C04_S` to the runner at `C02_S`. With `TARGETS` and `PRIMARY_CUTS` masked as `c04_runner_transition` masks them, the two runners are byte-equal after the six cohort hash values are masked (`c04_cohort_masked`); the `C04_S` runner's values equal `C04_RUNNER_EXECUTION_SHA256`'s cohort values; at `C02_S` each `source_sha256` equals the SHA-256 of `ConsumerPhaseEvidence.cs` at `C02_S` and each `inventory_sha256` equals `C02_COHORT_INVENTORY_SHA256`; `TARGETS` and `PRIMARY_CUTS` are unchanged from `C04_S`; and the runner's execution hashes equal `C04_RUNNER_EXECUTION_SHA256` and `C02_RUNNER_EXECUTION_SHA256`. Any other difference admits no transition.
-- K4. C02 layout. The rule returns a layout only when all of these hold; otherwise `check` reports `missing_measurement`: every non-renewable input (`NON_RENEWABLE`, line 373) other than the runner is byte-equal at `C04_S`, at `C02_S` and at the head; the runner is byte-equal at `C02_S` and the head and K3 holds; the head's target sources and matrices equal those at `C02_S`; the coordinator and companion workflows, the campaign validator and the runtime launcher are byte-equal at `C04_S`, `C02_S` and the head; and every physical shard's name and descriptor at `C02_S` equals its counterpart at `C04_S`. No cut change and no companion row change is admitted.
+- K3. Runner transition. The C02 rule admits exactly one runner transition, from the runner at `C04_S` to the runner at `C02_S`. With `TARGETS` and `PRIMARY_CUTS` masked as `c04_runner_transition` masks them, the two runners are byte-equal after the six cohort hash values are masked (`c04_cohort_masked`); the `C04_S` runner's six cohort values are the SHA-256 of `ConsumerPhaseEvidence.cs` at `C04_S` and `C04_COHORT_INVENTORY_SHA256` (`c5_runtime.py` line 3029); at `C02_S` each `source_sha256` equals the SHA-256 of `ConsumerPhaseEvidence.cs` at `C02_S` and each `inventory_sha256` equals `C02_COHORT_INVENTORY_SHA256`; `TARGETS` and `PRIMARY_CUTS` are unchanged from `C04_S`; and the runner's execution hashes equal `C04_RUNNER_EXECUTION_SHA256` and `C02_RUNNER_EXECUTION_SHA256`. Any other difference admits no transition.
+- K4. C02 layout. The rule returns a layout only when all of these hold; otherwise `check` reports `missing_measurement`: every non-renewable input (`NON_RENEWABLE`, line 373) other than the runner is byte-equal at `C04_S`, at `C02_S` and at the head; the runner is byte-equal at `C02_S` and the head and K3 holds; the head's target sources and matrices equal those at `C02_S`; the coordinator and companion workflows, the campaign validator and the runtime launcher are byte-equal at `C04_S`, `C02_S` and the head; every physical shard outside the two targets has the same name and descriptor at `C04_S`, at `C02_S` and at the head; the shards of the two targets have the same names at `C04_S` and at `C02_S`, and each of their descriptors at `C02_S` equals its descriptor generated at the head (as `c04_measurement_layout` compares them, `c5_runtime.py` lines 2687 to 2699). No cut change and no companion row change is admitted.
 - K5. Inventory. Under the C02 rule, the receipt set is `consumer-repeat-extension`'s S4 receipt plus `C02_RECEIPTS`, and the inventory digest is `C02_PROVIDER_INVENTORY_SHA256`. Every other inventory check of `consumer_receipt_inventory` applies unchanged.
 - K6. Timing link. Under the C02 rule, a shard in `C02_RECEIPTS` links through the maps at `C02_S`, with context and timing `source_commit` `C02_S` and its own receipt; `consumer_timing_within_limits` applies unchanged.
 - K7. Other C04 branches. At each other place that branches on `c04_descends(head)` or `c06_descends(head)`, a head under the C02 rule takes the C04 branch, except that a pin of `C04_S`'s target sources, receipts or runner is replaced by the C02 pin. The renewal basis under the C02 runner also cites this plan.
@@ -520,7 +525,7 @@ How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000
 
 `rehearsal.py`:
 - `SUPPORTED` (line 29) becomes `("C01", "C03", "C10", "C04", "C02")`, and the docstring at line 3 names C02.
-- `apply` (lines 219 to 264) also records the rendered Job's `spec.template.spec.terminationGracePeriodSeconds` on the `HostProcess` (the chart sets 30: `_consumer.tpl` line 47).
+- `apply` (lines 219 to 264) also records the rendered Job's `spec.template.spec.terminationGracePeriodSeconds` on the `HostProcess` (the chart renders it at `_consumer.tpl` line 47; the value 30 is the `const` at `charts/parchwell/values.schema.json` line 467).
 - `dispatch` (lines 167 to 192) gains one form, matched by equality: `["kubectl", "delete", "pod", <pod>, "-n", "parchwell", "--wait=false", "--request-timeout=30s"]` (`consumer_repeat.py` lines 578 to 579). It finds the running host whose pod name equals `<pod>` (as `exec_pause` does, line 356), records the deletion time and the grace, sends `SIGTERM` to that process, starts a timer that sends `SIGKILL` to its process group when the grace expires and the process has not ended, keeps the Job in `self.processes`, and returns 0 at once. WHEN no running host has that pod name, THEN it returns 1. Any other `kubectl delete pod` argv still returns 97.
 - An emulated watch replaces `repeats.start_watch` and an emulated log stream replaces `repeats.start_log` in `Rehearsal.repeat`, right after `phase.consumer_repeats()` (line 681). The emulated watch has the attributes `Watch` has and the repeat reads (`events`, `started`, `malformed`, `stop()`; `pod_watch.py` and `consumer_repeat.py` lines 599 to 624). Its events are appended under the emulator's lock: one `MODIFIED` event carrying `metadata.deletionTimestamp` and `metadata.deletionGracePeriodSeconds` when the delete form runs, and one `MODIFIED` event whose pod object is the one `pods()` builds for the ended process (lines 327 to 337), with `state.terminated.finishedAt` equal to the host's `finished_at`, appended inside `HostProcess.finish()` when `finished_at` is set (lines 118 to 123), so that `wait_job` (lines 297 to 302) cannot return before it. The emulated log stream creates its path, copies the host's stdout and stderr into it, and has `started` and `stop()`.
 - `logs` (line 345) returns stdout and stderr, as `kubectl logs` does.
@@ -544,7 +549,7 @@ How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000
 
 ### 4B. `c02-scenario`
 
-- R2-1. `scenarios/C02/expected.yaml` equals the content Hari decides under Q1, byte for byte.
+- R2-1. `scenarios/C02/expected.yaml` equals the content of 3B.1, byte for byte.
 - R2-2. WHEN the load generator starts with scenario C02 and phase C0 or C1 equal to the configuration, THEN it admits it; any other C02 pair is rejected as for C18.
 
 ### 4C. `c02-workflow`
@@ -616,7 +621,7 @@ How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000
   - V8: witness `revoked` at T + 2.5 s and `assigned` holding the subject's partitions at T + 3 s: `detection_microseconds` 2500000, `detection_event` `revoked`, `reassignment.microseconds` 3000000.
   - V9: witness `revoked` at T - 1 tick only: `detection_microseconds` and `detection_event` null, `unavailable_reason` null, and every commit row up to `A` counts in the first window.
   - V28: witness `lost` at T + 2 s and `revoked` at T + 2 s with a higher row sequence: `detection_event` `lost`, `detection_microseconds` 2000000; with `lost` at T + 2 s and `revoked` at T + 1 s: `revoked`, 1000000; a `lost` row at A + 1 tick is not counted.
-  - V10: `D` a `lost` row at T + 1 s; witness commits at T - 1 tick (error 27), T (error 0, entry error 22), T + 1 s (error 25), T + 2 s (error 27) and A + 1 tick (error 22): `commit_rows_to_detection` 2, `commit_error_codes_to_detection` [22, 25], `commit_rows_after_detection` 1, `commit_error_codes_after_detection` [27].
+  - V10: `D` a `lost` row at T + 1 s; the witness `assigned` row `A`, holding every partition the subject held, at T + 3 s; witness commits at T - 1 tick (error 27), T (error 0, entry error 22), T + 1 s (error 25), T + 2 s (error 27) and A + 1 tick (error 22): `commit_rows_to_detection` 2, `commit_error_codes_to_detection` [22, 25], `commit_rows_after_detection` 1, `commit_error_codes_after_detection` [27].
   - V11: members on different nodes: the three values null, reason `different_nodes`; no qualifying assigned row: reason `no_reassignment`.
   - V12: a commit row with a negative error code at T + 1 s: it appears first in the ascending list.
 - V13 to V16 (R4-4, R4-5), `ConsumerPhaseJudgeTests`: a complete C02 block with both keys passes J3; without `witness_rejoin`, fails; with `commit_error_codes_to_detection` `[25, 22]`, fails; with `detection_event` `lost` and `detection_microseconds` null, fails; with reason `different_nodes` and `commit_rows_to_detection` 0, fails; a C18 block with `steady_run` fails; an incomplete C02 block with either key fails.
@@ -646,18 +651,18 @@ How the plan accounts for it. The commit cadence (`auto.commit.interval.ms` 5000
 ## 7. Deployment assumptions
 
 Each assumption below is not covered by an offline test.
-- D1. Event Hubs accepts a classic-protocol member with `heartbeat.interval.ms` 10000 and `session.timeout.ms` 30000, and both C1 members reach the start assignment within the readiness cap of 300 s (`consumer_repeat.py` line 42). Evidence: none for 10000 on Event Hubs. C04 C1 ran the subject at `session.timeout.ms` 6000 with heartbeat 3000 and the witness at the baseline (`results/C04/2026-12-06.md`), on fresh connections under no load at readiness; no run in `results/` changed the heartbeat. Microsoft states no constraint for the value (S1). If it fails, readiness fails and the repeats are not counted; the run is investigated. Listed under Q4 for Hari to accept by name.
+- D1. Event Hubs accepts a classic-protocol member with `heartbeat.interval.ms` 10000 and `session.timeout.ms` 30000, and both C1 members reach the start assignment within the readiness cap of 300 s (`consumer_repeat.py` line 42). Evidence: none for 10000 on Event Hubs. C04 C1 ran the subject at `session.timeout.ms` 6000 with heartbeat 3000 and the witness at the baseline (`results/C04/2026-12-06.md`), on fresh connections under no load at readiness; no run in `results/` changed the heartbeat. Microsoft states no constraint for the value (S1). If it fails, readiness fails and the repeats are not counted; the run is investigated. Hari accepted D1 by name, with no smoke run, in [decision 7463503844](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463503844) point 4.
 - D2. What Event Hubs returns to the witness's commits during the rebalance is not known; the plan records it (3E.1) and assumes nothing about it. Not an assumption a test can cover; listed for completeness, and needs no acceptance because no rule depends on a value.
 
 ## 8. Acceptance commands
 
 - A1 (each pull request that changes .NET code or documentation): `./scripts/verify-dotnet.sh --tier fast`, cited as a partial run (docs/agents/pull-requests.md "Verification gates" step 1), and `npm run check:docs`.
-- A2 (`c02-scenario`): a script extracts the YAML block that Hari's decision on Q1 gives (or, if he adopts 3B.1 unchanged, the block under "3B.1" of `items/806/plan-c02-run.md` at the approved commit) without the fence lines to a file outside the repository; `cmp scenarios/C02/expected.yaml <that file>` prints nothing. The same for `scenarios/C02/scenario.yaml` against 3A.1 in `c02-member`.
+- A2 (`c02-scenario`): a script extracts the YAML block under "3B.1" of `items/806/plan-c02-run.md` at the approved commit without the fence lines to a file outside the repository; `cmp scenarios/C02/expected.yaml <that file>` prints nothing. The same for `scenarios/C02/scenario.yaml` against 3A.1 in `c02-member`.
 - A3 (each): `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base BASE_SHA --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, its output recorded in the PR implementation notes; `qualified` before the pull request is opened for review.
 - A4 (`c02-workflow`, `c02-rehearsal`): `python3 -m pytest infra/scripts/phase/tests infra/scripts/tests -q`; `bash infra/scripts/lifecycle/check-offline.sh`; `cmp .github/workflows/scenario.yml docs/operations/workflows/scenario.yml.txt`; `cmp .github/workflows/scenario-rehearsal.yml docs/operations/workflows/scenario-rehearsal.yml.txt`.
 - A5 (`c02-member`): `python3 -m pytest charts/parchwell/tests -q`.
 - A6 (each): the hosted `.NET verification` check green on the final head.
-- A7 (`c02-rehearsal`): a local `python3 infra/scripts/phase/phase.py rehearse` for C02 on the pull request head, where Docker is available, exits 0 with both configurations counted; its summary is recorded in the PR implementation notes. Where Docker is not available to the session, the implementer records that, and the rehearsal dispatch of Q5 is the first such run.
+- A7 (`c02-rehearsal`): a local `python3 infra/scripts/phase/phase.py rehearse` for C02 on the pull request head, where Docker is available, exits 0 with both configurations counted; its summary is recorded in the PR implementation notes. Where Docker is not available to the session, the implementer records that, and the rehearsal dispatch of section 11a Q5 is the first such run.
 - A8 (each): `git diff --name-only <merge base>` lists only the files the pull request's section of section 2 allows; an ASCII scan of the changed text finds nothing outside ASCII.
 
 ## 9. Sources
@@ -675,9 +680,9 @@ Confirmed and inferred. Confirmed by a cited source: S1's values and note; S6's 
 
 ## 10. Plan-check answers
 
-- (a) Steps whose effort scales with a number unknown at planning time: the mutation sizing of 3D.6, whose shard count N is known only at S (M4). Proposed caps (Q3): one sizing dispatch with a ceiling of N times 50 job-minutes (M5); no re-cut, re-measurement or companion change without Hari's decision (M4, M6, exhaustion action: hand off to Hari); the implementer stops at the first measurement (M4, `push -wip and hand off to the next session`). The acceptance campaign is capped at one dispatch of each workflow (M11). The rehearsal dispatch and the scientific dispatch are capped at one each (Q5). Cold-review rounds follow docs/agents/pull-requests.md rule 8's budget. No other step is runtime-sized: repeats are fixed at 5 and members at 2.
+- (a) Steps whose effort scales with a number unknown at planning time: the mutation sizing of 3D.6, whose shard count N is known only at S (M4). Caps (decided, section 11a Q3): one sizing dispatch with a ceiling of N times 50 job-minutes (M5); no re-cut, re-measurement or companion change without Hari's decision (M4, M6, exhaustion action: hand off to Hari); the implementer stops at the first measurement (M4, `push -wip and hand off to the next session`). The acceptance campaign is capped at one dispatch of each workflow (M11). The rehearsal dispatch and the scientific dispatch are capped at one each (section 11a Q5). Cold-review rounds follow docs/agents/pull-requests.md rule 8's budget. No other step is runtime-sized: repeats are fixed at 5 and members at 2.
 - (b) Stricter than the parent: no approved parent plan exists beyond the split entry and the #794 decisions. Against ADR-022 Amendment 2, 3D.3 adds two recorded keys and no check; 3E.2's delete form returns 1 for an unknown pod, which no source sets; and C02 declares no `debug` contexts (3A.1), a choice about evidence, not a check.
-- (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: V23 to V27 test the C02 rule on synthetic sources and receipts built by the existing harness; the M7 records depend on the sizing run between S and the pull request, produced by M4 and M5; R5-T6 depends on the test runner's signal handling, which it settles offline; D1 is a deployment assumption with no offline test (section 7).
+- (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: V23 to V27 test the C02 rule on synthetic sources and receipts built by the existing harness; the M7 records depend on the sizing run between S and the pull request, produced by M4 and M5; R5-T6 depends on the test runner's signal handling, which it settles offline; D1 is a deployment assumption with no offline test, accepted by Hari by name (section 7).
 - (d) Routes the plan depends on, each read at the base commit:
   - The required `.NET verification` check, including the C5 runtime qualification step that runs `c5_runtime.py check`: `c02-member` and `c02-scenario` qualify by `renew` (3A.7); `c02-workflow` and `c02-rehearsal` change no input of `input_maps`, so A3 reports `qualified` without a renewal; `c02-verifier` qualifies through the C02 rule it adds (3D.6, 3D.7; `c5_runtime.py` lines 3754 to 3755 show why `renew` alone cannot).
   - `scenario.yml`'s `validate-scenario` (phase.py lines 85 to 89 and 391 to 401: membership in `SCENARIOS`), changed by 3C.2.
@@ -693,17 +698,23 @@ Confirmed and inferred. Confirmed by a cited source: S1's values and note; S6's 
 
 ## 11. Open questions for Hari
 
-1. Q1, expected outcome. Adopt `scenarios/C02/expected.yaml` as 3B.1 proposes, or change it. The proposal's choices: (a) the takeover bound, interval plus 5000 ms (8000000 and 15000000 microseconds); (b) H2's detection threshold, 4000 ms, with every C0 detection below it and at least one C1 detection at or above it; under the plan's model H2's C1 part holds with probability 0.98976, so H2 tests the heartbeat model rather than discriminating sharply (3B.1); (c) H3 at C1 decides, C0 recorded as control; (d) the verdict maps "changing the value had an observed cost" to `confirmed` and "no observed cost" to `contradicted`; the alternative is no verdict and every line recorded only, because Microsoft gives no reason to test.
-2. Q2, workflow change. Approve the `scenario.yml` changes of 3C.1 (C02 as an input option and on the consumer route; no trigger change). The `scenario-rehearsal.yml` option is already decided (#794 decision 7461393530 point 6).
-3. Q3, mutation route. Approve 3D.6 M1 to M11 and 3D.7 K1 to K8: the C02 checker rule with one runner transition limited to the cohort values; one sizing dispatch of `verifier-c5-sizing.yml` with `source_sha` S (ceiling N times 50 job-minutes); one dispatch each of `verifier-c5-mutation-companion.yml` and `verifier-c5-mutation.yml`, `suite` `full`, on the merged `main`; every re-cut, companion change or second dispatch back to you.
-4. Q4, deployment assumption D1 (section 7): accept by name, with no smoke run, or ask for a smoke.
-5. Q5, dispatches. After all five pull requests merge and M11 passes: one dispatch of `scenario-rehearsal.yml` with scenario `C02` on `main`; if it passes, one dispatch of `scenario.yml` with scenario `C02` on `main` by the control session. A second of either needs your decision. The `scenario.yml` dispatch uses the `parchwell-scenarios` environment, so its decision needs your thumbs-up (AGENTS.md hard safety rule 8; docs/agents/factory.md "Item lifecycle" step 3).
+None.
+
+## 11a. Questions answered by Hari
+
+From [decision 7463503844](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463503844), Hari's answer "yes to all, with the fairer rule" to the [decision request 7463442530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7463442530) on revision 2:
+- Q1, expected outcome: H1 and H2 as proposed; H3 compares C1 with C0, contradicted only by a rebalance or consumer error before the stop in C1 with none of that kind before the stop in C0; the verdict rule as proposed; the 5000 ms and 1000 ms allowances are policy values (3B.1).
+- Q2: the `scenario.yml` changes of 3C.1 are approved.
+- Q3: the mutation route of 3D.6 M1 to M11 and 3D.7 K1 to K8 is approved, with one sizing dispatch of `verifier-c5-sizing.yml` and one dispatch each of the companion and mutation workflows after merge, and K3 and K4 as the request's literal texts (3D.7).
+- Q4: D1 is accepted by name; no smoke run (section 7).
+- Q5: after all five pull requests merge and mutation acceptance passes, one `scenario-rehearsal.yml` dispatch with C02, then one `scenario.yml` dispatch with C02, both on `main` by the control session. Before the `scenario.yml` dispatch the control session records it in a separate comment carrying the line `Confirmation: thumbs-up required`, and dispatches only after Hari's thumbs-up on it (AGENTS.md hard safety rule 8; docs/agents/factory.md "Item lifecycle" step 3). A second dispatch of either needs a new decision.
+- The revision 2 check's P2-1, P2-2 and P2-3 are adopted as given (3D.6 M4, 6.4 V10, 3E.2).
 
 ## 12. Deferred work
 
-- Verdict pull request (split entry 5 of #794). Not on this plan's path. Responsible: a later session on its child issue, after the C02 run. Prerequisites: Q5's dispatches. Gate it blocks: publication of a C02 result.
-- Mutation sizing, records and acceptance for `c02-verifier`. On the verdict path. Not deferred preparation: the route, caps and exhaustion actions are in 3D.6, and only execution waits for its stage. Responsible: the `c02-verifier` implementing session (M1 to M4, M7 to M10), the control session (M5, M11), Hari (M4 and M6 decisions). Completion evidence: a passing acceptance campaign on `main` that includes the `c02-verifier` merge. Gate it blocks: the Q5 dispatches.
-- The C02 rehearsal dispatch. On the verdict path; execution after all merges, under Q5. Completion evidence: a successful `Rehearsal C02` run on the dispatched commit. Gate it blocks: the `scenario.yml` dispatch (R3-3).
+- Verdict pull request (split entry 5 of #794). Not on this plan's path. Responsible: a later session on its child issue, after the C02 run. Prerequisites: the dispatches of section 11a, Q5. Gate it blocks: publication of a C02 result.
+- Mutation sizing, records and acceptance for `c02-verifier`. On the verdict path. Not deferred preparation: the route, caps and exhaustion actions are in 3D.6, and only execution waits for its stage. Responsible: the `c02-verifier` implementing session (M1 to M4, M7 to M10), the control session (M5, M11), Hari (M4 and M6 decisions). Completion evidence: a passing acceptance campaign on `main` that includes the `c02-verifier` merge. Gate it blocks: the dispatches of section 11a, Q5.
+- The C02 rehearsal dispatch. On the verdict path; execution after all merges, under section 11a, Q5. Completion evidence: a successful `Rehearsal C02` run on the dispatched commit. Gate it blocks: the `scenario.yml` dispatch (R3-3).
 - Every other heartbeat value and a heartbeat near the 6000 session floor: not tested, by #794 decision 7461393530 point 7; the expected outcome states it. No session.
 
 ## 13. Stop rule
