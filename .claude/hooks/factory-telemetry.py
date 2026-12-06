@@ -52,6 +52,11 @@ COUNT_ATTRS = frozenset({
 MODEL_ATTRS = ("model", "gen_ai.request.model", "gen_ai.response.model")
 MODEL_RE = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 STRING_RE = re.compile(r"[A-Za-z0-9._:-]{1,256}\Z")
+QUERY_SOURCES = frozenset({
+    "sdk", "generate_session_title", "repl_main_thread",
+    "agent.builtin.general-purpose", "agent.custom", "prompt_suggestion",
+    "auto_mode", "agent_classifier", "agent_summary",
+})
 ID_RE = re.compile(r"[A-Za-z0-9_-]{1,256}\Z")
 HOSTED_RE = re.compile(r"(?:session|cse)_[A-Za-z0-9]+\Z")
 PROJECT_RE = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\Z")
@@ -209,6 +214,20 @@ def _safe_attribute(attribute):
     return None
 
 
+def _model_query_source(attributes):
+    candidates = [attribute for attribute in attributes
+                  if isinstance(attribute, dict)
+                  and attribute.get("key") == "query_source_safe"]
+    if not candidates:
+        return "absent", None
+    if len(candidates) != 1:
+        return "rejected", None
+    value = _attr_string(candidates[0])
+    if value is None or not STRING_RE.fullmatch(value) or value not in QUERY_SOURCES:
+        return "rejected", None
+    return "preserved", {"key": "query_source_safe", "value": {"stringValue": value}}
+
+
 def _envelope(record, signal):
     fields = (
         ("traceId", "spanId", "parentSpanId", "kind", "startTimeUnixNano", "endTimeUnixNano")
@@ -264,7 +283,21 @@ def sanitize(payload, signal, run_id):
                     and _attr_string(a) == "api_request" for a in attrs
                 ):
                     continue
-                safe_attrs = [a for a in (_safe_attribute(a) for a in attrs) if a is not None]
+                model_span = signal == "traces" and name == "claude_code.llm_request"
+                filtered_attrs = (
+                    [a for a in attrs if not (isinstance(a, dict)
+                                              and a.get("key") == "query_source_safe")]
+                    if model_span else attrs
+                )
+                safe_attrs = [a for a in (_safe_attribute(a) for a in filtered_attrs)
+                              if a is not None]
+                if model_span:
+                    query_state, query_source = _model_query_source(attrs)
+                    safe_attrs.append({"key": "factory.query_source_state", "value": {
+                        "stringValue": query_state
+                    }})
+                    if query_source is not None:
+                        safe_attrs.append(query_source)
                 safe = _envelope(item, signal)
                 native_model = next((
                     _attr_string(a) for key in MODEL_ATTRS for a in attrs

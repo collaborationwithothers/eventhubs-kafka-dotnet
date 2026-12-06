@@ -350,6 +350,111 @@ class CaptureTests(unittest.TestCase):
                 redacted, _ = telemetry.sanitize(trace_payload(parent, child), "traces", receipt["run_id"])
                 self.assertNotIn("user-named-secret", json.dumps(redacted))
 
+    def test_bounded_query_source_projection(self):
+        sources = (
+            "sdk", "generate_session_title", "repl_main_thread",
+            "agent.builtin.general-purpose", "agent.custom", "prompt_suggestion",
+            "auto_mode", "agent_classifier", "agent_summary",
+        )
+        for source in sources:
+            with self.subTest(source=source):
+                parent = native_span("claude_code.interaction")
+                parent["spanId"] = "d" * 16
+                child = native_span()
+                child["parentSpanId"] = parent["spanId"]
+                child["attributes"].append({"key": "query_source_safe", "value": {
+                    "stringValue": source}})
+                projected, kept = telemetry.sanitize(
+                    trace_payload(parent, child), "traces", "factory-test-run")
+                spans = projected["resourceSpans"][0]["scopeSpans"][0]["spans"]
+                self.assertEqual(kept, 2)
+                self.assertEqual(spans[1]["traceId"], child["traceId"])
+                self.assertEqual(spans[1]["spanId"], child["spanId"])
+                self.assertEqual(spans[1]["parentSpanId"], parent["spanId"])
+                attributes = {a["key"]: a["value"] for a in spans[1]["attributes"]}
+                self.assertEqual(attributes["query_source_safe"], {"stringValue": source})
+                self.assertEqual(attributes["factory.query_source_state"], {
+                    "stringValue": "preserved"})
+                self.assertEqual(attributes["input_tokens"], {"intValue": "101"})
+                self.assertEqual(attributes["output_tokens"], {"intValue": "17"})
+                self.assertNotIn("factory.query_source_state", {
+                    a["key"] for a in spans[0]["attributes"]})
+
+    def test_query_source_projection_states(self):
+        cases = (
+            ("absent", (), "absent"),
+            ("unlisted", ("future.safe-label",), "rejected"),
+            ("named_agent", ("agent.custom.user-named-secret",), "rejected"),
+            ("empty", ("",), "rejected"),
+            ("too_long", ("x" * 257,), "rejected"),
+            ("space", ("agent custom",), "rejected"),
+            ("slash", ("agent/custom",), "rejected"),
+            ("non_ascii", ("agent.cust" + chr(243) + "m",), "rejected"),
+            ("non_string", (17,), "rejected"),
+            ("duplicate", ("sdk", "auto_mode"), "rejected"),
+            ("duplicate_identical", ("sdk", "sdk"), "rejected"),
+        )
+        for label, values, expected_state in cases:
+            with self.subTest(case=label):
+                span = native_span()
+                span["attributes"].extend({"key": "query_source_safe", "value": {
+                    "stringValue": value} if isinstance(value, str) else {"intValue": value}}
+                    for value in values)
+                projected, kept = telemetry.sanitize(
+                    trace_payload(span), "traces", "factory-test-run")
+                self.assertEqual(kept, 1)
+                forwarded = projected["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+                attributes = {a["key"]: a["value"] for a in forwarded["attributes"]}
+                self.assertEqual(attributes["factory.query_source_state"], {
+                    "stringValue": expected_state})
+                self.assertNotIn("query_source_safe", attributes)
+                if expected_state == "rejected":
+                    wire = json.dumps(projected)
+                    for value in values:
+                        if isinstance(value, str) and value:
+                            self.assertNotIn(value, wire)
+
+        tool = native_span("claude_code.tool")
+        tool["attributes"].append({"key": "query_source_safe", "value": {
+            "stringValue": "sdk"}})
+        projected_tool, _ = telemetry.sanitize(
+            trace_payload(tool), "traces", "factory-test-run")
+        tool_attrs = projected_tool["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["attributes"]
+        tool_values = {a["key"]: a["value"] for a in tool_attrs}
+        self.assertNotIn("factory.query_source_state", tool_values)
+        self.assertEqual(tool_values["query_source_safe"], {"stringValue": "sdk"})
+        projected_log, _ = telemetry.sanitize(log_payload(), "logs", "factory-test-run")
+        log_attrs = projected_log["resourceLogs"][0]["scopeLogs"][0]["logRecords"][0]["attributes"]
+        log_values = {a["key"]: a["value"] for a in log_attrs}
+        self.assertNotIn("factory.query_source_state", log_values)
+        self.assertEqual(log_values["event.name"], {"stringValue": "api_request"})
+
+    def test_projection_does_not_change_usage_or_log_admission(self):
+        for label, values, state in (
+                ("absent", (), "absent"),
+                ("preserved", ("auto_mode",), "preserved"),
+                ("rejected", ("agent.custom.user-named-secret",), "rejected")):
+            with self.subTest(case=label):
+                span = native_span(input_tokens=101)
+                span["attributes"].extend({"key": "query_source_safe", "value": {
+                    "stringValue": value}} for value in values)
+                projected_spans, span_count = telemetry.sanitize(
+                    trace_payload(span), "traces", "factory-test-run")
+                projected_api_log, api_count = telemetry.sanitize(
+                    log_payload(), "logs", "factory-test-run")
+                projected_other_log, other_count = telemetry.sanitize(
+                    log_payload("other"), "logs", "factory-test-run")
+                self.assertEqual((span_count, api_count, other_count), (1, 1, 0))
+                forwarded = projected_spans["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+                attributes = {a["key"]: a["value"] for a in forwarded["attributes"]}
+                self.assertEqual(attributes["factory.query_source_state"], {
+                    "stringValue": state})
+                self.assertEqual(attributes["input_tokens"], {"intValue": "101"})
+                self.assertEqual(attributes["output_tokens"], {"intValue": "17"})
+                self.assertEqual(len(projected_api_log["resourceLogs"][0]
+                                     ["scopeLogs"][0]["logRecords"]), 1)
+                self.assertEqual(projected_other_log["resourceLogs"][0]["scopeLogs"], [])
+
     def test_startup_binds_forwarding_to_project_and_run(self):
         segment, receipt, port = self._receiver()
         with self._post(port, "/v1/traces", trace_payload(native_span())) as response:
