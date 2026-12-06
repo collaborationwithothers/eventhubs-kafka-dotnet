@@ -1,10 +1,17 @@
 # Plan: deterministic C06 torn-read test
 
-Issue: [#771](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/771). Pull request short name: `torn-read-test`. Revision 1.
+Issue: [#771](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/771). Pull request short name: `torn-read-test`. Revision 2.
 
 This plan makes one unit test deterministic. The test injects three torn reads of the state file and expects the stop thread to retry past them; today a real torn read, caused by the main thread rewriting the same file, can use up the remaining retries and fail the test. The fix serializes the test's real reads and writes of the state file with a lock inside the test, so only the injected tears can fail a read, and adds one assertion that proves it. No product code changes.
 
 Base commit: `main` at `2607b9770286927987fbbddf5085a87ea68b0888`. All line references are on that commit. The reproduction in section 8 ran on `85e5e9b55e0c50fe6fa4f4777f027441576f3df7`; `git diff --quiet 85e5e9b55e0c50fe6fa4f4777f027441576f3df7 2607b9770286927987fbbddf5085a87ea68b0888 -- infra/scripts .github/workflows` exits 0, so the code under test is identical.
+
+Changes since Revision 1, from [plan check 7455258622](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/771#issuecomment-7455258622):
+- Section 14: replaced by the literal text of blocking finding 1 (`apply in revision`).
+- Sections 2, 3 and 12: the test method ends at line 1133, not 1135 (P2, line ranges). The binding limit of section 3, the first half at lines 1108 to 1121, is unchanged.
+- Section 8: R2 and R3 set `SCRATCH` first (P2, `$SCRATCH`); R1 is the focused module run instead of the full suite that the required check runs (P2, R1; docs/agents/pull-requests.md "Verification gates").
+
+None of these changes is design-changing under docs/agents/factory.md "Item lifecycle" step 1: section 14 restates the stop rule factory.md already sets and keeps every listed stop; the line correction changes no file or member allowed to change; the acceptance-command changes alter no gate, requirement, contract, policy value or verdict rule. So plan check 7455258622 stays the check of this revision.
 
 ## 1. Goal and authority
 
@@ -23,12 +30,12 @@ The issue has no parent item, no split and no item plan. It has no `ready-for-ag
 - The test patches `safety_stop` with `torn` (test lines 1112 to 1116): the first three calls from a non-main thread raise; later calls read the real file. It sets the retry sleep to 0 (line 1118). So after the three injected tears, the remaining 17 attempts run with no pause. If the main thread is descheduled between its truncate and its write, all 17 can land in that window. The thread then returns `(True, True)`, no successor is applied, and `run_repeats` returns 1. The assertion at line 1119 reports `0 != 1`, the failure signature in the issue body.
 - Reproduction (section 8, R1): with the state-file write split by a 0.02 s pause, the test on the base commit failed 20 of 20 runs with `AssertionError: 0 != 1` at line 1119.
 
-The second half of the test (lines 1124 to 1135) is deterministic: `unreadable` raises on every stop-thread call and never reads the file from that thread. It does not change.
+The second half of the test (lines 1124 to 1133) is deterministic: `unreadable` raises on every stop-thread call and never reads the file from that thread. It does not change.
 
 ## 3. Scope
 
 Files this pull request may change:
-- `infra/scripts/phase/tests/test_consumer_repeat.py`: only the body of `test_a_torn_read_of_the_state_file_is_retried_and_an_unreadable_file_is_a_safety_stop` (lines 1107 to 1135), and only its first half (lines 1108 to 1121), its leading comment included.
+- `infra/scripts/phase/tests/test_consumer_repeat.py`: only the body of `test_a_torn_read_of_the_state_file_is_retried_and_an_unreadable_file_is_a_safety_stop` (lines 1107 to 1133), and only its first half (lines 1108 to 1121), its leading comment included.
 
 Paths that must not change: `infra/scripts/phase/consumer_repeat.py` and `infra/scripts/phase/phase.py` (no product change); every other test in `infra/scripts/phase/tests/`; `infra/scripts/tests/test_phase_bridge.py`; `.github/`; `scripts/`; `docs/`; `AGENTS.md`; `CLAUDE.md`; `results/`; `scenarios/`.
 
@@ -71,11 +78,13 @@ The R2 and R3 scripts are evidence for the cold review and the pull request desc
 
 Run from the repository root on the pull request branch. Scripts R2 and R3 live outside the repository (the session scratchpad); their full text is below so the implementer and reviewers run the same code.
 
-R1, the whole lifecycle suite as the required check runs it. Evidence: exit 0, `OK`.
+R1, the focused run of the changed module. Evidence: exit 0, `OK`. The full suite runs in the required `Lifecycle verification` check (`.github/workflows/dotnet-verification.yml` line 277), which is its gate (docs/agents/pull-requests.md "Verification gates").
 
 ```
-python3 infra/scripts/lifecycle/command.py 600 -- python3 -m unittest discover -s infra/scripts/tests -p 'test_*.py'
+(cd infra/scripts/phase/tests && python3 -m unittest test_consumer_repeat)
 ```
+
+Before R2 and R3, set `SCRATCH` to an absolute directory outside the repository, for example `SCRATCH=$(mktemp -d)`.
 
 R2, the widened torn-write window. Evidence: `failures 0 of 20` on the branch. On the base this planning session measured `failures 20 of 20`, each `AssertionError: 0 != 1` at line 1119 (run 2026-12-06, Python 3.13.18, 4 cores).
 
@@ -144,7 +153,7 @@ One file; about 15 to 20 changed lines. Estimate, basis the prototype's 17 chang
 
 ## 12. Sources
 
-- `infra/scripts/phase/consumer_repeat.py` lines 76 to 77 and 246 to 255; `infra/scripts/phase/phase.py` lines 244 to 252 and 362 to 366; `infra/scripts/phase/tests/test_consumer_repeat.py` lines 1107 to 1135 and 945 to 970 (`run_repeats`); `infra/scripts/tests/test_phase_bridge.py` lines 5 to 9; `.github/workflows/dotnet-verification.yml` lines 158 to 305; docs/agents/factory-implementation.md line 51. All on `2607b9770286927987fbbddf5085a87ea68b0888`.
+- `infra/scripts/phase/consumer_repeat.py` lines 76 to 77 and 246 to 255; `infra/scripts/phase/phase.py` lines 244 to 252 and 362 to 366; `infra/scripts/phase/tests/test_consumer_repeat.py` lines 1107 to 1133 and 945 to 970 (`run_repeats`); `infra/scripts/tests/test_phase_bridge.py` lines 5 to 9; `.github/workflows/dotnet-verification.yml` lines 158 to 305; docs/agents/factory-implementation.md line 51. All on `2607b9770286927987fbbddf5085a87ea68b0888`.
 - External behaviour (`plan-pr` skill "Plan rules" rule 1): the plan relies on no Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour. No documentation tool was needed.
 
 ## 13. Open questions for Hari
@@ -153,4 +162,4 @@ None.
 
 ## 14. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when the change needs a file outside section 3, a change to product code, a change to `SAFETY_READ_ATTEMPTS` or `SAFETY_READ_RETRY_SECONDS`, or the removal or change of any assertion listed in requirements 4 and 5.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope (docs/agents/factory.md "Item lifecycle" step 3). That includes a change that needs a file outside section 3, a change to product code, a change to `SAFETY_READ_ATTEMPTS` or `SAFETY_READ_RETRY_SECONDS`, a change to the literal record `['torn', 'torn', 'torn', 'read']` of requirement 3, and the removal or change of any assertion listed in requirements 4 and 5.
