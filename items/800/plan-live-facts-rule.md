@@ -2,13 +2,13 @@
 
 Issue: [#800](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/800). Pull request name: `live-facts-rule`. This is the contract-grade plan for that one pull request under docs/agents/factory.md "Item lifecycle" step 3.
 
-Revision 1. Base: `main` at e34c3494dcbe39161a61c0dae24fb7153b0af0f6. Line numbers below are on that commit.
+Revision 2. Base: `main` at e34c3494dcbe39161a61c0dae24fb7153b0af0f6. Line numbers below are on that commit.
 
 This pull request adds one rule, "Live facts", to docs/agents/factory.md "Item lifecycle" step 1. Before a session tells Hari that a fact about the deployed or configured setup is unknown, it reads this repository's run records, and only a fact those records cannot show reaches Hari. Three skills and two other sentences of factory.md cite the rule; none restates it. It changes only prose, pinned literally below.
 
 ## 1. Goal and authority
 
-Goal: stop planning, plan-check and control sessions from sending Hari a question about the live setup that the repository's own records already answer, as happened on the private-network runner question of #683.
+Goal: stop planning, plan-check and control sessions from sending Hari a question about the live setup that the repository's own records already answer. On #683, the job records held the label the private-network jobs requested (`gh-linux`) and their runner group (`consultwithcloud-azure`), which the plan and its check called unknown. They do not show whether that runner also carries a GitHub-hosted label, the risk Hari accepted by name there, so that part stays with Hari under `L1`.
 
 Authorities, in creation order (factory.md "Item lifecycle" step 3), read in full in this session:
 
@@ -46,7 +46,7 @@ Each text below is literal. Quotation marks are ASCII `"`. Backticks are literal
 The line starts with three spaces, as line 117 does:
 
 ```
-   **Live facts.** A live fact is the value or state of something deployed or configured outside this repository's files, such as the runner labels, runner name, runner group or GitHub environment of a workflow job, the image a job used, or the conclusion of a run. How deployed code or a service behaves is not a live fact under this paragraph. Before a session states a live fact as unknown, raises it as an open question, lists it as a deployment assumption that waits for Hari, or asks Hari to accept it as a risk, the session reads the records of this repository that may show it, through the GitHub REST API, `gh` or git. Such records include workflow run and job records, run logs and artifacts. The session reads the newest completed run whose records may show the fact, and states each read: the endpoint, run or job ID, or file and commit; the run's date; and the result. A fact that a read shows is stated with that read as its source, as of that run, and is not raised to Hari. Only a fact that the records cannot show goes to Hari, with each read that failed or did not show it, and its error or result. This paragraph widens no read: AGENTS.md hard safety rules 3 and 12 and the session's permissions are unchanged, and a read that they or the session's network refuse is a failed read. A plan check repeats each read that the plan states for a live fact. A live fact raised to Hari without its reads, or one that those reads show, is a blocking finding. Basis: [#800](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/800) and Hari's approval of its plan.
+   **Live facts.** A live fact is the value or state of something deployed or configured outside this repository's files, such as the labels a workflow job requested, the runner name, runner group or GitHub environment it ran with, the image it used, or the conclusion of a run. A job record's labels are those its `runs-on` requested, not every label its runner carries. How deployed code or a service behaves is not a live fact under this paragraph. Before a session states a live fact as unknown, raises it as an open question, lists it as a deployment assumption that waits for Hari, or asks Hari to accept it as a risk, the session reads the records of this repository that may show it, through the GitHub REST API, `gh` or git. Such records include workflow run and job records, run logs and artifacts. The session reads the newest completed run whose records may show the fact, and states each read: the endpoint, run or job ID, or file and commit; the run's date; and the result. A fact that a read shows is stated with that read as its source, as of that run, and is not raised to Hari. Only a fact that the records cannot show goes to Hari, with each read that failed or did not show it, and its error or result. This paragraph widens no read: AGENTS.md hard safety rules 3 and 12 and the session's permissions are unchanged, and a read that they or the session's network refuse is a failed read. A plan check repeats each read that the plan states for a live fact. A live fact raised to Hari without its reads, or one that those reads show, is a blocking finding. Basis: [#800](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/800) and Hari's approval of its plan.
 ```
 
 ### 3.2 Replacement `L2`, factory.md line 116
@@ -94,7 +94,7 @@ It lists under "Open questions for Hari" everything its authorities leave open, 
 ### 3.5 New rule `L5`, `.agents/skills/plan-pr/SKILL.md`, a new last line after line 70
 
 ```
-8. **Live facts.** When the plan states a live fact as unknown, raises it as an open question, or lists it as a deployment assumption, apply docs/agents/factory.md "Item lifecycle" step 1 "Live facts" first, and give each read and its result where the plan states the fact.
+8. **Live facts.** When the plan states a live fact as unknown, raises it as an open question, or lists it as a deployment assumption, apply docs/agents/factory.md "Item lifecycle" step 1 "Live facts" first.
 ```
 
 The file keeps its single trailing newline.
@@ -118,7 +118,7 @@ an inference the sources do not support is a blocking finding. For each live fac
 Inserted after the paragraph that ends "An item on the ask list is never an engineering choice." and before "Worked cases from issues #404 and #651:", with one blank line before and after it:
 
 ```
-Before you bring Hari a question about a live fact, or a plan whose open question or deployment assumption concerns one, apply docs/agents/factory.md "Item lifecycle" step 1 "Live facts" yourself. When your reads show the fact, do not bring it to Hari: give the reads and their results to the session that raised it, or send the plan for revision under "Plan revisions" below with them.
+Before you bring Hari a question about a live fact, or a plan whose open question or deployment assumption concerns one, apply docs/agents/factory.md "Item lifecycle" step 1 "Live facts" yourself. Where that rule keeps the fact from Hari, send your reads to the session that raised it, or send the plan for revision under "Plan revisions" below with them.
 ```
 
 ## 4. Requirements
@@ -219,7 +219,7 @@ sys.exit(1 if fails else 0)
 (c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none. The acceptance script reads only the base commit, the branch head and this plan file.
 
 (d) Routes:
-- Required status checks, read from docs/agents/factory-implementation.md "Ruleset" line 51 on the base: `.NET verification`, `Lifecycle verification` and `Codex review gate`. `.agents/skills/*` paths are not on the docs-only allowlist of `scripts/docs-skip-gate.py` lines 136 to 138 (`ROOT_DOCS` or `docs/**/*.md` outside `docs/operations/workflows/`), so `scope-gate` reports `docs_only=false` and the full .NET suite runs (`.github/workflows/dotnet-verification.yml` lines 15 to 38). No test or script reads the three changed skill files or the changed factory.md text: `git grep -l -e "agents/skills" -e "factory.md" -e "SKILL.md" -- tests scripts .github package.json '*.mjs'` lists `scripts/tests/timeline.test.mjs`, which reads only `.agents/skills/implement-plan/SKILL.md` (line 699), `scripts/check-docs.mjs` line 12, which locates skill folders for the advisory docs check, and comments in `scripts/decision-log.py` and `tests/Parchwell.Scenarios.Tests/ScenarioLoaderTests.cs`. So the route accepts a prose change to these files.
+- Required status checks, read from docs/agents/factory-implementation.md "Ruleset" line 51 on the base: `.NET verification`, `Lifecycle verification` and `Codex review gate`. `.agents/skills/*` paths are not on the docs-only allowlist of `scripts/docs-skip-gate.py` lines 136 to 138 (`ROOT_DOCS` or `docs/**/*.md` outside `docs/operations/workflows/`), so `scope-gate` reports `docs_only=false` and the full .NET suite runs (`.github/workflows/dotnet-verification.yml` lines 15 to 38). No test or script reads the three changed skill files or the changed factory.md text: `git grep -l -e "agents/skills" -e "factory.md" -e "SKILL.md" -- tests scripts .github package.json '*.mjs'` lists eight files: `scripts/tests/timeline.test.mjs`, which reads only `.agents/skills/implement-plan/SKILL.md` (line 699); `scripts/check-docs.mjs` line 12, which locates skill folders for the advisory docs check; `scripts/tests/docs-check.test.mjs` lines 114 to 116 and `scripts/tests/test_docs_skip_gate.py` lines 89 and 124, which use such paths as fixture names; `scripts/tests/test_decision_log.py` line 141, a fixture string; and comments in `.github/CODEOWNERS` line 2, `scripts/decision-log.py` and `tests/Parchwell.Scenarios.Tests/ScenarioLoaderTests.cs`. So the route accepts a prose change to these files.
 - `docs-advisory.yml` runs `npm run check:docs` (lines 21 to 23); it is advisory, and acceptance command 2 runs it locally.
 - The merge route: Hari's approval under the required reviewers rule (judgement, not a route).
 
@@ -233,7 +233,7 @@ None.
 
 ## 12. Evidence and sources
 
-- The read the rule asks for works from an agent session. This session read `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47678218201/jobs` on 2026-12-06 (run "Destroy-only lifecycle sweeper", created 2026-12-06T17:17:35Z, job `sweep`): `labels` `["gh-linux"]`, `runner_name` `gh-linux-1000037333`, `runner_group_name` `consultwithcloud-azure`, `conclusion` `success`. That job's `runs-on` is `${{ vars.PARCHWELL_RUNNER_LABEL }}` (`.github/workflows/*sweep*.yml` line 17). This matches the answer #800 quotes from the [#683 approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/683#issuecomment-7461581390).
+- The read the rule asks for works from an agent session. This session read `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47678218201/jobs` on 2026-12-06 (run "Destroy-only lifecycle sweeper", created 2026-12-06T17:17:35Z, job `sweep`): `labels` `["gh-linux"]`, `runner_name` `gh-linux-1000037333`, `runner_group_name` `consultwithcloud-azure`, `conclusion` `success`. That job's `runs-on` is `${{ vars.PARCHWELL_RUNNER_LABEL }}` (`.github/workflows/*sweep*.yml` line 17). This shows the label the job requested, which is the value of that variable for that run, and the runner group. It does not show every label the runner carries: GitHub's REST description of a job's `labels` reads "Labels for the workflow job. Specified by the \"runs_on\" attribute in the action's workflow file." (`github/rest-api-description`, `descriptions/api.github.com/api.github.com.json`, branch `main`, read 2026-12-06 by the revision 1 plan check, [comment 7461781732](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/800#issuecomment-7461781732), finding 1). So the #683 risk of a GitHub-hosted label on that runner is not shown by this read; the [#683 approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/683#issuecomment-7461581390) accepted it by name.
 - Some reads are refused in a cloud session, which is why `L1` names refused reads as failed reads. On 2026-12-06 this session's proxy refused `GET .../actions/variables` and `GET .../environments`, each with HTTP 403 "Access to this GitHub ... path is not permitted through this proxy."
 - GitHub REST "List jobs for a workflow run", https://docs.github.com/en/rest/actions/workflow-jobs, API version `2026-03-10`, read 2026-12-06 with a web-fetch subagent: each job has `labels` (array of string), `runner_id`, `runner_name`, `runner_group_id`, `runner_group_name` and `conclusion`; "Anyone with read access to the repository can use this endpoint."
 - AGENTS.md hard safety rule 12 (base, line 39): reading this repository's issues, pull requests, files, workflow run logs and workflow artifacts through the GitHub REST API, `gh` or git is not covered by its ban. Hard safety rule 3: agent sessions hold no Azure credentials.
@@ -241,4 +241,12 @@ None.
 
 ## 13. Size estimate
 
-Estimate, 2026-12-06, from the texts in section 3: 4 files; about 6 lines changed in Git's terms (3 modified and 1 added in factory.md, 1 added in the plan-pr skill, 1 modified in the plan-check skill, 2 added in the control-session skill counting the blank line), adding about 2,600 characters, mostly `L1`. Size is reported, not enforced.
+Estimate, 2026-12-06, computed by script by applying the texts of section 3 to the base files and reading `git diff --numstat`: 4 files; 7 lines inserted and 3 deleted in Git's terms (factory.md 2 modified and 1 added, the plan-pr skill 1 added, the plan-check skill 1 modified, the control-session skill 2 added counting the blank line); 2,672 characters added net, mostly `L1`. Size is reported, not enforced.
+
+## 14. Changes since revision 1
+
+Revision 1 was checked in [plan check 7461781732](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/800#issuecomment-7461781732), with two blocking findings.
+
+1. Finding 1: `L1` said a job record shows a job's "runner labels". It shows only the labels the job's `runs-on` requested. `L1`'s examples now say so, with a sentence that states the limit. The goal (section 1) and the first bullet of section 12 now say what the #683 records did and did not show. Design-changing: it changes published wording, so this revision needs a new check.
+2. Finding 2: section 13's line count was wrong. It is now computed by script from the revised texts.
+3. From the check's non-blocking observations: `L5` and `L7` no longer restate parts of `L1`; `L5` only cites it, and `L7` keeps only the control session's own action. Section 9(d) now lists all eight files its grep returns.
