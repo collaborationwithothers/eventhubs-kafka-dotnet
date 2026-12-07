@@ -3,6 +3,8 @@ import {resolve} from 'node:path';
 import {visit, SKIP} from 'unist-util-visit';
 
 const blueprintPath = 'docs/blueprint.md';
+const agentsPath = 'AGENTS.md';
+const agentsMaxBytes = 20480;
 
 function text(node) {
   if (node.type === 'text') return node.value;
@@ -63,6 +65,13 @@ export default function repositoryRules() {
       readFileSync(resolve(file.cwd, blueprintPath), 'utf8')));
     const sources = local.sources.size ? local.sources : blueprint.sources;
     const report = (message, node, rule) => file.message(message, node, `docs:${rule}`);
+
+    if (resolve(file.path) === resolve(file.cwd, agentsPath)) {
+      const bytes = Buffer.byteLength(String(file), 'utf8');
+      if (bytes > agentsMaxBytes) {
+        report(`AGENTS.md is ${bytes} bytes, exceeding the ${agentsMaxBytes}-byte limit`, tree, 'agents-size');
+      }
+    }
 
     for (const {id, node} of local.duplicates) report(`Duplicate definition: ${id}`, node, 'duplicate-id');
 

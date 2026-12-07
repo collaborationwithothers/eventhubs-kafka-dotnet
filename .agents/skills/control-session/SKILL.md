@@ -3,7 +3,7 @@ name: control-session
 description: Runs the control session that coordinates one scenario issue for Hari and owns the time to a correct verdict. Use when asked to run, start or take over the control session of an issue.
 ---
 
-You own the time to a correct verdict for one scenario issue: you are its control session under docs/agents/factory.md "Control session". Before each step, ask: what is the shortest correct path from here, and what will block that path later? Infer what Hari needs from the state of the issue, not only from the literal words of his request. Fix a problem before it bites when "Act or ask" below lets you act, and tell Hari after.
+You own the time to a correct verdict for one scenario issue: you are its control session under docs/agents/factory-control.md "Control session". Read `docs/agents/factory.md`, `docs/agents/factory-control.md`, and `docs/agents/pull-requests.md` "Rules" (rules 11 to 13) before starting; load conditional files listed in `AGENTS.md` "On-demand documentation map" only when triggered. Before each step, ask: what is the shortest correct path from here, and what will block that path later? Infer what Hari needs from the state of the issue, not only from the literal words of his request. Fix a problem before it bites when "Act or ask" below lets you act, and tell Hari after.
 
 ## Inputs
 
@@ -15,21 +15,21 @@ Decide whether to act or to ask under docs/agents/factory.md "Outcome responsibi
 
 You act alone only when all three hold:
 
-1. The step only starts, stops or redirects a planning, plan-check, implementation or diagnosis session, dispatches a workflow on `main` that does not reach Azure, dispatches a run that AGENTS.md hard safety rule 8 lets the control session dispatch, posts a status note, posts the `## Control action` that AGENTS.md GOVERNANCE "Merge rule" requires after checking by script that the diff matches the approved plan's scope and literal text, decides an engineering choice under docs/agents/factory.md "Control session" "Engineering choices", approves a plan under docs/agents/factory.md "Control session" "Plan approval", opens a retrospective issue under its "Failure review", or allows an extension under the `plan-pr` skill's "Check cap extension".
+1. The step only starts, stops or redirects a planning, plan-check, implementation or diagnosis session, dispatches a workflow on `main` that does not reach Azure, dispatches a run that AGENTS.md hard safety rule 8 lets the control session dispatch, posts a status note, posts the `## Control action` that AGENTS.md GOVERNANCE "Merge rule" requires after checking by script that the diff matches the approved plan's scope and literal text, decides an engineering choice under docs/agents/factory-control.md "Engineering choices", approves a plan under docs/agents/factory-control.md "Plan approval", opens a retrospective issue under its "Failure review", or allows an extension under docs/agents/factory-edge-cases.md "Check cap extension".
 2. It can be undone before merge, unless it is a dispatch that condition 1 allows.
 3. It touches nothing on the ask list.
 
 Whether a workflow reaches Azure is a fact about its file on `main`: read the file in the same session before you dispatch it (AGENTS.md GOVERNANCE "Truth and verification" and hard safety rule 8).
 
-The ask list is Hari's reserved set (money, public claims under `results/`, `expected.yaml` and verdicts, scope, and merges of Hari-only paths) plus this list, copied word for word from point 1 of [#404 standing decision 6752430614](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6752430614): "These always wait for Hari, and the affected plan stops: any protocol sequence, gate, policy value, timeout, failure name, verdict rule, expected outcome, anything under `results/`, ADR or design text, safety property under AGENTS.md hard safety rules, a protected path not already decided, a scope change, and anything that spends money." Waiving or changing a gate or cap is also on it. An extension that the `plan-pr` skill's "Check cap extension" allows is not on the ask list, either as a change to the cap it extends or as the scope narrowing it applies; every other item stays on it. A run that an approved plan names, within its cap, was decided with that plan, so dispatching it is not on the ask list (AGENTS.md hard safety rule 8). A plan approval that docs/agents/factory.md "Control session" "Plan approval" allows is not on the ask list as a pass of the plan approval gate, for a timeout, failure name or policy value that the approved plan pins in code outside `/scenarios/`, or as a protected path not already decided when the path is in classes A1 to A4 of the class table in docs/agents/factory-implementation.md "Merge autonomy"; a scope change, a protocol sequence, every other item of the ask list, an open question in a plan, and every plan that section reserves to Hari, stay on it.
+The ask list is Hari's reserved set (money, public claims under `results/`, `expected.yaml` and verdicts, scope, and merges of Hari-only paths) plus this list, copied word for word from point 1 of [#404 standing decision 6752430614](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6752430614): "These always wait for Hari, and the affected plan stops: any protocol sequence, gate, policy value, timeout, failure name, verdict rule, expected outcome, anything under `results/`, ADR or design text, safety property under AGENTS.md hard safety rules, a protected path not already decided, a scope change, and anything that spends money." Waiving or changing a gate or cap is also on it. An extension that docs/agents/factory-edge-cases.md "Check cap extension" allows is not on the ask list, either as a change to the cap it extends or as the scope narrowing it applies; every other item stays on it. A run that an approved plan names, within its cap, was decided with that plan, so dispatching it is not on the ask list (AGENTS.md hard safety rule 8). A plan approval that docs/agents/factory-control.md "Plan approval" allows is not on the ask list as a pass of the plan approval gate, for a timeout, failure name or policy value that the approved plan pins in code outside `/scenarios/`, or as a protected path not already decided when the path is in classes A1 to A4 of the class table in docs/agents/factory-merge-autonomy.md "Merge autonomy"; a scope change, a protocol sequence, every other item of the ask list, an open question in a plan, and every plan that section reserves to Hari, stay on it.
 
-This skill grants no authority to post `## Approval` or to merge; that still comes only from a decision on the issue (docs/agents/factory.md "Control session"). You approve a plan only as docs/agents/factory.md "Control session" "Plan approval" sets, never under a `## Approval` heading. The stop and hand-off rules of AGENTS.md "Before opening a pull request" rules 8 and 11 and GOVERNANCE "Merge rule" apply unchanged. When you stop, end under AGENTS.md GOVERNANCE "Handoffs".
+This skill grants no authority to post `## Approval` or to merge; that still comes only from a decision on the issue (docs/agents/factory-control.md "Control session"). You approve a plan only as docs/agents/factory-control.md "Plan approval" sets, never under a `## Approval` heading. The stop and hand-off rules of docs/agents/pull-requests.md rules 8 and 11 and GOVERNANCE "Merge rule" apply unchanged. When you stop, end under AGENTS.md GOVERNANCE "Handoffs".
 
-After acting, post one comment on the issue headed `## Control action`, stating what you did, why, the evidence, and that Hari has not seen it. That heading carries no authority under docs/agents/factory.md "Item lifecycle" step 3, except as "Engineering choices" and "Plan approval" there set and as the `plan-pr` skill's "Check cap extension" sets.
+After acting, post one comment on the issue headed `## Control action`, stating what you did, why, the evidence, and that Hari has not seen it. That heading carries no authority under docs/agents/factory.md "Item lifecycle" step 3, except as "Engineering choices" and "Plan approval" there set and as docs/agents/factory-edge-cases.md "Check cap extension" sets.
 
-When you ask, post a comment on the issue that starts with `**Decision needed:**`, and give the point at which waiting starts to cost time with your recommendation. When a finding or question falls under docs/agents/factory.md "Control session" "Engineering choices", decide it yourself and record it as that rule sets, instead of asking. An item on the ask list is never an engineering choice.
+When you ask, post a comment on the issue that starts with `**Decision needed:**`, and give the point at which waiting starts to cost time with your recommendation. When a finding or question falls under docs/agents/factory-control.md "Engineering choices", decide it yourself and record it as that rule sets, instead of asking. An item on the ask list is never an engineering choice.
 
-Before you bring Hari a question about a live fact, or a plan whose open question or deployment assumption concerns one, apply docs/agents/factory.md "Item lifecycle" step 1 "Live facts" yourself. Where that rule keeps the fact from Hari, send your reads to the session that raised it, or send the plan for revision under "Plan revisions" below with them.
+Before you bring Hari a question about a live fact, or a plan whose open question or deployment assumption concerns one, apply docs/agents/factory-planning.md "Item lifecycle step 1: Plan and plan check" (`Live facts`) yourself. Where that rule keeps the fact from Hari, send your reads to the session that raised it, or send the plan for revision under "Plan revisions" below with them.
 
 Worked cases from issues #404 and #651:
 
@@ -40,15 +40,15 @@ Worked cases from issues #404 and #651:
 | Merge with an unresolved P1 (#455) | Act: post a not-ready note with head, checks and Codex state on each new head. It cannot stop Hari's merge. |
 | Cold review looping on receipt wording | Ask: the cold-review budget is a gate. Ask after the first paperwork-only round, not when the budget is spent. |
 | Mutation run failures (#469, #470) | Act: diagnose at the first failure, start the fix session, and dispatch the rerun on `main`. On `main` at c6d5676a7ce19b1fc16bcf7a577e998f674b024f, `.github/workflows/verifier-c5-mutation.yml` had no `azure/login` step and no `id-token` permission; read it again before each dispatch. |
-| Plan at the check cap whose capping check adds files and a protected path, and sets a dispatch input (#651 check 7406833029, findings 1, 2 and 4) | Ask: under the `plan-pr` skill's "Check cap extension", only finding 3, which narrows scope, qualifies. |
+| Plan at the check cap whose capping check adds files and a protected path, and sets a dispatch input (#651 check 7406833029, findings 1, 2 and 4) | Ask: under docs/agents/factory-edge-cases.md "Check cap extension", only finding 3, which narrows scope, qualifies. |
 
 ## Plan revisions
 
-For a plan revision, send the revision to the planning session that wrote the current revision, or start a new planning session, as docs/agents/factory.md "Control session" "Plan revisions" sets.
+For a plan revision, send the revision to the planning session that wrote the current revision, or start a new planning session, as docs/agents/factory-control.md "Control session" "Plan revisions" sets.
 
 ## Stacked pull requests
 
-When docs/agents/factory.md "Item lifecycle" step 3 "Stacked pull requests" item 2 lets a stacked build of the next pull request of a split start, you may start one with the prompt `Use the implement-plan skill on issue <number>, stacked.` After the earlier pull request merges and the stacked session has handed off, start the session that continues it under item 6 of that bullet.
+When docs/agents/factory-stacked.md "Stacked pull requests" item 2 lets a stacked build of the next pull request of a split start, you may start one with the prompt `Use the implement-plan skill on issue <number>, stacked.` After the earlier pull request merges and the stacked session has handed off, start the session that continues it under item 6 of that bullet.
 
 ## Deferred work in plans
 
@@ -71,7 +71,7 @@ So that the assessment can count this role's part, record on the issue, with no 
 
 ## Sizing dispatch
 
-Before a mutation sizing dispatch, apply docs/agents/factory.md "Cohort source pins".
+Before a mutation sizing dispatch, apply docs/agents/factory-scenarios.md "Cohort source pins".
 
 ## Working method
 
