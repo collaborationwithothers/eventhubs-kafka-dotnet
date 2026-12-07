@@ -185,6 +185,71 @@ public sealed class ConsumerOverlapJudgementTests
         Assert.Equal(valid, !Reasons(block).Contains("consumer_registration_invalid"));
     }
 
+    // V2
+    [Theory]
+    [InlineData("subject")]
+    [InlineData("witness")]
+    [InlineData("overlap")]
+    public void Given_AMemberThatRegisteredTheBaselineAssignorInC1_When_Judged_Then_ConfigurationMismatch(string instance)
+    {
+        ConsumerJudgementRequest request = Build(cooperative: true);
+        request = request with
+        {
+            Artifacts = request.Artifacts with
+            {
+                Members = request.Artifacts.Members.Select(m => m.Registration!.InstanceId != instance ? m : m with
+                {
+                    Registration = m.Registration with { EffectiveSettings = new SortedDictionary<string, string>(m.Registration.EffectiveSettings.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), StringComparer.Ordinal) { ["partition.assignment.strategy"] = "range,roundrobin" } }
+                }).ToArray()
+            }
+        };
+        JsonElement block = Judge(request);
+        Assert.Equal("invalid", block.GetProperty("status").GetString());
+        Assert.Contains("consumer_configuration_mismatch", Reasons(block));
+    }
+
+    [Fact]
+    public void Given_EveryMemberOnTheConfigurationsAssignor_When_Judged_Then_NoConfigurationMismatch() =>
+        Assert.DoesNotContain("consumer_configuration_mismatch", Reasons(Judge(Build(cooperative: true))));
+
+    // dotnet.md "Testing": each new time comparison at, below and above its boundary
+    [Theory]
+    [InlineData(-1, 1, 0)]
+    [InlineData(0, 0, 1)]
+    public void Given_WitnessRevokedRowAroundTheStop_When_Judged_Then_TheRowBeforeItIsJoinAndTheRowAtItIsLeave(int ticksFromStop, long join, long leave)
+    {
+        ConsumerRow[] witness = WitnessWith([.. Enumerable.Range(102, 3).Select(o => F.Processed("witness", o)), Part("witness", "revoked", [5], T.AddTicks(ticksFromStop)), Part("witness", "assigned", [.. Enumerable.Range(0, 6)], T.AddSeconds(2))]);
+        JsonElement block = Judge(Build(witness: witness));
+        Assert.Equal(join, Revoked(block, "join").GetProperty("revoked_rows").GetInt64());
+        Assert.Equal(leave, Revoked(block, "leave").GetProperty("revoked_rows").GetInt64());
+    }
+
+    [Fact]
+    public void Given_AnotherMembersRowAMillisecondAfterTheWitnessRow_When_Judged_Then_TheUnionAtTheWitnessRowIsNotCompletedByIt()
+    {
+        ConsumerRow[] first = [F.Assigned("subject", 0, [.. Enumerable.Range(0, 11)]), F.Processed("subject", 100), F.Processed("subject", 101), StopRow(), F.Commit("subject", 110)];
+        ConsumerRow[] overlap = [F.Assigned("overlap", 0, [], Js.AddSeconds(1)), .. Enumerable.Range(105, 5).Select(o => F.Processed("overlap", o)), Part("overlap", "assigned", [.. Enumerable.Range(6, 5)], T.AddSeconds(2).AddMilliseconds(1))];
+        ConsumerRow[] witness = [F.Assigned("witness", 0, []), .. Enumerable.Range(102, 3).Select(o => F.Processed("witness", o)), Part("witness", "assigned", [.. Enumerable.Range(0, 6)], T.AddSeconds(2))];
+        Assert.Equal(2001000, Judge(Build(first: first, overlap: overlap, witness: witness)).GetProperty("reassignment").GetProperty("microseconds").GetInt64());
+    }
+
+    [Fact]
+    public void Given_TheOverlapInstanceRegisteredAfterTheStop_When_Judged_Then_TheJoinWindowIsEmpty()
+    {
+        ConsumerJudgementRequest request = Build(witness: WitnessWith([Part("witness", "revoked", [5], T.AddSeconds(1)), Part("witness", "assigned", [.. Enumerable.Range(0, 6)], T.AddSeconds(2))]));
+        request = request with { Artifacts = request.Artifacts with { Members = request.Artifacts.Members.Select(m => m.Registration!.InstanceId == "overlap" ? m with { Registration = m.Registration with { RegisteredUtc = T.AddSeconds(5) } } : m).ToArray() } };
+        JsonElement block = Judge(request);
+        Assert.Equal(0, Gap(block)[0]);
+        Assert.Equal(0, Revoked(block, "join").GetProperty("revoked_rows").GetInt64());
+    }
+
+    [Fact]
+    public void Given_OverlapRowOneTickBeforeTheStop_When_Judged_Then_TheInstanceHeldAPartitionBeforeIt()
+    {
+        ConsumerRow[] overlap = [Part("overlap", "assigned", [20], T.AddTicks(-1)), .. Enumerable.Range(105, 5).Select(o => F.Processed("overlap", o))];
+        Assert.True(Judge(Build(overlap: overlap)).GetProperty("overlap_assigned_before_stop").GetBoolean());
+    }
+
     // V5
     [Fact]
     public void Given_DefaultOverlapRepeat_When_Judged_Then_TheWitnessTakesTheFirstInstancesRemainingPartitionsTwoSecondsAfterTheStop()

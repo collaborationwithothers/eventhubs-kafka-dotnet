@@ -289,9 +289,12 @@ public sealed class HostOptionsTests
     [InlineData("judge", "C07")]
     public void Given_OverlapOptionsOutsideC07ConsumerVerify_When_Validated_Then_RejectedNamingC07(string mode, string scenario)
     {
-        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, OverlapOptions(mode, scenario));
+        VerifierHostOptions options = OverlapOptions(mode, scenario);
+        // Without the subject options the overlap values are the only ones the mode can reject.
+        if (mode != "consumer-verify") { options.ConsumerSubjectProcessEndUtc = null; options.ConsumerSubjectPodUid = null; }
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("The consumer overlap values are only accepted by consumer-verify mode for C07.", StringComparison.Ordinal));
     }
 
     [Fact]

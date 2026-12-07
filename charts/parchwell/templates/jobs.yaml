@@ -196,7 +196,7 @@ spec:
             - name: Verifier__ConsumerSubjectPodUid
               value: {{ $r.consumer_subject_pod_uid | quote }}
             {{- end }}
-            {{- if eq $.Values.scenario_id "C07" }}
+            {{- if and $consumer (eq $mode "verify") (eq $.Values.scenario_id "C07") }}
             - name: Verifier__ConsumerOverlapConfirmed
               value: {{ $r.consumer_overlap_confirmed | quote }}
             - name: Verifier__ConsumerOverlapStartedUtc

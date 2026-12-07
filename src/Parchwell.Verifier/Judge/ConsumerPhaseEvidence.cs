@@ -64,7 +64,7 @@ internal static partial class ConsumerEvidenceRules
     /// </summary>
     private static readonly string[] OverlapReasonNames = ["consumer_overlap_unconfirmed"];
 
-    /// <summary>True for the scenario whose complete blocks also carry the four <c>OverlapNames</c> keys after the C02 keys, and whose invalid blocks may carry <c>consumer_overlap_unconfirmed</c>: C07.</summary>
+    /// <summary>True for the scenario whose complete blocks also carry the four <c>OverlapNames</c> keys after the C02 keys, and whose invalid blocks the workflow can mark <c>consumer_overlap_unconfirmed</c>: C07. J3 accepts that reason for any scenario's invalid block.</summary>
     internal static bool CarriesOverlap(string? scenarioId) => scenarioId == "C07";
 
     /// <summary>True for the scenario whose complete blocks also carry <c>steady_run</c> and <c>witness_rejoin</c> after the stop keys: C02.</summary>

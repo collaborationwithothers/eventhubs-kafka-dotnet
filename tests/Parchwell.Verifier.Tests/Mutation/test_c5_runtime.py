@@ -7220,6 +7220,7 @@ class SyntheticC07SourceTests(unittest.TestCase):
             self.assertIsNone(R.c07_measurement_layout(head))
             result = self.check(R, path, head)
             self.assertEqual('rejected', result['status'])
+            self.assertIn('missing_measurement', result['reasons'])
 
     # V22: a shard measured at the C02 source is not linked at C07_S
     def test_a_receipt_measured_at_the_c02_source_is_rejected(self):
