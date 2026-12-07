@@ -1589,7 +1589,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan consumer-jobs T5
     def test_validate_scenario_admits_consumer_scenarios(self):
-        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 0), ('C05', 2), ('c03', 2)):
+        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 0), ('C07', 0), ('C05', 2), ('c03', 2)):
             with self.subTest(scenario=selected), patch.dict(os.environ, {'PARCHWELL_SCENARIO': selected}):
                 self.assertEqual(expected, self.main('validate-scenario'))
 
@@ -1613,7 +1613,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     def test_allow_images_for_consumer_scenarios_needs_three_digests(self):
         enrichment = BATCH_DIGESTS['enrichment']
         cases = [('C03', enrichment, True), ('C03', '', False), ('C03', None, False), ('C03', 'sha256:' + 'a' * 63, False),
-                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('C02', enrichment, True), ('C02', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
+                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('C02', enrichment, True), ('C02', '', False), ('C07', enrichment, True), ('C07', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
         for selected, value, allowed in cases:
             with self.subTest(scenario=selected, enrichment=value):
                 self.output_file.write_text('')
@@ -1682,14 +1682,17 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job, and c06-run 3C.1 for the C06 verify Job
     def test_consumer_values_carry_no_consumer_subject_keys(self):
-        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02'):
+        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02', 'C07'):
             for mode in ('start-line', 'loadgen', 'verify'):
                 with self.subTest(scenario=selected, mode=mode):
                     self.prepare_consumer_values(selected)
-                    carries = selected in ('C18', 'C06', 'C02') and mode == 'verify'
+                    carries = selected in ('C18', 'C06', 'C02', 'C07') and mode == 'verify'
                     if carries:
                         self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
                                              'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+                    if carries and selected == 'C07':
+                        self.write_overlap_start({'confirmed': True, 'apply_started_at': '2026-11-28T10:02:40.0000000Z',
+                                                  'scheduled_at': '2026-11-28T10:02:40.0000000Z'})
                     values = phase.Phase().values(mode, 1)
                     runtime = values['runtime']
                     self.assertEqual(selected, values['scenario_id'])
@@ -1702,6 +1705,44 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         directory = self.artifacts / subject
         directory.mkdir(parents=True, exist_ok=True)
         (directory / 'pod-stop.json').write_text(document if isinstance(document, str) else json.dumps(document))
+
+    def write_overlap_start(self, document):
+        subject = phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), 'consumer-subject', 1)
+        directory = self.artifacts / subject
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'overlap-start.json').write_text(document if isinstance(document, str) else json.dumps(document))
+
+    # Plan c07-run 3C.2 O5: the C07 verify Job carries the two overlap values, and only that Job does
+    def test_c07_verify_values_carry_the_overlap_start(self):
+        self.prepare_consumer_values('C07')
+        self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000007',
+                             'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+        cases = (({'confirmed': True, 'apply_started_at': '2026-11-28T10:01:40.1230000Z', 'scheduled_at': '2026-11-28T10:01:40.0000000Z'},
+                  'true', '2026-11-28T10:01:40.1230000Z'),
+                 ({'confirmed': False, 'apply_started_at': None, 'scheduled_at': '2026-11-28T10:01:40.0000000Z'}, 'false', '2026-11-28T10:01:40.0000000Z'))
+        for document, confirmed, started in cases:
+            with self.subTest(confirmed=confirmed):
+                self.write_overlap_start(document)
+                runtime = phase.Phase().values('verify', 1)['runtime']
+                self.assertEqual({'consumer_overlap_confirmed': confirmed, 'consumer_overlap_started_utc': started},
+                                 {key: value for key, value in runtime.items() if key.startswith('consumer_overlap')})
+        for mode in ('start-line', 'loadgen'):
+            self.assertEqual([], [key for key in phase.Phase().values(mode, 1)['runtime'] if key.startswith('consumer_overlap')])
+
+    def test_c07_verify_values_fail_without_readable_overlap_evidence(self):
+        self.prepare_consumer_values('C07')
+        self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000007',
+                             'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+        for label, document in (('missing', None), ('not json', 'not json'), ('no confirmed', {'apply_started_at': None, 'scheduled_at': 'x'}),
+                                ('confirmed not boolean', {'confirmed': 'true', 'apply_started_at': 'x', 'scheduled_at': 'x'}),
+                                ('no time', {'confirmed': False, 'apply_started_at': None, 'scheduled_at': None})):
+            with self.subTest(label):
+                directory = self.artifacts / phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), 'consumer-subject', 1)
+                (directory / 'overlap-start.json').unlink(missing_ok=True)
+                if document is not None:
+                    self.write_overlap_start(document)
+                with self.assertRaises(phase.Failure):
+                    phase.Phase().values('verify', 1)
 
     # Plan c18-verifier V13
     def test_c18_verify_values_carry_the_subject_stop(self):
@@ -2470,6 +2511,17 @@ class RequireRehearsalTests(unittest.TestCase):
             with self.subTest(runs=runs):
                 self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C02', {'workflow_runs': runs})[:2])
         code, output, _ = self.run_gate('C02', error=urllib.error.URLError('synthetic'))
+        self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
+
+    # Plan c07-run T3-5
+    def test_c07_needs_a_rehearsal_titled_for_c07(self):
+        self.assertIn('C07', phase.REHEARSAL_GATED)
+        code, output, _ = self.run_gate('C07', {'workflow_runs': [self.run_record(display_title='Rehearsal C07')]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
+        for runs in ([], [self.run_record(display_title='Rehearsal C02')]):
+            with self.subTest(runs=runs):
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C07', {'workflow_runs': runs})[:2])
+        code, output, _ = self.run_gate('C07', error=urllib.error.URLError('synthetic'))
         self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
 
     def test_empty_run_list_fails(self):

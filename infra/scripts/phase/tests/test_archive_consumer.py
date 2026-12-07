@@ -949,6 +949,116 @@ class C02StopArchiveTests(StopArchiveTests):
         self.assertIn('C02', archive.STOP_SCENARIOS)
 
 
+class C07StopArchiveTests(StopArchiveTests):
+    """Plan c07-run T3-6: a C07 stop phase archives as C18's does, under the dialect `c18_pod_stop` and the run prefix `c07`."""
+
+    def phase(self, scenario='C07'):
+        if scenario != 'C07':
+            return super().phase(scenario)
+        fixture = C07Phase()  # defined below: every repeat also has its overlap Job
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def test_the_stop_dialect_of_c07_is_the_c18_dialect(self):
+        self.assertEqual('c18_pod_stop', archive.POD_STOP_DIALECTS['C07'])
+        self.assertIn('C07', archive.STOP_SCENARIOS)
+        self.assertIn('C07', archive.CONSUMER_SCENARIOS)
+        self.assertIn('C07', archive.OVERLAP_SCENARIOS)
+
+
+OVERLAP_START = {'schema_version': 1, 'dialect': 'c07_overlap_start', 'first_pod': None, 'first_pod_uid': STOP_UID, 'overlap_job': None,
+                 'start_line_returned_at': '2026-11-28T10:01:40.0000000Z', 'scheduled_at': '2026-11-28T10:02:40.0000000Z',
+                 'read_started_at': '2026-11-28T10:02:40.0000000Z', 'read_exit_code': 0, 'first_running': True,
+                 'apply_started_at': '2026-11-28T10:02:40.5000000Z', 'apply_exit_code': 0, 'confirmed': True}
+
+
+class C07Phase(Phase):
+    """A C07 phase: every repeat has an overlap Job, a second subject instance with its own name, its own pod and its own folder."""
+
+    def __init__(self, phase='C0', **kwargs):
+        super().__init__('C07', phase, **kwargs)
+        for repeat in range(1, 6):
+            self.add_overlap(repeat)
+
+    def identity(self, repeat, mode):
+        value = super().identity(repeat, 'consumer-subject' if mode == 'consumer-overlap' else mode)
+        return {**value, 'instance_id': self.pods[(repeat, mode)], 'job_name': self.job(repeat, mode)} if mode == 'consumer-overlap' else value
+
+    def add_overlap(self, repeat):
+        job = self.job(repeat, 'consumer-overlap')
+        self.pods[(repeat, 'consumer-overlap')] = self.h.job('consumer-overlap', job, repeat=repeat)
+        self.member(repeat, 'consumer-overlap')
+
+
+class OverlapArchiveTests(unittest.TestCase):
+    """Plan c07-run 3C.4 and T3-6: a C07 repeat has three consumer members, and the first instance's folder keeps `overlap-start.json`."""
+    names = StopArchiveTests.names
+    stop = StopArchiveTests.stop
+
+    def phase(self, phase='C0'):
+        fixture = C07Phase(phase)
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def overlap_start(self, fixture, job, **changes):
+        document = {**OVERLAP_START, 'first_pod': fixture.pods[(1, 'consumer-subject')], 'overlap_job': fixture.job(1, 'consumer-overlap'), **changes}
+        (fixture.h.artifacts / job / 'overlap-start.json').write_bytes(encoded(document))
+
+    def test_c07_phase_archives_three_members_and_the_overlap_start(self):
+        fixture = self.phase()
+        job, first = self.stop(fixture)
+        self.overlap_start(fixture, job)
+        with mock.patch.object(archive.Collector, 'consumer_member', autospec=True, side_effect=archive.Collector.consumer_member) as member:
+            code, manifest, _ = fixture.run_archive()
+        self.assertEqual([], manifest['gaps'])
+        self.assertEqual(0, code)
+        repeat_one = {call.args[3:6] for call in member.call_args_list if call.args[2] == 1}
+        overlap = fixture.pods[(1, 'consumer-overlap')]
+        self.assertEqual({('consumer-subject', job, first), ('consumer-overlap', fixture.job(1, 'consumer-overlap'), overlap),
+                          ('consumer-witness', fixture.job(1, 'consumer-witness'), fixture.pods[(1, 'consumer-witness')])}, repeat_one)
+        self.assertEqual([f'{job}/overlap-start.json'], self.names(manifest, 'consumer_overlap_start'))
+        self.assertEqual([f'{job}/pod-stop.json'], self.names(manifest, 'consumer_pod_stop')[:1])
+        self.assertTrue(any(n.endswith(f'{overlap}/registration.json') for n in self.names(manifest, 'consumer_registration')))
+        self.assertTrue(any(n.endswith(f'{overlap}/completion.json') for n in self.names(manifest, 'consumer_completion')))
+        units = [u for u in manifest['expected_units'] if u['repeat'] == 1 and u['mode'] == 'consumer-overlap']
+        self.assertEqual([(fixture.job(1, 'consumer-overlap'), overlap)], [(u['job_name'], u['pod_name']) for u in units])
+        self.assertEqual('C07', manifest['run']['scenario_id'])
+
+    def test_c07_manifest_in_both_phases(self):
+        for phase in ('C0', 'C1'):
+            with self.subTest(phase=phase):
+                fixture = self.phase(phase)
+                code, manifest, _ = fixture.run_archive()
+                self.assertEqual(0, code)
+                self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
+                self.assertEqual(f'c07-42-1', manifest['run']['run_id'])
+
+    def test_overlap_start_keys_are_closed(self):
+        for label, changes in (('extra key', {'extra': 1}), ('wrong dialect', {'dialect': 'c18_pod_stop'}), ('confirmed not boolean', {'confirmed': 'yes'}),
+                               ('read code not integer', {'read_exit_code': '0'})):
+            with self.subTest(label):
+                fixture = self.phase()
+                job, _ = self.stop(fixture)
+                self.overlap_start(fixture, job, **changes)
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual([], self.names(manifest, 'consumer_overlap_start'))
+                self.assertIn(('monitoring_incomplete', 'consumer overlap start contract', job),
+                              [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+
+    def test_a_missing_overlap_job_status_is_a_gap_and_the_other_scenarios_do_not_read_it(self):
+        fixture = self.phase()
+        fixture.h.status['modes'] = [r for r in fixture.h.status['modes'] if r['mode'] != 'consumer-overlap' or r['repeat'] != 1]
+        _, manifest, _ = fixture.run_archive()
+        self.assertIn(('monitoring_incomplete', 'missing job status', fixture.job(1, 'consumer-overlap')),
+                      [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+        other = Phase('C02', 'C0')
+        self.addCleanup(other.close)
+        job, _ = self.stop(other)
+        (other.h.artifacts / job / 'overlap-start.json').write_bytes(encoded(OVERLAP_START))
+        _, manifest, _ = other.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_overlap_start'))
+
+
 class C06Phase(Phase):
     """A C06 phase: every repeat has a successor Job. It has the subject Job's name, its own pod, and its files in "<job>.successor"."""
 
