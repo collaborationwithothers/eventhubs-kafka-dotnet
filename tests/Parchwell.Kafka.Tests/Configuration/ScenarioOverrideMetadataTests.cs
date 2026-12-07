@@ -350,6 +350,18 @@ public sealed class ScenarioOverrideMetadataTests
         Assert.Equal("omissionInventoryIds", exception.ParamName);
     }
 
+    [Theory]
+    [InlineData("default")]
+    [InlineData("empty")]
+    [InlineData("not_subset")]
+    public void Given_InvalidOmissionIds_When_ConstructingStringWithOmission_Then_Rejects(string invalid)
+    {
+        ImmutableArray<string> omissions = invalid == "default" ? default : invalid == "empty" ? [] : ["C09"];
+        var exception = Assert.Throws<ArgumentException>(() => new KafkaScenarioOverrideSetting("partition.assignment.strategy", ["cooperative-sticky"],
+            [KafkaClientRole.EnrichmentConsumer], ["C07", "C08"], omissions, [new(new Uri("https://example.com/configuration"), "v1")]));
+        Assert.Equal("omissionInventoryIds", exception.ParamName);
+    }
+
     [Fact]
     public void Given_SubsetOmissionIds_When_ConstructingIntegerWithOmission_Then_ExposesThem()
     {
