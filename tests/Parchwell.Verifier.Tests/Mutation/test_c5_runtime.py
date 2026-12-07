@@ -6304,6 +6304,18 @@ class C04RunnerTransitionTests(unittest.TestCase):
 
     # a missing receipt
     def test_a_missing_receipt_is_rejected(self):
+        # The C04 receipts name the 50 shards of the C04 layout, so the inventory is checked against the runner at C04_S,
+        # not against the runner of this commit, which a later re-cut changes (issue 806, decision 7481647132).
+        module = ModuleType('c5_workflow_c04')
+        file = Path(tempfile.mkdtemp()) / 'c04_runner.py'
+        self.addCleanup(shutil.rmtree, file.parent, ignore_errors=True)
+        file.write_bytes(runtime.blob(runtime.C04_S, runtime.RUNNER))
+        module.__file__ = str(file)
+        exec(compile(file.read_bytes(), str(file), 'exec'), module.__dict__)
+        with mock.patch.object(runtime, 'workflow', module):
+            self.check_missing_receipt()
+
+    def check_missing_receipt(self):
         config = json.loads((runtime.REPO / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
         paths = [runtime.workflow.TARGETS[key][0] for key in ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')]
         self.assertTrue(runtime.consumer_receipt_inventory(config, paths, True, True))
