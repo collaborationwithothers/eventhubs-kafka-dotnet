@@ -14,11 +14,11 @@ AGENTS.md "Implementer and reviewer" defines the commit trailer and bans session
 
 ## Merging
 
-Antigravity has no GitHub MCP `enable_pr_auto_merge` tool. For pull requests that touch no Hari-only path and satisfy AGENTS.md GOVERNANCE "Merge rule", Antigravity uses the REST `merge-async` route in AGENTS.md "GitHub issues and pull requests". A pull request that touches a Hari-only path waits for Hari to approve and merge it.
+Antigravity has no GitHub MCP `enable_pr_auto_merge` tool. For pull requests that touch no Hari-only path and satisfy AGENTS.md GOVERNANCE "Merge rule", Antigravity uses the REST `merge-async` route in [merge-procedure.md](merge-procedure.md#merge-queue-rest-procedure). A pull request that touches a Hari-only path waits for Hari to approve and merge it.
 
 ## Before opening a pull request
 
-AGENTS.md "Before opening a pull request" applies in full, including [docs/agents/pull-requests.md](pull-requests.md), which holds that section's rules 1 to 10. In addition:
+AGENTS.md "Before opening a pull request" applies in full, including [docs/agents/pull-requests.md](pull-requests.md), which holds that section's rules 1 to 13. In addition:
 
 1. Apply [docs/agents/pull-requests.md](pull-requests.md) "Verification gates" for the required checks and their order.
 2. Run the cold review (AGENTS.md "Before opening a pull request" rule 8) with a fresh-context subagent as follows:
@@ -28,7 +28,7 @@ AGENTS.md "Before opening a pull request" applies in full, including [docs/agent
 
 ## Plan check
 
-Antigravity loads `.agents/skills/` natively, but does not auto-load `.claude/agents/` or `.codex/agents/`. For a plan check under [docs/agents/factory.md](factory.md) "Item lifecycle" step 3, define or invoke a fresh-context subagent given only the issue number, the plan file path and the commit SHA, instructed to follow `.agents/skills/plan-check/SKILL.md` exactly. Because `plan-check` must read GitHub and post one check comment via `gh`, a custom subagent equipped with write tools is read-only by instruction except for that single comment (the same constraint as Codex's `plan_checker`). Until fresh-context isolation and read-only enforcement are independently verified for Antigravity plan-check subagents, a plan checked by an Antigravity subagent follows the same rule as Codex under [docs/agents/factory.md](factory.md) "Item lifecycle" step 3 and requires Hari's `## Approval`.
+Antigravity loads `.agents/skills/` natively, but does not auto-load `.claude/agents/` or `.codex/agents/`. For a plan check under [factory-planning.md](factory-planning.md#contract-grade-plans-and-plan-check-subagents), define or invoke a fresh-context subagent given only the issue number, the plan file path and the commit SHA, instructed to follow `.agents/skills/plan-check/SKILL.md` exactly. Because `plan-check` must read GitHub and post one check comment via `gh`, a custom subagent equipped with write tools is read-only by instruction except for that single comment (the same constraint as Codex's `plan_checker`). Until fresh-context isolation and read-only enforcement are independently verified for Antigravity plan-check subagents, a plan checked by an Antigravity subagent follows the same rule as Codex under [docs/agents/factory.md](factory.md) "Item lifecycle" step 3 and requires Hari's `## Approval`.
 
 ## Hooks
 
