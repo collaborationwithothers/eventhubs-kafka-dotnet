@@ -663,7 +663,7 @@ class Phase:
         return 0
 
     def consumer_subject_stop(self, phase, repeat):
-        """The C18, C06 or C02 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
+        """The C18, C06, C02 or C07 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
 
         For C06 the subject Job directory holds the first instance's files: its successor has the same Job name but its evidence goes to "<job>.successor".
         """

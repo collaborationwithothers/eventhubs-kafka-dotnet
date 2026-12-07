@@ -58,7 +58,7 @@ WAIT_MARGIN_SECONDS = 90
 COLLECT_SECONDS = 210
 RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
 # C18, C06, C02 and C07 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2;
-# the 180 s of C07 is scenarios/C07/scenario.yaml, configurations.C0.consumer_processing.stop.after_start_line_ms, a test compares the two (plan c07-run 3C.2 O0).
+# the 180 s of C07 is scenarios/C07/scenario.yaml, consumer_processing.configurations.C0.stop.after_start_line_ms, a test compares the two (plan c07-run 3C.2 O0).
 STOP_SCENARIOS = ("C18", "C06", "C02", "C07")
 # C07 only (S3a to S6o): 60 s after the start line returned, a second subject instance, the overlap Job, is applied while the first runs.
 OVERLAP_SCENARIOS = ("C07",)
@@ -428,7 +428,7 @@ class ConsumerRepeats:
             print(f"safety_stop: pods of {job} may still run", flush=True)
 
     def skip_repeat(self, repeat, reason):
-        """Append the records of a repeat that runs no command: six, seven for C06 and eight for C04 in phase C0."""
+        """Append the records of a repeat that runs no command: six, seven for C06 and C07, and eight for C04 in phase C0."""
         for _, mode in MEMBERS:
             record = self.blank(mode, repeat, self.job(mode, repeat))
             record["reason"] = reason
@@ -548,7 +548,7 @@ class ConsumerRepeats:
             self.p.run_mode("verify", repeat, skip_reason=reason)
 
     def not_started(self, repeat, members, reason):
-        """Rule 2: a member did not start. Missing member records, the later records (four, five for C06, six for C04 in phase C0), then stop the members."""
+        """Rule 2: a member did not start. Missing member records, the later records (four, five for C06 and C07, six for C04 in phase C0), then stop the members."""
         for role, mode in MEMBERS:
             if role not in members:
                 record = self.blank(mode, repeat, self.job(mode, repeat))
