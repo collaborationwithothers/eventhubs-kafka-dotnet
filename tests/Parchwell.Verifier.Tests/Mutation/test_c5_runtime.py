@@ -6592,7 +6592,7 @@ class C02RunnerTransitionTests(unittest.TestCase):
         head = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
         prior, measured = runtime.blob(runtime.C04_S, runtime.RUNNER), runtime.blob(head, runtime.RUNNER)
         masks = {'TARGETS', 'PRIMARY_CUTS'}
-        inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks)[1])[1][0][2:][0]
+        inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks)[1])[1][1][2]
         with (mock.patch.object(runtime, 'C02_S', head),
               mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(measured))),
               mock.patch.object(runtime, 'C02_COHORT_INVENTORY_SHA256', inventory)):
