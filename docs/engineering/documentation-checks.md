@@ -14,6 +14,7 @@ The command scans tracked files with a `.md` extension, ignoring case, except th
 | Source references | A complete `S` followed by digits in a prose text node | No matching source definition in the document, or in the blueprint when the document defines no sources |
 | ADR definitions | A level-three heading in `docs/blueprint.md` starting with `ADR-` and three digits | An ADR ID is defined more than once |
 | ADR references | A complete `ADR-` followed by three digits in a prose text node | No matching heading in the local blueprint |
+| AGENTS.md size | Root `AGENTS.md` file | UTF-8 byte length exceeds 20480 bytes (limit configured in `scripts/docs-rules.mjs` under [#818 decision 7474759357](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/818#issuecomment-7474759357)) |
 
 ADR files live in `docs/adr/`. The ADR index in docs/blueprint.md section 4 keeps one level-three heading per ADR, so those headings are the definitions this table names. The level-one heading of an ADR file is a reference, not a definition.
 

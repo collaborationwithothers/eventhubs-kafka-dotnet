@@ -1,0 +1,37 @@
+# Factory: planning edge cases
+
+This file holds rare planning procedures moved from `.agents/skills/plan-pr/SKILL.md`. Read it only when a plan reaches the two-check cap or plans a model evaluation.
+
+## Check cap extension
+
+The control session of the issue may allow one more revision of a plan and one fresh check of it after the check cap in the `plan-pr` skill's step 5 is reached, with no decision by Hari and no thumbs-up, only when all of these hold:
+
+1. The capping check, a fresh check under the `plan-pr` skill's step 5 at which the check cap is reached, whether the second such check or a later one after a revision that applied Hari's answers, is the newest `## Plan check` comment of the plan and identifies its current revision under docs/agents/factory.md "Item lifecycle" step 1.
+2. Every blocking finding of that check qualifies under the next paragraph.
+3. The plan's "Open questions for Hari" states `None`, and no deployment assumption waits for a decision by Hari.
+4. No extension under this section has been allowed for this plan before, at any revision.
+5. No `## Decision` or `## Approval` comment has been posted on the issue since the capping check.
+
+A finding qualifies when it gives, for each place its fix changes, the plan file section and the literal replacement text, or the literal text to delete, and its fix is one of these:
+
+- (a) A plan-text correction: the check states, for that finding, that the fix is not design-changing and why each condition docs/agents/factory.md "Item lifecycle" step 1 sets for the `apply in revision` marker holds, whether or not it applied the marker.
+- (b) A scope narrowing: the fix only removes paths from the plan's files allowed to change, adds paths to its paths that must not change, or both, and after the fix no requirement, test-map entry or acceptance command of the plan names a removed path.
+
+A finding does not qualify, whatever its marker, when its fix widens scope, adds any path to the files allowed to change, or changes a contract, a requirement, a gate, a cap, a threshold, a timeout, a test-map value, an expected outcome, a verdict rule, a dispatch or an open question, or departs from a `## Decision` or `## Approval` that applies to the plan under docs/agents/factory.md "Item lifecycle" step 3. A threshold is any numeric limit, budget or count that a requirement, a test or an acceptance command uses. A dispatch is a workflow run the plan names, with its workflow, ref, inputs and number of runs.
+
+To allow the extension, the control session posts one comment on the issue headed `## Control action`, with the line `Check cap extension: decided by the control session` on its own line. The comment links the capping check and the plan comment, names the plan revision and commit SHA, lists each blocking finding as (a) or (b) with why no item of the previous paragraph changes, and states that conditions 1 to 5 hold. The control session then starts a planning session.
+
+That planning session first checks that the control action lists every blocking finding of the capping check and that conditions 4 and 5 still hold; if not, it hands off under the `plan-pr` skill's step 6. Otherwise it makes one revision that applies exactly the literal texts of the capping check's blocking findings, and nothing else, as a new commit on the plan branch that changes only the plan file, at the places the findings name and in its revision label and list of changes. It checks by script that the commit changes nothing else. It edits the plan comment under the `plan-pr` skill's step 4, linking the control action, and spawns a fresh check under the `plan-pr` skill's step 5, whether or not [factory-planning.md "Item lifecycle step 1: Plan and plan check"](factory-planning.md#item-lifecycle-step-1-plan-and-plan-check) requires one. If the script check fails, or that check reports any blocking finding, the cap applies again: the session hands off under the `plan-pr` skill's step 6, and no further extension is allowed for the plan.
+
+A later `## Decision` or `## Approval` that differs wins over the control action; Hari reverses an extension that way. This section does not apply when the capping check came from a check subagent spawned under [factory-implementation.md "Standing approval"](factory-implementation.md#standing-approval), including after that plan is handed to Hari; that section's own cap is unchanged.
+
+## Model evaluation sample size
+
+A model evaluation is work that runs AI models on a set of graded cases to compare them or to decide which model a role uses. A plan for one states, before it authorizes any spend on the evaluation:
+- (a) the bar: the pass rate each model is judged against, and how one case is graded pass or fail;
+- (b) what result separates the models at that bar, and the interval method and confidence level used, citing a source for the method's formula;
+- (c) the number of cases needed to separate the models at that bar: the smallest count of distinct cases at which the outcome the plan assumes meets (b), with that assumed outcome, the formula, and its value at that count and at one case fewer, computed by script under docs/agents/pull-requests.md rule 4. Repeated runs of one case do not count as extra cases;
+- (d) the estimated cost of running that count on every model compared, labelled an estimate with its basis and date under AGENTS.md hard safety rule 11;
+- (e) the line `The evaluation is not run if that count is unaffordable.`
+
+The plan proposes no run when fewer distinct cases exist than (c) needs, or when (d) exceeds a spend cap that the plan's authorities set; it states the shortfall and lists the choice under "Open questions for Hari". Otherwise Hari's approval of the plan, which states the count and its cost, is the judgement that the count is affordable. Hari's example: "about 35 all-pass cases for a 90% lower bound at 95% confidence" ([#697 decision 7424072352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/697#issuecomment-7424072352) item 2). Basis: [#720](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/720).
