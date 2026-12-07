@@ -215,6 +215,8 @@ def verify_verifier(document, values):
             expected['Verifier__Mode'] = ('value', 'consumer-verify')
             if values['scenario_id'] in ('C18', 'C06', 'C02', 'C07'):
                 expected.update(SUBJECT_ENV)
+            if values['scenario_id'] == 'C07':
+                expected.update(OVERLAP_ENV)
     assert set(env) == set(expected), set(env) ^ set(expected)
     for name, entry in env.items():
         kind, value = expected[name]

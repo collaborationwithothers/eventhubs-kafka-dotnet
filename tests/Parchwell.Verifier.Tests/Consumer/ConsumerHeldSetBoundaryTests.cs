@@ -35,8 +35,8 @@ public sealed class ConsumerHeldSetBoundaryTests
 
         Assert.Equal(VerifierResultStatus.CompleteValid, result.Status);
         Assert.Empty(result.Consumer.GetProperty("reasons").EnumerateArray());
-        Assert.Equal([0], ConsumerJudgement.Held(request.Artifacts.Members[0], 1).Order());
-        Assert.Equal([1], ConsumerJudgement.Held(request.Artifacts.Members[1], 0).Order());
+        Assert.Equal([0], ConsumerJudgement.Held(request.Artifacts.Members[0], 1, false).Order());
+        Assert.Equal([1], ConsumerJudgement.Held(request.Artifacts.Members[1], 0, false).Order());
         Assert.True(result.Consumer.TryGetProperty("counts", out _));
     }
 
@@ -57,7 +57,7 @@ public sealed class ConsumerHeldSetBoundaryTests
 
         Assert.Equal(VerifierResultStatus.CompleteValid, result.Status);
         Assert.Empty(result.Consumer.GetProperty("reasons").EnumerateArray());
-        Assert.Equal([0], ConsumerJudgement.Held(request.Artifacts.Members[0], 2).Order());
+        Assert.Equal([0], ConsumerJudgement.Held(request.Artifacts.Members[0], 2, false).Order());
         Assert.Equal(1000, result.Consumer.GetProperty("reassignment").GetProperty("microseconds").GetInt64());
         Assert.Null(result.Consumer.GetProperty("reassignment").GetProperty("unavailable_reason").GetString());
     }

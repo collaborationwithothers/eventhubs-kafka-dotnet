@@ -252,7 +252,64 @@ public sealed class HostOptionsTests
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, "C02"));
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02 or C06", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02, C06 or C07", StringComparison.Ordinal));
+    }
+
+    // c07-run V1: the two subject options and the two overlap options are required together for C07 consumer-verify, and rejected everywhere else.
+    private static VerifierHostOptions OverlapOptions(string mode, string scenario = "C07", bool? confirmed = true, string? started = "2026-12-07T10:01:00.1234567Z")
+    {
+        VerifierHostOptions options = StopOptions(mode, scenario, uid: "00000000-0000-0000-0000-000000000007");
+        options.ConsumerOverlapConfirmed = confirmed; options.ConsumerOverlapStartedUtc = started;
+        return options;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Given_C07ConsumerVerifyWithAllFourOptions_When_Validated_Then_Valid(bool confirmed) =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, OverlapOptions("consumer-verify", confirmed: confirmed)).Succeeded);
+
+    [Theory]
+    [InlineData(null, "2026-12-07T10:01:00Z")]
+    [InlineData(true, null)]
+    [InlineData(true, "2026-12-07T10:01:00+01:00")]
+    [InlineData(true, "yesterday")]
+    public void Given_C07ConsumerVerifyWithMissingOrMalformedOverlapOption_When_Validated_Then_Rejected(bool? confirmed, string? started)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, OverlapOptions("consumer-verify", confirmed: confirmed, started: started));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Verifier:ConsumerOverlap", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("consumer-verify", "C18")]
+    [InlineData("consumer-verify", "C02")]
+    [InlineData("consumer-verify", "C06")]
+    [InlineData("start-line", "C07")]
+    [InlineData("judge", "C07")]
+    public void Given_OverlapOptionsOutsideC07ConsumerVerify_When_Validated_Then_RejectedNamingC07(string mode, string scenario)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, OverlapOptions(mode, scenario));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("The consumer overlap values are only accepted by consumer-verify mode for C07.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_C07ConsumerVerifyWithOnlyTheSubjectOptions_When_Validated_Then_RejectedForTheMissingOverlapOptions()
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, OverlapOptions("consumer-verify", confirmed: null, started: null));
+        Assert.False(result.Succeeded);
+        Assert.Equal(2, (result.Failures ?? []).Count(failure => failure.Contains("Verifier:ConsumerOverlap", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("start-line")]
+    [InlineData("judge")]
+    public void Given_SubjectOptionsOutsideConsumerVerifyForC07_When_Validated_Then_RejectedNamingTheScenarios(string mode)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, "C07"));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02, C06 or C07", StringComparison.Ordinal));
     }
 
     // V13
@@ -275,7 +332,7 @@ public sealed class HostOptionsTests
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, scenario));
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02 or C06", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02, C06 or C07", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -283,14 +340,14 @@ public sealed class HostOptionsTests
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C04"));
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02 or C06", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02, C06 or C07", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC04AndC06()
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C19", null, null));
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C10 or C18.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10 or C18.", StringComparison.Ordinal));
     }
 
     [Theory]

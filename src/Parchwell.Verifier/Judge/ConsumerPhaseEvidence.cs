@@ -49,16 +49,34 @@ internal static partial class ConsumerEvidenceRules
     /// <summary>The two keys of C02, projected after those of <c>RebalanceNames</c>: the members' steady-run counts before the stop and what the witness's commits returned until its takeover.</summary>
     private static readonly string[] HeartbeatNames = ["steady_run", "witness_rejoin"];
 
+    /// <summary>
+    /// The four keys of C07, projected after those of <c>HeartbeatNames</c>: whether the second subject instance held a partition before the first stopped, how many partitions the witness held at the
+    /// start line, the partitions it gave up in the join window and the leave window, and the longest time it processed nothing in each.
+    /// </summary>
+    private static readonly string[] OverlapNames = ["overlap_assigned_before_stop", "witness_held_at_start", "witness_revoked", "witness_gap"];
+
+    /// <summary>The four counts of one <c>witness_revoked</c> window.</summary>
+    private static readonly string[] RevokedCountNames = ["revoked_rows", "revoked_partitions", "lost_rows", "lost_partitions"];
+
+    /// <summary>
+    /// The one reason a C07 block adds to <c>ReasonNames</c>: the workflow did not confirm that the first subject instance still ran when it started the second. It is kept here, not in that array,
+    /// so that the bytes before <c>RebalanceNames</c>, which the typed mutation cohorts of this file pin by coordinates and identities, do not change (plan c07-run 3D.4 and 3D.6 M3).
+    /// </summary>
+    private static readonly string[] OverlapReasonNames = ["consumer_overlap_unconfirmed"];
+
+    /// <summary>True for the scenario whose complete blocks also carry the four <c>OverlapNames</c> keys after the C02 keys, and whose invalid blocks may carry <c>consumer_overlap_unconfirmed</c>: C07.</summary>
+    internal static bool CarriesOverlap(string? scenarioId) => scenarioId == "C07";
+
     /// <summary>True for the scenario whose complete blocks also carry <c>steady_run</c> and <c>witness_rejoin</c> after the stop keys: C02.</summary>
     internal static bool CarriesHeartbeat(string? scenarioId) => scenarioId == "C02";
 
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
 
-    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18, C06 and C02.</summary>
-    internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06" or "C02";
+    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18, C06, C02 and C07.</summary>
+    internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06" or "C02" or "C07";
 
-    /// <summary>True for the scenario whose subject is replaced by a successor: its stop blocks have three members and carry <c>witness_rebalance</c> and <c>successor_same_partitions</c>.</summary>
+    /// <summary>True for the scenario whose subject is replaced by a successor: its stop blocks have three members and carry <c>witness_rebalance</c> and <c>successor_same_partitions</c>. C07 also has three members and no such keys.</summary>
     internal static bool CarriesSuccessor(string? scenarioId) => scenarioId == "C06";
 
     /// <summary>
@@ -115,6 +133,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && hasKill && CarriesCommitCoverage(scenarioId)) expected.Add("subject_commit_coverage");
         if (complete && CarriesRebalance(scenarioId)) expected.AddRange(hasKill ? ["member_consumer_errors", "rebalance_events", "restart_rebalance"] : ["member_consumer_errors", "rebalance_events"]);
         if (complete && CarriesHeartbeat(scenarioId)) expected.AddRange(HeartbeatNames);
+        if (complete && CarriesOverlap(scenarioId)) expected.AddRange(OverlapNames);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -125,7 +144,7 @@ internal static partial class ConsumerEvidenceRules
         }
         JsonElement reasonsElement = e.GetProperty("reasons");
         if (!TryReadReasons(reasonsElement, out string[]? reasons) || (reasons!.Length == 0) != complete) return null;
-        if (reasons.Any(reason => !ReasonNames.Contains(reason, StringComparer.Ordinal))) return null;
+        if (reasons.Any(reason => !ReasonNames.Contains(reason, StringComparer.Ordinal) && !OverlapReasonNames.Contains(reason, StringComparer.Ordinal))) return null;
         JsonElement group = e.GetProperty("group_id");
         if (group.ValueKind != JsonValueKind.String || group.GetString() != groupId) return null;
         ConsumerCounts? counts = null;
@@ -135,11 +154,12 @@ internal static partial class ConsumerEvidenceRules
             if (counts is null) return null;
             if (CarriesMembership(scenarioId) && !ValidMembership(e.GetProperty("membership"))) return null;
             if ((hasKill && !CarriesRebalance(scenarioId) || CarriesStop(scenarioId)) && !ValidReassignment(e.GetProperty("reassignment"), CarriesSuccessor(scenarioId))) return null;
-            if (CarriesStop(scenarioId) && !ValidStopKeys(e, CarriesSuccessor(scenarioId))) return null;
+            if (CarriesStop(scenarioId) && !ValidStopKeys(e, CarriesSuccessor(scenarioId) || CarriesOverlap(scenarioId))) return null;
             if (CarriesSuccessor(scenarioId) && !ValidSuccessorKeys(e)) return null;
             if (hasKill && CarriesCommitCoverage(scenarioId) && !ValidCommitCoverage(e.GetProperty("subject_commit_coverage"))) return null;
             if (CarriesRebalance(scenarioId) && !ValidRebalanceKeys(e, hasKill)) return null;
             if (CarriesHeartbeat(scenarioId) && !ValidHeartbeatKeys(e)) return null;
+            if (CarriesOverlap(scenarioId) && !ValidOverlapKeys(e)) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e));
@@ -287,6 +307,26 @@ internal static partial class ConsumerEvidenceRules
             ValidErrorCodes(rejoin.GetProperty("commit_error_codes_to_detection")) && ValidErrorCodes(rejoin.GetProperty("commit_error_codes_after_detection"));
     }
 
+    /// <summary>
+    /// The four keys of C07 (plan c07-run 3D.3). <c>witness_revoked.leave</c> is an object exactly when the takeover time is available, and so is a
+    /// <c>witness_gap.leave_microseconds</c> that is not null; the join values do not depend on the takeover.
+    /// </summary>
+    private static bool ValidOverlapKeys(JsonElement e)
+    {
+        if (e.GetProperty("overlap_assigned_before_stop").ValueKind is not (JsonValueKind.True or JsonValueKind.False) || !NonnegativeCount(e.GetProperty("witness_held_at_start"))) return false;
+        bool takeover = e.GetProperty("reassignment").GetProperty("microseconds").ValueKind != JsonValueKind.Null;
+        JsonElement revoked = e.GetProperty("witness_revoked");
+        if (!HasExactly(revoked, ["join", "leave"]) || !ValidRevokedCounts(revoked.GetProperty("join"))) return false;
+        JsonElement leave = revoked.GetProperty("leave");
+        if (takeover ? !ValidRevokedCounts(leave) : leave.ValueKind != JsonValueKind.Null) return false;
+        JsonElement gap = e.GetProperty("witness_gap");
+        if (!HasExactly(gap, ["join_microseconds", "leave_microseconds"])) return false;
+        JsonElement join = gap.GetProperty("join_microseconds"), leaveGap = gap.GetProperty("leave_microseconds");
+        return (join.ValueKind == JsonValueKind.Null || NonnegativeCount(join)) && (leaveGap.ValueKind == JsonValueKind.Null || takeover && NonnegativeCount(leaveGap));
+    }
+
+    private static bool ValidRevokedCounts(JsonElement e) => HasExactly(e, RevokedCountNames) && RevokedCountNames.All(name => NonnegativeCount(e.GetProperty(name)));
+
     private static bool ValidErrorCodes(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Array) return false;
@@ -379,7 +419,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames))
+            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(OverlapNames))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

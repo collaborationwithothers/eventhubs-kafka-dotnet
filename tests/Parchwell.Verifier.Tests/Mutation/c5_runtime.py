@@ -621,7 +621,8 @@ def campaign_validator_is_reviewed(ref, result):
     reviewed_runners = (RUNNER_EXECUTION_PIN, SUITE_RUNNER_PAIR[0], CONSUMER_RUNNER_EXECUTION_SHA256,
                         *((C06_RUNNER_EXECUTION_SHA256,) if C06_RUNNER_EXECUTION_SHA256 else ()),
                         *((C04_RUNNER_EXECUTION_SHA256,) if C04_RUNNER_EXECUTION_SHA256 else ()),
-                        *((C02_RUNNER_EXECUTION_SHA256,) if C02_RUNNER_EXECUTION_SHA256 else ()))
+                        *((C02_RUNNER_EXECUTION_SHA256,) if C02_RUNNER_EXECUTION_SHA256 else ()),
+                        *((C07_RUNNER_EXECUTION_SHA256,) if C07_RUNNER_EXECUTION_SHA256 else ()))
     if result.get(CAMPAIGN_VALIDATOR) != CAMPAIGN_VALIDATOR_PIN or result.get(RUNNER) not in reviewed_runners:
         return False
     companion = blob(ref, COMPANION_WORKFLOW).decode('utf-8')
@@ -2451,15 +2452,25 @@ def c02_runner_admitted():
         blob(C02_S, C02_JUDGEMENT_PATH)))
 
 
+def c07_runner_admitted():
+    """True when the runner at C07_S is the one reviewed transition from the runner at C02_S (3D.7 K3)."""
+    return (C07_S is not None and C02_S is not None and c07_runner_transition(
+        blob(C02_S, RUNNER), blob(C07_S, RUNNER),
+        blob(C02_S, C04_PHASE_EVIDENCE_PATH), blob(C07_S, C04_PHASE_EVIDENCE_PATH)))
+
+
 @functools.lru_cache(maxsize=4)
 def consumer_sizing_descriptors(ref):
-    """Only execute one of the immutable, reviewed measurement runners: S2, S3, S4 and, once set, C06_S, C04_S and C02_S.
+    """Only execute one of the immutable, reviewed measurement runners: S2, S3, S4 and, once set, C06_S, C04_S, C02_S and C07_S.
 
     C04_S runs only when its runner is byte-equal to the one at C06_S, or, once C04_RUNNER_EXECUTION_SHA256 is set,
     is the one runner that c04_runner_transition admits (decision issues/651#issuecomment-7425773824).
     C02_S runs only when its runner is byte-equal to the one at C04_S or is the one runner that c02_runner_transition admits.
+    C07_S runs only when its runner is byte-equal to the one at C02_S or is the one runner that c07_runner_transition admits.
     """
     if (ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4) and (C06_S is None or ref != C06_S)
+            and not (C07_S is not None and C02_S is not None and ref == C07_S
+                     and (blob(ref, RUNNER) == blob(C02_S, RUNNER) or c07_runner_admitted()))
             and not (C02_S is not None and C04_S is not None and ref == C02_S
                      and (blob(ref, RUNNER) == blob(C04_S, RUNNER) or c02_runner_admitted()))):
         if (C04_S is None or ref != C04_S or C06_S is None
@@ -2815,6 +2826,67 @@ def c02_measurement_layout(head):
         return None
 
 
+def c07_active():
+    """True when the five C07 constants are all set (3D.7 K1); until then the C07 rule never applies."""
+    return (C07_S is not None and C07_RECEIPTS is not None and C07_PROVIDER_INVENTORY_SHA256 is not None
+            and C07_RUNNER_EXECUTION_SHA256 is not None and C07_COHORT_INVENTORY_SHA256 is not None)
+
+
+def c07_descends(head):
+    """True when the C07 rule applies and `head` is C07_S or a descendant of it, with C07_S a descendant of C02_S (K2)."""
+    if not c07_active() or C02_S is None or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
+        return False
+    try:
+        git('merge-base', '--is-ancestor', C02_S, C07_S)
+        git('merge-base', '--is-ancestor', C07_S, head)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    return True
+
+
+@functools.lru_cache(maxsize=8)
+def c07_measurement_layout(head):
+    """The measured maps of S4 (the extension record) and of C07_S (the shards of the two targets), or None (K4).
+
+    Returns (maps_at_s4, maps_at_c07_s), each a (shared_inputs, target_sources) pair, or None. Every non-renewable
+    input other than the runner is byte-equal at C02_S, C07_S and the head; the runner is byte-equal at C07_S and the
+    head and is the one transition c07_runner_transition admits; the head's target sources and matrices equal those
+    at C07_S; the coordinator and companion workflows, the campaign validator, the runtime launcher and the campaign
+    limits are byte-equal at C02_S, C07_S and the head. Every physical shard outside the two targets keeps its name
+    and descriptor, and the two targets keep their shard names, each descriptor following its source. No cut change
+    and no companion row change is admitted.
+    """
+    try:
+        if not c07_descends(head) or not c02_descends(head):
+            return None
+        at_s4, at_c02, at_s, current = (proof_tree(ref) for ref in (CONSUMER_S4, C02_S, C07_S, head))
+        if (at_c02[2][0].get(RUNNER) != C02_RUNNER_EXECUTION_SHA256 or at_s[2][0].get(RUNNER) != C07_RUNNER_EXECUTION_SHA256
+                or current[2][0].get(RUNNER) != C07_RUNNER_EXECUTION_SHA256 or not c07_runner_admitted()):
+            return None
+        if any(len({tree[2][0].get(path) for tree in (at_c02, at_s, current)}) != 1 for path in NON_RENEWABLE if path != RUNNER):
+            return None
+        if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
+            return None
+        for path in (*C04_UNCHANGED_FILES, COMPANION_WORKFLOW):
+            if len({blob(ref, path) for ref in (C02_S, C07_S, head)}) != 1:
+                return None
+        if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C02_S, C07_S, head)}) != 1:
+            return None
+        if len({tuple(sorted(campaign_limits_at(ref).items())) for ref in (C02_S, C07_S, head)}) != 1:
+            return None
+        before, after = consumer_sizing_descriptors(C02_S), consumer_sizing_descriptors(C07_S)
+        live = consumer_descriptors_at(head, workflow)
+        changed = set(C06_TARGET_PATHS)
+        kept = {name for name, path in at_c02[4].items() if path not in changed}
+        if (before.keys() != after.keys() or at_c02[4].keys() != at_s[4].keys() or after != live
+                or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
+                or any(before[name] != after[name] for name in kept)):
+            return None
+        return at_s4[2], at_s[2]
+    except BRIDGE_ERRORS:
+        return None
+
+
 # Canonical {physical name: same-target hosted_complete evidence} from the
 # 35 authenticated S2/S3/S4 receipts. This pin is independent of estimates.
 CONSUMER_PROVIDER_INVENTORY_SHA256 = '8bfc26bd3ac24dba2737fef85937556397c36713cf1ec4e5cbfe801df46c97a7'
@@ -2856,10 +2928,17 @@ def c02_receipts():
     return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **(C02_RECEIPTS or {})}
 
 
-def consumer_receipt_inventory(config, paths, c06=False, c04=False, c02=False):
+def c07_receipts():
+    """Receipt digests of a head under the C07 rule: the extension's S4 receipt and the shards measured at C07_S (K5)."""
+    return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **(C07_RECEIPTS or {})}
+
+
+def consumer_receipt_inventory(config, paths, c06=False, c04=False, c02=False, c07=False):
     """Match each measured name to its original source and unique provider archive."""
-    receipts = c02_receipts() if c02 else c04_receipts() if c04 else c06_receipts() if c06 else CONSUMER_RECEIPTS
-    inventory_sha256 = (C02_PROVIDER_INVENTORY_SHA256 if c02 else C04_PROVIDER_INVENTORY_SHA256 if c04
+    receipts = (c07_receipts() if c07 else c02_receipts() if c02 else c04_receipts() if c04
+                else c06_receipts() if c06 else CONSUMER_RECEIPTS)
+    inventory_sha256 = (C07_PROVIDER_INVENTORY_SHA256 if c07 else C02_PROVIDER_INVENTORY_SHA256 if c02
+                        else C04_PROVIDER_INVENTORY_SHA256 if c04
                         else C06_PROVIDER_INVENTORY_SHA256 if c06 else CONSUMER_PROVIDER_INVENTORY_SHA256)
     inventory = {}
     for path in paths:
@@ -2905,16 +2984,21 @@ def consumer_timing_within_limits(observed, estimated, workers):
     return 0 < observed <= min(2650, estimated) and estimated <= 2650 and workers in (1, 2)
 
 
-def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None, c04=None, c02=None):
+def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None, c04=None, c02=None, c07=None):
     """Link a consumer shard's timing to its receipt. `c06` is c06_measurement_layout(head) for a head that descends from S.
 
     A shard measured at S (a key of C06_RECEIPTS) is linked through S's maps, S as the context and timing source and its
     own receipt. The extension keeps its S4 context, maps and receipt, which the same layout supplies.
     `c04` is c04_measurement_layout(head) under the C04 rule: a shard in C04_RECEIPTS links the same way through C04_S (K5).
     `c02` is c02_measurement_layout(head) under the C02 rule: a shard in C02_RECEIPTS links through C02_S (K6).
+    `c07` is c07_measurement_layout(head) under the C07 rule: a shard in C07_RECEIPTS links through C07_S (K6).
     """
     receipts, source, expected = CONSUMER_RECEIPTS, CONSUMER_S4, consumer_sizing_source(shard)
-    if c02 is not None:
+    if c07 is not None:
+        maps = c07[1] if shard in C07_RECEIPTS else c07[0]
+        if shard in C07_RECEIPTS:
+            receipts, source, expected = C07_RECEIPTS, C07_S, C07_S
+    elif c02 is not None:
         maps = c02[1] if shard in C02_RECEIPTS else c02[0]
         if shard in C02_RECEIPTS:
             receipts, source, expected = C02_RECEIPTS, C02_S, C02_S
@@ -3014,6 +3098,7 @@ class AdditiveBridge(NamedTuple):
     c06: bool = False
     c04: bool = False
     c02: bool = False
+    c07: bool = False
 
 
 def consumer_runner_transition(prior, measured):
@@ -3234,6 +3319,21 @@ C02_JUDGEMENT_PATH = 'src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/Consum
 # strictly between them, besides the cuts after the last cut at C04_S.
 C02_SPLIT_TARGET = 'consumer-judgement'
 C02_SPLIT_SPAN = (28032, 29924)
+# The C07 re-measurement of the two consumer targets that c07-verifier changes (issue 810, items/810/plan-c07-run.md
+# 3D.7 K1). C07_S is the full SHA of the source commit the shards were measured at; C07_RECEIPTS maps each shard of
+# the two targets to its receipt digest, computed as C02_RECEIPTS is; C07_PROVIDER_INVENTORY_SHA256 is the digest of
+# the canonical inventory of those shards and consumer-repeat-extension; C07_RUNNER_EXECUTION_SHA256 is
+# execution_runner() of the runner at C07_S and C07_COHORT_INVENTORY_SHA256 the inventory digest of the three
+# ConsumerPhaseEvidence typed cohorts at C07_S. While any of the five is None the C07 rule never applies and every
+# head is judged as before. The one runner transition it admits is from the runner at C02_S to the runner at C07_S,
+# which differs from it in the six cohort hash values only; the cuts, the shard names and the companion workflow do
+# not change.
+C07_S = None
+C07_RECEIPTS = None
+C07_PROVIDER_INVENTORY_SHA256 = None
+C07_RUNNER_EXECUTION_SHA256 = None
+C07_COHORT_INVENTORY_SHA256 = None
+C07_RUNNER_CITATIONS = ('items/810/plan-c07-run.md', 'issues/810#issuecomment-7466001297')
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -3494,6 +3594,46 @@ def historical_c02_runner():
     return runner_literals(blob(C02_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
 
 
+def c07_runner_transition(prior, measured, prior_target, measured_target):
+    """True only when `measured` (the runner at C07_S) differs from `prior` (the runner at C02_S) in the places 3D.7 K3 admits.
+
+    With TARGETS and PRIMARY_CUTS masked as c04_runner_transition masks them, the two runners are byte-equal after the
+    six cohort hash values are masked; the values at C02_S are the SHA-256 of ConsumerPhaseEvidence.cs at C02_S and
+    C02_COHORT_INVENTORY_SHA256, and those at C07_S the SHA-256 of that file at C07_S and C07_COHORT_INVENTORY_SHA256;
+    TARGETS and PRIMARY_CUTS are unchanged; and the execution hashes equal C02_RUNNER_EXECUTION_SHA256 and
+    C07_RUNNER_EXECUTION_SHA256. Any other difference admits no transition.
+    """
+    try:
+        if (C07_RUNNER_EXECUTION_SHA256 is None or C07_COHORT_INVENTORY_SHA256 is None
+                or C02_RUNNER_EXECUTION_SHA256 is None or C02_COHORT_INVENTORY_SHA256 is None
+                or digest(execution_runner(prior)) != C02_RUNNER_EXECUTION_SHA256
+                or digest(execution_runner(measured)) != C07_RUNNER_EXECUTION_SHA256):
+            return False
+        masks = {'TARGETS', 'PRIMARY_CUTS'}
+        old_tables, old_bytes = runner_literals(prior, mask_names=masks)
+        new_tables, new_bytes = runner_literals(measured, mask_names=masks)
+        old, old_values = c04_cohort_masked(old_bytes)
+        new, new_values = c04_cohort_masked(new_bytes)
+        expect = lambda source, inventory: [(name, key, value) for name in C06_COHORT_LITERALS
+                                           for key, value in (('source', source), ('inventory', inventory))]
+        return (old == new and len(old_values) == 6 and len(new_values) == 6
+                and old_tables['TARGETS'] == new_tables['TARGETS'] and old_tables['PRIMARY_CUTS'] == new_tables['PRIMARY_CUTS']
+                and old_values == expect(digest(prior_target), C02_COHORT_INVENTORY_SHA256)
+                and new_values == expect(digest(measured_target), C07_COHORT_INVENTORY_SHA256))
+    except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError, IndexError):
+        return False
+
+
+@functools.cache
+def historical_c07_runner():
+    """Prove the transition from the C02_S runner to the one at C07_S once; return C07_S's reviewed executable bytes."""
+    if (C02_S is None or C07_S is None or not c07_runner_transition(
+            blob(C02_S, RUNNER), blob(C07_S, RUNNER),
+            blob(C02_S, C04_PHASE_EVIDENCE_PATH), blob(C07_S, C04_PHASE_EVIDENCE_PATH))):
+        raise ValueError('unreviewed C07 runner transition')
+    return runner_literals(blob(C07_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
+
+
 @functools.cache
 def historical_consumer_runner():
     """Prove the immutable measured lineage once; return its reviewed executable bytes."""
@@ -3542,6 +3682,7 @@ def additive_bridge(head, entry):
             if entry == CONSUMER_BRIDGE:
                 git('merge-base', '--is-ancestor', CONSUMER_S4, head)
                 consumer_runner_matches = head_bytes == (
+                    historical_c07_runner() if c07_descends(head) else
                     historical_c02_runner() if c02_descends(head) else
                     historical_c04_runner() if c04_runner_head(head) else
                     historical_c06_runner() if c06_descends(head) else historical_consumer_runner())
@@ -3570,13 +3711,15 @@ def additive_bridge(head, entry):
             return AdditiveBridge(paths, citations, proof, config_matches, layout_matches, consumer_runner_matches,
                                   entry == CONSUMER_BRIDGE and c06_descends(head),
                                   entry == CONSUMER_BRIDGE and c04_runner_head(head),
-                                  entry == CONSUMER_BRIDGE and c02_descends(head))
+                                  entry == CONSUMER_BRIDGE and c02_descends(head),
+                                  entry == CONSUMER_BRIDGE and c07_descends(head))
     except BRIDGE_ERRORS:
         pass
     return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches,
                           entry == CONSUMER_BRIDGE and c06_descends(head),
                           entry == CONSUMER_BRIDGE and c04_runner_head(head),
-                          entry == CONSUMER_BRIDGE and c02_descends(head))
+                          entry == CONSUMER_BRIDGE and c02_descends(head),
+                          entry == CONSUMER_BRIDGE and c07_descends(head))
 
 
 @functools.cache
@@ -3596,7 +3739,7 @@ def renewable_basis_citation_sets(bridge_citations, c06):
     return (base, C06_ASSESSMENT_CITATIONS) if c06 else (base,)
 
 
-def consumer_runner_citations(c06, c04, c02=False):
+def consumer_runner_citations(c06, c04, c02=False, c07=False):
     citations = ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
     if c06 or c04:
         citations = (*citations, *C06_RUNNER_CITATIONS)
@@ -3604,6 +3747,8 @@ def consumer_runner_citations(c06, c04, c02=False):
         citations = (*citations, *C04_RUNNER_CITATIONS)
     if c02:
         citations = (*citations, *C02_RUNNER_CITATIONS)
+    if c07:
+        citations = (*citations, *C07_RUNNER_CITATIONS)
     return tuple(dict.fromkeys(citations))
 
 
@@ -3626,6 +3771,7 @@ def renewal_citations(head):
     c06 = is_consumer and c06_descends(resolved)
     c04 = is_consumer and c04_runner_head(resolved)
     c02 = is_consumer and c02_descends(resolved)
+    c07 = is_consumer and c07_descends(resolved)
     bridge_citations = ADDITIVE_BASIS_CITATIONS.get(keys, ())
     return {
         'active_bridge': {'keys': list(keys), 'prior': prior},
@@ -3636,7 +3782,7 @@ def renewal_citations(head):
         'renewable_shared_input_citation_sets': [
             list(citations) for citations in renewable_basis_citation_sets(bridge_citations, c06)
         ],
-        'runner_citations': list(consumer_runner_citations(c06, c04, c02)) if is_consumer else [],
+        'runner_citations': list(consumer_runner_citations(c06, c04, c02, c07)) if is_consumer else [],
     }
 
 
@@ -3664,7 +3810,10 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
                 if bridge.c02:
                     # Under the C02 transition the pin is the runner at C02_S, and the basis also cites this plan and its decision.
                     pin = C02_RUNNER_EXECUTION_SHA256
-                citations = consumer_runner_citations(bridge.c06, bridge.c04, bridge.c02)
+                if bridge.c07:
+                    # Under the C07 transition the pin is the runner at C07_S, and the basis also cites this plan and its decision.
+                    pin = C07_RUNNER_EXECUTION_SHA256
+                citations = consumer_runner_citations(bridge.c06, bridge.c04, bridge.c02, bridge.c07)
                 if (item is None or item['current_sha256'] != pin or current.get(path) != pin
                         or not all(any(c in line for line in item['basis']) for c in citations)):
                     return {'unaccounted_inputs'}
@@ -3730,13 +3879,16 @@ def validate(config, shared, targets, source, matrix, head=None):
     c06 = consumer_bridge and c06_descends(head)
     c04 = consumer_bridge and c04_descends(head)
     c02 = consumer_bridge and c02_descends(head)
+    c07 = consumer_bridge and c07_descends(head)
     if consumer_bridge:
         # A head that descends from C06_S is linked through the two maps of c06_measurement_layout, one that also
         # descends from C04_S through those of c04_measurement_layout, and one that also descends from C02_S through
-        # those of c02_measurement_layout; any other head as before.
-        consumer_layout = (c02_measurement_layout(head) if c02 else c04_measurement_layout(head) if c04
+        # those of c02_measurement_layout, and one that also descends from C07_S through those of c07_measurement_layout;
+        # any other head as before.
+        consumer_layout = (c07_measurement_layout(head) if c07 else c02_measurement_layout(head) if c02
+                           else c04_measurement_layout(head) if c04
                            else c06_measurement_layout(head) if c06 else consumer_measurement_layout(head))
-        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths, c06, c04, c02):
+        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths, c06, c04, c02, c07):
             reasons.add('missing_measurement')
     if bridge is not None and not bridge.layout_matches:
         reasons.add('missing_measurement')
@@ -3886,13 +4038,15 @@ def validate(config, shared, targets, source, matrix, head=None):
                                 or record['evidence'][:len(prior_evidence)] != prior_evidence):
                             reasons.add('missing_measurement')
                     reasons.update(provenance_errors(context, shared, targets, path, shard, proof_head, proof_context))
-                    if consumer_bridge and shard in (c02_receipts() if c02 else c04_receipts() if c04 else c06_receipts() if c06 else CONSUMER_RECEIPTS):
+                    if consumer_bridge and shard in (c07_receipts() if c07 else c02_receipts() if c02 else c04_receipts() if c04
+                                                     else c06_receipts() if c06 else CONSUMER_RECEIPTS):
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')
                         if not consumer_timing_linked(consumer_layout if not c06 else None, context, shard, path, proof_record,
                                                       item, timing, baseline, consumer_layout if c06 and not c04 else None,
                                                       consumer_layout if c04 and not c02 else None,
-                                                      consumer_layout if c02 else None):
+                                                      consumer_layout if c02 and not c07 else None,
+                                                      consumer_layout if c07 else None):
                             reasons.add('missing_measurement')
                     elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
@@ -3988,13 +4142,13 @@ def check(base, head, qualification):
             shape(config)
             if config['schema_version'] == 2 and active_additive_bridge(head) == CONSUMER_BRIDGE:
                 paths = [workflow.TARGETS[key][0] for key in CONSUMER_BRIDGE[1]]
-                if not consumer_receipt_inventory(config, paths, c06_descends(head), c04_descends(head), c02_descends(head)):
+                if not consumer_receipt_inventory(config, paths, c06_descends(head), c04_descends(head), c02_descends(head), c07_descends(head)):
                     provider_errors.add('missing_measurement')
             numeric_errors = numeric_schema_errors(config)
             if numeric_errors:
                 return {'status': 'rejected', 'reasons': sorted(provider_errors | numeric_errors)}
         except DuplicateJSONKey as error:
-            reason = 'missing_measurement' if error.key in {**CONSUMER_RECEIPTS, **C06_RECEIPTS, **(C04_RECEIPTS or {}), **(C02_RECEIPTS or {})} else 'invalid_input'
+            reason = 'missing_measurement' if error.key in {**CONSUMER_RECEIPTS, **C06_RECEIPTS, **(C04_RECEIPTS or {}), **(C02_RECEIPTS or {}), **(C07_RECEIPTS or {})} else 'invalid_input'
             return {'status': 'rejected', 'reasons': [reason]}
         except FileNotFoundError:
             pass
@@ -4048,6 +4202,11 @@ def exact_timing_pairs(path):
         pairs = (*pairs, (CONSUMER_RUNNER_EXECUTION_SHA256, C02_RUNNER_EXECUTION_SHA256),
                  (C06_RUNNER_EXECUTION_SHA256, C02_RUNNER_EXECUTION_SHA256),
                  (C04_RUNNER_EXECUTION_SHA256, C02_RUNNER_EXECUTION_SHA256))
+    if path == RUNNER and C07_RUNNER_EXECUTION_SHA256:
+        pairs = (*pairs, (CONSUMER_RUNNER_EXECUTION_SHA256, C07_RUNNER_EXECUTION_SHA256),
+                 (C06_RUNNER_EXECUTION_SHA256, C07_RUNNER_EXECUTION_SHA256),
+                 (C04_RUNNER_EXECUTION_SHA256, C07_RUNNER_EXECUTION_SHA256),
+                 (C02_RUNNER_EXECUTION_SHA256, C07_RUNNER_EXECUTION_SHA256))
     return pairs
 
 

@@ -7,10 +7,11 @@ using Parchwell.Verifier.Common.Scenario;
 namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
-/// Builds the verifier's plan for C03, C10, C01, C18, C02, C06 or C04 from the packaged scenario files: the effective settings each member must have
-/// registered, and the completion deadline. The subject carries the configuration's replaced setting; the witness runs the baseline, except in C02, whose
-/// definition states that every member runs the configuration's replacements (ADR-022 Amendment 2, "Group settings"), so its witness expects the subject's settings. C10 and C01 add the subject's kill count; C18 adds the subject's shutdown mode.
+/// Builds the verifier's plan for C03, C10, C01, C18, C02, C06, C07 or C04 from the packaged scenario files: the effective settings each member must have
+/// registered, and the completion deadline. The subject carries the configuration's replaced setting; the witness runs the baseline, except in C02 and C07, whose
+/// definitions state that every member runs the configuration's replacements (ADR-022 Amendment 2, "Group settings"), so their witnesses expect the subject's settings. C10 and C01 add the subject's kill count; C18 adds the subject's shutdown mode.
 /// C06 adds the shutdown mode, its two subject instances and its member window, and holds every member to its <c>debug</c> contexts and, in C1, to its static <c>group.instance.id</c>.
+/// C07 has C06's two subject instances, shutdown mode and member window and adds the two overlap values of its consumer-verify run (the second instance is the overlap, not a successor).
 /// C04 adds its subject instances (three in C0, each with the kill count, one in C1) and the scenario's window, which bounds each member's counted rebalance events, and holds every member to its <c>debug</c> contexts.
 /// </summary>
 internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions options, ScenarioLoadOptions loadOptions, string root) : IConsumerVerificationPlanSource
@@ -20,7 +21,7 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
     public bool TryGetPlan(string scenarioId, string configurationId, out ConsumerVerificationPlan? plan)
     {
         plan = null;
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C06" or "C04") || configurationId is not ("C0" or "C1")) return false;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C06" or "C07" or "C04") || configurationId is not ("C0" or "C1")) return false;
         try
         {
             var loader = new ScenarioLoader(new FileSystemScenarioSource(root), Options.Create(loadOptions));
@@ -47,7 +48,8 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
                     processing.CompletionDeadlineMs, subject, witness, null, null, null, instances, null, null, debug, null, processing.WindowMs)
                 : processing.Stops.TryGetValue(configurationId, out ConsumerStopDeclaration? stop)
                 ? new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness, null, null, stop.ShutdownMode,
-                    instances, membership?.SubjectInstanceId, membership?.WitnessInstanceId, debug, instances == 2 ? processing.WindowMs : null)
+                    instances, membership?.SubjectInstanceId, membership?.WitnessInstanceId, debug, instances == 2 ? processing.WindowMs : null, null,
+                    ConsumerPlanValidation.IsOverlapScenario(scenarioId) ? options.ConsumerOverlapConfirmed : null, ConsumerPlanValidation.IsOverlapScenario(scenarioId) ? OverlapStarted(options) : null)
                 : processing.KillCounts.TryGetValue(configurationId, out int killCount)
                 ? new ConsumerVerificationPlan(killCount, processing.CompletionDeadlineMs, subject, witness, null, null)
                 : new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness,
@@ -61,6 +63,11 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
             return false;
         }
     }
+
+    /// <summary>The overlap Job's apply time as the verify run was given it, or null when it was not given or does not parse; the host options validator rejects the latter.</summary>
+    private static DateTimeOffset? OverlapStarted(VerifierHostOptions options) =>
+        DateTimeOffset.TryParseExact(options.ConsumerOverlapStartedUtc, ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"], System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out DateTimeOffset value) ? value : null;
 }
 
 /// <summary>Registers the three Kafka roles a consumer scenario declares, so its scenario resolves in a verifier process.</summary>
