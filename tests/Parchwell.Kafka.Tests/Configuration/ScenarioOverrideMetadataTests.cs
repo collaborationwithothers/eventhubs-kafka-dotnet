@@ -38,7 +38,12 @@ public sealed class ScenarioOverrideMetadataTests
                 AssertNewEntry(setting, "heartbeat.interval.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.EnrichmentConsumer, "C02", 1, 3_600_000, inventories: ["C02", "C08"]);
                 Assert.Equal(["C08"], setting.OmissionInventoryIds);
             },
-            setting => AssertNewEntry(setting, "partition.assignment.strategy", KafkaScenarioOverrideValueKind.Omission, KafkaClientRole.EnrichmentConsumer, "C08", 0, 0),
+            setting =>
+            {
+                AssertNewEntry(setting, "partition.assignment.strategy", KafkaScenarioOverrideValueKind.String, KafkaClientRole.EnrichmentConsumer, "C07", 0, 0,
+                    allowed: ["cooperative-sticky"], inventories: ["C07", "C08"]);
+                Assert.Equal(["C08"], setting.OmissionInventoryIds);
+            },
             setting => AssertNewEntry(setting, "max.poll.interval.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.EnrichmentConsumer, "C03", 1, 86_400_000),
             setting => AssertNewEntry(setting, "enable.auto.offset.store", KafkaScenarioOverrideValueKind.Boolean, KafkaClientRole.EnrichmentConsumer, "C10", 0, 1),
             setting =>
@@ -67,7 +72,7 @@ public sealed class ScenarioOverrideMetadataTests
             },
             setting => AssertNewEntry(setting, "acks", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "B06", -1, 1000),
             setting => AssertNewEntry(setting, "linger.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "B07", 0, 900_000));
-        Assert.All(settings.Where(setting => setting.Key is not ("connections.max.idle.ms" or "session.timeout.ms" or "heartbeat.interval.ms")), setting => Assert.Empty(setting.OmissionInventoryIds));
+        Assert.All(settings.Where(setting => setting.Key is not ("connections.max.idle.ms" or "session.timeout.ms" or "heartbeat.interval.ms" or "partition.assignment.strategy")), setting => Assert.Empty(setting.OmissionInventoryIds));
     }
 
     [Theory]
@@ -343,6 +348,29 @@ public sealed class ScenarioOverrideMetadataTests
         var exception = Assert.Throws<ArgumentException>(() => new KafkaScenarioOverrideSetting("connections.max.idle.ms", 0, int.MaxValue,
             [KafkaClientRole.LoadGenProducer], ["A04"], omissions, [new(new Uri("https://example.com/configuration"), "v1")]));
         Assert.Equal("omissionInventoryIds", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("default")]
+    [InlineData("empty")]
+    [InlineData("not_subset")]
+    public void Given_InvalidOmissionIds_When_ConstructingStringWithOmission_Then_Rejects(string invalid)
+    {
+        ImmutableArray<string> omissions = invalid == "default" ? default : invalid == "empty" ? [] : ["C09"];
+        var exception = Assert.Throws<ArgumentException>(() => new KafkaScenarioOverrideSetting("partition.assignment.strategy", ["cooperative-sticky"],
+            [KafkaClientRole.EnrichmentConsumer], ["C07", "C08"], omissions, [new(new Uri("https://example.com/configuration"), "v1")]));
+        Assert.Equal("omissionInventoryIds", exception.ParamName);
+    }
+
+    [Fact]
+    public void Given_OmissionOnlyEntry_When_Constructing_Then_IsOmissionKindWithNoValueBounds()
+    {
+        var setting = new KafkaScenarioOverrideSetting("partition.assignment.strategy", [KafkaClientRole.EnrichmentConsumer], ["C08"],
+            [new(new Uri("https://example.com/configuration"), "v1")]);
+        Assert.Equal(KafkaScenarioOverrideValueKind.Omission, setting.ValueKind);
+        Assert.Equal(0, setting.Minimum);
+        Assert.Equal(0, setting.Maximum);
+        Assert.Equal(["C08"], setting.InventoryIds);
     }
 
     [Fact]

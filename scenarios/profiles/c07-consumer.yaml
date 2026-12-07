@@ -1,0 +1,21 @@
+schema_version: 1
+id: c07-consumer
+seed: 1407
+tenants:
+  - {id: tenant01, weight: 1}
+documents_per_burst: 2000
+payloads:
+  uploaded:
+    - {size_bytes: 1024, weight: 1}
+  ocr-started:
+    - {size_bytes: 1024, weight: 1}
+  ocr-finished:
+    - {size_bytes: 1024, weight: 1}
+  classified:
+    - {size_bytes: 1024, weight: 1}
+  indexed:
+    - {size_bytes: 1024, weight: 1}
+stages:
+  - {id: burst30, offered_attempts_per_second: 30, duration_seconds: 240}
+consumer:
+  processing_delay_ms: 100
