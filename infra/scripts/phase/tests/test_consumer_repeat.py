@@ -456,7 +456,7 @@ class ConsumerRepeatTests(unittest.TestCase):
             self.assert_repeat_skipped(repeat, 'consumer_repeat_not_counted')
 
     def test_every_consumer_scenario_applies_the_rule(self):
-        for scenario in ('C01', 'C03', 'C10', 'C18'):
+        for scenario in ('C01', 'C03', 'C10', 'C18', 'C02'):
             with self.subTest(scenario):
                 self.setUp()
                 self.as_scenario(scenario)
@@ -629,11 +629,12 @@ class StopFake(Fake):
 class C18StopTests(unittest.TestCase):
     """The stop step of a C18 repeat (plan c18-workflow-verifier 3.2). One repeat runs; the clock, the watch and the delete wait are fakes."""
     main, name, apply, wait = (ConsumerRepeatTests.main, ConsumerRepeatTests.name, ConsumerRepeatTests.apply, ConsumerRepeatTests.wait)
+    SCENARIO = 'C18'
 
     def setUp(self):
-        ConsumerRepeatTests.setUp(self)  # a prepared consumer phase; its scenario is then set to C18
+        ConsumerRepeatTests.setUp(self)  # a prepared consumer phase; its scenario is then set to SCENARIO
         state = json.loads((self.private / 'phase.json').read_text())
-        state['scenario'] = 'C18'
+        state['scenario'] = self.SCENARIO
         (self.private / 'phase.json').write_text(json.dumps(state))
         self.fake = StopFake(self)
         self.subject = self.name('consumer-subject', 1)
@@ -902,6 +903,11 @@ class C06Fake(StopFake):
                 raise code  # the command itself failed to run
             return code
         return super().__call__(instance, args, seconds, output, maximum)
+
+
+class C02StopTests(C18StopTests):
+    """Plan c02-run T3-2: a C02 repeat takes C18's stop step unchanged, so every C18 expectation holds with C02 as the scenario."""
+    SCENARIO = 'C02'
 
 
 class C06SuccessorTests(unittest.TestCase):
@@ -1238,10 +1244,12 @@ class C06SuccessorTests(unittest.TestCase):
     def test_worst_case_sums_and_reserve(self):
         self.assertEqual((5042, 5042, 5042), tuple(consumer_repeat.worst_case_seconds(name) for name in ('C01', 'C03', 'C10')))
         self.assertEqual(5097, consumer_repeat.worst_case_seconds('C18'))
+        self.assertEqual(5097, consumer_repeat.worst_case_seconds('C02'))
         worst = consumer_repeat.worst_case_seconds('C06')
         self.assertEqual(6541, worst)
         self.assertEqual(-(-worst // 100) * 100, consumer_repeat.C06_REPEAT_RESERVE_SECONDS)
         self.assertEqual((7200, 5100), consumer_repeat.budget('C18'))
+        self.assertEqual((7200, 5100), consumer_repeat.budget('C02'))
         self.assertEqual((7200, 5100), consumer_repeat.budget('C01'))
 
     # Every path that appends records for a C06 repeat appends the same seven.
@@ -1709,7 +1717,7 @@ class C04InstanceTests(unittest.TestCase):
         self.assertEqual((12000, 9200), consumer_repeat.budget('C04', 'C0'))
         self.assertEqual((7200, 5100), consumer_repeat.budget('C04', 'C1'))
         self.assertEqual((9400, 6600), consumer_repeat.budget('C06', 'C1'))
-        for name in ('C01', 'C03', 'C10', 'C18'):
+        for name in ('C01', 'C03', 'C10', 'C18', 'C02'):
             self.assertEqual((7200, 5100), consumer_repeat.budget(name))
 
     def test_c04_phase_budget_starts_a_repeat_only_with_the_reserve_left(self):

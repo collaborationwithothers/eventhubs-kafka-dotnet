@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C03, C04, C06, C10, C18) with a subject and a witness member Job per repeat.
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C10, C18) with a subject and a witness member Job per repeat.
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -57,8 +57,8 @@ LIST_LIMIT = 1000
 WAIT_MARGIN_SECONDS = 90
 COLLECT_SECONDS = 210
 RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
-# C18 and C06 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2.
-STOP_SCENARIOS = ("C18", "C06")
+# C18, C06 and C02 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2.
+STOP_SCENARIOS = ("C18", "C06", "C02")
 # C06 only (S4b to S4d): after the stop, the first subject instance's Job is replaced by a successor Job with the same name.
 SUCCESSOR_SCENARIOS = ("C06",)
 # C04 in phase C0 only (docs/operations/consumer-workflow.md "C04 C0 repeat"): the subject runs as SUBJECT_INSTANCES sequential instances. Every
@@ -143,7 +143,7 @@ def worst_case_seconds(scenario, phase="C0"):
     """The configured worst case of one repeat, from command bounds: every step takes its maximum.
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
-    Run as a script, this module prints the sums for C01, C18, C06 and C04; docs/operations/consumer-workflow.md records them.
+    Run as a script, this module prints the sums for C01, C18, C06, C04 and C02; docs/operations/consumer-workflow.md records them.
     The C04 sum is the C0 repeat. A C04 C1 repeat is a C01 repeat plus the pause thread, which runs beside the load generator (phase="C1"). The sum does not count the 30 s command bound
     of the pod read before the start line, because the plan fixes the sum (plan c04-redesign 3.7 P4); with it a C1 repeat is 30 s longer, still within the reserve.
     For C04 phase C0 it does not count the 30 s command bound of each end-confirmation
@@ -1297,6 +1297,6 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06", "C04"):
+    for name in ("C01", "C18", "C06", "C04", "C02"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
     print(f"C04 C1 worst_case_seconds={worst_case_seconds('C04', phase='C1')}")

@@ -309,10 +309,10 @@ class Transfer:
             source.unlink(missing_ok=True)
             back.unlink(missing_ok=True)
 
-CONSUMER_SCENARIOS = ('C01', 'C03', 'C04', 'C06', 'C10', 'C18')
+CONSUMER_SCENARIOS = ('C01', 'C02', 'C03', 'C04', 'C06', 'C10', 'C18')
 # C18 and C06 stop their subject by deleting its pod. C06 then replaces it by a successor Job with the same name (plan c06-run 3B.6): the successor
 # has its own `consumer-successor` record, whose Job is the subject Job, and its evidence is collected into "<subject job>.successor".
-STOP_SCENARIOS = ('C06', 'C18')
+STOP_SCENARIOS = ('C02', 'C06', 'C18')
 SUCCESSOR_SCENARIOS = ('C06',)
 # C04 in phase C0 runs its subject as three sequential instances that each kill themselves (plan c04-run 3C.6). Instance 1 is the `consumer-subject`
 # record. Instances 2 and 3 have their own `consumer-instance-<k>` records, whose Job is the subject Job, and their evidence is collected into
@@ -1731,7 +1731,7 @@ POD_STOP_KEYS = frozenset({'schema_version', 'dialect', 'pod', 'pod_uid', 'node'
                            'watch_started', 'watch_events', 'watch_malformed', 'terminated', 'terminated_received_at',
                            'deleted_received_at', 'log_stream_started', 'failure_line_reason'})
 POD_STOP_DIALECT_KEYS = {'c18_pod_stop': POD_STOP_KEYS, 'c06_pod_stop': POD_STOP_KEYS | {'end_confirmed_at'}}
-POD_STOP_DIALECTS = {'C18': 'c18_pod_stop', 'C06': 'c06_pod_stop'}  # each stop scenario writes exactly one dialect
+POD_STOP_DIALECTS = {'C18': 'c18_pod_stop', 'C06': 'c06_pod_stop', 'C02': 'c18_pod_stop'}  # each stop scenario writes exactly one dialect
 POD_STOP_TERMINATED_KEYS = frozenset({'exit_code', 'signal', 'reason', 'started_at', 'finished_at'})
 
 
@@ -2324,7 +2324,7 @@ def manifest_run(phase, identity):
     """Use the frozen phase identifier for batch-wide configuration identity."""
     scenario = phase.get('scenario')
     allowed = {'A01': ('probe', 'C0', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
-               'C01': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C18': ('C0', 'C1'),
+               'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C18': ('C0', 'C1'),
                'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',),
                'idle-observation': ('idle-observation',), 'ledger-batch': ('ledger-batch',)}
     if scenario not in allowed or phase.get('phase') not in allowed[scenario] or phase['phase'] != identity['phase']:
@@ -2333,7 +2333,7 @@ def manifest_run(phase, identity):
     if diagnostic and (scenario != 'B10' or phase['phase'] != 'C1' or phase.get('purpose') != 'diagnostic_trial' or phase.get('run_kind') != 'smoke'):
         raise InvalidArchiveConfig()
     prefix = ('b10d' if diagnostic else {'A01': 'a01', 'B04': 'b04', 'B10': 'b10',
-              'C01': 'c01', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C10': 'c10', 'C18': 'c18', 'probe-batch': 'probe',
+              'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C10': 'c10', 'C18': 'c18', 'probe-batch': 'probe',
               'probe-batch-2': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
     if identity['run_id'] != f"{prefix}-{identity['github_run_id']}-{identity['github_run_attempt']}":
         raise InvalidArchiveConfig()

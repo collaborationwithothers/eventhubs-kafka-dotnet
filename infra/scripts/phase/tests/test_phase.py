@@ -1589,7 +1589,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan consumer-jobs T5
     def test_validate_scenario_admits_consumer_scenarios(self):
-        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 2), ('c03', 2)):
+        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 0), ('C05', 2), ('c03', 2)):
             with self.subTest(scenario=selected), patch.dict(os.environ, {'PARCHWELL_SCENARIO': selected}):
                 self.assertEqual(expected, self.main('validate-scenario'))
 
@@ -1613,7 +1613,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     def test_allow_images_for_consumer_scenarios_needs_three_digests(self):
         enrichment = BATCH_DIGESTS['enrichment']
         cases = [('C03', enrichment, True), ('C03', '', False), ('C03', None, False), ('C03', 'sha256:' + 'a' * 63, False),
-                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
+                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('C02', enrichment, True), ('C02', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
         for selected, value, allowed in cases:
             with self.subTest(scenario=selected, enrichment=value):
                 self.output_file.write_text('')
@@ -1682,11 +1682,11 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job, and c06-run 3C.1 for the C06 verify Job
     def test_consumer_values_carry_no_consumer_subject_keys(self):
-        for selected in ('C01', 'C03', 'C10', 'C18', 'C06'):
+        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02'):
             for mode in ('start-line', 'loadgen', 'verify'):
                 with self.subTest(scenario=selected, mode=mode):
                     self.prepare_consumer_values(selected)
-                    carries = selected in ('C18', 'C06') and mode == 'verify'
+                    carries = selected in ('C18', 'C06', 'C02') and mode == 'verify'
                     if carries:
                         self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
                                              'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
@@ -2461,6 +2461,16 @@ class RequireRehearsalTests(unittest.TestCase):
     def test_a_later_matching_run_is_found_after_a_nonmatching_one(self):
         code, output, _ = self.run_gate('C04', {'workflow_runs': [self.run_record(display_title='Rehearsal C01'), self.run_record(id=7, display_title='Rehearsal C04')]})
         self.assertEqual((0, 'rehearsal_gate=pass run=7\n'), (code, output))
+
+    # Plan c02-run T3-3
+    def test_c02_needs_a_rehearsal_titled_for_c02(self):
+        code, output, _ = self.run_gate('C02', {'workflow_runs': [self.run_record(display_title='Rehearsal C02')]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
+        for runs in ([], [self.run_record(display_title='Rehearsal C18')]):
+            with self.subTest(runs=runs):
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C02', {'workflow_runs': runs})[:2])
+        code, output, _ = self.run_gate('C02', error=urllib.error.URLError('synthetic'))
+        self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
 
     def test_empty_run_list_fails(self):
         self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C03', {'workflow_runs': []})[:2])
