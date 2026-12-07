@@ -2447,7 +2447,8 @@ def c02_runner_admitted():
     """True when the runner at C02_S is the one reviewed transition from the runner at C04_S (3D.7 K3)."""
     return (C02_S is not None and C04_S is not None and c02_runner_transition(
         blob(C04_S, RUNNER), blob(C02_S, RUNNER),
-        blob(C04_S, C04_PHASE_EVIDENCE_PATH), blob(C02_S, C04_PHASE_EVIDENCE_PATH)))
+        blob(C04_S, C04_PHASE_EVIDENCE_PATH), blob(C02_S, C04_PHASE_EVIDENCE_PATH),
+        blob(C02_S, C02_JUDGEMENT_PATH)))
 
 
 @functools.lru_cache(maxsize=4)
@@ -2741,8 +2742,9 @@ def c02_measurement_layout(head):
     the head and is the one transition c02_runner_transition admits; the head's target sources and matrices equal
     those at C02_S; the coordinator, the companion workflow, the campaign validator and the runtime launcher are
     byte-equal at C04_S, C02_S and the head. Every physical shard outside the two targets keeps its name and
-    descriptor, and the two targets keep their shard names, each descriptor following its source. No cut change and
-    no companion row change is admitted.
+    descriptor. The two targets keep their shard names, each descriptor following its source, and may add shard
+    names for the cuts c02_runner_transition admits (decision issues/806#issuecomment-7481647132 point 2). No other
+    name, cut or companion row change is admitted.
     """
     try:
         if not c02_descends(head) or not c04_descends(head):
@@ -2764,7 +2766,14 @@ def c02_measurement_layout(head):
         live = consumer_descriptors_at(head, workflow)
         changed = set(C06_TARGET_PATHS)
         kept = {name for name, path in at_c04[4].items() if path not in changed}
-        if (before.keys() != after.keys() or at_c04[4].keys() != at_s[4].keys() or after != live
+        # Decision issues/806#issuecomment-7481647132 point 2: the names at C02_S may exceed those at C04_S only by
+        # shards of the two changed targets; no name is dropped and no kept shard changes its owner.
+        added = after.keys() - before.keys()
+        if (not before.keys() <= after.keys() or not at_c04[4].keys() <= at_s[4].keys()
+                or added != at_s[4].keys() - at_c04[4].keys()
+                or any(at_s[4][name] not in changed for name in added)
+                or any(at_c04[4][name] != at_s[4][name] for name in at_c04[4])
+                or after != live
                 or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
                 or any(before[name] != after[name] for name in kept)):
             return None
@@ -3123,6 +3132,10 @@ C02_PROVIDER_INVENTORY_SHA256 = None
 C02_RUNNER_EXECUTION_SHA256 = None
 C02_COHORT_INVENTORY_SHA256 = None
 C02_RUNNER_CITATIONS = ('items/806/plan-c02-run.md', 'issues/806#issuecomment-7463503844')
+# The two runner targets whose shard counts and cuts K3 lets C02_S change, and the judgement target's path at a source.
+C02_RECUT_TARGETS = {'consumer-phase-evidence': 'Judge/ConsumerPhaseEvidence.cs',
+                     'consumer-judgement': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs'}
+C02_JUDGEMENT_PATH = 'src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs'
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -3294,13 +3307,53 @@ def historical_c04_runner():
     return runner_literals(blob(C04_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
 
 
-def c02_runner_transition(prior, measured, prior_target, measured_target):
+def c02_tables_admitted(old, new, phase_evidence_target, judgement_target):
+    """True when the TARGETS and PRIMARY_CUTS of the runner at C02_S differ from those at C04_S only as K3 admits.
+
+    Decision issues/806#issuecomment-7481647132 point 1: only the shard counts of Judge/ConsumerPhaseEvidence.cs and
+    VerifyRun/Consumer/Judgement/ConsumerJudgement.cs, and cuts added for those two targets after the existing last
+    cut of each, each at a line start outside a static field declaration of the target at C02_S. Every other entry
+    is unchanged. The two targets are the bytes of ConsumerPhaseEvidence.cs and of ConsumerJudgement.cs at C02_S.
+    """
+    if old['TARGETS'].keys() != new['TARGETS'].keys() or old['PRIMARY_CUTS'].keys() != new['PRIMARY_CUTS'].keys():
+        return False
+    for table in ('TARGETS', 'PRIMARY_CUTS'):
+        if any(old[table][key] != new[table][key] for key in old[table] if key not in C02_RECUT_TARGETS):
+            return False
+    for key, path in C02_RECUT_TARGETS.items():
+        old_entry, new_entry = old['TARGETS'][key], new['TARGETS'][key]
+        old_cuts, new_cuts = old['PRIMARY_CUTS'][key], new['PRIMARY_CUTS'][key]
+        if (old_entry[0] != path or new_entry[0] != path or type(old_entry[1]) is not int or type(new_entry[1]) is not int
+                or not isinstance(old_cuts, tuple) or not isinstance(new_cuts, tuple)
+                or len(old_cuts) != old_entry[1] - 1 or len(new_cuts) != new_entry[1] - 1
+                or new_cuts[:len(old_cuts)] != old_cuts):
+            return False
+        added = new_cuts[len(old_cuts):]
+        if not added:
+            continue
+        if (any(type(cut) is not int for cut in added) or added[0] <= old_cuts[-1]
+                or any(left >= right for left, right in zip(added, added[1:]))):
+            return False
+        target = judgement_target if key == 'consumer-judgement' else phase_evidence_target
+        if target is None:
+            return False
+        text = workflow.target_text(target)
+        starts = set(workflow.line_starts(text))
+        regions = workflow.static_regions(text)
+        if any(cut not in starts or cut >= workflow.utf16_length(text)
+               or any(start < cut < end for start, end in regions) for cut in added):
+            return False
+    return True
+
+
+def c02_runner_transition(prior, measured, prior_target, measured_target, judgement_target=None):
     """True only when `measured` (the runner at C02_S) differs from `prior` (the runner at C04_S) in the places 3D.7 K3 admits.
 
     With TARGETS and PRIMARY_CUTS masked as c04_runner_transition masks them, the two runners are byte-equal after the
     six cohort hash values are masked; the values at C04_S are the SHA-256 of ConsumerPhaseEvidence.cs at C04_S and
     C04_COHORT_INVENTORY_SHA256, and those at C02_S the SHA-256 of that file at C02_S and C02_COHORT_INVENTORY_SHA256;
-    TARGETS and PRIMARY_CUTS are unchanged; and the execution hashes equal C04_RUNNER_EXECUTION_SHA256 and
+    TARGETS and PRIMARY_CUTS are unchanged except as c02_tables_admitted admits (decision
+    issues/806#issuecomment-7481647132 point 1); and the execution hashes equal C04_RUNNER_EXECUTION_SHA256 and
     C02_RUNNER_EXECUTION_SHA256. Any other difference admits no transition.
     """
     try:
@@ -3317,10 +3370,10 @@ def c02_runner_transition(prior, measured, prior_target, measured_target):
         expect = lambda source, inventory: [(name, key, value) for name in C06_COHORT_LITERALS
                                            for key, value in (('source', source), ('inventory', inventory))]
         return (old == new and len(old_values) == 6 and len(new_values) == 6
-                and old_tables['TARGETS'] == new_tables['TARGETS'] and old_tables['PRIMARY_CUTS'] == new_tables['PRIMARY_CUTS']
+                and c02_tables_admitted(old_tables, new_tables, measured_target, judgement_target)
                 and old_values == expect(digest(prior_target), C04_COHORT_INVENTORY_SHA256)
                 and new_values == expect(digest(measured_target), C02_COHORT_INVENTORY_SHA256))
-    except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError):
+    except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError, IndexError):
         return False
 
 
@@ -3329,7 +3382,8 @@ def historical_c02_runner():
     """Prove the transition from the C04_S runner to the one at C02_S once; return C02_S's reviewed executable bytes."""
     if (C04_S is None or C02_S is None or not c02_runner_transition(
             blob(C04_S, RUNNER), blob(C02_S, RUNNER),
-            blob(C04_S, C04_PHASE_EVIDENCE_PATH), blob(C02_S, C04_PHASE_EVIDENCE_PATH))):
+            blob(C04_S, C04_PHASE_EVIDENCE_PATH), blob(C02_S, C04_PHASE_EVIDENCE_PATH),
+            blob(C02_S, C02_JUDGEMENT_PATH))):
         raise ValueError('unreviewed C02 runner transition')
     return runner_literals(blob(C02_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
 
