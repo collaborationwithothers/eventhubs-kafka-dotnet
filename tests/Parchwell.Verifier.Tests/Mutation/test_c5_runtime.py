@@ -6580,6 +6580,29 @@ class SyntheticC02SourceTests(unittest.TestCase):
                 R.renew(self.c02, str(path), self.BASIS)
 
 
+class C02RunnerTransitionTests(unittest.TestCase):
+    """Plan c02-run 3D.6 M4: the one reviewed runner transition from the runner at C04_S to the runner of the commit under test.
+
+    The three C02 pins are patched to the values of the commit under test, as C04_S is patched in the C04 cases.
+    """
+
+    PE = runtime.C04_PHASE_EVIDENCE_PATH
+
+    def test_the_runner_of_the_commit_under_test_is_admitted_after_the_c04_runner(self):
+        head = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+        prior, measured = runtime.blob(runtime.C04_S, runtime.RUNNER), runtime.blob(head, runtime.RUNNER)
+        masks = {'TARGETS', 'PRIMARY_CUTS'}
+        inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks)[1])[1][0][2:][0]
+        with (mock.patch.object(runtime, 'C02_S', head),
+              mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(measured))),
+              mock.patch.object(runtime, 'C02_COHORT_INVENTORY_SHA256', inventory)):
+            self.assertTrue(runtime.c02_runner_transition(prior, measured, runtime.blob(runtime.C04_S, self.PE), runtime.blob(head, self.PE)))
+            self.assertTrue(runtime.c02_runner_admitted())
+            # The runner at C04_S is not its own successor, and a different target admits no transition.
+            self.assertFalse(runtime.c02_runner_transition(prior, prior, runtime.blob(runtime.C04_S, self.PE), runtime.blob(runtime.C04_S, self.PE)))
+            self.assertFalse(runtime.c02_runner_transition(prior, measured, runtime.blob(runtime.C04_S, self.PE), runtime.blob(runtime.C04_S, self.PE)))
+
+
 class ConsumerTimingLimitTests(unittest.TestCase):
     # V18 (check B5): the accepting case has observed at most estimated
     def test_limits_accept_observed_at_most_estimated_and_reject_one_above_each_limit(self):
