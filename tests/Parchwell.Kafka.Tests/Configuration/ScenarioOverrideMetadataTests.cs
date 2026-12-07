@@ -363,6 +363,17 @@ public sealed class ScenarioOverrideMetadataTests
     }
 
     [Fact]
+    public void Given_OmissionOnlyEntry_When_Constructing_Then_IsOmissionKindWithNoValueBounds()
+    {
+        var setting = new KafkaScenarioOverrideSetting("partition.assignment.strategy", [KafkaClientRole.EnrichmentConsumer], ["C08"],
+            [new(new Uri("https://example.com/configuration"), "v1")]);
+        Assert.Equal(KafkaScenarioOverrideValueKind.Omission, setting.ValueKind);
+        Assert.Equal(0, setting.Minimum);
+        Assert.Equal(0, setting.Maximum);
+        Assert.Equal(["C08"], setting.InventoryIds);
+    }
+
+    [Fact]
     public void Given_SubsetOmissionIds_When_ConstructingIntegerWithOmission_Then_ExposesThem()
     {
         var setting = new KafkaScenarioOverrideSetting("connections.max.idle.ms", 0, int.MaxValue,
