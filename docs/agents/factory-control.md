@@ -1,8 +1,6 @@
 # Factory: control rules
 
-This file holds the factory rules for the control role and measuring the gate: "Control session" ("Engineering choices", "Plan approval", "Plan revisions"), "Measuring the gate" ("Outcome responsibility pilot", "Escapes"), and "Deferred: Jev as the second escalation layer". The shared core rules stay in [factory.md](factory.md). Each section here keeps its heading in [factory.md](factory.md) with a pointer to this file, so a citation of factory.md by section still resolves. Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
-
-Measuring the gate and Deferred: Jev moved here from factory.md in the pull request for issue #689; Control session moved here from factory.md in the pull request for issue #818.
+This file holds the factory rules for the control role: "Control session" ("Engineering choices", "Plan approval", "Plan revisions"). The shared core rules stay in [factory.md](factory.md). Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
 
 ## Control session
 
@@ -38,9 +36,9 @@ The control session approves only when all of these hold:
 
 When a condition fails because of the plan's content, the control session sends the plan for revision under "Plan revisions" below. When the plan is reserved, it brings the plan to Hari under the `control-session` skill's "Act or ask".
 
-The approval is one comment on the issue headed `## Control action`. It carries the line `Plan approval: decided by the control session` on its own line and no other marker line of this file. It links the plan comment and the newest plan check, and names the revision label and the commit SHA it approves. It gives, for each reserved item, the evidence that it does not hold, including the pattern file and the script output, and the result of each check of condition 5 with its command. For each check it gives the file and line, or the comment ID, it rests on. It names each executed gate the plan relies on: the required status checks of its pull requests, mutation acceptance under "Evidence pack" when the plan changes a mutation input, and any other workflow run the plan names. It states that Hari has not seen the plan. It needs no thumbs-up. A later `## Decision` or `## Approval` that differs wins; Hari withdraws or reverses an approval that way, and the refreshes of "Authority reads" find it before the next push or merge. A revision of a plan approved under this section is an amendment that the control session may approve under this section when every condition holds again. An approval under this section relaxes no stop that reserved item 8 names.
+The approval is one comment on the issue headed `## Control action`. It carries the line `Plan approval: decided by the control session` on its own line and no other marker line of this file. It links the plan comment and the newest plan check, and names the revision label and the commit SHA it approves. It gives, for each reserved item, the evidence that it does not hold, including the pattern file and the script output, and the result of each check of condition 5 with its command. For each check it gives the file and line, or the comment ID, it rests on. It names each executed gate the plan relies on: the required status checks of its pull requests, mutation acceptance under docs/agents/factory-scenarios.md "Evidence pack" when the plan changes a mutation input, and any other workflow run the plan names. It states that Hari has not seen the plan. It needs no thumbs-up. A later `## Decision` or `## Approval` that differs wins; Hari withdraws or reverses an approval that way, and the refreshes of "Authority reads" find it before the next push or merge. A revision of a plan approved under this section is an amendment that the control session may approve under this section when every condition holds again. An approval under this section relaxes no stop that reserved item 8 names.
 
-Failure review. When an Azure run of an issue yields a repeat that is invalid or incomplete under "Evidence pack", or a published verdict of the issue is later found wrong, the control session of the issue opens one issue on this repository. Its title starts `Retrospective:`. Its body links the run or the verdict and the approval of each plan that led to it, Hari's or the control session's, names the guardrail of this section or of the plan that missed the failure, and proposes a change that closes that class of failure, not the one instance. The change is a governance change for Hari. Basis: [decision 7437980619](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/737#issuecomment-7437980619) point 5.
+Failure review. When an Azure run of an issue yields a repeat that is invalid or incomplete under docs/agents/factory-scenarios.md "Evidence pack", or a published verdict of the issue is later found wrong, the control session of the issue opens one issue on this repository. Its title starts `Retrospective:`. Its body links the run or the verdict and the approval of each plan that led to it, Hari's or the control session's, names the guardrail of this section or of the plan that missed the failure, and proposes a change that closes that class of failure, not the one instance. The change is a governance change for Hari. Basis: [decision 7437980619](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/737#issuecomment-7437980619) point 5.
 
 ### Plan revisions
 
@@ -59,44 +57,3 @@ A value that cannot be read counts as a failed condition. The message names the 
 The reused session runs the `plan-pr` skill again. It refreshes authority from its saved snapshot under "Authority reads". When its context no longer holds that snapshot and the text it read, for example after compaction, it performs the catch-up of a fresh session and reads again on `main` every file the plan will change. Otherwise it reads again on `main` each file the plan will change that differs between the plan's base commit and the current `main`, and reads on `main` each file the plan will change that it has not read in this session. Either way it names the current `main` as the plan's new base commit. The plan check of the revision is still a new fresh-context subagent under "Item lifecycle" step 3.
 
 The 50 percent and the cap of 5 pages of 100 events are governance policy choices, not measurements. The field names and values are those the tools returned in one cloud session on 2026-12-04; they are tool output, not official documentation.
-
-
-## Measuring the gate
-
-- Every pull request's gate decisions are logged: which rules fired, Codex's findings, who merged.
-- Each week Hari spot-checks about 5 agent-merged pull requests and records yes or no: should this have come to me? (About 10 minutes.) Pull requests labelled `same-vendor-review` come first in the sample, but the sample keeps at least one unlabelled pull request when the week has one.
-- Metrics: Hari's minutes per item, cost per merged pull request, gate misses, false escalations, review-unavailable escalations. Gate misses and escapes are reported split by `same-vendor-review` and the rest (ADR-018).
-
-### Outcome responsibility pilot
-
-The sample sizes below are [approved policy choices](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/475#issuecomment-6876891218), not measured performance claims. Use existing PR timelines, CI and review links, and issue history; do not require routine session allowance measurement or ask Hari to reconstruct missing time. The next session assigned to evaluate [issue #475](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/475) performs one assessment when the third pilot PR has an outcome or is explicitly handed off as stalled.
-
-- Select the first three implementation PRs opened after governance PR #477 merged that advance a frozen-inventory scenario toward its verdict. Exclude planning-only, metadata-only and unrelated governance PRs. Order by creation time, then PR number as a tie-breaker; retain failed or stalled selections. Record which stages used this policy. A plan predating adoption is a limitation, not a reason to replace a selection.
-- Inspect only the three most recent preceding implementation PRs for frozen-inventory scenarios and use their comparable subset, up to three. Prefer the same scenario and kind of work, then the same kind on another scenario. Explain comparability limits and do not expand the candidate pool when comparison is weak or unavailable.
-- Assess associated verdict progress as of the assessment. For an unpublished verdict report unfinished status and the remaining gate; do not invent a completion date, treat incomplete duration as completed lead time or keep the pilot open for an uncapped investigation.
-- For each selected PR derive available elapsed time from existing events and link its scenario's verdict status and available end-to-end timestamps. Break out agent work, checks and reviews, runs and approval waits only where timestamps support it. Missing categories are unavailable, not zero. Compute arithmetic with a script.
-- Use linked evidence to identify avoidable handoffs, blockers discovered before versus after merge, related corrective work after merge, and correctness or gate failures. A required approval or valid safety stop is not an avoidable handoff. Preserve the definition and counting process under docs/agents/factory.md "Escapes".
-- Report observations and limits together. This small observational comparison cannot establish causation. If evidence is insufficient, state that no conclusion about improved delivery can be drawn. Adoption alone does not demonstrate speed or cost savings or resolve small-change over-gating.
-
-### Escapes
-
-An escape is a valid P0 or P1 finding that the cold review should have caught but did not. It shows whether self-review is improving. The cases below also count findings on pushes that required a cold review under AGENTS.md "Before opening a pull request" rule 8 but skipped it. Such a skipped review is a self-review failure too. Backup pushes under rule 12 are not process breaches or escape events; the eventual pull request is assessed on its reviewed branch.
-
-- Pre-merge escape: a valid P0 or P1 that Codex raises on a commit pushed to the pull request's branch.
-- A push that violates AGENTS.md "Before opening a pull request" rule 8 is recorded as a process breach in the pull request description, and Codex's findings on it still count as escapes.
-- Not an escape: a finding the author pushed knowingly under the escalation exception in AGENTS.md "Before opening a pull request" rule 8, listed in the pull request description.
-- Post-merge escape: a P0 or P1 defect on `main` that a cold review of its pull request should have caught. It is recorded as an issue labelled `escape` that links the pull request that introduced it. The label does not exist yet. Who applies it is open (issue #17).
-- Only valid findings count. An author's `Not valid:` reply makes a finding disputed, not invalid. A disputed finding counts as an escape unless Hari agrees with the dispute in the same thread.
-- A `Not valid:` reply clears a P0 or P1 for merge only as AGENTS.md "Merge rule" and docs/agents/pull-requests.md rule 10 set: Codex's later completed review of the head does not raise it again.
-- P2 findings do not count.
-- A pull request's count is provisional, because post-merge escapes can appear weeks later.
-- Escapes are not counted by hand. A script will compute them from the Codex review threads and their replies, the pull request descriptions (escalation exceptions and process breaches) and the `escape` issues. The script and the normalisation (per inventory item or per finding) will be designed with the merge workflow (issue #17). Until then, the threads are the record.
-
-## Deferred: Jev as the second escalation layer
-
-Jev (TypeSafe AI) is deferred. It is trialled only when all of these hold:
-1. at least about 50 labelled pull requests exist from the spot-checks;
-2. the current gate shows a measured problem: one miss, or false escalations costing Hari more than about 30 minutes a week over a month;
-3. Jev is generally available, or access is committed with published pricing and data handling.
-
-The trial runs in shadow mode, logging scores without gating. Jev is adopted only if, on the shadow set, it catches every high-risk pull request the current gate missed without missing any it caught, raises fewer false escalations than Codex, and its probabilities are calibrated. Even then it only adds escalations, replacing Codex in that layer.

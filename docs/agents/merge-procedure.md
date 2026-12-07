@@ -11,7 +11,7 @@ An agent may merge its own pull request only when all of these hold:
 - Codex has completed a review of the head commit (issue #17; with no completed review within the timeout in docs/agents/factory-implementation.md "Escalation", the pull request waits for Hari; silence is not a pass);
 - Codex's review raised no P0 or P1 finding, or the implementing session fixed or answered each one under docs/agents/pull-requests.md rule 10 and Codex's later completed review of the head commit did not raise it again;
 - Codex's security review raised no finding at High severity, or each is resolved and re-reviewed;
-- the pull request follows docs/agents/factory-implementation.md "Escalation" and "Sequence to start the factory".
+- the pull request follows docs/agents/factory-implementation.md "Escalation".
 
 An agent may enable auto-merge on its pull request that touches a Hari-only path when every other condition above holds on the recorded head. The required reviewers rule then holds the merge until Hari approves, so his approval is his merge decision and the last step. A push after his approval, or a change of the merge base, dismisses it (docs/agents/factory-implementation.md "Ruleset").
 

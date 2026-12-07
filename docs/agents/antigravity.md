@@ -20,10 +20,9 @@ Antigravity has no GitHub MCP `enable_pr_auto_merge` tool. For pull requests tha
 
 AGENTS.md "Before opening a pull request" applies in full, including [docs/agents/pull-requests.md](pull-requests.md), which holds that section's rules 1 to 13. In addition:
 
-1. Apply [docs/agents/pull-requests.md](pull-requests.md) "Verification gates" for the required checks and their order.
-2. Run the cold review (AGENTS.md "Before opening a pull request" rule 8) with a fresh-context subagent as follows:
+1. Run the cold review (AGENTS.md "Before opening a pull request" rule 8) with a fresh-context subagent as follows:
    - Stage exactly the files you intend to commit with `git add <paths>`. Never use `git add -A`.
-   - Write the review diff defined by AGENTS.md "Before opening a pull request" rule 8 to a file outside the repository: `git fetch origin main && git diff --cached --merge-base origin/main -- ':(top)' > <file>` (or against the stacked base under docs/agents/factory.md "Item lifecycle" step 3 "Stacked pull requests"). Check that the diff command succeeded before going on.
+   - Write the review diff defined by AGENTS.md "Before opening a pull request" rule 8 to a file outside the repository: `git fetch origin main && git diff --cached --merge-base origin/main -- ':(top)' > <file>` (or against the stacked base under docs/agents/factory-stacked.md "Stacked pull requests"). Check that the diff command succeeded before going on.
    - Invoke a `research` subagent via `invoke_subagent` with `Model: "inherit"`, giving it the review-diff path, the direct task inputs required by rule 8, and instructions to follow `.agents/skills/repo-review/SKILL.md` exactly and leave every file and branch unchanged. Source: the `invoke_subagent` and `research` descriptions as they appeared in one Antigravity session, read 2026-12-04 ("Research subagent with read-only tools for exploring the codebase... runs in a read-only sandbox with no network access"; `Model: "inherit"` uses the calling agent's model). This is tool metadata, not official documentation; whether OS-level read-only enforcement applies beyond tool selection is not verified. Record the result in the pull request's self-review record.
 
 ## Plan check

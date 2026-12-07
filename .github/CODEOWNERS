@@ -1,5 +1,5 @@
 # Review requests only. The merge gate is the required reviewers rule in the
-# main-protection ruleset (docs/agents/factory.md, "Ruleset"). Keep both lists
+# main-protection ruleset (docs/agents/factory-implementation.md, "Ruleset"). Keep both lists
 # identical. A path listed with no owner has no owner.
 
 /docs/                            @haripraghash

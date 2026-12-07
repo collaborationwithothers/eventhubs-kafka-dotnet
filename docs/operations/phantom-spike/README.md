@@ -169,7 +169,7 @@ The implementation must follow the [.NET engineering standards][dotnet] and reta
 [infrastructure]: ../../../tests/Parchwell.Kafka.Tests/PhantomSpike/Infrastructure/BrokerEnvironment.cs
 [foundation]: ../../engineering/dotnet-verification.md
 [rules]: ../../../AGENTS.md#before-opening-a-pull-request
-[factory]: ../../agents/factory.md#plan-template
+[factory]: ../../agents/factory-planning.md#plan-template
 [dotnet]: ../../engineering/dotnet.md
 [review]: ../../../.agents/skills/repo-review/SKILL.md
 [adr-012]: ../../adr/ADR-012.md

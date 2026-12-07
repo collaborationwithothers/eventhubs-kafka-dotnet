@@ -17,7 +17,7 @@ The new mode reads captured evidence without constructing a Kafka client. Its [w
 7. A success/error/no-outcome record and `client_errors_dropped` accepted under parent Enforced check 7, including exact assigned-read marker matching: otherwise invalid, `p7_outcome_record`.
 8. Configuration is invalid if any slot is invalid, complete_valid only if all five are complete, and incomplete otherwise.
 9. Determinism is true for five complete equal classes, false for complete unequal classes and null otherwise. Publish an aggregate class only when true.
-10. Apply the [factory single-action evidence exception](../agents/factory.md#evidence-pack); do not serialize ledger totals for these candidates.
+10. Apply the [factory single-action evidence exception](../agents/factory-scenarios.md#evidence-pack); do not serialize ledger totals for these candidates.
 11. F04 additionally requires the live seed receipt bound to its collected pod identity, declared marker, successful delivery and cleanup. C4 requires the same-run/source complete successful C0 candidate and its final judge receipt. Failure gives `p8_seed_prerequisite`, incomplete F04 evidence and no verdict.
 
 Invalid evidence takes precedence over incomplete evidence without erasing diagnostic reasons. Missing completion, false cleanup and every nonzero completion exit independently prevent complete_valid status. Seed failure never becomes evidence of denied authorization, and it does not prevent unrelated items from being attempted.
