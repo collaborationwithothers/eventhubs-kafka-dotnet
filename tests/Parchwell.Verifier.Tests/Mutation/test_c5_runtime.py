@@ -6191,7 +6191,12 @@ class C04RunnerTransitionTests(unittest.TestCase):
     """
 
     PE = runtime.C04_PHASE_EVIDENCE_PATH
-    setUpClass = classmethod(lambda cls: SyntheticC06SourceTests.setUpClass.__func__(cls))
+    @classmethod
+    def setUpClass(cls):
+        SyntheticC06SourceTests.setUpClass.__func__(cls)
+        # The C04 rule is judged at the commit that carries the C04 runner; the checked-in head carries the C02 runner (issue 806).
+        cls.base = runtime.C04_S
+
     plumbing = SyntheticC06SourceTests.__dict__['plumbing']
     commit = SyntheticC06SourceTests.__dict__['commit']
 
@@ -6232,9 +6237,11 @@ class C04RunnerTransitionTests(unittest.TestCase):
         self.assertEqual(runtime.digest(runtime.execution_runner(self.runner_at(runtime.C04_S))), runtime.C04_RUNNER_EXECUTION_SHA256)
         self.assertEqual(runtime.historical_c04_runner(),
                          runtime.runner_literals(self.runner_at(self.base), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1])
-        self.assertIsNotNone(runtime.c04_measurement_layout(self.base))
-        bridge = self.bridge(self.base)
-        self.assertTrue(bridge.layout_matches and bridge.consumer_runner_matches and bridge.c04)
+        with (mock.patch.dict(runtime.CAMPAIGN_LIMITS, runtime.campaign_limits_at(self.base)),
+              self.running(self.runner_at(self.base))):
+            self.assertIsNotNone(runtime.c04_measurement_layout(self.base))
+            bridge = self.bridge(self.base)
+            self.assertTrue(bridge.layout_matches and bridge.consumer_runner_matches and bridge.c04)
         # The C06 runner itself is not the C04 runner: the pair is one-way and the pins differ.
         self.assertFalse(self.transition(self.runner_at(runtime.C06_S)))
         self.assertNotEqual(runtime.C06_RUNNER_EXECUTION_SHA256, runtime.C04_RUNNER_EXECUTION_SHA256)
@@ -6292,15 +6299,17 @@ class C04RunnerTransitionTests(unittest.TestCase):
                 runtime.c04_measurement_layout.cache_clear()
                 self.assertIsNone(runtime.c04_measurement_layout(head))
         runtime.c04_measurement_layout.cache_clear()
-        self.assertIsNotNone(runtime.c04_measurement_layout(self.base))
+        with self.running(self.runner_at(self.base)):
+            self.assertIsNotNone(runtime.c04_measurement_layout(self.base))
 
     # (d) one step beyond: another companion limit
     def test_another_companion_limit_is_rejected(self):
-        self.assertEqual(206, runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
-        self.assertTrue(self.bridge(self.base).layout_matches)
-        for limit in (204, 206):
-            with self.subTest(limit=limit), mock.patch.dict(runtime.CAMPAIGN_LIMITS, {runtime.COMPANION_WORKFLOW: limit}):
-                self.assertFalse(self.bridge(self.base).layout_matches)
+        limit = runtime.campaign_limits_at(self.base)[runtime.COMPANION_WORKFLOW]
+        with mock.patch.dict(runtime.CAMPAIGN_LIMITS, {runtime.COMPANION_WORKFLOW: limit}), self.running(self.runner_at(self.base)):
+            self.assertTrue(self.bridge(self.base).layout_matches)
+            for other in (limit - 1, limit + 1):
+                with self.subTest(limit=other), mock.patch.dict(runtime.CAMPAIGN_LIMITS, {runtime.COMPANION_WORKFLOW: other}):
+                    self.assertFalse(self.bridge(self.base).layout_matches)
 
     # a missing receipt
     def test_a_missing_receipt_is_rejected(self):
@@ -6316,7 +6325,9 @@ class C04RunnerTransitionTests(unittest.TestCase):
             self.check_missing_receipt()
 
     def check_missing_receipt(self):
-        config = json.loads((runtime.REPO / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
+        # The C04 records are read from the last commit that carried them, before the C02 records replaced them (issue 806).
+        config = json.loads(runtime.blob('d6f565ccdefae04e8ba51132471195d0e66732d1',
+                                         'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'))
         paths = [runtime.workflow.TARGETS[key][0] for key in ('consumer-judgement', 'consumer-phase-evidence', 'consumer-repeat-extension')]
         self.assertTrue(runtime.consumer_receipt_inventory(config, paths, True, True))
         shard = sorted(runtime.C04_RECEIPTS)[0]
@@ -6479,6 +6490,12 @@ class SyntheticC02SourceTests(unittest.TestCase):
 
     # K1, K8, V20: with any of the five constants unset the rule never applies and the committed checker keeps today's result
     def test_with_the_constants_unset_the_rule_never_applies(self):
+        with contextlib.ExitStack() as stack:
+            for name in ('C02_S', 'C02_RECEIPTS', 'C02_PROVIDER_INVENTORY_SHA256', 'C02_RUNNER_EXECUTION_SHA256', 'C02_COHORT_INVENTORY_SHA256'):
+                stack.enter_context(mock.patch.object(runtime, name, None))
+            self.check_with_the_constants_unset()
+
+    def check_with_the_constants_unset(self):
         self.assertIsNone(runtime.C02_S)
         self.assertFalse(runtime.c02_active())
         self.assertFalse(runtime.c02_descends(self.base))
@@ -6973,15 +6990,22 @@ class C06LedgerTests(unittest.TestCase):
 
     # V29
     def test_exact_runner_pair_exists_only_with_the_pin(self):
-        with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
+        unset = mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', None)
+        with unset, mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
             self.assertEqual(runtime.EXACT_TIMING_PAIRS[runtime.RUNNER], runtime.exact_timing_pairs(runtime.RUNNER))
-        with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
+        with unset, mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
             self.assertIn((runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64), runtime.exact_timing_pairs(runtime.RUNNER))
         # The C04 pin adds the S4-to-C04 and C06-to-C04 runner pairs, and only with the pin.
-        with mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', 'b' * 64):
+        with unset, mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', 'b' * 64):
             pairs = runtime.exact_timing_pairs(runtime.RUNNER)
             self.assertIn((runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'b' * 64), pairs)
             self.assertIn(('a' * 64, 'b' * 64), pairs)
+        # The C02 pin adds the S4-to-C02, C06-to-C02 and C04-to-C02 runner pairs, and only with the pin.
+        with (mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', 'b' * 64),
+              mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', 'c' * 64)):
+            pairs = runtime.exact_timing_pairs(runtime.RUNNER)
+            for earlier in (runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64, 'b' * 64):
+                self.assertIn((earlier, 'c' * 64), pairs)
 
 
 class RenewalCitationsTests(unittest.TestCase):
@@ -7034,7 +7058,7 @@ class RenewalCitationsTests(unittest.TestCase):
                 'c06': True,
                 'head': head_sha,
                 'renewable_shared_input_citation_sets': [bridge_citations, c06_assessment_citations],
-                'runner_citations': all_runner_citations,
+                'runner_citations': [*all_runner_citations, 'items/806/plan-c02-run.md', 'issues/806#issuecomment-7463503844'],
             }),
             (runtime.C06_S, {
                 'active_bridge': consumer_bridge,
