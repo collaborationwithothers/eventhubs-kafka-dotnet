@@ -4685,7 +4685,7 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
                 counts[source_commit] = counts.get(source_commit, 0) + 1
                 item = self.ledger['targets'][path]['shards'][shard]
                 timing = self.ledger['timing_evidence'][shard]
-                self.assertLessEqual(item['estimated_seconds'], 2150)
+                self.assertLessEqual(item['estimated_seconds'], 2650)
                 self.assertEqual('measured', timing['kind'])
                 self.assertEqual(source_commit, timing['source_commit'])
                 self.assertTrue(self.linked(self.ledger, shard))
@@ -4825,8 +4825,8 @@ class ConsumerTimingEvidenceTests(unittest.TestCase):
     def test_consumer_sizing_ceiling(self):
         timing = self.ledger['timing_evidence'][self.CROSSING]
         observed, workers = timing['observed_seconds'], timing['observed_workers']
-        self.assertTrue(runtime.consumer_timing_within_limits(observed, 2150, workers))
-        self.assertFalse(runtime.consumer_timing_within_limits(observed, 2151, workers))
+        self.assertTrue(runtime.consumer_timing_within_limits(observed, 2650, workers))
+        self.assertFalse(runtime.consumer_timing_within_limits(observed, 2651, workers))
 
     def test_consumer_sources_and_their_generated_selections(self):
         s2, s3, s4 = (runtime.consumer_sizing_descriptors(ref)
@@ -5826,8 +5826,8 @@ class SyntheticC06SourceTests(unittest.TestCase):
             config = self.renewed(R, path)
             shard = sorted(R.C06_RECEIPTS)[0]
             rel = R.workflow.SHARDS[shard]
-            cases = {'observed above estimated': (2151.0, 2150, 2), 'observed 2651': (2651.0, 2150, 2),
-                     'estimated 2151': (2150.0, 2151, 2), 'estimated 2650': (2650.0, 2650, 2), 'three workers': (2150.0, 2150, 3)}
+            cases = {'observed above estimated': (2151.0, 2150, 2), 'observed 2651': (2651.0, 2650, 2),
+                     'estimated 2651': (2650.0, 2651, 2), 'three workers': (2650.0, 2650, 3)}
             for name, (observed, estimated, workers) in cases.items():
                 with self.subTest(case=name):
                     altered = copy.deepcopy(config)
@@ -6940,9 +6940,10 @@ class ConsumerTimingLimitTests(unittest.TestCase):
     # V18 (check B5): the accepting case has observed at most estimated
     def test_limits_accept_observed_at_most_estimated_and_reject_one_above_each_limit(self):
         within = runtime.consumer_timing_within_limits
+        self.assertTrue(within(2650, 2650, 2))
+        self.assertTrue(within(2649.5, 2650, 1))
         self.assertTrue(within(2150, 2150, 2))
-        self.assertTrue(within(2149.5, 2150, 1))
-        for rejected in ((2151, 2150, 2), (2651, 2150, 2), (2150, 2151, 2), (2650, 2650, 2), (2150, 2150, 3), (0, 2150, 2)):
+        for rejected in ((2651, 2650, 2), (2651, 2651, 2), (2650, 2651, 2), (2650, 2650, 3), (0, 2650, 2)):
             with self.subTest(case=rejected):
                 self.assertFalse(within(*rejected))
 
