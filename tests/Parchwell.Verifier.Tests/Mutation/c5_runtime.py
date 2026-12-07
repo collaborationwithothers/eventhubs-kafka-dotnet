@@ -327,7 +327,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 205}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 206}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -2733,11 +2733,12 @@ def c02_descends(head):
     return True
 
 
-# Decision issues/806#issuecomment-7483277256 points 1 and 2: the eight companion matrix rows of the re-cut shards, and
-# the companion limit they bring. Nothing else about the companion workflow or CAMPAIGN_LIMITS may differ from C04_S.
-C02_COMPANION_ROWS = frozenset({*(f'consumer-judgement-p{n}' for n in range(27, 31)),
+# Decisions issues/806#issuecomment-7483277256 points 1 and 2 and issues/806#issuecomment-7488988621 point 2: the nine
+# companion matrix rows of the re-cut shards, and the companion limit they bring. Nothing else about the companion
+# workflow or CAMPAIGN_LIMITS may differ from C04_S.
+C02_COMPANION_ROWS = frozenset({*(f'consumer-judgement-p{n}' for n in range(27, 32)),
                                 *(f'consumer-phase-evidence-p{n}' for n in range(20, 24))})
-C02_COMPANION_LIMIT = 205
+C02_COMPANION_LIMIT = 206
 
 
 def c02_companion_admitted(head, added, changed):
@@ -3168,6 +3169,11 @@ C02_RUNNER_CITATIONS = ('items/806/plan-c02-run.md', 'issues/806#issuecomment-74
 C02_RECUT_TARGETS = {'consumer-phase-evidence': 'Judge/ConsumerPhaseEvidence.cs',
                      'consumer-judgement': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs'}
 C02_JUDGEMENT_PATH = 'src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs'
+# Decision issues/806#issuecomment-7488988621 point 1: the one shard of the second sizing run that exceeded the time
+# limit, consumer-judgement-p21, spans the cuts 28032 and 29924 of the judgement target. Exactly one cut may be added
+# strictly between them, besides the cuts after the last cut at C04_S.
+C02_SPLIT_TARGET = 'consumer-judgement'
+C02_SPLIT_SPAN = (28032, 29924)
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -3344,8 +3350,10 @@ def c02_tables_admitted(old, new, phase_evidence_target, judgement_target):
 
     Decision issues/806#issuecomment-7481647132 point 1: only the shard counts of Judge/ConsumerPhaseEvidence.cs and
     VerifyRun/Consumer/Judgement/ConsumerJudgement.cs, and cuts added for those two targets after the existing last
-    cut of each, each at a line start outside a static field declaration of the target at C02_S. Every other entry
-    is unchanged. The two targets are the bytes of ConsumerPhaseEvidence.cs and of ConsumerJudgement.cs at C02_S.
+    cut of each, each at a line start outside a static field declaration of the target at C02_S. Decision
+    issues/806#issuecomment-7488988621 point 1 adds one cut for the judgement target strictly inside the span
+    C02_SPLIT_SPAN, under the same line start and static field conditions. Every other entry is unchanged. The two
+    targets are the bytes of ConsumerPhaseEvidence.cs and of ConsumerJudgement.cs at C02_S.
     """
     if old['TARGETS'].keys() != new['TARGETS'].keys() or old['PRIMARY_CUTS'].keys() != new['PRIMARY_CUTS'].keys():
         return False
@@ -3358,14 +3366,20 @@ def c02_tables_admitted(old, new, phase_evidence_target, judgement_target):
         if (old_entry[0] != path or new_entry[0] != path or type(old_entry[1]) is not int or type(new_entry[1]) is not int
                 or not isinstance(old_cuts, tuple) or not isinstance(new_cuts, tuple)
                 or len(old_cuts) != old_entry[1] - 1 or len(new_cuts) != new_entry[1] - 1
-                or new_cuts[:len(old_cuts)] != old_cuts):
+                or any(type(cut) is not int for cut in new_cuts)
+                or any(left >= right for left, right in zip(new_cuts, new_cuts[1:]))
+                or not set(old_cuts) <= set(new_cuts)):
             return False
-        added = new_cuts[len(old_cuts):]
+        inner = tuple(cut for cut in new_cuts if cut not in old_cuts and cut < old_cuts[-1])
+        split_low, split_high = C02_SPLIT_SPAN
+        if key == C02_SPLIT_TARGET:
+            if len(inner) > 1 or any(not split_low < cut < split_high for cut in inner):
+                return False
+        elif inner:
+            return False
+        added = inner + tuple(cut for cut in new_cuts if cut > old_cuts[-1])
         if not added:
             continue
-        if (any(type(cut) is not int for cut in added) or added[0] <= old_cuts[-1]
-                or any(left >= right for left, right in zip(added, added[1:]))):
-            return False
         target = judgement_target if key == 'consumer-judgement' else phase_evidence_target
         if target is None:
             return False

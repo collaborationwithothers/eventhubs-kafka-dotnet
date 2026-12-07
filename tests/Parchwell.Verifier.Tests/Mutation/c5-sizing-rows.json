@@ -126,6 +126,11 @@
       "target_sha256": "9455de64296a0d59daae1a06d7ccc2d20be86202126ec6553c391e1999fda4db"
     },
     {
+      "shard": "consumer-judgement-p31",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "9455de64296a0d59daae1a06d7ccc2d20be86202126ec6553c391e1999fda4db"
+    },
+    {
       "shard": "consumer-judgement-p4",
       "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
       "target_sha256": "9455de64296a0d59daae1a06d7ccc2d20be86202126ec6553c391e1999fda4db"
