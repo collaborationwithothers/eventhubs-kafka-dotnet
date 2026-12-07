@@ -2532,11 +2532,14 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
             (runtime.digest(runtime.execution_runner(runtime.blob(
                 'a346c0b320fe366f48f5d56a88285f063447b312', runtime.RUNNER))),
              runtime.digest(runtime.execution_runner(runtime.blob(runtime.CONSUMER_S4, runtime.RUNNER)))))
-        # The runner of this commit is the C04 runner (issue 651, decision 7425773824) once its pin is set, else the C06
-        # runner (issue 650) once that pin is set; the C06 pin names the runner at C06_S.
+        # The runner of this commit is the C02 runner (issue 806) once its pin is set, else the C04 runner (issue 651,
+        # decision 7425773824) once its pin is set, else the C06 runner (issue 650); each pin names the runner at its source.
         if runtime.C06_RUNNER_EXECUTION_SHA256:
             self.assertEqual(runtime.C06_RUNNER_EXECUTION_SHA256,
                              runtime.digest(runtime.execution_runner(runtime.blob(runtime.C06_S, runtime.RUNNER))))
+        if runtime.C04_RUNNER_EXECUTION_SHA256 and runtime.C04_S:
+            self.assertEqual(runtime.C04_RUNNER_EXECUTION_SHA256,
+                             runtime.digest(runtime.execution_runner(runtime.blob(runtime.C04_S, runtime.RUNNER))))
         if runtime.C02_RUNNER_EXECUTION_SHA256:
             self.assertEqual(runtime.C02_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         elif runtime.C04_RUNNER_EXECUTION_SHA256:
@@ -4973,8 +4976,11 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
         if runtime.C06_S:
             _, actual = runtime.runner_literals(runtime.blob(runtime.C06_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
             self.assertEqual(runtime.historical_c06_runner(), actual)
-        # This commit carries the C04 runner (issue 651), which differs from the C06 runner in the three
-        # ConsumerPhaseEvidence cohort pins only, once C04_S is set.
+        # This commit carries the C02 runner (issue 806) once C02_S is set, else the C04 runner (issue 651); each differs
+        # from the one before in the three ConsumerPhaseEvidence cohort pins only.
+        if runtime.C04_RUNNER_EXECUTION_SHA256 and runtime.C04_S:
+            _, actual = runtime.runner_literals(runtime.blob(runtime.C04_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            self.assertEqual(runtime.historical_c04_runner(), actual)
         if runtime.C02_RUNNER_EXECUTION_SHA256:
             _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
             self.assertEqual(runtime.historical_c02_runner(), actual)

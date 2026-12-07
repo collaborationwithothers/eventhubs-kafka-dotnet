@@ -954,13 +954,15 @@ public sealed class ConsumerPhaseJudgeTests
 
     // An incomplete or invalid block carries neither key.
     [Theory]
-    [InlineData("steady_run")]
-    [InlineData("witness_rejoin")]
-    public async Task Given_InvalidC02BlockWithAC02Key_When_Judged_Then_J3FailsForThatSlot(string key)
+    [InlineData("steady_run", "invalid", "consumer_record_invalid")]
+    [InlineData("witness_rejoin", "invalid", "consumer_record_invalid")]
+    [InlineData("steady_run", "incomplete", "consumer_record_unavailable")]
+    [InlineData("witness_rejoin", "incomplete", "consumer_record_unavailable")]
+    public async Task Given_IncompleteOrInvalidC02BlockWithAC02Key_When_Judged_Then_J3FailsForThatSlot(string key, string status, string reason)
     {
         Stores stores = await BuildStop("C02", "C0", block =>
         {
-            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_record_invalid"); block.Remove("counts");
+            block["status"] = status; block["reasons"] = new JsonArray(reason); block.Remove("counts");
             foreach (string name in StopKeyNames)
                 if (name != key) block.Remove(name);
         });

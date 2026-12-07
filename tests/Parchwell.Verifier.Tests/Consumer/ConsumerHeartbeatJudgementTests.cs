@@ -172,6 +172,43 @@ public sealed class ConsumerHeartbeatJudgementTests
     }
 
     [Fact]
+    public void Given_RevokedRowExactlyAtTheStop_When_Judged_Then_ItIsTheDetectionWithZeroMicroseconds()
+    {
+        ConsumerRow[] witness = Witness(Event("revoked", [], T), Event("assigned", [0], T.AddSeconds(3)));
+        JsonElement rejoin = Judge(Request(witness)).GetProperty("witness_rejoin");
+        Assert.Equal("revoked", rejoin.GetProperty("detection_event").GetString());
+        Assert.Equal(0, rejoin.GetProperty("detection_microseconds").GetInt64());
+    }
+
+    [Fact]
+    public void Given_RevokedRowExactlyAtTheTakeover_When_Judged_Then_ItIsTheDetection()
+    {
+        ConsumerRow[] witness = Witness(Event("revoked", [], T.AddSeconds(3)), Event("assigned", [0], T.AddSeconds(3)));
+        JsonElement rejoin = Judge(Request(witness)).GetProperty("witness_rejoin");
+        Assert.Equal("revoked", rejoin.GetProperty("detection_event").GetString());
+        Assert.Equal(3000000, rejoin.GetProperty("detection_microseconds").GetInt64());
+    }
+
+    [Fact]
+    public void Given_CommitsExactlyAtAndJustAfterTheTakeover_When_Judged_Then_OnlyTheOneAtItCountsInTheSecondWindow()
+    {
+        ConsumerRow[] witness = Witness(Event("lost", [], T.AddSeconds(1)), Event("assigned", [0], T.AddSeconds(3)),
+            CommitAt(T.AddSeconds(3), 25), CommitAt(T.AddSeconds(3) + Tick, 27));
+        JsonElement rejoin = Judge(Request(witness)).GetProperty("witness_rejoin");
+        Assert.Equal(1, rejoin.GetProperty("commit_rows_after_detection").GetInt64());
+        Assert.Equal([25], Codes(rejoin.GetProperty("commit_error_codes_after_detection")));
+    }
+
+    [Fact]
+    public void Given_NoDetectionAndCommitsAtAndJustAfterTheTakeover_When_Judged_Then_OnlyTheOneAtItCountsInTheFirstWindow()
+    {
+        ConsumerRow[] witness = Witness(Event("assigned", [0], T.AddSeconds(3)), CommitAt(T.AddSeconds(3), 25), CommitAt(T.AddSeconds(3) + Tick, 27));
+        JsonElement rejoin = Judge(Request(witness)).GetProperty("witness_rejoin");
+        Assert.Equal(1, rejoin.GetProperty("commit_rows_to_detection").GetInt64());
+        Assert.Equal([25], Codes(rejoin.GetProperty("commit_error_codes_to_detection")));
+    }
+
+    [Fact]
     public void Given_MembersOnDifferentNodes_When_Judged_Then_RejoinIsUnavailableAsDifferentNodes()
     {
         ConsumerJudgementRequest request = F.SetMember(Request(), "witness", member => member with { Registration = member.Registration! with { NodeName = "n2" } });
@@ -219,6 +256,32 @@ public sealed class ConsumerHeartbeatJudgementTests
     [Fact]
     public void Given_BothMembersRegisteredTheChangedHeartbeat_When_Judged_Then_Valid() =>
         Assert.Equal("complete_valid", Judge(WithHeartbeats("10000", "10000")).GetProperty("status").GetString());
+
+    [Fact]
+    public void Given_BaselineHeartbeatExpectedOfBothMembers_When_BothRegisteredIt_Then_Valid()
+    {
+        ConsumerJudgementRequest request = Request();
+        foreach (ConsumerMember member in request.Artifacts.Members)
+            Assert.DoesNotContain("heartbeat.interval.ms", member.Registration!.EffectiveSettings.Keys);
+        Assert.Equal("complete_valid", Judge(request).GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void Given_C0WitnessThatRegisteredTheBaselineWhileTheSubjectExpectedItToo_When_Judged_Then_Valid()
+    {
+        ConsumerJudgementRequest request = Request();
+        Dictionary<string, string> baseline = new(request.Plan.SubjectSettings, StringComparer.Ordinal) { ["heartbeat.interval.ms"] = "3000" };
+        request = request with { Plan = request.Plan with { SubjectSettings = baseline, WitnessSettings = new Dictionary<string, string>(baseline, StringComparer.Ordinal) } };
+        foreach (string role in new[] { "subject", "witness" })
+            request = F.SetMember(request, role, member => member with
+            {
+                Registration = member.Registration! with
+                {
+                    EffectiveSettings = new SortedDictionary<string, string>(member.Registration.EffectiveSettings.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal), StringComparer.Ordinal) { ["heartbeat.interval.ms"] = "3000" }
+                }
+            });
+        Assert.Equal("complete_valid", Judge(request).GetProperty("status").GetString());
+    }
 
     [Theory]
     [InlineData("10000", "3000")]
