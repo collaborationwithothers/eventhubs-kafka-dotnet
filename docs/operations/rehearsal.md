@@ -112,7 +112,7 @@ A cancelled run: GitHub sends SIGINT to the step's entry process, which for a `r
 
 Job `probe` of `.github/workflows/scenario.yml` has a step `rehearsal`, "Require a passing rehearsal of this commit", after the step `select` and before any step that installs a tool, logs in to Azure or applies infrastructure. It runs `python3 infra/scripts/phase/phase.py require-rehearsal` with `GITHUB_TOKEN`, and the workflow's top-level `permissions` gain `actions: read` for it. Section 5.8 of the plan is the source.
 
-For a dispatch of C01, C03, C10 or C04, whatever its `run_kind`, the gate sends one `GET` of the runs of `scenario-rehearsal.yml` for the dispatched commit (`head_sha`, `status=success`, `event=workflow_dispatch`, `per_page=100`) and prints one of:
+For a dispatch of a scenario listed in `REHEARSAL_GATED` in `infra/scripts/phase/phase.py`, whatever its `run_kind`, the gate sends one `GET` of the runs of `scenario-rehearsal.yml` for the dispatched commit (`head_sha`, `status=success`, `event=workflow_dispatch`, `per_page=100`) and prints one of:
 
 | Output | Exit | Meaning |
 |---|---|---|

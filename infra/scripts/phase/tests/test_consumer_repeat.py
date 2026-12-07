@@ -2177,6 +2177,19 @@ class C07OverlapTests(unittest.TestCase):
                 self.assertEqual(('not_attempted', 'consumer_overlap_not_applied'), (record['outcome'], record['reason']))
                 self.assertEqual('complete', self.records()['verify']['outcome'])  # the verifier judges the unconfirmed overlap
 
+    def test_safety_stop_refuses_the_overlap_and_is_the_recorded_reason(self):
+        for unreadable in (False, True):
+            with self.subTest(unreadable=unreadable):
+                self.setUp()
+                self.expect_apply = False
+                with patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop_from_thread', return_value=(True, unreadable)):
+                    self.run_repeats()
+                self.assertEqual([], self.calls_of('kubectl', 'apply', '-f', str(self.private / f'rendered-{self.overlap}.yaml')))
+                record = self.records()['consumer-overlap']
+                self.assertEqual(('not_attempted', 'safety_stop'), (record['outcome'], record['reason']))
+                self.assertEqual(unreadable, json.loads((self.artifacts / 'phase-status.json').read_text()).get('safety_stop', False))
+                self.assertFalse(self.evidence()['confirmed'])
+
     def test_start_line_not_complete_applies_nothing(self):
         self.expect_apply = False
         self.fake.responses[self.wait('start-line', 1, 150)] = (1, '')
@@ -2227,12 +2240,11 @@ class C07OverlapTests(unittest.TestCase):
 
     def test_worst_case_and_budget(self):
         worst = consumer_repeat.worst_case_seconds('C07')
-        self.assertEqual(5548, worst)  # C18's 5097 s plus the overlap Job's wait margin, collection and delete and confirm (451 s)
-        self.assertEqual(5097 + 90 + consumer_repeat.COLLECT_SECONDS + consumer_repeat.DELETE_CONFIRM_SECONDS + 1, worst)
+        self.assertEqual(5668, worst)  # C18's 5097 s plus the overlap render (120 s) and the overlap Job's wait margin, collection and delete and confirm (451 s)
+        self.assertEqual(5097 + consumer_repeat.RENDER_SECONDS + 90 + consumer_repeat.COLLECT_SECONDS + consumer_repeat.DELETE_CONFIRM_SECONDS + 1, worst)
         self.assertLessEqual(worst, consumer_repeat.budget('C07')[1])
         self.assertEqual((11800, 6600), consumer_repeat.budget('C07'))
         self.assertEqual((11800, 6600), consumer_repeat.budget('C07', 'C1'))
-        self.assertEqual(6600, 5100 + 1500)  # the reserve is a policy value above the sum, as C06's is
         for name in ('C01', 'C18', 'C02'):
             self.assertEqual((7200, 5100), consumer_repeat.budget(name))
         self.assertEqual(11800, consumer_repeat.C07_REPEAT_RESERVE_SECONDS + 4 * 1300)

@@ -60,7 +60,7 @@ RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
 # C18, C06, C02 and C07 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2;
 # the 180 s of C07 is scenarios/C07/scenario.yaml, configurations.C0.consumer_processing.stop.after_start_line_ms, a test compares the two (plan c07-run 3C.2 O0).
 STOP_SCENARIOS = ("C18", "C06", "C02", "C07")
-# C07 only (S3c to S6o): 60 s after the start line returned, a second subject instance, the overlap Job, is applied while the first runs.
+# C07 only (S3a to S6o): 60 s after the start line returned, a second subject instance, the overlap Job, is applied while the first runs.
 OVERLAP_SCENARIOS = ("C07",)
 OVERLAP_MODE = "consumer-overlap"
 OVERLAP_DIALECT = "c07_overlap_start"
@@ -170,6 +170,8 @@ def worst_case_seconds(scenario, phase="C0"):
     subject_applied = RENDER_SECONDS + APPLY_SECONDS
     witness_applied = subject_applied + RENDER_SECONDS + APPLY_SECONDS
     now = witness_applied + READINESS_CAP_SECONDS + (POD_READ_SECONDS if stop else 0)
+    if scenario in OVERLAP_SCENARIOS:
+        now += RENDER_SECONDS  # O1: the overlap Job is rendered on the main thread before the start line
     start_line_returns = now + job(START_LINE_DEADLINE_SECONDS)
     loadgen_ends = start_line_returns + job(LOADGEN_DEADLINE_SECONDS)
     if scenario in INSTANCE_SCENARIOS and phase == INSTANCE_PHASE:
@@ -227,8 +229,8 @@ C06_PHASE_SECONDS = C06_REPEAT_RESERVE_SECONDS + 2800
 # that reserve plus 2800 s. C04 phase C1 and every other consumer scenario keep the two values above.
 C04_REPEAT_RESERVE_SECONDS = 9200
 C04_PHASE_SECONDS = C04_REPEAT_RESERVE_SECONDS + 2800
-# C07 (decisions 7466001297 point 4 and 7466468646), policy values, not measurements: the reserve is worst_case_seconds("C07") rounded up to 100 s
-# and the phase budget is the 6600 s reserve plus four repeats of 1300 s.
+# C07 (decisions 7466001297 point 4 and 7466468646), policy values, not measurements: the reserve of 6600 s is the decided value, not a rounding of
+# worst_case_seconds("C07"), which is below it; the phase budget is the reserve plus four repeats of 1300 s.
 C07_REPEAT_RESERVE_SECONDS = 6600
 C07_PHASE_SECONDS = 11800
 
@@ -734,7 +736,7 @@ class ConsumerRepeats:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             stream.write(text)
 
-    # -- the C07 overlap (docs/operations/consumer-workflow.md "Order of one repeat", S3c, S4f and S6o) -----------------------------------------------
+    # -- the C07 overlap (docs/operations/consumer-workflow.md "Order of one repeat", S3a, S4f and S6o) -----------------------------------------------
 
     @staticmethod
     def first_instance_running(items, pod_uid):
@@ -763,7 +765,8 @@ class ConsumerRepeats:
         return {"job": job, "repeat": repeat, "subject_job": stop["job"], "first_pod": stop["pod"], "first_pod_uid": stop["pod_uid"],
                 "render": render, "deadline": deadline, "thread": None, "written": False, "applied_at": None,
                 "start_line_returned_at": None, "scheduled_at": None, "read_started_at": None, "read_exit_code": None,
-                "first_running": False, "apply_started_at": None, "apply_exit_code": None}
+                "first_running": False, "apply_started_at": None, "apply_exit_code": None,
+                "safety_stopped": False, "safety_unreadable": False}
 
     def overlap_schedule(self, overlap, stop, start_line_complete):
         """O2: one anchor. The overlap thread schedules from the value stop_schedule set, so the stop and the overlap share one start line time."""
@@ -791,7 +794,8 @@ class ConsumerRepeats:
                 except Exception:  # phase.strict_json raises phase.Failure, which this module cannot import
                     overlap["first_running"] = False
             if overlap["first_running"]:
-                stopped, _ = self.safety_stop_from_thread()
+                stopped, unreadable = self.safety_stop_from_thread()
+                overlap["safety_stopped"], overlap["safety_unreadable"] = stopped, unreadable
                 if not stopped:  # a safety stop refuses every new Job; the evidence then records that nothing was applied
                     overlap["apply_started_at"] = utc()
                     overlap["apply_exit_code"] = self.p.run(["kubectl", "apply", "-f", str(self.p.private / f"rendered-{overlap['job']}.yaml"),
@@ -842,8 +846,11 @@ class ConsumerRepeats:
         applied = overlap["apply_started_at"] is not None
         record = self.overlap_record(repeat, render=overlap["render"], deadline=overlap["deadline"], apply=overlap["apply_exit_code"] if applied else None)
         if not applied:
-            record["reason"] = OVERLAP_NOT_APPLIED
-            self.append(record)
+            record["reason"] = "safety_stop" if overlap["safety_stopped"] else OVERLAP_NOT_APPLIED
+            index = self.append(record)
+            if overlap["safety_unreadable"]:  # the thread could not read the flag and treated it as set: the state agrees, as for the C06 successor
+                self.save(index, record, safety_stop=True)
+                print("safety_stop: the safety stop could not be read during the C07 overlap", flush=True)
             return False
         # An apply that exited non-zero, or whose command raised, may have left a Job: it is deleted and confirmed below.
         record["outcome"] = "apply_failed" if overlap["apply_exit_code"] != 0 else "not_attempted"
