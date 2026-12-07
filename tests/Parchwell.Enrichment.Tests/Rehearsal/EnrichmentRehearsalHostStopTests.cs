@@ -62,7 +62,7 @@ public sealed class EnrichmentRehearsalHostStopTests : IDisposable
                 await Task.Delay(TimeSpan.FromMilliseconds(250), deadline.Token);
             }
 
-            Signal(host.Id, "TERM");
+            SendSigterm(host.Id);
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
             wait.CancelAfter(TimeSpan.FromSeconds(90));
             try { await host.WaitForExitAsync(wait.Token); }
@@ -122,16 +122,16 @@ public sealed class EnrichmentRehearsalHostStopTests : IDisposable
         return Process.Start(start) ?? throw new InvalidOperationException("rehearsal_host_start_failed");
     }
 
-    // .NET has no call that sends SIGTERM to another process, and Process.Kill sends SIGKILL. The runner sends SIGTERM with os.kill, which `kill` does too.
-    private static void Signal(int processId, string name)
-    {
-        var start = new ProcessStartInfo("kill") { UseShellExecute = false };
-        start.ArgumentList.Add("-" + name);
-        start.ArgumentList.Add(processId.ToString(CultureInfo.InvariantCulture));
-        using Process kill = Process.Start(start) ?? throw new InvalidOperationException("rehearsal_signal_failed");
-        kill.WaitForExit();
-        Assert.Equal(0, kill.ExitCode);
-    }
+    // The runner sends SIGTERM with os.kill. The BCL Process class can only send SIGKILL, so the test calls libc kill, as ConsumerSelfSignal does,
+    // instead of starting a CLI tool (docs/adr/ADR-020.md: tests may start only this repository's own built workers).
+    private const int Sigterm = 15;
+
+    private static void SendSigterm(int processId) => Assert.Equal(0, Kill(processId, Sigterm));
+
+#pragma warning disable SYSLIB1054
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "kill", ExactSpelling = true, SetLastError = true)]
+    private static extern int Kill(int pid, int signal);
+#pragma warning restore SYSLIB1054
 
     // The environment the chart renders for a consumer member Job (charts/parchwell/templates/_consumer.tpl), with the pod fields
     // that Kubernetes would fill, plus the rehearsal host variables.

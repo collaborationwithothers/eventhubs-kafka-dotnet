@@ -796,7 +796,7 @@ class Rehearsal:
         os.environ.update(PARCHWELL_SCENARIO=selected, PARCHWELL_PRIVATE_DIRECTORY=str(directory / "private"),
                           PARCHWELL_ARTIFACT_DIRECTORY=str(directory / "artifacts"), PARCHWELL_REPOSITORY=str(self.repo))
         phase = self.phase_class()
-        phase.run = emulator.run  # the one replacement: every external command goes to the emulator
+        phase.run = emulator.run  # every external command goes to the emulator; the two watch and log starts below are replaced as well
         repeats = phase.consumer_repeats()
         repeats.start_watch = emulator.start_watch  # the stop of C02 reads a pod watch and a log stream, which no kubectl process supplies here
         repeats.start_log = emulator.start_log
