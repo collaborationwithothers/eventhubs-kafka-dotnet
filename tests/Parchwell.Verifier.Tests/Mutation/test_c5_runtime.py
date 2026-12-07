@@ -6185,7 +6185,7 @@ class SyntheticC04SourceTests(unittest.TestCase):
 class C04RunnerTransitionTests(unittest.TestCase):
     """Decision 7425773824 point 3: the one reviewed runner transition from the C06_S runner to the one at C04_S (S3).
 
-    The passing case is built from the real S3 and the real head. Each rejecting case pushes one step beyond what the
+    The passing case is built from the real S3 (the commit C04_S, which also serves as the head of these tests). Each rejecting case pushes one step beyond what the
     decision admits: (a) another target's cut or count, (b) another typed cohort or another cohort value, (c) another
     line of the companion workflow, (d) another companion limit; a missing receipt is the last case.
     """
@@ -6284,7 +6284,7 @@ class C04RunnerTransitionTests(unittest.TestCase):
         # The values must be those of the target at C04_S: the transition rejects the target of another source.
         self.assertFalse(self.transition(runner, runtime.blob(runtime.C06_S, self.PE)))
 
-    # (c) one step beyond: another line of the companion workflow, and a row beyond the nine
+    # (c) one step beyond: another line of the companion workflow, and a row beyond the eight of the C04 re-cut
     def test_another_companion_workflow_line_is_rejected(self):
         companion = runtime.blob(runtime.C04_S, runtime.COMPANION_WORKFLOW)
         extra = (b'          - shard: consumer-judgement-p27\n'
@@ -6292,7 +6292,7 @@ class C04RunnerTransitionTests(unittest.TestCase):
         crossing = b'          - shard: consumer-judgement-crossing\n'
         self.assertEqual(1, companion.count(crossing))
         cases = {'a line outside the matrix': companion + b'# x\n',
-                 'a tenth row': companion.replace(crossing, extra + crossing, 1)}
+                 'a ninth row': companion.replace(crossing, extra + crossing, 1)}
         for name, data in cases.items():
             with self.subTest(change=name):
                 head = self.commit(self.base, {runtime.COMPANION_WORKFLOW: data})
@@ -6960,7 +6960,7 @@ class ConsumerTimingLimitTests(unittest.TestCase):
         self.assertTrue(within(2650, 2650, 2))
         self.assertTrue(within(2649.5, 2650, 1))
         self.assertTrue(within(2150, 2150, 2))
-        for rejected in ((2651, 2650, 2), (2651, 2651, 2), (2650, 2651, 2), (2650, 2650, 3), (0, 2650, 2)):
+        for rejected in ((2151, 2150, 2), (2651, 2650, 2), (2651, 2651, 2), (2650, 2651, 2), (2650, 2650, 3), (0, 2650, 2)):
             with self.subTest(case=rejected):
                 self.assertFalse(within(*rejected))
 
