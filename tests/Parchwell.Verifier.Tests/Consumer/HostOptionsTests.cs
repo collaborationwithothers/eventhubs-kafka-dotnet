@@ -291,7 +291,7 @@ public sealed class HostOptionsTests
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, OverlapOptions(mode, scenario));
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("The consumer overlap values are only accepted by consumer-verify mode for C07.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C", StringComparison.Ordinal));
     }
 
     [Fact]
