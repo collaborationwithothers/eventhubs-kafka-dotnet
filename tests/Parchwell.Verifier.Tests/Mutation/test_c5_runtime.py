@@ -6942,7 +6942,8 @@ class C02RunnerTransitionTests(unittest.TestCase):
     PE = runtime.C04_PHASE_EVIDENCE_PATH
 
     def test_the_runner_of_the_commit_under_test_is_admitted_after_the_c04_runner(self):
-        head = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+        # The commit under test is C02_S, the commit that carries the C02 runner; the checked-in head carries the C07 runner (issue 810).
+        head = runtime.C02_S
         prior, measured = runtime.blob(runtime.C04_S, runtime.RUNNER), runtime.blob(head, runtime.RUNNER)
         masks = {'TARGETS', 'PRIMARY_CUTS'}
         inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks)[1])[1][1][2]
