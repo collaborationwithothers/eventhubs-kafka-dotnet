@@ -126,7 +126,7 @@ class ConsumerArchiveTests(unittest.TestCase):
 
     def test_consumer_manifest_images(self):
         # T1
-        for scenario in ('C01', 'C03', 'C10', 'C18'):
+        for scenario in ('C01', 'C03', 'C10', 'C18', 'C02'):
             for phase in ('C0', 'C1'):
                 with self.subTest(scenario=scenario, phase=phase):
                     fixture = self.phase(scenario, phase)
@@ -936,6 +936,17 @@ class StopArchiveTests(unittest.TestCase):
 
 
 SUCCESSOR_UID = 'uid-successor'
+
+
+class C02StopArchiveTests(StopArchiveTests):
+    """Plan c02-run T3-4: a C02 stop phase archives as C18's does, under the dialect `c18_pod_stop` and the run prefix `c02`."""
+
+    def phase(self, scenario='C02'):
+        return super().phase(scenario)
+
+    def test_the_stop_dialect_of_c02_is_the_c18_dialect(self):
+        self.assertEqual('c18_pod_stop', archive.POD_STOP_DIALECTS['C02'])
+        self.assertIn('C02', archive.STOP_SCENARIOS)
 
 
 class C06Phase(Phase):
