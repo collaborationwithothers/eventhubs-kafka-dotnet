@@ -14,6 +14,10 @@ import sys
 import tempfile
 import importlib.util
 import time
+import http.client
+import signal
+import urllib.error
+import urllib.request
 from urllib.parse import urlsplit
 
 MIB = 1024 * 1024
@@ -26,9 +30,11 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C10": {"C0": "C0", "C1": "C1"},
              "C01": {"C0": "C0", "C1": "C1"},
              "C06": {"C0": "C0", "C1": "C1"},
-             "C18": {"C0": "C0", "C1": "C1"}}
+             "C04": {"C0": "C0", "C1": "C1"},
+             "C18": {"C0": "C0", "C1": "C1"},
+             "C02": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C03", "C06", "C10", "C18")
+CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C10", "C18")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -656,7 +662,7 @@ class Phase:
         return 0
 
     def consumer_subject_stop(self, phase, repeat):
-        """The C18 or C06 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
+        """The C18, C06 or C02 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
 
         For C06 the subject Job directory holds the first instance's files: its successor has the same Job name but its evidence goes to "<job>.successor".
         """
@@ -705,7 +711,7 @@ class Phase:
             runtime.update(repeat=repeat, loadgen_job_name=job_name(run_id, runtime["phase"], "loadgen", repeat))
         if mode == "b10-sweep-line":
             runtime.update(phase["b10_lifecycle_inputs"])
-        if consumer and phase["scenario"] in ("C18", "C06") and mode == "verify":
+        if consumer and phase["scenario"] in ("C18", "C06", "C02") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
@@ -718,7 +724,7 @@ class Phase:
         try:
             value_set = self.values(mode, repeat, item, configuration, action_role)
         except Failure as error:
-            if mode != "verify" or phase["scenario"] not in ("C18", "C06"):
+            if mode != "verify" or phase["scenario"] not in ("C18", "C06", "C02"):
                 raise
             print(f"::warning::{job} values: {error}", flush=True)
             self.render_code = 1
@@ -1801,6 +1807,55 @@ class Phase:
             stream.write(text)
         return int(not passed)
 
+# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2).
+REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02")
+REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
+
+
+def require_rehearsal():
+    """Pass only when a rehearsal of this commit and scenario concluded success; fail closed otherwise."""
+    selected = os.environ.get("PARCHWELL_SCENARIO", "A01")
+    if selected not in REHEARSAL_GATED:
+        print("rehearsal_gate=not_applicable")
+        return 0
+    repository, sha, token = (os.environ.get(name, "") for name in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_TOKEN"))
+    if not (re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) and re.fullmatch(r"[0-9a-f]{40}", sha) and token):
+        print("rehearsal_gate=unavailable")
+        return 1
+    url = ("https://api.github.com/repos/" + repository + "/actions/workflows/scenario-rehearsal.yml/runs"
+           "?head_sha=" + sha + "&status=success&event=workflow_dispatch&per_page=100")
+    request = urllib.request.Request(url, headers={
+        "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "parchwell-lifecycle"})
+
+    def expired(signal_number, frame):
+        raise TimeoutError("rehearsal_gate_deadline")
+
+    # urlopen's timeout bounds each socket operation, so an alarm bounds the whole response to 60 s.
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(60)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            document = json.loads(response.read())
+        runs = document["workflow_runs"] if isinstance(document, dict) else None
+        if not isinstance(runs, list):
+            raise ValueError("no workflow_runs array")
+    except (OSError, http.client.HTTPException, ValueError, KeyError, UnicodeError, RecursionError):
+        # Exception text can carry the request; print only the outcome.
+        print("rehearsal_gate=unavailable")
+        return 1
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+    for run in runs:
+        if (isinstance(run, dict) and run.get("head_sha") == sha and run.get("head_branch") == "main"
+                and run.get("path") == REHEARSAL_WORKFLOW_PATH and run.get("conclusion") == "success"
+                and run.get("display_title") == "Rehearsal " + selected and type(run.get("id")) is int):
+            print("rehearsal_gate=pass run=" + str(run["id"]))
+            return 0
+    print("rehearsal_gate=fail")
+    return 1
+
 
 def main(argv):
     commands = {"archive": (0, "archive"), "prepare-b10-abrupt-trial": (0, "prepare_b10_abrupt_trial"),
@@ -1827,6 +1882,14 @@ def main(argv):
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return getattr(module.Smoke(Phase(), Failure), function)()
+        if argv == ["require-rehearsal"]:  # the dispatch gate of scenario.yml; it needs only GITHUB_TOKEN with actions: read
+            return require_rehearsal()
+        if len(argv) == 1 and argv[0] == "rehearse":  # the local rehearsal of rehearsal.py; it reaches no Azure resource
+            source = Path(__file__).with_name("rehearsal.py")
+            spec = importlib.util.spec_from_file_location("parchwell_rehearsal", source)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module.Rehearsal(Phase, SCENARIOS).run()
         if not argv or argv[0] not in commands or len(argv) != commands[argv[0]][0] + 1:
             raise Failure("unsupported command or argument count")
         return getattr(Phase(), commands[argv[0]][1])(*argv[1:])

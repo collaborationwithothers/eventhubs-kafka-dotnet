@@ -1,0 +1,35 @@
+# Antigravity bindings
+
+Antigravity tool-specific bindings for this repository. Every tool-neutral rule lives in [AGENTS.md](../../AGENTS.md); do not repeat AGENTS.md rules here.
+
+Status: approved by Hari's interactive decision of 2026-12-04 ([#726 decision 7433244066](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/726#issuecomment-7433244066)). Hari's merge of the pull request for issue #726 adopts this file.
+
+## Identity
+
+In interactive and implementing sessions, Antigravity acts on GitHub as `haripraghash-bot` (AGENTS.md "Implementer and reviewer"), through the Antigravity GitHub plugin (`gh` CLI and git credential helper). On 2026-12-04 a session acting as that account read login `haripraghash-bot`, repository permissions `push` true, `admin` and `maintain` false, and `current_user_can_bypass: null` on `main-protection`. Branch names start with `antigravity/` and include the issue number. Before committing, verify repo-local `git config user.name` and `user.email` are set to `haripraghash-bot` rather than Hari's personal account.
+
+## Attribution
+
+AGENTS.md "Implementer and reviewer" defines the commit trailer and bans session links and generated-by footers. Antigravity's trailer is `Co-Authored-By: Antigravity <model name> <noreply@google.com>`.
+
+## Merging
+
+Antigravity has no GitHub MCP `enable_pr_auto_merge` tool. For pull requests that touch no Hari-only path and satisfy AGENTS.md GOVERNANCE "Merge rule", Antigravity uses the REST `merge-async` route in AGENTS.md "GitHub issues and pull requests". A pull request that touches a Hari-only path waits for Hari to approve and merge it.
+
+## Before opening a pull request
+
+AGENTS.md "Before opening a pull request" applies in full, including [docs/agents/pull-requests.md](pull-requests.md), which holds that section's rules 1 to 10. In addition:
+
+1. Apply [docs/agents/pull-requests.md](pull-requests.md) "Verification gates" for the required checks and their order.
+2. Run the cold review (AGENTS.md "Before opening a pull request" rule 8) with a fresh-context subagent as follows:
+   - Stage exactly the files you intend to commit with `git add <paths>`. Never use `git add -A`.
+   - Write the review diff defined by AGENTS.md "Before opening a pull request" rule 8 to a file outside the repository: `git fetch origin main && git diff --cached --merge-base origin/main -- ':(top)' > <file>` (or against the stacked base under docs/agents/factory.md "Item lifecycle" step 3 "Stacked pull requests"). Check that the diff command succeeded before going on.
+   - Invoke a `research` subagent via `invoke_subagent` with `Model: "inherit"`, giving it the review-diff path, the direct task inputs required by rule 8, and instructions to follow `.agents/skills/repo-review/SKILL.md` exactly and leave every file and branch unchanged. Source: the `invoke_subagent` and `research` descriptions as they appeared in one Antigravity session, read 2026-12-04 ("Research subagent with read-only tools for exploring the codebase... runs in a read-only sandbox with no network access"; `Model: "inherit"` uses the calling agent's model). This is tool metadata, not official documentation; whether OS-level read-only enforcement applies beyond tool selection is not verified. Record the result in the pull request's self-review record.
+
+## Plan check
+
+Antigravity loads `.agents/skills/` natively, but does not auto-load `.claude/agents/` or `.codex/agents/`. For a plan check under [docs/agents/factory.md](factory.md) "Item lifecycle" step 3, define or invoke a fresh-context subagent given only the issue number, the plan file path and the commit SHA, instructed to follow `.agents/skills/plan-check/SKILL.md` exactly. Because `plan-check` must read GitHub and post one check comment via `gh`, a custom subagent equipped with write tools is read-only by instruction except for that single comment (the same constraint as Codex's `plan_checker`). Until fresh-context isolation and read-only enforcement are independently verified for Antigravity plan-check subagents, a plan checked by an Antigravity subagent follows the same rule as Codex under [docs/agents/factory.md](factory.md) "Item lifecycle" step 3 and requires Hari's `## Approval`.
+
+## Hooks
+
+The hooks in `.claude/settings.json` and `.codex/hooks.json` do not run in Antigravity sessions. Until harness-neutral enforcement lands (proposed in [#726](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/726)), Antigravity sessions check AGENTS.md hard safety rule 10 and GOVERNANCE "Handoffs" explicitly before posting any GitHub issue or pull request comment.

@@ -12,7 +12,7 @@ The full V2 smoke uses the Scenario workflow on main with `scenario=probe-batch-
 
 The stop job retains unconditional dispatch-end cleanup only for admitted routes. Both legacy routes require capture=false. The V2 smoke route admits all/false or authentication-controls/true; the V2 scientific batch route admits only its validated item selections with capture=false. Rejected selectors reach neither workload preparation nor cleanup Azure access. The exact workflow expression remains covered by the dispatch contract tests.
 
-The V2 smoke runs real `--single-action-v2` and `--single-action-v2-judge` Jobs, with `image_smoke=false`. An image startup marker cannot satisfy this smoke. The workflow owns all infrastructure commands, admission, collection and cleanup under [ADR-020](../blueprint.md#adr-020-the-workflow-owns-the-infrastructure-lifecycle-no-net-code-orchestrates). Workers do not orchestrate Kubernetes or processes.
+The V2 smoke runs real `--single-action-v2` and `--single-action-v2-judge` Jobs, with `image_smoke=false`. An image startup marker cannot satisfy this smoke. The workflow owns all infrastructure commands, admission, collection and cleanup under [ADR-020](../adr/ADR-020.md). Workers do not orchestrate Kubernetes or processes.
 
 The [phase bridge](../../infra/scripts/phase/phase.py) publishes each worker image once. A registry digest read that exits with status 1 or 124 gets at most one additional read of the same reference, with the existing 60-second command limit on each attempt. Other command failures and successful reads with invalid or mismatched digests fail immediately. Exhaustion fails the phase and reports the worker, attempt and command exit status. A failed read's partial output cannot supply a digest, and image outputs are published only after every required worker has a valid digest. This recovery does not repeat publication, infrastructure work or client slots. Legacy scenarios retain one read attempt.
 
@@ -40,7 +40,7 @@ Actual main source commit, immutable image digests, owner-bound pod evidence, re
 
 ## Historical smoke permission evidence
 
-The conditional namespace grants are the [ADR-003 test-only exception](../blueprint.md#adr-003-entra-only-authentication-with-aks-workload-identity-and-a-custom-oauthbearer-refresh-handler). The probe identity receives namespace Sender and Receiver only for the explicitly selected V2 environment. Existing control identities, verifier permissions, Blob grants and network isolation stay unchanged.
+The conditional namespace grants are the [ADR-003 test-only exception](../adr/ADR-003.md). The probe identity receives namespace Sender and Receiver only for the explicitly selected V2 environment. Existing control identities, verifier permissions, Blob grants and network isolation stay unchanged.
 
 Terraform's sensitive `probe_v2_role_scope` output records the actual namespace, topic resource IDs, workload identities and managed assignments. It cannot prove the absence of inherited, group or additional direct access. The protected scenario secret `PARCHWELL_PROBE_V2_EFFECTIVE_SCOPE` supplies Hari's reviewed confirmation for the narrow controls:
 
@@ -69,4 +69,4 @@ The [completed smoke receipt](https://github.com/collaborationwithothers/eventhu
 
 The [statistics repair](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/6be908bf1a46910d0ad80b574073364a1fae3e40/docs/operations/evidence/issue-240/statistics-repair-receipt.md) does not revise acceptance of the original failed smoke. Its local native and transport regressions establish harness feasibility, not Event Hubs acceptance. No replacement dispatch is authorized by that repair's task brief; another live smoke requires separate authorization and the existing protected environment approval.
 
-Scientific F06 uses the [measured permission inventory](single-action-contract.md#measured-permission-inventory-v8); the historical confirmation above is not a scientific fallback. Platform policy and the scoped Ubuntu exception belong to [ADR-020](../blueprint.md#adr-020-the-workflow-owns-the-infrastructure-lifecycle-no-net-code-orchestrates).
+Scientific F06 uses the [measured permission inventory](single-action-contract.md#measured-permission-inventory-v8); the historical confirmation above is not a scientific fallback. Platform policy and the scoped Ubuntu exception belong to [ADR-020](../adr/ADR-020.md).

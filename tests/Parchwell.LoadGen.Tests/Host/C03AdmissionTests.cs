@@ -46,6 +46,12 @@ public sealed class C03AdmissionTests
     [InlineData("C18", "C1")]
     [InlineData("C06", "C0")]
     [InlineData("C06", "C1")]
+    [InlineData("C04", "C0")]
+    [InlineData("C04", "C1")]
+    [InlineData("C02", "C0")]
+    [InlineData("C02", "C1")]
+    [InlineData("C07", "C0")]
+    [InlineData("C07", "C1")]
     public void Given_a_consumer_scenario_with_matching_phase_and_configuration_When_validating_Then_options_and_run_context_accept_it(string scenario, string phase)
     {
         Assert.Null(Record.Exception(HostOptions(scenario, phase, phase).Validate));
@@ -63,6 +69,12 @@ public sealed class C03AdmissionTests
     [InlineData("C18", "C2", "C2")]
     [InlineData("C06", "probe", "C0")]
     [InlineData("C06", "C2", "C2")]
+    [InlineData("C04", "C0", "C1")]
+    [InlineData("C04", "C2", "C2")]
+    [InlineData("C02", "C0", "C1")]
+    [InlineData("C02", "C3", "C3")]
+    [InlineData("C07", "C0", "C1")]
+    [InlineData("C07", "C3", "C3")]
     public void Given_an_unaccepted_pair_When_validating_Then_each_check_keeps_its_failure_name(string scenario, string phase, string configuration)
     {
         Assert.Equal("phase_configuration_pair_invalid", Assert.Throws<InvalidOperationException>(HostOptions(scenario, phase, configuration).Validate).Message);
@@ -92,6 +104,12 @@ public sealed class C03AdmissionTests
     [InlineData("C18", "C1")]
     [InlineData("C06", "C0")]
     [InlineData("C06", "C1")]
+    [InlineData("C04", "C0")]
+    [InlineData("C04", "C1")]
+    [InlineData("C02", "C0")]
+    [InlineData("C02", "C1")]
+    [InlineData("C07", "C0")]
+    [InlineData("C07", "C1")]
     public async Task Given_the_LoadGen_host_registrations_When_loading_and_resolving_a_consumer_scenario_as_the_worker_does_Then_the_producer_settings_equal_the_baseline(string scenario, string configuration)
     {
         // The host is the real one: its scenario source, loader, resolver and role registrations are what a live C03 load generator uses.

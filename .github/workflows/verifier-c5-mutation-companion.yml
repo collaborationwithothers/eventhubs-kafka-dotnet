@@ -360,6 +360,14 @@ jobs:
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
           - shard: consumer-judgement-p22
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p23
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p24
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p25
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p26
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
           - shard: consumer-judgement-crossing
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
           - shard: consumer-phase-evidence-p1-a
@@ -397,6 +405,14 @@ jobs:
           - shard: consumer-phase-evidence-p14
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-p15
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p16
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p17
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p18
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p19
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-crossing
             target: Judge/ConsumerPhaseEvidence.cs

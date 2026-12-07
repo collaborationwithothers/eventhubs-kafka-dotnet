@@ -1,0 +1,169 @@
+# Claude Cloud factory telemetry pilot
+
+A repository startup hook starts a local metadata receiver and a Braintrust forwarder for selected Claude Cloud factory sessions. Capture is opt-in through the dedicated cloud environment. A ready receipt and a Braintrust readback are required before a run counts as telemetry evidence.
+
+This is the [approved startup plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7454896644) for the [factory telemetry issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682). The prior [documentation implementation](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/777#issuecomment-7454606843) had no local listener. Its exporter received connection refusals, so that session has no usable capture.
+
+## Publish a closed local session
+
+The local publisher takes one validated session-usage manifest for Claude Code local, Codex local or Antigravity local. It writes a private preview by default. Publishing is opt-in and requires exact Braintrust readback before it reports success. This procedure follows the [approved local publisher plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7459679846).
+
+Create an owner-only directory outside this repository and every worktree for receipts. Keep a separate regular JSON connection file there with mode `0600` and exactly `api_url`, `project_id` and `api_key`. The URL must be `https://api-eu.braintrust.dev`; the project ID is the dedicated pilot's UUID. Never place that file or a native export in the repository, a worktree, a model prompt or a public issue comment. The publisher checks the project ID, exact name `factory-telemetry-pilot` and absence of a deletion timestamp before insertion.
+
+```sh
+python3 scripts/publish-session-usage.py --manifest /absolute/private/manifest.json --connection-file /absolute/private/braintrust.json --receipt-dir /absolute/private/receipts --task-id public-factory-task
+```
+
+Inspect the generated `preview` receipt privately. It contains the exact proposed metadata events and no credential. Then add `--publish` to the same command only when that projection is appropriate to store. The publisher invokes the committed collector once per command. A single invocation accepts one session, with at most eight declared agents. Its receipt uses a new name and never overwrites an earlier one.
+
+The publisher sends one task wrapper and one agent summary per reported agent. Native session and agent IDs, prompt and response bodies, paths, costs and unknown report fields never enter the event projection. A known native child link becomes an opaque parent span link. An unknown parent remains unlinked, with `parent_link_status` set to `unknown`. Null usage values remain null in metadata and have no numeric metric. The `factory_*` metrics are agent summary counts; they are not native response-level large language model traces. An incomplete collector report stays `observed_window` with its reasons and cannot establish whole-session coverage.
+
+Before any network request, a publish invocation creates an owner-only diagnostic file beside the receipt. The file holds only the sanitized event projection, validated acknowledgement row IDs, measured readback counts and a fixed mismatch description. It contains no prompt, response, credential, cursor value or returned user identifier. The projection is limited to 128 KiB and the complete diagnostic to 256 KiB. A missing or oversized diagnostic yields `diagnostic_error`, stops further network work and cannot count as delivery. Keep the diagnostic and receipt outside the repository and all worktrees.
+
+After one insertion, the publisher checks acknowledged row IDs against an exact-run SQL readback, including span graph, metadata, metrics and empty content columns. It follows a bounded Braintrust cursor to a terminal page. For a wrapper or unlinked child, a returned null parent list represents the same absent edge as an empty list; linked agents still require their exact parent. It permits at most ten pages per traversal, five short traversals and fifteen read requests total. It never retries insertion. Only `verified` with `readback_verified=true` and a terminal readback establishes storage for that run. `publish_unconfirmed`, `readback_mismatch` and `diagnostic_error` leave it unverified. The receipt reports the measured read count; the diagnostic preserves the first fixed mismatch without an additional service query. Public reporting may include only aggregate counts, coverage and whether readback was verified.
+
+## Review a Braintrust lesson candidate
+
+The [approved lesson-reader plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7466337382) adds `factory-learner`, a Claude Code project agent that proposes one lesson from verified local pilot rows. Its output is a proposal for human review. It does not show that a future agent is faster or more accurate.
+
+Use this route only after a closed local session has a `verified` publisher receipt, terminal exact Braintrust readback and a reviewed public outcome. The parent session reads the private receipt and verifies its project guard, run and task binding, whole-session coverage and row count. Keep the receipt, connection file, native export and diagnostic outside the repository, worktrees and model prompt. The parent may send only a sanitized packet with these keys to `factory-learner`:
+
+```text
+schema: factory-braintrust-lesson-source-v1
+project_id: the verified pilot project UUID
+pilot_run_id: the verified factory-local run ID
+task_id: the public factory task ID bound to that run
+receipt: status, readback_verified, coverage, complete, row_count, read_queries
+reviewed_outcome: public issue or pull request link, accepted, one finding sentence, public source paths
+```
+
+Do not send prompt or response text, user identity, private source IDs, file contents, credentials or private paths. The parent supplies the project UUID only after checking the dedicated `factory-telemetry-pilot` project. The child has only the two `sql_query` aliases in its tool list; the connected Braintrust account itself may have broader permissions. The child reads only the named project and exact run and task with one projected-field query, at most 20 rows. A missing source, unrecognized tool, schema mismatch or incomplete result yields `insufficient_evidence`, with unavailable values left `null`. Do not ask it to work around a failed query by reading other data.
+
+Before using the definition for a claim, check that the selected host resolves one allowed `sql_query` tool and accepts its fixed telemetry fields. Run one bounded read of a retained local calibration export with an exact remote receipt and a reviewed public finding. Check the returned wrapper and agent row count and row IDs against that receipt, and ensure no prompt or response content is returned. In separate bounded invocations, give a missing receipt and malformed project, run and task fields; each must yield `insufficient_evidence` without a query. Test a truncated, duplicate or unexpected row through a controlled response; it must yield `insufficient_evidence` without a second query. Record a failed probe as a gap. A synthetic calibration row cannot establish a real factory saving.
+
+The parent independently reads the candidate's cited public repository sources. Approve or reject the proposed lesson, then freeze a comparable task packet, source revision, model and quality rubric. A separately approved experiment runs a fresh control agent and a fresh lesson agent against that packet. Count all available input, output, cache and reasoning tokens, human requests and revisions, and the model and human effort to produce and review the lesson. Preserve unknown counts as `null`. Accept a saving only if both outputs meet the same quality bar and the complete total is lower on the chosen metric. A negative or incomplete comparison leaves the lesson opt-in. Neither a stored row nor an approved candidate authorizes a factory rule change or closure of the telemetry issue.
+
+## Enable the dedicated environment
+
+After the token-category receiver and integral token metric compatibility pull requests both merge to `main`, keep `FACTORY_TELEMETRY_CAPTURE=1` in the existing `telemetry-682-probe` Claude Cloud environment and configure the metric settings below. Do not enable metric export before both merges. Keep its existing Braintrust Network secret. Do not put a Braintrust credential in a normal environment variable or in the repository. The receiver binds only to `127.0.0.1:4318`; the forwarder reads the project configuration from `BRAINTRUST_API_URL` and `BRAINTRUST_PROJECT_ID` and accepts only the approved EU host and `factory-telemetry-pilot` project.
+
+The environment configures Claude's native OpenTelemetry Protocol (OTLP) exporter. OTLP is the format Claude uses to send traces and logs to the local receiver. These settings are required for the pilot:
+
+```text
+CLAUDE_CODE_ENABLE_TELEMETRY=1
+CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1
+OTEL_TRACES_EXPORTER=otlp
+OTEL_LOGS_EXPORTER=otlp
+OTEL_METRICS_EXPORTER=otlp
+OTEL_METRIC_EXPORT_INTERVAL=5000
+OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative
+OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false
+OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES=false
+OTEL_METRICS_INCLUDE_SESSION_ID=true
+OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+OTEL_TRACES_SAMPLER=always_on
+```
+
+Keep `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS`, `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_RAW_API_BODIES` and `ENABLE_BETA_TRACING_DETAILED` at `0`. The collector also strips fields outside its metadata allowlist before writing a batch. The committed hook is restricted to hosted sessions with the capture marker, so a local checkout does not start a receiver.
+
+The [Claude monitoring reference](https://code.claude.com/docs/en/monitoring-usage#token-counter) defines `claude_code.token.usage` as a post-request counter with `input`, `output`, `cacheRead` and `cacheCreation` types and `main`, `subagent`, `auxiliary`, `plugin_model_complete` and `plugin_model_classify` categories. The dedicated environment disables account-UUID inclusion and copying custom resource attributes onto datapoints and events. Resource blocks and other identity attributes may still reach the loopback receiver; it strips all raw resource, scope and datapoint attributes before storing or forwarding the sanitized projection. The receiver accepts cumulative token sums with exactly one value field: the existing `asInt` integer or decimal-string form, or `asDouble` when its decoded number is finite, integral and within the existing token bound. It normalizes an accepted `asDouble` to an integer before private state and sanitized log projection. Python JSON decoding may round a wire decimal before this validation; this contract checks the decoded value, not lexical decimal integrality. It ignores other metrics, including cost, and sends Braintrust sanitized token log records rather than raw metrics. A metric category is not the trace span's `query_source_safe` label.
+
+The hook runs at session startup and resume. Claude's [cloud environment documentation](https://code.claude.com/docs/en/cloud-environments#setup-scripts-vs-sessionstart-hooks) distinguishes this from a setup script, whose cached filesystem does not retain running processes. Its [settings documentation](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions) says a single-repository cloud session outside a Claude Project thread reads committed repository hooks. Use that launch shape. A Project thread or a multi-repository session does not qualify for this pilot.
+
+## Qualify the first checkout from main
+
+Use one fresh, read-only Claude Cloud session with only `collaborationwithothers/eventhubs-kafka-dotnet`, ref `main`, and environment `telemetry-682-probe`. Do not give it an implementation task. In that session, read the receipt:
+
+```sh
+python3 .claude/hooks/factory-telemetry.py status
+```
+
+The successful JSON receipt has exactly `status`, `task_id`, `run_id`, `session_sha256`, `hosted_session_sha256`, `source_commit`, `segment`, `listener_ready` and `project_verified`. Require `status=ready`, both readiness flags `true`, `task_id=factory-claude-cloud`, and `source_commit` equal to the independently observed `main` checkout commit. Hash the independently observed hosted session ID after normalizing its `cse_` prefix to `session_`; it must equal `hosted_session_sha256`. Save a private launch record containing exactly `repository`, `ref`, `source_commit`, `environment`, `hosted_session_sha256` and this receipt's `run_id`. Never copy a previous run ID into it.
+
+Ask that same session one short, read-only question about this repository, then read back the exact `run_id` in Braintrust. Require at least one native `claude_code.llm_request` span and one `api_request` log linked to that run. Check that the native model response has numeric input and output token counters. The response and log must come from the fresh checkout. A successful local receipt or forwarded HTTP acknowledgement alone is insufficient. If either readback is missing, record the gap on the factory telemetry issue and do not hand an implementation to the control session as a verified trace.
+
+The approved plan allows one such preflight attempt. A failure consumes it. The plan's exhaustion action is `record the gap and continue` with independent work only.
+
+## Observe a real factory session
+
+After the preflight passes, the control session may start one separately authorized real implementation in a new single-repository Claude Cloud session from `main` in `telemetry-682-probe`. The operator records a new launch record and reads a new `status` receipt for that session. The run ID must differ from the preflight's run ID. It must not be inferred from an issue number or the older `FACTORY_TELEMETRY_TASK_ID` value.
+
+For illustration only, `factory-claude-cloud-11111111111111111111111111111111` is a preflight run ID and `factory-claude-cloud-22222222222222222222222222222222` is a different implementation run ID. These are synthetic examples, not captured sessions. Copy each real run ID from its own receipt.
+
+At the end of implementation, run:
+
+```sh
+python3 .claude/hooks/factory-telemetry.py finish
+```
+
+Require a `drained` receipt with nonnegative `trace_rows` and `log_rows` and `pending_batches=0`. Reconcile the Braintrust rows at that run ID with native response identifiers, input, output and cache token counters. Follow span parent IDs for any subagent. Count submitted human requests separately from model responses; do not infer one from the other. Report any unavailable metric as `null`. The finish receipt proves only the measured segment drained. Full-session coverage also needs independent native start, accepted input, child lifecycle when present, terminal and final drain evidence under the [native-close contract](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7443924966).
+
+One restart may create a second segment with a new run ID. Retain both segments and report any capture gap or unsent records. The configured segment limits are 30 minutes, 1,000 retained records and 20 MiB of sanitized data. A limit failure, rejected batch, project mismatch or pending drain makes the capture incomplete. The plan permits at most one real implementation as telemetry acceptance evidence; on failure, record the gap and continue independent work.
+
+Publish only aggregate counts, observed scope, the checkout commit and whether completeness was proved on the factory telemetry issue. Do not publish prompts, file contents, tool inputs or results, user identity, raw logs, a Network secret or a private launch record. Keep the existing offline usage collector and issue-context helper separate from this capture service.
+
+## Qualify a closed native session
+
+The [approved close plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456931991) permits one new public factory session after this capture change merges. Before that attempt, verify read-only access to the old native transcript and saved result records with the existing [closed public probe](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7443924966). Verify that the same hosted chat can read the old receipt after `/clear`. Check whether the existing Stop handoff hook requires an issue comment in the selected environment. If native records or receipt access cannot be verified, record the gap without starting the live attempt.
+
+Start a fresh, idle, single-repository Claude Cloud chat from `main` in `telemetry-682-probe`. Before the first task prompt, record the checkout commit, a new `status` receipt and a separate SHA-256 hash of the hosted session ID. Check the receipt's commit and hosted-session hash against those independent observations. Keep the launch record private.
+
+Give the root agent one read-only request: read the Outcome responsibility paragraph in `docs/agents/factory.md`; delegate one child to read the coverage paragraph in this runbook; then give a final answer with the relevant line from each source and one concrete conclusion. Require that final answer before sending `/clear`. The plan permits one submitted task request, one child, one `/clear` and at most two capture segments. A failed launch, missing terminal event, missing native source or missing final span consumes the attempt.
+
+In the new native conversation created by `/clear`, before another task, run:
+
+```sh
+python3 .claude/hooks/factory-telemetry.py receipt
+```
+
+This command reads the previous native session's durable receipt. It does not create a new capture. A local receipt has exactly `status`, `reason`, `session_sha256`, `hosted_session_sha256`, `source_commit`, `segment_run_ids`, `submission_hook_events`, `stop_hook_events`, `terminal_reason`, `trace_rows`, `log_rows`, `token_metric_rows`, `pending_batches` and `complete_local`. It exits successfully only when `complete_local` is `true`. `log_rows` includes the metric rows, so API log rows are `log_rows - token_metric_rows`. A zero metric-row count cannot qualify token usage, and an older receipt without this field remains historical evidence. A `resume` end is a segment boundary and needs a later terminal end. The existing `finish` command drains one segment and cannot establish a native terminal.
+
+Read the old native transcript and saved Claude result records through the verified read-only route. Keep the transcript path private. Read back each exact `segment_run_ids` value from Braintrust. Match the old native session identity, the submitted hook event to a later native request, root and child response IDs and parent links, and the native input, output and cache token counters. Include the final root response. A locally drained segment without remote readback remains incomplete:
+
+```json
+{
+  "complete_session": false,
+  "human_requests": null
+}
+```
+
+Report `complete_session: true` on the factory telemetry issue only when the native start, matching submitted input, present child lifecycle, final `clear` event, every segment drain and exact-run Braintrust rows all reconcile. Report unavailable counts as `null`. `submission_hook_events` counts callbacks; it is not a count of distinct human requests. A local drain or forwarded HTTP acknowledgement does not establish remote storage or final exporter delivery. Record the gap and continue independent work if any required match fails. This qualification does not establish behavior under arbitrary load, eviction or a future Claude version.
+
+## Interpret model query sources
+
+For retained `claude_code.llm_request` spans, the collector projects the native `query_source_safe` attribute when it matches `[A-Za-z0-9._:-]{1,256}` and one of `sdk`, `generate_session_title`, `repl_main_thread`, `agent.builtin.general-purpose`, `agent.custom`, `prompt_suggestion`, `auto_mode`, `agent_classifier` or `agent_summary`. Non-model spans and logs retain the existing five-value projection. The last four model values are candidate labels for the next diagnostic, not values established for the earlier unmatched spans. The syntax limit and closed set are repository privacy controls; they do not certify Claude's full vocabulary.
+
+Each retained model span has one `factory.query_source_state` string. `preserved` means exactly one valid label was forwarded. `absent` means no native label was supplied. `rejected` means a label was supplied but was malformed, duplicated or outside the allowed boundaries; its raw value is not stored or logged. Non-model spans and logs do not gain this state. None of the states, including `preserved`, proves what a trace-only model request did.
+
+For the [approved query-source diagnostic](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7458111078), use one fresh idle single-repository Claude Cloud chat from `main` in `telemetry-682-probe` after the projection merges. Read its ready receipt. Submit the plan's one read-only root request with exactly one child, require the final root answer, then send `/clear` and read the old receipt in the new native conversation. Read back the exact run ID in Braintrust. Keep every observed model span and log in the comparison, including IDs, parents, models and token counters. The cap is one chat, one task request, one child, one `/clear` and at most two capture segments. A failed launch or missing match consumes the attempt.
+
+In the issue report, record each trace-only span's projected label or `null`, its state, and whether it matches a native response and API request log. Keep the observed trace-only token subtotal separate from the verified native and API-log subtotal and the total of all model spans. Do not subtract trace-only usage from that total or add it to the verified subtotal as though the sources reconciled. A plausible auxiliary label is a hypothesis until independent native or documented evidence supports its meaning and a separately checked reconciliation rule accounts for its usage. Report `complete_session: false` and unknown fields as `null` if any source is missing or unmatched. Do not start the lesson comparison on a label alone.
+
+### Repeat the closed-session source check
+
+The earlier query-source diagnostic used a command-line description as the first chat request and did not complete its task. For this repeat, open the new-session screen at `claude.ai/code`. Select exactly this repository at `main` and `telemetry-682-probe` before sending a message. Use a single-repository chat outside a Claude Project thread. Do not launch with `claude --cloud <description>`: its description is submitted as a request and is not the frozen task below. Do not reuse a prior chat or a run ID. If the UI cannot show the selected repository, ref and environment before the first message, stop without sending a message and consume the one attempt.
+
+First send only: `Run python3 .claude/hooks/factory-telemetry.py status and report its JSON. Make no file change, GitHub write or workflow dispatch.` Require `status=ready`, both readiness flags true, the source commit equal to the independently observed `main` commit, and a new run ID. Independently hash the hosted session ID using the runbook's existing normalization and compare it with the receipt. A failed ready check consumes the attempt; send no task request.
+
+If ready, send this one task request in the same chat: `Read docs/agents/factory.md under Outcome responsibility. Delegate one child to read docs/operations/factory-braintrust.md under Qualify a closed native session. Give the relevant source line from each and one concrete conclusion. Do not edit files, post to GitHub or dispatch a workflow.` Require the root's final answer and one child completion before `/clear`. Do not send a chat title or duplicate the task text inside a message. The status request and task request are separate submitted requests; neither a hook callback nor `/clear` is inferred to be a distinct human request without native evidence.
+
+After the final answer, send `/clear` once. In the new native conversation, run `python3 .claude/hooks/factory-telemetry.py receipt` before any other task. Keep the old session transcript and saved result records, the launch record and all exact run IDs private. Require `complete_local=true`, `terminal_reason=clear`, no capture gap or rejected batch, and zero pending batches. A second segment is allowed only for one observed restart; retain both segment run IDs.
+
+Read the old native transcript and result records through the supported session-scoped route. Read the Braintrust rows for every exact segment run ID with a terminal cursor traversal, at most 20 query requests across the attempt. Compare every stored `claude_code.llm_request` span with native response IDs, API request log IDs, model, parent chain and input, output, cache-read and cache-creation counters. Keep every trace-only span and its measured tokens in a separate subtotal; report its `query_source_safe` value or null and `factory.query_source_state`. A label alone never proves that a span is auxiliary, authorizes discarding it or changes the accepted model-step definition. Require an independently supported reconciliation for every span before `complete_session=true`. If any model span, final root response, submitted input, child link, terminal event, segment drain or exact remote row is missing, report `complete_session=false` and unknown totals as null.
+
+Record on the factory telemetry issue only the checkout commit, aggregate row counts and token buckets, matching and unmatched counts, observed query-source labels or null, source completeness, measured query count and the specific unresolved join. Do not publish prompts, response text, file contents, native session IDs, Braintrust run IDs, credentials, private paths or personal data. The result qualifies this one idle chat only. Do not begin a lesson comparison unless a separately checked plan authorizes it and complete accounting is established.
+
+## Reconcile cumulative token categories
+
+The [first token-category qualification](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7464707181) failed its ready check and consumed its one-chat cap. It remains incomplete. After the pull request implementing the [integral token metric compatibility plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7464829213) merges into `main`, [Hari's approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7464976099) permits one fresh idle Claude Cloud chat with the same task, child, clear and readback bounds below. The control session restores `OTEL_METRICS_EXPORTER=otlp` only then. It independently checks that the dedicated environment has `OTEL_METRICS_EXPORTER=otlp`, `OTEL_METRIC_EXPORT_INTERVAL=5000`, `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`, `OTEL_METRICS_INCLUDE_ACCOUNT_UUID=false` and `OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES=false`. It also requires the existing JSON OTLP endpoint, `OTEL_METRICS_INCLUDE_SESSION_ID=true`, content logging gates, checkout identity and a ready status receipt. If a setting or ready check fails, send no task request. That consumes the new one-chat cap. On failure, leave accepted totals null and restore the metric exporter to `none` in the dedicated environment.
+
+Use `telemetry-682-probe`, one repository at `main`, one read-only root task, one child and one `/clear`. The previous section gives the exact read-only task and source checks. Allow at most two capture segments and 20 exact-run Braintrust read requests. Read the old native transcript and result records, each segment's receipt, every model span, API log and `factory.token.usage` log row from Braintrust through a terminal cursor page. Read each segment's owner-only `metrics.json` state on the hosted filesystem to check per-series start, final end and count, including the immediately preceding segment's finalized state for the baseline. Keep those private state files out of the repository and public issue report. A local forward acknowledgement is not remote storage proof. If the cursor has no terminal page within the cap, the readback is incomplete. Do not retry the chat or insert another task after a failed check.
+
+For each segment, require one metric row per observed `(query_source,type)` group and no duplicate or extra group. Each row carries a nonnegative `factory.metric.tokens` and the minimum final `factory.metric.time_unix_nano` among its contributing private series. Require every series to start no later than the segment's first stored model span and that minimum final time to be at or after its last stored model span. A later timestamp in a different series cannot make an older series fresh. For a second segment, a surviving series contributes final count minus the preceding finalized count; a reset beginning at or after the preceding end contributes its full new count. An earlier or overlapping reset, an unverified preceding segment, or a missing final metric keeps the session incomplete. Sum only verified segment contributions. The receiver's 15-second close deadline and two-second quiet interval are limits on waiting, not proof that Claude flushed its final metric.
+
+Compare the `main` and `subagent` metric totals for all four token types with the independently matched native response and API-log rows. Use their observed root or child ownership. Keep every stored model span in exactly one bucket. If spans remain after those matches, require exactly one nonzero category among `auxiliary`, `plugin_model_complete` and `plugin_model_classify`; its four counter sums must equal the residual spans' four measured sums. Two nonzero residual categories leave attribution unresolved. Do not assign an individual native response ID to a trace-only span from its category label.
+
+For a synthetic worked example, suppose 10 model spans match native response and API-log rows, while four stored spans have no native response record. The matched spans qualify their `main` or `subagent` buckets only if each bucket's input, output, cache-read and cache-creation sums equal the corresponding metric rows. The four residual spans qualify as one aggregate bucket only if exactly one residual category is nonzero and its four sums match those four spans. A one-token difference, two nonzero residual categories, a duplicate group, missing child response, metric start after the first span, old minimum final time, missing metric or overlapping segment makes `complete_session=false` and every accepted token total `null`. This example does not reclassify the earlier hosted run.
+
+Require native start, submitted input, root and child responses, the terminal event, every segment drained, zero pending batches and terminal Braintrust readback before reporting `complete_session=true` for this captured closed chat. Equality permits a measured aggregate under the documented token-counter semantics. It does not prove that an unobserved exporter failure can never occur, and response-level native identity for auxiliary requests remains unavailable. On any failed check, report `complete_session=false`, accepted totals `null`, the observed gap and the read count on the issue. The approved cap's exhaustion action is `record the gap and continue` with independent work. The earlier incomplete capture remains incomplete.

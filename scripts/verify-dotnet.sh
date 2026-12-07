@@ -12,7 +12,7 @@ With no options the script runs the full gate: every test project, every test bu
   --tier all      Run every test (default).
   --tier fast     Leave out tests marked with the xUnit trait Tier=Docker, Tier=Slow or Tier=CGroupV2.
   --tier sandbox  Leave out only tests marked with the xUnit trait Tier=CGroupV2, which need the host's
-                  cgroup v2 memory files. The pre-PR local gate of docs/agents/pull-requests.md "Verification gates".
+                  cgroup v2 memory files.
   --project       Run only the named test project, for example Parchwell.Verifier.Tests. Repeatable.
   --shard         Run one shard of the single --project: the test classes that scripts/dotnet-test-shards.tsv
                   lists for that shard, or with the shard name rest every class it does not list.

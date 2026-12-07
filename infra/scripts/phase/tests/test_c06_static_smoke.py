@@ -408,7 +408,7 @@ class CommandTests(SmokeTestCase):
 
     def test_c06_is_a_consumer_scenario(self):
         self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['C06'])
-        self.assertEqual(('C01', 'C03', 'C06', 'C10', 'C18'), phase.CONSUMER_SCENARIOS)
+        self.assertEqual(('C01', 'C02', 'C03', 'C04', 'C06', 'C10', 'C18'), phase.CONSUMER_SCENARIOS)
 
 
 class StorageTests(SmokeTestCase):

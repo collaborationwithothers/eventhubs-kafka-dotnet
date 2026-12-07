@@ -106,6 +106,7 @@ public sealed class StaticConsumerProcessingDefinitionTests
     [InlineData("C10", "c03-consumer")]
     [InlineData("C01", "c01-consumer")]
     [InlineData("C18", "c01-consumer")]
+    [InlineData("C02", "c01-consumer")]
     public async Task Given_OtherConsumerItems_When_Loading_Then_NoInstancesOrStaticMembership(string item, string profile)
     {
         var loaded = await Load(item, Text($"scenarios/{item}/scenario.yaml"), Text($"scenarios/profiles/{profile}.yaml"), profile);

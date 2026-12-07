@@ -19,7 +19,7 @@ public sealed class ConsumerProcessingWorkerTests
     private static readonly int[] WatchdogExitCodes = [124];
     [Theory]
     [InlineData("RunId", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
-    [InlineData("ScenarioId", "C04")]
+    [InlineData("ScenarioId", "C19")]
     [InlineData("Phase", "C2")]
     [InlineData("RepeatNumber", "0")]
     [InlineData("RepeatNumber", "6")]
@@ -49,6 +49,35 @@ public sealed class ConsumerProcessingWorkerTests
     public void Given_U1b_maximum_run_id_and_boundary_repeat_When_validated_Then_identity_passes(int repeat) =>
         ConsumerTestHarness.ValidOptions(new string('a', 29), repeat).Validate();
 
+    // c07-run T1-8: the second subject instance of C07 runs as its own Job, so only a C07 subject may carry the overlap Job name, with a pod name that starts with it.
+    private static ConsumerProcessingOptions OverlapOptions(string scenario, string role, string job, string pod)
+    {
+        ConsumerProcessingOptions options = ConsumerTestHarness.ValidOptions("c07-1-1");
+        options.ScenarioId = scenario;
+        options.Role = role;
+        options.JobName = job;
+        options.PodName = pod;
+        return options;
+    }
+
+    [Theory]
+    [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-overlap", "c07-1-1-c1-r2-consumer-overlap-abcde", null)]
+    [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-subject", "c07-1-1-c1-r2-consumer-subject-abcde", null)]
+    [InlineData("C07", "witness", "c07-1-1-c1-r2-consumer-witness", "c07-1-1-c1-r2-consumer-witness-abcde", null)]
+    [InlineData("C02", "subject", "c07-1-1-c1-r2-consumer-overlap", "c07-1-1-c1-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C18", "subject", "c07-1-1-c1-r2-consumer-overlap", "c07-1-1-c1-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C07", "witness", "c07-1-1-c1-r2-consumer-overlap", "c07-1-1-c1-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-overlap", "c07-1-1-c1-r2-consumer-subject-abcde", "consumer_identity_invalid")]
+    [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-overlap2", "c07-1-1-c1-r2-consumer-overlap2-abcde", "consumer_identity_invalid")]
+    [InlineData("C07", "subject", "c07-1-1-c1-r3-consumer-overlap", "c07-1-1-c1-r3-consumer-overlap-abcde", "consumer_identity_invalid")]
+    public void Given_C07_overlap_job_name_When_options_validated_Then_only_a_C07_subject_with_a_matching_pod_is_admitted(
+        string scenario, string role, string job, string pod, string? failure)
+    {
+        ConsumerProcessingOptions options = OverlapOptions(scenario, role, job, pod);
+        if (failure is null) options.Validate();
+        else Assert.Equal(failure, Assert.Throws<InvalidOperationException>(options.Validate).Message);
+    }
+
     [Fact]
     public async Task Given_U2_no_plan_source_When_executed_Then_clients_are_not_constructed()
     {
@@ -61,7 +90,10 @@ public sealed class ConsumerProcessingWorkerTests
 
     [Theory]
     [InlineData("C18", null)]
+    [InlineData("C02", null)]
+    [InlineData("C07", null)]
     [InlineData("C06", null)]
+    [InlineData("C04", null)]
     [InlineData("C19", "consumer_identity_invalid")]
     public void Given_scenario_id_When_options_validated_Then_C18_is_admitted_and_C19_is_rejected(string scenario, string? failure)
     {

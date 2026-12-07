@@ -47,7 +47,7 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         RequireText(options.ScenarioId, "Verifier:ScenarioId", errors);
         if (mode is VerifierMode.ConsumerVerify or VerifierMode.StartLine or VerifierMode.Verify or VerifierMode.Judge or VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && !(mode is VerifierMode.StartLine or VerifierMode.ConsumerVerify or VerifierMode.Judge && ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) && !ScenarioPhases.IsExecutableScenario(options.ScenarioId))
             errors.Add("Verifier:ScenarioId must be A01 or B04 for C5 modes.");
-        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C03, C06, C10 or C18.");
+        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C03, C04, C06, C10 or C18.");
         if (stopVerify) ValidateSubjectProcessEnd(options, errors);
         if (mode is VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && options.ScenarioId != "B10")
             errors.Add("Verifier:b10-sweep mode requires ScenarioId B10.");

@@ -177,7 +177,7 @@ Run on the pull request branch after the changes, before the cold review, and re
 2. A8: `git fetch origin main && git diff --name-only origin/main...HEAD`. Evidence: the printed list, matching the A8 set.
 3. A9: `git diff -U0 origin/main...HEAD -- docs/agents/factory.md .agents/skills/plan-check/SKILL.md .agents/skills/implement-plan/SKILL.md`, with a script that reapplies section 3's edits to the base text and compares the result to the head files byte for byte. Evidence: `identical` for each of the three files.
 4. `npm run check:docs`. Evidence: the summary line; each warning in a changed file fixed or explained in the pull request under docs/agents/pull-requests.md rule 8, others in one blanket line.
-5. Verification gates: docs/agents/pull-requests.md "Verification gates" steps 1 and 3 do not apply, because no file under `src/`, `tests/` or the other paths its last paragraph lists changes. Step 2 (cold review under rule 8) applies, and step 4 (hosted `.NET verification` on the final head) runs as the required check.
+5. Verification gates: docs/agents/pull-requests.md "Verification gates" steps 1 and 3 do not apply, because no file under `src/`, `tests/` or the other paths its last paragraph lists changes. Step 2 (cold review under rule 8) applies, and step 4 (now step 3; hosted `.NET verification` on the final head) runs as the required check.
 
 ## 9. Sources
 

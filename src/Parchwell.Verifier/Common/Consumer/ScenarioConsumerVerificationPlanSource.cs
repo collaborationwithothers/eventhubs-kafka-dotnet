@@ -7,9 +7,10 @@ using Parchwell.Verifier.Common.Scenario;
 namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
-/// Builds the verifier's plan for C03, C10, C01, C18 or C06 from the packaged scenario files: the effective settings each member must have
+/// Builds the verifier's plan for C03, C10, C01, C18, C06 or C04 from the packaged scenario files: the effective settings each member must have
 /// registered, and the completion deadline. The subject carries the configuration's replaced setting; the witness runs the baseline. C10 and C01 add the subject's kill count; C18 adds the subject's shutdown mode.
 /// C06 adds the shutdown mode, its two subject instances and its member window, and holds every member to its <c>debug</c> contexts and, in C1, to its static <c>group.instance.id</c>.
+/// C04 adds its subject instances (three in C0, each with the kill count, one in C1) and the scenario's window, which bounds each member's counted rebalance events, and holds every member to its <c>debug</c> contexts.
 /// </summary>
 internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions options, ScenarioLoadOptions loadOptions, string root) : IConsumerVerificationPlanSource
 {
@@ -18,7 +19,7 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
     public bool TryGetPlan(string scenarioId, string configurationId, out ConsumerVerificationPlan? plan)
     {
         plan = null;
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C06") || configurationId is not ("C0" or "C1")) return false;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C06" or "C04") || configurationId is not ("C0" or "C1")) return false;
         try
         {
             var loader = new ScenarioLoader(new FileSystemScenarioSource(root), Options.Create(loadOptions));
@@ -38,7 +39,10 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
             ConsumerStaticMembershipDeclaration? membership = processing.StaticMemberships.GetValueOrDefault(configurationId);
             if (debug is not null) { subject["debug"] = debug; witness["debug"] = debug; }
             if (membership is not null) { subject["group.instance.id"] = membership.SubjectInstanceId; witness["group.instance.id"] = membership.WitnessInstanceId; }
-            plan = processing.Stops.TryGetValue(configurationId, out ConsumerStopDeclaration? stop)
+            plan = scenarioId == "C04"
+                ? new ConsumerVerificationPlan(processing.KillCounts.TryGetValue(configurationId, out int rebalanceKillCount) ? rebalanceKillCount : null,
+                    processing.CompletionDeadlineMs, subject, witness, null, null, null, instances, null, null, debug, null, processing.WindowMs)
+                : processing.Stops.TryGetValue(configurationId, out ConsumerStopDeclaration? stop)
                 ? new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness, null, null, stop.ShutdownMode,
                     instances, membership?.SubjectInstanceId, membership?.WitnessInstanceId, debug, instances == 2 ? processing.WindowMs : null)
                 : processing.KillCounts.TryGetValue(configurationId, out int killCount)

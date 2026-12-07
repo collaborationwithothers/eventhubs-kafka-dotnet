@@ -1,0 +1,142 @@
+schema_version: 1
+id: C04
+subject: >-
+  Microsoft's troubleshooting guide for Kafka on Event Hubs says consumers
+  that get no records and constantly rebalance raise no exception or error,
+  and that a session.timeout.ms below the recommended 30000 could cause
+  time-outs, then rebalances, then more time-outs. Microsoft gives
+  session.timeout.ms a constraint of 6000 to 300000. The research catalogue
+  folds a crash-looping consumer into this item: each restart of a crashing
+  member is expected to cause a rebalance.
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts,
+    member_consumer_errors, rebalance_events and, in C0, restart_rebalance
+    (docs/operations/verifier-contract.md). rebalance_events counts each
+    member's partition_event rows by kind after its first assigned row and
+    before the earliest registration time of any member plus the 420000 ms
+    window, so no member's final close is counted. restart_rebalance holds,
+    for each subject instance after the first, the time from its registration to its first
+    assigned row that holds at least one partition, and the witness's
+    partition_event rows by kind from that registration to that assigned row,
+    both inclusive.
+  crash_point: >-
+    In C0 each of three subject instances kills itself with SIGKILL when
+    Consume returns its own 20th message, after appending a kill_intent row.
+    The workflow confirms that each instance's pod has failed and its
+    container has terminated before it starts the next instance as a new
+    Job with the same name (ADR-022 Amendment 1). Kubernetes restart back-off
+    is not exercised.
+  low_timeout: >-
+    In C1 one subject instance runs session.timeout.ms 6000 and
+    heartbeat.interval.ms 3000; the witness runs the baseline,
+    session.timeout.ms 30000. Neither is killed. The workflow stops the
+    subject's process with SIGSTOP for 15 s at 60 s and again at 150 s after
+    the start line returns, then resumes it with SIGCONT. 15 s is longer than
+    the subject's session timeout and shorter than the witness's. A repeat
+    whose pause did not succeed has no verifier result.
+
+configurations:
+  C0:
+    H1_restart_rebalances:
+      question: >-
+        Does each restart of the crashing subject cause a rebalance that the
+        witness observes?
+      holds_when: >-
+        All 5 repeats counted, and in each, every restart_rebalance entry has
+        registered_to_assigned_microseconds not null and witness_assigned +
+        witness_revoked + witness_lost >= 1.
+      contradicted_when: >-
+        In at least one counted repeat, a restart_rebalance entry has
+        registered_to_assigned_microseconds not null and witness_assigned,
+        witness_revoked and witness_lost each 0.
+      otherwise: inconclusive
+  C1:
+    H2_low_timeout_rebalances:
+      mode: recorded_only
+      value: >-
+        Per repeat, rebalance_events of the subject and the witness. The
+        repeat shows a rebalance loop when the witness's revoked + lost >= 2.
+    H3_no_error_during_loop:
+      question: >-
+        In a repeat that shows a rebalance loop, does every member record no
+        consumer error?
+      holds_when: >-
+        At least one counted repeat shows a rebalance loop, and in every such
+        repeat member_consumer_errors is 0 for every member.
+      contradicted_when: >-
+        In at least one counted repeat that shows a rebalance loop,
+        member_consumer_errors is at least 1 for some member.
+      otherwise: not_tested
+    records_during_c1:
+      mode: recorded_only
+      value: >-
+        Per repeat, counts.processed_once and counts.processed_again. Whether
+        records were delivered is not part of the loop test.
+  both:
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. With
+        auto.offset.reset latest, a partition that had no committed offset
+        when its owner ended is reset to latest when another member takes it,
+        so messages that arrived in between are skipped, as in C01's, C18's
+        and C06's results (inference from the baseline). It is reported on
+        its own line, with the partitions concerned, and does not change the
+        verdict.
+    processed_again:
+      mode: recorded_only
+      value: counts.processed_again per repeat
+    consumer_errors:
+      mode: recorded_only
+      value: member_consumer_errors per member, per repeat
+
+verdict:
+  confirmed_when: H3 holds.
+  contradicted_when: H3 is contradicted.
+  untestable_when: >-
+    H3 is not_tested, because no counted C1 repeat showed a rebalance loop
+    although the subject's process was stopped twice for 15 s at
+    session.timeout.ms 6000.
+  no_verdict_when: >-
+    fewer than 5 C1 repeats are counted; the run is investigated, not
+    published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    H1 with its restart_rebalance values, H2's rebalance counts, the C1
+    record counts, the committed_never_processed finding, processed_again and
+    the consumer-error counts are published on their own lines and do not
+    change the verdict.
+  text_must_state:
+    - The crash point and low-timeout settings in assessment_rules.
+    - >-
+      The workload is synthetic: 4 messages per second for 330 s with a 100
+      ms processing delay, longer and faster than C01's 150 s at 200 ms, so
+      that every partition receives messages after the last restart.
+    - Kubernetes restart back-off is not tested; the restarts are new Jobs
+      started by the workflow (docs/blueprint.md section 12, C04 row).
+    - For a librdkafka consumer only the session.timeout.ms half of the
+      guide's advice applies, because request.timeout.ms is a producer
+      property in librdkafka (inference from CONFIGURATION.md).
+    - The witness runs the baseline session.timeout.ms 30000, not 6000.
+    - A confirmed verdict covers the constant-rebalance half of the
+      guidance, not the "don't get any records" half; the verdict is judged
+      on rebalances alone, and the C1 record counts are reported separately.
+    - The rebalances in C1 were induced by stopping the subject's process;
+      the run does not show that a low session timeout alone causes a
+      self-sustaining loop.
+    - A process stop is not a platform or VM freeze; inventory item K08 is
+      not tested.
+
+sources:
+  - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-troubleshooting-guide
+  - https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CHANGELOG.md

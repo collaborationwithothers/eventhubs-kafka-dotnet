@@ -2,6 +2,7 @@
 import contextlib
 import copy
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -10,6 +11,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import Mock, patch
 
 REPO = Path(__file__).resolve().parents[4]
@@ -1587,7 +1589,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan consumer-jobs T5
     def test_validate_scenario_admits_consumer_scenarios(self):
-        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 2), ('c03', 2)):
+        for selected, expected in (('C03', 0), ('C10', 0), ('C01', 0), ('C18', 0), ('C02', 0), ('C05', 2), ('c03', 2)):
             with self.subTest(scenario=selected), patch.dict(os.environ, {'PARCHWELL_SCENARIO': selected}):
                 self.assertEqual(expected, self.main('validate-scenario'))
 
@@ -1611,7 +1613,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
     def test_allow_images_for_consumer_scenarios_needs_three_digests(self):
         enrichment = BATCH_DIGESTS['enrichment']
         cases = [('C03', enrichment, True), ('C03', '', False), ('C03', None, False), ('C03', 'sha256:' + 'a' * 63, False),
-                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
+                 ('C10', enrichment, True), ('C01', enrichment, True), ('C18', enrichment, True), ('C18', '', False), ('C02', enrichment, True), ('C02', '', False), ('B04', '', True), ('B04', None, True), ('A01', None, True)]
         for selected, value, allowed in cases:
             with self.subTest(scenario=selected, enrichment=value):
                 self.output_file.write_text('')
@@ -1680,11 +1682,11 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job, and c06-run 3C.1 for the C06 verify Job
     def test_consumer_values_carry_no_consumer_subject_keys(self):
-        for selected in ('C01', 'C03', 'C10', 'C18', 'C06'):
+        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02'):
             for mode in ('start-line', 'loadgen', 'verify'):
                 with self.subTest(scenario=selected, mode=mode):
                     self.prepare_consumer_values(selected)
-                    carries = selected in ('C18', 'C06') and mode == 'verify'
+                    carries = selected in ('C18', 'C06', 'C02') and mode == 'verify'
                     if carries:
                         self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000018',
                                              'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
@@ -2412,6 +2414,115 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         content = T17_CANDIDATE.encode('ascii')
         self.assertEqual(hashlib.sha256(content).hexdigest(), T17_CANDIDATE_SHA256)
         check_b10_final_candidate_transport(content)
+
+
+class RequireRehearsalTests(unittest.TestCase):
+    """R3.2 to R3.4 of the rehearsal plan (issue 736, pull request 3b): the gate that requires a passing rehearsal of this commit."""
+    SHA = 'a' * 40
+    URL = ('https://api.github.com/repos/example-owner/example-repo/actions/workflows/scenario-rehearsal.yml/runs'
+           '?head_sha=' + 'a' * 40 + '&status=success&event=workflow_dispatch&per_page=100')
+
+    def run_gate(self, scenario, body=None, error=None):
+        environment = {'PARCHWELL_SCENARIO': scenario, 'GITHUB_REPOSITORY': 'example-owner/example-repo', 'GITHUB_SHA': self.SHA, 'GITHUB_TOKEN': 'synthetic-token'}
+        response = Mock()
+        response.read.return_value = body if isinstance(body, bytes) else json.dumps(body).encode()
+        response.__enter__ = lambda instance: instance
+        response.__exit__ = lambda *arguments: False
+        output = io.StringIO()
+        with patch.dict(os.environ, environment, clear=True), \
+                patch('urllib.request.urlopen', side_effect=error, return_value=response) as opened, \
+                contextlib.redirect_stdout(output):
+            code = phase.main(['require-rehearsal'])
+        return code, output.getvalue(), opened
+
+    def run_record(self, **changes):
+        record = {'id': 4242, 'head_sha': self.SHA, 'head_branch': 'main', 'path': '.github/workflows/scenario-rehearsal.yml',
+                  'conclusion': 'success', 'display_title': 'Rehearsal C01'}
+        record.update(changes)
+        return record
+
+    def test_matching_run_passes_with_one_request_of_the_documented_shape(self):
+        code, output, opened = self.run_gate('C01', {'workflow_runs': [self.run_record()]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
+        opened.assert_called_once()
+        request = opened.call_args.args[0]
+        self.assertEqual(self.URL, request.full_url)
+        self.assertEqual({'Authorization': 'Bearer synthetic-token', 'Accept': 'application/vnd.github+json',
+                          'X-github-api-version': '2022-11-28', 'User-agent': 'parchwell-lifecycle'}, dict(request.header_items()))
+        self.assertEqual(60, opened.call_args.kwargs['timeout'])
+
+    def test_each_of_the_five_fields_wrong_in_turn_fails(self):
+        for changes in ({'head_sha': 'b' * 40}, {'head_branch': 'claude/x'}, {'path': '.github/workflows/other.yml'},
+                        {'conclusion': 'failure'}, {'display_title': 'Rehearsal C04'}):
+            with self.subTest(changes=changes):
+                code, output, _ = self.run_gate('C01', {'workflow_runs': [self.run_record(**changes)]})
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), (code, output))
+
+    def test_a_later_matching_run_is_found_after_a_nonmatching_one(self):
+        code, output, _ = self.run_gate('C04', {'workflow_runs': [self.run_record(display_title='Rehearsal C01'), self.run_record(id=7, display_title='Rehearsal C04')]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=7\n'), (code, output))
+
+    # Plan c02-run T3-3
+    def test_c02_needs_a_rehearsal_titled_for_c02(self):
+        code, output, _ = self.run_gate('C02', {'workflow_runs': [self.run_record(display_title='Rehearsal C02')]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
+        for runs in ([], [self.run_record(display_title='Rehearsal C18')]):
+            with self.subTest(runs=runs):
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C02', {'workflow_runs': runs})[:2])
+        code, output, _ = self.run_gate('C02', error=urllib.error.URLError('synthetic'))
+        self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
+
+    def test_empty_run_list_fails(self):
+        self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C03', {'workflow_runs': []})[:2])
+
+    def test_request_failure_and_malformed_bodies_are_unavailable(self):
+        cases = ({'error': urllib.error.URLError('synthetic')}, {'error': TimeoutError()}, {'body': []},
+                 {'body': {'total_count': 0}}, {'body': {'workflow_runs': 'x'}}, {'body': b'not json'},
+                 {'error': http.client.IncompleteRead(b'')}, {'error': http.client.BadStatusLine('synthetic')})
+        for case in cases:
+            with self.subTest(case=repr(case)):
+                code, output, _ = self.run_gate('C10', **case)
+                self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
+
+    def test_a_matching_run_with_a_non_integer_id_fails(self):
+        for identifier in ('4242', None, True):
+            with self.subTest(identifier=identifier):
+                code, output, _ = self.run_gate('C01', {'workflow_runs': [self.run_record(id=identifier)]})
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), (code, output))
+
+    def test_malformed_or_missing_environment_is_unavailable_without_a_request(self):
+        good = {'PARCHWELL_SCENARIO': 'C01', 'GITHUB_REPOSITORY': 'example-owner/example-repo', 'GITHUB_SHA': self.SHA, 'GITHUB_TOKEN': 'synthetic-token'}
+        for name, value in (('GITHUB_SHA', None), ('GITHUB_SHA', 'A' * 40), ('GITHUB_SHA', 'a' * 39), ('GITHUB_REPOSITORY', None),
+                            ('GITHUB_REPOSITORY', 'no-slash'), ('GITHUB_REPOSITORY', 'a/b/c'), ('GITHUB_TOKEN', None)):
+            with self.subTest(name=name, value=value):
+                environment = {key: item for key, item in good.items() if key != name}
+                if value is not None:
+                    environment[name] = value
+                output = io.StringIO()
+                with patch.dict(os.environ, environment, clear=True), patch('urllib.request.urlopen') as opened, contextlib.redirect_stdout(output):
+                    code = phase.main(['require-rehearsal'])
+                self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output.getvalue()))
+                opened.assert_not_called()
+
+    def test_the_alarm_is_cleared_after_the_gate_returns(self):
+        import signal
+        self.run_gate('C01', {'workflow_runs': []})
+        self.assertEqual(0, signal.alarm(0))
+
+    def test_missing_token_is_unavailable_without_a_request(self):
+        output = io.StringIO()
+        with patch.dict(os.environ, {'PARCHWELL_SCENARIO': 'C01', 'GITHUB_REPOSITORY': 'example-owner/example-repo', 'GITHUB_SHA': self.SHA}, clear=True), \
+                patch('urllib.request.urlopen') as opened, contextlib.redirect_stdout(output):
+            code = phase.main(['require-rehearsal'])
+        self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output.getvalue()))
+        opened.assert_not_called()
+
+    def test_other_scenarios_are_not_gated_and_send_no_request(self):
+        for scenario in ('A01', 'B04', 'B10', 'C06', 'C18', 'probe-batch'):
+            with self.subTest(scenario=scenario):
+                code, output, opened = self.run_gate(scenario, {'workflow_runs': []})
+                self.assertEqual((0, 'rehearsal_gate=not_applicable\n'), (code, output))
+                opened.assert_not_called()
 
 
 if __name__ == '__main__':

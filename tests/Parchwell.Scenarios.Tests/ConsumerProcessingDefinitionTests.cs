@@ -85,6 +85,36 @@ public sealed class ConsumerProcessingDefinitionTests
         await Reject("C03", yaml, Text("scenarios/profiles/c03-consumer.yaml"), expected);
     }
 
+    [Theory]
+    [InlineData("C04", "c04-consumer", "420000", "419999", false, 420000)]
+    [InlineData("C04", "c04-consumer", "420000", "420000", true, 420000)]
+    [InlineData("C04", "c04-consumer", "420000", "420001", false, 420000)]
+    [InlineData("C04", "c04-consumer", "420000", "360000", false, 420000)]
+    [InlineData("C01", "c01-consumer", "360000", "359999", false, 360000)]
+    [InlineData("C01", "c01-consumer", "360000", "360000", true, 360000)]
+    [InlineData("C01", "c01-consumer", "360000", "360001", false, 360000)]
+    [InlineData("C01", "c01-consumer", "360000", "420000", false, 360000)]
+    public async Task Given_AWindow_When_Loading_Then_OnlyTheItemsOwnValueIsAccepted(string item, string slug, string committed, string window, bool accepted, int expected)
+    {
+        var yaml = Replace(Text($"scenarios/{item}/scenario.yaml"), $"window_ms: {committed}", $"window_ms: {window}");
+        string profile = Text($"scenarios/profiles/{slug}.yaml");
+        if (accepted)
+        {
+            Assert.Equal(expected, (await Load(item, yaml, profile, slug)).Definition.ConsumerProcessing!.WindowMs);
+            return;
+        }
+        var error = await Assert.ThrowsAsync<ScenarioValidationException>(async () => await Load(item, yaml, profile, slug));
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Equal(("consumer_processing_literal", "consumer_processing.window_ms", $"The window must be {expected} milliseconds."), (diagnostic.Code, diagnostic.FieldPath, diagnostic.Message));
+    }
+
+    [Fact]
+    public async Task Given_APauseUnderAnotherItemsC1_When_Loading_Then_FailsAsShape()
+    {
+        var yaml = Replace(Text("scenarios/C01/scenario.yaml"), "    C1:\n      kill_count: 1", "    C1:\n      kill_count: 1\n      pause: {after_start_line_ms: [60000, 150000], duration_ms: 15000}");
+        await Reject("C01", yaml, Text("scenarios/profiles/c01-consumer.yaml"), "consumer_processing_shape|consumer_processing.configurations.C1");
+    }
+
     [Fact]
     public async Task Given_ConsumerProcessingOnAnotherItem_When_Loading_Then_FailsAsUnexpected()
     {
@@ -137,7 +167,7 @@ public sealed class ConsumerProcessingDefinitionTests
 
     private const string DefinitionD = """
         schema_version: 1
-        id: C02
+        id: C05
         baseline: Parchwell.Kafka
         roles:
           - LoadGenProducer
@@ -192,7 +222,7 @@ public sealed class ConsumerProcessingDefinitionTests
     {
         try
         {
-            var loaded = await Load("C02", yaml, Text("scenarios/profiles/saturation-ramp.yaml"), "saturation-ramp");
+            var loaded = await Load("C05", yaml, Text("scenarios/profiles/saturation-ramp.yaml"), "saturation-ramp");
             using var services = ScenarioTestData.Provider(KafkaClientRole.LoadGenProducer, KafkaClientRole.EnrichmentConsumer);
             new ScenarioResolver(services.GetRequiredService<KafkaConfigurationFactory>()).Resolve(loaded);
             return "";

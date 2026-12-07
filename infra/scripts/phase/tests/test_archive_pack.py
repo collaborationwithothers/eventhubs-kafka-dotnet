@@ -124,7 +124,7 @@ class PackTests(unittest.TestCase):
 
     def test_consumer_scenarios_require_the_enrichment_image(self):
         digest = 'registry.example/parchwell/{}@sha256:' + 'b' * 64
-        for scenario in ('C01', 'C03', 'C10', 'C18'):
+        for scenario in ('C01', 'C02', 'C03', 'C04', 'C10', 'C18'):
             with self.subTest(scenario=scenario):
                 images = {worker: digest.format(worker) for worker in ('loadgen', 'verifier', 'probe', 'enrichment')}
                 complete = {**C0, 'run_id': scenario.lower() + '-42-1', 'scenario_id': scenario, 'images': images}

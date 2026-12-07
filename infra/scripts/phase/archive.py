@@ -309,11 +309,24 @@ class Transfer:
             source.unlink(missing_ok=True)
             back.unlink(missing_ok=True)
 
-CONSUMER_SCENARIOS = ('C01', 'C03', 'C06', 'C10', 'C18')
+CONSUMER_SCENARIOS = ('C01', 'C02', 'C03', 'C04', 'C06', 'C10', 'C18')
 # C18 and C06 stop their subject by deleting its pod. C06 then replaces it by a successor Job with the same name (plan c06-run 3B.6): the successor
 # has its own `consumer-successor` record, whose Job is the subject Job, and its evidence is collected into "<subject job>.successor".
-STOP_SCENARIOS = ('C06', 'C18')
+STOP_SCENARIOS = ('C02', 'C06', 'C18')
 SUCCESSOR_SCENARIOS = ('C06',)
+# C04 in phase C0 runs its subject as three sequential instances that each kill themselves (plan c04-run 3C.6). Instance 1 is the `consumer-subject`
+# record. Instances 2 and 3 have their own `consumer-instance-<k>` records, whose Job is the subject Job, and their evidence is collected into
+# "<subject job>.i<k>". Phase C1 of C04 is an ordinary consumer repeat.
+INSTANCE_SCENARIOS = ('C04',)
+INSTANCE_MODES = ('consumer-instance-2', 'consumer-instance-3')
+
+
+def instance_phase(scenario, phase):
+    return scenario in INSTANCE_SCENARIOS and phase == 'C0'
+# C04 in phase C1 pauses its subject's process twice (plan c04-redesign 3.7); the workflow writes `pause.json` beside the subject's other files.
+PAUSE_SCENARIOS = ('C04',)
+def pause_phase(scenario, phase):
+    return scenario in PAUSE_SCENARIOS and phase == 'C1'
 # The last line of a record blob is read for the self-kill check from at most this many bytes.
 ConsumerTailMaxBytes = 65536
 READINESS_OUTCOMES = ('ready', 'not_observed', 'not_attempted')
@@ -742,13 +755,15 @@ def successor_job(run, phase, repeat):
     return f'{run}-{phase.lower()}-r{repeat}-consumer-subject'
 
 
-def ordinary_units(run, phase, records, consumer=False, successor=False):
+def ordinary_units(run, phase, records, consumer=False, successor=False, instances=False):
     """Derive all ordinary scheduled units, including jobs never reached."""
     if not safe_name(run) or '/' in run or not safe_name(phase) or '/' in phase or not isinstance(records, list):
         raise InvalidArchiveConfig()
     modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'verify') if consumer else ('start-line', 'loadgen', 'verify')
     if consumer and successor:
         modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'consumer-successor', 'verify')
+    if consumer and instances:
+        modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', *INSTANCE_MODES, 'verify')
     planned = [(repeat, mode) for repeat in range(1, 6) for mode in modes]
     planned.append((None, 'judge'))
     readiness = {(repeat, 'consumer-readiness') for repeat in range(1, 6)} if consumer else set()
@@ -765,7 +780,7 @@ def ordinary_units(run, phase, records, consumer=False, successor=False):
     result = []
     gaps = []
     for repeat, mode in planned:
-        job = (successor_job(run, phase, repeat) if mode == 'consumer-successor'
+        job = (successor_job(run, phase, repeat) if mode == 'consumer-successor' or mode in INSTANCE_MODES
                else f'{run}-{phase.lower()}' + (f'-r{repeat}' if repeat is not None else '') + f'-{mode}')
         record = indexed.get((repeat, mode))
         if record is not None and record.get('job') != job:
@@ -1240,7 +1255,7 @@ class Collector:
         container = 'consumer-record'
         root = f"{phase['run_id']}/{phase['phase']}/r{repeat}/consumer/{pod}/"
         identity = {'run_id': phase['run_id'], 'phase': phase['phase'], 'scenario_id': phase['scenario'],
-                    'configuration_id': phase['configuration'], 'role': 'subject' if mode in ('consumer-subject', 'consumer-successor') else 'witness',
+                    'configuration_id': phase['configuration'], 'role': 'subject' if mode in ('consumer-subject', 'consumer-successor', *INSTANCE_MODES) else 'witness',
                     'instance_id': pod, 'job_name': job, 'pod_uid': uid, 'source_commit': phase['source_commit']}
         def document(path, size, kind, expected):
             if size > 65536: raise InvalidArchiveConfig()
@@ -1325,9 +1340,12 @@ class Collector:
         return inspect
 
     def configured_self_kill(self, phase, unit):
-        """True when a C10 or C01 subject ended at its kill-intent row (issue 510 plan, section 16.2, conditions 1 to 4)."""
-        if phase['scenario'] not in ('C10', 'C01') or phase['phase'] not in ('C0', 'C1'): return False
-        if unit['mode'] != 'consumer-subject' or unit['state'] != 'started' or not unit['pod_uid'] or not unit['pod_name']:
+        """True when a C10 or C01 subject, or a C04 phase C0 subject instance, ended at its kill-intent row (issue 510 plan, section 16.2, conditions 1 to 4;
+        plan c04-run 3C.6 for C04, whose instances 2 and 3 have the modes of INSTANCE_MODES)."""
+        modes = ('consumer-subject',)
+        if instance_phase(phase['scenario'], phase['phase']): modes += INSTANCE_MODES
+        elif phase['scenario'] not in ('C10', 'C01') or phase['phase'] not in ('C0', 'C1'): return False
+        if unit['mode'] not in modes or unit['state'] != 'started' or not unit['pod_uid'] or not unit['pod_name']:
             return False
         root = f"{phase['run_id']}/{phase['phase']}/r{unit['repeat']}/consumer/{unit['pod_name']}/"
         members = [obj for obj in self.objects if obj['source']['container'] == 'consumer-record' and obj['source']['name'].startswith(root)]
@@ -1713,7 +1731,7 @@ POD_STOP_KEYS = frozenset({'schema_version', 'dialect', 'pod', 'pod_uid', 'node'
                            'watch_started', 'watch_events', 'watch_malformed', 'terminated', 'terminated_received_at',
                            'deleted_received_at', 'log_stream_started', 'failure_line_reason'})
 POD_STOP_DIALECT_KEYS = {'c18_pod_stop': POD_STOP_KEYS, 'c06_pod_stop': POD_STOP_KEYS | {'end_confirmed_at'}}
-POD_STOP_DIALECTS = {'C18': 'c18_pod_stop', 'C06': 'c06_pod_stop'}  # each stop scenario writes exactly one dialect
+POD_STOP_DIALECTS = {'C18': 'c18_pod_stop', 'C06': 'c06_pod_stop', 'C02': 'c18_pod_stop'}  # each stop scenario writes exactly one dialect
 POD_STOP_TERMINATED_KEYS = frozenset({'exit_code', 'signal', 'reason', 'started_at', 'finished_at'})
 
 
@@ -1734,6 +1752,43 @@ def read_pod_stop(path, dialect):
             or (value['pod_uid'] is not None and (not isinstance(value['pod_uid'], str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value['pod_uid'])))
             or (terminated is not None and (not isinstance(terminated, dict) or set(terminated) != POD_STOP_TERMINATED_KEYS))):
         raise InvalidArchiveConfig()
+    return value
+
+
+PAUSE_KEYS = frozenset({'dialect', 'pod', 'pod_uid', 'start_line_returned_at', 'pauses', 'outcome'})
+PAUSE_ENTRY_KEYS = frozenset({'index', 'scheduled_at', 'stop_sent_at', 'stop_exit_code', 'pid', 'stop_pod_time', 'stop_length_seconds', 'cont_attempts'})
+PAUSE_CONT_KEYS = frozenset({'sent_at', 'exit_code', 'pod_time'})
+PAUSE_OUTCOMES = ('complete', 'pause_failed', 'not_run')
+
+
+def read_pause(path):
+    """Read a C04 phase C1 subject's `pause.json`: None when absent, the document when its dialect and closed keys are right, else InvalidArchiveConfig.
+
+    Only the shape is checked: whether the pauses counted is the workflow's `outcome`, and the verifier does not read this file.
+    """
+    def number(value): return value is None or (type(value) in (int, float) and abs(value) != float('inf'))
+    def integer(value): return value is None or type(value) is int
+    def text(value): return value is None or isinstance(value, str)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, 'rb') as stream:
+        value = strict_control(stream.read(65537), 65536)
+    if (not isinstance(value, dict) or set(value) != PAUSE_KEYS or value['dialect'] != 'c04_pause' or value['outcome'] not in PAUSE_OUTCOMES
+            or not text(value['pod']) or not text(value['pod_uid']) or not text(value['start_line_returned_at'])
+            or not isinstance(value['pauses'], list) or len(value['pauses']) != 2):
+        raise InvalidArchiveConfig()
+    for index, entry in enumerate(value['pauses'], 1):
+        if (not isinstance(entry, dict) or set(entry) != PAUSE_ENTRY_KEYS or type(entry['index']) is not int or entry['index'] != index
+                or not text(entry['scheduled_at']) or not text(entry['stop_sent_at']) or not integer(entry['stop_exit_code']) or not integer(entry['pid'])
+                or not number(entry['stop_pod_time']) or not number(entry['stop_length_seconds']) or not isinstance(entry['cont_attempts'], list)
+                or len(entry['cont_attempts']) > 3):
+            raise InvalidArchiveConfig()
+        for attempt in entry['cont_attempts']:
+            if (not isinstance(attempt, dict) or set(attempt) != PAUSE_CONT_KEYS or not text(attempt['sent_at'])
+                    or type(attempt['exit_code']) is not int or not number(attempt['pod_time'])):
+                raise InvalidArchiveConfig()
     return value
 
 
@@ -1815,7 +1870,7 @@ def read_pod_inventory(path, job, record, v2):
     return projection, value['items'], expected
 
 
-def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False, folder_name=None, stop_dialect=None):
+def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False, folder_name=None, stop_dialect=None, pause_subject=False):
     """Archive bounded diagnostics and require the collector's declared inventory.
 
     A C18 subject that its own stop deleted has no pod when the collector runs. With `stop_subject`, the pod
@@ -1829,6 +1884,11 @@ def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, 
     projected = collector.transfer.spool / 'pod-projection.json'
     status_projection = collector.transfer.spool / 'collection-status-projection.json'
     pod_stop = stop_pod = None
+    if pause_subject:
+        try:
+            if read_pause(folder / 'pause.json') is not None: collector.runner(f'{directory}/pause.json', folder / 'pause.json', 'consumer_pause')
+        except (OSError, InvalidArchiveConfig):
+            collector.gap('monitoring_incomplete', 'consumer pause contract', unit=job)
     if stop_subject:
         try:
             pod_stop = read_pod_stop(folder / 'pod-stop.json', stop_dialect)
@@ -2037,6 +2097,9 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
     elif scenario in SUCCESSOR_SCENARIOS:
         repeat_modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'consumer-successor', 'verify')
         phase_modes = ('judge',)
+    elif instance_phase(scenario, selected):
+        repeat_modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', *INSTANCE_MODES, 'verify')
+        phase_modes = ('judge',)
     elif scenario in CONSUMER_SCENARIOS:
         repeat_modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'verify')
         phase_modes = ('judge',)
@@ -2062,7 +2125,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
     no_kill_repeats = set()
     first_pods = {}
     for repeat, mode in planned:
-        job = job_name(phase, 'consumer-subject' if mode == 'consumer-successor' else mode, repeat)
+        job = job_name(phase, 'consumer-subject' if mode == 'consumer-successor' or mode in INSTANCE_MODES else mode, repeat)
         record = index.get((repeat, mode))
         if record is not None and record.get('job') != job: raise InvalidArchiveConfig()
         started = record is not None and record.get('apply') is not None
@@ -2071,8 +2134,10 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
         elif record is not None and not started and not optional_no_kill and not diagnostic and mode in ('consumer-subject', 'consumer-witness', 'start-line', 'verify', 'b10-abrupt-verify', 'b10-final-sweep', 'judge'):
             collector.gap('monitoring_incomplete', 'required job not started', unit=job)
         pods = read_job_pods(collector, artifacts, job, record, stop_subject=scenario in STOP_SCENARIOS and mode == 'consumer-subject',
-                             folder_name=job + '.successor' if mode == 'consumer-successor' else None,
-                             stop_dialect=POD_STOP_DIALECTS.get(scenario)) if started else []
+                             folder_name=(job + '.successor' if mode == 'consumer-successor'
+                                          else job + '.i' + mode.rsplit('-', 1)[1] if mode in INSTANCE_MODES else None),
+                             stop_dialect=POD_STOP_DIALECTS.get(scenario),
+                             pause_subject=pause_phase(scenario, selected) and mode == 'consumer-subject') if started else []
         if started and not pods: collector.gap('monitoring_incomplete', 'missing job pod', unit=job)
         unit = {'repeat': repeat, 'item': None, 'mode': mode, 'job_name': job,
                 'pod_name': None, 'pod_uid': None, 'instance_id': None,
@@ -2126,7 +2191,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
                 collector.producer(containers['ledger'], run, selected, repeat, job, name, uid, phase['source_commit'])
                 for leaf in ('ledger.jsonl', 'manifest.json', 'statistics.jsonl', 'request-lifecycle.jsonl', 'capabilities.json'):
                     collector.optional_source(containers['ledger'], f'{root}producer/{name}/diagnostics/{leaf}', 'producer_diagnostic', repeat)
-            elif mode in ('consumer-subject', 'consumer-witness', 'consumer-successor'):
+            elif mode in ('consumer-subject', 'consumer-witness', 'consumer-successor', *INSTANCE_MODES):
                 collector.consumer_member(phase, repeat, mode, job, name, uid)
             elif mode in ('verify', 'b10-abrupt-verify', 'b10-sweep', 'b10-final-sweep') and not (consumer and mode == 'verify'):
                 # Consumer verification publishes no consumed-metadata capture (decision 6943512296 point 1).
@@ -2144,7 +2209,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
 NATIVE_MONITORING_MODES = frozenset((
     'loadgen', 'loadgen2', 'loadgen-restart', 'loadgen-successor',
     'single-action', 'single-action-seed', 'single-action-v2', 'idle-observation',
-    'consumer-subject', 'consumer-witness', 'consumer-successor',
+    'consumer-subject', 'consumer-witness', 'consumer-successor', *INSTANCE_MODES,
     'consumer-verify', 'start-line', 'verify', 'b10-sweep-line', 'b10-sweep',
     'b10-final-sweep', 'b10-abrupt-verify',
 ))
@@ -2259,7 +2324,7 @@ def manifest_run(phase, identity):
     """Use the frozen phase identifier for batch-wide configuration identity."""
     scenario = phase.get('scenario')
     allowed = {'A01': ('probe', 'C0', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
-               'C01': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C18': ('C0', 'C1'),
+               'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C18': ('C0', 'C1'),
                'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',),
                'idle-observation': ('idle-observation',), 'ledger-batch': ('ledger-batch',)}
     if scenario not in allowed or phase.get('phase') not in allowed[scenario] or phase['phase'] != identity['phase']:
@@ -2268,7 +2333,7 @@ def manifest_run(phase, identity):
     if diagnostic and (scenario != 'B10' or phase['phase'] != 'C1' or phase.get('purpose') != 'diagnostic_trial' or phase.get('run_kind') != 'smoke'):
         raise InvalidArchiveConfig()
     prefix = ('b10d' if diagnostic else {'A01': 'a01', 'B04': 'b04', 'B10': 'b10',
-              'C01': 'c01', 'C03': 'c03', 'C06': 'c06', 'C10': 'c10', 'C18': 'c18', 'probe-batch': 'probe',
+              'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C10': 'c10', 'C18': 'c18', 'probe-batch': 'probe',
               'probe-batch-2': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
     if identity['run_id'] != f"{prefix}-{identity['github_run_id']}-{identity['github_run_attempt']}":
         raise InvalidArchiveConfig()
@@ -2403,7 +2468,8 @@ def execute(phase_instance, environ, deadline=None):
                 fixed = ordinary_fixed_inventory(phase['run_id'], phase['phase'], status['modes'], phase['scenario'])
                 expected_units, _ = ordinary_units(phase['run_id'], phase['phase'], status['modes'],
                                                    consumer=phase['scenario'] in CONSUMER_SCENARIOS,
-                                                   successor=phase['scenario'] in SUCCESSOR_SCENARIOS)
+                                                   successor=phase['scenario'] in SUCCESSOR_SCENARIOS,
+                                                   instances=instance_phase(phase['scenario'], phase['phase']))
                 if {(u['job_name'], u['state']) for u in expected_units} != {(u['job_name'], u['state']) for u in units}:
                     collector.gap('monitoring_incomplete', 'expected unit inventory')
             else:

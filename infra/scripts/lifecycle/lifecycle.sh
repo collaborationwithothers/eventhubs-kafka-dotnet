@@ -17,6 +17,8 @@ import time
 
 MIB = 1024 * 1024
 MARKER = b"parchwell-cluster-smoke-ok\n"
+# C04 phase C0 runs the subject as this many sequential instances, all with the subject Job's name (consumer_repeat.py SUBJECT_INSTANCES).
+C04_SUBJECT_INSTANCES = 3
 
 
 class Failure(Exception):
@@ -287,7 +289,10 @@ class Lifecycle:
     def collect_job(self, job, destination_name=None):
         label(job)
         # A C06 successor Job has its first instance's name; its evidence goes to "<job>.successor" so that the first instance's files stay.
-        if destination_name is not None and destination_name != job + ".successor":
+        # Likewise C04's second and later subject instances go to "<job>.i<k>" for k from 2 to C04_SUBJECT_INSTANCES; the first instance
+        # keeps "<job>".
+        allowed = [job + ".successor"] + [f"{job}.i{instance}" for instance in range(2, C04_SUBJECT_INSTANCES + 1)]
+        if destination_name is not None and destination_name not in allowed:
             raise Failure("invalid collection destination")
         artifacts = Path(require("PARCHWELL_ARTIFACT_DIRECTORY")).resolve()
         if artifacts == self.private or artifacts in self.private.parents or self.private in artifacts.parents:

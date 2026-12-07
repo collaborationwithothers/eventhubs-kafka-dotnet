@@ -112,13 +112,11 @@ class WorkflowTests(unittest.TestCase):
     def steps(self, job):
         return {step['id']: step for step in job['steps'] if 'id' in step}
 
-    def test_mirror_and_dispatch_contract(self):
-        self.assertEqual(self.path.read_bytes(), (REPO / 'docs/operations/workflows/scenario.yml.txt').read_bytes())
+    def test_dispatch_contract(self):
         self.assertFalse((REPO / '.github/workflows/b04-scenario.yml').exists())
-        self.assertFalse((REPO / 'docs/operations/workflows/b04-scenario.yml.txt').exists())
         self.assertEqual({'workflow_dispatch': {'inputs': {'scenario': {
             'description': 'Scenario definition to run', 'type': 'choice', 'required': 'true',
-            'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
+            'default': 'A01', 'options': ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch']},
             'run_kind': {'description': 'Probe batch run kind', 'type': 'choice', 'required': 'true',
                          'default': 'smoke', 'options': ['smoke', 'batch']},
             'items': {'description': 'Probe batch items (probe-batch: all or ordered B01,B03,B05,C08,C12,F04; probe-batch-2: smoke all or authentication-controls; batch all or ordered B08,E01,F06; idle-observation: all or ordered A02,A03,A04)',
@@ -129,29 +127,46 @@ class WorkflowTests(unittest.TestCase):
                       'type': 'boolean', 'required': 'false', 'default': 'false'},
             'test_native_authentication': {'description': 'Build three native librdkafka OIDC producers beside the custom-handler control (selected authentication controls only)',
                       'type': 'boolean', 'required': 'false', 'default': 'false'}}}}, self.workflow['on'])
-        self.assertEqual({'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
         self.assertEqual({'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}, self.workflow['concurrency'])
         phase_spec = importlib.util.spec_from_file_location('phase_for_workflow', REPO / 'infra/scripts/phase/phase.py')
         phase = importlib.util.module_from_spec(phase_spec)
         phase_spec.loader.exec_module(phase)
         self.assertEqual(
-            ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
+            ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
             self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
-        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C03', 'C06', 'C10', 'C18'], sorted(phase.SCENARIOS))
+        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C02', 'C03', 'C04', 'C06', 'C10', 'C18'], sorted(phase.SCENARIOS))
+
+    def test_rehearsal_gate_precedes_prepare(self):
+        """R3.2 of the rehearsal plan (issue 736): the gate is one step of job probe, after select and before the Terraform install."""
+        for name, job in self.all_jobs.items():
+            self.assertEqual(name == 'probe', 'rehearsal' in self.steps(job), name)
+        steps = self.jobs['probe']['steps']
+        ids = [step.get('id') for step in steps]
+        index = ids.index('rehearsal')
+        self.assertEqual('select', ids[index - 1])
+        self.assertEqual('Install the pinned Terraform', steps[index + 1]['name'])
+        step = steps[index]
+        self.assertEqual({'name': 'Require a passing rehearsal of this commit', 'id': 'rehearsal', 'shell': 'bash',
+                          'env': {'GITHUB_TOKEN': '${{ github.token }}'},
+                          'run': 'python3 infra/scripts/phase/phase.py require-rehearsal'}, step)
+        self.assertEqual({'actions': 'read', 'contents': 'read', 'id-token': 'write'}, self.workflow['permissions'])
+        for job in self.all_jobs.values():
+            self.assertNotIn('permissions', job)
 
     def test_job_topology_routing_and_main_guards(self):
         self.assertEqual(['probe', 'full-C0', 'full-C3'], list(self.jobs))
         self.assertNotIn('needs', self.jobs['probe'])
         self.assertEqual(['probe'], self.jobs['full-C0']['needs'])
         factor = "(!inputs.test_handler_refresh_path || (inputs.scenario == 'probe-batch-2' && inputs.run_kind == 'smoke' && inputs.items == 'authentication-controls' && inputs.capture_authentication_metadata))"
-        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && needs.probe.outputs.full_allowed == 'true') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C0']['if'])
+        self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch' && inputs.scenario != 'B04' && inputs.scenario != 'B10' && inputs.scenario != 'C03' && inputs.scenario != 'C10' && inputs.scenario != 'C01' && inputs.scenario != 'C18' && inputs.scenario != 'C06' && inputs.scenario != 'C04' && inputs.scenario != 'C02' && needs.probe.outputs.full_allowed == 'true') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C0']['if'])
         self.assertEqual(['probe', 'full-C0'], self.jobs['full-C3']['needs'])
         self.assertEqual(f"(always() && inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['full-C3']['if'])
         self.assertEqual(f"(inputs.scenario != 'probe-batch' && inputs.scenario != 'probe-batch-2' && inputs.scenario != 'idle-observation' && inputs.scenario != 'ledger-batch') && {factor} && " + NATIVE_FACTOR, self.jobs['probe']['if'])
         expected_phases = {
-            'probe': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06') && 'C0' || 'probe' }}", "${{ inputs.scenario || 'A01' }}"),
+            'probe': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02') && 'C0' || 'probe' }}", "${{ inputs.scenario || 'A01' }}"),
             'full-C0': ('C0', "${{ inputs.scenario || 'A01' }}"),
-            'full-C3': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06') && 'C1' || 'C3' }}", "${{ inputs.scenario || 'A01' }}"),
+            'full-C3': ("${{ (inputs.scenario == 'B04' || inputs.scenario == 'B10' || inputs.scenario == 'C03' || inputs.scenario == 'C10' || inputs.scenario == 'C01' || inputs.scenario == 'C18' || inputs.scenario == 'C06' || inputs.scenario == 'C04' || inputs.scenario == 'C02') && 'C1' || 'C3' }}", "${{ inputs.scenario || 'A01' }}"),
         }
         for name, job in self.jobs.items():
             self.assertEqual('parchwell-scenarios', job['environment'])
@@ -306,7 +321,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_final_workload_predicates_and_exact_job_order(self):
         expected_ids = {
-            'probe': 'guard checkout select tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
+            'probe': 'guard checkout select rehearsal tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
             'full-C0': 'guard checkout select tools prepare login azure_session images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy science_report report'.split(),
             'full-C3': 'guard checkout select allowed stop_prepare login azure_session tools prepare images cluster_init start cluster_plan cluster_apply ephemeral_init ephemeral_plan ephemeral_apply dns credentials namespace repeats judge candidate upload_candidate upload_pods archive upload_archive_manifest delete_workload destroy stop science_report report'.split(),
         }
@@ -337,15 +352,14 @@ class WorkflowTests(unittest.TestCase):
     # Plan consumer-jobs T1
     def test_consumer_options_and_triggers(self):
         self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
-        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
+        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
                          self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
         self.assertEqual('A01', self.workflow['on']['workflow_dispatch']['inputs']['scenario']['default'])
-        self.assertEqual(self.path.read_bytes(), (REPO / 'docs/operations/workflows/scenario.yml.txt').read_bytes())
 
     # Plan consumer-jobs T2
     def test_consumer_scenarios_take_the_b04_route(self):
         expected = {'A01': ('probe', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
-                    'C03': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C01': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'C06': ('C0', 'C1')}
+                    'C03': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C01': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C02': ('C0', 'C1')}
         for scenario, (probe, full_c3) in expected.items():
             with self.subTest(scenario=scenario):
                 self.assertEqual(probe, self.evaluate(self.jobs['probe']['env']['PARCHWELL_PHASE'], scenario))
@@ -358,7 +372,7 @@ class WorkflowTests(unittest.TestCase):
             uploads = [step for step in self.jobs[job]['steps'] if step.get('uses', '').startswith('actions/upload-artifact@')]
             self.assertEqual(3, len(uploads))
             for step, kind in zip(uploads, ('candidate', 'pods', 'archive')):
-                for scenario, prefix in (('C03', f'c03-{phase_name}'), ('C10', f'c10-{phase_name}'), ('C01', f'c01-{phase_name}'), ('C18', f'c18-{phase_name}'), ('C06', f'c06-{phase_name}'),
+                for scenario, prefix in (('C03', f'c03-{phase_name}'), ('C10', f'c10-{phase_name}'), ('C01', f'c01-{phase_name}'), ('C18', f'c18-{phase_name}'), ('C06', f'c06-{phase_name}'), ('C04', f'c04-{phase_name}'), ('C02', f'c02-{phase_name}'),
                                          ('B04', f'b04-{phase_name}'), ('B10', f'b10-{phase_name}'), ('A01', fallback)):
                     with self.subTest(job=job, kind=kind, scenario=scenario):
                         name = self.evaluate(step['with']['name'].split('}}')[0] + '}}', scenario)
@@ -371,13 +385,13 @@ class WorkflowTests(unittest.TestCase):
         steps = self.steps(self.jobs['full-C3'])
         for name in ('allowed', 'images'):
             self.assertEqual('${{ needs.probe.outputs.enrichment_digest }}', steps[name]['env']['ENRICHMENT_DIGEST'], name)
-        self.assertIn('C03|C10|C01|C18|C06) bash infra/scripts/phase/phase.sh allow-images ;;', steps['allowed']['run'])
+        self.assertIn('C03|C10|C01|C18|C06|C04|C02) bash infra/scripts/phase/phase.sh allow-images ;;', steps['allowed']['run'])
 
     def test_artifacts_and_image_reuse(self):
         expected_prefixes = {
-            'probe': "${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C18' && 'c18-C0' || 'a01-probe' }}",
+            'probe': "${{ inputs.scenario == 'B04' && 'b04-C0' || inputs.scenario == 'B10' && 'b10-C0' || inputs.scenario == 'C03' && 'c03-C0' || inputs.scenario == 'C10' && 'c10-C0' || inputs.scenario == 'C01' && 'c01-C0' || inputs.scenario == 'C04' && 'c04-C0' || inputs.scenario == 'C06' && 'c06-C0' || inputs.scenario == 'C02' && 'c02-C0' || inputs.scenario == 'C18' && 'c18-C0' || 'a01-probe' }}",
             'full-C0': 'a01-C0',
-            'full-C3': "${{ inputs.scenario == 'B04' && 'b04-C1' || inputs.scenario == 'B10' && 'b10-C1' || inputs.scenario == 'C03' && 'c03-C1' || inputs.scenario == 'C10' && 'c10-C1' || inputs.scenario == 'C01' && 'c01-C1' || inputs.scenario == 'C06' && 'c06-C1' || inputs.scenario == 'C18' && 'c18-C1' || 'a01-C3' }}",
+            'full-C3': "${{ inputs.scenario == 'B04' && 'b04-C1' || inputs.scenario == 'B10' && 'b10-C1' || inputs.scenario == 'C03' && 'c03-C1' || inputs.scenario == 'C10' && 'c10-C1' || inputs.scenario == 'C01' && 'c01-C1' || inputs.scenario == 'C04' && 'c04-C1' || inputs.scenario == 'C06' && 'c06-C1' || inputs.scenario == 'C02' && 'c02-C1' || inputs.scenario == 'C18' && 'c18-C1' || 'a01-C3' }}",
         }
         for name, job in self.jobs.items():
             uploads = [step for step in job['steps'] if step.get('uses', '').startswith('actions/upload-artifact@')]
@@ -396,7 +410,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual('Decide whether the final phase workload runs', selector['name'])
         self.assertEqual('''case "$PARCHWELL_SCENARIO" in
   A01) bash infra/scripts/phase/phase.sh allow-c3 ;;
-  B04|B10|C03|C10|C01|C18|C06) bash infra/scripts/phase/phase.sh allow-images ;;
+  B04|B10|C03|C10|C01|C18|C06|C04|C02) bash infra/scripts/phase/phase.sh allow-images ;;
   *) exit 2 ;;
 esac
 ''', selector['run'])
@@ -651,7 +665,7 @@ esac
         self.assertLess(list(stop_steps).index('stop_prepare'), list(stop_steps).index('login'))
         self.assertIsNone(stop_steps['login'].get('if'))
         self.assertIn("steps.stop_prepare.outcome == 'success'", stop_steps['stop']['if'])
-        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'probe-batch'], self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'][:9])
+        self.assertEqual(['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02'], self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'][:10])
 
     def test_capture_validation_and_actual_stop_prerequisites(self):
         def expression(source, inputs, outcomes):
@@ -848,14 +862,14 @@ esac
 class B10AbruptWorkflowTests(unittest.TestCase):
     # SHA-256 of exact workflow bytes at merged PR1 74be825cb6ac71c2c70a6612f3fa0910dcdc52ef,
     # except the .NET verification logging update authorized in the PR407 receipt, the job split of issue #441, the test shards of issue #452, the mutation runtime changes of issue #474, the cohort test discovery of issue #535,
-    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618.
+    # the coordinated C5 campaign of issue #494, the full-suite mode of issue #602, and the merge_group trigger of issue #618, and the Codex review gate of issue #17, and the mutation gate input check of issue #729, and the gate routing of issue #752, and the build-file gate of issue #730, and the verifier test gate of issue #728, and the gate order and isolated mode of issue #759, and the rehearsal gate of issue #736, and the CI parallelization of issue #784, and the docs skip gate of issue #785, and the Azure trigger gate of issue #683, and the workflow copy removal of issue #789, and the C02 workflow admission of issue #806.
     # Actions checks out one commit; preservation must not require Git history.
     BASE_WORKFLOWS = {
         '.github/workflows/cluster-smoke.yml': 'e9266d30ff356782918f5fc5b048963265c58a48a3ea6c4733496374f30e3196',
         '.github/workflows/docs-advisory.yml': '39bea63dea8fb37d330e2be1b74782bdc33b3d2655e804ee6b78a231263475ec',
-        '.github/workflows/dotnet-verification.yml': 'da7298d72320190b592c8d3fc76dd6657987dc879e90cc7be821142de086a505',
-        '.github/workflows/scenario.yml': '6c224429a841e09e064a4bfd1c3aa9c5bb27e4a079256ad5c4147ac6979fc65f',
-        '.github/workflows/sweeper.yml': 'fdff4a41ab1df0ade1c8e6d216adaeba6aba13dc6415b0b184de1101d7dc2234',
+        '.github/workflows/dotnet-verification.yml': '161f6763f8b727ca8c7246d4ebb91222244df56d67deabe934e3915a7f5d086c',
+        '.github/workflows/scenario.yml': 'a1eae1c9615f16e426495dd00fd20d63e422ed9e925011770aeafe21ec70ea34',
+        '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
         '.github/workflows/verifier-c5-mutation.yml': '35ca316b4b016ef79e7433eb38251c1774fe04a3c819b94af07c5f916ef0e68a',
     }
 
@@ -984,10 +998,83 @@ class B10AbruptWorkflowTests(unittest.TestCase):
             outcomes = {'stop_prepare': 'success', 'azure_session': 'success', failed: 'failure'}
             self.assertFalse(allowed(stop['stop']['if'], outcomes))
 
-    def test_mirror_and_all_preexisting_workflows_unchanged(self):
-        self.assertEqual(self.path.read_bytes(), (REPO / 'docs/operations/workflows/b10-abrupt-trial.yml.txt').read_bytes())
+    def test_all_preexisting_workflows_unchanged(self):
         for relative, expected in self.BASE_WORKFLOWS.items():
             self.assertEqual(expected, hashlib.sha256((REPO / relative).read_bytes()).hexdigest(), relative)
+
+
+class ScenarioRehearsalWorkflowTests(unittest.TestCase):
+    """R3.1 of the rehearsal plan (issue 736, pull request 3a): the workflow that runs the local rehearsal."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.path = REPO / '.github/workflows/scenario-rehearsal.yml'
+        cls.text = cls.path.read_text()
+        cls.workflow = yaml.load(cls.text, Loader=UniqueLoader)
+        cls.job = cls.workflow['jobs']['rehearse']
+        cls.steps = cls.job['steps']
+
+    def test_trigger_and_permissions(self):
+        self.assertEqual(['workflow_dispatch'], list(self.workflow['on']))
+        inputs = self.workflow['on']['workflow_dispatch']['inputs']
+        self.assertEqual(['scenario'], list(inputs))
+        self.assertEqual('choice', inputs['scenario']['type'])
+        self.assertEqual(['C01', 'C03', 'C10', 'C04'], inputs['scenario']['options'])
+        self.assertEqual('Rehearsal ${{ inputs.scenario }}', self.workflow['run-name'])
+        self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
+        self.assertEqual(['rehearse'], list(self.workflow['jobs']))
+        self.assertNotIn('environment', self.job)
+        self.assertNotIn('secrets.', self.text)
+        self.assertNotIn('id-token', self.text)
+        self.assertNotIn('concurrency', self.workflow)
+
+    def test_rehearsal_workflow_contract(self):
+        self.assertEqual('ubuntu-24.04', self.job['runs-on'])
+        self.assertEqual('360', self.job['timeout-minutes'])
+        self.assertEqual({'PARCHWELL_SCENARIO': '${{ inputs.scenario }}', 'PARCHWELL_REHEARSAL_BUILD': 'Release'}, self.job['env'])
+        self.assertEqual(['guard', 'checkout', 'tools', None, 'build', 'rehearse', 'upload'], [step.get('id') for step in self.steps])
+        by_id = {step['id']: step for step in self.steps if 'id' in step}
+        self.assertEqual('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', by_id['checkout']['uses'])
+        self.assertIn('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n', self.text)
+        self.assertEqual({'ref': '${{ github.sha }}', 'persist-credentials': 'false'}, by_id['checkout']['with'])
+        self.assertEqual('actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68', self.steps[3]['uses'])
+        self.assertEqual({'global-json-file': 'global.json'}, self.steps[3]['with'])
+        self.assertIn('install-tools.sh "$RUNNER_TEMP/parchwell-rehearsal-tools" ci', by_id['tools']['run'])
+        self.assertIn('>> "$GITHUB_PATH"', by_id['tools']['run'])
+        self.assertEqual('dotnet build Parchwell.slnx -c Release', by_id['build']['run'])
+        self.assertIn('parchwell-rehearsal-tools/venv/bin/python" infra/scripts/phase/phase.py rehearse', by_id['rehearse']['run'])
+        self.assertIn('set -euo pipefail', by_id['rehearse']['run'])
+        upload = by_id['upload']
+        self.assertEqual('always()', upload['if'])
+        self.assertEqual('actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02', upload['uses'])
+        self.assertEqual('rehearsal-${{ inputs.scenario }}-${{ github.run_id }}-${{ github.run_attempt }}', upload['with']['name'])
+        self.assertEqual('${{ runner.temp }}/rehearsal/rehearsal-report.json', upload['with']['path'])
+
+    def test_conclusion_follows_the_rehearse_exit_code(self):
+        for step in self.steps:
+            self.assertNotIn('continue-on-error', step)
+            if step.get('id') != 'upload':
+                self.assertNotIn('if', step)
+        script = {step['id']: step for step in self.steps if 'id' in step}['rehearse']['run']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            python = root / 'parchwell-rehearsal-tools/venv/bin/python'
+            python.parent.mkdir(parents=True)
+            for code in (0, 1, 2):
+                python.write_text(f'#!/bin/sh\nexit {code}\n')
+                python.chmod(0o755)
+                environment = {'PATH': os.environ['PATH'], 'RUNNER_TEMP': directory}
+                self.assertEqual(code, subprocess.run(['bash', '-c', script], env=environment, cwd=root, capture_output=True).returncode)
+
+    def test_guard_requires_main(self):
+        script = {step['id']: step for step in self.steps if 'id' in step}['guard']['run']
+
+        def run(ref):
+            return subprocess.run(['bash', '-c', script], env={'PATH': os.environ['PATH'], 'GITHUB_REF': ref}, capture_output=True).returncode
+
+        self.assertEqual(0, run('refs/heads/main'))
+        self.assertNotEqual(0, run('refs/heads/other'))
+        self.assertNotEqual(0, run('refs/tags/main'))
 
 
 if __name__ == '__main__':

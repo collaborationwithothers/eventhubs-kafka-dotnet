@@ -7,10 +7,10 @@ using Parchwell.Scenarios;
 namespace Parchwell.Enrichment.ConsumerProcessing;
 
 /// <summary>
-/// Builds the worker's plan for C03, C10, C01, C18 or C06 from the packaged scenario files. The subject gets C03's slow message, the kill count
-/// of C10 and C01, or the stop and shutdown mode of C18 and C06, and the configuration's replaced settings; the witness gets the same window and delay
-/// and runs the baseline. In C18 and C06 both members record consumer errors. In a C06 configuration that declares static membership, the subject
-/// and the witness each get their own group.instance.id. C06 also gives every member the debug contexts of its declaration.
+/// Builds the worker's plan for C03, C10, C01, C18, C02, C07, C06 or C04 from the packaged scenario files. The subject gets C03's slow message, the kill count
+/// of C10, C01 and C04 (C0), or the stop and shutdown mode of C18, C02, C07 and C06, and the configuration's replaced settings; the witness gets the same window and delay
+/// and runs the baseline, except in C02 and C07, where the witness runs the configuration's replaced settings too (ADR-022 Amendment 2, "Group settings"). In C18, C02, C07, C06 and C04 both members record consumer errors. In a C06 configuration that declares static membership, the subject
+/// and the witness each get their own group.instance.id. C06 and C04 also give every member the debug contexts of their declarations.
 /// </summary>
 internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProcessingOptions> options, string root) : IConsumerProcessingPlanSource
 {
@@ -23,7 +23,7 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
 
     public ConsumerProcessingPlan? GetPlan(string scenarioId, string configurationId)
     {
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C06") || configurationId is not ("C0" or "C1")) return null;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04") || configurationId is not ("C0" or "C1")) return null;
         try
         {
             ConsumerProcessingOptions identity = options.Value;
@@ -46,12 +46,12 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
                 KillCount = subject ? killCount : null,
                 StopConfigured = stop is not null,
                 ShutdownMode = stop?.ShutdownMode,
-                RecordsConsumerErrors = scenarioId is "C18" or "C06",
+                RecordsConsumerErrors = scenarioId is "C18" or "C02" or "C07" or "C06" or "C04",
                 GroupInstanceId = processing.StaticMemberships.TryGetValue(configurationId, out ConsumerStaticMembershipDeclaration? membership)
                     ? (subject ? membership.SubjectInstanceId : membership.WitnessInstanceId)
                     : null,
                 DebugContexts = processing.DebugContexts.GetValueOrDefault(configurationId),
-                ConsumerSettings = subject
+                ConsumerSettings = subject || processing.EveryMemberSettings
                     ? settings.Where(pair => pair.Value.Override is not null).ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal)
                     : new Dictionary<string, string>(StringComparer.Ordinal)
             };

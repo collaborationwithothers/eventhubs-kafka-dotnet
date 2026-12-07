@@ -74,7 +74,7 @@ public sealed class B10AbruptFatalCaptureTests
         fixture.ConfigureControl();
         fixture.StartReports();
         await Assert.ThrowsAsync<B10AbruptProducerTests.SimulatedDeathException>(() =>
-            fixture.Runner.RunFirstAsync(B10AbruptProducerTests.Profile(), fixture.Identity, fixture.Options, TestContext.Current.CancellationToken));
+            fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
         Assert.Equal("kill_intent", fixture.Journal.Frames[^1].Kind);
         Assert.True(fixture.Journal.TryCaptureNativeError(-169, "Local_Authentication", true, false, 1));
         await fixture.Journal.DrainAvailable(TestContext.Current.CancellationToken);

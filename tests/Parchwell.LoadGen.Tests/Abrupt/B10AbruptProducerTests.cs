@@ -224,6 +224,22 @@ public sealed class B10AbruptProducerTests
         Assert.True(fixture.Journal.Frames.Single(frame => frame.Kind == "pre_acceptance_report").Sequence < fixture.Journal.Frames.Single(frame => frame.Kind == "accepted").Sequence);
     }
 
+    [Fact]
+    public async Task Given_CutWithoutReleaseWait_When_ReportPumpRuns_Then_ClockStaysBeforeReleaseUntilWaitRegisters()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var fixture = new Fixture();
+        await fixture.StartJournalAsync();
+        var cut = await fixture.Journal.AppendCutAsync("synthetic-cut", cancellation);
+        DateTimeOffset written = DateTimeOffset.Parse(cut.ObservedUtc, CultureInfo.InvariantCulture);
+        DateTimeOffset release = DateTimeOffset.Parse(cut.Data.GetProperty("release_utc").GetString()!, CultureInfo.InvariantCulture);
+        fixture.StartReports();
+        Assert.True(SpinWait.SpinUntil(() => fixture.Clock.GetUtcNow() >= written + TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(10)));
+        Assert.True(fixture.Clock.GetUtcNow() < release);
+        await Task.Delay(release - fixture.Clock.GetUtcNow(), fixture.Clock, cancellation).WaitAsync(TimeSpan.FromSeconds(10), cancellation);
+        Assert.True(fixture.Clock.GetUtcNow() >= release);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -232,7 +248,7 @@ public sealed class B10AbruptProducerTests
         await using var fixture = new Fixture();
         fixture.ConfigureControl(terminalAfterCut: terminalAfterCut);
         fixture.StartReports();
-        await Assert.ThrowsAsync<SimulatedDeathException>(() => fixture.Runner.RunFirstAsync(Profile(), fixture.Identity, fixture.Options, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<SimulatedDeathException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
         var cut = Assert.Single(fixture.Journal.Frames, frame => frame.Kind == "cut");
         string predecessor = Assert.Single(cut.Data.GetProperty("unconfirmed_attempt_ids").EnumerateArray()).GetString()!;
         Assert.EndsWith("same_instance-4", predecessor, StringComparison.Ordinal);
@@ -251,7 +267,7 @@ public sealed class B10AbruptProducerTests
     public async Task Given_ControlArm_When_Run_Then_FiveSequentialOriginals()
     {
         await using var fixture = new Fixture(); fixture.ConfigureControl(); fixture.StartReports();
-        await Assert.ThrowsAsync<SimulatedDeathException>(() => fixture.Runner.RunFirstAsync(Profile(), fixture.Identity, fixture.Options, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<SimulatedDeathException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
         var originals = fixture.Journal.Frames.Where(frame => frame.Kind == "prepared" && frame.Data.GetProperty("arm").GetString() == "same_instance" && frame.Data.GetProperty("role").GetString() == "original").ToArray();
         Assert.Equal([0, 1, 2, 3, 4], originals.Select(frame => frame.Data.GetProperty("ordinal").GetInt32()));
         for (int ordinal = 1; ordinal <= 4; ordinal++) Assert.True(originals[ordinal].MonotonicTicks - originals[0].MonotonicTicks >= TimeSpan.FromMilliseconds(ordinal * 10).Ticks);
@@ -638,6 +654,77 @@ public sealed class B10AbruptProducerTests
         Assert.Single(fixture.Native.Calls); Assert.Empty(fixture.CrossCallbacks);
     }
 
+    [Fact]
+    public async Task Given_GuardFailureBeforeKill_When_DescribingFirstRun_Then_MessageNamesNoKillReason()
+    {
+        await using var fixture = new Fixture(); fixture.StartReports();
+        fixture.Native.OnProduce = (_, callback) => callback(Report(status: null));
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
+        const string prefix = "b10_fixture_returned_without_kill ";
+        Assert.StartsWith(prefix, thrown.Message, StringComparison.Ordinal);
+        using var description = JsonDocument.Parse(thrown.Message[prefix.Length..]);
+        JsonElement root = description.RootElement;
+        Assert.Equal(3, root.GetProperty("return_value").GetInt32());
+        Assert.Equal("b10_abrupt_guard_failed", root.GetProperty("no_kill").GetProperty("reason").GetString());
+        Assert.False(root.GetProperty("no_kill").GetProperty("cross_restart_admitted").GetBoolean());
+        var journaled = fixture.Journal.Frames;
+        var frames = root.GetProperty("frames").EnumerateArray().ToArray();
+        Assert.Equal("no_kill", frames[^1].GetProperty("kind").GetString());
+        Assert.Equal(journaled.Select(frame => frame.Kind), frames.Select(frame => frame.GetProperty("kind").GetString()));
+        for (int index = 0; index < frames.Length; index++) Assert.Equal(index + 1, frames[index].GetProperty("sequence").GetInt64());
+        Assert.Empty(root.GetProperty("exits").EnumerateArray());
+        _ = DateTimeOffset.ParseExact(root.GetProperty("clock_utc").GetString()!, "O", CultureInfo.InvariantCulture);
+        var firstChance = root.GetProperty("first_chance").EnumerateArray().ToArray();
+        Assert.InRange(firstChance.Length, 1, 16);
+        // Observed locally: the event fires again for each rethrow of the same exception, so the guard exception can appear more than once.
+        bool IsGuard(JsonElement item) => item.GetProperty("type").GetString() == "System.IO.InvalidDataException" &&
+            item.GetProperty("message").GetString()!.StartsWith("b10_abrupt_guard_failed", StringComparison.Ordinal);
+        Assert.Contains(firstChance, IsGuard);
+        JsonElement guard = firstChance.First(IsGuard);
+        JsonElement detail = guard.GetProperty("diagnostic").GetProperty("detail");
+        Assert.Equal("CheckGuards", detail.GetProperty("member").GetString());
+        Assert.Equal(1, detail.GetProperty("facts").GetProperty("faulted").GetInt64());
+        Assert.Equal(3, detail.GetProperty("facts").GetProperty("fault_reason").GetInt64());
+    }
+
+    [Fact]
+    public async Task Given_ExceptionAfterKillIntent_When_DescribingFirstRun_Then_ExceptionPropagatesUnchanged()
+    {
+        await using var fixture = new Fixture();
+        fixture.ConfigureControl(); fixture.StartReports();
+        fixture.AtKill = () => throw new InvalidDataException("synthetic_at_kill");
+        var thrown = await Assert.ThrowsAsync<InvalidDataException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("synthetic_at_kill", thrown.Message);
+    }
+
+    [Fact]
+    public async Task Given_ExceptionsOutsideTheCallFlow_When_DescribingFirstRun_Then_FirstChanceListOmitsThem()
+    {
+        await using var fixture = new Fixture(); fixture.StartReports();
+        // This test's own flow throws before the call, so that exception must not appear in the list.
+        try { throw new InvalidOperationException("synthetic_before_call"); } catch (InvalidOperationException) { }
+        fixture.Native.OnProduce = (_, callback) =>
+        {
+            // The work item runs while the handler is registered but without this call's execution context.
+            using var done = new ManualResetEventSlim();
+            ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            {
+                try { throw new InvalidOperationException("synthetic_unflowed"); }
+                catch (InvalidOperationException) { }
+                finally { done.Set(); }
+            }, null);
+            done.Wait();
+            callback(Report(status: null));
+        };
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.RunFirstOrDescribeAsync(TestContext.Current.CancellationToken));
+        const string prefix = "b10_fixture_returned_without_kill ";
+        using var description = JsonDocument.Parse(thrown.Message[prefix.Length..]);
+        var messages = description.RootElement.GetProperty("first_chance").EnumerateArray().Select(item => item.GetProperty("message").GetString()).ToArray();
+        Assert.NotEmpty(messages);
+        Assert.DoesNotContain("synthetic_before_call", messages);
+        Assert.DoesNotContain("synthetic_unflowed", messages);
+    }
+
     private static byte[] GeneratedPayload() => WorkloadGenerator.GeneratePayload(WorkloadGenerator.Generate(Profile(), 8, 256, TestContext.Current.CancellationToken).First(), Profile().Seed);
     [Fact]
     public async Task Given_ExistingDurableDestination_When_Writing_Then_ReportsCaptureGapAndPreservesExistingBytes()
@@ -1008,6 +1095,7 @@ public sealed class B10AbruptProducerTests
         internal Func<Task> FlushHook { get; set; } = () => Task.CompletedTask;
         private readonly object reportGate = new();
         private readonly bool advancesReports;
+        private volatile bool releaseWaitRegistered;
         private readonly bool warmupOnSuppliedClock;
         private readonly CancellationTokenSource reportStop = new();
         private Task? reportTask;
@@ -1040,6 +1128,14 @@ public sealed class B10AbruptProducerTests
                     advanceWarmupClock!(TimeSpan.FromMilliseconds(1));
                     Observe();
                 };
+            // When the producer runs on Advancing (no clock argument), the report pump jumps the clock to the release
+            // only after the producer has armed its release wait (issue 798); a jump before that lets the producer
+            // read a time past the release and stop. A fixture built with a clock argument is not gated.
+            Advancing.ManualTimerCreated = due =>
+            {
+                if (due > TimeSpan.FromSeconds(1) && due <= TimeSpan.FromSeconds(120) && Journal.Frames.Any(frame => frame.Kind == "cut"))
+                    releaseWaitRegistered = true;
+            };
             Native.OnFlush = () => Observe();
             Runner = new(() => { Constructions++; return native; }, Clock, Statistics, Journal, diagnosticIdentity: wireIdentity,
                 timeline: timeline, selfKill: () => { AtKill(); throw new SimulatedDeathException(); }, exit: code => Exits.Add(code), purpose: purpose);
@@ -1068,6 +1164,67 @@ public sealed class B10AbruptProducerTests
                 }
                 preparation.GetAwaiter().GetResult();
             }
+        }
+        private static readonly AsyncLocal<object?> firstChanceFlow = new();
+        [ThreadStatic] private static bool inFirstChanceHandler;
+        // Runs the first producer run. When the run returns instead of simulating the kill, the thrown
+        // message carries the no-kill frame, the journal's frame sequence and the exceptions the producer
+        // swallowed on the way, so a CI log of the failure names the step that stopped the run.
+        internal async Task<int> RunFirstOrDescribeAsync(CancellationToken cancellationToken)
+        {
+            object flow = new();
+            List<Exception> raised = [];
+            void OnFirstChance(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
+            {
+                if (inFirstChanceHandler) return;
+                inFirstChanceHandler = true;
+                try
+                {
+                    if (!ReferenceEquals(firstChanceFlow.Value, flow)) return;
+                    lock (raised) { raised.Add(args.Exception); if (raised.Count > 16) raised.RemoveAt(0); }
+                }
+                catch (Exception) { }
+                finally { inFirstChanceHandler = false; }
+            }
+            int returned;
+            firstChanceFlow.Value = flow;
+            AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
+            try { returned = await Runner.RunFirstAsync(Profile(), Identity, Options, cancellationToken); }
+            finally
+            {
+                AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+                firstChanceFlow.Value = null;
+            }
+            Exception[] swallowed;
+            lock (raised) swallowed = raised.ToArray();
+            var frames = Journal.Frames;
+            var firstChance = new JsonArray();
+            foreach (Exception exception in swallowed)
+            {
+                JsonNode? diagnostic;
+                try { diagnostic = JsonSerializer.SerializeToNode(B10AbruptDiagnostics.Bounded(exception), B10AbruptWire.JsonOptions); }
+                catch (Exception) { diagnostic = null; }
+                firstChance.Add(new JsonObject
+                {
+                    ["type"] = exception.GetType().FullName, ["message"] = exception.Message, ["diagnostic"] = diagnostic
+                });
+            }
+            B10AbruptWire.Frame? noKill = frames.LastOrDefault(frame => frame.Kind == "no_kill");
+            var frameArray = new JsonArray();
+            foreach (B10AbruptWire.Frame frame in frames)
+                frameArray.Add(new JsonObject { ["sequence"] = frame.Sequence, ["kind"] = frame.Kind, ["observed_utc"] = frame.ObservedUtc });
+            var exitArray = new JsonArray();
+            foreach (int exit in Exits) exitArray.Add(exit);
+            var description = new JsonObject
+            {
+                ["return_value"] = returned,
+                ["no_kill"] = noKill is null ? null : JsonNode.Parse(noKill.Data.GetRawText()),
+                ["frames"] = frameArray,
+                ["exits"] = exitArray,
+                ["clock_utc"] = Advancing.GetUtcNow().ToString("O", CultureInfo.InvariantCulture),
+                ["first_chance"] = firstChance
+            };
+            throw new InvalidOperationException("b10_fixture_returned_without_kill " + description.ToJsonString());
         }
         internal Task StartJournalAsync() => Journal.AppendAsync("child_started", B10AbruptWire.Element(new { pid = Environment.ProcessId, start_time_ticks = B10AbruptProc.ReadStartTimeTicks(B10AbruptProc.ReadBounded("/proc/self/stat")), boot_id = B10AbruptProc.ReadBootId() }), TestContext.Current.CancellationToken);
         internal KafkaStatisticsReport Observe()
@@ -1115,7 +1272,7 @@ public sealed class B10AbruptProducerTests
                         Advancing.Advance(TimeSpan.FromMilliseconds(10));
                     Observe();
                     B10AbruptWire.Frame? cut = Journal.Frames.LastOrDefault(frame => frame.Kind == "cut");
-                    if (advanceClock && !released && cut is not null)
+                    if (advanceClock && !released && cut is not null && (!advancesReports || releaseWaitRegistered))
                     {
                         released = true; BeforeAdvanceRelease?.Invoke();
                         Advancing.AdvanceTo(ReleaseTarget(DateTimeOffset.Parse(cut.Data.GetProperty("release_utc").GetString()!, CultureInfo.InvariantCulture)));
