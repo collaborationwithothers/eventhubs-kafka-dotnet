@@ -688,26 +688,21 @@ test("render_jobs_no_steps", () => {
 
 // ---------- text checks ----------
 
-const SKILL_SECTION = `## Timeline record
-
-Record this session's events with \`scripts/timeline/event.sh <event> [<detail>]\`, whose header lists each event, the detail it takes and when it applies. Record \`session.start\` once, as this session's first event on its pull request branch, as soon as that branch is checked out; a resume within this session records \`agent.resumed\` instead. Record each event when it happens, not afterwards: \`gate.start\` before, and \`gate.pass\`, \`gate.fail\` or \`gate.stop\` after, each gate command it names; \`focused.run\` for each focused test run; \`review.start\` when cold-review inputs are frozen under docs/agents/pull-requests.md rule 5 and \`review.end\` when the complete report arrives; \`env.interrupted\` and \`agent.resumed\` as they occur; \`decision.received\` for each new decision or approval comment the catch-up or a refresh finds; \`handoff\` just before a handoff or completion comment. A failed \`event.sh\` call does not stop the work; note it beside this session's generated block in its PR Timeline record entry.
-
-Before each edit of the pull request description, fetch the issue's and the pull request's comments, the pull request's reviews and the jobs of each workflow run on its head with \`gh api\`, under AGENTS.md "GitHub issues and pull requests", into files outside the repository. Then run \`scripts/timeline/render.sh\` with the branch, the timeline log, each \`summary.json\` this session produced, the commit range from the merge base with \`origin/main\` to the head, and those files. Put its output under the self-review record's "Timeline record" line, as this session's block. Each session adds or replaces only its own block and leaves earlier sessions' blocks unchanged. Commit no timeline output (docs/agents/pull-requests.md rule 8).
-`;
-
 test("skill_section", () => {
   const text = readFileSync(join(repoRoot, ".agents/skills/implement-plan/SKILL.md"), "utf8");
-  const steps = text.indexOf("\n## Steps\n");
-  const at = text.indexOf(SKILL_SECTION);
-  assert.ok(steps >= 0);
-  assert.ok(at > steps);
-  assert.equal(text.endsWith(SKILL_SECTION), true);
+  assert.ok(text.indexOf("\n## Steps\n") >= 0);
+  assert.equal(text.includes("## Timeline record"), false);
+  assert.equal(text.includes("scripts/timeline/event.sh"), false);
+  assert.equal(text.includes("scripts/timeline/render.sh"), false);
 });
 
 test("template_line", () => {
-  const l = readFileSync(join(repoRoot, ".github/pull_request_template.md"), "utf8").split("\n");
+  const raw = readFileSync(join(repoRoot, ".github/pull_request_template.md"), "utf8");
+  const l = raw.split("\n");
   assert.equal(l[14], "- Hosted Codex review and final-head CI (separate from cold review):");
-  assert.equal(l[15], "- Timeline record (one block per session from `scripts/timeline/render.sh`; implement-plan \"Timeline record\"):");
+  assert.equal(l[15], "- Models, with effort where visible: authoring session; cold reviewer; Codex:");
+  assert.equal(raw.includes("Timeline record"), false);
+  assert.equal(raw.includes("scripts/timeline/render.sh"), false);
 });
 
 test("vocabulary_header", () => {

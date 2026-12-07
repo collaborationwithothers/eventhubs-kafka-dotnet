@@ -18,7 +18,7 @@ DECISION_ACCOUNTS = (HARI_ACCOUNT, "haripraghash-bot")
 # parchwell-scenarios run; docs/agents/factory.md "Item lifecycle" step 3.
 CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
 # A control session records an engineering choice under this heading and line;
-# docs/agents/factory.md "Control session", "Engineering choices".
+# docs/agents/factory-control.md "Control session", "Engineering choices".
 CONTROL_HEADING = "## Control action"
 CONTROL_MARKER = "Engineering choice: decided by the control session"
 API = f"repos/{REPOSITORY}/issues"
