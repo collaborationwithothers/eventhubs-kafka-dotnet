@@ -6296,9 +6296,9 @@ class C04RunnerTransitionTests(unittest.TestCase):
 
     # (d) one step beyond: another companion limit
     def test_another_companion_limit_is_rejected(self):
-        self.assertEqual(197, runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
+        self.assertEqual(205, runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
         self.assertTrue(self.bridge(self.base).layout_matches)
-        for limit in (196, 198):
+        for limit in (204, 206):
             with self.subTest(limit=limit), mock.patch.dict(runtime.CAMPAIGN_LIMITS, {runtime.COMPANION_WORKFLOW: limit}):
                 self.assertFalse(self.bridge(self.base).layout_matches)
 
@@ -6383,7 +6383,8 @@ class SyntheticC02SourceTests(unittest.TestCase):
         return runtime.c04_cohort_masked(runtime.runner_literals(cls.runner04, mask_names={'TARGETS', 'PRIMARY_CUTS'})[1])[1]
 
     @contextlib.contextmanager
-    def running(self, source=None, constants=True, head=None):
+    def running(self, source=None, constants=True, head=None, follow=False):
+        """The checker at `source`; with `follow` the C02 runner pin is that of `source`'s runner, not of `self.c02`'s."""
         source = source or self.c02
         data = runtime.blob(head or source, runtime.RUNNER)
         with SyntheticC06SourceTests.running(self, data, self.s) as stack:
@@ -6399,7 +6400,8 @@ class SyntheticC02SourceTests(unittest.TestCase):
             if constants:
                 stack.enter_context(mock.patch.object(R, 'C02_RECEIPTS', {}))
                 stack.enter_context(mock.patch.object(R, 'C02_PROVIDER_INVENTORY_SHA256', '0' * 64))
-                stack.enter_context(mock.patch.object(R, 'C02_RUNNER_EXECUTION_SHA256', R.digest(R.execution_runner(self.runner02))))
+                stack.enter_context(mock.patch.object(R, 'C02_RUNNER_EXECUTION_SHA256', R.digest(R.execution_runner(
+                    R.blob(source, R.RUNNER) if follow else self.runner02))))
                 stack.enter_context(mock.patch.object(R, 'C02_COHORT_INVENTORY_SHA256', self.NEW_INVENTORY))
             else:
                 for name in ('C02_RECEIPTS', 'C02_PROVIDER_INVENTORY_SHA256', 'C02_RUNNER_EXECUTION_SHA256', 'C02_COHORT_INVENTORY_SHA256'):
@@ -6579,6 +6581,246 @@ class SyntheticC02SourceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'missing_measurement'):
                 R.renew(self.c02, str(path), self.BASIS)
 
+    # Decisions issues/806#issuecomment-7481647132 and issues/806#issuecomment-7483277256: the re-cut of the two targets.
+    RECUT_SUFFIX = (b'// c02\n    private static readonly int[] Pad =\n        [1, 2];\n    int After;\n    int Last;\n')
+
+    @staticmethod
+    def with_cuts(runner, extra):
+        """`runner` with `extra[key]` appended to that re-cut target's PRIMARY_CUTS and its TARGETS count raised to match."""
+        text = runner.decode()
+        for key, cuts in extra.items():
+            path = runtime.C02_RECUT_TARGETS[key]
+            entry = re.search(rf"^ '{key}': \('{re.escape(path)}', (\d+)\)", text, re.M)
+            text = text.replace(entry.group(0), entry.group(0).replace(f', {entry.group(1)})', f', {int(entry.group(1)) + len(cuts)})'), 1)
+            cut_line = re.search(rf"^ '{key}': \(([0-9, ]*)\)([,}}])$", text, re.M)
+            joined = ', '.join(str(cut) for cut in (*[int(v) for v in cut_line.group(1).split(',') if v.strip()], *cuts))
+            text = text.replace(cut_line.group(0), f" '{key}': ({joined}){cut_line.group(2)}", 1)
+        return text.encode()
+
+    @classmethod
+    def recut_points(cls, parent):
+        """Per re-cut target: its text at the synthetic C02 source, the last existing cut, and offsets of the suffix lines."""
+        module, points = runtime.workflow, {}
+        for key, path in runtime.C02_RECUT_TARGETS.items():
+            text = module.target_text(runtime.blob(parent, 'src/Parchwell.Verifier/' + path) + cls.RECUT_SUFFIX)
+            starts = module.line_starts(text)
+            last = module.PRIMARY_CUTS[key][-1] if key in module.PRIMARY_CUTS else None
+            lines = text.split('\n')
+            first = next(i for i, line in enumerate(lines) if line.startswith('    private static readonly int[] Pad'))
+            points[key] = {'text': text, 'region_start': starts[first], 'inside': starts[first + 1], 'after': starts[first + 2],
+                           'last_line': starts[first + 3], 'end': module.utf16_length(text)}
+        return points
+
+    def recut_source(self, cuts=None, parent=None, **changes):
+        """A synthetic C02 source whose targets carry RECUT_SUFFIX and whose runner adds `cuts` per target."""
+        parent = parent or self.c04
+        changed = {path: runtime.blob(parent, path) + self.RECUT_SUFFIX for path in self.sources.values()}
+        target = changed[self.sources['Judge/ConsumerPhaseEvidence.cs']]
+        runner = c02_with_cohorts(runtime.blob(parent, runtime.RUNNER), runtime.digest(target), self.NEW_INVENTORY)
+        return self.commit(parent, {**changed, runtime.RUNNER: self.with_cuts(runner, cuts or {}), **changes})
+
+    def admitted(self, source, tables=None):
+        """c02_runner_transition for the C04 runner and the runner of `source`, with the pins of that runner."""
+        measured = runtime.blob(source, runtime.RUNNER)
+        if tables:
+            measured = tables(measured)
+        with mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(measured))):
+            return runtime.c02_runner_transition(
+                self.runner04, measured, runtime.blob(self.c04, self.PE), runtime.blob(source, self.PE),
+                runtime.blob(source, 'src/Parchwell.Verifier/' + runtime.C02_RECUT_TARGETS['consumer-judgement']))
+
+    # K3 as amended by decision 7481647132 point 1
+    def test_recut_runner_transition_admits_only_added_cuts_at_line_starts(self):
+        with self.running():
+            at = self.recut_points(self.c04)
+            judgement, phase = at['consumer-judgement'], at['consumer-phase-evidence']
+            good = {'consumer-judgement': [judgement['region_start'], judgement['after']],
+                    'consumer-phase-evidence': [phase['after'], phase['last_line']]}
+            self.assertTrue(self.admitted(self.recut_source(good)))
+            self.assertTrue(self.admitted(self.recut_source({})))
+            # Only one target may be re-cut, and the cut may sit at the start of a static declaration.
+            one = {'consumer-judgement': [judgement['region_start']]}
+            self.assertTrue(self.admitted(self.recut_source(one)))
+            old_last = {key: runtime.workflow.PRIMARY_CUTS[key][-1] for key in at}
+            bad = {
+                'a cut that is not a line start': {'consumer-judgement': [judgement['after'] + 1]},
+                'a cut inside a static field declaration': {'consumer-phase-evidence': [phase['inside']]},
+                'a cut at the end of the target': {'consumer-judgement': [judgement['end']]},
+                'a cut beyond the end of the target': {'consumer-judgement': [judgement['end'] + 1]},
+                'a cut at the old last cut': {'consumer-judgement': [old_last['consumer-judgement']]},
+                'a cut below the old last cut': {'consumer-phase-evidence': [old_last['consumer-phase-evidence'] - 1]},
+                'cuts that do not increase': {'consumer-judgement': [judgement['after'], judgement['region_start']]},
+                'a repeated cut': {'consumer-judgement': [judgement['after'], judgement['after']]},
+                'a good cut beside a bad one': {'consumer-judgement': [judgement['region_start']],
+                                                'consumer-phase-evidence': [phase['inside']]},
+            }
+            for name, cuts in bad.items():
+                with self.subTest(change=name):
+                    self.assertFalse(self.admitted(self.recut_source(cuts)))
+
+    # K3: the entries that are not re-cut, and the shape of each re-cut entry, stay as at C04_S
+    def test_recut_runner_transition_rejects_other_table_changes(self):
+        with self.running():
+            at = self.recut_points(self.c04)
+            good = {'consumer-judgement': [at['consumer-judgement']['region_start']]}
+            source = self.recut_source(good)
+            judgement_entry = re.compile(r"^ 'consumer-judgement': \('[^']+', (\d+)\)", re.M)
+
+            def count_only(data):
+                text = data.decode()
+                number = judgement_entry.search(text).group(1)
+                return judgement_entry.sub(lambda m: m.group(0).replace(f', {number})', f', {int(number) + 1})'), text, 1).encode()
+
+            def drop_cut(data):
+                text = data.decode()
+                match = re.search(r"^ 'consumer-judgement': \(([0-9, ]*)\)", text, re.M)
+                cuts = [v.strip() for v in match.group(1).split(',')]
+                return text.replace(match.group(0), match.group(0).replace(match.group(1), ', '.join(cuts[1:])), 1).encode()
+
+            def move_cut(data):
+                text = data.decode()
+                match = re.search(r"^ 'consumer-judgement': \((\d+),", text, re.M)
+                return text.replace(match.group(0), match.group(0).replace(match.group(1), str(int(match.group(1)) + 1)), 1).encode()
+
+            def other_target(data):
+                text = data.decode()
+                match = re.search(r"'phase': \('[^']+', (\d+)\)", text)
+                return text.replace(match.group(0), match.group(0).replace(f', {match.group(1)})', f', {int(match.group(1)) + 1})'), 1).encode()
+
+            def other_cut(data):
+                text = data.decode()
+                match = re.search(r"^ 'verify-run-handler': \((\d+),", text, re.M)
+                return text.replace(match.group(0), match.group(0).replace(match.group(1), str(int(match.group(1)) + 1)), 1).encode()
+
+            self.assertTrue(self.admitted(source))
+            for name, change in {'a TARGETS count without its cut': count_only, 'a dropped cut': drop_cut,
+                                 'a moved existing cut': move_cut, 'a count of another target': other_target,
+                                 'a cut of another target': other_cut}.items():
+                with self.subTest(change=name):
+                    self.assertFalse(self.admitted(source, change))
+            # Without the judgement target the cut of that target cannot be checked, so it is not admitted.
+            measured = runtime.blob(source, runtime.RUNNER)
+            with mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(measured))):
+                self.assertFalse(runtime.c02_runner_transition(
+                    self.runner04, measured, runtime.blob(self.c04, self.PE), runtime.blob(source, self.PE)))
+
+    def recut_layout(self, companion=None, runtime_change=None, **changes):
+        """A synthetic C02 source that re-cuts both targets, with the matrix rows and limit the decision admits.
+
+        `companion` and `runtime_change` rewrite those two files after the admitted change, to build the rejected cases.
+        Returns (source, names of the added shards).
+        """
+        at = self.recut_points(self.c04)
+        cuts = {'consumer-judgement': [at['consumer-judgement']['region_start'], at['consumer-judgement']['after']],
+                'consumer-phase-evidence': [at['consumer-phase-evidence']['region_start']]}
+        source = self.recut_source(cuts)
+        path = self.tmp / 'recut_runner.py'
+        data = runtime.blob(source, runtime.RUNNER)
+        path.write_bytes(data)
+        module = ModuleType('c5_workflow_recut')
+        module.__file__ = str(path)
+        exec(compile(data, str(path), 'exec'), module.__dict__)
+        old = ModuleType('c5_workflow_old')
+        old_path = self.tmp / 'old_runner.py'
+        old_path.write_bytes(self.runner04)
+        old.__file__ = str(old_path)
+        exec(compile(self.runner04, str(old_path), 'exec'), old.__dict__)
+        added = [name for name in module.SHARDS if name not in old.SHARDS]
+        text = runtime.blob(self.c04, runtime.COMPANION_WORKFLOW).decode()
+        end = text.index('    env:\n', text.index('        include:\n'))
+        rows = ''.join(f'          - shard: {name}\n            target: {module.SHARDS[name]}\n' for name in added)
+        edited = {runtime.COMPANION_WORKFLOW: (text[:end] + rows + text[end:]).encode()}
+        limits = re.compile(rb'(CAMPAIGN_LIMITS = \{WORKFLOW: \d+, COMPANION_WORKFLOW: )(\d+)(\})')
+        base_runtime = runtime.blob(self.c04, runtime.RUNTIME)
+        edited[runtime.RUNTIME] = limits.sub(lambda m: m.group(1) + str(int(m.group(2)) + len(added)).encode() + m.group(3), base_runtime)
+        for path_, change in ((runtime.COMPANION_WORKFLOW, companion), (runtime.RUNTIME, runtime_change)):
+            if change:
+                edited[path_] = change(edited[path_])
+        return self.commit(source, {**edited, **changes}), added
+
+    # K4 as amended by decision 7483277256 points 1 to 3
+    def test_recut_layout_admits_the_added_rows_and_limit_and_nothing_else(self):
+        source, added = self.recut_layout()
+        self.assertEqual(3, len(added))
+        count = len(added)
+        with self.running(source, follow=True):
+            limit = runtime.campaign_limits_at(source)[runtime.COMPANION_WORKFLOW]
+            self.assertEqual(runtime.campaign_limits_at(self.c04)[runtime.COMPANION_WORKFLOW] + count, limit)
+            with mock.patch.dict(runtime.CAMPAIGN_LIMITS, {runtime.COMPANION_WORKFLOW: limit}):
+                for cached in (runtime.c02_measurement_layout, runtime.consumer_sizing_descriptors):
+                    cached.cache_clear()
+                self.assertTrue(runtime.c02_companion_admitted(source, set(added), set(runtime.C06_TARGET_PATHS)))
+                self.assertIsNotNone(runtime.c02_measurement_layout(source))
+                # A head after the source may not change the companion workflow or the limit again.
+                text = runtime.blob(source, runtime.COMPANION_WORKFLOW)
+                later = self.commit(source, {runtime.COMPANION_WORKFLOW: text.replace(b'timeout-minutes: 300', b'timeout-minutes: 301', 1)})
+                self.assertNotEqual(text, runtime.blob(later, runtime.COMPANION_WORKFLOW))
+                self.assertFalse(runtime.c02_companion_admitted(later, set(added), set(runtime.C06_TARGET_PATHS)))
+                self.assertIsNone(runtime.c02_measurement_layout(later))
+
+    def test_recut_layout_rejects_any_other_row_or_limit_change(self):
+        _, added = self.recut_layout()
+        changed = set(runtime.C06_TARGET_PATHS)
+        first_row = f'          - shard: {added[0]}\n            target: '.encode()
+
+        def drop_row(data):
+            start = data.index(first_row)
+            return data[:start] + data[data.index(b'\n', data.index(b'target:', start)) + 1:]
+
+        def extra_row(data):
+            end = data.index(b'    env:\n', data.index(b'        include:\n'))
+            row = b'          - shard: consumer-judgement-p99\n            target: ' + runtime.C02_RECUT_TARGETS['consumer-judgement'].encode() + b'\n'
+            return data[:end] + row + data[end:]
+
+        def wrong_target(data):
+            start = data.index(first_row)
+            line = data.index(b'target: ', start) + len(b'target: ')
+            stop = data.index(b'\n', line)
+            return data[:line] + b'Judge/PhaseJudge.cs' + data[stop:]
+
+        def rename_row(data):
+            return data.replace(first_row, first_row.replace(added[0].encode(), b'consumer-judgement-p98'), 1)
+
+        def outside_matrix_change(data):
+            return data.replace(b'timeout-minutes: 300', b'timeout-minutes: 301', 1)
+
+        def limit(delta, which=runtime.COMPANION_WORKFLOW):
+            pattern = (rb'(CAMPAIGN_LIMITS = \{WORKFLOW: )(\d+)(, COMPANION_WORKFLOW: )(\d+)(\})')
+            def edit(data):
+                def swap(m):
+                    coordinator, companion = int(m.group(2)), int(m.group(4))
+                    if which == runtime.COMPANION_WORKFLOW:
+                        companion += delta
+                    else:
+                        coordinator += delta
+                    return m.group(1) + str(coordinator).encode() + m.group(3) + str(companion).encode() + m.group(5)
+                return re.sub(pattern, swap, data)
+            return edit
+
+        cases = {
+            'a missing row': ({'companion': drop_row}),
+            'an extra row': ({'companion': extra_row}),
+            'a row with another target': ({'companion': wrong_target}),
+            'a renamed row': ({'companion': rename_row}),
+            'a change outside the matrix': ({'companion': outside_matrix_change}),
+            'a companion limit one too low': ({'runtime_change': limit(-1)}),
+            'a companion limit one too high': ({'runtime_change': limit(1)}),
+            'a coordinator limit change': ({'runtime_change': limit(1, runtime.WORKFLOW)}),
+        }
+        for name, change in cases.items():
+            with self.subTest(change=name):
+                source, _ = self.recut_layout(**change)
+                with self.running(source, follow=True):
+                    self.assertFalse(runtime.c02_companion_admitted(source, set(added), changed))
+                    self.assertIsNone(runtime.c02_measurement_layout(source))
+        # A row that no re-cut shard needs is rejected even when the limit follows it.
+        source, _ = self.recut_layout(companion=extra_row, runtime_change=limit(1))
+        with self.running(source, follow=True):
+            self.assertFalse(runtime.c02_companion_admitted(source, set(added), changed))
+        # An unchanged companion workflow and limit are admitted when no shard is added.
+        with self.running():
+            self.assertTrue(runtime.c02_companion_admitted(self.c02, set(), changed))
+
 
 class C02RunnerTransitionTests(unittest.TestCase):
     """Plan c02-run 3D.6 M4: the one reviewed runner transition from the runner at C04_S to the runner of the commit under test.
@@ -6596,7 +6838,9 @@ class C02RunnerTransitionTests(unittest.TestCase):
         with (mock.patch.object(runtime, 'C02_S', head),
               mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(measured))),
               mock.patch.object(runtime, 'C02_COHORT_INVENTORY_SHA256', inventory)):
-            self.assertTrue(runtime.c02_runner_transition(prior, measured, runtime.blob(runtime.C04_S, self.PE), runtime.blob(head, self.PE)))
+            judgement = runtime.blob(head, 'src/Parchwell.Verifier/' + runtime.C02_RECUT_TARGETS['consumer-judgement'])
+            self.assertTrue(runtime.c02_runner_transition(
+                prior, measured, runtime.blob(runtime.C04_S, self.PE), runtime.blob(head, self.PE), judgement))
             self.assertTrue(runtime.c02_runner_admitted())
             # The runner at C04_S is not its own successor, and a different target admits no transition.
             self.assertFalse(runtime.c02_runner_transition(prior, prior, runtime.blob(runtime.C04_S, self.PE), runtime.blob(runtime.C04_S, self.PE)))

@@ -327,7 +327,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 197}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 205}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -2733,6 +2733,27 @@ def c02_descends(head):
     return True
 
 
+def c02_companion_admitted(head, added, changed):
+    """True when the companion workflow and its campaign limit differ from those at C04_S only as K4 admits.
+
+    Decision issues/806#issuecomment-7483277256 points 1 to 3: at C02_S and at the head the companion workflow is
+    byte-equal to each other and differs from the one at C04_S only by one matrix row per shard in `added` (the shard
+    names the re-cut adds to the two changed targets), each row naming that target; everything outside the matrix is
+    unchanged. The companion limit of CAMPAIGN_LIMITS rises by exactly that many rows; the coordinator limit does not.
+    """
+    old, at_s, current = (blob(ref, COMPANION_WORKFLOW) for ref in (C04_S, C02_S, head))
+    if len({outside_matrix(data) for data in (old, at_s, current)}) != 1 or at_s != current:
+        return False
+    before, after = workflow_matrix(old), workflow_matrix(at_s)
+    if (set(after) - set(before) != set(added) or not set(before) <= set(after)
+            or any(after[name] not in changed for name in added)
+            or {name: target for name, target in after.items() if name not in added} != before):
+        return False
+    limits = [campaign_limits_at(ref) for ref in (C04_S, C02_S, head)]
+    expected = {WORKFLOW: limits[0][WORKFLOW], COMPANION_WORKFLOW: limits[0][COMPANION_WORKFLOW] + len(added)}
+    return limits[1] == limits[2] == expected
+
+
 @functools.lru_cache(maxsize=8)
 def c02_measurement_layout(head):
     """The measured maps of S4 (the extension record) and of C02_S (the shards of the two targets), or None (K4).
@@ -2740,11 +2761,12 @@ def c02_measurement_layout(head):
     Returns (maps_at_s4, maps_at_c02_s), each a (shared_inputs, target_sources) pair, or None. Every non-renewable
     input other than the runner is byte-equal at C04_S, C02_S and the head; the runner is byte-equal at C02_S and
     the head and is the one transition c02_runner_transition admits; the head's target sources and matrices equal
-    those at C02_S; the coordinator, the companion workflow, the campaign validator and the runtime launcher are
-    byte-equal at C04_S, C02_S and the head. Every physical shard outside the two targets keeps its name and
+    those at C02_S; the coordinator, the campaign validator and the runtime launcher are byte-equal at C04_S, C02_S
+    and the head. The companion workflow and its campaign limit differ from those at C04_S only as
+    c02_companion_admitted admits (decision issues/806#issuecomment-7483277256). Every physical shard outside the two targets keeps its name and
     descriptor. The two targets keep their shard names, each descriptor following its source, and may add shard
     names for the cuts c02_runner_transition admits (decision issues/806#issuecomment-7481647132 point 2). No other
-    name, cut or companion row change is admitted.
+    name, cut, companion row or campaign limit change is admitted.
     """
     try:
         if not c02_descends(head) or not c04_descends(head):
@@ -2757,12 +2779,14 @@ def c02_measurement_layout(head):
             return None
         if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
             return None
-        for path in (*C04_UNCHANGED_FILES, COMPANION_WORKFLOW):
+        for path in C04_UNCHANGED_FILES:
             if len({blob(ref, path) for ref in (C04_S, C02_S, head)}) != 1:
                 return None
         if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C04_S, C02_S, head)}) != 1:
             return None
         before, after = consumer_sizing_descriptors(C04_S), consumer_sizing_descriptors(C02_S)
+        if not c02_companion_admitted(head, after.keys() - before.keys(), set(C06_TARGET_PATHS)):
+            return None
         live = consumer_descriptors_at(head, workflow)
         changed = set(C06_TARGET_PATHS)
         kept = {name for name, path in at_c04[4].items() if path not in changed}
