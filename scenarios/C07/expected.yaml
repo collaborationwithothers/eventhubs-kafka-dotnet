@@ -1,0 +1,177 @@
+schema_version: 1
+id: C07
+subject: >-
+  librdkafka v2.16.0 names range, roundrobin and cooperative-sticky as its
+  assignment strategies, with range,roundrobin the default, and says
+  cooperative and eager strategies must not be mixed. Confluent.Kafka
+  v2.16.0 documents that under eager rebalancing the partitions passed to
+  the assigned handler are the entire set to consume from, with one revoked
+  or lost call for each assigned call, and that under cooperative
+  rebalancing they are an incremental assignment, in addition to those
+  already being consumed from. No Microsoft source read states which
+  strategies Event Hubs supports. This item asks how many partitions the
+  member that stays gives up, and how long it stops processing, when a new
+  member joins before an old one leaves during a load burst.
+
+assessment_rules:
+  counted_repeats: >-
+    complete_valid, with overlap_assigned_before_stop true and
+    reassignment.microseconds not null
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts,
+    reassignment, overlap_assigned_before_stop, witness_held_at_start,
+    witness_revoked and witness_gap (docs/operations/verifier-contract.md).
+    The join window runs from the second subject instance's registration
+    to the first instance's stop_observed row; the leave window
+    runs from that row to the takeover, the earliest time at which the
+    witness and the second instance together hold every partition the first
+    instance held at that row. witness_revoked counts the partitions in the
+    witness's revoked and lost rows in each window. witness_gap is the
+    longest time in each window in which the witness had no message in
+    processing; the leave window for witness_gap ends at the start of the
+    witness's first message after the takeover.
+  stop_point: >-
+    Sixty seconds after the start line the workflow confirms that the first
+    subject instance still runs and starts the second as a new Job; 180
+    seconds after the start line it deletes the first instance's pod, with
+    the chart's 30 s termination grace, and that instance leaves with Close
+    (ADR-022 Amendments 1 and 2). Every member runs range,roundrobin in C0
+    and cooperative-sticky in C1; every other setting is the baseline.
+  window_policy: >-
+    The 120 s between the join and the leave, the 30 messages per second for
+    240 s and the 100 ms processing time are policy values, not
+    measurements. A repeat in which the second instance held no partition
+    before the stop is not counted, because its join and leave were not
+    separate.
+
+configurations:
+  C0:
+    H3_eager_gives_up_all:
+      question: >-
+        With range,roundrobin, does the witness give up every partition it
+        holds when the second instance joins, and give up partitions again
+        when the first leaves?
+      holds_when: >-
+        All 5 repeats counted, and in each
+        witness_revoked.join.revoked_partitions + lost_partitions equals
+        witness_held_at_start, and witness_revoked.leave.revoked_partitions
+        + lost_partitions is >= 1.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one either value is below
+        those bounds.
+      otherwise: inconclusive
+  C1:
+    H1_cooperative_leave_keeps_partitions:
+      question: >-
+        With cooperative-sticky, does the witness keep every partition it
+        holds when the first instance leaves?
+      holds_when: >-
+        All 5 repeats counted, and in each
+        witness_revoked.leave.revoked_partitions + lost_partitions is 0.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one it is >= 1.
+      otherwise: inconclusive
+    H2_cooperative_join_gives_up_some:
+      question: >-
+        With cooperative-sticky, does the witness give up some, but not all,
+        of its partitions when the second instance joins?
+      holds_when: >-
+        All 5 repeats counted, and in each
+        witness_revoked.join.revoked_partitions + lost_partitions is >= 1
+        and below witness_held_at_start.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one it equals
+        witness_held_at_start.
+      otherwise: inconclusive
+  both:
+    H4_leave_pause_shorter:
+      question: >-
+        Is the witness's longest pause in processing around the leave shorter
+        with cooperative-sticky than with range,roundrobin?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted, and the largest
+        witness_gap.leave_microseconds of C1 is below the smallest of C0.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 counted, and the median
+        witness_gap.leave_microseconds of C1 is >= the median of C0.
+      otherwise: inconclusive
+    H5_join_pause_shorter:
+      question: >-
+        Is the witness's longest pause in processing around the join shorter
+        with cooperative-sticky than with range,roundrobin?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted, and the largest
+        witness_gap.join_microseconds of C1 is below the smallest of C0.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 counted, and the median
+        witness_gap.join_microseconds of C1 is >= the median of C0.
+      otherwise: inconclusive
+    not_counted:
+      mode: finding
+      when: >-
+        At least one complete_valid repeat has overlap_assigned_before_stop
+        false or reassignment.microseconds null.
+      text: >-
+        In that repeat the second instance held no partition before the
+        first left, or the takeover was not seen, so the join and the leave
+        could not be judged apart. It is reported on its own line with the
+        repeats concerned.
+    reassignment:
+      mode: recorded_only
+      value: reassignment.microseconds per repeat
+    revoked:
+      mode: recorded_only
+      value: witness_held_at_start and witness_revoked per repeat
+    gaps:
+      mode: recorded_only
+      value: witness_gap per repeat
+    consumer_errors:
+      mode: finding
+      when: In at least one counted repeat, consumer_errors of any member is >= 1.
+      text: >-
+        A member recorded a consumer error. It is reported on its own line
+        with the codes and repeats concerned, and does not change the
+        verdict.
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. It is reported on
+        its own line, with the partitions concerned, and does not change the
+        verdict.
+
+verdict:
+  confirmed_when: >-
+    H1, H2 and H3 hold, and H4 holds: with cooperative-sticky the witness
+    gave up only partitions that moved, and paused for less time around the
+    leave, than with range,roundrobin.
+  contradicted_when: >-
+    H1 or H2 is contradicted, or H4 is contradicted: with cooperative-sticky
+    the witness gave up partitions it kept, or did not pause for less time.
+  no_verdict_when: neither of the above; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    H5, the reassignment, revoked and gap values, and the not_counted,
+    consumer_errors and committed_never_processed findings are published on
+    their own lines and do not change the verdict.
+  text_must_state:
+    - The stop point and window policy in assessment_rules.
+    - The workload is synthetic; its burst lasts 240 s at 30 messages per second.
+    - The overlap of two subject Jobs stands in for the broker-side half of a
+      rolling update surge (K-22); that Jobs look to the broker like a
+      Deployment's surge is inference, and the Deployment controller's
+      behaviour is not tested (ADR-022 Amendment 2).
+    - Eager to cooperative migration (K-26) and Confluent.Kafka handler
+      limits under cooperative rebalancing (K-27) are not tested
+      (docs/blueprint.md section 12, C07 note).
+    - No Microsoft source read states which assignment strategies Event Hubs
+      supports.
+
+sources:
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_cgrp.c
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/ConsumerBuilder.cs
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Consumer.cs
