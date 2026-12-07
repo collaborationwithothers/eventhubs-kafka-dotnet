@@ -1,9 +1,9 @@
 ---
 name: repo-review
-description: Cold review of authored changes against repository rules and the originating specification. Use under AGENTS.md "Before opening a pull request" rule 8, on code, Terraform, scenarios, workflows or docs.
+description: Cold review of authored changes against repository rules and the originating specification. Use under docs/agents/pull-requests.md rule 8, on code, Terraform, scenarios, workflows or docs.
 ---
 
-Review the diff as a stranger to it. Read anything in the repository and any cited source, but judge only what the files say, never the author's intent. AGENTS.md "Before opening a pull request" rules 5 and 8 own review inputs, completion, scope, budgets and handoff; use their applicable main versions under step 2.
+Review the diff as a stranger to it. Read anything in the repository and any cited source, but judge only what the files say, never the author's intent. docs/agents/pull-requests.md rules 5 and 8 own review inputs, completion, scope, budgets and handoff; use their applicable main versions under step 2.
 
 ## Steps
 
@@ -14,15 +14,15 @@ Apply docs/agents/factory.md "Outcome responsibility" to this role.
 3. Check the applicable review scope against every rule in those documents. Read the source behind any factual claim (version-pinned where the repository pins one); judge from the source, never from memory.
 4. Compare the changes in scope with the originating specification or selected current approved plan revision and recognized later decisions supplied in the task. Read the sources; use docs/agents/factory.md "Item lifecycle" step 3 for authority recognition. For directly authorized governance work without an approved item plan, use the supplied task brief, issue and authorization without inventing plan approval. Identify missing, partial or incorrect requirements and scope creep with source evidence. Check changed and affected verifier predicates against the approved plan test map, actual tests and docs/engineering/dotnet.md "Testing".
 5. Check the applicable scope against itself and the rest of the repository: a change in one place that contradicts a rule, ADR, count or cross-reference elsewhere is a finding.
-6. Report after completing the applicable scope. Apply every rule from step 2 to every file in that scope and report the specification comparison result. Use AGENTS.md "Before opening a pull request" rule 8 for unsafe focus or exhausted budget.
+6. Report after completing the applicable scope. Apply every rule from step 2 to every file in that scope and report the specification comparison result. Use docs/agents/pull-requests.md rule 8 for unsafe focus or exhausted budget.
 
 ## Rubric
 
 | The diff touches | Apply |
 |---|---|
 | anything | AGENTS.md: all of GOVERNANCE (scope and deferred items included), "Code Review Rules", writing standards; docs/agents/pull-requests.md in full; the originating specification supplied in the task |
-| `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `.agents/skills/`, `.claude/`, `.codex/` | AGENTS.md in full; CLAUDE.md in full; the governance read set ("Governance read set" below) in place of docs/agents/factory.md, docs/agents/factory-implementation.md and docs/agents/factory-control.md in full |
-| `items/` | docs/agents/factory.md "Outcome responsibility" with its subsections, "Authority reads", "Decision log", "Item lifecycle", "Control session" "Engineering choices" and "Plan template"; docs/agents/factory-implementation.md "Standing approval"; the `plan-pr` skill's "Plan rules" |
+| `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `.agents/skills/`, `.claude/`, `.codex/` | AGENTS.md in full; CLAUDE.md in full; the governance read set ("Governance read set" below) in place of reading all files under `docs/agents/` in full |
+| `items/` | docs/agents/factory.md "Outcome responsibility" with its subsections, "Authority reads", "Decision log" and "Item lifecycle"; docs/agents/factory-planning.md in full; docs/agents/factory-control.md "Engineering choices"; docs/agents/factory-implementation.md "Standing approval"; the `plan-pr` skill's "Plan rules" (and `docs/agents/factory-edge-cases.md` / `docs/agents/factory-scenarios.md` if triggered) |
 | `docs/engineering/` | each changed document itself |
 | .NET code or tests | docs/engineering/dotnet.md; every ADR in `docs/adr/` |
 | Terraform | docs/engineering/terraform.md; ADR-011; every ADR in `docs/adr/` |
@@ -43,7 +43,7 @@ Build this set when the review scope touches a file under `AGENTS.md`, `CLAUDE.m
 
 The headings of a touched section are its `## ` heading and the `### ` heading of each subsection that holds a line the diff adds, removes or changes, each taken on the comparison revision and on the reviewed revision. Each heading gives two search keys: the heading cut before the first ` (` and written in double quotes, such as `"Item lifecycle"` or `"Merge rule"`; and the cut heading as a link anchor: `#`, then the cut heading in lower case with each space replaced by `-` and every character other than a letter, digit or `-` removed, such as `#item-lifecycle` or `#deferred-work-in-plans`. A touched line in AGENTS.md "Hard safety rules" adds the key `safety rule`, searched without regard to case: add `-i` to the `git grep` command for that key. A touched line in docs/agents/pull-requests.md "Rules" adds the key `"Before opening a pull request"`, because those rules are cited by the AGENTS.md section that holds their numbers. A key is a fixed string, so it also matches longer text, such as `#rules` inside `#ruleset`; keep such a match, which only adds reads. A preamble has no search key. The search keys of a touched file read in full are its path from the repository root and, for a skill or agent definition, its name: the skill's directory name or the agent file's name without its extension, such as `plan-check`.
 
-Apply items 2 and 3 once, to the touched sections and files only, not to the sections they bring in. When a touched section cannot be located, read that file in full. When a search cannot be run or fails, read docs/agents/factory.md, docs/agents/factory-implementation.md and docs/agents/factory-control.md in full and say so in the report. Rubric row 1 and the row for a file that a rule elsewhere cites by name still apply.
+Apply items 2 and 3 once, to the touched sections and files only, not to the sections they bring in. When a touched section cannot be located, read that file in full. When a search cannot be run or fails, read docs/agents/factory.md and its split role files under docs/agents/ (`factory-planning.md`, `factory-implementation.md`, `factory-control.md`, `factory-scenarios.md`, `factory-stacked.md`, `factory-merge-autonomy.md`, `factory-edge-cases.md`, `merge-procedure.md`) in full and say so in the report. Rubric row 1 and the row for a file that a rule elsewhere cites by name still apply.
 
 ## Report
 
@@ -57,8 +57,8 @@ Each finding's location is a line the diff adds, removes or changes; unchanged f
 
 `line` is the line number in the file at the reviewed revision. For a removed line, give the line number in the file at the comparison revision, prefixed `-`.
 
-Severity follows AGENTS.md "Code Review Rules". Anything else that breaks a binding rule is P1. Apply AGENTS.md "Code Review Rules" for the P2 reporting bar. The diff does not show pull request labels, so raise a rule that depends on a label as if the label were absent; AGENTS.md "Before opening a pull request" rule 8 says how the author handles it.
+Severity follows AGENTS.md "Code Review Rules". Anything else that breaks a binding rule is P1. Apply AGENTS.md "Code Review Rules" for the P2 reporting bar. The diff does not show pull request labels, so raise a rule that depends on a label as if the label were absent; docs/agents/pull-requests.md rule 8 says how the author handles it.
 
-Apply AGENTS.md "Before opening a pull request" rule 8 for the reporting mode of the prose-only P2-correction review.
+Apply docs/agents/pull-requests.md rule 8 for the reporting mode of the prose-only P2-correction review.
 
 After the findings, write exactly one result line: `Findings: none at P0 or P1` or `Findings: <n> at P0 or P1`. Below it, list problems you noticed in unchanged lines under `Pre-existing (not blocking):`.

@@ -32,9 +32,10 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C06": {"C0": "C0", "C1": "C1"},
              "C04": {"C0": "C0", "C1": "C1"},
              "C18": {"C0": "C0", "C1": "C1"},
-             "C02": {"C0": "C0", "C1": "C1"}}
+             "C02": {"C0": "C0", "C1": "C1"},
+             "C07": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C10", "C18")
+CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C18")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -662,7 +663,7 @@ class Phase:
         return 0
 
     def consumer_subject_stop(self, phase, repeat):
-        """The C18, C06 or C02 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
+        """The C18, C06, C02 or C07 verify Job's two runtime values, from the subject's pod-stop.json (docs/operations/chart-contract.md).
 
         For C06 the subject Job directory holds the first instance's files: its successor has the same Job name but its evidence goes to "<job>.successor".
         """
@@ -675,6 +676,23 @@ class Phase:
         if not isinstance(end, str) or not end or not isinstance(uid, str) or not uid:
             raise Failure(f"{phase['scenario']} subject stop evidence incomplete: " + path.name)
         return {"consumer_subject_process_end_utc": end, "consumer_subject_pod_uid": uid}
+
+    def consumer_overlap_start(self, phase, repeat):
+        """The C07 verify Job's two overlap values, from the subject's overlap-start.json (plan c07-run 3C.2 O5).
+
+        `consumer_overlap_confirmed` is "true" or "false" from `confirmed`; `consumer_overlap_started_utc` is `apply_started_at`, or
+        `scheduled_at` when nothing was applied. A file that cannot be read fails the render, as the stop pair's does.
+        """
+        path = self.artifacts / self.mode_job(phase, "consumer-subject", repeat) / "overlap-start.json"
+        try:
+            document = strict_json(path.read_bytes())
+            confirmed, applied, scheduled = document["confirmed"], document["apply_started_at"], document["scheduled_at"]
+        except (OSError, KeyError, TypeError, ValueError, Failure) as error:
+            raise Failure("C07 overlap evidence unreadable: " + path.name) from error
+        started = applied if applied is not None else scheduled
+        if type(confirmed) is not bool or not isinstance(started, str) or not started:
+            raise Failure("C07 overlap evidence incomplete: " + path.name)
+        return {"consumer_overlap_confirmed": "true" if confirmed else "false", "consumer_overlap_started_utc": started}
 
     def values(self, mode, repeat, item=None, configuration=None, action_role=None):
         if mode == IDLE_JUDGE_MODE:
@@ -711,8 +729,10 @@ class Phase:
             runtime.update(repeat=repeat, loadgen_job_name=job_name(run_id, runtime["phase"], "loadgen", repeat))
         if mode == "b10-sweep-line":
             runtime.update(phase["b10_lifecycle_inputs"])
-        if consumer and phase["scenario"] in ("C18", "C06", "C02") and mode == "verify":
+        if consumer and phase["scenario"] in ("C18", "C06", "C02", "C07") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
+        if consumer and phase["scenario"] == "C07" and mode == "verify":
+            runtime.update(self.consumer_overlap_start(phase, repeat))
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
 
@@ -724,7 +744,7 @@ class Phase:
         try:
             value_set = self.values(mode, repeat, item, configuration, action_role)
         except Failure as error:
-            if mode != "verify" or phase["scenario"] not in ("C18", "C06", "C02"):
+            if mode != "verify" or phase["scenario"] not in ("C18", "C06", "C02", "C07"):
                 raise
             print(f"::warning::{job} values: {error}", flush=True)
             self.render_code = 1
@@ -1807,8 +1827,8 @@ class Phase:
             stream.write(text)
         return int(not passed)
 
-# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2).
-REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02")
+# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2).
+REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02", "C07")
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
 
 

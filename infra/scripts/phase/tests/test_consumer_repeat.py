@@ -26,7 +26,7 @@ SPEC.loader.exec_module(consumer_repeat)
 RUN = 'c03-40121134428-1'
 MEMBER_MODES = ('consumer-subject', 'consumer-witness')
 SIX = ['consumer-subject', 'consumer-witness', 'consumer-readiness', 'start-line', 'loadgen', 'verify']
-DEADLINES = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'start-line': 150, 'loadgen': 1140, 'verify': 750, 'judge': 90}
+DEADLINES = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'consumer-overlap': 1800, 'start-line': 150, 'loadgen': 1140, 'verify': 750, 'judge': 90}
 START = 1000.0
 PODS = ('pod-a', 'pod-b')
 
@@ -1781,6 +1781,11 @@ class C04InstanceTests(unittest.TestCase):
         self.assertEqual(1, document['consumer_processing']['configurations']['C1']['subject_instances'])
 
 
+def call_is_overlap_listing(call):
+    """True for the overlap thread's read of the first instance's pods."""
+    return call[0][:3] == ('kubectl', 'get', 'pods') and 'job-name=' in call[0][6] and call[1] == 30 and call[0][-1] == '--request-timeout=30s'
+
+
 def call_is_stop_listing(call):
     return call[0][:3] == ('kubectl', 'get', 'pods')
 
@@ -2032,6 +2037,271 @@ class C04PauseTests(unittest.TestCase):
         self.assertEqual(tuple(value // 1000 for value in pause['after_start_line_ms']), consumer_repeat.PAUSE_AFTER_START_LINE_SECONDS)
         self.assertEqual(pause['duration_ms'] // 1000, consumer_repeat.PAUSE_SECONDS)
         self.assertEqual((60, 150, 15), (*consumer_repeat.PAUSE_AFTER_START_LINE_SECONDS, consumer_repeat.PAUSE_SECONDS))
+
+
+class OverlapFake(StopFake):
+    """The stop fake plus the C07 overlap commands: the read of the first instance's pod, which a test scripts, and the overlap apply."""
+    def __init__(self, test):
+        super().__init__(test)
+        self.overlap_pods = lambda job: {'items': [stop_pod('pod-' + job)]}
+        self.overlap_read_code = 0
+        self.read_done = threading.Event()
+        self.apply_done = threading.Event()
+
+    def __call__(self, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+        args = list(map(str, args))
+        if args[:3] == ['kubectl', 'get', 'pods'] and output is not None and Path(output).name.endswith('-overlap-pods.json'):
+            self.calls.append((tuple(args), seconds, self.test.now))
+            Path(output).write_text(json.dumps(self.overlap_pods(args[6].removeprefix('job-name='))))
+            self.read_done.set()
+            return self.overlap_read_code
+        code = super().__call__(instance, args, seconds, output, maximum)
+        if args[:3] == ['kubectl', 'apply', '-f'] and args[3].endswith('-consumer-overlap.yaml'):
+            self.apply_done.set()
+        return code
+
+
+class C07OverlapTests(unittest.TestCase):
+    """The overlap step of a C07 repeat (plan c07-run 3C.2 O0 to O6, tests T3-2 and T3-3). One repeat runs on a fake clock and a fake watch."""
+    main, name, apply, wait = (ConsumerRepeatTests.main, ConsumerRepeatTests.name, ConsumerRepeatTests.apply, ConsumerRepeatTests.wait)
+    hook, utc, start_watch, start_log = C18StopTests.hook, C18StopTests.utc, C18StopTests.start_watch, C18StopTests.start_log
+    run_repeats, records, calls_of, terminated_script = (C18StopTests.run_repeats, C18StopTests.records, C18StopTests.calls_of,
+                                                          C18StopTests.terminated_script)
+    SCENARIO = 'C07'
+
+    def setUp(self):
+        ConsumerRepeatTests.setUp(self)
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'] = self.SCENARIO
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.fake = OverlapFake(self)
+        self.subject = self.name('consumer-subject', 1)
+        self.overlap = self.name('consumer-overlap', 1)
+        self.watch_script = self.terminated_script(received=281.0)  # the delete is issued 180 s after the start line, at 280 s
+        self.watches = []
+        self.logs = []
+        self.start_line_at = 100.0
+        self.fake.hooks.append(self.hook)
+        self.s5_saw_delete = None
+        self.witness_wait_seconds = 0
+        self.targets = []
+        self.expect_apply = True
+        self.fake.pods = lambda job: {'items': [stop_pod('pod-' + job)]}
+
+    def wait_until(self, instance, target):
+        """The overlap thread's target is reached at once. The stop thread's waits for the overlap thread's read and apply, so the order is fixed."""
+        seconds = (target - ORIGIN).total_seconds()
+        self.targets.append(seconds)
+        if seconds == self.start_line_at + consumer_repeat.STOP_AFTER_START_LINE_SECONDS['C07']:
+            self.fake.read_done.wait(5)
+            if self.expect_apply:
+                self.fake.apply_done.wait(5)
+        self.now = max(self.now, START + seconds)
+
+    def evidence(self, job=None):
+        return json.loads((self.artifacts / (job or self.subject) / 'overlap-start.json').read_text())
+
+    def overlap_apply(self):
+        return ('kubectl', 'apply', '-f', str(self.private / f'rendered-{self.overlap}.yaml'), '--request-timeout=30s')
+
+    def verify_runtime(self):
+        return json.loads((self.private / f'values-{self.name("verify", 1)}.json').read_text())['runtime']
+
+    def test_overlap_applied_between_start_line_and_stop(self):
+        self.assertEqual(0, self.run_repeats())
+        calls = [call[0] for call in self.fake.calls]
+        self.assertEqual([self.start_line_at + 60, self.start_line_at + 180], sorted(self.targets))  # one anchor, two thresholds (O2)
+        renders = [i for i, args in enumerate(calls) if args[0] == 'helm' and json.loads(Path(args[-1]).read_text())['runtime']['mode'] == 'consumer-overlap']
+        start_line = calls.index(self.apply('start-line', 1))
+        self.assertEqual(1, len(renders))
+        self.assertTrue(renders[0] < start_line)  # O1: rendered before the start line, so no render runs on the overlap thread
+        apply_at = calls.index(self.overlap_apply())
+        self.assertEqual(1, calls.count(self.overlap_apply()))
+        self.assertTrue(start_line < apply_at < calls.index(('kubectl', 'delete', 'pod', 'pod-' + self.subject, '-n', 'parchwell', '--wait=false', '--request-timeout=30s')))
+        read = next(call for call in self.fake.calls if call[0][:3] == ('kubectl', 'get', 'pods') and call[0][6] == f'job-name={self.subject}'
+                    and call_is_overlap_listing(call))
+        self.assertEqual(('kubectl', 'get', 'pods', '-n', 'parchwell', '-l', f'job-name={self.subject}', '-o', 'json', '--request-timeout=30s'), read[0][:10])
+        self.assertEqual(30, read[1])
+        evidence = self.evidence()
+        self.assertEqual(consumer_repeat.OVERLAP_KEYS, set(evidence))
+        self.assertEqual(('c07_overlap_start', 1, 'pod-' + self.subject, STOP_SUBJECT_UID, self.overlap, True, True, 0, 0),
+                         (evidence['dialect'], evidence['schema_version'], evidence['first_pod'], evidence['first_pod_uid'], evidence['overlap_job'],
+                          evidence['first_running'], evidence['confirmed'], evidence['read_exit_code'], evidence['apply_exit_code']))
+        self.assertEqual(('2026-11-28T10:01:40.0000000Z', '2026-11-28T10:02:40.0000000Z'), (evidence['start_line_returned_at'], evidence['scheduled_at']))
+        self.assertTrue(evidence['read_started_at'].endswith('0Z') and evidence['apply_started_at'].endswith('0Z'))
+        runtime = self.verify_runtime()
+        self.assertEqual(('true', evidence['apply_started_at']), (runtime['consumer_overlap_confirmed'], runtime['consumer_overlap_started_utc']))
+
+    def test_overlap_records_wait_collect_and_delete(self):
+        self.assertEqual(0, self.run_repeats())
+        modes = [record['mode'] for record in self.records().values()]
+        self.assertEqual(['consumer-subject', 'consumer-witness', 'consumer-readiness', 'start-line', 'loadgen', 'consumer-overlap', 'verify'], modes)
+        record = self.records()['consumer-overlap']
+        self.assertEqual((self.overlap, 'complete', 0, 0, 0, 0, 0), (record['job'], record['outcome'], record['apply'], record['wait'], record['collect'],
+                                                                   record['delete'], record['confirm']))
+        calls = [call[0] for call in self.fake.calls]
+        waits = [args for args in calls if args[:3] == ('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job') and args[3] == self.overlap]
+        self.assertEqual(1, len(waits))
+        collect = ('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job', self.overlap)  # under its own Job name: no destination argument
+        self.assertEqual(1, calls.count(collect))
+        delete = ('kubectl', 'delete', 'job', self.overlap, '-n', 'parchwell', '--ignore-not-found', '--cascade=foreground', '--wait=true',
+                  '--timeout=90s', '--request-timeout=30s')
+        self.assertEqual(1, calls.count(delete))
+        subject_wait = next(i for i, args in enumerate(calls) if args[:3] == ('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job') and args[3] == self.subject)
+        witness_wait = next(i for i, args in enumerate(calls) if args[:3] == ('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job')
+                            and args[3] == self.name('consumer-witness', 1))
+        self.assertTrue(subject_wait < calls.index(waits[0]) < calls.index(delete) < witness_wait)  # S6, S6o, S7
+
+    def test_first_instance_not_running_applies_nothing(self):
+        for label, pods, code in (
+                ('deletion timestamp', lambda job: {'items': [stop_pod('pod-' + job, deletion='2026-11-28T10:01:50Z')]}, 0),
+                ('pending', lambda job: {'items': [stop_pod('pod-' + job, phase_name='Pending')]}, 0),
+                ('terminated container', lambda job: {'items': [stop_pod('pod-' + job, terminated=(1, '2026-11-28T10:01:50Z'))]}, 0),
+                ('other uid', lambda job: {'items': [stop_pod('pod-' + job, uid='uid-other')]}, 0),
+                ('two pods', lambda job: {'items': [stop_pod('pod-a'), stop_pod('pod-b')]}, 0),
+                ('no pods', lambda job: {'items': []}, 0),
+                ('read failed', lambda job: {'items': [stop_pod('pod-' + job)]}, 1)):
+            with self.subTest(label):
+                self.setUp()
+                self.expect_apply = False
+                self.fake.overlap_pods, self.fake.overlap_read_code = pods, code
+                self.run_repeats()
+                self.assertEqual(0, self.calls_of('kubectl', 'apply', '-f', str(self.private / f'rendered-{self.overlap}.yaml')).__len__())
+                evidence = self.evidence()
+                self.assertEqual(consumer_repeat.OVERLAP_KEYS, set(evidence))
+                self.assertEqual((False, None, None, False, code), (evidence['first_running'], evidence['apply_started_at'], evidence['apply_exit_code'],
+                                                                    evidence['confirmed'], evidence['read_exit_code']))
+                runtime = self.verify_runtime()
+                self.assertEqual(('false', evidence['scheduled_at']), (runtime['consumer_overlap_confirmed'], runtime['consumer_overlap_started_utc']))
+                record = self.records()['consumer-overlap']
+                self.assertEqual(('not_attempted', 'consumer_overlap_not_applied'), (record['outcome'], record['reason']))
+                self.assertEqual('complete', self.records()['verify']['outcome'])  # the verifier judges the unconfirmed overlap
+
+    def test_safety_stop_refuses_the_overlap_and_is_the_recorded_reason(self):
+        for unreadable in (False, True):
+            with self.subTest(unreadable=unreadable):
+                self.setUp()
+                self.expect_apply = False
+                with patch.object(consumer_repeat.ConsumerRepeats, 'safety_stop_from_thread', return_value=(True, unreadable)):
+                    self.run_repeats()
+                self.assertEqual([], self.calls_of('kubectl', 'apply', '-f', str(self.private / f'rendered-{self.overlap}.yaml')))
+                record = self.records()['consumer-overlap']
+                self.assertEqual(('not_attempted', 'safety_stop'), (record['outcome'], record['reason']))
+                self.assertEqual(unreadable, json.loads((self.artifacts / 'phase-status.json').read_text()).get('safety_stop', False))
+                self.assertFalse(self.evidence()['confirmed'])
+
+    def test_start_line_not_complete_applies_nothing(self):
+        self.expect_apply = False
+        self.fake.responses[self.wait('start-line', 1, 150)] = (1, '')
+        self.run_repeats()
+        self.assertEqual([], self.calls_of('kubectl', 'apply', '-f', str(self.private / f'rendered-{self.overlap}.yaml')))
+        evidence = self.evidence()
+        self.assertEqual((False, False, None, None), (evidence['confirmed'], evidence['first_running'], evidence['read_started_at'], evidence['apply_started_at']))
+
+    def test_overlap_apply_failed_is_deleted_and_confirmed(self):
+        self.fake.responses[self.overlap_apply()] = (1, '')
+        self.run_repeats()
+        evidence = self.evidence()
+        self.assertEqual((True, 1, False), (evidence['first_running'], evidence['apply_exit_code'], evidence['confirmed']))
+        record = self.records()['consumer-overlap']
+        self.assertEqual(('apply_failed', 'consumer_overlap_apply_failed', None), (record['outcome'], record['reason'], record['wait']))
+        calls = [call[0] for call in self.fake.calls]
+        self.assertIn(('kubectl', 'delete', 'job', self.overlap, '-n', 'parchwell', '--ignore-not-found', '--cascade=foreground', '--wait=true',
+                       '--timeout=90s', '--request-timeout=30s'), calls)
+        self.assertFalse(json.loads((self.artifacts / 'phase-status.json').read_text()).get('safety_stop', False))
+
+    def test_overlap_delete_not_confirmed_sets_the_safety_stop(self):
+        self.fake.responses[('kubectl', 'delete', 'job', self.overlap, '-n', 'parchwell', '--ignore-not-found', '--cascade=foreground', '--wait=true',
+                             '--timeout=90s', '--request-timeout=30s')] = (1, '')
+        self.run_repeats()
+        self.assertTrue(json.loads((self.artifacts / 'phase-status.json').read_text()).get('safety_stop', False))
+
+    def test_overlap_render_failure_skips_the_repeat_before_the_start_line(self):
+        self.fake.responses[('helm', 'template', 'parchwell', 'charts/parchwell', '--values', str(self.private / f'values-{self.overlap}.json'))] = (1, '')
+        self.assertEqual(1, self.run_repeats())
+        records = self.records()
+        for mode in ('start-line', 'loadgen', 'consumer-overlap', 'verify'):
+            self.assertEqual(('not_attempted', 'consumer_overlap_render_failed'), (records[mode]['outcome'], records[mode]['reason']), mode)
+        self.assertEqual([], self.calls_of('kubectl', 'apply', '-f', str(self.private / f'rendered-{self.name("start-line", 1)}.yaml'), '--request-timeout=30s'))
+        self.assertEqual([], self.calls_of('kubectl', 'delete', 'pod'))
+        self.assertTrue(all(stream.stopped for stream in self.watches + self.logs))
+
+    def test_skipped_repeat_appends_the_overlap_record(self):
+        self.fake.layout = lambda poll: {PODS[0]: [event(list(range(16)))]}  # readiness is never observed
+        self.assertEqual(1, self.run_repeats())
+        modes = [record['mode'] for record in self.records().values()]
+        self.assertEqual(['consumer-subject', 'consumer-witness', 'consumer-readiness', 'start-line', 'loadgen', 'consumer-overlap', 'verify'], modes)
+
+    def test_pod_unavailable_runs_no_overlap_read(self):
+        self.fake.pods = lambda job: {'items': []}
+        self.assertEqual(1, self.run_repeats())
+        self.assertFalse(self.fake.read_done.is_set())
+        self.assertEqual('consumer_stop_pod_unavailable', self.records()['consumer-overlap']['reason'])
+
+    def test_worst_case_and_budget(self):
+        worst = consumer_repeat.worst_case_seconds('C07')
+        self.assertEqual(5668, worst)  # C18's 5097 s plus the overlap render (120 s) and the overlap Job's wait margin, collection and delete and confirm (451 s)
+        self.assertEqual(5097 + consumer_repeat.RENDER_SECONDS + 90 + consumer_repeat.COLLECT_SECONDS + consumer_repeat.DELETE_CONFIRM_SECONDS + 1, worst)
+        self.assertLessEqual(worst, consumer_repeat.budget('C07')[1])
+        self.assertEqual((11800, 6600), consumer_repeat.budget('C07'))
+        self.assertEqual((11800, 6600), consumer_repeat.budget('C07', 'C1'))
+        for name in ('C01', 'C18', 'C02'):
+            self.assertEqual((7200, 5100), consumer_repeat.budget(name))
+        self.assertEqual(11800, consumer_repeat.C07_REPEAT_RESERVE_SECONDS + 4 * 1300)
+
+    def test_constants_equal_the_scenario_definition(self):
+        import yaml
+        document = yaml.safe_load((REPO / 'scenarios/C07/scenario.yaml').read_text())
+        for configuration in ('C0', 'C1'):
+            processing = document['consumer_processing']['configurations'][configuration]
+            self.assertEqual(consumer_repeat.STOP_AFTER_START_LINE_SECONDS['C07'], processing['stop']['after_start_line_ms'] // 1000)
+            self.assertEqual(consumer_repeat.OVERLAP_AFTER_START_LINE_SECONDS, processing['overlap']['after_start_line_ms'] // 1000)
+        self.assertEqual((180, 60), (consumer_repeat.STOP_AFTER_START_LINE_SECONDS['C07'], consumer_repeat.OVERLAP_AFTER_START_LINE_SECONDS))
+        for name in ('C18', 'C06', 'C02'):
+            self.assertEqual(60, consumer_repeat.STOP_AFTER_START_LINE_SECONDS[name])
+        self.assertEqual(('C07',), consumer_repeat.OVERLAP_SCENARIOS)
+        for name in ('SUCCESSOR_SCENARIOS', 'INSTANCE_SCENARIOS', 'PAUSE_SCENARIOS'):
+            self.assertNotIn('C07', getattr(consumer_repeat, name))
+
+
+class C07ReadinessTests(unittest.TestCase):
+    """Plan c07-run 3C.2 O7 and test T3-4: a C07 phase C1 holding is the replay of every partition_event row; every other rule is unchanged."""
+    main, sleep, mocked = ConsumerRepeatTests.main, ConsumerRepeatTests.sleep, ConsumerRepeatTests.mocked
+
+    def setUp(self):
+        ConsumerRepeatTests.setUp(self)
+
+    def check(self, scenario, phase_name, layout):
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'], state['phase'] = scenario, phase_name
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.fake.layout = lambda number: layout
+        with self.mocked():
+            return phase.Phase().consumer_repeats().poll(f'{self.run_id}/{phase_name}/r1/consumer/', 'poll-test')
+
+    def layout(self):
+        return {PODS[0]: [event(list(range(16))), event(list(range(8, 16)), 'revoked'), event([])],
+                PODS[1]: [event(list(range(16, 32))), event(list(range(8, 16)))]}
+
+    def test_incremental_rows_are_ready_in_c07_c1(self):
+        self.assertEqual('ready', self.check('C07', 'C1', self.layout()))
+
+    def test_the_same_rows_give_coverage_in_c07_c0(self):
+        self.assertEqual('coverage', self.check('C07', 'C0', self.layout()))
+
+    def test_c04_c1_keeps_its_rule(self):
+        self.assertEqual('coverage', self.check('C04', 'C1', self.layout()))
+
+    def test_lost_removes_and_a_double_hold_overlaps(self):
+        lost = {PODS[0]: [event(list(range(16))), event(list(range(8, 16)), 'lost'), event([])], PODS[1]: [event(list(range(16, 32))), event(list(range(8, 16)))]}
+        self.assertEqual('ready', self.check('C07', 'C1', lost))
+        double = {PODS[0]: [event(list(range(16))), event([])], PODS[1]: [event(list(range(16, 32))), event(list(range(8, 16)))]}
+        self.assertEqual('overlap', self.check('C07', 'C1', double))
+
+    def test_a_last_row_that_is_not_assigned_is_not_ready(self):
+        revoked = {PODS[0]: [event(list(range(16))), event([], 'revoked')], PODS[1]: [event(list(range(16, 32)))]}
+        self.assertEqual('not_assigned', self.check('C07', 'C1', revoked))
+
 
 
 if __name__ == '__main__':
