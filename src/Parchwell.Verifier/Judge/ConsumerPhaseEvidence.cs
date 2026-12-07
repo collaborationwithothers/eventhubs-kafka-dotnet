@@ -46,11 +46,17 @@ internal static partial class ConsumerEvidenceRules
     /// <summary>The three keys of C04, projected after those of <c>ProjectedNames</c>.</summary>
     private static readonly string[] RebalanceNames = ["member_consumer_errors", "rebalance_events", "restart_rebalance"];
 
+    /// <summary>The two keys of C02, projected after those of <c>RebalanceNames</c>: the members' steady-run counts before the stop and what the witness's commits returned until its takeover.</summary>
+    private static readonly string[] HeartbeatNames = ["steady_run", "witness_rejoin"];
+
+    /// <summary>True for the scenario whose complete blocks also carry <c>steady_run</c> and <c>witness_rejoin</c> after the stop keys: C02.</summary>
+    internal static bool CarriesHeartbeat(string? scenarioId) => scenarioId == "C02";
+
     /// <summary>True for a scenario whose consumer blocks carry the <c>membership</c> object of C03.</summary>
     internal static bool CarriesMembership(string? scenarioId) => scenarioId == "C03";
 
-    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18 and C06.</summary>
-    internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06";
+    /// <summary>True for a scenario whose complete blocks carry <c>reassignment</c> and the four stop keys, though it has no kill count: C18, C06 and C02.</summary>
+    internal static bool CarriesStop(string? scenarioId) => scenarioId is "C18" or "C06" or "C02";
 
     /// <summary>True for the scenario whose subject is replaced by a successor: its stop blocks have three members and carry <c>witness_rebalance</c> and <c>successor_same_partitions</c>.</summary>
     internal static bool CarriesSuccessor(string? scenarioId) => scenarioId == "C06";
@@ -108,6 +114,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesSuccessor(scenarioId)) expected.AddRange(["witness_rebalance", "successor_same_partitions"]);
         if (complete && hasKill && CarriesCommitCoverage(scenarioId)) expected.Add("subject_commit_coverage");
         if (complete && CarriesRebalance(scenarioId)) expected.AddRange(hasKill ? ["member_consumer_errors", "rebalance_events", "restart_rebalance"] : ["member_consumer_errors", "rebalance_events"]);
+        if (complete && CarriesHeartbeat(scenarioId)) expected.AddRange(HeartbeatNames);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -132,6 +139,7 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesSuccessor(scenarioId) && !ValidSuccessorKeys(e)) return null;
             if (hasKill && CarriesCommitCoverage(scenarioId) && !ValidCommitCoverage(e.GetProperty("subject_commit_coverage"))) return null;
             if (CarriesRebalance(scenarioId) && !ValidRebalanceKeys(e, hasKill)) return null;
+            if (CarriesHeartbeat(scenarioId) && !ValidHeartbeatKeys(e)) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e));
@@ -251,6 +259,46 @@ internal static partial class ConsumerEvidenceRules
         return true;
     }
 
+    /// <summary>
+    /// The two keys of C02. <c>steady_run</c> holds the subject's and the witness's four nonnegative counts. <c>witness_rejoin</c> is either unavailable (a reason and nulls) or holds the detection
+    /// event and time, which are null together, the two commit-row counts, and the two ascending lists of distinct nonzero error codes.
+    /// </summary>
+    private static bool ValidHeartbeatKeys(JsonElement e)
+    {
+        JsonElement steady = e.GetProperty("steady_run");
+        if (!HasExactly(steady, ["subject", "witness"])) return false;
+        foreach (string member in new[] { "subject", "witness" })
+        {
+            JsonElement counts = steady.GetProperty(member);
+            if (!HasExactly(counts, ["assigned", "revoked", "lost", "consumer_errors"]) || !NonnegativeCount(counts.GetProperty("assigned")) ||
+                !NonnegativeCount(counts.GetProperty("revoked")) || !NonnegativeCount(counts.GetProperty("lost")) || !NonnegativeCount(counts.GetProperty("consumer_errors"))) return false;
+        }
+        JsonElement rejoin = e.GetProperty("witness_rejoin");
+        string[] names = ["detection_microseconds", "detection_event", "commit_rows_to_detection", "commit_error_codes_to_detection", "commit_rows_after_detection", "commit_error_codes_after_detection", "unavailable_reason"];
+        if (!HasExactly(rejoin, names)) return false;
+        JsonElement reason = rejoin.GetProperty("unavailable_reason");
+        if (reason.ValueKind != JsonValueKind.Null)
+            return reason.ValueKind == JsonValueKind.String && reason.GetString() is "different_nodes" or "no_reassignment" &&
+                names.Where(name => name != "unavailable_reason").All(name => rejoin.GetProperty(name).ValueKind == JsonValueKind.Null);
+        JsonElement detectionEvent = rejoin.GetProperty("detection_event"), detectionTime = rejoin.GetProperty("detection_microseconds");
+        if (detectionEvent.ValueKind == JsonValueKind.Null ? detectionTime.ValueKind != JsonValueKind.Null :
+            detectionEvent.ValueKind != JsonValueKind.String || detectionEvent.GetString() is not ("revoked" or "lost") || !NonnegativeCount(detectionTime)) return false;
+        return NonnegativeCount(rejoin.GetProperty("commit_rows_to_detection")) && NonnegativeCount(rejoin.GetProperty("commit_rows_after_detection")) &&
+            ValidErrorCodes(rejoin.GetProperty("commit_error_codes_to_detection")) && ValidErrorCodes(rejoin.GetProperty("commit_error_codes_after_detection"));
+    }
+
+    private static bool ValidErrorCodes(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Array) return false;
+        long? previous = null;
+        foreach (JsonElement item in e.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt64(out long value) || value == 0 || previous.HasValue && value <= previous) return false;
+            previous = value;
+        }
+        return true;
+    }
+
     private static bool NonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long value) && value >= 0;
 
     private static bool ValidCommitCoverage(JsonElement e)
@@ -331,7 +379,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames.Concat(RebalanceNames))
+            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

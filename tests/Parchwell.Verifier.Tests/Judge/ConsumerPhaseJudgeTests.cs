@@ -797,6 +797,179 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.False(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // The stop keys of C18 and C02 and the two keys of C02 (plan c02-run 3D.3).
+    private static readonly string[] StopKeyNames = ["reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", "steady_run", "witness_rejoin"];
+    private const string StopMargin = """{"shutdown_outcome":"ok","receipt_microseconds":750000,"process_end_microseconds":null}""";
+    private const string StopErrors = """{"subject":0,"witness":0}""";
+    private const string StopEvents = """{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":1,"revoked":0,"lost":0}}""";
+    private const string SteadyRun = """{"subject":{"assigned":0,"revoked":0,"lost":0,"consumer_errors":0},"witness":{"assigned":0,"revoked":1,"lost":0,"consumer_errors":0}}""";
+    private const string WitnessRejoin = """{"detection_microseconds":2500000,"detection_event":"revoked","commit_rows_to_detection":2,"commit_error_codes_to_detection":[22,25],"commit_rows_after_detection":1,"commit_error_codes_after_detection":[27],"unavailable_reason":null}""";
+
+    /// <summary>A stop block: <c>reassignment</c> and the four stop keys, and for C02 also <c>steady_run</c> and <c>witness_rejoin</c> after them.</summary>
+    private static JsonObject StopBlock(int repeat, string phase, string scenario)
+    {
+        JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+        block["reassignment"] = Reassignment(4500000, null);
+        block["shutdown_margin"] = JsonNode.Parse(StopMargin);
+        block["consumer_errors"] = JsonNode.Parse(StopErrors);
+        block["partition_events"] = JsonNode.Parse(StopEvents);
+        block["subject_commit_entries_after_stop"] = 2;
+        if (scenario == "C02")
+        {
+            block["steady_run"] = JsonNode.Parse(SteadyRun);
+            block["witness_rejoin"] = JsonNode.Parse(WitnessRejoin);
+        }
+        return block;
+    }
+
+    private static async Task<Stores> BuildStop(string scenario, string phase, Action<JsonObject>? change = null)
+    {
+        // The scenario's committed definition supplies its consumer_processing declaration, so the source ID is the scenario.
+        Stores stores = await BuildAsync(scenario, phase, addConsumer: false, sourceId: scenario);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, phase, repeat, result =>
+            {
+                JsonObject block = StopBlock(repeat, phase, scenario);
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            });
+        return stores;
+    }
+
+    // V13 and V17
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_ValidC02Blocks_When_Judged_Then_J3PassesAndTheProjectionPlacesTheTwoKeysAfterTheC04Keys(string phase)
+    {
+        (int exit, byte[] bytes) = await JudgeAsync(await BuildStop("C02", phase), "C02", phase);
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "reassignment", "shutdown_margin", "consumer_errors", "partition_events",
+            "subject_commit_entries_after_stop", "steady_run", "witness_rejoin"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+        Assert.Equal(SteadyRun, Text(second["consumer"]!["steady_run"]));
+        Assert.Equal(WitnessRejoin, Text(second["consumer"]!["witness_rejoin"]));
+    }
+
+    // V14 and V15
+    [Theory]
+    [InlineData("missing_steady_run")]
+    [InlineData("missing_witness_rejoin")]
+    [InlineData("extra_key")]
+    [InlineData("steady_member_missing")]
+    [InlineData("steady_negative")]
+    [InlineData("steady_extra_count")]
+    [InlineData("codes_descending")]
+    [InlineData("codes_repeated")]
+    [InlineData("codes_zero")]
+    [InlineData("codes_not_array")]
+    [InlineData("detection_event_unknown")]
+    [InlineData("detection_event_lost_without_time")]
+    [InlineData("detection_time_without_event")]
+    [InlineData("detection_time_negative")]
+    [InlineData("unavailable_with_values")]
+    [InlineData("unavailable_unknown_reason")]
+    [InlineData("available_commit_rows_null")]
+    [InlineData("available_commit_rows_negative")]
+    [InlineData("rejoin_missing_key")]
+    public async Task Given_C02BlockThatBreaksItsKeyRules_When_Judged_Then_J3FailsForThatSlot(string change)
+    {
+        Stores stores = await BuildStop("C02", "C0", block =>
+        {
+            switch (change)
+            {
+                case "missing_steady_run": block.Remove("steady_run"); break;
+                case "missing_witness_rejoin": block.Remove("witness_rejoin"); break;
+                case "extra_key": block["x"] = 0; break;
+                case "steady_member_missing": block["steady_run"]!.AsObject().Remove("witness"); break;
+                case "steady_negative": block["steady_run"]!["witness"]!["revoked"] = -1; break;
+                case "steady_extra_count": block["steady_run"]!["subject"]!["x"] = 0; break;
+                case "codes_descending": block["witness_rejoin"]!["commit_error_codes_to_detection"] = JsonNode.Parse("[25,22]"); break;
+                case "codes_repeated": block["witness_rejoin"]!["commit_error_codes_after_detection"] = JsonNode.Parse("[27,27]"); break;
+                case "codes_zero": block["witness_rejoin"]!["commit_error_codes_after_detection"] = JsonNode.Parse("[0]"); break;
+                case "codes_not_array": block["witness_rejoin"]!["commit_error_codes_to_detection"] = 22; break;
+                case "detection_event_unknown": block["witness_rejoin"]!["detection_event"] = "assigned"; break;
+                case "detection_event_lost_without_time": block["witness_rejoin"]!["detection_event"] = "lost"; block["witness_rejoin"]!["detection_microseconds"] = null; break;
+                case "detection_time_without_event": block["witness_rejoin"]!["detection_event"] = null; break;
+                case "detection_time_negative": block["witness_rejoin"]!["detection_microseconds"] = -1; break;
+                case "unavailable_with_values": block["witness_rejoin"]!["unavailable_reason"] = "different_nodes"; break;
+                case "unavailable_unknown_reason": block["witness_rejoin"] = JsonNode.Parse("""{"detection_microseconds":null,"detection_event":null,"commit_rows_to_detection":null,"commit_error_codes_to_detection":null,"commit_rows_after_detection":null,"commit_error_codes_after_detection":null,"unavailable_reason":"late"}"""); break;
+                case "available_commit_rows_null": block["witness_rejoin"]!["commit_rows_to_detection"] = null; break;
+                case "available_commit_rows_negative": block["witness_rejoin"]!["commit_rows_after_detection"] = -1; break;
+                case "rejoin_missing_key": block["witness_rejoin"]!.AsObject().Remove("commit_error_codes_after_detection"); break;
+                default: throw new ArgumentOutOfRangeException(nameof(change));
+            }
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C02", "C0");
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.False(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Null(second["consumer"]);
+    }
+
+    [Theory]
+    [InlineData("different_nodes")]
+    [InlineData("no_reassignment")]
+    public async Task Given_C02BlockWithAnUnavailableRejoin_When_Judged_Then_J3Passes(string reason)
+    {
+        Stores stores = await BuildStop("C02", "C1", block => block["witness_rejoin"] = JsonNode.Parse(
+            $$"""{"detection_microseconds":null,"detection_event":null,"commit_rows_to_detection":null,"commit_error_codes_to_detection":null,"commit_rows_after_detection":null,"commit_error_codes_after_detection":null,"unavailable_reason":"{{reason}}"}"""));
+        (_, byte[] bytes) = await JudgeAsync(stores, "C02", "C1");
+        Assert.True(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_C02BlockWithNoDetection_When_Judged_Then_J3Passes()
+    {
+        Stores stores = await BuildStop("C02", "C0", block =>
+        {
+            block["witness_rejoin"]!["detection_event"] = null; block["witness_rejoin"]!["detection_microseconds"] = null;
+            block["witness_rejoin"]!["commit_rows_after_detection"] = 0; block["witness_rejoin"]!["commit_error_codes_after_detection"] = new JsonArray();
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C02", "C0");
+        Assert.True(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    // R4-5
+    [Theory]
+    [InlineData("steady_run")]
+    [InlineData("witness_rejoin")]
+    public async Task Given_C18BlockWithAC02Key_When_Judged_Then_J3FailsForThatSlot(string key)
+    {
+        Stores stores = await BuildStop("C18", "C0", block => block[key] = JsonNode.Parse(key == "steady_run" ? SteadyRun : WitnessRejoin));
+        (_, byte[] bytes) = await JudgeAsync(stores, "C18", "C0");
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.False(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_ValidC18Blocks_When_Judged_Then_J3PassesWithoutTheC02Keys()
+    {
+        (int exit, byte[] bytes) = await JudgeAsync(await BuildStop("C18", "C0"), "C18", "C0");
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.False(second["consumer"]!.AsObject().ContainsKey("steady_run"));
+    }
+
+    // An incomplete or invalid block carries neither key.
+    [Theory]
+    [InlineData("steady_run", "invalid", "consumer_record_invalid")]
+    [InlineData("witness_rejoin", "invalid", "consumer_record_invalid")]
+    [InlineData("steady_run", "incomplete", "consumer_record_unavailable")]
+    [InlineData("witness_rejoin", "incomplete", "consumer_record_unavailable")]
+    public async Task Given_IncompleteOrInvalidC02BlockWithAC02Key_When_Judged_Then_J3FailsForThatSlot(string key, string status, string reason)
+    {
+        Stores stores = await BuildStop("C02", "C0", block =>
+        {
+            block["status"] = status; block["reasons"] = new JsonArray(reason); block.Remove("counts");
+            foreach (string name in StopKeyNames)
+                if (name != key) block.Remove(name);
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C02", "C0");
+        Assert.False(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
     private static (string, string) Pair(ConsumerPhaseResult result) => (result.Status, result.RootStatus);
 
     internal sealed record Stores(Dictionary<string, byte[]> Verifier, Dictionary<string, byte[]> Ledger)

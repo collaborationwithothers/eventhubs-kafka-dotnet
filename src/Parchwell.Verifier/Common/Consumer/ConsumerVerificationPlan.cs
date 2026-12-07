@@ -2,7 +2,7 @@ namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
 /// What the verifier expects of one consumer pair. <paramref name="WindowMs"/> and <paramref name="SlowMessageMode"/> are set together,
-/// for a scenario whose subject processes one slow message, and absent for every other plan. <paramref name="ShutdownMode"/> is set for C18 and C06 alone:
+/// for a scenario whose subject processes one slow message, and absent for every other plan. <paramref name="ShutdownMode"/> is set for C18, C06 and C02 alone:
 /// the mode (<c>close</c> or <c>dispose</c>) that the subject, and no other member, must register.
 /// C06 alone has <paramref name="SubjectInstances"/> 2: the subject is the first instance and a successor Job that replaces it, and both are held to
 /// the subject settings. <paramref name="SubjectInstanceId"/> and <paramref name="WitnessInstanceId"/> are its static <c>group.instance.id</c> values (null in C0),
@@ -54,11 +54,11 @@ internal static class ConsumerPlanValidation
     }
 
     internal static string GroupId(VerifierHostOptions options) => $"{options.RunId}-{options.Phase!.ToLowerInvariant()}-r{options.Repeat}-consumers";
-    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C03" or "C04" or "C06" or "C10" or "C18";
+    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C10" or "C18";
 
     /// <summary>True for the scenario whose consumer records may hold <c>consumer_error</c> rows and whose blocks count each member's rebalance events without a stop: C04.</summary>
     internal static bool IsRebalanceScenario(string? scenario) => scenario == "C04";
 
     /// <summary>True for a scenario whose subject is stopped by a pod delete and judged from a stop receipt.</summary>
-    internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06";
+    internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06" or "C02";
 }

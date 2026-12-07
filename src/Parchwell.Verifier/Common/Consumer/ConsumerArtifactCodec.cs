@@ -11,7 +11,7 @@ internal static class ConsumerArtifactCodec
     internal static ConsumerRegistration ReadRegistration(ReadOnlyMemory<byte> bytes)
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
-        // shutdown_mode is a stop scenario's (C18 or C06), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
+        // shutdown_mode is a stop scenario's (C18, C02 or C06), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
         // C04 alone may also carry the key so that the reader can name it consumer_record_invalid, as the plan sets (3D.3).
         bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()));
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
@@ -23,7 +23,7 @@ internal static class ConsumerArtifactCodec
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"),hasMode?S(x,"shutdown_mode"):null);
     }
     private const int MaximumReasonUnits = 1024;
-    /// <summary>True for a scenario whose records may carry the stop rows and a stop receipt: C18 and C06.</summary>
+    /// <summary>True for a scenario whose records may carry the stop rows and a stop receipt: C18, C02 and C06.</summary>
     internal static bool IsStopScenario(string? scenarioId) => ConsumerPlanValidation.IsStopScenario(scenarioId);
     internal static ConsumerStopReceipt ReadStopReceipt(ReadOnlyMemory<byte> bytes)
     {

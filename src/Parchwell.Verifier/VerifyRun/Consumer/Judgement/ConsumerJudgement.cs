@@ -231,6 +231,46 @@ internal static class ConsumerJudgement
         block["partition_events"]=new{Subject=PartitionEvents(subject),Witness=PartitionEvents(witness)};
         block["subject_commit_entries_after_stop"]=subject.Rows.Where(r=>r.Kind=="commit"&&r.ErrorCode==0&&r.RowSequence>stop.RowSequence)
             .SelectMany(r=>r.Offsets??[]).Count(o=>o.Topic==RunWindow.Topic&&o.Offset>=0&&o.ErrorCode==0);
+        if(request.ScenarioId=="C02")
+        {
+            block["steady_run"]=SteadyRun(request,subject,witness,stop);
+            block["witness_rejoin"]=WitnessRejoin(subject,witness,stop);
+        }
+    }
+    /// <summary>
+    /// C02 only. Each member's partition events by kind and its <c>consumer_error</c> rows after the start snapshot and strictly before the subject's stop_observed time, so that the stop
+    /// itself and what it causes are not counted (ADR-022 Amendment 2). A row counts when its sequence is greater than the member's <c>SecondReadLastRowSequence</c> in the start snapshot.
+    /// </summary>
+    private static object SteadyRun(ConsumerJudgementRequest request,ConsumerMember subject,ConsumerMember witness,ConsumerRow stop)
+    {
+        object Member(ConsumerMember member)
+        {
+            long snapshot=request.Snapshot!.Members.Single(s=>s.InstanceId==member.Registration!.InstanceId).SecondReadLastRowSequence;
+            ConsumerRow[] before=member.Rows.Where(r=>r.RowSequence>snapshot&&r.Time<stop.Time).ToArray();
+            return new{Assigned=before.Count(r=>r.Kind=="partition_event"&&r.Event=="assigned"),Revoked=before.Count(r=>r.Kind=="partition_event"&&r.Event=="revoked"),
+                Lost=before.Count(r=>r.Kind=="partition_event"&&r.Event=="lost"),ConsumerErrors=before.Count(r=>r.Kind=="consumer_error")};
+        }
+        return new{Subject=Member(subject),Witness=Member(witness)};
+    }
+    /// <summary>
+    /// C02 only. What the witness saw between the subject's stop and its takeover: when it first revoked or lost its assignment (D, which may not exist), and the error codes its commit
+    /// callbacks returned before D and after it, up to the takeover row A. The two windows keep a commit result that reaches the record after D (the plan, 3D.3, "Why two kinds and two windows").
+    /// </summary>
+    private static object WitnessRejoin(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop)
+    {
+        static object Unavailable(string reason)=>new{DetectionMicroseconds=(long?)null,DetectionEvent=(string?)null,CommitRowsToDetection=(long?)null,CommitErrorCodesToDetection=(long[]?)null,
+            CommitRowsAfterDetection=(long?)null,CommitErrorCodesAfterDetection=(long[]?)null,UnavailableReason=(string?)reason};
+        if(subject.Registration!.NodeName!=witness.Registration!.NodeName)return Unavailable("different_nodes");
+        ConsumerRow? takeover=WitnessTakeoverRow(subject,witness,stop);
+        if(takeover is null)return Unavailable("no_reassignment");
+        ConsumerRow? detection=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Event is "revoked" or "lost"&&r.Time>=stop.Time&&r.Time<=takeover.Time)
+            .OrderBy(r=>r.Time).ThenBy(r=>r.RowSequence).FirstOrDefault();
+        DateTimeOffset firstEnd=detection?.Time??takeover.Time;
+        ConsumerRow[] first=witness.Rows.Where(r=>r.Kind=="commit"&&r.Time>=stop.Time&&r.Time<=firstEnd).ToArray();
+        ConsumerRow[] second=detection is null?[]:witness.Rows.Where(r=>r.Kind=="commit"&&r.Time>firstEnd&&r.Time<=takeover.Time).ToArray();
+        static long[] Codes(ConsumerRow[] rows)=>rows.Select(r=>(long)r.ErrorCode).Concat(rows.SelectMany(r=>r.Offsets??[]).Select(o=>(long)o.ErrorCode)).Where(code=>code!=0).Distinct().Order().ToArray();
+        return new{DetectionMicroseconds=detection is null?(long?)null:FloorMicroseconds(detection.Time-stop.Time),DetectionEvent=detection?.Event,CommitRowsToDetection=(long?)first.Length,
+            CommitErrorCodesToDetection=(long[]?)Codes(first),CommitRowsAfterDetection=(long?)second.Length,CommitErrorCodesAfterDetection=(long[]?)Codes(second),UnavailableReason=(string?)null};
     }
     /// <summary>The subject instance named in the start snapshot, which is the first instance of two; null unless the snapshot names exactly one of the subjects.</summary>
     private static ConsumerMember? FirstInstance(ConsumerJudgementRequest request,IReadOnlyList<ConsumerMember> members)
@@ -337,9 +377,14 @@ internal static class ConsumerJudgement
     private static object StopReassignment(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop)
     {
         if(subject.Registration!.NodeName!=witness.Registration!.NodeName)return new {Microseconds=(long?)null,UnavailableReason=(string?)"different_nodes"};
-        IReadOnlySet<int> held=Held(subject,stop.RowSequence);
-        ConsumerRow? assigned=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&r.Time>=stop.Time&&held.All(p=>(r.Partitions??[]).Contains(p))).MinBy(r=>r.Time);
+        ConsumerRow? assigned=WitnessTakeoverRow(subject,witness,stop);
         return new {Microseconds=assigned is null?(long?)null:FloorMicroseconds(assigned.Time-stop.Time),UnavailableReason=assigned is null?"no_reassignment":(string?)null};
+    }
+    /// <summary>The earliest witness assigned row at or after the subject's stop_observed row that holds every partition the subject held then, or null.</summary>
+    private static ConsumerRow? WitnessTakeoverRow(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop)
+    {
+        IReadOnlySet<int> held=Held(subject,stop.RowSequence);
+        return witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&r.Time>=stop.Time&&held.All(p=>(r.Partitions??[]).Contains(p))).MinBy(r=>r.Time);
     }
     private static object Reassignment(IReadOnlyList<ConsumerMember> members)
     {
