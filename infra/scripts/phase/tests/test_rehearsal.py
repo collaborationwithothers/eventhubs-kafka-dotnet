@@ -15,6 +15,8 @@ import tempfile
 import textwrap
 import time
 import unittest
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -56,11 +58,15 @@ STUB = textwrap.dedent('''
     if worker == "enrichment":
         role = os.environ["ConsumerProcessing__Role"]
         phase = os.environ["ConsumerProcessing__Phase"]
+        behaviour = script["members"][phase][role]
+        if behaviour == "term":  # ends with exit 0 on SIGTERM, as the production member does after its stop receipt
+            signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
+        if behaviour == "ignoreterm":
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
         prefix = store / "consumer-record" / os.environ["ConsumerProcessing__RunId"] / phase.upper() / "r1" / "consumer" / os.environ["ConsumerProcessing__PodName"]
         (prefix / "record").mkdir(parents=True, exist_ok=True)
         (prefix / "registration.json").write_text("{}\\n")
         (prefix / "record" / "000000.jsonl").write_text(event(list(range(16)) if role == "subject" else list(range(16, 32))))
-        behaviour = script["members"][phase][role]
         print("member " + role + " " + behaviour, flush=True)
         if behaviour == "kill":
             os.kill(os.getpid(), signal.SIGKILL)
@@ -77,7 +83,7 @@ STUB = textwrap.dedent('''
                 if len(resumed) >= 2:
                     break
                 time.sleep(0.05)
-        if behaviour == "sleep":
+        if behaviour in ("sleep", "term", "ignoreterm"):
             time.sleep(60)
         sys.exit(1 if behaviour == "fail" else 0)
     if worker == "verifier" and os.environ["Verifier__Mode"] == "consumer-verify":
@@ -94,10 +100,13 @@ COUNTED = {'code': 0, 'root': 'complete_valid', 'consumer': 'complete_valid', 'r
 UNCOUNTED = {'code': 1, 'root': 'complete_valid', 'consumer': 'incomplete', 'reasons': ['consumer_commit_frontier_short']}
 
 
-def job_text(name, deadline, container, image, args, env):
+def job_text(name, deadline, container, image, args, env, grace=None):
     lines = ['apiVersion: batch/v1', 'kind: Job', 'metadata:', f'  name: "{name}"', 'spec:', f'  activeDeadlineSeconds: {deadline}', '  template:',
-             '    spec:', '      containers:', f'        - name: "{container}"', f'          image: "{image}"', f'          args: {json.dumps(args)}',
-             '          env:']
+             '    spec:']
+    if grace is not None:
+        lines.append(f'      terminationGracePeriodSeconds: {grace}')
+    lines += ['      containers:', f'        - name: "{container}"', f'          image: "{image}"', f'          args: {json.dumps(args)}',
+              '          env:']
     for key, value in env:
         if isinstance(value, dict):
             lines += [f'            - name: {key}', f'              valueFrom: {json.dumps(value)}']
@@ -129,7 +138,7 @@ class ScriptedEmulator(rehearsal.Emulator):
                ('ConsumerProcessing__PodName', {'fieldRef': {'fieldPath': 'metadata.name'}})]
         deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'start-line': 150, 'loadgen': 1140,
                     'verify': 750}[mode]
-        text = job_text(name, deadline, 'enrichment-consumer' if worker == 'enrichment' else worker, image, args, env)
+        text = job_text(name, deadline, 'enrichment-consumer' if worker == 'enrichment' else worker, image, args, env, grace=30)  # values.schema.json: 30
         return 0, text.encode()
 
 
@@ -142,6 +151,7 @@ class FastPhase(phase.Phase):
     pauses = ()
     pause_seconds = 1
     stop_length = (0.5, 5.0)
+    stop_after = None  # seconds after the start line at which the C18, C06, C02 or C07 stop deletes the pod; None keeps the live value
 
     def sleep(self, seconds):
         time.sleep(min(seconds, 0.05))
@@ -152,6 +162,8 @@ class FastPhase(phase.Phase):
         scope['PAUSE_AFTER_START_LINE_SECONDS'] = self.pauses
         scope['PAUSE_SECONDS'] = self.pause_seconds
         scope['PAUSE_STOP_LENGTH_MINIMUM'], scope['PAUSE_STOP_LENGTH_MAXIMUM'] = self.stop_length
+        if self.stop_after is not None:
+            scope['STOP_AFTER_START_LINE_SECONDS'] = {name: self.stop_after for name in scope['STOP_AFTER_START_LINE_SECONDS']}
         return repeats
 
 
@@ -308,9 +320,9 @@ class RehearsalTests(unittest.TestCase):
 
     # -- R2.5, R2.6, the 5.6 remap ------------------------------------------------------------------------------------------
 
-    def job_file(self, directory, name, deadline, env=(), args=('--consumer-processing',)):
+    def job_file(self, directory, name, deadline, env=(), args=('--consumer-processing',), grace=None):
         path = Path(directory) / f'{name}.yaml'
-        path.write_text(job_text(name, deadline, 'enrichment-consumer', 'rehearsal.invalid/parchwell/enrichment@' + DIGEST, list(args), list(env)))
+        path.write_text(job_text(name, deadline, 'enrichment-consumer', 'rehearsal.invalid/parchwell/enrichment@' + DIGEST, list(args), list(env), grace))
         return path
 
     def emulator(self, directory, command):
@@ -381,6 +393,183 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual('C04', report['scenario'])
         subject_starts = [item for item in map(json.loads, (self.root / 'stub.log').read_text().splitlines()) if item['job'].endswith('r1-consumer-subject')]
         self.assertEqual(3 + 1, len(subject_starts))  # three instances in C0, one subject in C1
+
+    # -- the C02 pod delete (plan c02-run 3E.2, tests R5-T1 to R5-T5) ----------------------------------------------------------
+
+    def wait_for_file(self, path, seconds=20):
+        end = time.monotonic() + seconds
+        while not Path(path).exists():
+            self.assertLess(time.monotonic(), end, f'{path} did not appear')
+            REAL_SLEEP(0.02)
+
+    def delete_pod_command(self, pod, *extra):
+        return ['kubectl', 'delete', 'pod', pod, '-n', 'parchwell', '--wait=false', *extra, '--request-timeout=30s']
+
+    def watch_command(self, pod):
+        return ['kubectl', 'get', 'pod', pod, '-n', 'parchwell', '--watch', '--output-watch-events', '-o', 'json', '--request-timeout=0']
+
+    def test_pod_delete_sends_sigterm_and_the_watch_records_the_end(self):
+        """R5-T1: SIGTERM reaches the matching pid, the command returns 0, the Job stays, and the watch holds the deletion event and then the
+        terminated event before `wait-job` returns."""
+        program = 'import signal, sys, time, pathlib\nsignal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))\npathlib.Path(sys.argv[1]).write_text("up")\ntime.sleep(30)\n'
+        with tempfile.TemporaryDirectory() as directory:
+            ready = Path(directory) / 'ready'
+            emulator = self.emulator(directory, [sys.executable, '-c', program, str(ready)])
+            try:
+                path = self.job_file(directory, 'j-stop', 600, grace=30)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                self.wait_for_file(ready)
+                host = emulator.processes['j-stop']
+                watch = emulator.start_watch(self.watch_command(host.pod))
+                self.assertTrue(watch.started)
+                self.assertFalse(watch.malformed)
+                self.assertEqual(0, emulator.run(self.delete_pod_command(host.pod), 60))
+                self.assertEqual(0, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', 'j-stop', '30'], 100))
+                self.assertIn('j-stop', emulator.processes)  # the Job is kept, as the pod of a Job is
+                self.assertEqual(0, host.process.returncode)  # the process handled SIGTERM and exited 0
+                self.assertEqual(['MODIFIED', 'MODIFIED'], [event['type'] for event in watch.events])
+                deleting, ended = (event['object'] for event in watch.events)
+                self.assertEqual(host.uid, deleting['metadata']['uid'])
+                self.assertEqual(30, deleting['metadata']['deletionGracePeriodSeconds'])
+                self.assertRegex(deleting['metadata']['deletionTimestamp'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+                self.assertNotIn('terminated', deleting['status']['containerStatuses'][0]['state'])
+                terminated = ended['status']['containerStatuses'][0]['state']['terminated']
+                self.assertEqual(0, terminated['exitCode'])
+                self.assertEqual(rehearsal.stamp(host.finished_at), terminated['finishedAt'])
+                self.assertLess(watch.events[0]['received_at'], watch.events[1]['received_at'])
+            finally:
+                emulator.stop_all()
+
+    def test_pod_delete_of_an_unknown_pod_fails_and_other_forms_stay_unsupported(self):
+        """R5-T2."""
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'import time; time.sleep(30)'])
+            try:
+                self.assertEqual(1, emulator.run(self.delete_pod_command('no-such-pod'), 60))
+                self.assertEqual([], emulator.unsupported)
+                path = self.job_file(directory, 'j-other', 600, grace=30)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                pod = emulator.processes['j-other'].pod
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(97, emulator.run(self.delete_pod_command(pod, '--grace-period=0'), 60))
+                self.assertEqual([self.delete_pod_command(pod, '--grace-period=0')], emulator.unsupported)
+                self.assertTrue(emulator.processes['j-other'].running())  # the unsupported form signalled nothing
+                emulator.kill(emulator.processes['j-other'])
+                self.assertEqual(1, emulator.run(self.delete_pod_command(pod), 60))  # a pod whose process has ended is not a running host
+            finally:
+                emulator.stop_all()
+
+    def test_pod_delete_without_a_rendered_grace_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'import time; time.sleep(30)'])
+            try:
+                path = self.job_file(directory, 'j-nograce', 600)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                self.assertEqual(1, emulator.run(self.delete_pod_command(emulator.processes['j-nograce'].pod), 60))
+                self.assertTrue(emulator.processes['j-nograce'].running())
+            finally:
+                emulator.stop_all()
+
+    def test_pod_delete_kills_the_process_group_at_the_grace(self):
+        """R5-T3: a process that ignores SIGTERM is killed when the recorded grace has passed, and the terminated event follows."""
+        program = 'import signal, sys, time, pathlib\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\npathlib.Path(sys.argv[1]).write_text("up")\ntime.sleep(30)\n'
+        with tempfile.TemporaryDirectory() as directory:
+            ready = Path(directory) / 'ready'
+            emulator = self.emulator(directory, [sys.executable, '-c', program, str(ready)])
+            try:
+                path = self.job_file(directory, 'j-grace', 600, grace=1)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                self.wait_for_file(ready)
+                host = emulator.processes['j-grace']
+                watch = emulator.start_watch(self.watch_command(host.pod))
+                self.assertEqual(0, emulator.run(self.delete_pod_command(host.pod), 60))
+                began = time.monotonic()
+                self.assertEqual(1, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', 'j-grace', '20'], 100))
+                self.assertGreaterEqual(time.monotonic() - began, 0.5)  # it did not end at SIGTERM
+                self.assertLess(time.monotonic() - began, 10)
+                self.assertEqual(-signal.SIGKILL, host.process.returncode)
+                terminated = watch.events[-1]['object']['status']['containerStatuses'][0]['state']['terminated']
+                self.assertEqual(137, terminated['exitCode'])
+                self.assertEqual(['MODIFIED', 'MODIFIED'], [event['type'] for event in watch.events])
+            finally:
+                emulator.stop_all()
+
+    def test_logs_hold_stdout_and_stderr_and_the_emulated_stream_copies_them(self):
+        """R5-T4."""
+        program = 'import sys\nsys.stdout.write("consumer_storage_check result=ok\\n")\nsys.stderr.write("x\\n")\n'
+        failing = 'import sys\nsys.stderr.write("consumer_processing_failed reason=consumer_fatal_error scenario_id=C02\\n")\n'
+        consumer = importlib_consumer_repeat()
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', program])
+            try:
+                path = self.job_file(directory, 'j-log', 600, grace=30)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                self.assertEqual(0, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', 'j-log', '30'], 100))
+                output = Path(directory) / 'log.txt'
+                self.assertEqual(0, emulator.run(['kubectl', 'logs', 'job/j-log', '-n', 'parchwell', '--request-timeout=30s'], 30, output=output))
+                self.assertEqual(b'consumer_storage_check result=ok\nx\n', output.read_bytes())
+                self.assertEqual(('ok', ''), consumer.ConsumerRepeats.storage_result(None, 0, output))
+                host = emulator.processes['j-log']
+                streamed = Path(directory) / 'streamed.log'
+                stream = emulator.start_log(['kubectl', 'logs', '-f', '-n', 'parchwell', host.pod, '-c', 'enrichment-consumer', '--limit-bytes=1',
+                                             '--request-timeout=0'], streamed)
+                self.assertTrue(stream.started)
+                stream.stop()
+                self.assertEqual(b'consumer_storage_check result=ok\nx\n', streamed.read_bytes())
+            finally:
+                emulator.stop_all()
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', failing])
+            try:
+                path = self.job_file(directory, 'j-fail', 600, grace=30)
+                self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                self.assertEqual(0, emulator.run(['bash', rehearsal.LIFECYCLE, 'wait-job', 'j-fail', '30'], 100))  # the stand-in exits 0 after writing its line
+                host = emulator.processes['j-fail']
+                streamed = Path(directory) / 'failed.log'
+                stream = emulator.start_log(['kubectl', 'logs', '-f', '-n', 'parchwell', host.pod, '-c', 'enrichment-consumer', '--limit-bytes=1',
+                                             '--request-timeout=0'], streamed)
+                stream.stop()
+                self.assertEqual('consumer_fatal_error', consumer.ConsumerRepeats.failure_reason(streamed))
+            finally:
+                emulator.stop_all()
+
+    def test_c02_repeat_deletes_the_subject_by_sigterm(self):
+        """R5-1, R5-T1 and R5-T5 end to end: the repeat code's own stop thread deletes the stub subject, the emulated watch confirms its end, the
+        stop evidence is written, and the verifier stub's verdict counts the configuration."""
+        os.environ['PARCHWELL_SCENARIO'] = 'C02'
+        members = {'subject': 'term', 'witness': 'exit0'}
+        runner = self.script(members={'C0': members, 'C1': members})
+        runner.phase_class = type('StoppingPhase', (FastPhase,), {'stop_after': 0.5})
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual(0, code, (report, stderr))
+        self.assertEqual('C02', report['scenario'])
+        self.assertEqual(['counted', 'counted'], [item['outcome'] for item in report['configurations']])
+        for configuration in ('C0', 'C1'):
+            document = json.loads(next((self.output / configuration / 'artifacts').glob('*-consumer-subject/pod-stop.json')).read_text())
+            self.assertEqual('c18_pod_stop', document['dialect'])
+            self.assertEqual(0, document['delete_exit_code'])
+            self.assertEqual(30, document['deletion_grace_period_seconds'])
+            self.assertTrue(document['watch_started'])
+            self.assertEqual(2, document['watch_events'])
+            self.assertFalse(document['watch_malformed'])
+            self.assertEqual(0, document['terminated']['exit_code'])
+            self.assertTrue(document['log_stream_started'])
+            self.assertIsNone(document['failure_line_reason'])
+            self.assertIsNotNone(document['terminated_received_at'])
+
+    def test_c02_repeat_with_no_running_subject_leaves_the_end_unconfirmed(self):
+        """R5-2: a delete form that names no running host returns 1, so the repeat records the stop as unconfirmed and the configuration is not counted."""
+        os.environ['PARCHWELL_SCENARIO'] = 'C02'
+        members = {'subject': 'afterstart', 'witness': 'exit0'}  # the subject has ended before the stop thread deletes its pod
+        runner = self.script(members={'C0': members, 'C1': members})
+        runner.phase_class = type('LateStoppingPhase', (FastPhase,), {'stop_after': 2.0})
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual(1, code, (report, stderr))
+        for configuration in ('C0', 'C1'):
+            document = json.loads(next((self.output / configuration / 'artifacts').glob('*-consumer-subject/pod-stop.json')).read_text())
+            self.assertEqual(1, document['delete_exit_code'])
+            self.assertIsNone(document['deletion_grace_period_seconds'])
+        self.assertEqual(['not_counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
 
     def test_environment_paths_remapped(self):
         env = [('A', '/app'), ('B', '/work/loadgen'), ('C', '/application'), ('D', 'x'), ('E', {'fieldRef': {'fieldPath': 'spec.nodeName'}})]
@@ -594,6 +783,8 @@ class RehearsalTests(unittest.TestCase):
                         emulator = rehearsal.Emulator(REPO, base, 'Release', '127.0.0.1:1', base / 'ca.pem')
                         instance.run = emulator.run
                         for mode in modes:
+                            if mode == 'verify' and scenario in STOP_SCENARIOS:
+                                write_emulated_stop(instance, emulator)  # R5-T5: the verify Job's two runtime values come from the subject's pod-stop.json
                             deadline = instance.render(mode, 1)
                             self.assertEqual(0, instance.render_code, mode)
                             self.assertIsNotNone(deadline, mode)
@@ -605,6 +796,23 @@ class RehearsalTests(unittest.TestCase):
                             self.assertIsNotNone(found, image)
                             self.assertEqual(roles[mode], found.group(1))
                             self.assertIn(found.group(1), rehearsal.HOSTS)
+
+
+STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07')
+
+
+def write_emulated_stop(instance, emulator):
+    """Write the subject's pod-stop.json the way the repeat code does, from the events the emulated watch holds for an ended pod."""
+    repeats = instance.consumer_repeats()
+    job = instance.mode_job(instance.read('phase.json'), 'consumer-subject', 1)
+    host = rehearsal.HostProcess(job, 'enrichment', 'pod-stop-0', str(uuid.uuid4()), 'rehearsal-node', 'enrichment-consumer', 60, 30)
+    host.finished_at = datetime.now(timezone.utc)
+    watch = rehearsal.EmulatedWatch(emulator.lock)
+    watch.add('MODIFIED', emulator.pod_object(host, 0))
+    stop = {'job': job, 'pod': host.pod, 'pod_uid': host.uid, 'node': host.node, 'watch': watch, 'log': None, 'log_path': None,
+            'start_line_returned_at': None, 'scheduled_at': None, 'issued_at': None, 'delete_exit_code': 0, 'written': False}
+    repeats.stop_observe(stop)
+    repeats.stop_write(stop)
 
 
 def importlib_consumer_repeat():

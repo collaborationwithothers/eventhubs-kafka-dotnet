@@ -1,6 +1,6 @@
 """The local rehearsal of a consumer scenario: `phase.py rehearse`.
 
-The rehearsal runs one repeat of every configuration of C01, C03, C10 or C04 with the live repeat code
+The rehearsal runs one repeat of every configuration of C01, C03, C10, C04 or C02 with the live repeat code
 (consumer_repeat.py) and a local command emulator in place of Phase.run. The emulator renders each Job with the real chart
 and `helm`, then starts the Job's container as a local process: a rehearsal host class of a test project (plan for issue 736,
 section 5.3) that runs the production worker against a local SASL_SSL Kafka broker, with a file store in place of Azure Blob.
@@ -21,12 +21,12 @@ import sys
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02")
 BUILDS = ("Release", "Debug")
 UNSUPPORTED_EXIT = 97  # the exit code the emulator returns for an argv it does not handle (R2.3)
 # The three failure groups of section 5.5. Exit 2 stops the rehearsal before a broker starts; exit 1 is a failure during a configuration.
@@ -101,9 +101,15 @@ def pod_exit_code(returncode):
 class HostProcess:
     """One local process that stands for the pod of a Job."""
 
-    def __init__(self, job, worker, pod, uid, node, container, deadline):
+    def __init__(self, job, worker, pod, uid, node, container, deadline, grace=None):
         self.job, self.worker, self.pod, self.uid, self.node, self.container = job, worker, pod, uid, node, container
         self.deadline = deadline
+        self.grace = grace  # the rendered Job's terminationGracePeriodSeconds, or None when the Job renders none
+        self.deleted_at = None  # set by the pod delete form
+        self.grace_timer = None
+        self.watch = None  # the emulated watch of this pod, when the repeat started one
+        self.on_finish = None  # called once, inside finish(), when the end time is set: the emulated watch records the end there
+        self.finish_lock = threading.Lock()
         self.process = None
         self.stdout = None
         self.stderr = None
@@ -118,9 +124,53 @@ class HostProcess:
     def finish(self):
         """Read the exit status once and record the end time with it. Returns the return code, or None while the process runs."""
         code = self.process.poll()
-        if code is not None and self.finished_at is None:
-            self.finished_at = datetime.now(timezone.utc)
+        with self.finish_lock:
+            if code is not None and self.finished_at is None:
+                self.finished_at = datetime.now(timezone.utc)
+                if self.on_finish is not None:
+                    self.on_finish(self)
         return code
+
+
+class EmulatedWatch:
+    """Stands in for `pod_watch.Watch` in a rehearsal: the events of one local pod, with the attributes the repeat code reads.
+
+    The emulator appends the events itself, under its lock, as the pod is deleted and ends. `received_at` is the runner time of the append,
+    as the live watch stamps the time at which an event was complete.
+    """
+
+    def __init__(self, lock):
+        self.events = []
+        self.started = True
+        self.malformed = False
+        self.lock = lock
+
+    def add(self, kind, document):
+        with self.lock:
+            self.events.append({"type": kind, "object": document, "received_at": datetime.now(timezone.utc)})
+
+    def stop(self):
+        pass
+
+
+class EmulatedLogStream:
+    """Stands in for `pod_watch.LogStream` in a rehearsal: it creates its file and, when stopped, fills it with the host's stdout and stderr."""
+
+    def __init__(self, path, host):
+        self.path = Path(path)
+        self.host = host
+        self.started = False
+        self.stopped = False
+        descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.close(descriptor)
+        self.started = True
+
+    def stop(self):
+        if self.stopped:
+            return
+        self.stopped = True
+        if self.host is not None:
+            self.path.write_bytes(self.host.stdout.read_bytes() + self.host.stderr.read_bytes())
 
 
 class Emulator:
@@ -177,6 +227,8 @@ class Emulator:
         if (args[:4] == ["kubectl", "exec", "-n", "parchwell"] and len(args) in (12, 14) and args[5:11] == [
                 "-c", CONTAINER_NAME, "--request-timeout=30s", "--", "bash", "-c"] and (len(args) == 12 or re.fullmatch(r"_ [0-9]{1,10}", " ".join(args[12:])))):
             return self.exec_pause(args[4], args[11], args[12:])
+        if args[:3] == ["kubectl", "delete", "pod"] and len(args) == 8 and args[4:] == ["-n", "parchwell", "--wait=false", "--request-timeout=30s"]:
+            return self.delete_pod(args[3]), b""
         if args[:3] == ["kubectl", "delete", "job"] and len(args) == 11 and args[4:] == [
                 "-n", "parchwell", "--ignore-not-found", "--cascade=foreground", "--wait=true", "--timeout=90s", "--request-timeout=30s"]:
             return self.delete_job(args[3]), b""
@@ -234,7 +286,9 @@ class Emulator:
             if existing is not None and existing.running():
                 return 1
             pod = name + "-" + "".join(secrets.choice(POD_SUFFIX_CHARACTERS) for _ in range(5))
-            host = HostProcess(name, worker, pod, str(uuid.uuid4()), "rehearsal-node", container["name"], int(spec["activeDeadlineSeconds"]))
+            grace = spec["template"]["spec"].get("terminationGracePeriodSeconds")  # the chart renders it at _consumer.tpl line 48
+            host = HostProcess(name, worker, pod, str(uuid.uuid4()), "rehearsal-node", container["name"], int(spec["activeDeadlineSeconds"]),
+                               grace if isinstance(grace, int) and not isinstance(grace, bool) and grace > 0 else None)
             assembly = self.assembly(worker)
             environment = {key: os.environ[key] for key in self.inherited if key in os.environ}
             fields = {"metadata.name": host.pod, "metadata.uid": host.uid, "spec.nodeName": host.node}
@@ -287,6 +341,8 @@ class Emulator:
             host.finish()
         if host.timer is not None:
             host.timer.cancel()
+        if host.grace_timer is not None:
+            host.grace_timer.cancel()
 
     def wait_job(self, job, seconds):
         """0 when the process ended with exit 0; 1 when it ended otherwise; 124 when it still runs after `seconds` (plan section 5.6)."""
@@ -319,12 +375,11 @@ class Emulator:
             self.kill(host)
         return 0
 
-    def pods(self, job):
-        with self.lock:
-            host = self.processes.get(job)
-        if host is None:
-            return json.dumps({"items": []}).encode()
-        code = host.finish()
+    def pod_object(self, host, code):
+        """The pod `kubectl get pods -o json` lists for the host's process: Running when `code` is None, otherwise ended with that return code.
+
+        It reads no process state itself, so a caller that holds a lock never waits on `HostProcess.finish`.
+        """
         if code is None:
             phase = "Running"
             state = {"running": {"startedAt": stamp(host.started_at)}}
@@ -333,16 +388,80 @@ class Emulator:
             phase = "Succeeded" if code == 0 else "Failed"
             state = {"terminated": {"exitCode": code, "startedAt": stamp(host.started_at), "finishedAt": stamp(host.finished_at),
                                     "reason": "Completed" if code == 0 else "Error"}}
-        pod = {"metadata": {"name": host.pod, "uid": host.uid}, "spec": {"nodeName": host.node},
-               "status": {"phase": phase, "containerStatuses": [{"name": host.container, "state": state}]}}
-        return json.dumps({"items": [pod]}).encode()
+        return {"metadata": {"name": host.pod, "uid": host.uid}, "spec": {"nodeName": host.node},
+                "status": {"phase": phase, "containerStatuses": [{"name": host.container, "state": state}]}}
+
+    def pods(self, job):
+        with self.lock:
+            host = self.processes.get(job)
+        if host is None:
+            return json.dumps({"items": []}).encode()
+        return json.dumps({"items": [self.pod_object(host, host.finish())]}).encode()
 
     def logs(self, job):
+        """The container log: what `kubectl logs` prints, which is the container's standard output and standard error."""
         with self.lock:
             host = self.processes.get(job)
         if host is None:
             return 1, b""
-        return 0, host.stdout.read_bytes()
+        return 0, host.stdout.read_bytes() + host.stderr.read_bytes()
+
+    # -- the pod delete of the C18 stop, emulated ---------------------------------------------------------------------
+
+    def delete_pod(self, pod):
+        """`kubectl delete pod <pod> --wait=false`: SIGTERM to the local process now, SIGKILL to its group when the rendered grace has passed.
+
+        Returns 0 at once, as the live command does with --wait=false, and 1 when no running host has that pod name or the Job rendered no
+        grace period. The Job stays in `processes`, so the repeat's wait, collection and Job delete find it, as they find a pod that ended.
+        """
+        with self.lock:
+            host = next((item for item in self.processes.values() if item.pod == pod and item.running()), None)
+            if host is None or host.grace is None:
+                return 1
+            if host.deleted_at is not None:
+                return 0  # a pod that is already being deleted: the live command succeeds, and nothing starts twice
+            host.deleted_at = datetime.now(timezone.utc)
+            if host.watch is not None:
+                document = self.pod_object(host, None)
+                document["metadata"]["deletionTimestamp"] = stamp(host.deleted_at + timedelta(seconds=host.grace))[:19] + "Z"
+                document["metadata"]["deletionGracePeriodSeconds"] = host.grace
+                host.watch.add("MODIFIED", document)
+            host.grace_timer = threading.Timer(host.grace, self.grace_kill, args=(host,))
+            host.grace_timer.daemon = True
+            host.grace_timer.start()
+        try:
+            os.kill(host.process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        return 0
+
+    def grace_kill(self, host):
+        """The grace period passed with the process still running: SIGKILL to its group, as the kubelet kills the container."""
+        if host.running():
+            self.kill(host)
+
+    def start_watch(self, args):
+        """The emulated `kubectl get pod <pod> --watch --output-watch-events`: one MODIFIED event when the process ends, one when it is deleted."""
+        watch = EmulatedWatch(self.lock)
+        pod = args[3] if len(args) > 3 else None
+        with self.lock:
+            host = next((item for item in self.processes.values() if item.pod == pod), None)
+        if host is None:
+            watch.started = False
+            return watch
+        with host.finish_lock:  # finish() holds it while it calls on_finish, so the end is recorded once, here or there
+            host.watch = watch
+            host.on_finish = lambda ended: watch.add("MODIFIED", self.pod_object(ended, ended.process.poll()))
+            if host.finished_at is not None:
+                host.on_finish(host)
+        return watch
+
+    def start_log(self, args, path):
+        """The emulated `kubectl logs -f <pod>`: a file that holds the host's standard output and error once the stream is stopped."""
+        pod = args[5] if len(args) > 5 else None
+        with self.lock:
+            host = next((item for item in self.processes.values() if item.pod == pod), None)
+        return EmulatedLogStream(path, host)
 
     def exec_pause(self, pod, script, rest):
         """The C04 phase C1 pause and resume (decision 7444769639): the one `kubectl exec` the emulator handles.
@@ -679,6 +798,8 @@ class Rehearsal:
         phase = self.phase_class()
         phase.run = emulator.run  # the one replacement: every external command goes to the emulator
         repeats = phase.consumer_repeats()
+        repeats.start_watch = emulator.start_watch  # the stop of C02 reads a pod watch and a log stream, which no kubectl process supplies here
+        repeats.start_log = emulator.start_log
         try:
             if repeats.storage_access():
                 repeats.repeat(1)

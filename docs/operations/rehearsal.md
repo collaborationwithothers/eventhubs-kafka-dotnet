@@ -36,7 +36,7 @@ The certificate host writes `key.pem` (a PKCS#8 RSA 2048 private key) and `ca.pe
 
 ## The runner
 
-`infra/scripts/phase/rehearsal.py` runs one repeat of every configuration of C01, C03, C10 or C04 with the live repeat code, `ConsumerRepeats` of `infra/scripts/phase/consumer_repeat.py`. It replaces only `Phase.run`, through which the repeat code issues the commands that this rehearsal covers, with a local command emulator. The C18 and C06 watch and log streams start `kubectl` outside `Phase.run`; they are not rehearsed. It reaches no Azure resource and holds no Azure credential.
+`infra/scripts/phase/rehearsal.py` runs one repeat of every configuration of C01, C03, C10, C04 or C02 with the live repeat code, `ConsumerRepeats` of `infra/scripts/phase/consumer_repeat.py`. It replaces `Phase.run`, through which the repeat code issues the commands that this rehearsal covers, with a local command emulator. The C02 stop reads a pod watch and a log stream that start `kubectl` outside `Phase.run`; the runner replaces those two starts (`start_watch` and `start_log` of the repeat object) with an emulated watch and an emulated log stream. The C18 and C06 watch and log streams are not rehearsed. It reaches no Azure resource and holds no Azure credential.
 
 Run it from the repository root with Python 3.12, PyYAML 6.0.3 and `helm` 4.3.1 on `PATH` (`install-tools.sh <dir> ci` provides them), a running Docker daemon, and the three test projects built in the chosen configuration (`dotnet build Parchwell.slnx -c Release`):
 
@@ -47,7 +47,7 @@ PARCHWELL_SCENARIO=C04 PARCHWELL_REHEARSAL_ROOT=<new directory> PARCHWELL_REHEAR
 
 | Variable | Meaning |
 |---|---|
-| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10` or `C04` |
+| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10`, `C04` or `C02` |
 | `PARCHWELL_REHEARSAL_ROOT` | an empty or absent directory; the rehearsal's whole working tree |
 | `PARCHWELL_REHEARSAL_BUILD` | the build configuration of the test assemblies, `Release` or `Debug` |
 
@@ -55,7 +55,7 @@ It supports Ubuntu and macOS. CI runs it on Ubuntu only.
 
 For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1. The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
 
-The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRepeats` issue for these four scenarios:
+The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRepeats` issue for these five scenarios:
 
 | Live command | Emulation |
 |---|---|
@@ -64,8 +64,11 @@ The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRep
 | `lifecycle.sh wait-job` | 0 when the process ended with exit 0; 1 when it ended otherwise or at its `activeDeadlineSeconds`; 124 when it still runs after the given seconds |
 | `lifecycle.sh collect-job` | copies the process's output under the artifact directory |
 | `kubectl delete job` | ends the process with SIGKILL and forgets the Job |
+| `kubectl delete pod <pod> -n parchwell --wait=false` (the C02 stop) | finds the running host whose pod name is `<pod>`, records the deletion time, sends it SIGTERM and returns 0 at once; SIGKILL goes to the host's process group when the Job's rendered `terminationGracePeriodSeconds` has passed and the process has not ended. The Job stays known, so the repeat's wait, collection and Job delete find it. Exit 1 when no running host has that pod name or the Job rendered no grace period. Any other `kubectl delete pod` form is unsupported |
 | `kubectl get pods` | one pod for the Job, with a `terminated` state once the process ended (exit code 137 for SIGKILL) |
-| `kubectl logs` | the process's standard output |
+| `kubectl logs` | the process's standard output, then its standard error |
+| `kubectl get pod <pod> --watch --output-watch-events` (the C02 stop, emulated watch) | no process: two `MODIFIED` events, one with `deletionTimestamp` and `deletionGracePeriodSeconds` when the pod delete runs and one with a `terminated` state when the process has ended, appended when its end time is set, so the repeat's wait cannot return before it |
+| `kubectl logs -f <pod>` (the C02 stop, emulated log stream) | no process: a file that holds the host's standard output and standard error once the stream is stopped |
 | `kubectl exec` of the C04 phase C1 pause and resume | the stop script sends SIGSTOP to the Job's host process and prints its process ID and the time (`date +%s.%N` format); the continue script with a PID sends SIGCONT and prints the time, and the continue script without a PID prints the PID and the time as the stop script does. Exit 3 when the Job's pod has no running host process: in the live scripts exit 3 means that no process matched, but kubectl's own failure code for a pod that does not exist is not rehearsed. Any other `kubectl exec` is unsupported |
 | `az storage blob list`, `show`, `download` | the file store under `<root>/<configuration>/store` |
 
@@ -89,7 +92,7 @@ The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` 
 
 | Failure | When | Exit |
 |---|---|---|
-| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10 or C04 | 2 |
+| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10, C04 or C02 | 2 |
 | `rehearsal_root_not_empty` | the root exists and is not empty (no report is written into it) | 2 |
 | `rehearsal_docker_unavailable` | `docker version` exits other than 0 | 2 |
 | `rehearsal_host_assembly_missing` | a host test assembly is absent for the build configuration | 2 |
@@ -102,7 +105,7 @@ The 120 s is a policy value of the plan, not a measurement. A failure at exit 1 
 
 ## The workflow
 
-`.github/workflows/scenario-rehearsal.yml` runs the rehearsal on a GitHub-hosted `ubuntu-24.04` runner. It triggers only on `workflow_dispatch`, with one input `scenario` (`C01`, `C03`, `C10` or `C04`), and its run name is `Rehearsal <scenario>`. It has `contents: read` permission, no environment, no secret and no `id-token`, so it holds no Azure credential. Only `main` is accepted.
+`.github/workflows/scenario-rehearsal.yml` runs the rehearsal on a GitHub-hosted `ubuntu-24.04` runner. It triggers only on `workflow_dispatch`, with one input `scenario` (`C01`, `C03`, `C10`, `C04` or `C02`), and its run name is `Rehearsal <scenario>`. It has `contents: read` permission, no environment, no secret and no `id-token`, so it holds no Azure credential. Only `main` is accepted.
 
 Its single job has a 360-minute timeout, a policy value matching the scenario jobs' bound and not a measurement; a rehearsal cut off by it fails closed. The steps are: require `refs/heads/main`; check out the dispatched commit without persisted credentials; install the pinned tools with `install-tools.sh <dir> ci`, which provides Python 3.12 packages in `<dir>/venv`, `helm` and the rest; set up the SDK from `global.json`; `dotnet build Parchwell.slnx -c Release`; run `phase.py rehearse` with the venv Python; upload `rehearsal-report.json` as artifact `rehearsal-<scenario>-<run id>-<run attempt>`, also after a failure. The run concludes `success` only when `rehearse` exits 0.
 
@@ -123,7 +126,7 @@ For a dispatch of a scenario listed in `REHEARSAL_GATED` in `infra/scripts/phase
 
 On exit 1 no later step of job `probe` runs except the steps with `always()`, because GitHub applies a default `success()` check to a step unless its `if` uses a status check function ([status check functions](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions), read 2026-12-05), and the conditions of those steps keep every Azure step from running because step `prepare` did not run. Job `full-C3` then finds no image digests from job `probe`, decides `workload=false`, applies no infrastructure and starts no worker. It still logs in and runs the dispatch-end AKS stop, as it does after any other failure of job `probe`.
 
-What an operator must do: the gate looks for a rehearsal of the exact commit the scenario run is dispatched on. After any merge to `main`, dispatch `scenario-rehearsal.yml` for the scenario on `main` and wait for it to conclude `success` before dispatching the scenario run. A rehearsal of an earlier commit does not count. A cancelled or failed rehearsal does not count. C18, C06, B04, B10 and the other scenarios are not gated and are not rehearsed. C02 is gated from pull request 3 of the C02 split; until pull request 5 merges, its rehearsal cannot pass, so no C02 dispatch can start. C07 is gated from pull request 3 of the C07 split; until pull request 5 merges, its rehearsal cannot pass, so no C07 dispatch can start.
+What an operator must do: the gate looks for a rehearsal of the exact commit the scenario run is dispatched on. After any merge to `main`, dispatch `scenario-rehearsal.yml` for the scenario on `main` and wait for it to conclude `success` before dispatching the scenario run. A rehearsal of an earlier commit does not count. A cancelled or failed rehearsal does not count. C18, C06, B04, B10 and the other scenarios are not gated and are not rehearsed. C02 is gated from pull request 3 of the C02 split, and its rehearsal can pass from pull request 5 of that split, which adds C02 to the rehearsal runner and the rehearsal workflow. C07 is gated from pull request 3 of the C07 split; until pull request 5 merges, its rehearsal cannot pass, so no C07 dispatch can start.
 
 The gate checks that a rehearsal ran and concluded `success`; it does not read the rehearsal's report. That `GITHUB_TOKEN` with `actions: read` may list workflow runs is inferred, not read: GitHub's [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) (`permissions`, `actions: read|write|none`, read 2026-12-05) defines the permission, and the [list workflow runs route](https://docs.github.com/en/rest/actions/workflow-runs) and its [permission table](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens) (the route needs Actions `read`, read 2026-12-05) define what the route needs. The sweeper already lists runs with `actions: read` (`.github/workflows/sweeper.yml` lines 7 to 9). The first real call of the gate is the first dispatch of a gated scenario after this change merges, and a failure there fails closed before any Azure step.
 
@@ -132,4 +135,5 @@ The gate checks that a rehearsal ran and concluded `success`; it does not read t
 - A rehearsal result is never evidence, and nothing in `results/` cites it.
 - The gate checks the conclusion of a rehearsal run of the dispatched commit, not the content of its report, and a passing rehearsal says nothing about Event Hubs or Kubernetes behaviour.
 - The local host is not started as `dotnet /app/Parchwell.Enrichment.dll`, so the rehearsal does not exercise the real process matcher of the C04 pause scripts (issue 651, decision 7443482174). That matcher is covered by the C04 redesign plan's own acceptance. The rehearsal covers the pause timing and the pause and resume behaviour.
+- A C02 rehearsal sends SIGTERM to a local test-host process, not to a container's main process, and its broker is Apache Kafka, so its takeover timings are not evidence about Event Hubs.
 - The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.
