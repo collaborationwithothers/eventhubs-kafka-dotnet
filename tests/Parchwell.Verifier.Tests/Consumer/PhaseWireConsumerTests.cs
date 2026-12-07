@@ -14,7 +14,7 @@ public sealed class PhaseWireConsumerTests
         get
         {
             var cases = new TheoryData<string, string, string>();
-            foreach (string scenario in new[] { "C01", "C03", "C04", "C06", "C10", "C18" })
+            foreach (string scenario in new[] { "C01", "C02", "C03", "C04", "C06", "C10", "C18" })
                 foreach (string phase in new[] { "C0", "C1" })
                     foreach (string kind in Kinds)
                         cases.Add(scenario, phase, kind);
@@ -28,7 +28,7 @@ public sealed class PhaseWireConsumerTests
         {
             var cases = new TheoryData<string, string, string, string>();
             foreach ((string scenario, string phase, string configuration) in new[]
-                { ("C03", "C0", "C1"), ("C03", "C2", "C2"), ("C02", "C0", "C0") })
+                { ("C03", "C0", "C1"), ("C03", "C2", "C2"), ("C05", "C0", "C0") })
                 foreach (string kind in new[] { "registration", "completion", "verify" })
                     cases.Add(scenario, phase, configuration, kind);
             return cases;
@@ -91,6 +91,7 @@ public sealed class PhaseWireConsumerTests
     [InlineData("C10", "C0")]
     [InlineData("C18", "C1")]
     [InlineData("C06", "C0")]
+    [InlineData("C02", "C1")]
     public void Given_ConsumerJudgeReceipt_W1_When_WrittenAndRead_Then_RoundTripsEqual(string scenario, string phase)
     {
         WorkerReceipt value = Receipt(scenario, phase, phase, "judge");
@@ -100,7 +101,7 @@ public sealed class PhaseWireConsumerTests
     [Theory]
     [InlineData("C03", "C0", "C1")]
     [InlineData("C03", "C3", "C3")]
-    [InlineData("C02", "C0", "C0")]
+    [InlineData("C05", "C0", "C0")]
     public void Given_JudgeReceiptWithAMismatchedConsumerPair_When_Written_Then_Rejects(string scenario, string phase, string configuration)
     {
         WorkerReceipt value = Receipt(scenario, phase, configuration, "judge");

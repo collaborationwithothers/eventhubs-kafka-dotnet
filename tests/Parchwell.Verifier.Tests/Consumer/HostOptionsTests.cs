@@ -233,6 +233,28 @@ public sealed class HostOptionsTests
         Assert.True(result.Succeeded, string.Join("; ", result.Failures ?? []));
     }
 
+    [Fact]
+    public void Given_C02ConsumerVerifyWithBothSubjectOptions_When_Validated_Then_Valid() =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C02")).Succeeded);
+
+    [Theory]
+    [InlineData(null, "00000000-0000-0000-0000-000000000002")]
+    [InlineData("2026-11-28T10:00:02Z", null)]
+    [InlineData("2026-11-28T10:00:02+01:00", "00000000-0000-0000-0000-000000000002")]
+    [InlineData("2026-11-28T10:00:02Z", "not-a-guid")]
+    public void Given_C02ConsumerVerifyWithMissingOrMalformedSubjectOption_When_Validated_Then_Rejected(string? end, string? uid) =>
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C02", end, uid)).Succeeded);
+
+    [Theory]
+    [InlineData("start-line")]
+    [InlineData("judge")]
+    public void Given_SubjectOptionsOutsideConsumerVerifyForC02_When_Validated_Then_RejectedNamingTheScenarios(string mode)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, "C02"));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02 or C06", StringComparison.Ordinal));
+    }
+
     // V13
     [Fact]
     public void Given_C06ConsumerVerifyWithBothSubjectOptions_When_Validated_Then_Valid() =>
@@ -253,7 +275,7 @@ public sealed class HostOptionsTests
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions(mode, scenario));
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18 or C06", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02 or C06", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -261,14 +283,14 @@ public sealed class HostOptionsTests
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C04"));
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18 or C06", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02 or C06", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC04AndC06()
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C19", null, null));
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C03, C04, C06, C10 or C18.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C10 or C18.", StringComparison.Ordinal));
     }
 
     [Theory]

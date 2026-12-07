@@ -347,7 +347,7 @@ internal static partial class PhaseWireCodec
     }
 
     private static bool MatchesPhaseConfiguration(string scenario, string phase, string configuration) =>
-        scenario is "C01" or "C03" or "C04" or "C06" or "C10" or "C18" && phase is "C0" or "C1" && configuration == phase ||
+        scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C10" or "C18" && phase is "C0" or "C1" && configuration == phase ||
         ScenarioPhases.TryGetConfiguration(scenario, phase, out string? expectedConfiguration) && configuration == expectedConfiguration;
 
     private static DateTimeOffset ParseUtc(string value)

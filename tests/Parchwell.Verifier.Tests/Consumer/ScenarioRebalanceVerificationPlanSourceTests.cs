@@ -63,6 +63,34 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         Assert.DoesNotContain("group.instance.id", plan.SubjectSettings.Keys);
     }
 
+    // V3: the C02 witness runs the configuration's replaced setting, the C04 witness keeps the baseline (ADR-022 Amendment 2, "Group settings").
+    [Theory]
+    [InlineData("C0", "3000")]
+    [InlineData("C1", "10000")]
+    public void Given_C02_When_the_production_source_is_asked_Then_every_member_expects_the_configurations_heartbeat_interval(string phase, string heartbeat)
+    {
+        VerifierHostOptions options = Options("C02", phase);
+        Assert.True(Source(options).TryGetPlan("C02", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal(heartbeat, plan!.SubjectSettings["heartbeat.interval.ms"]);
+        Assert.Equal(heartbeat, plan.WitnessSettings["heartbeat.interval.ms"]);
+        Assert.Equal("30000", plan.SubjectSettings["session.timeout.ms"]);
+        Assert.Equal("30000", plan.WitnessSettings["session.timeout.ms"]);
+        Assert.Equal("close", plan.ShutdownMode);
+        Assert.Null(plan.KillCount);
+        Assert.Equal(1, plan.SubjectInstances);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Fact]
+    public void Given_C02_When_the_witness_settings_are_read_Then_they_equal_the_subjects_settings_in_both_configurations()
+    {
+        foreach (string phase in new[] { "C0", "C1" })
+        {
+            Assert.True(Source(Options("C02", phase)).TryGetPlan("C02", phase, out ConsumerVerificationPlan? plan));
+            Assert.Equal(plan!.SubjectSettings.OrderBy(p => p.Key, StringComparer.Ordinal), plan.WitnessSettings.OrderBy(p => p.Key, StringComparer.Ordinal));
+        }
+    }
+
     [Theory]
     [InlineData(3, 20, true)]
     [InlineData(4, 20, false)]

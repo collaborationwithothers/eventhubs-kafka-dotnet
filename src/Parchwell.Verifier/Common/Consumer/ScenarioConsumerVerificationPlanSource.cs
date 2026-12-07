@@ -7,8 +7,9 @@ using Parchwell.Verifier.Common.Scenario;
 namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
-/// Builds the verifier's plan for C03, C10, C01, C18, C06 or C04 from the packaged scenario files: the effective settings each member must have
-/// registered, and the completion deadline. The subject carries the configuration's replaced setting; the witness runs the baseline. C10 and C01 add the subject's kill count; C18 adds the subject's shutdown mode.
+/// Builds the verifier's plan for C03, C10, C01, C18, C02, C06 or C04 from the packaged scenario files: the effective settings each member must have
+/// registered, and the completion deadline. The subject carries the configuration's replaced setting; the witness runs the baseline, except in C02, whose
+/// definition states that every member runs the configuration's replacements (ADR-022 Amendment 2, "Group settings"), so its witness expects the subject's settings. C10 and C01 add the subject's kill count; C18 adds the subject's shutdown mode.
 /// C06 adds the shutdown mode, its two subject instances and its member window, and holds every member to its <c>debug</c> contexts and, in C1, to its static <c>group.instance.id</c>.
 /// C04 adds its subject instances (three in C0, each with the kill count, one in C1) and the scenario's window, which bounds each member's counted rebalance events, and holds every member to its <c>debug</c> contexts.
 /// </summary>
@@ -19,7 +20,7 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
     public bool TryGetPlan(string scenarioId, string configurationId, out ConsumerVerificationPlan? plan)
     {
         plan = null;
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C06" or "C04") || configurationId is not ("C0" or "C1")) return false;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C06" or "C04") || configurationId is not ("C0" or "C1")) return false;
         try
         {
             var loader = new ScenarioLoader(new FileSystemScenarioSource(root), Options.Create(loadOptions));
@@ -31,9 +32,11 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
             ResolvedScenario resolved = new ScenarioResolver(factory).Resolve(scenario);
             Dictionary<string, string> subject = resolved.Configurations[configurationId].Roles[KafkaClientRole.EnrichmentConsumer].Settings
                 .Where(pair => !Reserved.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value.Value, StringComparer.Ordinal);
-            Dictionary<string, string> witness = factory.CreateEnrichmentConsumer().Configuration
-                .Where(pair => !Reserved.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             ConsumerProcessingDefinition processing = scenario.Definition.ConsumerProcessing!;
+            Dictionary<string, string> witness = processing.EveryMemberSettings
+                ? new Dictionary<string, string>(subject, StringComparer.Ordinal)
+                : factory.CreateEnrichmentConsumer().Configuration
+                    .Where(pair => !Reserved.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
             int instances = processing.SubjectInstances.GetValueOrDefault(configurationId, 1);
             string? debug = processing.DebugContexts.GetValueOrDefault(configurationId);
             ConsumerStaticMembershipDeclaration? membership = processing.StaticMemberships.GetValueOrDefault(configurationId);
