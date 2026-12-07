@@ -2805,7 +2805,7 @@
           "parallelism": 2,
           "selection_sha256": "e7736c96ddea70fa1464b6b3acf8b2ddf63de92641146223e84a7cd5863a60cc",
           "setup_seconds": 141.984,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p1-a": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088891041 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p1-a shard against its provider-authenticated receipt.",
@@ -2816,7 +2816,7 @@
           "parallelism": 2,
           "selection_sha256": "09411e30dc0f0bbcc27672a27b3c03d9505762dcaed2361b1bb04feb1bde1c70",
           "setup_seconds": 1.395,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p1-b": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16089460889 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p1-b shard against its provider-authenticated receipt.",
@@ -2827,7 +2827,7 @@
           "parallelism": 2,
           "selection_sha256": "09411e30dc0f0bbcc27672a27b3c03d9505762dcaed2361b1bb04feb1bde1c70",
           "setup_seconds": 1.534,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p10": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087552531 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p10 shard against its provider-authenticated receipt.",
@@ -2838,7 +2838,7 @@
           "parallelism": 2,
           "selection_sha256": "558687aa4efcf7e966c739e5cd32fc57916bf95bbdc15ef42150b71e297d95b6",
           "setup_seconds": 120.659,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p11": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087875907 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p11 shard against its provider-authenticated receipt.",
@@ -2849,7 +2849,7 @@
           "parallelism": 2,
           "selection_sha256": "be8764c0f314f3d749564e22f72d374a815ff1b2aba164ec5841a209eec1f013",
           "setup_seconds": 119.342,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p12": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088352593 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p12 shard against its provider-authenticated receipt.",
@@ -2860,7 +2860,7 @@
           "parallelism": 2,
           "selection_sha256": "39e4a41c2fb56ec92936bb001439ec4fe501f03cf0232f9576703e0f52f43561",
           "setup_seconds": 146.445,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p13": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087367538 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p13 shard against its provider-authenticated receipt.",
@@ -2871,7 +2871,7 @@
           "parallelism": 2,
           "selection_sha256": "b3b6ba30acd4447239ff1c395d5363b1c88975bd3c08ec6667abef1fdae7e94c",
           "setup_seconds": 180.446,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p14": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087844913 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p14 shard against its provider-authenticated receipt.",
@@ -2882,7 +2882,7 @@
           "parallelism": 2,
           "selection_sha256": "4b0846535c632675bd4abd049c6739333d3bbcf3a4e29ebe3b71a256e666527d",
           "setup_seconds": 140.731,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p15": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16089395425 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p15 shard against its provider-authenticated receipt.",
@@ -2893,7 +2893,7 @@
           "parallelism": 2,
           "selection_sha256": "abbf7b6d7410a9a42d6df978b2ba5b3482d0b317a7362a280b03416fe1f8da2e",
           "setup_seconds": 196.067,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p16": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086973258 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p16 shard against its provider-authenticated receipt.",
@@ -2904,7 +2904,7 @@
           "parallelism": 2,
           "selection_sha256": "c966ef7551b7f8294655422c23cc1db08ea295a3cfd5a35afefe4815ef05c576",
           "setup_seconds": 178.747,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p17": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088672670 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p17 shard against its provider-authenticated receipt.",
@@ -2915,7 +2915,7 @@
           "parallelism": 2,
           "selection_sha256": "4d55d5b65f5125d59df9e62c513c3ceaf67c950ebeb40e75460ffe4fbda7bb9d",
           "setup_seconds": 142.93,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p18": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086958508 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p18 shard against its provider-authenticated receipt.",
@@ -2926,7 +2926,7 @@
           "parallelism": 2,
           "selection_sha256": "b637c5e23ec8bb20a1613fbf0739f0bdbcaf06b6712c8bf93de126afc20b62c9",
           "setup_seconds": 111.841,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p19": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086043762 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p19 shard against its provider-authenticated receipt.",
@@ -2937,7 +2937,7 @@
           "parallelism": 2,
           "selection_sha256": "7b18e3649090e306d01afb50d5c587430cdc5ef945081b2a723f502b6328d9bf",
           "setup_seconds": 175.183,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p2-a": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086504265 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p2-a shard against its provider-authenticated receipt.",
@@ -2948,7 +2948,7 @@
           "parallelism": 2,
           "selection_sha256": "b6a6ce91ef2449998d3a46183bdce6bca748a201cf7db67fd0b7396067f4d4b7",
           "setup_seconds": 1.353,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p2-b": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087717534 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p2-b shard against its provider-authenticated receipt.",
@@ -2959,7 +2959,7 @@
           "parallelism": 2,
           "selection_sha256": "b6a6ce91ef2449998d3a46183bdce6bca748a201cf7db67fd0b7396067f4d4b7",
           "setup_seconds": 1.359,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p20": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088585247 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p20 shard against its provider-authenticated receipt.",
@@ -2970,7 +2970,7 @@
           "parallelism": 2,
           "selection_sha256": "7255688ff7585c32251d14230451ec2f89c1c47287397afd1b0f471049f65a0d",
           "setup_seconds": 173.961,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p21": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087257795 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p21 shard against its provider-authenticated receipt.",
@@ -2981,7 +2981,7 @@
           "parallelism": 2,
           "selection_sha256": "645adb6a2c4e11235ecf8332ec780d4ce498ff282b87586c5593fa8a37eed595",
           "setup_seconds": 157.25,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p22": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16085584594 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p22 shard against its provider-authenticated receipt.",
@@ -2992,7 +2992,7 @@
           "parallelism": 2,
           "selection_sha256": "8275655bcd70b6cc74811f5605f87cd66f92d34513c0db350ae7d27984d69813",
           "setup_seconds": 179.914,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p23": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088681596 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p23 shard against its provider-authenticated receipt.",
@@ -3003,7 +3003,7 @@
           "parallelism": 2,
           "selection_sha256": "277dbd9e9c7c506007dfa7bde9e637ff504f077392a4c772f7399121b73b7fb8",
           "setup_seconds": 121.145,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p3-a": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088222243 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p3-a shard against its provider-authenticated receipt.",
@@ -3014,7 +3014,7 @@
           "parallelism": 2,
           "selection_sha256": "95fc6cf5d1a6e8e0485d77525381a8e3f48773968be2ab9a18b2acc3fd2b9824",
           "setup_seconds": 1.257,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p3-b": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087581112 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p3-b shard against its provider-authenticated receipt.",
@@ -3025,7 +3025,7 @@
           "parallelism": 2,
           "selection_sha256": "95fc6cf5d1a6e8e0485d77525381a8e3f48773968be2ab9a18b2acc3fd2b9824",
           "setup_seconds": 1.449,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p4": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088718791 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p4 shard against its provider-authenticated receipt.",
@@ -3036,7 +3036,7 @@
           "parallelism": 2,
           "selection_sha256": "3413fc3d6bf7d633b94d660304152363088fb202afa74d5eeb319a5c65425836",
           "setup_seconds": 177.973,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p5": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088043611 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p5 shard against its provider-authenticated receipt.",
@@ -3047,7 +3047,7 @@
           "parallelism": 2,
           "selection_sha256": "7297d844f22d81b9cc8bfff97b49305db58a3bc7064ee6b3d9d33c6a9e93a788",
           "setup_seconds": 187.374,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p6": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087129470 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p6 shard against its provider-authenticated receipt.",
@@ -3058,7 +3058,7 @@
           "parallelism": 2,
           "selection_sha256": "18277738ddffb24566327a4df7f86aa45bdb15a2012426e3f1e10fa781ae8e30",
           "setup_seconds": 184.344,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p7": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087398472 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p7 shard against its provider-authenticated receipt.",
@@ -3069,7 +3069,7 @@
           "parallelism": 2,
           "selection_sha256": "22666506ae98ec62b3b33781d68774941d3d4a7a12f407251e09f8cc239325ad",
           "setup_seconds": 145.913,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p8": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16089177256 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p8 shard against its provider-authenticated receipt.",
@@ -3080,7 +3080,7 @@
           "parallelism": 2,
           "selection_sha256": "411c3fccaba4ff9f0ab393f02a34f550f2b90ae6cf1bbc283280de478a6ff7ed",
           "setup_seconds": 181.106,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-phase-evidence-p9": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086109360 observed_workers=2 suite=full. Measured the complete consumer-phase-evidence-p9 shard against its provider-authenticated receipt.",
@@ -3091,7 +3091,7 @@
           "parallelism": 2,
           "selection_sha256": "49ce81f7cf8c33759a79696359807c927b7761f2bfd9c6a09d91e5e2e18fd825",
           "setup_seconds": 147.625,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         }
       },
       "source_sha256": "bd9cc73d79f5a98e3cab91fcf769f2cbdabe25074c13065b520d098df2f7c893"
@@ -5390,7 +5390,7 @@
           "parallelism": 2,
           "selection_sha256": "6279cd9eb753526f04c3105d46136888a88e50e3fab4386285006b01a3d26f64",
           "setup_seconds": 149.25,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p1": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086902072 observed_workers=2 suite=full. Measured the complete consumer-judgement-p1 shard against its provider-authenticated receipt.",
@@ -5401,7 +5401,7 @@
           "parallelism": 2,
           "selection_sha256": "7951fe3cec9ae9913bc93e3e20fd167baa216dfcaee50bb0b39e0ace2207399b",
           "setup_seconds": 139.237,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p10": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16089120982 observed_workers=2 suite=full. Measured the complete consumer-judgement-p10 shard against its provider-authenticated receipt.",
@@ -5412,7 +5412,7 @@
           "parallelism": 2,
           "selection_sha256": "75fcbf09ebd5160f6258ad20e5347c4198ab3b8df4d22ba0aa3b3e9aac93f7b5",
           "setup_seconds": 177.06,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p11": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16089360116 observed_workers=2 suite=full. Measured the complete consumer-judgement-p11 shard against its provider-authenticated receipt.",
@@ -5423,7 +5423,7 @@
           "parallelism": 2,
           "selection_sha256": "5963925012559afd6289af7d1d69c0fb0d02a309acdfd914a3f50db5751fd10d",
           "setup_seconds": 182.571,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p12": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086344561 observed_workers=2 suite=full. Measured the complete consumer-judgement-p12 shard against its provider-authenticated receipt.",
@@ -5434,7 +5434,7 @@
           "parallelism": 2,
           "selection_sha256": "2ccc32d45c914f59f8610fb8839381d2065fea2f17312fc9bd6221a0d25afd2e",
           "setup_seconds": 185.914,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p13": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088416130 observed_workers=2 suite=full. Measured the complete consumer-judgement-p13 shard against its provider-authenticated receipt.",
@@ -5445,7 +5445,7 @@
           "parallelism": 2,
           "selection_sha256": "d11891cca03161db2b4faf7cd94e8c6119995b9068eedde8de0b8e249c63bf58",
           "setup_seconds": 175.722,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p14": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088554132 observed_workers=2 suite=full. Measured the complete consumer-judgement-p14 shard against its provider-authenticated receipt.",
@@ -5456,7 +5456,7 @@
           "parallelism": 2,
           "selection_sha256": "a5cfe1bfbc5f6c92ef6b9cef9ddb4356ce817fd7a172d697faba2dccb26505a3",
           "setup_seconds": 172.272,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p15": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088268255 observed_workers=2 suite=full. Measured the complete consumer-judgement-p15 shard against its provider-authenticated receipt.",
@@ -5467,7 +5467,7 @@
           "parallelism": 2,
           "selection_sha256": "9870c886d47c576b34e63cc1a1c78a390f47ac927aa1b36ec4d8d6daff04dd3c",
           "setup_seconds": 148.01,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p16": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16089027467 observed_workers=2 suite=full. Measured the complete consumer-judgement-p16 shard against its provider-authenticated receipt.",
@@ -5478,7 +5478,7 @@
           "parallelism": 2,
           "selection_sha256": "81014c3019aa117dd2b4f9c21706e4900c07990868226cabb5553635abd54c9b",
           "setup_seconds": 186.335,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p17": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087688009 observed_workers=2 suite=full. Measured the complete consumer-judgement-p17 shard against its provider-authenticated receipt.",
@@ -5489,7 +5489,7 @@
           "parallelism": 2,
           "selection_sha256": "32f67f599df59e8eb55ae9d06e2f1ba5c0d473fabe43f5d29ea0b28b28bd0308",
           "setup_seconds": 183.341,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p18": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088222810 observed_workers=2 suite=full. Measured the complete consumer-judgement-p18 shard against its provider-authenticated receipt.",
@@ -5500,7 +5500,7 @@
           "parallelism": 2,
           "selection_sha256": "ed0ba5c3922abb5cf375b740bbd414f7b9e04c70e63a45f6aa0be4fd00d804fa",
           "setup_seconds": 182.729,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p19": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087249741 observed_workers=2 suite=full. Measured the complete consumer-judgement-p19 shard against its provider-authenticated receipt.",
@@ -5511,7 +5511,7 @@
           "parallelism": 2,
           "selection_sha256": "d5511527ef974e7617d08cbd8d492ef2cf63fce2bdfd6ba209777722edd2e485",
           "setup_seconds": 194.144,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p2": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087579045 observed_workers=2 suite=full. Measured the complete consumer-judgement-p2 shard against its provider-authenticated receipt.",
@@ -5522,7 +5522,7 @@
           "parallelism": 2,
           "selection_sha256": "4a84ae9dbd6edc46337633fcdff991b690290460319c24d948ce2178eee58d0e",
           "setup_seconds": 183.191,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p20": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087616332 observed_workers=2 suite=full. Measured the complete consumer-judgement-p20 shard against its provider-authenticated receipt.",
@@ -5533,7 +5533,7 @@
           "parallelism": 2,
           "selection_sha256": "7210bf47e394576ef1135fd39fcd1908dc68de4378a320e41f0f2ecd380a3a94",
           "setup_seconds": 124.519,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p21": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087950619 observed_workers=2 suite=full. Measured the complete consumer-judgement-p21 shard against its provider-authenticated receipt.",
@@ -5544,7 +5544,7 @@
           "parallelism": 2,
           "selection_sha256": "253f9f19056303285a16dddd01bf758edde3a7093dbd7f7e4af799862830bf2b",
           "setup_seconds": 180.52,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p22": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087339914 observed_workers=2 suite=full. Measured the complete consumer-judgement-p22 shard against its provider-authenticated receipt.",
@@ -5555,7 +5555,7 @@
           "parallelism": 2,
           "selection_sha256": "7c0d9b023cd9c48ffc759e292bf87a5d6ad1bb82a3f8e8906c8fffcf961c47ab",
           "setup_seconds": 148.085,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p23": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086044228 observed_workers=2 suite=full. Measured the complete consumer-judgement-p23 shard against its provider-authenticated receipt.",
@@ -5566,7 +5566,7 @@
           "parallelism": 2,
           "selection_sha256": "7cf440893e65401bbc9d8cfd186182c3dfec152bd46b4f2eb49b9615320240c4",
           "setup_seconds": 136.09,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p24": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088177617 observed_workers=2 suite=full. Measured the complete consumer-judgement-p24 shard against its provider-authenticated receipt.",
@@ -5577,7 +5577,7 @@
           "parallelism": 2,
           "selection_sha256": "b47ffcb300b0278fb3c52ce93eea244ad573b3b6a0e4ca9cf1a7b38941e3a922",
           "setup_seconds": 190.883,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p25": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087416840 observed_workers=2 suite=full. Measured the complete consumer-judgement-p25 shard against its provider-authenticated receipt.",
@@ -5588,7 +5588,7 @@
           "parallelism": 2,
           "selection_sha256": "f5cf2893c4dff495db24d2572bd70d49eac12fc41fb49126bc0660eccfdaeee9",
           "setup_seconds": 116.971,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p26": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087199614 observed_workers=2 suite=full. Measured the complete consumer-judgement-p26 shard against its provider-authenticated receipt.",
@@ -5599,7 +5599,7 @@
           "parallelism": 2,
           "selection_sha256": "6d246587888a5b13868e15ad6d10c0a5157ddca43eeaf76e118f4c4be667e820",
           "setup_seconds": 187.009,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p27": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086044793 observed_workers=2 suite=full. Measured the complete consumer-judgement-p27 shard against its provider-authenticated receipt.",
@@ -5610,7 +5610,7 @@
           "parallelism": 2,
           "selection_sha256": "3747a698694eecf0005110ad663b09d671aa5b499ec6b075e18f3f80dd5acf6d",
           "setup_seconds": 141.723,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p28": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088551321 observed_workers=2 suite=full. Measured the complete consumer-judgement-p28 shard against its provider-authenticated receipt.",
@@ -5621,7 +5621,7 @@
           "parallelism": 2,
           "selection_sha256": "6282a3a9edf540b94d0ccbc4ecfcfcc426d7b723d8ca9afbdb63c41ef7bc20eb",
           "setup_seconds": 180.83,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p29": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087818770 observed_workers=2 suite=full. Measured the complete consumer-judgement-p29 shard against its provider-authenticated receipt.",
@@ -5632,7 +5632,7 @@
           "parallelism": 2,
           "selection_sha256": "0161c65781c72538bd3caed4b0ee30dd8bef2a12a7d98b9e24dab1baf543e69b",
           "setup_seconds": 190.078,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p3": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086178828 observed_workers=2 suite=full. Measured the complete consumer-judgement-p3 shard against its provider-authenticated receipt.",
@@ -5643,7 +5643,7 @@
           "parallelism": 2,
           "selection_sha256": "97f94bfabe4f12ef1bd8020800b788de690ee25deb19c9862f3aa6bf08465cbd",
           "setup_seconds": 108.453,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p30": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087851638 observed_workers=2 suite=full. Measured the complete consumer-judgement-p30 shard against its provider-authenticated receipt.",
@@ -5654,7 +5654,7 @@
           "parallelism": 2,
           "selection_sha256": "e6c13887f04e8ae198e157aa9b0d5363f17e5bd584f43a4820ac59ec5d8f30de",
           "setup_seconds": 109.594,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p31": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086159610 observed_workers=2 suite=full. Measured the complete consumer-judgement-p31 shard against its provider-authenticated receipt.",
@@ -5665,7 +5665,7 @@
           "parallelism": 2,
           "selection_sha256": "60294261ca3a138088812b14759b38e75b74ff2ba737c38a647d3a1c118b1ac8",
           "setup_seconds": 184.195,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p4": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087367981 observed_workers=2 suite=full. Measured the complete consumer-judgement-p4 shard against its provider-authenticated receipt.",
@@ -5676,7 +5676,7 @@
           "parallelism": 2,
           "selection_sha256": "e741bd14b6f993a717f6445bf833827029a5467cd998ae00946f4bc32a582066",
           "setup_seconds": 174.278,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p5": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16087847396 observed_workers=2 suite=full. Measured the complete consumer-judgement-p5 shard against its provider-authenticated receipt.",
@@ -5687,7 +5687,7 @@
           "parallelism": 2,
           "selection_sha256": "391947d91fc3dc3667e512f19dedd36518347184642d6126ba955f9312296c9d",
           "setup_seconds": 145.32,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p6": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088692864 observed_workers=2 suite=full. Measured the complete consumer-judgement-p6 shard against its provider-authenticated receipt.",
@@ -5698,7 +5698,7 @@
           "parallelism": 2,
           "selection_sha256": "b139092dc6ae2049a5f45aeea6481618e699c6314a3f6701dfadef2fb4297227",
           "setup_seconds": 176.887,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p7": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16088922661 observed_workers=2 suite=full. Measured the complete consumer-judgement-p7 shard against its provider-authenticated receipt.",
@@ -5709,7 +5709,7 @@
           "parallelism": 2,
           "selection_sha256": "778d4320d2bb3fa452c6eeb05cd3acfe0e5818c8d045c734d39fc4d2e02f6a04",
           "setup_seconds": 197.727,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p8": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16089031295 observed_workers=2 suite=full. Measured the complete consumer-judgement-p8 shard against its provider-authenticated receipt.",
@@ -5720,7 +5720,7 @@
           "parallelism": 2,
           "selection_sha256": "b803ed989b64d9a2b676880c00a980ab915a5b9f8818df460608fb927b2a2536",
           "setup_seconds": 173.641,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         },
         "consumer-judgement-p9": {
           "basis": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/47877661075/artifacts/16086709955 observed_workers=2 suite=full. Measured the complete consumer-judgement-p9 shard against its provider-authenticated receipt.",
@@ -5731,7 +5731,7 @@
           "parallelism": 2,
           "selection_sha256": "578076e7ba9b9a8cf5abfc1d7095314bfe61d4798f5a291f657c157165665e5a",
           "setup_seconds": 184.476,
-          "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+          "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
         }
       },
       "source_sha256": "9455de64296a0d59daae1a06d7ccc2d20be86202126ec6553c391e1999fda4db"
@@ -8897,7 +8897,7 @@
       "observed_seconds": 1238.181006632,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p1": {
       "artifact_sha256": "2462fc4da85513b8e6d5820e3b88b83b2a67c65b9bd8063f5acceefbc070f049",
@@ -8906,7 +8906,7 @@
       "observed_seconds": 858.217027346,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p10": {
       "artifact_sha256": "4685111197bfebe4ad9283eff91650bbecee76d4a3848e020783048010d86c02",
@@ -8915,7 +8915,7 @@
       "observed_seconds": 1875.692172471,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p11": {
       "artifact_sha256": "339598b716a63c2daa9fcc78991986c2a85c64177fabbe23e3d9dc2478199222",
@@ -8924,7 +8924,7 @@
       "observed_seconds": 1733.671131788,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p12": {
       "artifact_sha256": "0a84677ac787fd121eeab94fe7a29ed9b298422f3944342018b85b06fe9391bf",
@@ -8933,7 +8933,7 @@
       "observed_seconds": 1706.552068341,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p13": {
       "artifact_sha256": "e1a3d2ed52e6bdcdbf522d9cf2418b38b29e0e39a43e516c26e821f905eae4cb",
@@ -8942,7 +8942,7 @@
       "observed_seconds": 1370.935454064,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p14": {
       "artifact_sha256": "d42ce1c1c4e3ab6f5b5e7df751315081fe7c45f3d577a258a9a8c4cc868cecd7",
@@ -8951,7 +8951,7 @@
       "observed_seconds": 1839.890398704,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p15": {
       "artifact_sha256": "6eb5590a77a78b9ba1c4f61ec7625fc430aa7eacd59a7ee7944d71334d8556c3",
@@ -8960,7 +8960,7 @@
       "observed_seconds": 1494.6476783360001,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p16": {
       "artifact_sha256": "845214e76ebadfa7d644f86e8ddd3146f3ca03fede4d2348b39d6920d1f8e1ef",
@@ -8969,7 +8969,7 @@
       "observed_seconds": 1953.173678194,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p17": {
       "artifact_sha256": "6380bb2f822524036048c6433a237899f960c21f3c4767889bb8fc3a410ec701",
@@ -8978,7 +8978,7 @@
       "observed_seconds": 1950.830788113,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p18": {
       "artifact_sha256": "6794474a899b4a06fc1565a4fd68c09d202decee71c84122f8f3772cbfc367d7",
@@ -8987,7 +8987,7 @@
       "observed_seconds": 1302.723919858,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p19": {
       "artifact_sha256": "683fad1e5dd4053ec680e519203486d9957da2be693f6423ef4c97eae1c4bd61",
@@ -8996,7 +8996,7 @@
       "observed_seconds": 2081.075759631,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p2": {
       "artifact_sha256": "7762e1eaa7cb80a5bd8f817e307008cced7b649ad9336be32cdab74b76f0b6e1",
@@ -9005,7 +9005,7 @@
       "observed_seconds": 1964.882429544,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p20": {
       "artifact_sha256": "5af2f17a18c8b83c544ce01997f585fed8b54a1245e4f28ed67ee7d2c629c0ba",
@@ -9014,7 +9014,7 @@
       "observed_seconds": 912.5950538410001,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p21": {
       "artifact_sha256": "4e356643d36c015978c3137b6a3a0efd9cfb0366626496b346965aeb1a6d00bc",
@@ -9023,7 +9023,7 @@
       "observed_seconds": 949.173060773,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p22": {
       "artifact_sha256": "0e621a406d473cb7484b37bb44d3bdae31c39d4fec971291a1ff05c15e662a95",
@@ -9032,7 +9032,7 @@
       "observed_seconds": 1379.6909355940002,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p23": {
       "artifact_sha256": "45e38187276da7e88a0cd52eecb5ad3170754700c8930204c0f51018eeebf62b",
@@ -9041,7 +9041,7 @@
       "observed_seconds": 420.04343001300003,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p24": {
       "artifact_sha256": "866e8f726c1644d1607434b60c59009368baca06866383c323a8397a807520e4",
@@ -9050,7 +9050,7 @@
       "observed_seconds": 1407.894257572,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p25": {
       "artifact_sha256": "7e708ed7550506b1087b7f75c011229b947c99c5f336b2593d6cb409e56f0d48",
@@ -9059,7 +9059,7 @@
       "observed_seconds": 699.2554904860001,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p26": {
       "artifact_sha256": "760b8e1c7d82b8a6e27a94209f00f6f160f79142afbede7a1f54a4c835e069d3",
@@ -9068,7 +9068,7 @@
       "observed_seconds": 2414.098516527,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p27": {
       "artifact_sha256": "8df79f1789743992f612402cceada1a0e9f7dfca1b5beec930613fb00b707820",
@@ -9077,7 +9077,7 @@
       "observed_seconds": 559.3149112289999,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p28": {
       "artifact_sha256": "8ba4beffd4977bcaa4caa734cb04b661feef951ad0d7f4447d3e30fb5a39d14a",
@@ -9086,7 +9086,7 @@
       "observed_seconds": 1124.50347627,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p29": {
       "artifact_sha256": "d76092a5299277c9562cf6d317160853a51352608df77fc280b6cf32993a77bd",
@@ -9095,7 +9095,7 @@
       "observed_seconds": 1324.1370581630001,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p3": {
       "artifact_sha256": "28f57a207dcc34cfccca0d7879431acb906e99cc5b2c240522a0042a0ea5d21b",
@@ -9104,7 +9104,7 @@
       "observed_seconds": 1039.579382902,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p30": {
       "artifact_sha256": "1bb31300b63855d2490e728605c7afcce80d3e195b7ecfd66a84ef56c02e1ff6",
@@ -9113,7 +9113,7 @@
       "observed_seconds": 1164.8538839080002,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p31": {
       "artifact_sha256": "acd275ce0a3720044aa363597e9e4bf0db964a670ce902eec4613e9bd6b640f9",
@@ -9122,7 +9122,7 @@
       "observed_seconds": 1297.294211944,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p4": {
       "artifact_sha256": "538e6f173152cc81e0763dfc54f307acd96861ffbe516a1cd50706377964a32c",
@@ -9131,7 +9131,7 @@
       "observed_seconds": 1663.616740274,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p5": {
       "artifact_sha256": "6762befcbb1013420ff907fd1f8d5b4a3177c61ea91acbcb8dbf52087a3c5131",
@@ -9140,7 +9140,7 @@
       "observed_seconds": 1418.544973118,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p6": {
       "artifact_sha256": "575b3bed59e33d991b569fc0e1718fbf9705e1ac0632b62a5aa40c95c3b92680",
@@ -9149,7 +9149,7 @@
       "observed_seconds": 1826.463719404,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p7": {
       "artifact_sha256": "f48f26c686631d88ba18e1ae1029c5eb73db5ddb805421bd2e36dbf124e2848e",
@@ -9158,7 +9158,7 @@
       "observed_seconds": 1908.869398871,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p8": {
       "artifact_sha256": "1910f7c978cd41bec36b3980106af68b048dd4776123d9f8c70ad1ddcfd2b93f",
@@ -9167,7 +9167,7 @@
       "observed_seconds": 1716.570464474,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-judgement-p9": {
       "artifact_sha256": "9342423e4b96712ffe536cc50360c3c685f19c841d1d813cc4c28bbed425da14",
@@ -9176,7 +9176,7 @@
       "observed_seconds": 1851.177111032,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-crossing": {
       "artifact_sha256": "bd7e2f4ed898bebc0c2f37063eedd55284c13023369ee7d630ad9654f4b61746",
@@ -9185,7 +9185,7 @@
       "observed_seconds": 1531.119028307,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p1-a": {
       "artifact_sha256": "f535cec9d412fa68f145e51d69c9a3e0ef45c428ad1276d1bcda66bf2de00c1a",
@@ -9194,7 +9194,7 @@
       "observed_seconds": 1876.063416868,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p1-b": {
       "artifact_sha256": "2be668bd3ab0d7bde93fd54c4f6fe1b719cf49085172ed1f931e4c75f268ec9a",
@@ -9203,7 +9203,7 @@
       "observed_seconds": 1882.084071618,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p10": {
       "artifact_sha256": "0e57b7cbb0711afb9c94f6c6a0f96b7ae6a76c0fe826ad89b05ceee3f8c607ef",
@@ -9212,7 +9212,7 @@
       "observed_seconds": 1022.2105943329999,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p11": {
       "artifact_sha256": "68c728d67fe7ab40e6f81982674eb930dcf81dd6eeda9e74ec9309550a52fee8",
@@ -9221,7 +9221,7 @@
       "observed_seconds": 900.519990064,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p12": {
       "artifact_sha256": "e27f5b4743cbdf345e8b09baeb67c7e7ef6f9e13eccbf61075317c0acbe6b4b4",
@@ -9230,7 +9230,7 @@
       "observed_seconds": 1818.131701489,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p13": {
       "artifact_sha256": "2200ed9823f24a44c7d82e725eddeefa36b546298b1a3c170f5ee7635343b77d",
@@ -9239,7 +9239,7 @@
       "observed_seconds": 1466.790715947,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p14": {
       "artifact_sha256": "970a88cff65cabe7fd1f3237c1c0eb6a24bad43a60067ad7cc4eee40b573e51a",
@@ -9248,7 +9248,7 @@
       "observed_seconds": 1657.17555796,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p15": {
       "artifact_sha256": "a2f3c993db85f3e67a14349230fecda534acc334d0daea88de93fe77d2439b25",
@@ -9257,7 +9257,7 @@
       "observed_seconds": 1725.0519867990001,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p16": {
       "artifact_sha256": "88386f9efe91b7bbdea8ff83274ea7e216bf8c757e16be565ec0ee22041b8c10",
@@ -9266,7 +9266,7 @@
       "observed_seconds": 1335.916515038,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p17": {
       "artifact_sha256": "188592cb477e2638a961c4922b4760e975c08043655fe1b81db02725efaa83e0",
@@ -9275,7 +9275,7 @@
       "observed_seconds": 2364.8481857780002,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p18": {
       "artifact_sha256": "3f5b169fa37f4640427c61bbc2d06c57617335062c5ed7ed75fcd0ddc949148b",
@@ -9284,7 +9284,7 @@
       "observed_seconds": 877.934236982,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p19": {
       "artifact_sha256": "1d0b8fe9627c8849e75b6f5163eff7da5c9285b7345136ae0812f948fa5f884a",
@@ -9293,7 +9293,7 @@
       "observed_seconds": 294.223887781,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p2-a": {
       "artifact_sha256": "9b101745508d30f337957cbcacafa9ff6ead4ec672ee1dab90c2a271e30d29fc",
@@ -9302,7 +9302,7 @@
       "observed_seconds": 1423.5636284949999,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p2-b": {
       "artifact_sha256": "a035a113e788d59dba6f0c2489b0aaeb93de4a9d3a3e2fd3d1e647ac5076ab1d",
@@ -9311,7 +9311,7 @@
       "observed_seconds": 1608.5704622189999,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p20": {
       "artifact_sha256": "403433421edd4b440e37a387c17c8f73f6838ecedb82b7526effbce740333f20",
@@ -9320,7 +9320,7 @@
       "observed_seconds": 1110.005279731,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p21": {
       "artifact_sha256": "5f59a7093501e4fa6237069d6aee7daee5efc8984089388fd3f19cd60c4b4e36",
@@ -9329,7 +9329,7 @@
       "observed_seconds": 930.0172211419999,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p22": {
       "artifact_sha256": "d456c57251494947d82231e3675ec76d67e32431a0a4365f9b17c9e1848ca615",
@@ -9338,7 +9338,7 @@
       "observed_seconds": 833.948844415,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p23": {
       "artifact_sha256": "c4036d104af28b7569d8f3eb0846264fbeed2efb11aae9e11ab78ab017d3ab5c",
@@ -9347,7 +9347,7 @@
       "observed_seconds": 1322.625065227,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p3-a": {
       "artifact_sha256": "04ea990c9f07033f3d90f88be55e91ec1ed04ed929857bd340b0a558cb6344f5",
@@ -9356,7 +9356,7 @@
       "observed_seconds": 1137.6065359400002,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p3-b": {
       "artifact_sha256": "ccd43158c718831446d0fa312bd629a18a1be677690e13490603d60f64d44ef3",
@@ -9365,7 +9365,7 @@
       "observed_seconds": 969.99745496,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p4": {
       "artifact_sha256": "5f6f8802293c63c3fba142dd59ccf4ad5afa526aa0279eab23aa36c4356a1c81",
@@ -9374,7 +9374,7 @@
       "observed_seconds": 2152.519517002,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p5": {
       "artifact_sha256": "863f062ccda39930f3c394d3f2fd35550078528542f0c6a02ac12608ca98eefc",
@@ -9383,7 +9383,7 @@
       "observed_seconds": 1490.948967306,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p6": {
       "artifact_sha256": "c430e6987f6b687a35a82103276d49e6907cc7d12bdb276dcfb05d92785b7327",
@@ -9392,7 +9392,7 @@
       "observed_seconds": 1906.3410135939998,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p7": {
       "artifact_sha256": "962825fc9cb9604332e14777f5cbf885ce27468ad1c0b72ff19d04bb0664ac1e",
@@ -9401,7 +9401,7 @@
       "observed_seconds": 1644.847147855,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p8": {
       "artifact_sha256": "b523883f87116e828f9adee23f18ddfb83bd1369790e8ce89053edd733cd8e50",
@@ -9410,7 +9410,7 @@
       "observed_seconds": 1982.7918129230002,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-phase-evidence-p9": {
       "artifact_sha256": "d6f7b9336b8ba1811db872931f838ce1f43c13accb0d2e37869a224d175bff32",
@@ -9419,7 +9419,7 @@
       "observed_seconds": 1128.3182783109999,
       "observed_workers": 2,
       "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "timing_inputs_sha256": "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df"
+      "timing_inputs_sha256": "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc"
     },
     "consumer-repeat-extension": {
       "artifact_sha256": "e6fdf6e22a8df95cfd5db898ea757633dbbcfa18f742c11ba88650a53b662600",
@@ -10488,458 +10488,6 @@
     }
   },
   "timing_inputs": {
-    "08068fd39b9a18138e529de6f1b01773cb6103187a7ca1300ac0316c796872df": {
-      "assessments": {
-        "shared_inputs": {},
-        "target_sources": {}
-      },
-      "shared_inputs": {
-        ".config/dotnet-tools.json": "50249a8f3a7134b08b4409c485dfe67afb17910e5a2329bf65810c3338231244",
-        ".github/workflows/verifier-c5-mutation-companion.yml": "65e79f770be5824a96e885d7fac5c7e5d3fc9ffc79c24a577935f100d3e9c2a1",
-        ".github/workflows/verifier-c5-mutation.yml": "3a6f1076e67cc361eee9e393ec25300416c8ed8325fa82992397d5fd7d5d4bfb",
-        "Directory.Build.props": "da23174e8d1ba562fc1e5fe99518e2bc54473c4c48b7744b84da1232588b8cb1",
-        "Directory.Packages.props": "9b61ecb44bf2297db16699cbac097f4576ba34d0ae624edff4d34f1d48caca05",
-        "docs/operations/a01-runtime-limits.json": "246f5b871bbc1a07209998a2e162b2d1593de9146fb3cae5a613ac8709950437",
-        "global.json": "ab4eed8da9aaee0671a10b49fe4ff1b27b3341b264f317ee88785607c0711e9a",
-        "scenarios/A01/scenario.yaml": "00b54054031ec6f80e864616852e2a96ef817effeefa17556093bf11a900fcfc",
-        "scenarios/A02/scenario.yaml": "739b96191574afff8edd89edbb9b09452185d636afa6add915888de8c3e70493",
-        "scenarios/A03/scenario.yaml": "083e21240d442078d2c3383249a5539aa8fc309ee5697513656916005eddb7dc",
-        "scenarios/A04/scenario.yaml": "ffc06a71e84d2af3f1b27242643cec5b1e9a953f2b17e54b826d79ca0bdc4abd",
-        "scenarios/B01/scenario.yaml": "878bbbe969dbc9feedf54d4e935c1a5f994cdde28852ae628096a90654b60e64",
-        "scenarios/B03/scenario.yaml": "ccca55e7e270e1b2504e54d0535db4061195da8d1c32e26cd116d634fbc50841",
-        "scenarios/B04/scenario.yaml": "c894fde26a1e201940cdd67e6b299f13c8754a821bed3a1f14006aebbf93689c",
-        "scenarios/B05/scenario.yaml": "2856fcfdfab4e1bee32c407666fc3ebec4eaa3f8e9b73f888fc370add4dee406",
-        "scenarios/B06/scenario.yaml": "20698b93ae365ca2ff688a489c974356a495c6b51f7e03dc73545d0814209400",
-        "scenarios/B07/scenario.yaml": "637f850154562fa85d33b7e8d2d2bc1ec527ecbcf7be0a844f6b090d0de5f53d",
-        "scenarios/B08/scenario.yaml": "e4869d401bd366e8922043baa3bfa0a53a1fe1d406ee40f2077405bdc9b7bef4",
-        "scenarios/B10/scenario.yaml": "762b1a540e8975129652358b0c91bb8a8c867b007dae162b00b78ad2dcc8569c",
-        "scenarios/C01/scenario.yaml": "555cb0be7f37c6e5d6a6e94f899875f0616fcafca49be34fab4ad70fda59efd2",
-        "scenarios/C02/scenario.yaml": "200a034af95d3b69f3289c79e6f77f7d582ef6b063308b43cac4c2628598ebe3",
-        "scenarios/C03/scenario.yaml": "2b6da0fff85d6ebf124e30fa5d341d4d88d1db8b02b30b6d7a29422dca5e9e31",
-        "scenarios/C04/scenario.yaml": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9",
-        "scenarios/C06/scenario.yaml": "f24899c64177ec481d7cc4b14d4fb3f138319adceddab1bf0f0f71c8d2bbd83d",
-        "scenarios/C08/scenario.yaml": "061416216f9acbac792d61f85df0d5be90043b67e1bb4fdddc055bac5fcfcd47",
-        "scenarios/C10/scenario.yaml": "d72b4ab55fb1c05b7ef3312ced62e2ae95a65903a8c9266bda785fcf5647d290",
-        "scenarios/C12/scenario.yaml": "32dc43a8a5166ad9de7823164d17345b313fe26ff7948ba67e75e1c94013c561",
-        "scenarios/C18/scenario.yaml": "46a8156d23528db53064f69ac3a201ff4411f26a586a34c3f6003108ff427f72",
-        "scenarios/E01/scenario.yaml": "75d3810adbafd61b7cda676842cef70f86532c88e88516a78c1bcb2854533c07",
-        "scenarios/F04/scenario.yaml": "11409c59fd070b08473522d80ccee73a0c76fc9d83e0d4d79d2e2104ac9ceedb",
-        "scenarios/F06/scenario.yaml": "3ca313515ec897c487a71c86e7e6bb2d3dbfdc6c63577726929b3509428133b0",
-        "scenarios/profiles/b10-timeout.yaml": "39daef3f0b5df87fd8de5efc17304d249bc6eb1df281e76686bf0d637d0ee802",
-        "scenarios/profiles/c01-consumer.yaml": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02",
-        "scenarios/profiles/c03-consumer.yaml": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65",
-        "scenarios/profiles/c04-consumer.yaml": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b",
-        "scenarios/profiles/c07-consumer.yaml": "0316298385b47b12dea10858cc3545e6efdc31438f8f6000519149f30ffb51fc",
-        "scenarios/profiles/saturation-ramp.yaml": "20627a8282fd81730867fb2d10bca8a6d4198cb59d6dc70aab8eebd22528c215",
-        "src/Parchwell.Enrichment/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
-        "src/Parchwell.Kafka/Authentication/IKafkaTokenProvider.cs": "ac09c1464f9df6c704dd70a9e56ce8a35377abe51c30339dc4568802f6081325",
-        "src/Parchwell.Kafka/Authentication/IObservedKafkaTokenProvider.cs": "7ac8afe8bc16f35d2a8c60e0fc6bdf0758463b9fd9bec58ac0ede4f1350c8862",
-        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationConfiguration.cs": "70a441daf0648bd73b6c632a37396d762808ac9c1346115d3b943386c874ec17",
-        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationFactory.cs": "c723338944cd92593386c869c915dc894c093c097575aeba718105eb556c63c1",
-        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationFailure.cs": "ade2e461ed1abb1533f2853288731011048b8e8080a0e66678823316040883cd",
-        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationIdentity.cs": "8a59b91bf696fe38e5be37322afd3dc05134df049c134193bc93458a9f906773",
-        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationLifecycleObservation.cs": "857f1027a09344c0bfc371c293fcd241dc398c865d4838fac7b4d4540bda8296",
-        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationMetrics.cs": "6b4b6366028f3e0e7982a856384a38c762d887eab166f816f4d1df4390ffe56f",
-        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationServiceCollectionExtensions.cs": "c5c1cbc9bb588d52cf040b86ad9b389fa2cbbadb8246ce8c76834cbe1fb45902",
-        "src/Parchwell.Kafka/Authentication/KafkaOAuthBearerSession.cs": "82f91ef61374177bd31bae7606bfcee687ca01b8761d4354947c1d140b2fecf1",
-        "src/Parchwell.Kafka/Authentication/KafkaWorkloadIdentityOptions.cs": "4269992f4f9262a00fd77f09daa8d328480bbc7314f0849a21b8366382e848f8",
-        "src/Parchwell.Kafka/Authentication/KafkaWorkloadIdentityOptionsValidator.cs": "715c1cd555c3c63f0523565e5831cfe74912cbb98ff009f932bbdbe2fd7c28ec",
-        "src/Parchwell.Kafka/Authentication/ProjectedTokenFileObserver.cs": "35fc8d2908d4c15cdac6a9a7e6896ba3ee30ae38a8f5c1fdfc65305954686c6c",
-        "src/Parchwell.Kafka/Authentication/ProjectedTokenPathResolver.cs": "83a4ba4f5a090c1e990e5c31ca274cee3d517c01a0d25a63c5f3c2bdfa098574",
-        "src/Parchwell.Kafka/Authentication/WorkloadIdentityTokenProvider.cs": "b5a0897b450a8b91b38a2faaaba9b60b3f84de2aa3b037da183ffac5b84f4655",
-        "src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs": "a1395a1ab548ec97c42a04af73051987da114bc921d08babc2a2d6a91fe51420",
-        "src/Parchwell.Kafka/Configuration/FrozenInventory.cs": "5416a103a29c8f8e65581e734bf499510c543446f7a20575c3763262ea9f5619",
-        "src/Parchwell.Kafka/Configuration/KafkaBaseline.cs": "e8a1de90b0742b2de9ecd15dde1e38337022b0d79cfa9f31a341c19f7c054982",
-        "src/Parchwell.Kafka/Configuration/KafkaBaselineOptions.cs": "17994d170d095cc2f583234189fb58abbe8a87e3d924f2cee84494524c3a64b1",
-        "src/Parchwell.Kafka/Configuration/KafkaBaselineOptionsValidator.cs": "eadbd4b70b42611cebe5daeb36f458f538e504ffeb97b94dc8014b1606a1092d",
-        "src/Parchwell.Kafka/Configuration/KafkaClientRole.cs": "fc8b0772bba663ee627dc9aba0152737b29b1a8633fc2d759e1db9ea90ae8953",
-        "src/Parchwell.Kafka/Configuration/KafkaConfigurationFactory.cs": "3a075caeb23a21cd84cc57632e7dd35ceae9952121f0e5fcd02482040c07a0e3",
-        "src/Parchwell.Kafka/Configuration/KafkaRequiredInput.cs": "0cf52b4ba6e6947583b2f4786b01ce2cd1baaa457210a3f8597d05f964d65ddb",
-        "src/Parchwell.Kafka/Configuration/KafkaRoleRegistration.cs": "0c484f79729d905350feceb54fa5225f7e63b8783d18957d546417fd5a34e846",
-        "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": "7f0743b1691f4f7595892c1b308a6bd1259cdf57bed22f215344cfbb7337e415",
-        "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideValueKind.cs": "7a4bc90b98d2a0e7defae8650f3ebe283e4f630d6891346525cc34f5a799df4f",
-        "src/Parchwell.Kafka/Configuration/KafkaServiceCollectionExtensions.cs": "221e5d692b5bf1e0e820b405a797bf1f30337fc8c9465645f6cc27db6bb37072",
-        "src/Parchwell.Kafka/Configuration/KafkaSettingDefinition.cs": "055c11dbab67403e2a06fbeb4f71e8840b8690bf7b5226596a9752a06d78bc6d",
-        "src/Parchwell.Kafka/Configuration/KafkaSettingDisposition.cs": "eba8f58bf6e32353c9ef9ddd694c66b168e298a9a6ea1b72ca90500345c9e043",
-        "src/Parchwell.Kafka/Configuration/KafkaSettingKeys.cs": "abd90edc2d89aea517ea50a1b914a3cf7cb3946c9405ad0f1465536d82c898eb",
-        "src/Parchwell.Kafka/Configuration/KafkaSettingMetadata.cs": "021ec6d57d49d9e2e71729b085c14b6bfa5e53a93293a12f64c6d322205c3fa0",
-        "src/Parchwell.Kafka/Configuration/KafkaSettingSource.cs": "f3cae18c354ff2018614a1f9422bc36bf914cf7d2916c4f7cb478c4bd74d101c",
-        "src/Parchwell.Kafka/Parchwell.Kafka.csproj": "d2e21020adf42f67b06bf5033335afb6233638cab9a6e9445bded30062788484",
-        "src/Parchwell.Kafka/Properties/AssemblyInfo.cs": "4ccad28f774ce15722c8e82708237331c4e2c8820d8768be83375346a297fcae",
-        "src/Parchwell.Kafka/Statistics/IKafkaNativeMonitoringStore.cs": "2710df9ce00117075d346d9726a0b4f2068603b26a7c98c7c5bb3859e3a6f04c",
-        "src/Parchwell.Kafka/Statistics/IKafkaStatisticsEvidenceSink.cs": "28f2951695f500cdf06bf7e8fc9db484616c4ec451ce65aae7e863f3e6a8ae19",
-        "src/Parchwell.Kafka/Statistics/KafkaBrokerStatistics.cs": "371903009a832a327cb8acdeee5c27b817686182bff6f480381e44b0eef01adf",
-        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricCatalogue.cs": "10c182835956ad85316caccfded68e7f643f92e5d49c34b95b4331ebf452614a",
-        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricParser.cs": "6b8370d5d838e6691e399640c2f033575033ca9fe23cc6750555a4211221a340",
-        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricProjection.cs": "e36c2c08e397e72243fcd9d84dc1270b6526ea8b51d3eead5ff09a9360752def",
-        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricState.cs": "e51f3d85dacf1b953ab6de064ef60b8cc8e0e24b4705739f7f05c592f3073039",
-        "src/Parchwell.Kafka/Statistics/KafkaNativeMonitoringCapture.cs": "2c0d14face9ff856cfbf88d3bca6d0023647b3533fa743739f8f023cdfe87352",
-        "src/Parchwell.Kafka/Statistics/KafkaNativeMonitoringOptions.cs": "a78620d18c20097cca22a16f8991e8566f5a5a64349f00379c1ca067a002fd03",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsBridgeFactory.cs": "d708a7be90890a2065132693456c3c817f4ef2bbd08aea046e80b7e9bbd50143",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsCompletion.cs": "229ced2c2bc03d275d5fcbb8f4b698abbb20328e45d0f8aea1dc7e08349508fe",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsDiagnostic.cs": "fa6685f3e17c6beca4467dcc2f5622f85937f28a15def0388bd0d98ea86bde3a",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsIdentity.cs": "eac73d15879541de0e0e540aae00823ef7043b9ea4afd8b015affafc4ad7c0e2",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsMetrics.cs": "2fc513da909f34e45d5786723da4d21741dda81b9050446c50d4720654eab038",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsMonitoringStatus.cs": "0d630f447685cf575e780350cb697143cd250c3bb13a44336c1eb2f50d455505",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsOptions.cs": "d13b61ef181795e251d6ea4feb7e03db83344d097ad29b5d9c4df5c986d49e75",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsParser.cs": "53f8792b9985397c74091d22c85b1b2da627ec03b0f7c8fb6d97ae88521763af",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsReport.cs": "9d5528dab7dd12a509e221c19b63f25e2b825d2b762eea5d2f568578a26f3eb1",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsServiceCollectionExtensions.cs": "12b010c131c3867054127b9b1b1d8945c98d484f134c09b3a98b68e38df81cd6",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": "1288e8f5655c5797fc0f959be40d370846ee5b47b184142063b641068b9d4908",
-        "src/Parchwell.Kafka/Statistics/KafkaStatisticsSnapshot.cs": "70237ee71214b6ba2881081ca750b50a1e033835cc12293f6aad9fa46467c0f2",
-        "src/Parchwell.Kafka/Statistics/KafkaWindowStatistics.cs": "4441980563ca945a5a6a4b39c02afb9adf28ec58a37e789da80c9e01f302b49b",
-        "src/Parchwell.Kafka/Telemetry/ParchwellTelemetryOptions.cs": "bb515629199189d2ea4be682c395fa80ddc42c315f1c5e4bbde4d32dbfa6f576",
-        "src/Parchwell.Kafka/Telemetry/ParchwellTelemetryServiceCollectionExtensions.cs": "112270d3cd426c8f091cd10d776c1635f71d41d7712742d2fba8cd777164d991",
-        "src/Parchwell.Kafka/Telemetry/ParchwellTelemetrySources.cs": "2fd20d5f737c0d476427535d8a6c90a4aa97c81ab45b267ab882a64341d4fbcc",
-        "src/Parchwell.Kafka/packages.lock.json": "c59708b937db00f9e3aec0ef5a7fde689a6218645a4158fb49d6a5bddc717f98",
-        "src/Parchwell.LoadGen/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
-        "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
-        "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
-        "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-        "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856",
-        "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
-        "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
-        "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
-        "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1",
-        "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
-        "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
-        "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
-        "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "1ca197c92283c960c0dc30084caec8cb96d33993468140315028f5ffa9ab2ed6",
-        "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "6d64f24a6e063d98531b7d819521e2be5250bb2c2e4c46ef5ecd5fc536525a49",
-        "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0397b71d9bf22327ee0d4babf6360dad31cda60d286c69a3b3747c12f5cb8acc",
-        "src/Parchwell.Scenarios/Loading/SingleActionDefinitionReader.cs": "6398490b00cb855877de3a53437d348468327e0d66c5a85d6400c492dc8f0958",
-        "src/Parchwell.Scenarios/Loading/YamlInput.cs": "5d71b5c818ded0211f2eb841d65954e970ac6655d8ed9305b1d30d73528be79a",
-        "src/Parchwell.Scenarios/Parchwell.Scenarios.csproj": "2430b704445cd856081232b12b34bdd40edca0c8d4602ba130497a8bcc522f8e",
-        "src/Parchwell.Scenarios/Properties/AssemblyInfo.cs": "7f00132f475aaacbda4e45214cf7b25e577b9b183f61ff9b6c42460beb022f53",
-        "src/Parchwell.Scenarios/Resolution/ScenarioResolver.cs": "bf7a89e93d59e276c0827e9f41ab3f238f8623859182765f7266211169ebb827",
-        "src/Parchwell.Scenarios/ScenarioServiceCollectionExtensions.cs": "549ad00e7882df296c8110016f6b4d4c7a1ffb3e72730362f1d079276f40155b",
-        "src/Parchwell.Scenarios/packages.lock.json": "dfa542e0f44824734c5a13615d1afbdc34a69da040edaeb9d9bec9e7a16533b4",
-        "src/Parchwell.Verifier/AssemblyInfo.cs": "6e4b9fa6a51796a8cfbf259852e73263bf241b124c1cd504344c023f2a392978",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "2eff3445664bfb9a837c6ad9c5518826b79dcc08b25fdc94046087c5a7c6a3c2",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "57ee6171049a26bc1f7d8eb86c222bd094d217ce10eeafe5bc754424e751213d",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "78878bc3c6e5d4fff5ee346c55e4c200eb6cc616094188cb0bbe6c11280d8ab7",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerRecordLimits.cs": "7e772a07fcc98dc19a3524d82f7e3bd37467009d7f46fa9b05b503311d78a16c",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "d059ef52fdf50614d258b4c148695b620cefa1b0a909415dd6624d68e453cb35",
-        "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": "52b8310eeaf6ba86cdc8bc2418cb9add8709384c72d9f6498638508161b3b398",
-        "src/Parchwell.Verifier/Common/Contracts/CheckAssessment.cs": "954935825eb8acf1f92c912c19afdbc0e140b272504d63d2c71fcc4b4e193edc",
-        "src/Parchwell.Verifier/Common/Contracts/RunIdentity.cs": "53b552ed4a123fbcb128a20715225a4efc778e464df52e2fb951bd4bf76cd019",
-        "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaSession.cs": "77aa05942c72fd527ad74685c011dbddc7d1a60494b464a7990f8c7eeb3d523a",
-        "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaSessionFactory.cs": "ba6d6b90e29f8176890a2e9b76656628e15ff81dd51d5e115dd5c03b7907b530",
-        "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaTokenProvider.cs": "ece4f51e384b5e83bc913d3cefe08ac542b5480e0e223e251deec103723f36d2",
-        "src/Parchwell.Verifier/Common/NativeMonitoring/BlobNativeMonitoringStore.cs": "e6a6f4f8f9ac2f8c050a63c7e4867d353cdef75424f2914918c80f7c54444ab5",
-        "src/Parchwell.Verifier/Common/Phase/B10SweepEvidence.cs": "e5a4fb09fc63ec53cbb08694d3d38b3d26b59377d894505aad238ee45b356b80",
-        "src/Parchwell.Verifier/Common/Phase/PhaseIdentity.cs": "f9a5baf696556088f72d8891a8da83348eb72a4fa944c5d7c61b3c4d6d06941b",
-        "src/Parchwell.Verifier/Common/Phase/PhasePaths.cs": "4d22f738676b82048a4b1b9feccfeceb01427a2802c1e6f147102861551e93c1",
-        "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": "dbeb2e6b6469882de0a61c172bed66aa356a37303bb5f2e82860528991a05a96",
-        "src/Parchwell.Verifier/Common/Phase/ProducerRegistration.cs": "2a4dda01365845fd94ae48aa3d77f0561e6aebf81957a5b26c530571855b3068",
-        "src/Parchwell.Verifier/Common/Results/B10ProducerObservationsCodec.cs": "173cec5ddafd634b54270548fd8b7127ff12f6c1d8ae3c6bd1d9831f4dc998ff",
-        "src/Parchwell.Verifier/Common/Results/VerifierResult.cs": "f7015c332757eddc2522a1f443bb2e299ef149fa165441cff5bb82b1f097e298",
-        "src/Parchwell.Verifier/Common/Scenario/FileSystemScenarioSource.cs": "eba56bc542517e3f609c496dbf8de16b3a873cec79144047afadcc0e4da56373",
-        "src/Parchwell.Verifier/Common/Serialization/DeploymentJson.cs": "a4063de459234656d6d250b1a5e57fca959bb7ae8e52446286dac2f483704dec",
-        "src/Parchwell.Verifier/Common/Serialization/StrictJson.cs": "0db8159e387ecb3466c1cda72dcd129974740f78faa42542b0aff0fb97bfad4d",
-        "src/Parchwell.Verifier/Common/SingleAction/SingleActionLimits.cs": "8bed22307d3b3c144cc93745bb5aa3e9f63b44b1b759250005be01f4dc77b968",
-        "src/Parchwell.Verifier/Common/SingleAction/SingleActionWire.cs": "171c02eb80722e38056c304b1ab149dc6a9431289dc2acdf0e0bad3b4f1b5158",
-        "src/Parchwell.Verifier/Common/Storage/BlobProducerArtifactStore.cs": "e820f20ad43a2d85a5958ff7f01b31a223fdb25b35e5253a828374f2a479d56e",
-        "src/Parchwell.Verifier/Common/Storage/BlobVerifierArtifactStore.cs": "02f27feb7551ebdab83b33e5465af160c90f63cc24a29a24e1e6b79b7ce8494c",
-        "src/Parchwell.Verifier/Common/Storage/ICompletionReceiptPublisher.cs": "5a633d5c492d30139cf2ae2b520f6bb593cd957082f086be1b6866fe5885a662",
-        "src/Parchwell.Verifier/Common/Storage/IProducerArtifactStore.cs": "989abefbbc37d6fc769d8756e88b6a70244b23fa7b8767e4c77a1f321c538452",
-        "src/Parchwell.Verifier/Common/Storage/IVerifierArtifactStore.cs": "260b2f7d7013771a89216e6bed987eab4b5de474b98f2cb82e5b4c6c0fa5fa4f",
-        "src/Parchwell.Verifier/Common/Window/BrokerInventory.cs": "4dd0d92e52227a27a0bee068216ab5780457afd2044aff0193923c563d257964",
-        "src/Parchwell.Verifier/Common/Window/BrokerInventoryReader.cs": "84fad19b214dab36bf40dd9b318f6b9bfb3b8a34aaf1105eeddea41a6b632edf",
-        "src/Parchwell.Verifier/Common/Window/StartLineNote.cs": "249dca8c9c1ce896f9275a7c2766eeb788805a8a5bfa3ec8738baf45cd25a0aa",
-        "src/Parchwell.Verifier/Common/Window/StartLineNoteCodec.cs": "50183e73c15874dfec6785f00bdfb2852c78a9536583bfdd7b2f4d52ca85118f",
-        "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
-        "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "e35e56943e28a70db4e5db2ed0296cae527977af65743a2b9558216988a3fad8",
-        "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
-        "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "34ef82ed4df882e9e4970f0e936b5d056d9b0c69d7519b2afcb4e8d52017dd7b",
-        "src/Parchwell.Verifier/ProbeGate/IProbeGateFileStore.cs": "7b0b302f3603dee035bb377eabc59d5a6299d3e96764df7a41b1e154789d3f0b",
-        "src/Parchwell.Verifier/ProbeGate/LocalProbeGateFileStore.cs": "2e24e4d97767d598f227bc71ceb369351535668e9008f0b21dd61b6e45a03e1a",
-        "src/Parchwell.Verifier/ProbeGate/ProbeGateEvaluator.cs": "f86cf11307e7e80c11733b391a764b72b6611a2482bc4db1774a9465ebba2d5e",
-        "src/Parchwell.Verifier/ProbeGate/ProbeGateHandler.cs": "6a4872672703e12d6368a8e027b7fe8accf38630731da74fa610b21d9b0ae939",
-        "src/Parchwell.Verifier/ProbeGate/ProbeGateRequest.cs": "e3199ed7633543e25d1a4b2c8d4fa839382035eb750f24b57dadb6b4ff2049f2",
-        "src/Parchwell.Verifier/ProbeGate/ProbeGateResult.cs": "26f62dc09a9af721e47df90a353e638cf117aa52cf9e05da726876c4bc310fc6",
-        "src/Parchwell.Verifier/Program.cs": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e",
-        "src/Parchwell.Verifier/StartLine/B10SweepLineHandler.cs": "0ec9027a631af6f0646b4fbe5079580f22b71c69f2939a9be1bffd55a0a09caf",
-        "src/Parchwell.Verifier/StartLine/BrokerInventoryCodec.cs": "4d3095eba706234f73739afb2c6b4b5d4b4a67b3a42e619b4f3476c0c1092041",
-        "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": "d9b11257f06b305d3397a3899af365ee18c1038b577d72ca9667bbed03e285d7",
-        "src/Parchwell.Verifier/VerifierCompletionState.cs": "87bb1a0cf9c156777c5cab123dd09e8a95b494e9040954797b68ee37010a6ad6",
-        "src/Parchwell.Verifier/VerifierHostOptions.cs": "cb4c7b60959b104e5ad172b60737bfba27a9292b3d3ca7e4bcc291395868ebf0",
-        "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": "b14261224cbf556183d463d249a97a2946415be62e211b894816e5c7ff66549b",
-        "src/Parchwell.Verifier/VerifierWorker.cs": "1ad54c9ff68f5cc35a28076cfd075098c0521854074db7107bdc282f4e3a47cc",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptDiagnostics.cs": "a3c787c0101ead81ceef9099d4af2f482a10d9740a818bb5d23ff8e4fa5ab146",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptEvidenceCodec.cs": "0645267ceaffa9a173fdaaf3d29c73ac72e78f856d8e75d45a01b32899a6d9cf",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptEvidenceReader.cs": "bdfddc4c2acf7f1227ba861f75e6361a5350ba3ab74ec5e803cb936ffed643e3",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptGuard.cs": "11a37566cb8f4e7f89b44ca62053aabeca104c3981d0f910119ff03bfd38c125",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptGuardConfiguration.cs": "4d197708fe9ad8f1f71bb9c1b92c0d904cbe3b6a7ffdc3487996bdde73b52df0",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptReconciliation.cs": "d500af3b52e6ca9f056a4ea3a95ad0d629a475124cad2c96f1d48f0828349db8",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/B10AbruptVerifyHandler.cs": "af7d9093b4595018b52d1b4bc8b2befe72fa9815ede03e6a4cb1d9b07fec9ce6",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/EarlierRepeatEvidenceReader.cs": "312865b5fb2ec95761dc8fbacc041ebeab94571dd5f18d459e19187123d02c34",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/StartLineEvidenceReader.cs": "04640f3fcbd6352a54a2f01ced057e50eb3ff3ec1c433cfaaf9a34796f68baa9",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/TimeoutEvidenceReader.cs": "caf53bdabf6c8e58a4400d35b7a1878449485ee5823246147a83eaec9a7d0c18",
-        "src/Parchwell.Verifier/VerifyRun/Abrupt/TimeoutPublicationAcceptance.cs": "4dc3b713a8d890e7bfaece31c693b6722a7362859b8d94c71905af00ebfafabe",
-        "src/Parchwell.Verifier/VerifyRun/B04/B04EvidenceRecorder.cs": "1fd4571c9d4e33df692115e7c36ea5fff253a1aef35dabfec967266ee18bcfa6",
-        "src/Parchwell.Verifier/VerifyRun/B10LateObservationDiagnostics.cs": "79e54486c7f8a9d1983563a7e46caa6f93994a2a67ea3d4c6850733408078210",
-        "src/Parchwell.Verifier/VerifyRun/Configuration/RegisteredProducerConfigurationResolver.cs": "6b5040db8285f7ebf9ee12a553c0644e4bcd5e431634d8a32373f99f5a002b7d",
-        "src/Parchwell.Verifier/VerifyRun/Consumer/IRepeatResultExtension.cs": "a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b",
-        "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerCommittedOffsetReader.cs": "f8e28f746f4af593d1cc6cd62409ce669bbcfec03f03b3a3c9183b3828e8855e",
-        "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerOffsetRead.cs": "cfadc39c9393d8c6c78f7a920490b17f6f5c29d220d44b67b0b88c580f2691fc",
-        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationJudgeHandler.cs": "7d9329fec7609b5238f7f01f65d15948bdb52ad5cca44abb97c80c9e460c529f",
-        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationJudgeHost.cs": "e36235d5999d47a7966e71f56c61d1505232cb3232b88e0fed2cf9a123466462",
-        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationJudgeOptions.cs": "30ebf6c5e0f8674d29ba1ecd2c00ef71adbd8528c43db53445ebd1246bc7a11d",
-        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationWire.cs": "53c9a12513a324c9a28233a0b8e7d067f1ce27da378006dd25ed99a8cb34da0c",
-        "src/Parchwell.Verifier/VerifyRun/Input/ArtifactIndexReader.cs": "47ea5d201901581f238987150704432044096e3bdc4af10c963a1ab60c76985e",
-        "src/Parchwell.Verifier/VerifyRun/Input/CapturedArtifacts.cs": "fd73f098b907f227de04ba43b67cf6842842e7b92d3438558925b6a3968ba1a9",
-        "src/Parchwell.Verifier/VerifyRun/Input/CapturedEvidenceReader.cs": "d185b76fd498532fcf33985abf5cb6be972cb8d342d3ed1f1a37b006c4a5393f",
-        "src/Parchwell.Verifier/VerifyRun/Input/ConsumedRecord.cs": "67b6524ddd818d1a5e7f2142313407cc99f6a85977ded99860846478a43464d3",
-        "src/Parchwell.Verifier/VerifyRun/Input/LedgerReader.cs": "9a0652de60a50e2a33bfa51c121d9be735256d435204742ec10e8399409a8905",
-        "src/Parchwell.Verifier/VerifyRun/Input/ManifestReader.cs": "de7085d4e73a312ae8e4d75e44d71d91cc8963078794a14493e084b1113df8b5",
-        "src/Parchwell.Verifier/VerifyRun/Input/NativeStatisticsReader.cs": "3b7278ed1d948d269534b63ac1de254ce184d005d958f3939adf6284d1f9abb4",
-        "src/Parchwell.Verifier/VerifyRun/Judgement/B10OneProducerChecks.cs": "0fec291c542db3dc4760f2822e644669831da5e8f054497f513097fae3b46e64",
-        "src/Parchwell.Verifier/VerifyRun/Judgement/BookkeepingChecks.cs": "286e35ff4129f589fd5d97344db34bd49de77774421fc0744a6c4b72996138c4",
-        "src/Parchwell.Verifier/VerifyRun/Judgement/BrokerCountRecorder.cs": "9518932dbfbb1896d76c850fbe60fc161b121037561b2a43fc56c55c20b48108",
-        "src/Parchwell.Verifier/VerifyRun/Judgement/ConfigurationFidelityCheck.cs": "b832a639de1e053a5abeefc0c6f48aa27b99dba4420593f1cf542adea72ad2d4",
-        "src/Parchwell.Verifier/VerifyRun/Judgement/LateWriteChecks.cs": "d40a9a5209ac476798d19f7af8cb33cfcb685a55fc5ec3dc41ae34eaaf6621b9",
-        "src/Parchwell.Verifier/VerifyRun/Judgement/RunJudgement.cs": "723139f45dac31ef63a44040180459bb7f5b3814a17a6e68d5d880b2291a013d",
-        "src/Parchwell.Verifier/VerifyRun/Judgement/StatisticsChecks.cs": "e5ada0f0548be096ffe3dccb5a9f84c9597e12a84f007be9fa20658c383756d9",
-        "src/Parchwell.Verifier/VerifyRun/Publication/DiagnosticPublicationReader.cs": "fd8745d244e0e04d4d5ac843163d3334e6d2b99d6a6c60e2581523d8a81260e0",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Candidate.cs": "2fa5346b8ef8800ddc70e447ec3d89554bf2c7d29e6bb1c58a3004855c5d99a8",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "aee2a473313198d9930a94cb23263558c79c6449d9aa15a293ebe6af08689a37",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Host.cs": "4f8034abe31f52c3e1c8a419e43f074867f54b21ac480b1c202f2ad14d8b743f",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": "9f56f28aa82981bbfbd1120c0ecd96ace3c8d3b31d6a4d3a6713b23b4cfaca2b",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": "d6de5dcd71f09f4f29fcd36caf83f32c80e259d51e0b0433729e3489c2811d58",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "641817e4563801d95cc6f95ad3f167db27e0331fb7b4b7d3a417957c250f9597",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidate.cs": "70d99b2aa0d3a57d6a80a1e79be7d0be20c142e1fadfe26034ae90615e9594c1",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidateCodec.cs": "7a32874f9c4bfad3447116158bec46e8225f683eccbc5ebc12deba338ee6b529",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": "5e1169f92d57ff78587f9e20f1b1a2f6750bbae673a1b80721fd77d830a12dda",
-        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionScenarioResolver.cs": "3c3ee661f083232f05a4bd4d4dad2eb870c7f1cb6a57b1f9537e6cb022bbb77e",
-        "src/Parchwell.Verifier/VerifyRun/Storage/BlobLedgerArtifactSource.cs": "33a412d197586445cb00f9a9b19e2d3efd91cac8727df96cc313296109402957",
-        "src/Parchwell.Verifier/VerifyRun/Storage/ILedgerArtifactSource.cs": "fe80ebf52231a21f79bfe34530dfd8faa4400e5f4c3108c764c10403c2dd7c78",
-        "src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs": "9eb1de5a59d38500fc2c173f6dcd63771cbf914965969729a94a1243e4270179",
-        "src/Parchwell.Verifier/VerifyRun/Window/ConsumedRecordBudget.cs": "7d7376af1ca61985e716fd949159b3218fcee967cfd22c4278104e368747f1b8",
-        "src/Parchwell.Verifier/VerifyRun/Window/MessageIdentityReader.cs": "b2012594b326ea2afd577d123867af37e0078e0f1da961a9dda5d2555aaefcca",
-        "src/Parchwell.Verifier/VerifyRun/Window/RunWindow.cs": "87d5e8057535d0a2895d19c0a45fdc90df491787869ade1dfb08a2c6c0695c98",
-        "src/Parchwell.Verifier/VerifyRun/Window/WindowConsumer.cs": "a0eb99569dfaf7389399d6b293ad46743ab6780fb84d5e1d048b2ed04dcb9e21",
-        "src/Parchwell.Verifier/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
-        "tests/Parchwell.ArchitectureTests/packages.lock.json": "34a6ea41cfff3aef85ef7748fd20fdac0a8480a53d1047c34de5683fd927ecfe",
-        "tests/Parchwell.Enrichment.Tests/packages.lock.json": "1378e0c4323a993d167d1fd3d3c30b65539d46bcdf8e1fd352622da80c9e7e8a",
-        "tests/Parchwell.Kafka.Tests/packages.lock.json": "55d6914e6eeaeb987f0db833e3366f57820aa0b8ff3411660828c90131ef0327",
-        "tests/Parchwell.LoadGen.Tests/packages.lock.json": "d15af1ddbb1f8fad55a20f7804e4c849cd03028c2de09df424b3b72e4c5bd26d",
-        "tests/Parchwell.Scenarios.Tests/packages.lock.json": "be591ff559bdfccfb49704ebaa0a726650b5e7ad31346b5d77e88f7d046181f4",
-        "tests/Parchwell.Verifier.Tests/A01/A01C3EvidenceRecorderTests.cs": "cf850b729c3889a7d6e1ddfde08d3ffd2411126973df581f04690d4ecd0d7e15",
-        "tests/Parchwell.Verifier.Tests/A01/A01EvidenceRecorderTests.cs": "87f2be41c3a1b95ad17fb1cbe375d4fc18e4fda8597da07d3a22e9a6a9f60e04",
-        "tests/Parchwell.Verifier.Tests/A01/WorkloadRecorderTests.cs": "e4555eeba7bee230f47f4e1ddb97338d81bf9fee640db453a082db3fac198e43",
-        "tests/Parchwell.Verifier.Tests/B04/B04EvidenceRecorderTests.cs": "a2cca43cd9a7b5a7affde0597fdfa4f3e85e4d8a2a876d132492f47174d3f741",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/B10SweepHandlerTests.cs": "fbfb2cb1b669dcf0e5c65aeb2f26ec4dbb8221ca983058555b1f2333ae965d57",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumedMetadataCaptureTests.cs": "927ef2bf865ff0d1aa37eb6d5f683605e91625529a7bcccdae7bcd20d0481cfd",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumedRecordBudgetTests.cs": "e73e15bc016dba119acfd117ad833426ac4126f1bac7bfa59a62d9ccf650e37c",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumerArtifactTests.cs": "e72280e0a153957e5a0f3da3b232d6ad7fc08a5f89081946af05569301017899",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumerRecordNameTests.cs": "3599d7853e1803c06106f6b0c29ebcf16811687c330f94aa0600d80332d5df4b",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ProbeGateHostTests.cs": "0f233781b360938a2f3612fb89172aa4dce6e14e08b2a7ef30fcb84b8d405f8a",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ProbeV2StatisticsBudgetTests.cs": "3fb6a511c0bc5aef8b16c41d960b8def757e242facb891d81181e0308c985579",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifierKafkaTokenProviderRetryTests.cs": "de1964b4ce15aadbaa5c9cc1a206e147ca5ffebc5117b89c6a5a9e9d762b339d",
-        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifyInputCapacityTests.cs": "3d18f76238ce406b8e4c46c9b949ef1dfec4a8da574927d914d14ced0de5e128",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerArtifactTests.cs": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": "c2aecccb15fc0132729bc6ad118dbba1bf55e7120603faac254fd4aff2de79fb",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerHeartbeatJudgementTests.cs": "b6b03564aad4dbf3a85875756804a051b8253b77e3773495225a0aca43b2babc",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerHeldSetBoundaryTests.cs": "14cf1137a57b7133348d8b70deab5bb94ef2d9fc6bcc3fa032c97f2d073cd27a",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": "1c8b07c9e3a7e957c9ec30ee2fae88cf3126ea24a06f2d88ea1cc561a4514618",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerIoBoundaryTests.cs": "f6398f1657e628057c9d27182cb4575158299e67d99110ffe036fa261c518e3f",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerJudgementFixture.cs": "6f508fa7a0ca17e66d10f32ae15cefb2ed19a67162c4dcfc9847509b1f2294db",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerJudgementTests.cs": "1e1d549b0d772e57aa0c3eea342ae40ec12b0ac3c50239c076ca5c4ea27b008b",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerMembershipTests.cs": "e8c6f1db046d51fd238fcbd14090e81cb57b6432bc2dae440978315c16ce7c3e",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerNumericBoundaryTests.cs": "e2947d57cea08d8cf59a1c3274869673dbbf2506436e45e8f858ab16dca9132e",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": "c02b668bd4458d252fe0e35188548d397fc6519cee56bd0db1f6f2a95b20ebbc",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRegistrationPathTests.cs": "475284527c17705e17ee53f53c698a625bbfcb68199fe13d8d40f9ce469d7fb7",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSnapshotBoundaryTests.cs": "0ce940f1d58a7069cfa48b2cf251b4c3f3bd4ebd912c282a5d23e7cbd6c06a43",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSnapshotFrontierTests.cs": "4148454c116657817051f198c709667864cfec4cc77700d541004423352affd8",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": "737ed349ef41b3c8e87e47fb5ece955771836387a317911366139c5b0c257588",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": "dae90ae6e0d9d06e8cbf638d6c64f77390dad03a7e5a64a261bcd3b8707f62ef",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": "e3572bcce293104ba58e0f47e6c07e346da067c246abd61bfa5da38b316bbd9e",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23",
-        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": "3eb6be4374b4b9b7a4f724cd95d8a5d09a3bf3c885f1478c1879cbe0b71fe1a9",
-        "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "6d203d7a78432ed08747d70ae09654da23968c7f0ac6b3aece91c310a0d7d408",
-        "tests/Parchwell.Verifier.Tests/Consumer/IntegrationB04BaseFixtures.cs": "99592df6b0f7ff05dda41faa8d3cb3f1f6eb6b0a83d183af0512f0cb0ceb8d02",
-        "tests/Parchwell.Verifier.Tests/Consumer/IntegrationConsumerHostTests.cs": "9c9778d93f17b3954d131e1f1f0af6cc6fdee8dfa88f2ac8d752769517f0481b",
-        "tests/Parchwell.Verifier.Tests/Consumer/MalformedRecordPublicationTests.cs": "302b81bdaa39f91a681353d37e823e529fde3073d9c559ad3f4a39fc304a7a77",
-        "tests/Parchwell.Verifier.Tests/Consumer/OffsetAuthenticationTests.cs": "a2e7e35192bfe38a580530f2871108b1f8881940c0cc5f0c54de956aa760a3d2",
-        "tests/Parchwell.Verifier.Tests/Consumer/OffsetReaderTests.cs": "c0fa74c0345d036f3f2be9bec030929f0aa729a6204d21e43944372d9c147fba",
-        "tests/Parchwell.Verifier.Tests/Consumer/OffsetSetupDeadlineTests.cs": "759ca209a9b45ec9a0c6a22741eb319ca2faf6b1d6d3e5eb83f6ed1e4a635515",
-        "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireBaseFixtures.cs": "f98cd76eb2b6fbb4c54db0e8977265d2fb7a4f1acfc9725333d70fb611c13b6e",
-        "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": "c58643b1847221cbc072e628a76f71a36a0993a55dc9a067bd3764fe4e7131bc",
-        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioKillVerificationPlanSourceTests.cs": "7cd5823d93641a69749442472b45f409d39d01fefd60cd7c00a5f7e7efae9a51",
-        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "2fddb6f3167eab04449896f0af45c525608ceaa9f9a015bd5bb9353167328d65",
-        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": "08852c126128e7a7cd5b2a900317b6acfee9b4295d94a43a54837dbbddc25598",
-        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioVerificationPlanSourceTests.cs": "9fa59549b29a2d4f520cec886580b5771e349f2570829f7f1e3eef6c9d9d069e",
-        "tests/Parchwell.Verifier.Tests/Consumer/StartSnapshotTests.cs": "1fda577ec439430c8b010c40c54c0517adb9b7e9e9ad9bf1bb08b8f470a62369",
-        "tests/Parchwell.Verifier.Tests/Host/B10EarlierRepeatExclusionTests.cs": "48c8e18f0b6ca5b0f4d1c50f38e797f85dfff58b6546b261d24b4661ccd448ff",
-        "tests/Parchwell.Verifier.Tests/Host/B10ExpectedProducerJobsTests.cs": "46cdbfea42d395729283a2f9c403269ba10eb0256c350ca73d3d6adcfc5a582a",
-        "tests/Parchwell.Verifier.Tests/Host/B10FinalHostTests.cs": "f5186aacb65df2dadc86eec4c514f1b1a533880733df39e5c3b19ff7fd46a321",
-        "tests/Parchwell.Verifier.Tests/Host/B10FinalSweepUnitTests.cs": "45fd88227d7d1fdc97f4ed6674b7a90bae54bed7352f54dca6a5d3e09c939f6e",
-        "tests/Parchwell.Verifier.Tests/Host/B10LateObservationDiagnosticsTests.cs": "69096977206e0c7a28f4d5becca94e2a7e06061c4608922eab3d96a5dc564ccb",
-        "tests/Parchwell.Verifier.Tests/Host/B10OneJobC0VerifyTests.cs": "517588e82c60148f117391efd629bbf2e218920d8857694601716d968f2b5872",
-        "tests/Parchwell.Verifier.Tests/Host/B10RepeatVerifyTests.cs": "f4f613f02a059203ac4f98bc9c7fd4ce7460788e82a59243cb95c72c2354aa27",
-        "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobLegacyReaderTests.cs": "e5febabc6ff4cff4409b45b7d1eea4140537a8a50ece2513997c6ac5a037b4f8",
-        "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobOptionsTests.cs": "c5902b41f4aa867e92a438330321b4378500a21c72aee768e43a4b89516cf87d",
-        "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa",
-        "tests/Parchwell.Verifier.Tests/Host/B10SweepLineHandlerTests.cs": "e13fd5d23258c7e2a8cde6c4ce832f1755e0fd9fe59056a0dd911943b0796bea",
-        "tests/Parchwell.Verifier.Tests/Host/B10SweepLineOptionsTests.cs": "68552e06ce74768e517d6c83f84d7b4310205f3f3007cb53c10b6595753d920d",
-        "tests/Parchwell.Verifier.Tests/Host/B10SweepOptionsTests.cs": "881823cf46b1e7517a367b66022faddf127133458960e4f20f0920d810921211",
-        "tests/Parchwell.Verifier.Tests/Host/B10TrialStartLineOptionsTests.cs": "383a2553cdb4f58b20be06f74572ce8397f7d4c6a07eb099aac1634d4e792d73",
-        "tests/Parchwell.Verifier.Tests/Host/B10TwoInstanceVerifyTests.cs": "ccca452e11a55689a736a1acbb268300381b72ffa277508f613723beee44819d",
-        "tests/Parchwell.Verifier.Tests/Host/BrokerInventoryTests.cs": "e2ec290b2450ec05986765f7995df6703e1ba1aea0d31f72bb9282056099bc92",
-        "tests/Parchwell.Verifier.Tests/Host/C3HandlerTests.cs": "cc7daabb792a37e7da99a05d32768fd83815be2fa227e094fa38c4b3d40f26b8",
-        "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b",
-        "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "59a1e8999892e0a2cc574334a8cd17bb9b7cb42767cb4907a6c785b29a7f65b3",
-        "tests/Parchwell.Verifier.Tests/Host/ImageSmokeTests.cs": "be613a4b55103a0538dddee591e47c26b10033fc972c0b56710ca18eb4a101e4",
-        "tests/Parchwell.Verifier.Tests/Host/StartLineHandlerTests.cs": "0255aff534a2ae853ae813dfa1f424d69b6ea82752da1d65bf1b114f3264741a",
-        "tests/Parchwell.Verifier.Tests/Host/TelemetryWiringTests.cs": "ecfc325e82f9b8c787a158eede69ebb44188082d2ddcd29e3d7465568d474262",
-        "tests/Parchwell.Verifier.Tests/Host/VerifierCompletionTests.cs": "9efb7c7121808be4879fc18556869aa1733bb5ff1ba2c930b26aa540ca1b009c",
-        "tests/Parchwell.Verifier.Tests/Host/VerifierKafkaTokenProviderHostTests.cs": "9a301d3232e73ce0b1a634607a12fbee18b5da43b060909717e91147b0cfc061",
-        "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": "8a35dbfba4dff82d1a955c1633e5095cb8f9546f443a805114eb78270b7abbf0",
-        "tests/Parchwell.Verifier.Tests/Host/VerifyRunDiagnosticTests.cs": "3d98c0a523717ff8fc4f544e6e405a870ad4a9646025f03eff7e2eb04081734e",
-        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleFixture.cs": "94b64bce8181ab4ed28be480db2f4facb217a4142dbe2b03ffece99ef217cdd8",
-        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleObservationJudgeHandlerTests.cs": "07546cd59da494d2684c67d8eb19a7fb64fd1f2250f8e87f7f32824ba2d149d6",
-        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleObservationJudgeOptionsTests.cs": "0cc1959bc4dd8d4be9accc088128d6cda89c5f20243ca4edfa105cca69cd1bb5",
-        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleObservationJudgementTests.cs": "ec3a3a5c5d9e8179c75457ffa30ff7d5725bc75a174290277480af52d1d63dd4",
-        "tests/Parchwell.Verifier.Tests/Input/GoldenArtifactReaderTests.cs": "c5acda17fa39847db871f7d0ae22d209d57ac8fe88e3e3aade561e00ea76f45e",
-        "tests/Parchwell.Verifier.Tests/Input/RestartManifestReaderTests.cs": "37bcd07eb5f3377c97220ce4a7602ca62c28c9b30ce6ab59742ec50fb694db62",
-        "tests/Parchwell.Verifier.Tests/Input/StrictParserTests.cs": "02a6958674319949d17d81791cfcc9c561ef52f4d9b249c0d8a499d4e2e91c11",
-        "tests/Parchwell.Verifier.Tests/Judge/B04BaseCandidate.cs": "630d021ef0210d0591cb72bd776b8464d6fa6ce4a795e3b9d1c2e1f6f0b6f18e",
-        "tests/Parchwell.Verifier.Tests/Judge/B10FinalJudgeTests.cs": "002731ebb70398b9ae0f61ccd4f748c93185e74f5e6ff1194a4e315253158463",
-        "tests/Parchwell.Verifier.Tests/Judge/B10FinalProjectionCodecTests.cs": "8952edd137efaf1aa186b986d57d5ffed5f0c15fd636ed40d437027779d67ca9",
-        "tests/Parchwell.Verifier.Tests/Judge/B10JudgeChecksTests.cs": "2d3d34d268659aa4c036127dcdb855a93afdb31093613dc1d8a7617a6c7114e2",
-        "tests/Parchwell.Verifier.Tests/Judge/B10SweepChecksTests.cs": "dc01315c1ab165c4ee0927481fe5dacb1506603c8c3e2b354326eff742349739",
-        "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "16380ba9c6807681671f3ccc1fa7a662a1e009ab1e0fc85db764f8e0492e73d7",
-        "tests/Parchwell.Verifier.Tests/Judge/JudgeHandlerTests.cs": "b008e9ae2993b2701413e6a363a9f247c81f5456b9cbb38435198af93ebff115",
-        "tests/Parchwell.Verifier.Tests/Judge/PhaseCandidateCodecTests.cs": "b0c4abb2fd21de8d3af442119709af238834b6de8aa172082673d7f8e33f1638",
-        "tests/Parchwell.Verifier.Tests/Judge/PhaseJudgeTests.cs": "91e652585a67723c588b424b237449257345864f4898cfd64bc50c4fc0d73833",
-        "tests/Parchwell.Verifier.Tests/Judge/PublicationAcceptanceTests.cs": "49f69c36053b1b4df84ea16c741ea5e0f0333ba5d5c28395495e8f4fbacf992c",
-        "tests/Parchwell.Verifier.Tests/Judgement/AbruptClassificationDuplicateTests.cs": "3b74b9e8f1a02e259b9ae5c2289dcd062178611ba27d08aa34a403b2d080bcc3",
-        "tests/Parchwell.Verifier.Tests/Judgement/B10FinalClassificationDuplicateTests.cs": "381acc092771adf027b0f3fe58e246e76c32fe05811de0397760f96ebb6af586",
-        "tests/Parchwell.Verifier.Tests/Judgement/B10IntakeChecksTests.cs": "5eef5f215344ae456cfeb0ca7ac606325de059c3b10c95c8d8dc28ad12b9333e",
-        "tests/Parchwell.Verifier.Tests/Judgement/B10LateWriteChecksTests.cs": "56de4c4f6058f293ebffc79aea7c82cbd74016fc0cebd7a760facc2848c356f6",
-        "tests/Parchwell.Verifier.Tests/Judgement/B10RepeatChecksTests.cs": "eaa5890a747696c464e0f9dc546016210670847552d01f70abb530800a12018c",
-        "tests/Parchwell.Verifier.Tests/Judgement/BookkeepingChecksTests.cs": "1fa73d65386b32656a67e8439373b0e5ffe376aa1fec3ef89c1605d2957c422e",
-        "tests/Parchwell.Verifier.Tests/Judgement/BrokerCountTests.cs": "dfc40cbefb86fff388f8e5783b0aad1ba7168515dac23b5a94427457c4784824",
-        "tests/Parchwell.Verifier.Tests/Judgement/ConfigurationFidelityTests.cs": "3a600de24ed58068c837700c19e382a63dae2179e85b63bc10c04afeca5598d0",
-        "tests/Parchwell.Verifier.Tests/Judgement/DuplicateClassifierTests.cs": "b53e0fa8b9e4d9fa39f3f0159cb365b53cffcabf98631fd271128e6af4e98704",
-        "tests/Parchwell.Verifier.Tests/Judgement/LateWriteChecksTests.cs": "9523390ba70369f7473e0ab52373de42d59098655cfa4a791f424d917e08f236",
-        "tests/Parchwell.Verifier.Tests/Judgement/OutcomeClassifierTests.cs": "77d1a1affabb283f31c0dd77af348d4c808b707bf4da45e87494e647b4bc3b41",
-        "tests/Parchwell.Verifier.Tests/Judgement/RunJudgementTests.cs": "6363c4024ed1f62028e79404b0510d7ef0500a7a6239c65a4e34aff63fbf1e61",
-        "tests/Parchwell.Verifier.Tests/Judgement/StatisticsChecksTests.cs": "b61b9a63f22447c5c2caef0a6778198ed3f2bb493603f315554a9c73f17d2cd7",
-        "tests/Parchwell.Verifier.Tests/LedgerBatch/BatchingEvidenceRecorderTests.cs": "6294256abac200355df5fe228a5fd7578d3fffdcd251f31031228366ea27a244",
-        "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": "47ee18cd4ee3d5dd391bd3bdc6070f8a52da462b1ba48dc42c2387082a8cab84",
-        "tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py": "3771b676b8d5856eb34705dcaa3e9c34ffd8184dd514179a1bf85ee7535fb16f",
-        "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "586cd2ae3807cc8df17c2a5b8831370652f98e85276ea4410659a53e2d17defc",
-        "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982",
-        "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
-        "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "4bc73b322d2255f81efb78ba54ac7583920182043faa19b66c38e809d2652e15",
-        "tests/Parchwell.Verifier.Tests/Phase/B10IntakeWireTests.cs": "7c4e96508b3d2ad28ca613e8bb33570b41d50082a95855cb7e57fc240743a315",
-        "tests/Parchwell.Verifier.Tests/Phase/B10RegistrationTests.cs": "9027fe0c884e57baf8f46b88427af682621deebf71f34ecc76b34d0f762e6553",
-        "tests/Parchwell.Verifier.Tests/Phase/B10ScientificThreeJobReceiptCodecTests.cs": "d5126ebcb07ccde23365fd8a701cec5567eeeba54b0e5d5aea5500f00bfbcb87",
-        "tests/Parchwell.Verifier.Tests/Phase/B10SweepEvidenceCodecDuplicateTests.cs": "f8bf4d6a7772032ad474c27cc5fee03bb38c2917e38a286c2c0e88f217c320ab",
-        "tests/Parchwell.Verifier.Tests/Phase/B10SweepEvidenceTests.cs": "cbb3b90fce2f3abb7cc90cbc72ad3dcf4f1eaf438b9b41ca352cfb35fbebb5c4",
-        "tests/Parchwell.Verifier.Tests/Phase/PhaseWireCodecTests.cs": "2665e7f8b45a71ce7feb376eab80671f6386d0706033d20b6b4b603dcce7b2c5",
-        "tests/Parchwell.Verifier.Tests/ProbeGate/ProbeGateEvaluatorTests.cs": "d4c79c03d019ccf4c66105c19c8fd612ae991ea731682635c9c9638bcae91d11",
-        "tests/Parchwell.Verifier.Tests/ProbeGate/ProbeGateHostTests.cs": "bde3b5f20bb8547ec3141ed99c4a26b00d3b9016f679356c22c1b40926f3d825",
-        "tests/Parchwell.Verifier.Tests/Results/B10OneJobC0CodecTests.cs": "116ab54d5187bb2032d59ff4aa761d3aa5cce19121b81d0208f90f754b540072",
-        "tests/Parchwell.Verifier.Tests/Results/B10ProducerObservationsCodecTests.cs": "08656a6c728f871d717b66a4c95f66b711a124ac13e318b61ce77b981d3f6a88",
-        "tests/Parchwell.Verifier.Tests/Results/DuplicateBreakdownTests.cs": "118397b15974d96dd16098088ef775b11cd9d734050d8e6653028b82fdb6d7d1",
-        "tests/Parchwell.Verifier.Tests/Results/VerifierResultCodecTests.cs": "2206b3a4b381e3a5c2656c080bf21c180fa9a86410bfe893009b9e5b8440392b",
-        "tests/Parchwell.Verifier.Tests/Scenario/FileSystemScenarioSourceTests.cs": "fb5f5f07f47516400233ae22049f4a6164d6572020a650b6631f18314399ab19",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2AccessEvidenceAuditTests.cs": "ed38cd23f589458a6c76312e89ad553ce8a9b6938d030846a013c1f456a149ed",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2AccessEvidenceTests.cs": "57308194a60467a714da8049f403b5576e27cfd804c77ee3b7c0e6218fd3e29b",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2BoundaryTests.cs": "bd6274225f1cf7e16c08a9e58e8b8902336fd5263739dc63cc351c6b5f264eb5",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2CandidateProjectionAuditTests.cs": "43c9f0461e7bdc3ad065f261c07f37daafa83220d683a1c6eb871245c7951118",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ComparatorAuditTests.cs": "0232751ceac5680f22c8519bc277f5e6dfdc6706b41ed4565116ff94b975b98a",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "3c42ad118558cb6f73ac226b61425a0e914961f6e4af8c9686e1e96dab8afb03",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "f7c8350f55f7fd14d13c3d083ce8cd45bd4dff5572bb9cddd2bb3f93ac56d249",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2InputFileBoundaryTests.cs": "5b7c36ff7bdd65b4b1a06587cfabdc29d540873d88a2fb15ace4cae287b614c3",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ItemJudgementAuditTests.cs": "5d39d132be8159f6000dea6e1b620a4609ad780ca426dbd95585787000d36740",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2JudgementTests.cs": "4b903dd077e955a16c31b8a3328f526c75d6b57cfa2989d4eda5857460f14e0b",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2MultipartInputTests.cs": "174aae24036d2aff453396fe74077b6515436f69028c47223282c74f44cef706",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": "a99fd638b5cf4e702f883d69ddc8f012f039627bb8ad93e6055148149d7ccce9",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ScientificAssessmentTests.cs": "160312786e9d02dc94aef6a18f8a139e97610b33c5b2b9f800bf9e75e7a07441",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2SmokeControlTests.cs": "a1a996a613a89654f1a9cc06e0f428cf09477bfa5fb601f0951155a8fef6dd9c",
-        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2StatisticsBudgetTests.cs": "482c19c6964277855646a628d6af6971d0a34bc760309fb303ca61120ba03880",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionConfigurationJudgementTests.cs": "188a85e867716b20d510c8f975cebf59788ed24081b70f6146daebbaf124242b",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionFixture.cs": "582489eda6d7141aa704809aa87d6b15f32f5fb8848a54d64e1e2b5161a78819",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": "723983ffe9e66cee2806626fadb68142ad232e3c31cbf52606a6b8d17e6102ad",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHostOptionsTests.cs": "a9ebce86a294115f9f4b5c84929352a485f2f45e2b5c84e454cf63cf773b4753",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionJudgementBoundaryAuditTests.cs": "a8d185d54289797e8a520ae364cfd7445b15c69b498d438f0b7fb4ad4fb71915",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionRepeatJudgementTests.cs": "a6fef5bf6a8251dacf1316ada0db7defc6d394ccde95502b0350e5b894ec5f29",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionSeedAndItemTests.cs": "6739c564362a7564a34d705643845d9e8deec3d69b6df2979357db3b02aa39af",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionTerminalRuleJudgementTests.cs": "fcc5cec9d559e89b1432b7b42d62e231b8fe3725d100858e1b29fc366cae9ee7",
-        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionWireAndBoundaryTests.cs": "110149cd94b1bb22276638a46924e1de613ee94772a01c2836d41a7f860e833c",
-        "tests/Parchwell.Verifier.Tests/Storage/BlobArtifactStoreTests.cs": "4b081dfc8ebc4eaa52ef9442fda07229fb289bcb90a4fa46f48f86721d2c95a5",
-        "tests/Parchwell.Verifier.Tests/Support/B10AbruptVerifyEvidence.cs": "527c3e9d22c1aec8b72fe0a1175a8b57f1cddda895dc175c337c86c1da49f29d",
-        "tests/Parchwell.Verifier.Tests/Support/B10AbruptVerifyFixtureBuilder.cs": "cfd95435aeebc095073093200360c0ba8efa8740a1e8c067ec1ffcaaf91bfa7b",
-        "tests/Parchwell.Verifier.Tests/Support/B10SweepFixture.cs": "f648d74ab97161049394b6fa6fe3b8a26c4d094df942864d1ab9d10b2ba6fc2a",
-        "tests/Parchwell.Verifier.Tests/Support/HostEvidenceBuilder.cs": "66d344ecda579ea25cb72a6e824b0fefe520692da394f83d02e1787df0b67ed0",
-        "tests/Parchwell.Verifier.Tests/Support/KafkaSessionTestSupport.cs": "d4b4b06c096c80ad6b4cdbdb5f16df5639ea53912b276f827e80850752e5c7d3",
-        "tests/Parchwell.Verifier.Tests/Support/NativeMonitoringTestSupport.cs": "0f35c3c71bb7ed4efac0804b6738d599e29ff7738eb445e3413dfabafcd98115",
-        "tests/Parchwell.Verifier.Tests/Support/ProbeGateEvidenceBuilder.cs": "8469fe4343925cf007835b7c07d1121eb7fe25966aed9357e38fd3c6b191a644",
-        "tests/Parchwell.Verifier.Tests/Support/RecordedEvidence.cs": "428e8f4dcd5e9b160b1daa60d6ff04e4e292d1b2493f1b9b7fed62b341b4a7b7",
-        "tests/Parchwell.Verifier.Tests/Support/VerifierHostTestOptions.cs": "5fb1bb8e31baf1d0c3045bb756abf49bc5bde65bd0042cbf03432434eb1d7d9b",
-        "tests/Parchwell.Verifier.Tests/Window/B10RunWindowTests.cs": "bcead6b4e5318a2b1b0a28e8aa01d3a94f5cdb9d2068c1da728a0bd6d7df029a",
-        "tests/Parchwell.Verifier.Tests/Window/B10ScientificThreeJobStartLineCodecTests.cs": "91543ad9a424770553838dc4e9ffb91dc68f680ba281e38a4392255473d8e0d2",
-        "tests/Parchwell.Verifier.Tests/Window/B10TrialStartLineCodecTests.cs": "b326978264d5bb953fdfb3f4db32871de86cc98ba7c14d5a04b1fa5d2defec06",
-        "tests/Parchwell.Verifier.Tests/Window/ConsumedMetadataCaptureTests.cs": "d92f144f96fe62ed0c2c9a025ecaeda114a0a077f6fd59c69b4991dbd15a479e",
-        "tests/Parchwell.Verifier.Tests/Window/ConsumedRecordBudgetTests.cs": "600db278ba8e15da477fae5c440e1643a6cadd7206ab17e339ba485d6f5a0147",
-        "tests/Parchwell.Verifier.Tests/Window/MessageIdentityReaderTests.cs": "aa7bef8c9e41ac307fc9724e33381d4c33ccc6b7bcae8560429c0202a7d51710",
-        "tests/Parchwell.Verifier.Tests/Window/RunWindowTests.cs": "c571be0a01efd0f523a727774ba5a6e517719dfb0d6c42c620cdb2be5a97d508",
-        "tests/Parchwell.Verifier.Tests/Window/TokenPumpTests.cs": "44b672baffc7ee86dd2eefd45d515d3489301fe1e2dd659bf80555a9b5080b2f",
-        "tests/Parchwell.Verifier.Tests/Window/WindowConsumerTests.cs": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab",
-        "tests/Parchwell.Verifier.Tests/packages.lock.json": "6b08c8d420de3207678ae7338e89831ee55696be7e963c80b76c4e1a538fc335",
-        "tests/fixtures/ProbeV2MockCluster.cs": "9acd4b0f66c3e4fd51f1c8ec4f79c1f5d644fff61512d6f9caadddb975d62c2d",
-        "tests/fixtures/verifier-v1/README.md": "583e9275404bc839a0a27cfaa4545fd1f6db2a3dd68804d10904391e94f43b80",
-        "tests/fixtures/verifier-v1/captured-run/capabilities.json": "38d8a1044a1d5e8042799e138d899f23bea011a8b9e1c37fea69364af1b3319a",
-        "tests/fixtures/verifier-v1/captured-run/index.json": "7f01ddd43037fba50e3004eba401d75e62bd4b2a570c690a295204ed00e5e54f",
-        "tests/fixtures/verifier-v1/captured-run/ledger.jsonl": "bf5fdb1cec62fe6b5976b64a6dbad1eb968201355babb03e8aa76dd7e1fb52b1",
-        "tests/fixtures/verifier-v1/captured-run/manifest.json": "c760166e7b45f5448439c5673dfa601000c64419e8348dfa38f63fe43b519d66",
-        "tests/fixtures/verifier-v1/captured-run/request-lifecycle.jsonl": "d63c6cc78d2b49be59975bd3c61e53bd660c8f5b7c2981a79f5cd2b1c5bf1db2",
-        "tests/fixtures/verifier-v1/captured-run/statistics.jsonl": "b50c6a5688dba643f47e2aff4fb44a2ff4159c2b65d130aa752ba6674ac34988"
-      },
-      "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
-      "target_sources": {
-        "Common/Phase/B10FinalProjection.cs": "5dace8b426012e1db4d91471c38a7dc38d1b6efbfd8a68f3e14dd8c67365741c",
-        "Common/Phase/B10FinalProjectionCodec.cs": "43b65bb7b91010a7bf1b97343ce8c134c686ea9c2d4d973f8e284fa4bcfdcf4f",
-        "Common/Phase/B10FinalRegistrationReader.cs": "7a28b10054c4620b8a84f0513244da2b96b89fbe748a157eb491bfcce6d755ba",
-        "Common/Phase/B10SweepEvidenceCodec.cs": "57f91765198e1cb0ae6ee05d466b0a3a6f40fd02e6dfba25ce5665241d4afe91",
-        "Common/Results/DuplicateBreakdown.cs": "7547c2a3d43949ab6f006e90ed5c3393bdc40b112bb0c86c6f5d446528493629",
-        "Common/Results/VerifierResultCodec.cs": "8526a0adbb9e5ac1cac4c92177377616d2768c003fa7d91338d231d99baa8dba",
-        "Judge/B10FinalJudge.cs": "e37f0604e2483e2c54f73006dca1e6fc68f5ee5e422a660ecd18f94f0240967a",
-        "Judge/B10JudgeChecks.cs": "b365656c412f8415f760af8256bcb23c755d340cff843e288d730c18f07c44da",
-        "Judge/B10SweepChecks.cs": "04e7a081d442d0990bb66e112ed4c6643a4689ad35c8dfd30b79194fdd1aacaa",
-        "Judge/ConsumerPhaseEvidence.cs": "bd9cc73d79f5a98e3cab91fcf769f2cbdabe25074c13065b520d098df2f7c893",
-        "Judge/PhaseCandidateCodec.cs": "02c1dd85b444bdb0b8e33027e4d8f6af178a85363a7e184199ead304d18b8905",
-        "Judge/PhaseJudge.cs": "2630e0ac839f97a9cfd33e24c06ed6f85c1383beba925739cac45177166fffc9",
-        "VerifyRun/A01/A01EvidenceRecorder.cs": "d01f8995692a84cd8bfd908b9874bd72eba08d2f737529c05c1a5d8973780806",
-        "VerifyRun/A01/WorkloadRecorder.cs": "065cde4de7cd27b41946b665121589f9e5b333f0d6c4814346fd4a2cc082f808",
-        "VerifyRun/Abrupt/AbruptClassification.cs": "2bd71be88483f1080fee3e4acc23bd3a4d5608f8e427351b4a120a5efd2eeead",
-        "VerifyRun/B10Final/B10FinalClassification.cs": "9755cfa0f4a538835702f81fdda26fae6d2ef2f586def9c30db63e2e53d96643",
-        "VerifyRun/B10Final/B10FinalRepeatEvidence.cs": "b14f190b6aa6c705a03647b4dc09edb5ba8ca6cea193f76c64a09d089278cfc1",
-        "VerifyRun/B10Final/B10FinalSweepHandler.cs": "cb14b6e7c68fe38a9fafa54ce89fae68b35c8f26917b4b49d74a38f3b740e5a3",
-        "VerifyRun/B10SweepHandler.cs": "cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba",
-        "VerifyRun/Consumer/ConsumerRepeatExtension.cs": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882",
-        "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": "9455de64296a0d59daae1a06d7ccc2d20be86202126ec6553c391e1999fda4db",
-        "VerifyRun/IdleObservation/IdleObservationJudgement.cs": "53f985dbeb9664775180d8b12bf3b42c6c0895ace9e1990d3b56bf3dc280e475",
-        "VerifyRun/Input/B10PhaseRegistrationReader.cs": "e73faee335b336fb7d06590fa6d0c7f22f0c188dbcce3495b673c839fbe1c5c0",
-        "VerifyRun/Input/RestartManifestReader.cs": "d48a59bcbe7af3a60b00555b2b34f0faf40c671dbbfbce951ad835cc17000598",
-        "VerifyRun/Judgement/B10IntakeChecks.cs": "ade1802b795c9313ded04dbf1332752a0bc8c594473854519aecd54c6145b8ab",
-        "VerifyRun/Judgement/B10LateWriteChecks.cs": "0e6d61fe636cf7686cf88bb6d3d5e49bce09b0b6fec2fc8a142f248d5db5ddca",
-        "VerifyRun/Judgement/B10RepeatChecks.cs": "c34be5717c08a3b5757d750eeccaebcf92755870aefa041b08eb85142068089b",
-        "VerifyRun/Judgement/DuplicateClassifier.cs": "aadb29b13d9180e4f59e82051bc86181bdeaf8887a7e5429bec6e59f5b73c854",
-        "VerifyRun/Judgement/OutcomeClassifier.cs": "756aebdbba77298dd444f7f919c2f2de076fc5b27381f4e01e443c8802cf818f",
-        "VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs": "b2e9391b5b0d324b6e65f281bcb356dc0c8d8ae1d06fe039f57ad90d362adf5b",
-        "VerifyRun/Publication/PublicationAcceptance.cs": "780e2109d7b1a0f261d06eb12a8ba856c90f15aaefd189646bb1b96f1c6232e2",
-        "VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs": "e266b1d73da52fe84fbb583bac42e8bd5e2118af445d8a2f3c4bf7c4ff67f661",
-        "VerifyRun/SingleAction/SingleActionRepeatJudgement.cs": "5c0788ac841b4397610f602435cd7ef923b1b4caa36d701c454891f79b2706a8",
-        "VerifyRun/VerifyRunHandler.cs": "2a9d721f3b7f55e6aa4b7c19f4871278712dacba0549ac27dfe2a5f70a632c8e"
-      }
-    },
     "0f2fecad3235abb8d79def15e12cfbf2dbeff530e9d511bb84beea382dafef8c": {
       "assessments": {
         "shared_inputs": {
@@ -14527,6 +14075,458 @@
         "VerifyRun/B10Final/B10FinalRepeatEvidence.cs": "b14f190b6aa6c705a03647b4dc09edb5ba8ca6cea193f76c64a09d089278cfc1",
         "VerifyRun/B10Final/B10FinalSweepHandler.cs": "cb14b6e7c68fe38a9fafa54ce89fae68b35c8f26917b4b49d74a38f3b740e5a3",
         "VerifyRun/B10SweepHandler.cs": "cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba",
+        "VerifyRun/IdleObservation/IdleObservationJudgement.cs": "53f985dbeb9664775180d8b12bf3b42c6c0895ace9e1990d3b56bf3dc280e475",
+        "VerifyRun/Input/B10PhaseRegistrationReader.cs": "e73faee335b336fb7d06590fa6d0c7f22f0c188dbcce3495b673c839fbe1c5c0",
+        "VerifyRun/Input/RestartManifestReader.cs": "d48a59bcbe7af3a60b00555b2b34f0faf40c671dbbfbce951ad835cc17000598",
+        "VerifyRun/Judgement/B10IntakeChecks.cs": "ade1802b795c9313ded04dbf1332752a0bc8c594473854519aecd54c6145b8ab",
+        "VerifyRun/Judgement/B10LateWriteChecks.cs": "0e6d61fe636cf7686cf88bb6d3d5e49bce09b0b6fec2fc8a142f248d5db5ddca",
+        "VerifyRun/Judgement/B10RepeatChecks.cs": "c34be5717c08a3b5757d750eeccaebcf92755870aefa041b08eb85142068089b",
+        "VerifyRun/Judgement/DuplicateClassifier.cs": "aadb29b13d9180e4f59e82051bc86181bdeaf8887a7e5429bec6e59f5b73c854",
+        "VerifyRun/Judgement/OutcomeClassifier.cs": "756aebdbba77298dd444f7f919c2f2de076fc5b27381f4e01e443c8802cf818f",
+        "VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs": "b2e9391b5b0d324b6e65f281bcb356dc0c8d8ae1d06fe039f57ad90d362adf5b",
+        "VerifyRun/Publication/PublicationAcceptance.cs": "780e2109d7b1a0f261d06eb12a8ba856c90f15aaefd189646bb1b96f1c6232e2",
+        "VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs": "e266b1d73da52fe84fbb583bac42e8bd5e2118af445d8a2f3c4bf7c4ff67f661",
+        "VerifyRun/SingleAction/SingleActionRepeatJudgement.cs": "5c0788ac841b4397610f602435cd7ef923b1b4caa36d701c454891f79b2706a8",
+        "VerifyRun/VerifyRunHandler.cs": "2a9d721f3b7f55e6aa4b7c19f4871278712dacba0549ac27dfe2a5f70a632c8e"
+      }
+    },
+    "b5d89c60c0ff05eaeaefcdfec965d723eddec4de83d0882d80af4977be706fbc": {
+      "assessments": {
+        "shared_inputs": {},
+        "target_sources": {}
+      },
+      "shared_inputs": {
+        ".config/dotnet-tools.json": "50249a8f3a7134b08b4409c485dfe67afb17910e5a2329bf65810c3338231244",
+        ".github/workflows/verifier-c5-mutation-companion.yml": "65e79f770be5824a96e885d7fac5c7e5d3fc9ffc79c24a577935f100d3e9c2a1",
+        ".github/workflows/verifier-c5-mutation.yml": "3a6f1076e67cc361eee9e393ec25300416c8ed8325fa82992397d5fd7d5d4bfb",
+        "Directory.Build.props": "da23174e8d1ba562fc1e5fe99518e2bc54473c4c48b7744b84da1232588b8cb1",
+        "Directory.Packages.props": "9b61ecb44bf2297db16699cbac097f4576ba34d0ae624edff4d34f1d48caca05",
+        "docs/operations/a01-runtime-limits.json": "246f5b871bbc1a07209998a2e162b2d1593de9146fb3cae5a613ac8709950437",
+        "global.json": "ab4eed8da9aaee0671a10b49fe4ff1b27b3341b264f317ee88785607c0711e9a",
+        "scenarios/A01/scenario.yaml": "00b54054031ec6f80e864616852e2a96ef817effeefa17556093bf11a900fcfc",
+        "scenarios/A02/scenario.yaml": "739b96191574afff8edd89edbb9b09452185d636afa6add915888de8c3e70493",
+        "scenarios/A03/scenario.yaml": "083e21240d442078d2c3383249a5539aa8fc309ee5697513656916005eddb7dc",
+        "scenarios/A04/scenario.yaml": "ffc06a71e84d2af3f1b27242643cec5b1e9a953f2b17e54b826d79ca0bdc4abd",
+        "scenarios/B01/scenario.yaml": "878bbbe969dbc9feedf54d4e935c1a5f994cdde28852ae628096a90654b60e64",
+        "scenarios/B03/scenario.yaml": "ccca55e7e270e1b2504e54d0535db4061195da8d1c32e26cd116d634fbc50841",
+        "scenarios/B04/scenario.yaml": "c894fde26a1e201940cdd67e6b299f13c8754a821bed3a1f14006aebbf93689c",
+        "scenarios/B05/scenario.yaml": "2856fcfdfab4e1bee32c407666fc3ebec4eaa3f8e9b73f888fc370add4dee406",
+        "scenarios/B06/scenario.yaml": "20698b93ae365ca2ff688a489c974356a495c6b51f7e03dc73545d0814209400",
+        "scenarios/B07/scenario.yaml": "637f850154562fa85d33b7e8d2d2bc1ec527ecbcf7be0a844f6b090d0de5f53d",
+        "scenarios/B08/scenario.yaml": "e4869d401bd366e8922043baa3bfa0a53a1fe1d406ee40f2077405bdc9b7bef4",
+        "scenarios/B10/scenario.yaml": "762b1a540e8975129652358b0c91bb8a8c867b007dae162b00b78ad2dcc8569c",
+        "scenarios/C01/scenario.yaml": "555cb0be7f37c6e5d6a6e94f899875f0616fcafca49be34fab4ad70fda59efd2",
+        "scenarios/C02/scenario.yaml": "200a034af95d3b69f3289c79e6f77f7d582ef6b063308b43cac4c2628598ebe3",
+        "scenarios/C03/scenario.yaml": "2b6da0fff85d6ebf124e30fa5d341d4d88d1db8b02b30b6d7a29422dca5e9e31",
+        "scenarios/C04/scenario.yaml": "84ad9201f16759b2d984761012c4c489089d7a5a8127060dbb76a135bfaff1f9",
+        "scenarios/C06/scenario.yaml": "f24899c64177ec481d7cc4b14d4fb3f138319adceddab1bf0f0f71c8d2bbd83d",
+        "scenarios/C08/scenario.yaml": "061416216f9acbac792d61f85df0d5be90043b67e1bb4fdddc055bac5fcfcd47",
+        "scenarios/C10/scenario.yaml": "d72b4ab55fb1c05b7ef3312ced62e2ae95a65903a8c9266bda785fcf5647d290",
+        "scenarios/C12/scenario.yaml": "32dc43a8a5166ad9de7823164d17345b313fe26ff7948ba67e75e1c94013c561",
+        "scenarios/C18/scenario.yaml": "46a8156d23528db53064f69ac3a201ff4411f26a586a34c3f6003108ff427f72",
+        "scenarios/E01/scenario.yaml": "75d3810adbafd61b7cda676842cef70f86532c88e88516a78c1bcb2854533c07",
+        "scenarios/F04/scenario.yaml": "11409c59fd070b08473522d80ccee73a0c76fc9d83e0d4d79d2e2104ac9ceedb",
+        "scenarios/F06/scenario.yaml": "3ca313515ec897c487a71c86e7e6bb2d3dbfdc6c63577726929b3509428133b0",
+        "scenarios/profiles/b10-timeout.yaml": "39daef3f0b5df87fd8de5efc17304d249bc6eb1df281e76686bf0d637d0ee802",
+        "scenarios/profiles/c01-consumer.yaml": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02",
+        "scenarios/profiles/c03-consumer.yaml": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65",
+        "scenarios/profiles/c04-consumer.yaml": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b",
+        "scenarios/profiles/c07-consumer.yaml": "0316298385b47b12dea10858cc3545e6efdc31438f8f6000519149f30ffb51fc",
+        "scenarios/profiles/saturation-ramp.yaml": "20627a8282fd81730867fb2d10bca8a6d4198cb59d6dc70aab8eebd22528c215",
+        "src/Parchwell.Enrichment/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
+        "src/Parchwell.Kafka/Authentication/IKafkaTokenProvider.cs": "ac09c1464f9df6c704dd70a9e56ce8a35377abe51c30339dc4568802f6081325",
+        "src/Parchwell.Kafka/Authentication/IObservedKafkaTokenProvider.cs": "7ac8afe8bc16f35d2a8c60e0fc6bdf0758463b9fd9bec58ac0ede4f1350c8862",
+        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationConfiguration.cs": "70a441daf0648bd73b6c632a37396d762808ac9c1346115d3b943386c874ec17",
+        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationFactory.cs": "c723338944cd92593386c869c915dc894c093c097575aeba718105eb556c63c1",
+        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationFailure.cs": "ade2e461ed1abb1533f2853288731011048b8e8080a0e66678823316040883cd",
+        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationIdentity.cs": "8a59b91bf696fe38e5be37322afd3dc05134df049c134193bc93458a9f906773",
+        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationLifecycleObservation.cs": "857f1027a09344c0bfc371c293fcd241dc398c865d4838fac7b4d4540bda8296",
+        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationMetrics.cs": "6b4b6366028f3e0e7982a856384a38c762d887eab166f816f4d1df4390ffe56f",
+        "src/Parchwell.Kafka/Authentication/KafkaAuthenticationServiceCollectionExtensions.cs": "c5c1cbc9bb588d52cf040b86ad9b389fa2cbbadb8246ce8c76834cbe1fb45902",
+        "src/Parchwell.Kafka/Authentication/KafkaOAuthBearerSession.cs": "82f91ef61374177bd31bae7606bfcee687ca01b8761d4354947c1d140b2fecf1",
+        "src/Parchwell.Kafka/Authentication/KafkaWorkloadIdentityOptions.cs": "4269992f4f9262a00fd77f09daa8d328480bbc7314f0849a21b8366382e848f8",
+        "src/Parchwell.Kafka/Authentication/KafkaWorkloadIdentityOptionsValidator.cs": "715c1cd555c3c63f0523565e5831cfe74912cbb98ff009f932bbdbe2fd7c28ec",
+        "src/Parchwell.Kafka/Authentication/ProjectedTokenFileObserver.cs": "35fc8d2908d4c15cdac6a9a7e6896ba3ee30ae38a8f5c1fdfc65305954686c6c",
+        "src/Parchwell.Kafka/Authentication/ProjectedTokenPathResolver.cs": "83a4ba4f5a090c1e990e5c31ca274cee3d517c01a0d25a63c5f3c2bdfa098574",
+        "src/Parchwell.Kafka/Authentication/WorkloadIdentityTokenProvider.cs": "b5a0897b450a8b91b38a2faaaba9b60b3f84de2aa3b037da183ffac5b84f4655",
+        "src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs": "a1395a1ab548ec97c42a04af73051987da114bc921d08babc2a2d6a91fe51420",
+        "src/Parchwell.Kafka/Configuration/FrozenInventory.cs": "5416a103a29c8f8e65581e734bf499510c543446f7a20575c3763262ea9f5619",
+        "src/Parchwell.Kafka/Configuration/KafkaBaseline.cs": "e8a1de90b0742b2de9ecd15dde1e38337022b0d79cfa9f31a341c19f7c054982",
+        "src/Parchwell.Kafka/Configuration/KafkaBaselineOptions.cs": "17994d170d095cc2f583234189fb58abbe8a87e3d924f2cee84494524c3a64b1",
+        "src/Parchwell.Kafka/Configuration/KafkaBaselineOptionsValidator.cs": "eadbd4b70b42611cebe5daeb36f458f538e504ffeb97b94dc8014b1606a1092d",
+        "src/Parchwell.Kafka/Configuration/KafkaClientRole.cs": "fc8b0772bba663ee627dc9aba0152737b29b1a8633fc2d759e1db9ea90ae8953",
+        "src/Parchwell.Kafka/Configuration/KafkaConfigurationFactory.cs": "3a075caeb23a21cd84cc57632e7dd35ceae9952121f0e5fcd02482040c07a0e3",
+        "src/Parchwell.Kafka/Configuration/KafkaRequiredInput.cs": "0cf52b4ba6e6947583b2f4786b01ce2cd1baaa457210a3f8597d05f964d65ddb",
+        "src/Parchwell.Kafka/Configuration/KafkaRoleRegistration.cs": "0c484f79729d905350feceb54fa5225f7e63b8783d18957d546417fd5a34e846",
+        "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideSetting.cs": "7f0743b1691f4f7595892c1b308a6bd1259cdf57bed22f215344cfbb7337e415",
+        "src/Parchwell.Kafka/Configuration/KafkaScenarioOverrideValueKind.cs": "7a4bc90b98d2a0e7defae8650f3ebe283e4f630d6891346525cc34f5a799df4f",
+        "src/Parchwell.Kafka/Configuration/KafkaServiceCollectionExtensions.cs": "221e5d692b5bf1e0e820b405a797bf1f30337fc8c9465645f6cc27db6bb37072",
+        "src/Parchwell.Kafka/Configuration/KafkaSettingDefinition.cs": "055c11dbab67403e2a06fbeb4f71e8840b8690bf7b5226596a9752a06d78bc6d",
+        "src/Parchwell.Kafka/Configuration/KafkaSettingDisposition.cs": "eba8f58bf6e32353c9ef9ddd694c66b168e298a9a6ea1b72ca90500345c9e043",
+        "src/Parchwell.Kafka/Configuration/KafkaSettingKeys.cs": "abd90edc2d89aea517ea50a1b914a3cf7cb3946c9405ad0f1465536d82c898eb",
+        "src/Parchwell.Kafka/Configuration/KafkaSettingMetadata.cs": "021ec6d57d49d9e2e71729b085c14b6bfa5e53a93293a12f64c6d322205c3fa0",
+        "src/Parchwell.Kafka/Configuration/KafkaSettingSource.cs": "f3cae18c354ff2018614a1f9422bc36bf914cf7d2916c4f7cb478c4bd74d101c",
+        "src/Parchwell.Kafka/Parchwell.Kafka.csproj": "d2e21020adf42f67b06bf5033335afb6233638cab9a6e9445bded30062788484",
+        "src/Parchwell.Kafka/Properties/AssemblyInfo.cs": "4ccad28f774ce15722c8e82708237331c4e2c8820d8768be83375346a297fcae",
+        "src/Parchwell.Kafka/Statistics/IKafkaNativeMonitoringStore.cs": "2710df9ce00117075d346d9726a0b4f2068603b26a7c98c7c5bb3859e3a6f04c",
+        "src/Parchwell.Kafka/Statistics/IKafkaStatisticsEvidenceSink.cs": "28f2951695f500cdf06bf7e8fc9db484616c4ec451ce65aae7e863f3e6a8ae19",
+        "src/Parchwell.Kafka/Statistics/KafkaBrokerStatistics.cs": "371903009a832a327cb8acdeee5c27b817686182bff6f480381e44b0eef01adf",
+        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricCatalogue.cs": "10c182835956ad85316caccfded68e7f643f92e5d49c34b95b4331ebf452614a",
+        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricParser.cs": "6b8370d5d838e6691e399640c2f033575033ca9fe23cc6750555a4211221a340",
+        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricProjection.cs": "e36c2c08e397e72243fcd9d84dc1270b6526ea8b51d3eead5ff09a9360752def",
+        "src/Parchwell.Kafka/Statistics/KafkaNativeMetricState.cs": "e51f3d85dacf1b953ab6de064ef60b8cc8e0e24b4705739f7f05c592f3073039",
+        "src/Parchwell.Kafka/Statistics/KafkaNativeMonitoringCapture.cs": "2c0d14face9ff856cfbf88d3bca6d0023647b3533fa743739f8f023cdfe87352",
+        "src/Parchwell.Kafka/Statistics/KafkaNativeMonitoringOptions.cs": "a78620d18c20097cca22a16f8991e8566f5a5a64349f00379c1ca067a002fd03",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsBridgeFactory.cs": "d708a7be90890a2065132693456c3c817f4ef2bbd08aea046e80b7e9bbd50143",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsCompletion.cs": "229ced2c2bc03d275d5fcbb8f4b698abbb20328e45d0f8aea1dc7e08349508fe",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsDiagnostic.cs": "fa6685f3e17c6beca4467dcc2f5622f85937f28a15def0388bd0d98ea86bde3a",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsIdentity.cs": "eac73d15879541de0e0e540aae00823ef7043b9ea4afd8b015affafc4ad7c0e2",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsMetrics.cs": "2fc513da909f34e45d5786723da4d21741dda81b9050446c50d4720654eab038",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsMonitoringStatus.cs": "0d630f447685cf575e780350cb697143cd250c3bb13a44336c1eb2f50d455505",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsOptions.cs": "d13b61ef181795e251d6ea4feb7e03db83344d097ad29b5d9c4df5c986d49e75",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsParser.cs": "53f8792b9985397c74091d22c85b1b2da627ec03b0f7c8fb6d97ae88521763af",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsReport.cs": "9d5528dab7dd12a509e221c19b63f25e2b825d2b762eea5d2f568578a26f3eb1",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsServiceCollectionExtensions.cs": "12b010c131c3867054127b9b1b1d8945c98d484f134c09b3a98b68e38df81cd6",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": "1288e8f5655c5797fc0f959be40d370846ee5b47b184142063b641068b9d4908",
+        "src/Parchwell.Kafka/Statistics/KafkaStatisticsSnapshot.cs": "70237ee71214b6ba2881081ca750b50a1e033835cc12293f6aad9fa46467c0f2",
+        "src/Parchwell.Kafka/Statistics/KafkaWindowStatistics.cs": "4441980563ca945a5a6a4b39c02afb9adf28ec58a37e789da80c9e01f302b49b",
+        "src/Parchwell.Kafka/Telemetry/ParchwellTelemetryOptions.cs": "bb515629199189d2ea4be682c395fa80ddc42c315f1c5e4bbde4d32dbfa6f576",
+        "src/Parchwell.Kafka/Telemetry/ParchwellTelemetryServiceCollectionExtensions.cs": "112270d3cd426c8f091cd10d776c1635f71d41d7712742d2fba8cd777164d991",
+        "src/Parchwell.Kafka/Telemetry/ParchwellTelemetrySources.cs": "2fd20d5f737c0d476427535d8a6c90a4aa97c81ab45b267ab882a64341d4fbcc",
+        "src/Parchwell.Kafka/packages.lock.json": "c59708b937db00f9e3aec0ef5a7fde689a6218645a4158fb49d6a5bddc717f98",
+        "src/Parchwell.LoadGen/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
+        "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
+        "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
+        "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
+        "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856",
+        "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
+        "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
+        "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
+        "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1",
+        "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
+        "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
+        "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
+        "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "1ca197c92283c960c0dc30084caec8cb96d33993468140315028f5ffa9ab2ed6",
+        "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "6d64f24a6e063d98531b7d819521e2be5250bb2c2e4c46ef5ecd5fc536525a49",
+        "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0397b71d9bf22327ee0d4babf6360dad31cda60d286c69a3b3747c12f5cb8acc",
+        "src/Parchwell.Scenarios/Loading/SingleActionDefinitionReader.cs": "6398490b00cb855877de3a53437d348468327e0d66c5a85d6400c492dc8f0958",
+        "src/Parchwell.Scenarios/Loading/YamlInput.cs": "5d71b5c818ded0211f2eb841d65954e970ac6655d8ed9305b1d30d73528be79a",
+        "src/Parchwell.Scenarios/Parchwell.Scenarios.csproj": "2430b704445cd856081232b12b34bdd40edca0c8d4602ba130497a8bcc522f8e",
+        "src/Parchwell.Scenarios/Properties/AssemblyInfo.cs": "7f00132f475aaacbda4e45214cf7b25e577b9b183f61ff9b6c42460beb022f53",
+        "src/Parchwell.Scenarios/Resolution/ScenarioResolver.cs": "bf7a89e93d59e276c0827e9f41ab3f238f8623859182765f7266211169ebb827",
+        "src/Parchwell.Scenarios/ScenarioServiceCollectionExtensions.cs": "549ad00e7882df296c8110016f6b4d4c7a1ffb3e72730362f1d079276f40155b",
+        "src/Parchwell.Scenarios/packages.lock.json": "dfa542e0f44824734c5a13615d1afbdc34a69da040edaeb9d9bec9e7a16533b4",
+        "src/Parchwell.Verifier/AssemblyInfo.cs": "6e4b9fa6a51796a8cfbf259852e73263bf241b124c1cd504344c023f2a392978",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "2eff3445664bfb9a837c6ad9c5518826b79dcc08b25fdc94046087c5a7c6a3c2",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "57ee6171049a26bc1f7d8eb86c222bd094d217ce10eeafe5bc754424e751213d",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "78878bc3c6e5d4fff5ee346c55e4c200eb6cc616094188cb0bbe6c11280d8ab7",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerRecordLimits.cs": "7e772a07fcc98dc19a3524d82f7e3bd37467009d7f46fa9b05b503311d78a16c",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "d059ef52fdf50614d258b4c148695b620cefa1b0a909415dd6624d68e453cb35",
+        "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": "52b8310eeaf6ba86cdc8bc2418cb9add8709384c72d9f6498638508161b3b398",
+        "src/Parchwell.Verifier/Common/Contracts/CheckAssessment.cs": "954935825eb8acf1f92c912c19afdbc0e140b272504d63d2c71fcc4b4e193edc",
+        "src/Parchwell.Verifier/Common/Contracts/RunIdentity.cs": "53b552ed4a123fbcb128a20715225a4efc778e464df52e2fb951bd4bf76cd019",
+        "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaSession.cs": "77aa05942c72fd527ad74685c011dbddc7d1a60494b464a7990f8c7eeb3d523a",
+        "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaSessionFactory.cs": "ba6d6b90e29f8176890a2e9b76656628e15ff81dd51d5e115dd5c03b7907b530",
+        "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaTokenProvider.cs": "ece4f51e384b5e83bc913d3cefe08ac542b5480e0e223e251deec103723f36d2",
+        "src/Parchwell.Verifier/Common/NativeMonitoring/BlobNativeMonitoringStore.cs": "e6a6f4f8f9ac2f8c050a63c7e4867d353cdef75424f2914918c80f7c54444ab5",
+        "src/Parchwell.Verifier/Common/Phase/B10SweepEvidence.cs": "e5a4fb09fc63ec53cbb08694d3d38b3d26b59377d894505aad238ee45b356b80",
+        "src/Parchwell.Verifier/Common/Phase/PhaseIdentity.cs": "f9a5baf696556088f72d8891a8da83348eb72a4fa944c5d7c61b3c4d6d06941b",
+        "src/Parchwell.Verifier/Common/Phase/PhasePaths.cs": "4d22f738676b82048a4b1b9feccfeceb01427a2802c1e6f147102861551e93c1",
+        "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": "dbeb2e6b6469882de0a61c172bed66aa356a37303bb5f2e82860528991a05a96",
+        "src/Parchwell.Verifier/Common/Phase/ProducerRegistration.cs": "2a4dda01365845fd94ae48aa3d77f0561e6aebf81957a5b26c530571855b3068",
+        "src/Parchwell.Verifier/Common/Results/B10ProducerObservationsCodec.cs": "173cec5ddafd634b54270548fd8b7127ff12f6c1d8ae3c6bd1d9831f4dc998ff",
+        "src/Parchwell.Verifier/Common/Results/VerifierResult.cs": "f7015c332757eddc2522a1f443bb2e299ef149fa165441cff5bb82b1f097e298",
+        "src/Parchwell.Verifier/Common/Scenario/FileSystemScenarioSource.cs": "eba56bc542517e3f609c496dbf8de16b3a873cec79144047afadcc0e4da56373",
+        "src/Parchwell.Verifier/Common/Serialization/DeploymentJson.cs": "a4063de459234656d6d250b1a5e57fca959bb7ae8e52446286dac2f483704dec",
+        "src/Parchwell.Verifier/Common/Serialization/StrictJson.cs": "0db8159e387ecb3466c1cda72dcd129974740f78faa42542b0aff0fb97bfad4d",
+        "src/Parchwell.Verifier/Common/SingleAction/SingleActionLimits.cs": "8bed22307d3b3c144cc93745bb5aa3e9f63b44b1b759250005be01f4dc77b968",
+        "src/Parchwell.Verifier/Common/SingleAction/SingleActionWire.cs": "171c02eb80722e38056c304b1ab149dc6a9431289dc2acdf0e0bad3b4f1b5158",
+        "src/Parchwell.Verifier/Common/Storage/BlobProducerArtifactStore.cs": "e820f20ad43a2d85a5958ff7f01b31a223fdb25b35e5253a828374f2a479d56e",
+        "src/Parchwell.Verifier/Common/Storage/BlobVerifierArtifactStore.cs": "02f27feb7551ebdab83b33e5465af160c90f63cc24a29a24e1e6b79b7ce8494c",
+        "src/Parchwell.Verifier/Common/Storage/ICompletionReceiptPublisher.cs": "5a633d5c492d30139cf2ae2b520f6bb593cd957082f086be1b6866fe5885a662",
+        "src/Parchwell.Verifier/Common/Storage/IProducerArtifactStore.cs": "989abefbbc37d6fc769d8756e88b6a70244b23fa7b8767e4c77a1f321c538452",
+        "src/Parchwell.Verifier/Common/Storage/IVerifierArtifactStore.cs": "260b2f7d7013771a89216e6bed987eab4b5de474b98f2cb82e5b4c6c0fa5fa4f",
+        "src/Parchwell.Verifier/Common/Window/BrokerInventory.cs": "4dd0d92e52227a27a0bee068216ab5780457afd2044aff0193923c563d257964",
+        "src/Parchwell.Verifier/Common/Window/BrokerInventoryReader.cs": "84fad19b214dab36bf40dd9b318f6b9bfb3b8a34aaf1105eeddea41a6b632edf",
+        "src/Parchwell.Verifier/Common/Window/StartLineNote.cs": "249dca8c9c1ce896f9275a7c2766eeb788805a8a5bfa3ec8738baf45cd25a0aa",
+        "src/Parchwell.Verifier/Common/Window/StartLineNoteCodec.cs": "50183e73c15874dfec6785f00bdfb2852c78a9536583bfdd7b2f4d52ca85118f",
+        "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
+        "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "e35e56943e28a70db4e5db2ed0296cae527977af65743a2b9558216988a3fad8",
+        "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
+        "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "34ef82ed4df882e9e4970f0e936b5d056d9b0c69d7519b2afcb4e8d52017dd7b",
+        "src/Parchwell.Verifier/ProbeGate/IProbeGateFileStore.cs": "7b0b302f3603dee035bb377eabc59d5a6299d3e96764df7a41b1e154789d3f0b",
+        "src/Parchwell.Verifier/ProbeGate/LocalProbeGateFileStore.cs": "2e24e4d97767d598f227bc71ceb369351535668e9008f0b21dd61b6e45a03e1a",
+        "src/Parchwell.Verifier/ProbeGate/ProbeGateEvaluator.cs": "f86cf11307e7e80c11733b391a764b72b6611a2482bc4db1774a9465ebba2d5e",
+        "src/Parchwell.Verifier/ProbeGate/ProbeGateHandler.cs": "6a4872672703e12d6368a8e027b7fe8accf38630731da74fa610b21d9b0ae939",
+        "src/Parchwell.Verifier/ProbeGate/ProbeGateRequest.cs": "e3199ed7633543e25d1a4b2c8d4fa839382035eb750f24b57dadb6b4ff2049f2",
+        "src/Parchwell.Verifier/ProbeGate/ProbeGateResult.cs": "26f62dc09a9af721e47df90a353e638cf117aa52cf9e05da726876c4bc310fc6",
+        "src/Parchwell.Verifier/Program.cs": "fe83075a02102779aa2c5497c724db1c2c733770afe64cb67412266c14263a9e",
+        "src/Parchwell.Verifier/StartLine/B10SweepLineHandler.cs": "0ec9027a631af6f0646b4fbe5079580f22b71c69f2939a9be1bffd55a0a09caf",
+        "src/Parchwell.Verifier/StartLine/BrokerInventoryCodec.cs": "4d3095eba706234f73739afb2c6b4b5d4b4a67b3a42e619b4f3476c0c1092041",
+        "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": "d9b11257f06b305d3397a3899af365ee18c1038b577d72ca9667bbed03e285d7",
+        "src/Parchwell.Verifier/VerifierCompletionState.cs": "87bb1a0cf9c156777c5cab123dd09e8a95b494e9040954797b68ee37010a6ad6",
+        "src/Parchwell.Verifier/VerifierHostOptions.cs": "cb4c7b60959b104e5ad172b60737bfba27a9292b3d3ca7e4bcc291395868ebf0",
+        "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": "b14261224cbf556183d463d249a97a2946415be62e211b894816e5c7ff66549b",
+        "src/Parchwell.Verifier/VerifierWorker.cs": "1ad54c9ff68f5cc35a28076cfd075098c0521854074db7107bdc282f4e3a47cc",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptDiagnostics.cs": "a3c787c0101ead81ceef9099d4af2f482a10d9740a818bb5d23ff8e4fa5ab146",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptEvidenceCodec.cs": "0645267ceaffa9a173fdaaf3d29c73ac72e78f856d8e75d45a01b32899a6d9cf",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptEvidenceReader.cs": "bdfddc4c2acf7f1227ba861f75e6361a5350ba3ab74ec5e803cb936ffed643e3",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptGuard.cs": "11a37566cb8f4e7f89b44ca62053aabeca104c3981d0f910119ff03bfd38c125",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptGuardConfiguration.cs": "4d197708fe9ad8f1f71bb9c1b92c0d904cbe3b6a7ffdc3487996bdde73b52df0",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptReconciliation.cs": "d500af3b52e6ca9f056a4ea3a95ad0d629a475124cad2c96f1d48f0828349db8",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/B10AbruptVerifyHandler.cs": "af7d9093b4595018b52d1b4bc8b2befe72fa9815ede03e6a4cb1d9b07fec9ce6",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/EarlierRepeatEvidenceReader.cs": "312865b5fb2ec95761dc8fbacc041ebeab94571dd5f18d459e19187123d02c34",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/StartLineEvidenceReader.cs": "04640f3fcbd6352a54a2f01ced057e50eb3ff3ec1c433cfaaf9a34796f68baa9",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/TimeoutEvidenceReader.cs": "caf53bdabf6c8e58a4400d35b7a1878449485ee5823246147a83eaec9a7d0c18",
+        "src/Parchwell.Verifier/VerifyRun/Abrupt/TimeoutPublicationAcceptance.cs": "4dc3b713a8d890e7bfaece31c693b6722a7362859b8d94c71905af00ebfafabe",
+        "src/Parchwell.Verifier/VerifyRun/B04/B04EvidenceRecorder.cs": "1fd4571c9d4e33df692115e7c36ea5fff253a1aef35dabfec967266ee18bcfa6",
+        "src/Parchwell.Verifier/VerifyRun/B10LateObservationDiagnostics.cs": "79e54486c7f8a9d1983563a7e46caa6f93994a2a67ea3d4c6850733408078210",
+        "src/Parchwell.Verifier/VerifyRun/Configuration/RegisteredProducerConfigurationResolver.cs": "6b5040db8285f7ebf9ee12a553c0644e4bcd5e431634d8a32373f99f5a002b7d",
+        "src/Parchwell.Verifier/VerifyRun/Consumer/IRepeatResultExtension.cs": "a7549004b04f7d80171cd7366674abc15ca6bedb09786106318fd6c052d3ba7b",
+        "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerCommittedOffsetReader.cs": "f8e28f746f4af593d1cc6cd62409ce669bbcfec03f03b3a3c9183b3828e8855e",
+        "src/Parchwell.Verifier/VerifyRun/Consumer/Offsets/ConsumerOffsetRead.cs": "cfadc39c9393d8c6c78f7a920490b17f6f5c29d220d44b67b0b88c580f2691fc",
+        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationJudgeHandler.cs": "7d9329fec7609b5238f7f01f65d15948bdb52ad5cca44abb97c80c9e460c529f",
+        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationJudgeHost.cs": "e36235d5999d47a7966e71f56c61d1505232cb3232b88e0fed2cf9a123466462",
+        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationJudgeOptions.cs": "30ebf6c5e0f8674d29ba1ecd2c00ef71adbd8528c43db53445ebd1246bc7a11d",
+        "src/Parchwell.Verifier/VerifyRun/IdleObservation/IdleObservationWire.cs": "53c9a12513a324c9a28233a0b8e7d067f1ce27da378006dd25ed99a8cb34da0c",
+        "src/Parchwell.Verifier/VerifyRun/Input/ArtifactIndexReader.cs": "47ea5d201901581f238987150704432044096e3bdc4af10c963a1ab60c76985e",
+        "src/Parchwell.Verifier/VerifyRun/Input/CapturedArtifacts.cs": "fd73f098b907f227de04ba43b67cf6842842e7b92d3438558925b6a3968ba1a9",
+        "src/Parchwell.Verifier/VerifyRun/Input/CapturedEvidenceReader.cs": "d185b76fd498532fcf33985abf5cb6be972cb8d342d3ed1f1a37b006c4a5393f",
+        "src/Parchwell.Verifier/VerifyRun/Input/ConsumedRecord.cs": "67b6524ddd818d1a5e7f2142313407cc99f6a85977ded99860846478a43464d3",
+        "src/Parchwell.Verifier/VerifyRun/Input/LedgerReader.cs": "9a0652de60a50e2a33bfa51c121d9be735256d435204742ec10e8399409a8905",
+        "src/Parchwell.Verifier/VerifyRun/Input/ManifestReader.cs": "de7085d4e73a312ae8e4d75e44d71d91cc8963078794a14493e084b1113df8b5",
+        "src/Parchwell.Verifier/VerifyRun/Input/NativeStatisticsReader.cs": "3b7278ed1d948d269534b63ac1de254ce184d005d958f3939adf6284d1f9abb4",
+        "src/Parchwell.Verifier/VerifyRun/Judgement/B10OneProducerChecks.cs": "0fec291c542db3dc4760f2822e644669831da5e8f054497f513097fae3b46e64",
+        "src/Parchwell.Verifier/VerifyRun/Judgement/BookkeepingChecks.cs": "286e35ff4129f589fd5d97344db34bd49de77774421fc0744a6c4b72996138c4",
+        "src/Parchwell.Verifier/VerifyRun/Judgement/BrokerCountRecorder.cs": "9518932dbfbb1896d76c850fbe60fc161b121037561b2a43fc56c55c20b48108",
+        "src/Parchwell.Verifier/VerifyRun/Judgement/ConfigurationFidelityCheck.cs": "b832a639de1e053a5abeefc0c6f48aa27b99dba4420593f1cf542adea72ad2d4",
+        "src/Parchwell.Verifier/VerifyRun/Judgement/LateWriteChecks.cs": "d40a9a5209ac476798d19f7af8cb33cfcb685a55fc5ec3dc41ae34eaaf6621b9",
+        "src/Parchwell.Verifier/VerifyRun/Judgement/RunJudgement.cs": "723139f45dac31ef63a44040180459bb7f5b3814a17a6e68d5d880b2291a013d",
+        "src/Parchwell.Verifier/VerifyRun/Judgement/StatisticsChecks.cs": "e5ada0f0548be096ffe3dccb5a9f84c9597e12a84f007be9fa20658c383756d9",
+        "src/Parchwell.Verifier/VerifyRun/Publication/DiagnosticPublicationReader.cs": "fd8745d244e0e04d4d5ac843163d3334e6d2b99d6a6c60e2581523d8a81260e0",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Candidate.cs": "2fa5346b8ef8800ddc70e447ec3d89554bf2c7d29e6bb1c58a3004855c5d99a8",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "aee2a473313198d9930a94cb23263558c79c6449d9aa15a293ebe6af08689a37",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Host.cs": "4f8034abe31f52c3e1c8a419e43f074867f54b21ac480b1c202f2ad14d8b743f",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Matrix.cs": "9f56f28aa82981bbfbd1120c0ecd96ace3c8d3b31d6a4d3a6713b23b4cfaca2b",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Options.cs": "d6de5dcd71f09f4f29fcd36caf83f32c80e259d51e0b0433729e3489c2811d58",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Wire.cs": "641817e4563801d95cc6f95ad3f167db27e0331fb7b4b7d3a417957c250f9597",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidate.cs": "70d99b2aa0d3a57d6a80a1e79be7d0be20c142e1fadfe26034ae90615e9594c1",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionCandidateCodec.cs": "7a32874f9c4bfad3447116158bec46e8225f683eccbc5ebc12deba338ee6b529",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionHandler.cs": "5e1169f92d57ff78587f9e20f1b1a2f6750bbae673a1b80721fd77d830a12dda",
+        "src/Parchwell.Verifier/VerifyRun/SingleAction/SingleActionScenarioResolver.cs": "3c3ee661f083232f05a4bd4d4dad2eb870c7f1cb6a57b1f9537e6cb022bbb77e",
+        "src/Parchwell.Verifier/VerifyRun/Storage/BlobLedgerArtifactSource.cs": "33a412d197586445cb00f9a9b19e2d3efd91cac8727df96cc313296109402957",
+        "src/Parchwell.Verifier/VerifyRun/Storage/ILedgerArtifactSource.cs": "fe80ebf52231a21f79bfe34530dfd8faa4400e5f4c3108c764c10403c2dd7c78",
+        "src/Parchwell.Verifier/VerifyRun/Window/ConsumedMetadataCapture.cs": "9eb1de5a59d38500fc2c173f6dcd63771cbf914965969729a94a1243e4270179",
+        "src/Parchwell.Verifier/VerifyRun/Window/ConsumedRecordBudget.cs": "7d7376af1ca61985e716fd949159b3218fcee967cfd22c4278104e368747f1b8",
+        "src/Parchwell.Verifier/VerifyRun/Window/MessageIdentityReader.cs": "b2012594b326ea2afd577d123867af37e0078e0f1da961a9dda5d2555aaefcca",
+        "src/Parchwell.Verifier/VerifyRun/Window/RunWindow.cs": "87d5e8057535d0a2895d19c0a45fdc90df491787869ade1dfb08a2c6c0695c98",
+        "src/Parchwell.Verifier/VerifyRun/Window/WindowConsumer.cs": "a0eb99569dfaf7389399d6b293ad46743ab6780fb84d5e1d048b2ed04dcb9e21",
+        "src/Parchwell.Verifier/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
+        "tests/Parchwell.ArchitectureTests/packages.lock.json": "34a6ea41cfff3aef85ef7748fd20fdac0a8480a53d1047c34de5683fd927ecfe",
+        "tests/Parchwell.Enrichment.Tests/packages.lock.json": "1378e0c4323a993d167d1fd3d3c30b65539d46bcdf8e1fd352622da80c9e7e8a",
+        "tests/Parchwell.Kafka.Tests/packages.lock.json": "55d6914e6eeaeb987f0db833e3366f57820aa0b8ff3411660828c90131ef0327",
+        "tests/Parchwell.LoadGen.Tests/packages.lock.json": "d15af1ddbb1f8fad55a20f7804e4c849cd03028c2de09df424b3b72e4c5bd26d",
+        "tests/Parchwell.Scenarios.Tests/packages.lock.json": "be591ff559bdfccfb49704ebaa0a726650b5e7ad31346b5d77e88f7d046181f4",
+        "tests/Parchwell.Verifier.Tests/A01/A01C3EvidenceRecorderTests.cs": "cf850b729c3889a7d6e1ddfde08d3ffd2411126973df581f04690d4ecd0d7e15",
+        "tests/Parchwell.Verifier.Tests/A01/A01EvidenceRecorderTests.cs": "87f2be41c3a1b95ad17fb1cbe375d4fc18e4fda8597da07d3a22e9a6a9f60e04",
+        "tests/Parchwell.Verifier.Tests/A01/WorkloadRecorderTests.cs": "e4555eeba7bee230f47f4e1ddb97338d81bf9fee640db453a082db3fac198e43",
+        "tests/Parchwell.Verifier.Tests/B04/B04EvidenceRecorderTests.cs": "a2cca43cd9a7b5a7affde0597fdfa4f3e85e4d8a2a876d132492f47174d3f741",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/B10SweepHandlerTests.cs": "fbfb2cb1b669dcf0e5c65aeb2f26ec4dbb8221ca983058555b1f2333ae965d57",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumedMetadataCaptureTests.cs": "927ef2bf865ff0d1aa37eb6d5f683605e91625529a7bcccdae7bcd20d0481cfd",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumedRecordBudgetTests.cs": "e73e15bc016dba119acfd117ad833426ac4126f1bac7bfa59a62d9ccf650e37c",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumerArtifactTests.cs": "e72280e0a153957e5a0f3da3b232d6ad7fc08a5f89081946af05569301017899",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ConsumerRecordNameTests.cs": "3599d7853e1803c06106f6b0c29ebcf16811687c330f94aa0600d80332d5df4b",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ProbeGateHostTests.cs": "0f233781b360938a2f3612fb89172aa4dce6e14e08b2a7ef30fcb84b8d405f8a",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ProbeV2StatisticsBudgetTests.cs": "3fb6a511c0bc5aef8b16c41d960b8def757e242facb891d81181e0308c985579",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifierKafkaTokenProviderRetryTests.cs": "de1964b4ce15aadbaa5c9cc1a206e147ca5ffebc5117b89c6a5a9e9d762b339d",
+        "tests/Parchwell.Verifier.Tests/Component/MutationExcluded/VerifyInputCapacityTests.cs": "3d18f76238ce406b8e4c46c9b949ef1dfec4a8da574927d914d14ced0de5e128",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerArtifactTests.cs": "1e1045872418afce46975bccf9c34fa900cc0d382eeed85db2bd76f72a5bad03",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerC04RedesignJudgementTests.cs": "45c1682a95b47c1150347d73d3d7333750e9b287841e53ac8e54d32c993d13f9",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerExtensionTests.cs": "c2aecccb15fc0132729bc6ad118dbba1bf55e7120603faac254fd4aff2de79fb",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerHeartbeatJudgementTests.cs": "b6b03564aad4dbf3a85875756804a051b8253b77e3773495225a0aca43b2babc",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerHeldSetBoundaryTests.cs": "14cf1137a57b7133348d8b70deab5bb94ef2d9fc6bcc3fa032c97f2d073cd27a",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerInstanceJudgementTests.cs": "1c8b07c9e3a7e957c9ec30ee2fae88cf3126ea24a06f2d88ea1cc561a4514618",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerIoBoundaryTests.cs": "f6398f1657e628057c9d27182cb4575158299e67d99110ffe036fa261c518e3f",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerJudgementFixture.cs": "6f508fa7a0ca17e66d10f32ae15cefb2ed19a67162c4dcfc9847509b1f2294db",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerJudgementTests.cs": "1e1d549b0d772e57aa0c3eea342ae40ec12b0ac3c50239c076ca5c4ea27b008b",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerMembershipTests.cs": "e8c6f1db046d51fd238fcbd14090e81cb57b6432bc2dae440978315c16ce7c3e",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerNumericBoundaryTests.cs": "e2947d57cea08d8cf59a1c3274869673dbbf2506436e45e8f858ab16dca9132e",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": "c02b668bd4458d252fe0e35188548d397fc6519cee56bd0db1f6f2a95b20ebbc",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRegistrationPathTests.cs": "475284527c17705e17ee53f53c698a625bbfcb68199fe13d8d40f9ce469d7fb7",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSnapshotBoundaryTests.cs": "0ce940f1d58a7069cfa48b2cf251b4c3f3bd4ebd912c282a5d23e7cbd6c06a43",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSnapshotFrontierTests.cs": "4148454c116657817051f198c709667864cfec4cc77700d541004423352affd8",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": "737ed349ef41b3c8e87e47fb5ece955771836387a317911366139c5b0c257588",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopJudgementTests.cs": "dae90ae6e0d9d06e8cbf638d6c64f77390dad03a7e5a64a261bcd3b8707f62ef",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopRecordTests.cs": "e3572bcce293104ba58e0f47e6c07e346da067c246abd61bfa5da38b316bbd9e",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23",
+        "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": "3eb6be4374b4b9b7a4f724cd95d8a5d09a3bf3c885f1478c1879cbe0b71fe1a9",
+        "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "6d203d7a78432ed08747d70ae09654da23968c7f0ac6b3aece91c310a0d7d408",
+        "tests/Parchwell.Verifier.Tests/Consumer/IntegrationB04BaseFixtures.cs": "99592df6b0f7ff05dda41faa8d3cb3f1f6eb6b0a83d183af0512f0cb0ceb8d02",
+        "tests/Parchwell.Verifier.Tests/Consumer/IntegrationConsumerHostTests.cs": "9c9778d93f17b3954d131e1f1f0af6cc6fdee8dfa88f2ac8d752769517f0481b",
+        "tests/Parchwell.Verifier.Tests/Consumer/MalformedRecordPublicationTests.cs": "302b81bdaa39f91a681353d37e823e529fde3073d9c559ad3f4a39fc304a7a77",
+        "tests/Parchwell.Verifier.Tests/Consumer/OffsetAuthenticationTests.cs": "a2e7e35192bfe38a580530f2871108b1f8881940c0cc5f0c54de956aa760a3d2",
+        "tests/Parchwell.Verifier.Tests/Consumer/OffsetReaderTests.cs": "c0fa74c0345d036f3f2be9bec030929f0aa729a6204d21e43944372d9c147fba",
+        "tests/Parchwell.Verifier.Tests/Consumer/OffsetSetupDeadlineTests.cs": "759ca209a9b45ec9a0c6a22741eb319ca2faf6b1d6d3e5eb83f6ed1e4a635515",
+        "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireBaseFixtures.cs": "f98cd76eb2b6fbb4c54db0e8977265d2fb7a4f1acfc9725333d70fb611c13b6e",
+        "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": "c58643b1847221cbc072e628a76f71a36a0993a55dc9a067bd3764fe4e7131bc",
+        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioKillVerificationPlanSourceTests.cs": "7cd5823d93641a69749442472b45f409d39d01fefd60cd7c00a5f7e7efae9a51",
+        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "2fddb6f3167eab04449896f0af45c525608ceaa9f9a015bd5bb9353167328d65",
+        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": "08852c126128e7a7cd5b2a900317b6acfee9b4295d94a43a54837dbbddc25598",
+        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioVerificationPlanSourceTests.cs": "9fa59549b29a2d4f520cec886580b5771e349f2570829f7f1e3eef6c9d9d069e",
+        "tests/Parchwell.Verifier.Tests/Consumer/StartSnapshotTests.cs": "1fda577ec439430c8b010c40c54c0517adb9b7e9e9ad9bf1bb08b8f470a62369",
+        "tests/Parchwell.Verifier.Tests/Host/B10EarlierRepeatExclusionTests.cs": "48c8e18f0b6ca5b0f4d1c50f38e797f85dfff58b6546b261d24b4661ccd448ff",
+        "tests/Parchwell.Verifier.Tests/Host/B10ExpectedProducerJobsTests.cs": "46cdbfea42d395729283a2f9c403269ba10eb0256c350ca73d3d6adcfc5a582a",
+        "tests/Parchwell.Verifier.Tests/Host/B10FinalHostTests.cs": "f5186aacb65df2dadc86eec4c514f1b1a533880733df39e5c3b19ff7fd46a321",
+        "tests/Parchwell.Verifier.Tests/Host/B10FinalSweepUnitTests.cs": "45fd88227d7d1fdc97f4ed6674b7a90bae54bed7352f54dca6a5d3e09c939f6e",
+        "tests/Parchwell.Verifier.Tests/Host/B10LateObservationDiagnosticsTests.cs": "69096977206e0c7a28f4d5becca94e2a7e06061c4608922eab3d96a5dc564ccb",
+        "tests/Parchwell.Verifier.Tests/Host/B10OneJobC0VerifyTests.cs": "517588e82c60148f117391efd629bbf2e218920d8857694601716d968f2b5872",
+        "tests/Parchwell.Verifier.Tests/Host/B10RepeatVerifyTests.cs": "f4f613f02a059203ac4f98bc9c7fd4ce7460788e82a59243cb95c72c2354aa27",
+        "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobLegacyReaderTests.cs": "e5febabc6ff4cff4409b45b7d1eea4140537a8a50ece2513997c6ac5a037b4f8",
+        "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobOptionsTests.cs": "c5902b41f4aa867e92a438330321b4378500a21c72aee768e43a4b89516cf87d",
+        "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa",
+        "tests/Parchwell.Verifier.Tests/Host/B10SweepLineHandlerTests.cs": "e13fd5d23258c7e2a8cde6c4ce832f1755e0fd9fe59056a0dd911943b0796bea",
+        "tests/Parchwell.Verifier.Tests/Host/B10SweepLineOptionsTests.cs": "68552e06ce74768e517d6c83f84d7b4310205f3f3007cb53c10b6595753d920d",
+        "tests/Parchwell.Verifier.Tests/Host/B10SweepOptionsTests.cs": "881823cf46b1e7517a367b66022faddf127133458960e4f20f0920d810921211",
+        "tests/Parchwell.Verifier.Tests/Host/B10TrialStartLineOptionsTests.cs": "383a2553cdb4f58b20be06f74572ce8397f7d4c6a07eb099aac1634d4e792d73",
+        "tests/Parchwell.Verifier.Tests/Host/B10TwoInstanceVerifyTests.cs": "ccca452e11a55689a736a1acbb268300381b72ffa277508f613723beee44819d",
+        "tests/Parchwell.Verifier.Tests/Host/BrokerInventoryTests.cs": "e2ec290b2450ec05986765f7995df6703e1ba1aea0d31f72bb9282056099bc92",
+        "tests/Parchwell.Verifier.Tests/Host/C3HandlerTests.cs": "cc7daabb792a37e7da99a05d32768fd83815be2fa227e094fa38c4b3d40f26b8",
+        "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b",
+        "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "59a1e8999892e0a2cc574334a8cd17bb9b7cb42767cb4907a6c785b29a7f65b3",
+        "tests/Parchwell.Verifier.Tests/Host/ImageSmokeTests.cs": "be613a4b55103a0538dddee591e47c26b10033fc972c0b56710ca18eb4a101e4",
+        "tests/Parchwell.Verifier.Tests/Host/StartLineHandlerTests.cs": "0255aff534a2ae853ae813dfa1f424d69b6ea82752da1d65bf1b114f3264741a",
+        "tests/Parchwell.Verifier.Tests/Host/TelemetryWiringTests.cs": "ecfc325e82f9b8c787a158eede69ebb44188082d2ddcd29e3d7465568d474262",
+        "tests/Parchwell.Verifier.Tests/Host/VerifierCompletionTests.cs": "9efb7c7121808be4879fc18556869aa1733bb5ff1ba2c930b26aa540ca1b009c",
+        "tests/Parchwell.Verifier.Tests/Host/VerifierKafkaTokenProviderHostTests.cs": "9a301d3232e73ce0b1a634607a12fbee18b5da43b060909717e91147b0cfc061",
+        "tests/Parchwell.Verifier.Tests/Host/VerifyInputCapacityTests.cs": "8a35dbfba4dff82d1a955c1633e5095cb8f9546f443a805114eb78270b7abbf0",
+        "tests/Parchwell.Verifier.Tests/Host/VerifyRunDiagnosticTests.cs": "3d98c0a523717ff8fc4f544e6e405a870ad4a9646025f03eff7e2eb04081734e",
+        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleFixture.cs": "94b64bce8181ab4ed28be480db2f4facb217a4142dbe2b03ffece99ef217cdd8",
+        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleObservationJudgeHandlerTests.cs": "07546cd59da494d2684c67d8eb19a7fb64fd1f2250f8e87f7f32824ba2d149d6",
+        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleObservationJudgeOptionsTests.cs": "0cc1959bc4dd8d4be9accc088128d6cda89c5f20243ca4edfa105cca69cd1bb5",
+        "tests/Parchwell.Verifier.Tests/IdleObservation/IdleObservationJudgementTests.cs": "ec3a3a5c5d9e8179c75457ffa30ff7d5725bc75a174290277480af52d1d63dd4",
+        "tests/Parchwell.Verifier.Tests/Input/GoldenArtifactReaderTests.cs": "c5acda17fa39847db871f7d0ae22d209d57ac8fe88e3e3aade561e00ea76f45e",
+        "tests/Parchwell.Verifier.Tests/Input/RestartManifestReaderTests.cs": "37bcd07eb5f3377c97220ce4a7602ca62c28c9b30ce6ab59742ec50fb694db62",
+        "tests/Parchwell.Verifier.Tests/Input/StrictParserTests.cs": "02a6958674319949d17d81791cfcc9c561ef52f4d9b249c0d8a499d4e2e91c11",
+        "tests/Parchwell.Verifier.Tests/Judge/B04BaseCandidate.cs": "630d021ef0210d0591cb72bd776b8464d6fa6ce4a795e3b9d1c2e1f6f0b6f18e",
+        "tests/Parchwell.Verifier.Tests/Judge/B10FinalJudgeTests.cs": "002731ebb70398b9ae0f61ccd4f748c93185e74f5e6ff1194a4e315253158463",
+        "tests/Parchwell.Verifier.Tests/Judge/B10FinalProjectionCodecTests.cs": "8952edd137efaf1aa186b986d57d5ffed5f0c15fd636ed40d437027779d67ca9",
+        "tests/Parchwell.Verifier.Tests/Judge/B10JudgeChecksTests.cs": "2d3d34d268659aa4c036127dcdb855a93afdb31093613dc1d8a7617a6c7114e2",
+        "tests/Parchwell.Verifier.Tests/Judge/B10SweepChecksTests.cs": "dc01315c1ab165c4ee0927481fe5dacb1506603c8c3e2b354326eff742349739",
+        "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "16380ba9c6807681671f3ccc1fa7a662a1e009ab1e0fc85db764f8e0492e73d7",
+        "tests/Parchwell.Verifier.Tests/Judge/JudgeHandlerTests.cs": "b008e9ae2993b2701413e6a363a9f247c81f5456b9cbb38435198af93ebff115",
+        "tests/Parchwell.Verifier.Tests/Judge/PhaseCandidateCodecTests.cs": "b0c4abb2fd21de8d3af442119709af238834b6de8aa172082673d7f8e33f1638",
+        "tests/Parchwell.Verifier.Tests/Judge/PhaseJudgeTests.cs": "91e652585a67723c588b424b237449257345864f4898cfd64bc50c4fc0d73833",
+        "tests/Parchwell.Verifier.Tests/Judge/PublicationAcceptanceTests.cs": "49f69c36053b1b4df84ea16c741ea5e0f0333ba5d5c28395495e8f4fbacf992c",
+        "tests/Parchwell.Verifier.Tests/Judgement/AbruptClassificationDuplicateTests.cs": "3b74b9e8f1a02e259b9ae5c2289dcd062178611ba27d08aa34a403b2d080bcc3",
+        "tests/Parchwell.Verifier.Tests/Judgement/B10FinalClassificationDuplicateTests.cs": "381acc092771adf027b0f3fe58e246e76c32fe05811de0397760f96ebb6af586",
+        "tests/Parchwell.Verifier.Tests/Judgement/B10IntakeChecksTests.cs": "5eef5f215344ae456cfeb0ca7ac606325de059c3b10c95c8d8dc28ad12b9333e",
+        "tests/Parchwell.Verifier.Tests/Judgement/B10LateWriteChecksTests.cs": "56de4c4f6058f293ebffc79aea7c82cbd74016fc0cebd7a760facc2848c356f6",
+        "tests/Parchwell.Verifier.Tests/Judgement/B10RepeatChecksTests.cs": "eaa5890a747696c464e0f9dc546016210670847552d01f70abb530800a12018c",
+        "tests/Parchwell.Verifier.Tests/Judgement/BookkeepingChecksTests.cs": "1fa73d65386b32656a67e8439373b0e5ffe376aa1fec3ef89c1605d2957c422e",
+        "tests/Parchwell.Verifier.Tests/Judgement/BrokerCountTests.cs": "dfc40cbefb86fff388f8e5783b0aad1ba7168515dac23b5a94427457c4784824",
+        "tests/Parchwell.Verifier.Tests/Judgement/ConfigurationFidelityTests.cs": "3a600de24ed58068c837700c19e382a63dae2179e85b63bc10c04afeca5598d0",
+        "tests/Parchwell.Verifier.Tests/Judgement/DuplicateClassifierTests.cs": "b53e0fa8b9e4d9fa39f3f0159cb365b53cffcabf98631fd271128e6af4e98704",
+        "tests/Parchwell.Verifier.Tests/Judgement/LateWriteChecksTests.cs": "9523390ba70369f7473e0ab52373de42d59098655cfa4a791f424d917e08f236",
+        "tests/Parchwell.Verifier.Tests/Judgement/OutcomeClassifierTests.cs": "77d1a1affabb283f31c0dd77af348d4c808b707bf4da45e87494e647b4bc3b41",
+        "tests/Parchwell.Verifier.Tests/Judgement/RunJudgementTests.cs": "6363c4024ed1f62028e79404b0510d7ef0500a7a6239c65a4e34aff63fbf1e61",
+        "tests/Parchwell.Verifier.Tests/Judgement/StatisticsChecksTests.cs": "b61b9a63f22447c5c2caef0a6778198ed3f2bb493603f315554a9c73f17d2cd7",
+        "tests/Parchwell.Verifier.Tests/LedgerBatch/BatchingEvidenceRecorderTests.cs": "6294256abac200355df5fe228a5fd7578d3fffdcd251f31031228366ea27a244",
+        "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": "5dd294fcb0b3bb9ff2de8a5df5ac71242e775066a91e444091d382cb3406b46f",
+        "tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py": "3771b676b8d5856eb34705dcaa3e9c34ffd8184dd514179a1bf85ee7535fb16f",
+        "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "586cd2ae3807cc8df17c2a5b8831370652f98e85276ea4410659a53e2d17defc",
+        "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "6e100e8ca8e87c5d3bb47f648d337471b629775513462d5e376fd7d994c37982",
+        "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
+        "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "4bc73b322d2255f81efb78ba54ac7583920182043faa19b66c38e809d2652e15",
+        "tests/Parchwell.Verifier.Tests/Phase/B10IntakeWireTests.cs": "7c4e96508b3d2ad28ca613e8bb33570b41d50082a95855cb7e57fc240743a315",
+        "tests/Parchwell.Verifier.Tests/Phase/B10RegistrationTests.cs": "9027fe0c884e57baf8f46b88427af682621deebf71f34ecc76b34d0f762e6553",
+        "tests/Parchwell.Verifier.Tests/Phase/B10ScientificThreeJobReceiptCodecTests.cs": "d5126ebcb07ccde23365fd8a701cec5567eeeba54b0e5d5aea5500f00bfbcb87",
+        "tests/Parchwell.Verifier.Tests/Phase/B10SweepEvidenceCodecDuplicateTests.cs": "f8bf4d6a7772032ad474c27cc5fee03bb38c2917e38a286c2c0e88f217c320ab",
+        "tests/Parchwell.Verifier.Tests/Phase/B10SweepEvidenceTests.cs": "cbb3b90fce2f3abb7cc90cbc72ad3dcf4f1eaf438b9b41ca352cfb35fbebb5c4",
+        "tests/Parchwell.Verifier.Tests/Phase/PhaseWireCodecTests.cs": "2665e7f8b45a71ce7feb376eab80671f6386d0706033d20b6b4b603dcce7b2c5",
+        "tests/Parchwell.Verifier.Tests/ProbeGate/ProbeGateEvaluatorTests.cs": "d4c79c03d019ccf4c66105c19c8fd612ae991ea731682635c9c9638bcae91d11",
+        "tests/Parchwell.Verifier.Tests/ProbeGate/ProbeGateHostTests.cs": "bde3b5f20bb8547ec3141ed99c4a26b00d3b9016f679356c22c1b40926f3d825",
+        "tests/Parchwell.Verifier.Tests/Results/B10OneJobC0CodecTests.cs": "116ab54d5187bb2032d59ff4aa761d3aa5cce19121b81d0208f90f754b540072",
+        "tests/Parchwell.Verifier.Tests/Results/B10ProducerObservationsCodecTests.cs": "08656a6c728f871d717b66a4c95f66b711a124ac13e318b61ce77b981d3f6a88",
+        "tests/Parchwell.Verifier.Tests/Results/DuplicateBreakdownTests.cs": "118397b15974d96dd16098088ef775b11cd9d734050d8e6653028b82fdb6d7d1",
+        "tests/Parchwell.Verifier.Tests/Results/VerifierResultCodecTests.cs": "2206b3a4b381e3a5c2656c080bf21c180fa9a86410bfe893009b9e5b8440392b",
+        "tests/Parchwell.Verifier.Tests/Scenario/FileSystemScenarioSourceTests.cs": "fb5f5f07f47516400233ae22049f4a6164d6572020a650b6631f18314399ab19",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2AccessEvidenceAuditTests.cs": "ed38cd23f589458a6c76312e89ad553ce8a9b6938d030846a013c1f456a149ed",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2AccessEvidenceTests.cs": "57308194a60467a714da8049f403b5576e27cfd804c77ee3b7c0e6218fd3e29b",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2BoundaryTests.cs": "bd6274225f1cf7e16c08a9e58e8b8902336fd5263739dc63cc351c6b5f264eb5",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2CandidateProjectionAuditTests.cs": "43c9f0461e7bdc3ad065f261c07f37daafa83220d683a1c6eb871245c7951118",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ComparatorAuditTests.cs": "0232751ceac5680f22c8519bc277f5e6dfdc6706b41ed4565116ff94b975b98a",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2EvidenceGapTests.cs": "302ed191893054609c6c16be03464843fc6fec3f34b5a40a8cb8f0b85000eb8c",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2Fixture.cs": "3c42ad118558cb6f73ac226b61425a0e914961f6e4af8c9686e1e96dab8afb03",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2HandlerTests.cs": "f7c8350f55f7fd14d13c3d083ce8cd45bd4dff5572bb9cddd2bb3f93ac56d249",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2InputFileBoundaryTests.cs": "5b7c36ff7bdd65b4b1a06587cfabdc29d540873d88a2fb15ace4cae287b614c3",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ItemJudgementAuditTests.cs": "5d39d132be8159f6000dea6e1b620a4609ad780ca426dbd95585787000d36740",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2JudgementTests.cs": "4b903dd077e955a16c31b8a3328f526c75d6b57cfa2989d4eda5857460f14e0b",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2MultipartInputTests.cs": "174aae24036d2aff453396fe74077b6515436f69028c47223282c74f44cef706",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2OptionsTests.cs": "a99fd638b5cf4e702f883d69ddc8f012f039627bb8ad93e6055148149d7ccce9",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2ScientificAssessmentTests.cs": "160312786e9d02dc94aef6a18f8a139e97610b33c5b2b9f800bf9e75e7a07441",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2SmokeControlTests.cs": "a1a996a613a89654f1a9cc06e0f428cf09477bfa5fb601f0951155a8fef6dd9c",
+        "tests/Parchwell.Verifier.Tests/SingleAction/ProbeV2StatisticsBudgetTests.cs": "482c19c6964277855646a628d6af6971d0a34bc760309fb303ca61120ba03880",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionConfigurationJudgementTests.cs": "188a85e867716b20d510c8f975cebf59788ed24081b70f6146daebbaf124242b",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionFixture.cs": "582489eda6d7141aa704809aa87d6b15f32f5fb8848a54d64e1e2b5161a78819",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHandlerTests.cs": "723983ffe9e66cee2806626fadb68142ad232e3c31cbf52606a6b8d17e6102ad",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionHostOptionsTests.cs": "a9ebce86a294115f9f4b5c84929352a485f2f45e2b5c84e454cf63cf773b4753",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionJudgementBoundaryAuditTests.cs": "a8d185d54289797e8a520ae364cfd7445b15c69b498d438f0b7fb4ad4fb71915",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionRepeatJudgementTests.cs": "a6fef5bf6a8251dacf1316ada0db7defc6d394ccde95502b0350e5b894ec5f29",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionSeedAndItemTests.cs": "6739c564362a7564a34d705643845d9e8deec3d69b6df2979357db3b02aa39af",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionTerminalRuleJudgementTests.cs": "fcc5cec9d559e89b1432b7b42d62e231b8fe3725d100858e1b29fc366cae9ee7",
+        "tests/Parchwell.Verifier.Tests/SingleAction/SingleActionWireAndBoundaryTests.cs": "110149cd94b1bb22276638a46924e1de613ee94772a01c2836d41a7f860e833c",
+        "tests/Parchwell.Verifier.Tests/Storage/BlobArtifactStoreTests.cs": "4b081dfc8ebc4eaa52ef9442fda07229fb289bcb90a4fa46f48f86721d2c95a5",
+        "tests/Parchwell.Verifier.Tests/Support/B10AbruptVerifyEvidence.cs": "527c3e9d22c1aec8b72fe0a1175a8b57f1cddda895dc175c337c86c1da49f29d",
+        "tests/Parchwell.Verifier.Tests/Support/B10AbruptVerifyFixtureBuilder.cs": "cfd95435aeebc095073093200360c0ba8efa8740a1e8c067ec1ffcaaf91bfa7b",
+        "tests/Parchwell.Verifier.Tests/Support/B10SweepFixture.cs": "f648d74ab97161049394b6fa6fe3b8a26c4d094df942864d1ab9d10b2ba6fc2a",
+        "tests/Parchwell.Verifier.Tests/Support/HostEvidenceBuilder.cs": "66d344ecda579ea25cb72a6e824b0fefe520692da394f83d02e1787df0b67ed0",
+        "tests/Parchwell.Verifier.Tests/Support/KafkaSessionTestSupport.cs": "d4b4b06c096c80ad6b4cdbdb5f16df5639ea53912b276f827e80850752e5c7d3",
+        "tests/Parchwell.Verifier.Tests/Support/NativeMonitoringTestSupport.cs": "0f35c3c71bb7ed4efac0804b6738d599e29ff7738eb445e3413dfabafcd98115",
+        "tests/Parchwell.Verifier.Tests/Support/ProbeGateEvidenceBuilder.cs": "8469fe4343925cf007835b7c07d1121eb7fe25966aed9357e38fd3c6b191a644",
+        "tests/Parchwell.Verifier.Tests/Support/RecordedEvidence.cs": "428e8f4dcd5e9b160b1daa60d6ff04e4e292d1b2493f1b9b7fed62b341b4a7b7",
+        "tests/Parchwell.Verifier.Tests/Support/VerifierHostTestOptions.cs": "5fb1bb8e31baf1d0c3045bb756abf49bc5bde65bd0042cbf03432434eb1d7d9b",
+        "tests/Parchwell.Verifier.Tests/Window/B10RunWindowTests.cs": "bcead6b4e5318a2b1b0a28e8aa01d3a94f5cdb9d2068c1da728a0bd6d7df029a",
+        "tests/Parchwell.Verifier.Tests/Window/B10ScientificThreeJobStartLineCodecTests.cs": "91543ad9a424770553838dc4e9ffb91dc68f680ba281e38a4392255473d8e0d2",
+        "tests/Parchwell.Verifier.Tests/Window/B10TrialStartLineCodecTests.cs": "b326978264d5bb953fdfb3f4db32871de86cc98ba7c14d5a04b1fa5d2defec06",
+        "tests/Parchwell.Verifier.Tests/Window/ConsumedMetadataCaptureTests.cs": "d92f144f96fe62ed0c2c9a025ecaeda114a0a077f6fd59c69b4991dbd15a479e",
+        "tests/Parchwell.Verifier.Tests/Window/ConsumedRecordBudgetTests.cs": "600db278ba8e15da477fae5c440e1643a6cadd7206ab17e339ba485d6f5a0147",
+        "tests/Parchwell.Verifier.Tests/Window/MessageIdentityReaderTests.cs": "aa7bef8c9e41ac307fc9724e33381d4c33ccc6b7bcae8560429c0202a7d51710",
+        "tests/Parchwell.Verifier.Tests/Window/RunWindowTests.cs": "c571be0a01efd0f523a727774ba5a6e517719dfb0d6c42c620cdb2be5a97d508",
+        "tests/Parchwell.Verifier.Tests/Window/TokenPumpTests.cs": "44b672baffc7ee86dd2eefd45d515d3489301fe1e2dd659bf80555a9b5080b2f",
+        "tests/Parchwell.Verifier.Tests/Window/WindowConsumerTests.cs": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab",
+        "tests/Parchwell.Verifier.Tests/packages.lock.json": "6b08c8d420de3207678ae7338e89831ee55696be7e963c80b76c4e1a538fc335",
+        "tests/fixtures/ProbeV2MockCluster.cs": "9acd4b0f66c3e4fd51f1c8ec4f79c1f5d644fff61512d6f9caadddb975d62c2d",
+        "tests/fixtures/verifier-v1/README.md": "583e9275404bc839a0a27cfaa4545fd1f6db2a3dd68804d10904391e94f43b80",
+        "tests/fixtures/verifier-v1/captured-run/capabilities.json": "38d8a1044a1d5e8042799e138d899f23bea011a8b9e1c37fea69364af1b3319a",
+        "tests/fixtures/verifier-v1/captured-run/index.json": "7f01ddd43037fba50e3004eba401d75e62bd4b2a570c690a295204ed00e5e54f",
+        "tests/fixtures/verifier-v1/captured-run/ledger.jsonl": "bf5fdb1cec62fe6b5976b64a6dbad1eb968201355babb03e8aa76dd7e1fb52b1",
+        "tests/fixtures/verifier-v1/captured-run/manifest.json": "c760166e7b45f5448439c5673dfa601000c64419e8348dfa38f63fe43b519d66",
+        "tests/fixtures/verifier-v1/captured-run/request-lifecycle.jsonl": "d63c6cc78d2b49be59975bd3c61e53bd660c8f5b7c2981a79f5cd2b1c5bf1db2",
+        "tests/fixtures/verifier-v1/captured-run/statistics.jsonl": "b50c6a5688dba643f47e2aff4fb44a2ff4159c2b65d130aa752ba6674ac34988"
+      },
+      "source_commit": "7f113235557cf1089e1d7d09bc7a2d3125e3ba57",
+      "target_sources": {
+        "Common/Phase/B10FinalProjection.cs": "5dace8b426012e1db4d91471c38a7dc38d1b6efbfd8a68f3e14dd8c67365741c",
+        "Common/Phase/B10FinalProjectionCodec.cs": "43b65bb7b91010a7bf1b97343ce8c134c686ea9c2d4d973f8e284fa4bcfdcf4f",
+        "Common/Phase/B10FinalRegistrationReader.cs": "7a28b10054c4620b8a84f0513244da2b96b89fbe748a157eb491bfcce6d755ba",
+        "Common/Phase/B10SweepEvidenceCodec.cs": "57f91765198e1cb0ae6ee05d466b0a3a6f40fd02e6dfba25ce5665241d4afe91",
+        "Common/Results/DuplicateBreakdown.cs": "7547c2a3d43949ab6f006e90ed5c3393bdc40b112bb0c86c6f5d446528493629",
+        "Common/Results/VerifierResultCodec.cs": "8526a0adbb9e5ac1cac4c92177377616d2768c003fa7d91338d231d99baa8dba",
+        "Judge/B10FinalJudge.cs": "e37f0604e2483e2c54f73006dca1e6fc68f5ee5e422a660ecd18f94f0240967a",
+        "Judge/B10JudgeChecks.cs": "b365656c412f8415f760af8256bcb23c755d340cff843e288d730c18f07c44da",
+        "Judge/B10SweepChecks.cs": "04e7a081d442d0990bb66e112ed4c6643a4689ad35c8dfd30b79194fdd1aacaa",
+        "Judge/ConsumerPhaseEvidence.cs": "bd9cc73d79f5a98e3cab91fcf769f2cbdabe25074c13065b520d098df2f7c893",
+        "Judge/PhaseCandidateCodec.cs": "02c1dd85b444bdb0b8e33027e4d8f6af178a85363a7e184199ead304d18b8905",
+        "Judge/PhaseJudge.cs": "2630e0ac839f97a9cfd33e24c06ed6f85c1383beba925739cac45177166fffc9",
+        "VerifyRun/A01/A01EvidenceRecorder.cs": "d01f8995692a84cd8bfd908b9874bd72eba08d2f737529c05c1a5d8973780806",
+        "VerifyRun/A01/WorkloadRecorder.cs": "065cde4de7cd27b41946b665121589f9e5b333f0d6c4814346fd4a2cc082f808",
+        "VerifyRun/Abrupt/AbruptClassification.cs": "2bd71be88483f1080fee3e4acc23bd3a4d5608f8e427351b4a120a5efd2eeead",
+        "VerifyRun/B10Final/B10FinalClassification.cs": "9755cfa0f4a538835702f81fdda26fae6d2ef2f586def9c30db63e2e53d96643",
+        "VerifyRun/B10Final/B10FinalRepeatEvidence.cs": "b14f190b6aa6c705a03647b4dc09edb5ba8ca6cea193f76c64a09d089278cfc1",
+        "VerifyRun/B10Final/B10FinalSweepHandler.cs": "cb14b6e7c68fe38a9fafa54ce89fae68b35c8f26917b4b49d74a38f3b740e5a3",
+        "VerifyRun/B10SweepHandler.cs": "cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba",
+        "VerifyRun/Consumer/ConsumerRepeatExtension.cs": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882",
+        "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": "9455de64296a0d59daae1a06d7ccc2d20be86202126ec6553c391e1999fda4db",
         "VerifyRun/IdleObservation/IdleObservationJudgement.cs": "53f985dbeb9664775180d8b12bf3b42c6c0895ace9e1990d3b56bf3dc280e475",
         "VerifyRun/Input/B10PhaseRegistrationReader.cs": "e73faee335b336fb7d06590fa6d0c7f22f0c188dbcce3495b673c839fbe1c5c0",
         "VerifyRun/Input/RestartManifestReader.cs": "d48a59bcbe7af3a60b00555b2b34f0faf40c671dbbfbce951ad835cc17000598",
