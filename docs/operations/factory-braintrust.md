@@ -22,6 +22,27 @@ Before any network request, a publish invocation creates an owner-only diagnosti
 
 After one insertion, the publisher checks acknowledged row IDs against an exact-run SQL readback, including span graph, metadata, metrics and empty content columns. It follows a bounded Braintrust cursor to a terminal page. For a wrapper or unlinked child, a returned null parent list represents the same absent edge as an empty list; linked agents still require their exact parent. It permits at most ten pages per traversal, five short traversals and fifteen read requests total. It never retries insertion. Only `verified` with `readback_verified=true` and a terminal readback establishes storage for that run. `publish_unconfirmed`, `readback_mismatch` and `diagnostic_error` leave it unverified. The receipt reports the measured read count; the diagnostic preserves the first fixed mismatch without an additional service query. Public reporting may include only aggregate counts, coverage and whether readback was verified.
 
+## Review a Braintrust lesson candidate
+
+The [approved lesson-reader plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7466337382) adds `factory-learner`, a Claude Code project agent that proposes one lesson from verified local pilot rows. Its output is a proposal for human review. It does not show that a future agent is faster or more accurate.
+
+Use this route only after a closed local session has a `verified` publisher receipt, terminal exact Braintrust readback and a reviewed public outcome. The parent session reads the private receipt and verifies its project guard, run and task binding, whole-session coverage and row count. Keep the receipt, connection file, native export and diagnostic outside the repository, worktrees and model prompt. The parent may send only a sanitized packet with these keys to `factory-learner`:
+
+```text
+schema: factory-braintrust-lesson-source-v1
+project_id: the verified pilot project UUID
+pilot_run_id: the verified factory-local run ID
+task_id: the public factory task ID bound to that run
+receipt: status, readback_verified, coverage, complete, row_count, read_queries
+reviewed_outcome: public issue or pull request link, accepted, one finding sentence, public source paths
+```
+
+Do not send prompt or response text, user identity, private source IDs, file contents, credentials or private paths. The parent supplies the project UUID only after checking the dedicated `factory-telemetry-pilot` project. The child has only the two `sql_query` aliases in its tool list; the connected Braintrust account itself may have broader permissions. The child reads only the named project and exact run and task with one projected-field query, at most 20 rows. A missing source, unrecognized tool, schema mismatch or incomplete result yields `insufficient_evidence`, with unavailable values left `null`. Do not ask it to work around a failed query by reading other data.
+
+Before using the definition for a claim, check that the selected host resolves one allowed `sql_query` tool and accepts its fixed telemetry fields. Run one bounded read of a retained local calibration export with an exact remote receipt and a reviewed public finding. Check the returned wrapper and agent row count and row IDs against that receipt, and ensure no prompt or response content is returned. In separate bounded invocations, give a missing receipt and malformed project, run and task fields; each must yield `insufficient_evidence` without a query. Test a truncated, duplicate or unexpected row through a controlled response; it must yield `insufficient_evidence` without a second query. Record a failed probe as a gap. A synthetic calibration row cannot establish a real factory saving.
+
+The parent independently reads the candidate's cited public repository sources. Approve or reject the proposed lesson, then freeze a comparable task packet, source revision, model and quality rubric. A separately approved experiment runs a fresh control agent and a fresh lesson agent against that packet. Count all available input, output, cache and reasoning tokens, human requests and revisions, and the model and human effort to produce and review the lesson. Preserve unknown counts as `null`. Accept a saving only if both outputs meet the same quality bar and the complete total is lower on the chosen metric. A negative or incomplete comparison leaves the lesson opt-in. Neither a stored row nor an approved candidate authorizes a factory rule change or closure of the telemetry issue.
+
 ## Enable the dedicated environment
 
 After the token-category receiver and integral token metric compatibility pull requests both merge to `main`, keep `FACTORY_TELEMETRY_CAPTURE=1` in the existing `telemetry-682-probe` Claude Cloud environment and configure the metric settings below. Do not enable metric export before both merges. Keep its existing Braintrust Network secret. Do not put a Braintrust credential in a normal environment variable or in the repository. The receiver binds only to `127.0.0.1:4318`; the forwarder reads the project configuration from `BRAINTRUST_API_URL` and `BRAINTRUST_PROJECT_ID` and accepts only the approved EU host and `factory-telemetry-pilot` project.
