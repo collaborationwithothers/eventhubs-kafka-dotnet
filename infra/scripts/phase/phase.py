@@ -31,9 +31,10 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C01": {"C0": "C0", "C1": "C1"},
              "C06": {"C0": "C0", "C1": "C1"},
              "C04": {"C0": "C0", "C1": "C1"},
-             "C18": {"C0": "C0", "C1": "C1"}}
+             "C18": {"C0": "C0", "C1": "C1"},
+             "C02": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C03", "C04", "C06", "C10", "C18")
+CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C10", "C18")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -710,7 +711,7 @@ class Phase:
             runtime.update(repeat=repeat, loadgen_job_name=job_name(run_id, runtime["phase"], "loadgen", repeat))
         if mode == "b10-sweep-line":
             runtime.update(phase["b10_lifecycle_inputs"])
-        if consumer and phase["scenario"] in ("C18", "C06") and mode == "verify":
+        if consumer and phase["scenario"] in ("C18", "C06", "C02") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
@@ -723,7 +724,7 @@ class Phase:
         try:
             value_set = self.values(mode, repeat, item, configuration, action_role)
         except Failure as error:
-            if mode != "verify" or phase["scenario"] not in ("C18", "C06"):
+            if mode != "verify" or phase["scenario"] not in ("C18", "C06", "C02"):
                 raise
             print(f"::warning::{job} values: {error}", flush=True)
             self.render_code = 1
@@ -1806,8 +1807,8 @@ class Phase:
             stream.write(text)
         return int(not passed)
 
-# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8).
-REHEARSAL_GATED = ("C01", "C03", "C10", "C04")
+# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2).
+REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02")
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
 
 
