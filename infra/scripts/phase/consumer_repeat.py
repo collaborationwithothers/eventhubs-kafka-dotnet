@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C10, C18) with a subject and a witness member Job per repeat.
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C18) with a subject and a witness member Job per repeat.
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -57,8 +57,19 @@ LIST_LIMIT = 1000
 WAIT_MARGIN_SECONDS = 90
 COLLECT_SECONDS = 210
 RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
-# C18, C06 and C02 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2.
-STOP_SCENARIOS = ("C18", "C06", "C02")
+# C18, C06, C02 and C07 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2;
+# the 180 s of C07 is scenarios/C07/scenario.yaml, configurations.C0.consumer_processing.stop.after_start_line_ms, a test compares the two (plan c07-run 3C.2 O0).
+STOP_SCENARIOS = ("C18", "C06", "C02", "C07")
+# C07 only (S3c to S6o): 60 s after the start line returned, a second subject instance, the overlap Job, is applied while the first runs.
+OVERLAP_SCENARIOS = ("C07",)
+OVERLAP_MODE = "consumer-overlap"
+OVERLAP_DIALECT = "c07_overlap_start"
+OVERLAP_AFTER_START_LINE_SECONDS = 60  # scenarios/C07/scenario.yaml, overlap.after_start_line_ms divided by 1000; a test compares
+OVERLAP_RENDER_FAILED = "consumer_overlap_render_failed"
+OVERLAP_APPLY_FAILED = "consumer_overlap_apply_failed"
+OVERLAP_NOT_APPLIED = "consumer_overlap_not_applied"
+OVERLAP_KEYS = frozenset(("schema_version", "dialect", "first_pod", "first_pod_uid", "overlap_job", "start_line_returned_at", "scheduled_at",
+                          "read_started_at", "read_exit_code", "first_running", "apply_started_at", "apply_exit_code", "confirmed"))
 # C06 only (S4b to S4d): after the stop, the first subject instance's Job is replaced by a successor Job with the same name.
 SUCCESSOR_SCENARIOS = ("C06",)
 # C04 in phase C0 only (docs/operations/consumer-workflow.md "C04 C0 repeat"): the subject runs as SUBJECT_INSTANCES sequential instances. Every
@@ -78,7 +89,7 @@ SAFETY_READ_RETRY_SECONDS = 0.05
 WAIT_EXHAUSTED = "consumer_wait_exhausted"
 DELETE_UNCONFIRMED = "consumer_delete_unconfirmed"
 SUCCESSOR_APPLY_FAILED = "consumer_apply_failed"
-STOP_AFTER_START_LINE_SECONDS = 60
+STOP_AFTER_START_LINE_SECONDS = {"C18": 60, "C06": 60, "C02": 60, "C07": 180}  # seconds after the start line returned, per scenario
 SUBJECT_CONTAINER = "enrichment-consumer"
 STOP_LOG_BYTE_LIMIT = 1048576
 STOP_POD_UNAVAILABLE = "consumer_stop_pod_unavailable"
@@ -143,7 +154,7 @@ def worst_case_seconds(scenario, phase="C0"):
     """The configured worst case of one repeat, from command bounds: every step takes its maximum.
 
     A member wait is the rest of its Job deadline (at least 1 s) plus WAIT_MARGIN_SECONDS, so a wait that starts late is short.
-    Run as a script, this module prints the sums for C01, C18, C06, C04 and C02; docs/operations/consumer-workflow.md records them.
+    Run as a script, this module prints the sums for C01, C18, C06, C04, C02 and C07; docs/operations/consumer-workflow.md records them.
     The C04 sum is the C0 repeat. A C04 C1 repeat is a C01 repeat plus the pause thread, which runs beside the load generator (phase="C1"). The sum does not count the 30 s command bound
     of the pod read before the start line, because the plan fixes the sum (plan c04-redesign 3.7 P4); with it a C1 repeat is 30 s longer, still within the reserve.
     For C04 phase C0 it does not count the 30 s command bound of each end-confirmation
@@ -176,7 +187,7 @@ def worst_case_seconds(scenario, phase="C0"):
         now = wait_end(now, witness_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
     elif scenario in SUCCESSOR_SCENARIOS:
         # The stop thread runs beside S5: 60 s delay, the pod delete, S4b, the stream stops, S4c (wait, collect, delete_confirm) and S4d.
-        thread = start_line_returns + STOP_AFTER_START_LINE_SECONDS + POD_DELETE_SECONDS + END_CONFIRM_SECONDS + STREAM_STOP_SECONDS
+        thread = start_line_returns + STOP_AFTER_START_LINE_SECONDS[scenario] + POD_DELETE_SECONDS + END_CONFIRM_SECONDS + STREAM_STOP_SECONDS
         thread = wait_end(thread, subject_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS + RENDER_SECONDS + APPLY_SECONDS
         successor_applied = thread
         now = max(loadgen_ends, thread)
@@ -184,6 +195,17 @@ def worst_case_seconds(scenario, phase="C0"):
             now = wait_end(now, applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
     else:
         now = loadgen_ends + (STREAM_STOP_SECONDS if stop else 0)
+        if scenario in OVERLAP_SCENARIOS:
+            # The overlap thread runs beside S5: the 60 s delay, the pod read and the apply. The stop thread: its delay and the pod delete.
+            # S6o (the overlap Job's wait, anchored to its own apply, its collection and its delete and confirm) follows S6 and precedes S7.
+            overlap_applied = start_line_returns + OVERLAP_AFTER_START_LINE_SECONDS + POD_READ_SECONDS + APPLY_SECONDS
+            threads_end = start_line_returns + max(OVERLAP_AFTER_START_LINE_SECONDS + POD_READ_SECONDS + APPLY_SECONDS,
+                                                   STOP_AFTER_START_LINE_SECONDS[scenario] + POD_DELETE_SECONDS)
+            now = max(now, threads_end)
+            now = wait_end(now, subject_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+            now = wait_end(now, overlap_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+            now = wait_end(now, witness_applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+            return now + job(VERIFY_DEADLINE_SECONDS)
         if scenario in PAUSE_SCENARIOS and phase == PAUSE_PHASE:
             # The pause thread starts when the start line returns: for each pause the wait for its time (or the end of the earlier pause, if later),
             # one bounded STOP exec, and one CONT exec with its retries. The main thread continues at the later of the thread's end and S5's end.
@@ -205,12 +227,18 @@ C06_PHASE_SECONDS = C06_REPEAT_RESERVE_SECONDS + 2800
 # that reserve plus 2800 s. C04 phase C1 and every other consumer scenario keep the two values above.
 C04_REPEAT_RESERVE_SECONDS = 9200
 C04_PHASE_SECONDS = C04_REPEAT_RESERVE_SECONDS + 2800
+# C07 (decisions 7466001297 point 4 and 7466468646), policy values, not measurements: the reserve is worst_case_seconds("C07") rounded up to 100 s
+# and the phase budget is the 6600 s reserve plus four repeats of 1300 s.
+C07_REPEAT_RESERVE_SECONDS = 6600
+C07_PHASE_SECONDS = 11800
 
 
 def budget(scenario, phase="C0"):
     """(phase budget, repeat reserve) in seconds."""
     if scenario == "C06":
         return C06_PHASE_SECONDS, C06_REPEAT_RESERVE_SECONDS
+    if scenario in OVERLAP_SCENARIOS:
+        return C07_PHASE_SECONDS, C07_REPEAT_RESERVE_SECONDS
     if scenario in INSTANCE_SCENARIOS and phase == INSTANCE_PHASE:
         return C04_PHASE_SECONDS, C04_REPEAT_RESERVE_SECONDS
     return CONSUMER_PHASE_SECONDS, CONSUMER_REPEAT_RESERVE_SECONDS
@@ -268,6 +296,12 @@ class ConsumerRepeats:
     def instance_record(self, repeat, instance, **fields):
         """The state record of subject instance 2 or later. Its rendered Job is the subject Job of the repeat, so it has that Job's name."""
         record = self.blank(INSTANCE_MODE.format(instance), repeat, self.job(SUBJECT_MODE, repeat))
+        record.update(fields)
+        return record
+
+    def overlap_record(self, repeat, **fields):
+        """The state record of the C07 overlap Job: its own Job, mode consumer-overlap."""
+        record = self.blank(OVERLAP_MODE, repeat, self.job(OVERLAP_MODE, repeat))
         record.update(fields)
         return record
 
@@ -402,11 +436,13 @@ class ConsumerRepeats:
 
     def skip_modes(self, repeat, reason):
         """Append the start-line, load generator and verify records as not attempted; C06 adds its successor record between the last two,
-        and C04 in phase C0 adds the records of subject instances 2 and later."""
+        C07 its overlap record there, and C04 in phase C0 adds the records of subject instances 2 and later."""
         for mode in ("start-line", "loadgen"):
             self.p.run_mode(mode, repeat, skip_reason=reason)
         if self.scenario() in SUCCESSOR_SCENARIOS:
             self.append(self.successor_record(repeat, outcome="not_attempted", reason=reason))
+        if self.scenario() in OVERLAP_SCENARIOS:
+            self.append(self.overlap_record(repeat, outcome="not_attempted", reason=reason))
         if self.instance_repeat():
             for instance in range(2, SUBJECT_INSTANCES + 1):
                 self.append(self.instance_record(repeat, instance, outcome="not_attempted", reason=reason))
@@ -450,10 +486,21 @@ class ConsumerRepeats:
                 self.skip_modes(repeat, STOP_POD_UNAVAILABLE)
                 self.stop_members(members, STOP_POD_UNAVAILABLE)
                 return
+        overlap = None
+        if self.scenario() in OVERLAP_SCENARIOS:
+            overlap = self.overlap_prepare(repeat, stop)
+            if overlap is None:  # O1: no overlap Job could be rendered; nothing has started that the stop below does not undo
+                self.stop_observe(stop)
+                self.stop_write(stop)
+                self.skip_modes(repeat, OVERLAP_RENDER_FAILED)
+                self.stop_members(members, OVERLAP_RENDER_FAILED)
+                return
         try:
             start = self.p.run_mode("start-line", repeat)
             if stop is not None:
                 self.stop_schedule(stop, start["outcome"] == "complete")
+            if overlap is not None:
+                self.overlap_schedule(overlap, stop, start["outcome"] == "complete")
             if pause is not None:
                 self.pause_schedule(pause, start["outcome"] == "complete")
             if instances:
@@ -461,6 +508,8 @@ class ConsumerRepeats:
             self.p.run_mode("loadgen", repeat)
             if stop is not None and stop["thread"] is not None:
                 stop["thread"].join()
+            if overlap is not None and overlap["thread"] is not None:
+                overlap["thread"].join()
             if pause is not None and pause["thread"] is not None:
                 pause["thread"].join()
             if chain is not None:
@@ -472,7 +521,11 @@ class ConsumerRepeats:
                 for role, _ in MEMBERS:
                     after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
                     exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
+                    if overlap is not None and role == "subject":  # S6o, between S6 and S7
+                        exhausted |= self.finish_overlap(repeat, overlap)
         finally:
+            if overlap is not None:
+                self.overlap_end(overlap)
             if chain is not None:
                 chain["thread"].join()  # an error before the join above must not leave the thread running
             if pause is not None:
@@ -562,9 +615,9 @@ class ConsumerRepeats:
         return stop
 
     def stop_schedule(self, stop, start_line_complete):
-        """Step 3: when the start line step has returned, delete the pod 60 s later on its own thread, while S5 runs."""
+        """Step 3: when the start line step has returned, delete the pod 60 s later (180 s for C07) on its own thread, while S5 runs."""
         stop["start_line_returned_at"] = utc()
-        stop["scheduled_at"] = stop["start_line_returned_at"] + timedelta(seconds=STOP_AFTER_START_LINE_SECONDS)
+        stop["scheduled_at"] = stop["start_line_returned_at"] + timedelta(seconds=STOP_AFTER_START_LINE_SECONDS[self.scenario()])
         if not start_line_complete:
             return  # a start line that did not complete leaves the subject to end by itself; the end is then never confirmed
         stop["thread"] = threading.Thread(target=self.c06_stop if stop.get("c06") is not None else self.stop_delete, args=(stop,))
@@ -680,6 +733,135 @@ class ConsumerRepeats:
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             stream.write(text)
+
+    # -- the C07 overlap (docs/operations/consumer-workflow.md "Order of one repeat", S3c, S4f and S6o) -----------------------------------------------
+
+    @staticmethod
+    def first_instance_running(items, pod_uid):
+        """True only when the list holds exactly one pod, the first instance's (by uid), Running, not being deleted, with the subject container
+        running and not terminated (plan c07-run 3C.2 O3)."""
+        if len(items) != 1:
+            return False
+        pod = items[0]
+        metadata, status = pod.get("metadata") or {}, pod.get("status") or {}
+        if metadata.get("uid") != pod_uid or status.get("phase") != "Running" or metadata.get("deletionTimestamp"):
+            return False
+        for container in status.get("containerStatuses") or []:
+            if container.get("name") == SUBJECT_CONTAINER:
+                state = container.get("state") or {}
+                return "running" in state and "terminated" not in state
+        return False
+
+    def overlap_prepare(self, repeat, stop):
+        """O1: render the overlap Job in S3a, before the start line, so that no render runs on the overlap thread while S5 renders the load
+        generator (they share Phase.render_code). Returns the overlap state, or None when the render failed."""
+        job = self.job(OVERLAP_MODE, repeat)
+        deadline = self.p.render(OVERLAP_MODE, repeat)
+        render = self.p.render_code
+        if deadline is None:
+            return None
+        return {"job": job, "repeat": repeat, "subject_job": stop["job"], "first_pod": stop["pod"], "first_pod_uid": stop["pod_uid"],
+                "render": render, "deadline": deadline, "thread": None, "written": False, "applied_at": None,
+                "start_line_returned_at": None, "scheduled_at": None, "read_started_at": None, "read_exit_code": None,
+                "first_running": False, "apply_started_at": None, "apply_exit_code": None}
+
+    def overlap_schedule(self, overlap, stop, start_line_complete):
+        """O2: one anchor. The overlap thread schedules from the value stop_schedule set, so the stop and the overlap share one start line time."""
+        overlap["start_line_returned_at"] = stop["start_line_returned_at"]
+        overlap["scheduled_at"] = stop["start_line_returned_at"] + timedelta(seconds=OVERLAP_AFTER_START_LINE_SECONDS)
+        if not start_line_complete:
+            return  # nothing is applied; the evidence below records confirmed false
+        overlap["thread"] = threading.Thread(target=self.overlap_run, args=(overlap,))
+        overlap["thread"].start()
+
+    def overlap_run(self, overlap):
+        """O3 and O4, on the overlap thread: at the scheduled time read the first instance's pod and, only when it is running, apply the overlap Job.
+
+        The thread writes nothing to phase-status.json: the main thread reads what it recorded after the join (finish_overlap).
+        """
+        try:
+            self.wait_until(overlap["scheduled_at"])
+            overlap["read_started_at"] = utc()
+            listing = self.p.private / f"{overlap['job']}-overlap-pods.json"
+            overlap["read_exit_code"] = self.p.run(["kubectl", "get", "pods", "-n", "parchwell", "-l", f"job-name={overlap['subject_job']}", "-o", "json",
+                                                    "--request-timeout=30s"], POD_READ_SECONDS, output=listing, maximum=4 * 1024 * 1024)
+            if overlap["read_exit_code"] == 0:
+                try:
+                    overlap["first_running"] = self.first_instance_running(self.strict_json(listing.read_bytes())["items"], overlap["first_pod_uid"])
+                except Exception:  # phase.strict_json raises phase.Failure, which this module cannot import
+                    overlap["first_running"] = False
+            if overlap["first_running"]:
+                stopped, _ = self.safety_stop_from_thread()
+                if not stopped:  # a safety stop refuses every new Job; the evidence then records that nothing was applied
+                    overlap["apply_started_at"] = utc()
+                    overlap["apply_exit_code"] = self.p.run(["kubectl", "apply", "-f", str(self.p.private / f"rendered-{overlap['job']}.yaml"),
+                                                             "--request-timeout=30s"], APPLY_SECONDS)
+                    overlap["applied_at"] = time.monotonic()
+        except Exception as error:  # the repeat goes on without an overlap; overlap_end writes what the thread recorded
+            print("overlap thread failed: " + type(error).__name__, flush=True)
+        finally:
+            self.overlap_write(overlap)
+
+    @staticmethod
+    def overlap_stamp(moment):
+        """A runner time as UTC with seven fractional digits and Z (plan c07-run 3C.2 O4)."""
+        if moment is None:
+            return None
+        moment = moment.astimezone(timezone.utc)
+        return moment.strftime("%Y-%m-%dT%H:%M:%S") + f".{moment.microsecond:06d}0Z"
+
+    def overlap_write(self, overlap):
+        """Write overlap-start.json beside the first instance's pod-stop.json, once. Never raises: an unwritten file fails the verify render."""
+        if overlap["written"]:
+            return
+        applied = overlap["apply_started_at"] is not None
+        document = {"schema_version": 1, "dialect": OVERLAP_DIALECT, "first_pod": overlap["first_pod"], "first_pod_uid": overlap["first_pod_uid"],
+                    "overlap_job": overlap["job"], "start_line_returned_at": self.overlap_stamp(overlap["start_line_returned_at"]),
+                    "scheduled_at": self.overlap_stamp(overlap["scheduled_at"]), "read_started_at": self.overlap_stamp(overlap["read_started_at"]),
+                    "read_exit_code": overlap["read_exit_code"], "first_running": overlap["first_running"],
+                    "apply_started_at": self.overlap_stamp(overlap["apply_started_at"]),
+                    "apply_exit_code": overlap["apply_exit_code"] if applied else None,
+                    "confirmed": bool(overlap["first_running"] and applied and overlap["apply_exit_code"] == 0)}
+        try:
+            directory = self.p.artifacts / overlap["subject_job"]
+            directory.mkdir(parents=True, exist_ok=True)
+            self.write_text(directory / "overlap-start.json", json.dumps(document, sort_keys=True, indent=2, allow_nan=False) + "\n")
+            overlap["written"] = True
+        except Exception as error:
+            print("overlap evidence not written: " + type(error).__name__, flush=True)
+
+    def overlap_end(self, overlap):
+        """Join the overlap thread (an error before the join in repeat() must not leave it running) and write the evidence when it did not."""
+        if overlap["thread"] is not None:
+            overlap["thread"].join()
+        self.overlap_write(overlap)
+
+    def finish_overlap(self, repeat, overlap):
+        """S6o: after the first instance's wait. Appends the `consumer-overlap` record, then waits for the overlap Job when it was applied,
+        anchored to its own apply, collects it under its own Job name, and deletes it and confirms it gone. Returns True when its end is not known."""
+        applied = overlap["apply_started_at"] is not None
+        record = self.overlap_record(repeat, render=overlap["render"], deadline=overlap["deadline"], apply=overlap["apply_exit_code"] if applied else None)
+        if not applied:
+            record["reason"] = OVERLAP_NOT_APPLIED
+            self.append(record)
+            return False
+        # An apply that exited non-zero, or whose command raised, may have left a Job: it is deleted and confirmed below.
+        record["outcome"] = "apply_failed" if overlap["apply_exit_code"] != 0 else "not_attempted"
+        member = {"record": record, "index": self.append(record), "role": "overlap", "mode": OVERLAP_MODE}
+        exhausted = False
+        if overlap["apply_exit_code"] == 0:
+            exhausted = self.finish_member(member, overlap["applied_at"])
+        else:
+            record["reason"] = OVERLAP_APPLY_FAILED
+            self.save(member["index"], record)
+        if not exhausted:  # an unknown end was deleted and confirmed by finish_member already
+            confirmed = self.delete_confirm(member, persist=False)
+            if confirmed:
+                self.save(member["index"], record)
+            else:
+                self.save(member["index"], record, safety_stop=True)
+                print(f"safety_stop: pods of {record['job']} may still run", flush=True)
+        return exhausted
 
     # -- the C04 phase C1 pauses (docs/operations/consumer-workflow.md "Order of one repeat", the C04 phase C1 bullet) ---------------------------------------------
 
@@ -1263,9 +1445,14 @@ class ConsumerRepeats:
                     return "download_failed"
                 rows.append(content)
             records[member] = rows
+        phase = self.p.read("phase.json")
+        # O7: C07 phase C1 only. The members' holdings are incremental there, so a holding is the replay of every partition_event row.
+        incremental = phase["scenario"] in OVERLAP_SCENARIOS and phase["phase"] == "C1"
         events = {}
+        holdings = {}
         for member, contents in records.items():
             last = None
+            held = set()
             for content in contents:
                 for line in content.split(b"\n"):
                     if not line:
@@ -1282,13 +1469,21 @@ class ConsumerRepeats:
                                 or not all(type(item) is int for item in partitions)):
                             return "row_invalid"
                         last = row
+                        if row["event"] == "assigned":
+                            held.update(partitions)
+                        elif row["event"] in ("revoked", "lost"):
+                            held.difference_update(partitions)
             events[member] = last
+            holdings[member] = held
         registered = [member for member, blobs in members.items() if f"{prefix}{member}/registration.json" in blobs]
         if len(members) != 2 or len(registered) != 2:
             return "member_count"
         if any(row is None or row["event"] != "assigned" for row in events.values()):
             return "not_assigned"
-        first, second = (set(row["partitions"]) for row in events.values())
+        if incremental:
+            first, second = (holdings[member] for member in events)
+        else:
+            first, second = (set(row["partitions"]) for row in events.values())
         if first & second:
             return "overlap"
         if first | second != set(range(PARTITIONS)):
@@ -1297,6 +1492,6 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06", "C04", "C02"):
+    for name in ("C01", "C18", "C06", "C04", "C02", "C07"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
     print(f"C04 C1 worst_case_seconds={worst_case_seconds('C04', phase='C1')}")
