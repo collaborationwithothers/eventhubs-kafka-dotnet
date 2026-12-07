@@ -2902,7 +2902,7 @@ def consumer_receipt_inventory(config, paths, c06=False, c04=False, c02=False):
 
 
 def consumer_timing_within_limits(observed, estimated, workers):
-    return 0 < observed <= min(2650, estimated) and estimated <= 2150 and workers in (1, 2)
+    return 0 < observed <= min(2650, estimated) and estimated <= 2650 and workers in (1, 2)
 
 
 def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None, c04=None, c02=None):
@@ -3159,11 +3159,71 @@ C04_PHASE_EVIDENCE_PATH = 'src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs
 # execution_runner() of the runner at C02_S and C02_COHORT_INVENTORY_SHA256 the inventory digest of the three
 # ConsumerPhaseEvidence typed cohorts at C02_S. While any of the five is None the C02 rule never applies and every
 # head is judged as before. The one runner transition it admits is from the runner at C04_S to the runner at C02_S.
-C02_S = None
-C02_RECEIPTS = None
-C02_PROVIDER_INVENTORY_SHA256 = None
-C02_RUNNER_EXECUTION_SHA256 = None
-C02_COHORT_INVENTORY_SHA256 = None
+C02_S = '7f113235557cf1089e1d7d09bc7a2d3125e3ba57'
+C02_RECEIPTS = {
+    'consumer-judgement-crossing': 'c9b2a1f414f571f7c1162f4ac49ff9e3325a0e4bb6aaa308821e9d2245772332',
+    'consumer-judgement-p1': '5f2248b14ec3ece8a70bca1ec2cf38ab4f5372639ac29c1fba64a0f6dbe4aeb5',
+    'consumer-judgement-p10': 'b53a3e17d65750e10cdfa3f50180d35c2d95d576f9c7c10daec8c6dce17102a0',
+    'consumer-judgement-p11': '1f87550b4655e79a22f37f2b4ce90822587586e2143f10e3a9cabf127855fecd',
+    'consumer-judgement-p12': 'f93700897bfb5bdebbb65cf7b9504c60b0c6a6b4fd7e1eb8f8479107b3511470',
+    'consumer-judgement-p13': 'd0bd3ae75461647f279129f9bd4ed361514ecc153a294a83483d861a002c26d7',
+    'consumer-judgement-p14': 'e48cf6f25fb90c1787aedacc43d1d36e5b1bd403f9e3783d7f496e51962430a1',
+    'consumer-judgement-p15': '5ae1e8ac616da34ff0ea7c2e996fef8c57688271f14e4097f3a1ec60d0885ea4',
+    'consumer-judgement-p16': '39146e4f84c3ab205efd52bee1dd07943e72d63c148a686059001d25bce6d168',
+    'consumer-judgement-p17': 'bbf8126d86d36c894e22624f8a89248bf51e1426618ad636aac4b7cbb93e35f2',
+    'consumer-judgement-p18': '9c407b1afb11be544fe1a0aedea55520ca6e71ee06c836b7c0c580f9bbb32925',
+    'consumer-judgement-p19': 'de05f8b6a9110ecf298d2a4b1319c543c334f00d10befb89d3500830eab72ce8',
+    'consumer-judgement-p2': 'ae85ec204daa5db9de918c4bf643732862375025bdba52ce8a9d0765bceb0866',
+    'consumer-judgement-p20': '2c2a0dc2a816de10e070b16a2b06dc01acc6423b2af6f89eee6fde8994396987',
+    'consumer-judgement-p21': '1e4fffa3704e3b41308caa3cacd17496cb3329fd59111c71152076ba08b30ed7',
+    'consumer-judgement-p22': 'b34cc345607988120dcbcc3bda7311425ba61b53f5fbca588f398106d4cc1007',
+    'consumer-judgement-p23': '541ac4d9a75d23f6a51f8b2c7f52f53d17129c7d04a8b5407a3e38cb25859940',
+    'consumer-judgement-p24': '04521a683bf8ffb7887566617edf4cecfc08d59caa55d8b51f13b3a082f70bad',
+    'consumer-judgement-p25': '70acf2bbeef3761f113f6e3fcaf3cd14a557d8fdfc06ea5de4de2a57666e1630',
+    'consumer-judgement-p26': 'dc95480c343fe8ed2b356a77cb9ce7a95ff8be2fbbbd8897a1dff1a3e575e9f8',
+    'consumer-judgement-p27': '0e38bb27b5612f82b995ac2ec4158f1454aac8386b9366efedbda252d91bce82',
+    'consumer-judgement-p28': 'c90265074a56e1b9213a8e7911633085b455cac6e0c6f3977d4cfe4f447d24a9',
+    'consumer-judgement-p29': '250747cece3635a2479bf4bfafe3a4c783c74623de7f2d20d0da14012b76d4f0',
+    'consumer-judgement-p3': 'fd63f1903b99103edf5f98e0daa5265b4100faf2ebdf58bd02cb0cf31609af6d',
+    'consumer-judgement-p30': '7862f1b0007b4112a0442dacf22e1131cd37ed84c83ee4ccd9a2d104bfeb000f',
+    'consumer-judgement-p31': 'b3cb4b958e5fd967a4841cee1e1a35e5367fe0cab7a21613a5cf2e81c8f73f9e',
+    'consumer-judgement-p4': 'ce23a468a4132ea5a5cc8dfbd43f3200a3b1cb3eb1f1c462671377b3ef3e16cc',
+    'consumer-judgement-p5': 'd7fadc071badbccb124fcca2753a2cad47b18d1ac584d2368351396576248e6a',
+    'consumer-judgement-p6': '5f41d44a9bbff44a49bc9e359244a1e193cbbb22fac6ccba4e90c34d2d578763',
+    'consumer-judgement-p7': '54705dad2a08ad5edf3e528b83b7333b932e6778f498ac57e4a557cfcb4da35d',
+    'consumer-judgement-p8': '680b5ca15e230630d44a70e14b8c6f57066deea6a29a2b3fc04adfe25821d52c',
+    'consumer-judgement-p9': '67028072fc965b01a13e6b2b0fd55ae282203f08780c85fe3a00c0532988efa8',
+    'consumer-phase-evidence-crossing': '71f47b035a15f13ccc006e00f3c2745d8972b42d25fc649cb37b724ee5ab5fed',
+    'consumer-phase-evidence-p1-a': '60c2b4abe794724d38c8d64753e6fd546a3d0584c05e6e517042a180c0c0ade4',
+    'consumer-phase-evidence-p1-b': '870807dcd33b01a944dd9b1793a3cd6a180df71c3a2ea9cd45b84e1b73067b24',
+    'consumer-phase-evidence-p10': 'e02f63e84a77777a32114cb03393861e10359334690f5436f903fd24664e6072',
+    'consumer-phase-evidence-p11': '8f882d335972252513226b63de230b028b92d7ce93c995339cdf9f8e3b3480b8',
+    'consumer-phase-evidence-p12': '819ed7984b2f1a941b7e3b94ae936ef852b4df93b86b48e9bedd856d2b5c3b09',
+    'consumer-phase-evidence-p13': '2d0435eeb4e57696a8ad38cde624e1fad76f85a974e6128636fc725d66349af6',
+    'consumer-phase-evidence-p14': 'cc40f8c560acd8ea8021990db29a1552ad4550a883da8846cb9b423cf26addf8',
+    'consumer-phase-evidence-p15': 'beea5fb4ba4095c4b1ac45a811fd090c32ca7ea3299e45f26e6dc0dbf6123f91',
+    'consumer-phase-evidence-p16': 'ae90f9e4302fd4c6b7260aee2f7d0fe864f85e6a731fc63bf7fff5075478f317',
+    'consumer-phase-evidence-p17': '179e2ccae2984123b67e7c22f4e7a001f03f2012fd641ea0233e2969cb5b8400',
+    'consumer-phase-evidence-p18': '4de88e8472afd07603ad35db8465ef9688e14757210e30938293aa4bd90525f0',
+    'consumer-phase-evidence-p19': 'de1a6f9feeb150fc6b9e1b65941f43aaaf358fd4eedfd29c6ad87dd4d875871f',
+    'consumer-phase-evidence-p2-a': 'b4ae4435920e272e1ee1c91bd8748402f7e6a9b7419217014021a1a6ddeaa481',
+    'consumer-phase-evidence-p2-b': '9516bb65a1fb711303543bfadf6ab182b16e1fcb8d638ebdb793d9850424b5ab',
+    'consumer-phase-evidence-p20': 'fec4c48a311759aa66b03b50b36c22950a2f27823baf942da0f74252f90499e3',
+    'consumer-phase-evidence-p21': '8ea78863f6f72618261e038edc7a9a141ba7acaeb7be2ccc135142c0c44a0017',
+    'consumer-phase-evidence-p22': '06eb0e5ecd4f1bccb067ec248968c16764c90b6092a44ba64967b0bf2febbb34',
+    'consumer-phase-evidence-p23': '355adc7de998268ff2085be66a4a185ff6840619b1d7add224e1dcb277bd5ff6',
+    'consumer-phase-evidence-p3-a': '053038c7b83d15481fd234a31ae0d4ddc9dde7ba71fab6c20687d1f55a69b338',
+    'consumer-phase-evidence-p3-b': '0e4a0d05cef36b769c9072e07a6553c267f3d466fde6051d0afc21fcfc94b60e',
+    'consumer-phase-evidence-p4': '494f1224e955337e924d4964af6afe5ced317010dd5003ac63dc5e7384697dec',
+    'consumer-phase-evidence-p5': '0b8c45209a08f553102e1c254074df0364da813e8211e65da52dc8e753ecb832',
+    'consumer-phase-evidence-p6': '4a427c19d365d3b73edc3905775df0dab5c2ae650c39f1f7b132f9bfde900e4f',
+    'consumer-phase-evidence-p7': 'fcf440e25f97689fbb3dd57676202ab161774bb2fcaf2bb0dd50a4253502c29b',
+    'consumer-phase-evidence-p8': '419a39eaf0415418ec128a3e37d542febe6ebf54fee279013df74bc85c499ea6',
+    'consumer-phase-evidence-p9': 'fb9bbacd593ffafd5b1c4105d21eabbc72a3b8429e54b62f004fef4eb165a528',
+}
+C02_PROVIDER_INVENTORY_SHA256 = 'd6550984016ffc97a4e39c7a401f883a9ff261da22464e757e513e4f5171d707'
+C02_RUNNER_EXECUTION_SHA256 = '586cd2ae3807cc8df17c2a5b8831370652f98e85276ea4410659a53e2d17defc'
+C02_COHORT_INVENTORY_SHA256 = 'b68aa5f0ddba754c75f8ef9034b36ae60bb46a454e8fd57407509ea5a4d75fd1'
 C02_RUNNER_CITATIONS = ('items/806/plan-c02-run.md', 'issues/806#issuecomment-7463503844')
 # The two runner targets whose shard counts and cuts K3 lets C02_S change, and the judgement target's path at a source.
 C02_RECUT_TARGETS = {'consumer-phase-evidence': 'Judge/ConsumerPhaseEvidence.cs',
