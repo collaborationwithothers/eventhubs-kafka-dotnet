@@ -372,6 +372,16 @@ Issue 651 (C04) changed `ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` ag
 
 Run 47398938126 is cited because [decision 7421973120](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/651#issuecomment-7421973120) used its timings; its receipts are not evidence for the C04 layout.
 
+### C02 measurement of two consumer targets
+
+Issue 806 (C02) changes `ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` a third time, so the shards of the two targets are measured again by `verifier-c5-sizing.yml` at the source commit that `C02_S` in `c5_runtime.py` names (`items/806/plan-c02-run.md` 3D.6 and 3D.7). The layout, the cuts and the companion workflow do not change. The shard names of the two targets stay those of the C04 layout above.
+
+- Rule: while any of the five constants `C02_S`, `C02_RECEIPTS`, `C02_PROVIDER_INVENTORY_SHA256`, `C02_RUNNER_EXECUTION_SHA256` and `C02_COHORT_INVENTORY_SHA256` is `None`, the checker judges every head as before. Once all five are set, a head that descends from `C02_S` is linked through `c02_measurement_layout`, which compares the measured maps of S4 and of `C02_S`, and each shard in `C02_RECEIPTS` is linked to its receipt through `consumer_timing_linked`. A head that descends from `C04_S` but not from `C02_S` keeps the C04 rule.
+- Runner: the checker admits exactly one runner transition, from the runner at `C04_S` to the runner at `C02_S` (`c02_runner_transition`). The two runners are byte-equal once the six `source_sha256` and `inventory_sha256` values of the three typed cohorts of `ConsumerPhaseEvidence.cs` are masked; `TARGETS` and `PRIMARY_CUTS` are unchanged; and each runner's execution hash equals its pin.
+- Inputs: every non-renewable input other than the runner, the coordinator and companion workflows, the campaign validator, the runtime launcher and every shard outside the two targets are byte-equal, or equal in descriptor, at `C04_S`, `C02_S` and the head.
+
+The sizing run, its receipts and the acceptance campaign are recorded here and in `verifier-c5-sizing.md` when they exist.
+
 ### Fast-suite acceptance results
 
 The first-attempt acceptance campaign used `suite: fast` at commit `9cb8e4907db9a0fbe6e886b32b999ce1cfba424e`. The score numerator counts killed and timed-out mutants. The denominator also includes surviving and uncovered mutants. [Campaign summary and survivors](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/46609562815/artifacts/15470450479) and [Terminal acceptance record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/598#issuecomment-7306560667)
