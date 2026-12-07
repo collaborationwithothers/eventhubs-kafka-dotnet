@@ -2733,24 +2733,32 @@ def c02_descends(head):
     return True
 
 
+# Decision issues/806#issuecomment-7483277256 points 1 and 2: the eight companion matrix rows of the re-cut shards, and
+# the companion limit they bring. Nothing else about the companion workflow or CAMPAIGN_LIMITS may differ from C04_S.
+C02_COMPANION_ROWS = frozenset({*(f'consumer-judgement-p{n}' for n in range(27, 31)),
+                                *(f'consumer-phase-evidence-p{n}' for n in range(20, 24))})
+C02_COMPANION_LIMIT = 205
+
+
 def c02_companion_admitted(head, added, changed):
     """True when the companion workflow and its campaign limit differ from those at C04_S only as K4 admits.
 
     Decision issues/806#issuecomment-7483277256 points 1 to 3: at C02_S and at the head the companion workflow is
-    byte-equal to each other and differs from the one at C04_S only by one matrix row per shard in `added` (the shard
-    names the re-cut adds to the two changed targets), each row naming that target; everything outside the matrix is
-    unchanged. The companion limit of CAMPAIGN_LIMITS rises by exactly that many rows; the coordinator limit does not.
+    byte-equal to each other and differs from the one at C04_S only by the matrix rows in C02_COMPANION_ROWS, which
+    must be exactly the shards the re-cut adds (`added`), each row naming the target that owns the shard; everything
+    outside the matrix is unchanged. The companion limit of CAMPAIGN_LIMITS is C02_COMPANION_LIMIT at C02_S and at the
+    head; the coordinator limit does not change.
     """
     old, at_s, current = (blob(ref, COMPANION_WORKFLOW) for ref in (C04_S, C02_S, head))
     if len({outside_matrix(data) for data in (old, at_s, current)}) != 1 or at_s != current:
         return False
     before, after = workflow_matrix(old), workflow_matrix(at_s)
-    if (set(after) - set(before) != set(added) or not set(before) <= set(after)
-            or any(after[name] not in changed for name in added)
-            or {name: target for name, target in after.items() if name not in added} != before):
+    if (set(added) != C02_COMPANION_ROWS or set(after) - set(before) != C02_COMPANION_ROWS or not set(before) <= set(after)
+            or any(after[name] not in changed or after[name] != workflow.SHARDS.get(name) for name in C02_COMPANION_ROWS)
+            or {name: target for name, target in after.items() if name not in C02_COMPANION_ROWS} != before):
         return False
     limits = [campaign_limits_at(ref) for ref in (C04_S, C02_S, head)]
-    expected = {WORKFLOW: limits[0][WORKFLOW], COMPANION_WORKFLOW: limits[0][COMPANION_WORKFLOW] + len(added)}
+    expected = {WORKFLOW: limits[0][WORKFLOW], COMPANION_WORKFLOW: C02_COMPANION_LIMIT}
     return limits[1] == limits[2] == expected
 
 

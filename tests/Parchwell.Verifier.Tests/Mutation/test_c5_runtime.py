@@ -6395,8 +6395,11 @@ class SyntheticC02SourceTests(unittest.TestCase):
         return runtime.c04_cohort_masked(runtime.runner_literals(cls.runner04, mask_names={'TARGETS', 'PRIMARY_CUTS'})[1])[1]
 
     @contextlib.contextmanager
-    def running(self, source=None, constants=True, head=None, follow=False):
-        """The checker at `source`; with `follow` the C02 runner pin is that of `source`'s runner, not of `self.c02`'s."""
+    def running(self, source=None, constants=True, head=None, follow=False, rows=()):
+        """The checker at `source`; with `follow` the C02 runner pin is that of `source`'s runner, not of `self.c02`'s.
+
+        `rows` are the companion matrix rows the synthetic C02 layout adds; the pins of the decision (eight rows, limit 205)
+        are replaced by them and by the synthetic C04 limit plus their number."""
         source = source or self.c02
         data = runtime.blob(head or source, runtime.RUNNER)
         with SyntheticC06SourceTests.running(self, data, self.s) as stack:
@@ -6409,6 +6412,9 @@ class SyntheticC02SourceTests(unittest.TestCase):
             stack.enter_context(mock.patch.object(R, 'C04_RUNNER_EXECUTION_SHA256', R.digest(R.execution_runner(self.runner04))))
             stack.enter_context(mock.patch.object(R, 'C04_COHORT_INVENTORY_SHA256', self.old_cohort_values()[1][2]))
             stack.enter_context(mock.patch.object(R, 'C02_S', source))
+            # The synthetic layouts add no row unless a test says so; their companion limit is the synthetic C04 one.
+            stack.enter_context(mock.patch.object(R, 'C02_COMPANION_ROWS', frozenset(rows)))
+            stack.enter_context(mock.patch.object(R, 'C02_COMPANION_LIMIT', R.campaign_limits_at(self.c04)[R.COMPANION_WORKFLOW] + len(rows)))
             if constants:
                 stack.enter_context(mock.patch.object(R, 'C02_RECEIPTS', {}))
                 stack.enter_context(mock.patch.object(R, 'C02_PROVIDER_INVENTORY_SHA256', '0' * 64))
@@ -6755,7 +6761,7 @@ class SyntheticC02SourceTests(unittest.TestCase):
         source, added = self.recut_layout()
         self.assertEqual(3, len(added))
         count = len(added)
-        with self.running(source, follow=True):
+        with self.running(source, follow=True, rows=added):
             limit = runtime.campaign_limits_at(source)[runtime.COMPANION_WORKFLOW]
             self.assertEqual(runtime.campaign_limits_at(self.c04)[runtime.COMPANION_WORKFLOW] + count, limit)
             with mock.patch.dict(runtime.CAMPAIGN_LIMITS, {runtime.COMPANION_WORKFLOW: limit}):
@@ -6809,7 +6815,16 @@ class SyntheticC02SourceTests(unittest.TestCase):
                 return re.sub(pattern, swap, data)
             return edit
 
+        other = runtime.C02_RECUT_TARGETS['consumer-phase-evidence']
+        first_target = runtime.C02_RECUT_TARGETS['consumer-judgement']
+
+        def swapped_owner(data):
+            start = data.index(first_row)
+            line = data.index(b'target: ', start) + len(b'target: ')
+            return data[:line] + other.encode() + data[data.index(b'\n', line):]
+
         cases = {
+            'a row naming the other changed target': ({'companion': swapped_owner}),
             'a missing row': ({'companion': drop_row}),
             'an extra row': ({'companion': extra_row}),
             'a row with another target': ({'companion': wrong_target}),
@@ -6822,16 +6837,37 @@ class SyntheticC02SourceTests(unittest.TestCase):
         for name, change in cases.items():
             with self.subTest(change=name):
                 source, _ = self.recut_layout(**change)
-                with self.running(source, follow=True):
+                with self.running(source, follow=True, rows=added):
                     self.assertFalse(runtime.c02_companion_admitted(source, set(added), changed))
                     self.assertIsNone(runtime.c02_measurement_layout(source))
+        # The rows and the limit are those the decision names, not any pair that matches the runner.
+        source, _ = self.recut_layout()
+        with self.running(source, follow=True, rows=added):
+            pinned = runtime.campaign_limits_at(source)[runtime.COMPANION_WORKFLOW]
+            self.assertTrue(runtime.c02_companion_admitted(source, set(added), changed))
+            with mock.patch.object(runtime, 'C02_COMPANION_LIMIT', pinned + 1):
+                self.assertFalse(runtime.c02_companion_admitted(source, set(added), changed))
+            with mock.patch.object(runtime, 'C02_COMPANION_ROWS', frozenset(added[:-1])):
+                self.assertFalse(runtime.c02_companion_admitted(source, set(added), changed))
+            with mock.patch.object(runtime, 'C02_COMPANION_ROWS', frozenset({*added, 'consumer-judgement-p99'})):
+                self.assertFalse(runtime.c02_companion_admitted(source, set(added), changed))
         # A row that no re-cut shard needs is rejected even when the limit follows it.
         source, _ = self.recut_layout(companion=extra_row, runtime_change=limit(1))
-        with self.running(source, follow=True):
+        with self.running(source, follow=True, rows=added):
             self.assertFalse(runtime.c02_companion_admitted(source, set(added), changed))
         # An unchanged companion workflow and limit are admitted when no shard is added.
         with self.running():
             self.assertTrue(runtime.c02_companion_admitted(self.c02, set(), changed))
+
+
+    # Decision 7483277256 points 1 and 2: the committed pins are the eight named rows and the limit 205.
+    def test_the_companion_pins_are_the_decided_rows_and_limit(self):
+        self.assertEqual({*(f'consumer-judgement-p{n}' for n in (27, 28, 29, 30)),
+                          *(f'consumer-phase-evidence-p{n}' for n in (20, 21, 22, 23))}, runtime.C02_COMPANION_ROWS)
+        self.assertEqual(205, runtime.C02_COMPANION_LIMIT)
+        self.assertEqual(205, runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
+        matrix = runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))
+        self.assertTrue(runtime.C02_COMPANION_ROWS <= matrix.keys())
 
 
 class C02RunnerTransitionTests(unittest.TestCase):
