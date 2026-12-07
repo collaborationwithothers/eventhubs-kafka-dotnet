@@ -4,13 +4,13 @@ How agents build this repository, and where Hari's judgment stays.
 
 Split role and on-demand files hold sections moved out of this file:
 - [factory-planning.md](factory-planning.md): plan drafting, plan checks, contract-grade plan rules, and the plan template.
-- [factory-implementation.md](factory-implementation.md): standing approval, execution and review record, escalation, and the ruleset.
+- [factory-implementation.md](factory-implementation.md): standing approval, execution and review record, escalation, the ruleset, and the sequence to start the factory.
 - [factory-control.md](factory-control.md): control session rules (`Engineering choices`, `Plan approval`, `Plan revisions`), measuring the gate, `Outcome responsibility pilot`, `Escapes`, and the deferred Jev trial.
 - [factory-scenarios.md](factory-scenarios.md): `Evidence pack` and `Cohort source pins` (load only for scenario, verdict, or mutation work).
 - [factory-stacked.md](factory-stacked.md): `Stacked pull requests` (load only when `stacked` is used).
-- [factory-merge-autonomy.md](factory-merge-autonomy.md): `Merge autonomy` (load only when changing gates or class admission).
+- [factory-merge-autonomy.md](factory-merge-autonomy.md): `Merge autonomy` (load when changing gates, proposing class admission, or approving a plan as the control session).
 - [factory-edge-cases.md](factory-edge-cases.md): `Check cap extension` and `Model evaluation sample size` (load only when triggered).
-- [history.md](history.md): amendment logs, initial decisions, `#138 entry`, start sequence, and rule basis citations (do not load during routine sessions).
+- [history.md](history.md): amendment logs, `#138 entry`, and rule basis citations (do not load during routine sessions).
 
 Each moved section keeps its heading or list place here with a pointer to its new place, so a citation of this file by section still resolves. Wherever a rule names `docs/agents/factory.md` as a whole, the split role files count as part of it.
 
@@ -20,7 +20,17 @@ The factory advances the shortest supported path to a correct published verdict 
 
 ## Decisions taken (2026-10-11 to 2026-10-13)
 
-Moved to [history.md "Initial decisions taken (2026-10-11 to 2026-10-13)"](history.md#initial-decisions-taken-2026-10-11-to-2026-10-13).
+| Decision | Choice |
+|---|---|
+| Goal | Shortest supported path to a correct published verdict, minimising Hari's involvement and avoidable rework; see [Outcome responsibility](#outcome-responsibility) |
+| Hari's touchpoints per item | Approve the item plan with `ready-for-agent`; approve each contract-grade plan that "Control session" "Plan approval" reserves to him; approve the verdict from the evidence pack |
+| Live Azure runs | Started on main through the repository's workflows, for runs an approved plan names or Hari decides (AGENTS.md hard safety rule 8; docs/adr/ADR-023.md) |
+| Merging | Agents merge their own pull requests under the merge rule in AGENTS.md |
+| Escalation | Deterministic rules decide; the reviewer can add an escalation, never remove one |
+| Tools | Claude Code, Codex or Antigravity implements, chosen per issue ("Item lifecycle" step 2); Codex reviews every pull request, including its own. Claude Code and Codex run on Hari's plans (Claude Max, ChatGPT Pro), not on metered API keys. Decided 2026-10-13, ADR-018; Antigravity added on 2026-12-04 by [#726 decision 7433244066](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/726#issuecomment-7433244066) |
+| Where sessions run | GitHub Actions, unattended, after one reference slice built interactively with Hari. Claude Code only, until a Codex path in Actions exists; Codex implements in sessions Hari starts himself (ADR-018); Antigravity implements in sessions outside GitHub Actions (AGENTS.md "Implementer and reviewer") |
+| Concurrency | 4 implementation sessions, 1 ephemeral environment; [#138 A15](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6383206899), under its [adoption](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6383731545) |
+| Architecture | Vertical slices per service; `Parchwell.Kafka` shared library; scenarios as data |
 
 ## Modes of work
 
@@ -190,7 +200,7 @@ Moved to [factory-control.md "Deferred: Jev as the second escalation layer"](fac
 
 ## Sequence to start the factory
 
-Moved to [history.md "Sequence to start the factory"](history.md#sequence-to-start-the-factory).
+Moved to [factory-implementation.md "Sequence to start the factory"](factory-implementation.md#sequence-to-start-the-factory).
 
 ## Hard safety rule 8: basis and decision history
 

@@ -1,6 +1,6 @@
 # Factory: implementation rules
 
-This file holds the factory rules that implementing sessions and merges apply: standing approval, the execution and review record, escalation and the ruleset; merge autonomy moved to [factory-merge-autonomy.md](factory-merge-autonomy.md) and the #138 entry and start sequence moved to [history.md](history.md). The rules every role shares stay in [factory.md](factory.md). Each section moved here from factory.md keeps its heading or list place in factory.md with a pointer to this file, so a citation of factory.md by section still resolves.
+This file holds the factory rules that implementing sessions and merges apply: standing approval, the execution and review record, escalation, the ruleset and the sequence to start the factory; merge autonomy moved to [factory-merge-autonomy.md](factory-merge-autonomy.md) and the #138 entry moved to [history.md](history.md). The rules every role shares stay in [factory.md](factory.md). Each section moved here from factory.md keeps its heading or list place in factory.md with a pointer to this file, so a citation of factory.md by section still resolves.
 
 The text was moved from factory.md in the pull request for issue #689, with only its references to factory.md updated; Hari's merge of that pull request is the approval.
 
@@ -66,4 +66,9 @@ Moved to [factory-merge-autonomy.md "Merge autonomy"](factory-merge-autonomy.md#
 
 ## Sequence to start the factory
 
-Moved to [history.md "Sequence to start the factory"](history.md#sequence-to-start-the-factory).
+1. Hari approves docs/agents/factory.md, AGENTS.md's GOVERNANCE section, CLAUDE.md model bindings, and CODEOWNERS. Done 2026-10-12.
+2. Hari merges them to `main` and creates the ruleset. Done 2026-10-12; tested as recorded under "Ruleset".
+3. The reference slice (A01) is built interactively with Hari, at code level. It sets the patterns agents copy.
+4. Workflows are added: CI, implementation, scenario run with cost check, sweeper, and the merge workflow (`same-vendor-review` label, review-unavailable escalation; issue #17).
+5. Historical pilot: 3 items with agent merge disabled, to verify the open questions above.
+6. Agent merge is enabled for pull requests touching no protected path, under AGENTS.md GOVERNANCE "Merge rule". Hari merges every pull request touching a Hari-only path, which is every protected path today (row "Required reviewers" of "Ruleset"). The merge workflow, same-vendor-review automation and review-unavailable timeout automation remain deferred to #17; sessions use the merge procedure of AGENTS.md "GitHub issues and pull requests". Basis: [#85 decision 6318070052](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/85#issuecomment-6318070052) item 1.
