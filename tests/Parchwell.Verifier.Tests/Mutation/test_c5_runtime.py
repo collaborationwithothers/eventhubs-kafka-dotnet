@@ -414,6 +414,10 @@ class CommittedProvenanceTests(unittest.TestCase):
         real_git = runtime.git
         self.git_patch = mock.patch.object(runtime, 'git', side_effect=lambda *args:
             b'commit\n' if args[:2] == ('cat-file', '-t') else real_git(*args))
+        # The checked-in runner carries the three-key bootstrap of the C07 runner, which parses only while its hash is pinned; these cases treat every runner as pinned.
+        self.pin_patch = mock.patch.object(runtime, 'c07_runner_pinned', return_value=True)
+        self.pin_patch.start()
+        self.addCleanup(self.pin_patch.stop)
         self.blob_patch.start()
         self.maps_patch.start()
         self.git_patch.start()
@@ -541,7 +545,7 @@ class CommittedProvenanceTests(unittest.TestCase):
 
     def test_typed_cohort_change_does_not_rebind_its_owner(self):
         runner_key = (self.old, runtime.RUNNER)
-        values, _ = runtime.runner_literals(self.blobs[runner_key])
+        values, _ = runtime.runner_literals(self.blobs[runner_key], c07=True)
         old_hash = values['COHORT_INVENTORY_SHA256'].encode()
         self.blobs[runner_key] = self.blobs[runner_key].replace(old_hash, b'0' * 64, 1)
         self.assertTrue(self.equivalent())
@@ -554,12 +558,12 @@ class CommittedProvenanceTests(unittest.TestCase):
 
     def test_runner_literal_parser_rejects_rebinding_and_executable_normalization(self):
         runner = self.blobs[(self.head, runtime.RUNNER)]
-        _, original_code = runtime.runner_literals(runner)
+        _, original_code = runtime.runner_literals(runner, c07=True)
         for suffix in (b'\nTARGETS = {}\n', b'\nCOHORT_COORDINATES = ()\n'):
             with self.subTest(suffix=suffix), self.assertRaises(ValueError):
-                runtime.runner_literals(runner + suffix)
+                runtime.runner_literals(runner + suffix, c07=True)
         changed = runner.replace(b'range(116, 122)', b'range(116, 123)', 1)
-        self.assertNotEqual(original_code, runtime.runner_literals(changed)[1])
+        self.assertNotEqual(original_code, runtime.runner_literals(changed, c07=True)[1])
 
     def test_runner_literal_types_and_boundaries(self):
         import ast
@@ -575,7 +579,7 @@ class CommittedProvenanceTests(unittest.TestCase):
             start = offsets[node.lineno - 1] + node.col_offset
             end = offsets[node.end_lineno - 1] + node.end_col_offset
             return runner[:start] + expression.encode() + runner[end:]
-        self.assertTrue(runtime.runner_literals(runner)[0]['TARGETS'])
+        self.assertTrue(runtime.runner_literals(runner, c07=True)[0]['TARGETS'])
         cases = {
             'TARGETS': ['{}', '[]', "{'': ('a.cs', 1)}", "{'a': ('', 1)}",
                         "{'a': ('a.cs', 0)}", "{'a': ('a.cs', True)}", "{'a': ['a.cs', 1]}",
@@ -595,12 +599,12 @@ class CommittedProvenanceTests(unittest.TestCase):
         for name, expressions in cases.items():
             for expression in expressions:
                 with self.subTest(name=name, expression=expression), self.assertRaises((ValueError, TypeError)):
-                    runtime.runner_literals(changed(name, expression))
+                    runtime.runner_literals(changed(name, expression), c07=True)
         for name, expression in [('PRIMARY_CUTS', '{}'), ('COHORT_BOOTSTRAP_SPANS', "{'1': (0, 1)}"),
                                  ('COHORT_COORDINATES', '((0, 0, 0, 0),)'),
                                  ('COHORT_SOURCE_SHA256', repr('a' * 64))]:
             with self.subTest(name=name, boundary=expression):
-                self.assertEqual(ast.literal_eval(expression), runtime.runner_literals(changed(name, expression))[0][name])
+                self.assertEqual(ast.literal_eval(expression), runtime.runner_literals(changed(name, expression), c07=True)[0][name])
 
     def test_fresh_pinned_shard_requires_current_source_and_linked_measurement(self):
         path = runtime.CODEC_TARGET
@@ -4984,13 +4988,13 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
             _, actual = runtime.runner_literals(runtime.blob(runtime.C04_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
             self.assertEqual(runtime.historical_c04_runner(), actual)
         if runtime.C07_RUNNER_EXECUTION_SHA256:
-            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
             self.assertEqual(runtime.historical_c07_runner(), actual)
         elif runtime.C02_RUNNER_EXECUTION_SHA256:
-            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
             self.assertEqual(runtime.historical_c02_runner(), actual)
         elif runtime.C04_RUNNER_EXECUTION_SHA256:
-            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
             self.assertEqual(runtime.historical_c04_runner(), actual)
 
     def test_committed_consumer_cohorts_use_each_tree_owners(self):
@@ -5015,7 +5019,7 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
     def test_consumer_runner_preserves_reviewed_validator_mapping(self):
         for ref in (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, 'HEAD'):
             with self.subTest(ref=ref):
-                tables, _ = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER))
+                tables, _ = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER), c07=True)
                 inputs, _ = runtime.input_maps(ref, tables['TARGETS'])
                 self.assertEqual(runtime.CAMPAIGN_VALIDATOR_BASE, inputs[runtime.CAMPAIGN_VALIDATOR])
 
@@ -5469,7 +5473,8 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.s4 = runtime.blob(runtime.CONSUMER_S4, runtime.RUNNER)
-        cls.s = Path(runtime.workflow.__file__).read_bytes()
+        # The runner at the C06 source is the one these cases judge; the checked-in runner has moved on (issue 810).
+        cls.s = runtime.blob(runtime.C06_S, runtime.RUNNER)
 
     def pinned(self, data=None):
         return mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(data or self.s)))
@@ -5579,7 +5584,7 @@ class ConsumerC06RunnerTransitionTests(unittest.TestCase):
         # 6.3 V31 states the owner map as {p3-a: p3, p3-b: p3}; the function returns (target path, part) for each
         # physical name, with part = (key, index, count), so the same property is asserted on that value (check
         # 7360035495, P2-1).
-        declarations, _, _, _, matrix = runtime.proof_tree(runtime.git('rev-parse', 'HEAD').decode().strip())
+        declarations, _, _, _, matrix = runtime.proof_tree(runtime.C06_S)
         owners = runtime.committed_physical_owners(declarations, matrix)
         p3 = {name for name in owners if name == 'consumer-phase-evidence-p3' or name.startswith('consumer-phase-evidence-p3-')}
         self.assertEqual({'consumer-phase-evidence-p3-a', 'consumer-phase-evidence-p3-b'}, p3)
