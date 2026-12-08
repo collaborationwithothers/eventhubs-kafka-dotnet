@@ -327,7 +327,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 227}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 247}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -3370,18 +3370,19 @@ C07_RUNNER_CITATIONS = ('items/810/plan-c07-run.md', 'issues/810#issuecomment-74
 # Decision issues/810#issuecomment-7507421331 point 1: the eight shards of run 47959645275 that exceeded the time limit,
 # and, by decision issues/810#issuecomment-7510197145 point 1, the three shards of run 48006714482 that exceeded 2150 s
 # (consumer-judgement-p7 and consumer-phase-evidence-p16 and -p25 at S2, spans (7278, 8558), (15090, 16721) and
-# (25185, 26795)), re-cut at C07_S. Each entry is the span (low cut, high cut) of one such shard at C02_S, with None for the end of the
+# (25185, 26795)), and, by decision issues/810#issuecomment-7516040698 point 1, every shard of run 48029419468 whose
+# estimate exceeded 1400 s (twelve spans of ConsumerJudgement.cs, eight of ConsumerPhaseEvidence.cs), re-cut at C07_S. Each entry is the span (low cut, high cut) of one such shard at C02_S, with None for the end of the
 # file, and the number of cuts that may be added strictly inside it. Added cuts lie nowhere else.
 C07_RECUT_SPANS = {
-    'consumer-judgement': (((3196, 5390), 1), ((7278, 8558), 1), ((10479, 12175), 1), ((20506, 22564), 1), ((38686, None), 8)),
-    'consumer-phase-evidence': (((2740, 5819), 2), ((8990, 10429), 1), ((15090, 16721), 1), ((20494, 23027), 1), ((25185, 26795), 1), ((27300, None), 3)),
+    'consumer-judgement': (((3196, 5390), 1), ((5390, 6517), 1), ((7278, 8558), 2), ((9536, 10479), 1), ((10479, 12175), 2), ((13238, 14995), 1), ((19173, 20506), 1), ((20506, 22564), 2), ((22564, 24634), 1), ((26086, 28032), 1), ((38686, None), 11)),
+    'consumer-phase-evidence': (((2740, 5819), 2), ((7687, 8990), 1), ((8990, 10429), 2), ((10429, 11593), 1), ((15090, 16721), 2), ((18047, 19391), 1), ((20494, 23027), 3), ((25185, 26795), 1), ((27300, None), 4)),
 }
 # Decision issues/810#issuecomment-7507421331 point 3 (adopting issues/806#issuecomment-7483277256 points 1 and 2): the
 # companion matrix rows of the shards that the re-cut adds, and the companion limit they bring. Nothing else about the
 # companion workflow or CAMPAIGN_LIMITS may differ from C02_S.
-C07_COMPANION_ROWS = frozenset({*(f'consumer-judgement-p{n}' for n in range(32, 44)),
-                                *(f'consumer-phase-evidence-p{n}' for n in range(24, 33))})
-C07_COMPANION_LIMIT = 227
+C07_COMPANION_ROWS = frozenset({*(f'consumer-judgement-p{n}' for n in range(32, 56)),
+                                *(f'consumer-phase-evidence-p{n}' for n in range(24, 41))})
+C07_COMPANION_LIMIT = 247
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')

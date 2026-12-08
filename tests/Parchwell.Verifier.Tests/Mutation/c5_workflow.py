@@ -56,8 +56,8 @@ TARGETS = {'phase': ('Judge/PhaseJudge.cs', 6),
  'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
  'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
  'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
- 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 43),
- 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 32),
+ 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 55),
+ 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 40),
  'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
 PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
  'publication': (887, 2532, 3857, 5506, 7129, 8239),
@@ -268,8 +268,8 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2369, 3196, 3594, 5390, 6517, 7278, 7783, 8558, 9536, 10479, 11065, 12175, 13238, 14995, 15975, 17369, 18283, 19173, 20506, 21368, 22564, 24634, 26086, 28032, 28443, 29924, 31014, 32460, 33303, 34635, 35129, 36052, 36979, 38686, 38853, 40528, 42937, 43933, 44878, 45688, 47203, 48820),
- 'consumer-phase-evidence': (2081, 2413, 2740, 3254, 3987, 5819, 6865, 7687, 8990, 9519, 10429, 11593, 12946, 13881, 15090, 15953, 16721, 18047, 19391, 20494, 21653, 23027, 24006, 24071, 25185, 26177, 26795, 27300, 28197, 29619, 31187)}
+ 'consumer-judgement': (2369, 3196, 3594, 5390, 6017, 6517, 7278, 7783, 7951, 8558, 9536, 10004, 10479, 11065, 11541, 12175, 13238, 14064, 14995, 15975, 17369, 18283, 19173, 19858, 20506, 21010, 21368, 22564, 23834, 24634, 26086, 26987, 28032, 28443, 29924, 31014, 32460, 33303, 34635, 35129, 36052, 36979, 38686, 38853, 39872, 40528, 42937, 43933, 44878, 45688, 46404, 47203, 47652, 48820),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 3254, 3987, 5819, 6865, 7687, 8405, 8990, 9519, 9956, 10429, 11006, 11593, 12946, 13881, 15090, 15521, 15953, 16721, 18047, 18800, 19391, 20494, 21355, 21653, 22232, 23027, 24006, 24071, 25185, 26177, 26795, 27300, 27677, 28197, 29619, 31187)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""

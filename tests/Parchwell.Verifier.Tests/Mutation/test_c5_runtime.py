@@ -7003,7 +7003,7 @@ class SyntheticC07SourceTests(unittest.TestCase):
 
         With `follow` the C07 runner pin is that of `source`'s runner, not of `self.c07`'s.
 
-        `rows` are the companion matrix rows the synthetic C07 layout adds; the pins of the decision (twenty-one rows, limit 227)
+        `rows` are the companion matrix rows the synthetic C07 layout adds; the pins of the decision (forty-one rows, limit 247)
         are replaced by them and by the synthetic C02 limit plus their number."""
         source = source or self.c07
         with SyntheticC02SourceTests.running(self, self.c02, True, head or source) as stack:
@@ -7475,33 +7475,37 @@ class SyntheticC07SourceTests(unittest.TestCase):
         with self.running():
             self.assertTrue(runtime.c07_companion_admitted(self.c07, set(), changed))
 
-    # Decisions 7507421331 and 7510197145 point 1: the committed pins are the twenty-one named rows, the limit 227 and the eleven re-cut spans.
+    # Decisions 7507421331, 7510197145 and 7516040698 point 1: the committed pins are the forty-one named rows, the limit 247 and the re-cut spans.
     def test_the_committed_recut_pins_are_the_decided_ones(self):
-        self.assertEqual({*(f'consumer-judgement-p{n}' for n in range(32, 44)),
-                          *(f'consumer-phase-evidence-p{n}' for n in range(24, 33))}, runtime.C07_COMPANION_ROWS)
-        self.assertEqual(227, runtime.C07_COMPANION_LIMIT)
-        self.assertEqual(227, runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
+        self.assertEqual({*(f'consumer-judgement-p{n}' for n in range(32, 56)),
+                          *(f'consumer-phase-evidence-p{n}' for n in range(24, 41))}, runtime.C07_COMPANION_ROWS)
+        self.assertEqual(247, runtime.C07_COMPANION_LIMIT)
+        self.assertEqual(247, runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
         self.assertEqual(runtime.C02_COMPANION_LIMIT + len(runtime.C07_COMPANION_ROWS), runtime.C07_COMPANION_LIMIT)
         matrix = runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))
         self.assertTrue(runtime.C07_COMPANION_ROWS <= matrix.keys())
         self.assertEqual({'consumer-judgement', 'consumer-phase-evidence'}, set(runtime.C07_RECUT_SPANS))
         tables = runtime.runner_literals(runtime.blob(runtime.C02_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[0]['PRIMARY_CUTS']
         for key, spans in runtime.C07_RECUT_SPANS.items():
-            self.assertEqual({'consumer-judgement': 5, 'consumer-phase-evidence': 6}[key], len(spans))
+            self.assertEqual({'consumer-judgement': 11, 'consumer-phase-evidence': 9}[key], len(spans))
             edges = [0, *tables[key]]
             for (low, high), allowed in spans:
                 self.assertIn(low, edges)
                 self.assertTrue(high is None or (high in tables[key] and edges.index(high) == edges.index(low) + 1))
                 self.assertGreaterEqual(allowed, 1)
-        # The eleven spans are the eight shards of run 47959645275 that exceeded the limit (judgement p3, p9, p17, p31; phase
-        # evidence p4, p8, p17, p23) and the three of run 48006714482 that exceeded 2150 s (judgement p7; phase evidence p16, p25),
-        # which are shards p6, p13 and p21 in the numbering at C02_S that these edges use.
-        shards = {'consumer-judgement': (3, 6, 9, 17, 31), 'consumer-phase-evidence': (4, 8, 13, 17, 21, 23)}
+        # The twenty spans are the eight shards of run 47959645275 that exceeded the limit (judgement p3, p9, p17, p31; phase
+        # evidence p4, p8, p17, p23), the three of run 48006714482 that exceeded 2150 s (judgement p7; phase evidence p16, p25),
+        # and, by decision 7516040698 point 1, the shards of run 48029419468 that exceeded 1400 s and that no earlier span
+        # holds (judgement p4, p8, p11, p16, p18, p20; phase evidence p7, p9, p15), all in the numbering at C02_S that these
+        # edges use.
+        shards = {'consumer-judgement': (3, 4, 6, 8, 9, 11, 16, 17, 18, 20, 31),
+                  'consumer-phase-evidence': (4, 7, 8, 9, 13, 15, 17, 21, 23)}
         for key, numbers in shards.items():
             edges = [0, *tables[key], None]
             self.assertEqual([(edges[n - 1], edges[n]) for n in numbers], [span for span, _ in runtime.C07_RECUT_SPANS[key]])
-        # The added cuts sum to the added shards: 1 + 1 + 1 + 1 + 8 and 2 + 1 + 1 + 1 + 1 + 3.
-        self.assertEqual(21, sum(allowed for spans in runtime.C07_RECUT_SPANS.values() for _, allowed in spans))
+        # The added cuts sum to the added shards: 24 for judgement (1 + 1 + 2 + 1 + 2 + 1 + 1 + 2 + 1 + 1 + 11) and 17 for phase
+        # evidence (2 + 1 + 2 + 1 + 2 + 1 + 3 + 1 + 4).
+        self.assertEqual(41, sum(allowed for spans in runtime.C07_RECUT_SPANS.values() for _, allowed in spans))
         self.assertEqual(len(runtime.C07_COMPANION_ROWS), sum(allowed for spans in runtime.C07_RECUT_SPANS.values() for _, allowed in spans))
 
     # V20
