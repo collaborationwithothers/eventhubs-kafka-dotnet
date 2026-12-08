@@ -17,16 +17,16 @@ import sys
 MAX_EXPORT_BYTES = 100 * 1024 * 1024
 MAX_RECORDS = 100_000
 WHOLE_VERSIONS = {
-    "claude-local": ("2.1.337-whole-v1", "2.1.337"),
-    "claude-cloud": ("braintrust-whole-v1", "2.1.337"),
-    "codex-local": ("0.171.0-alpha.13-whole-v1", "0.171.0-alpha.13"),
-    "antigravity-local": ("1.5.25-whole-v1", "1.5.25"),
+    "claude-local": "2.1.337-whole-v1",
+    "claude-cloud": "braintrust-whole-v1",
+    "codex-local": "0.171.0-alpha.13-whole-v1",
+    "antigravity-local": "1.5.25-whole-v1",
 }
 VERSIONS = {
-    "claude-local": ("2.1.331", "2.1.337", WHOLE_VERSIONS["claude-local"][0]),
-    "claude-cloud": ("braintrust-observed-v1", "braintrust-observed-v2", WHOLE_VERSIONS["claude-cloud"][0]),
-    "codex-local": ("0.171.0-alpha.13", WHOLE_VERSIONS["codex-local"][0]),
-    "antigravity-local": ("1.5.24", "1.5.25", WHOLE_VERSIONS["antigravity-local"][0]),
+    "claude-local": ("2.1.331", "2.1.337", WHOLE_VERSIONS["claude-local"]),
+    "claude-cloud": ("braintrust-observed-v1", "braintrust-observed-v2", WHOLE_VERSIONS["claude-cloud"]),
+    "codex-local": ("0.171.0-alpha.13", WHOLE_VERSIONS["codex-local"]),
+    "antigravity-local": ("1.5.24", "1.5.25", WHOLE_VERSIONS["antigravity-local"]),
 }
 ROLES = {"planning", "plan-check", "implementation", "control", "review"}
 ALIAS = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -564,8 +564,8 @@ def cloud_usage(span, log):
 def claude_cloud(session, data):
     window = Window()
     observed_v2 = session.version == "braintrust-observed-v2"
-    if observed_v2 and object_of(data, {"producer_version", "data"})["producer_version"] != "2.1.337":
-        raise SourceError
+    if observed_v2:
+        whole_string(object_of(data, {"producer_version", "data"})["producer_version"])
     rows = list_of(required(data, "data"))
     guard_length(rows)
     graph, models, logs = cloud_graph(rows, session)
@@ -856,7 +856,7 @@ def whole_schema(session, data):
     """Validate the exact envelope before attempting evidence reconciliation."""
     row = whole_record(data, ("schema_version", count), ("producer_version", whole_string),
                        ("capture_id root_id", identifier), ("window", object_of), ("agents inputs generations", list_of))
-    if (row["schema_version"] != 1 or (session.version, row["producer_version"]) != WHOLE_VERSIONS[session.adapter]
+    if (row["schema_version"] != 1 or session.version != WHOLE_VERSIONS[session.adapter]
             or row["root_id"] != session.root):
         raise SourceError
     window = whole_record(row["window"], ("scope", whole_enum({
@@ -2881,7 +2881,7 @@ def totals(agents):
 
 def session_report(session):
     data = load_export(session)
-    reader = whole_session if session.version == WHOLE_VERSIONS[session.adapter][0] else ADAPTERS[session.adapter]
+    reader = whole_session if session.version == WHOLE_VERSIONS[session.adapter] else ADAPTERS[session.adapter]
     window = reader(session, data)
     check_cycles({agent: (parent,) for agent, parent in window.parents.items()})
     if session.root in window.parents:
