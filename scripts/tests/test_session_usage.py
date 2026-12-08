@@ -697,6 +697,97 @@ def whole_claude_cloud():
     return fixture
 
 
+def cloud_close_alias(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def whole_claude_cloud_after_drain(*, first_input=11):
+    model = "claude-opus-5-5"
+    fixture = WholeFixture("claude-cloud", [model], child=False)
+    fixture.source["window"]["scope"] = "hosted_native_clear_after_drain"
+    fixture.admission("submit", timestamp=2)
+    interaction = cloud_close_alias("interaction")
+    fixture.structure(interaction, "claude_code.interaction", ())
+    hook = cloud_close_alias("stop-hook")
+    fixture.structure(hook, "claude_code.hook", (interaction,))
+    raw_responses = (
+        ("first", "sdk", (first_input, 2, 3, 4, None)),
+        ("second", "repl_main_thread", (13, 5, 7, 8, None)),
+    )
+    parents = [(hook, [interaction])]
+    tokens = []
+    responses = []
+    for name, source, counters in raw_responses:
+        request, span, message = (cloud_close_alias(f"{prefix}-{name}") for prefix in ("req", "span", "msg"))
+        fixture.generation(ROOT, request, counters, model, source, parents=(interaction,))
+        generation = fixture.generations[-1]
+        witness_id = generation["corroborating_receipt"]
+        native = fixture.receipt_by_id(generation["native_receipt"])
+        generation["native_receipt"] = native["id"] = span
+        fixture.receipt_by_id(witness_id)["details"]["related_ids"] = [span]
+        fixture.fields(span)["native_message_id"] = None
+        fixture.fields(witness_id)["native_message_id"] = message
+        fixture.receipt("corroboration", f"log-{name}", "claude_code.api_request",
+                        {**fixture.fields(span), "native_response_id": None,
+                         "native_model": None if source == "sdk" else model},
+                        usage=dict(native["details"]["usage"]))
+        parents.append((span, [interaction]))
+        tokens.append((request, "root", model, counters[:4]))
+        responses.append({"request_sha256": request, "message_sha256": message, "model": model,
+                          "input_tokens": counters[0], "output_tokens": counters[1],
+                          "cache_read_input_tokens": counters[2], "cache_creation_input_tokens": counters[3]})
+
+    transcript = {"accepted_input_sha256": fixture.fields("submit")["digest"],
+                  "responses": sorted(responses, key=lambda row: row["request_sha256"])}
+    transcript_digest = cloud_close_alias(json.dumps(transcript, sort_keys=True, separators=(",", ":")))
+    fixture.lifecycle("stop", "ordinary-stop", "Stop", timestamp=3, active_background=0, scheduled_work=0)
+    fixture.lifecycle("terminal", "stop", "SessionEnd", timestamp=4, details={"reason": "clear"})
+    fixture.lifecycle("flush", "flush", "DrainComplete", timestamp=5, collector_live=False, forwarder_live=False,
+                       trace_rows=4, log_rows=2, model_responses=2, records_received=1, pending_batches=0, delta=False)
+    fixture.lifecycle("successor", "successor", "SessionStart", timestamp=6, session=NEW, source="clear",
+                       prior=OLD, model_responses=0, collector_live=False, forwarder_live=False)
+    fixture.topology()
+    transcript_alias, _ = fixture.artifact(ROOT, "native_transcript", ordinals=[0, 2])
+    transcript_artifact = fixture.artifacts[0]
+    transcript_artifact.update(initial_sha256=transcript_digest, final_sha256=transcript_digest)
+    for identity in ("ordinary-stop", "stop", f"readback-{transcript_alias}"):
+        fixture.fields(identity)["transcript_sha256"] = transcript_digest
+        receipt = fixture.receipt_by_id(identity)
+        receipt["details"]["ordinals"] = [0, 2]
+        receipt["details"]["related_ids"] = [transcript_alias]
+    fixture.receipt_by_id(f"readback-{transcript_alias}")["details"]["related_ids"].extend(("stop", "flush"))
+    otlp_alias, otlp_digest = fixture.artifact(ROOT, "native_otlp", ordinals=[0, 0])
+    fixture.fields(f"readback-{otlp_alias}").update(records_received=1, trace_rows=4, log_rows=2)
+    stores_alias, stores_digest = fixture.artifact(ROOT, "braintrust_scoped_rows", ordinals=[0, 5])
+    for alias in (otlp_alias, stores_alias):
+        fixture.receipt_by_id(f"readback-{alias}")["details"]["related_ids"].append("flush")
+        fixture.receipt_by_id("flush")["details"]["related_ids"].append(alias)
+    binding = [cloud_close_alias("capture-1"), cloud_close_alias(OLD), otlp_digest, stores_digest]
+    fixture.fields("flush")["record_sha256"] = cloud_close_alias(json.dumps(binding, separators=(",", ":")))
+    parent_digest, token_digest = metadata_digest(sorted(parents)), metadata_digest(sorted(tokens))
+    fixture.system["cloud_close"] = {
+        "old_session_id": OLD, "new_session_id": NEW, "capture_scope": "capture-1", "boot_scope": "boot-1",
+        "startup_id": "start", "submit_id": "submit", "stop_id": "ordinary-stop", "ready_id": "ordinary-stop",
+        "close_id": "stop", "successor_id": "successor", "drain_id": "flush", "matched_trace_rows": 4,
+        "matched_log_rows": 2, "matched_model_rows": 2, "scoped_parent_digest": parent_digest,
+        "stored_parent_digest": parent_digest, "scoped_token_digest": token_digest, "stored_token_digest": token_digest,
+        "pending_batches": 0, "drain_delta": {"batches": 0, "received_logs": 0, "received_spans": 0},
+    }
+
+    aliases = {value: cloud_close_alias(value) for value in (ROOT, OLD, NEW, "capture-1", "boot-1", "accepted-submit")}
+
+    def hash_aliases(value):
+        if isinstance(value, dict):
+            value.update({key: hash_aliases(item) for key, item in value.items()})
+        if isinstance(value, list):
+            value[:] = [hash_aliases(item) for item in value]
+        return aliases.get(value, value) if isinstance(value, str) else value
+
+    hash_aliases(fixture.source)
+    fixture.own_sessions = {aliases[ROOT]: aliases[OLD]}
+    return fixture
+
+
 class SessionUsageTests(unittest.TestCase):
     def setUp(self):
         fixtures = tempfile.TemporaryDirectory()
@@ -1568,7 +1659,8 @@ class SessionUsageTests(unittest.TestCase):
     def whole_entry(self, fixture):
         version, _, _ = WHOLE_VERSIONS[fixture.adapter]
         return {**self.session(fixture.source, adapter=fixture.adapter, session_id=fixture.adapter,
-                               root=ROOT, agents=list(fixture.own_sessions), filename=f"{fixture.adapter}.json"),
+                               root=fixture.source["root_id"], agents=list(fixture.own_sessions),
+                               filename=f"{fixture.adapter}.json"),
                 "source_version": version}
 
     def whole_reports(self, *entries, status=0):
@@ -1786,6 +1878,136 @@ class SessionUsageTests(unittest.TestCase):
                                        corroborating_receipt="witness-request-1-child")
         fixture.move_receipts_before(("generation-request-1-child", "witness-request-1-child"), "child-stop")
         self.reject(self.whole_entry(fixture))
+
+    def test_cloud_after_drain_boundaries(self):
+        (legacy,) = self.whole_reports(self.whole_entry(whole_claude_cloud()))
+        self.assertEqual(("whole_session", True, []), (legacy["coverage"], legacy["complete"], legacy["reasons"]))
+        self.assertEqual(dict(zip(METRICS, (5, 0, 297295, 620, 218324, 78774, None))), legacy["combined"])
+        (result,) = self.whole_reports(self.whole_entry(whole_claude_cloud_after_drain()))
+        self.assertEqual(("whole_session", True, []), (result["coverage"], result["complete"], result["reasons"]))
+        self.assertEqual(dict(zip(METRICS, (2, 0, 46, 7, 10, 12, None))), result["combined"])
+
+        for label in ("reversed times", "equal times", "reversed sequences", "equal sequences", "stored parent"):
+            with self.subTest(closure=label):
+                fixture = whole_claude_cloud_after_drain()
+                if label == "reversed times":
+                    fixture.fields("flush")["observed_unix_ns"] = 6
+                    fixture.fields("successor")["observed_unix_ns"] = 5
+                elif label == "equal times":
+                    fixture.fields("successor")["observed_unix_ns"] = 5
+                elif label == "reversed sequences":
+                    fixture.move_receipts_before(("successor",), "flush")
+                elif label == "equal sequences":
+                    fixture.receipt_by_id("successor")["sequence"] = fixture.receipt_by_id("flush")["sequence"]
+                else:
+                    fixture.system["cloud_close"]["stored_parent_digest"] = metadata_digest("other stored parent")
+                incomplete = self.assert_whole_incomplete(fixture)
+                self.assertEqual(dict.fromkeys(METRICS), incomplete["combined"])
+
+        for receipt in ("start", "flush", "successor"):
+            for field in ("collector_live", "forwarder_live"):
+                for value in (None, receipt != "start"):
+                    with self.subTest(receipt=receipt, field=field, observed=value):
+                        fixture = whole_claude_cloud_after_drain()
+                        fixture.fields(receipt)[field] = value
+                        incomplete = self.assert_whole_incomplete(fixture)
+                        self.assertEqual(dict.fromkeys(METRICS), incomplete["combined"])
+
+        fixture = whole_claude_cloud_after_drain()
+        witness = fixture.receipt_by_id(fixture.generations[0]["corroborating_receipt"])
+        witness["details"]["source_fields"]["token_counters"][0] = 12
+        witness["details"]["usage"]["input_tokens"] = 19
+        self.reject(self.whole_entry(fixture))
+
+    def test_cloud_after_drain_verifies_readback_and_exact_attempt(self):
+        for change in ("no transcript reopen", "no Stop alias", "no terminal ordinal", "attempt count",
+                       "attempt ordinal", "extra API log", "extra corroboration", "unsupported source",
+                       "transcript rebound"):
+            with self.subTest(change=change):
+                fixture = whole_claude_cloud_after_drain()
+                generation = fixture.receipt_by_id(fixture.generations[0]["native_receipt"])
+                fields = generation["details"]["source_fields"]
+                transcript = fixture.artifacts[0]
+                alias = transcript["artifact_alias"]
+                reopen = f"readback-{alias}"
+                if change == "no transcript reopen":
+                    fixture.receipts.remove(fixture.receipt_by_id(reopen))
+                elif change == "no Stop alias":
+                    fixture.receipt_by_id("ordinary-stop")["details"]["related_ids"] = []
+                elif change == "no terminal ordinal":
+                    fixture.receipt_by_id("stop")["details"]["ordinals"] = None
+                elif change == "attempt count":
+                    generation["details"]["attempt"] = 2
+                elif change == "attempt ordinal":
+                    generation["details"]["ordinals"] = [2]
+                elif change == "extra API log":
+                    extra = deepcopy(fixture.receipt_by_id("log-first"))
+                    extra["id"] = "duplicate-log"
+                    fixture.receipts.append(extra)
+                elif change == "extra corroboration":
+                    extra = deepcopy(fixture.receipt_by_id(fixture.generations[0]["corroborating_receipt"]))
+                    extra["id"] = "unsupported-corroboration"
+                    extra["details"]["source_event"] = "unexpected_model"
+                    fixture.receipts.append(extra)
+                elif change == "unsupported source":
+                    fields["source_class"] = "agent_classifier"
+                    witness = fixture.generations[0]["corroborating_receipt"]
+                    fixture.fields(witness)["source_class"] = fields["source_class"]
+                    fixture.fields("log-first")["source_class"] = fields["source_class"]
+                else:
+                    digest = metadata_digest("different native transcript")
+                    transcript.update(initial_sha256=digest, final_sha256=digest)
+                    for identity in ("ordinary-stop", "stop", reopen):
+                        fixture.fields(identity)["transcript_sha256"] = digest
+                (report,) = self.whole_reports(self.whole_entry(fixture), status=3)
+                self.assertIn("source_incomplete", report["reasons"])
+                self.assertEqual(dict.fromkeys(METRICS), report["combined"])
+
+    def test_cloud_after_drain_withholds_unreconciled_generations(self):
+        for field, value, reason in (
+            (None, None, "missing_model_steps"),
+            ("native_receipt", None, "missing_model_steps"),
+            ("corroborating_receipt", None, "missing_tokens"),
+            ("status", "interrupted", None),
+            ("status", "unknown", "unverified_mapping"),
+        ):
+            with self.subTest(field=field, value=value):
+                fixture = whole_claude_cloud_after_drain()
+                if field is None:
+                    fixture.generations.pop(0)
+                else:
+                    fixture.generations[0][field] = value
+                reasons = (reason,) if reason is not None else ()
+                report = self.assert_whole_incomplete(fixture, *reasons)
+                expected = {**dict.fromkeys(METRICS), "user_requests": 0}
+                self.assertEqual(expected, report["main"])
+                self.assertEqual(expected, report["combined"])
+
+        fixture = whole_claude_cloud_after_drain()
+        omitted = fixture.generations.pop(0)
+        witness = fixture.receipt_by_id(omitted["corroborating_receipt"])
+        witness["details"]["source_fields"]["token_counters"][0] = 12
+        witness["details"]["usage"]["input_tokens"] = 19
+        self.reject(self.whole_entry(fixture))
+
+    def test_cloud_after_drain_scope_and_input_origin(self):
+        fixture = whole_claude_cloud_after_drain()
+        entry = self.whole_entry(fixture)
+        self.reject({**entry, "adapter": "claude-local", "source_version": WHOLE_VERSIONS["claude-local"][0]})
+
+        fixture.admissions[0]["provenance_id"] = None
+        incomplete = self.assert_whole_incomplete(fixture, "missing_user_requests")
+        self.assertEqual(dict(zip(METRICS, (2, None, 46, 7, 10, 12, None))), incomplete["combined"])
+
+    def test_cloud_after_drain_raw_counter_bound(self):
+        for uncached in (0, 1, 10**12 - 1, 10**12):
+            with self.subTest(uncached=uncached):
+                fixture = whole_claude_cloud_after_drain(first_input=uncached)
+                (report,) = self.whole_reports(self.whole_entry(fixture))
+                self.assertEqual(dict(zip(METRICS, (2, 0, uncached + 35, 7, 10, 12, None))), report["combined"])
+        fixture = whole_claude_cloud_after_drain(first_input=10**12 + 1)
+        report = self.assert_whole_incomplete(fixture)
+        self.assertEqual(dict.fromkeys(METRICS), report["combined"])
 
     def test_whole_session_ingress_and_interruption(self):
         for fixture, count in ((whole_claude_local(human=True), 1), (whole_codex(human=True), 2)):

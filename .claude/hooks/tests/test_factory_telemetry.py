@@ -1,9 +1,11 @@
 """Loopback and mocked-project checks for the Claude Cloud metadata capture."""
 
 import importlib.util
+import hashlib
 import http.client
 from contextlib import redirect_stderr, redirect_stdout
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -187,6 +189,358 @@ class CaptureTests(unittest.TestCase):
             headers={"Content-Type": "application/json"},
         )
         return telemetry.NO_PROXY.open(request, timeout=2)
+
+    def _routine_close(self, change=None, *, byte_count=None, row_count=None, response_count=2):
+        with tempfile.TemporaryDirectory(dir=self.temporary.name) as directory:
+            home = Path(directory).resolve()
+            with mock.patch.dict(os.environ, {"HOME": str(home)}):
+                return self._complete_routine_close(home, change, byte_count, row_count, response_count)
+
+    def _complete_routine_close(self, home, change, byte_count, row_count, response_count):
+        transcript = home / "native-one.jsonl"
+        successor = home / "native-next.jsonl"
+        common = {"session_id": "native-one", "transcript_path": str(transcript)}
+        prompt = "private-routine-task"
+        run_id = telemetry.TASK + "-" + "d" * 32
+        source = "b" * 64
+        tokens = [(11, 2, 3, 4), (13, 5, 7, 8)]
+        tuples = [tokens[index % 2] for index in range(response_count)]
+        start_rows = [{"type": "user", "uuid": "native-user-id", "sessionId": "native-one",
+                       "message": {"content": [{"type": "text", "text": " " + prompt + " "}]}}]
+        start_rows.append({"type": "user", "message": {"content": [
+            {"type": "tool_result", "content": "private-tool-output"},
+        ]}})
+        if row_count is not None:
+            start_rows.extend({"type": "mode", "sessionId": "native-one"}
+                              for _ in range(row_count - len(start_rows) - response_count))
+        responses, spans, logs = [], [], []
+
+        def attribute(key, value):
+            representation = {str: "stringValue", int: "intValue", bool: "boolValue"}[type(value)]
+            return {"key": key, "value": {representation: value}}
+
+        for index, usage in enumerate(tuples):
+            request = f"private-request-{index}"
+            responses.append({
+                "type": "assistant", "sessionId": "native-one", "requestId": request,
+                "message": {"id": f"msg_private_message_{index}", "model": "claude-test",
+                            "content": [{"type": "text", "text": "private-routine-answer"}],
+                            "usage": dict(zip(telemetry.TRANSCRIPT_TOKENS, usage))},
+            })
+            shared = [attribute("session.id", "native-one"), attribute("request_id", request)]
+            shared.extend(attribute(key, value) for key, value in zip(telemetry.RELAY_TOKENS, usage))
+            span = native_span()
+            span["spanId"] = f"{index + 1:016x}"
+            span["attributes"] = shared + [attribute("gen_ai.response.id", request),
+                                           attribute("query_source_safe", "sdk" if index % 2 else "repl_main_thread"),
+                                           attribute("model", "claude-test"), attribute("success", True),
+                                           attribute("attempt", 1)]
+            span["events"] = [{"name": "gen_ai.request.attempt", "attributes": [
+                {"key": "attempt", "value": {"intValue": "1"}},
+                attribute("private-marker", "private-event-content"),
+            ]}]
+            spans.append(span)
+            logs.append({"attributes": shared + [attribute("event.name", "api_request")]})
+
+        def write_transcript():
+            raw = b"".join(json.dumps(row).encode() + b"\n" for row in start_rows + responses)
+            if change == "duplicate_request_key":
+                raw = raw.replace(b'"requestId": "private-request-1"',
+                                  b'"requestId": "private-conflicting-request", "requestId": "private-request-1"')
+            if change == "duplicate_usage_key":
+                raw = raw.replace(b'"output_tokens": 5', b'"output_tokens": 99, "output_tokens": 5')
+            if change == "invalid_json_constant":
+                raw = raw.replace(b'"requestId": "private-request-1"',
+                                  b'"unsupported": NaN, "requestId": "private-request-1"')
+            if byte_count is not None:
+                raw = raw[:-1].ljust(byte_count - 1) + b"\n"
+            if change == "empty":
+                raw = b""
+            if change == "truncated":
+                raw = raw[:-1]
+            transcript.write_bytes(raw)
+
+        if change == "child":
+            responses[-1]["isSidechain"] = True
+        if change == "missing_counter":
+            del responses[-1]["message"]["usage"]["output_tokens"]
+        if change == "conflicting_message":
+            original = responses[-1]
+            changed = json.loads(json.dumps(original))
+            changed["message"]["usage"]["output_tokens"] += 1
+            responses.append(changed)
+        if change == "duplicate_message":
+            responses.append(responses[-1])
+        if change == "unbound_request":
+            responses[-1]["requestId"] = "unbound-request"
+        if change == "missing_attempt":
+            del spans[-1]["events"]
+        if change == "repeated_attempt":
+            spans[-1]["events"].append(spans[-1]["events"][0])
+        if change == "invalid_attempt":
+            spans[-1]["events"][0]["attributes"][0] = attribute("attempt", True)
+        if change == "other_source":
+            spans[-1]["attributes"][-4] = attribute("query_source_safe", "agent_classifier")
+        write_transcript()
+        if change == "symlink":
+            other = transcript.rename(home / "other.jsonl")
+            transcript.symlink_to(other)
+        if change != "missing_successor":
+            successor.write_bytes(b"")
+        if change == "successor_model":
+            successor.write_text(json.dumps({"type": "assistant", "sessionId": "native-next"}) + "\n")
+
+        def write_segment(path, manifest, number):
+            segment = telemetry.segment_path(path, number)
+            telemetry.secure_dir(segment / "batches")
+            segment_receipt = {**manifest, "run_id": run_id, "nonce": "e" * 32,
+                               "receiver_pid": 500, "forwarder_pid": 501}
+            telemetry.write_json(segment / "segment.json", segment_receipt)
+            interaction = {"name": "claude_code.interaction", "traceId": TRACE, "spanId": PARENT}
+            traces, trace_rows = telemetry.sanitize(trace_payload(interaction, *spans), "traces", run_id)
+            raw_logs = {"resourceLogs": [{"scopeLogs": [{"logRecords": logs}]}]}
+            api, api_rows = telemetry.sanitize(raw_logs, "logs", run_id)
+            groups = {("main", "input"): {"tokens": 24, "end": 200}}
+            metric = telemetry._metric_log_batch(groups, run_id)
+            for index, (signal, payload) in enumerate((("traces", traces), ("logs", api), ("logs", metric))):
+                telemetry.write_json(segment / "batches" / f"{index:08d}.json", {"signal": signal, "payload": payload})
+            if change == "duplicate_batch_key":
+                batch = segment / "batches" / "00000000.json"
+                batch.write_bytes(batch.read_bytes().replace(b'"signal":"traces"',
+                                                            b'"signal":"logs","signal":"traces"'))
+            telemetry.write_json(segment / "counts.json", {
+                "trace_rows": trace_rows, "log_rows": api_rows + 1,
+                "token_metric_rows": 1, "batches": 3, "incomplete": False,
+            })
+            telemetry.write_json(segment / "forward-status.json", {
+                "run_id": run_id, "project_id": PROJECT, "failed": False, "sent_batches": 3,
+                "project_verified": change != "unverified_startup",
+            })
+            telemetry.write_json(segment / "metrics.json", {"finalized": True})
+
+        closed = False
+        exit_checks = []
+        terminal_before_close = None
+
+        def close_segment(path, receipt):
+            nonlocal closed, terminal_before_close
+            state = path.parent / telemetry.CLOSE_STATE
+            if state.exists():
+                terminal_before_close = telemetry.read_json(state)["evidence"]
+            for process in ("receiver", "forwarder"):
+                if change not in {"missing_" + process, "missing_sentinels"}:
+                    telemetry._write_closed(path / (process + "-closed"))
+            closed = True
+
+        def check_process(pid, signal):
+            self.assertEqual(signal, 0)
+            if not closed:
+                return
+            exit_checks.append(pid)
+            if change == "live_receiver" and pid == 500 or change == "live_forwarder" and pid == 501:
+                return
+            if change == "unverified_pid":
+                raise PermissionError
+            raise ProcessLookupError
+
+        def callback(event, kind, key, conflicting):
+            if change == "ambiguous_" + kind:
+                return json.dumps({key: conflicting})[:-1] + ", " + json.dumps(event)[1:]
+            return event
+
+        times = itertools.count(100, 100)
+        with mock.patch.object(telemetry, "health", side_effect=lambda nonce=None: (
+            {"run_id": run_id, "pid": 500} if nonce and not closed else None
+        )) as health, mock.patch.object(telemetry, "boot_digest", return_value=source) as boot, \
+                mock.patch.object(telemetry, "start_server", side_effect=write_segment) as start_server, \
+                mock.patch.object(telemetry, "_close_segment", side_effect=close_segment) as close, \
+                mock.patch.object(telemetry.os, "kill", side_effect=check_process), \
+                mock.patch.object(telemetry.subprocess, "check_output", return_value=SOURCE + "\n"), \
+                mock.patch.object(telemetry.time, "time_ns", side_effect=times), \
+                mock.patch.object(telemetry.time, "monotonic", side_effect=itertools.count(0, 3)):
+            startup = {**common, "source": "startup"}
+            if change == "wrong_startup_identity":
+                startup["session_id"] = "wrong-native"
+            self.assertEqual(self._command("startup", callback(startup, "startup", "source", "resume")), (0, "", ""))
+            ready = self._command("status")
+            for _ in range({"no_submit": 0, "two_submits": 2}.get(change, 1)):
+                submit = {**common, "prompt": " " + prompt + "\n"}
+                submitted = self._command("submit", callback(submit, "submit", "prompt", "private-conflicting-prompt"))
+                if change == "ambiguous_submit":
+                    self.assertEqual(submitted, (0, "", ""))
+            if change == "resume":
+                self.assertEqual(self._command("startup", {**common, "source": "resume"}), (0, "", ""))
+            stop = {**common, "background_tasks": [], "session_crons": []}
+            if change in {"background_tasks", "session_crons"}:
+                del stop[change]
+            if change == "busy":
+                stop["background_tasks"] = ["private-background"]
+            stopped = self._command("stop", callback(stop, "stop", "background_tasks", ["private-background"]))
+            if change == "ambiguous_stop":
+                self.assertEqual(stopped, (0, "", ""))
+            if change == "changed_input":
+                start_rows[0]["message"]["content"] = "different-private-prompt"
+                write_transcript()
+            if change == "changed_output":
+                responses[-1]["message"]["usage"]["output_tokens"] += 1
+                write_transcript()
+            end = {**common, "reason": "clear"}
+            if change == "wrong_terminal_identity":
+                end["session_id"] = "wrong-native"
+            terminal = self._command("end", callback(end, "end", "reason", "resume"))
+            if change == "ambiguous_end":
+                self.assertEqual(terminal, (0, "", ""))
+            before_successor = self._command("close-witness")
+            receipt = self._command("receipt")
+            segment = telemetry.state_dir() / "segment-1"
+            if change == "changed_spool":
+                batch = segment / "batches" / "00000000.json"
+                batch.write_bytes(batch.read_bytes() + b" ")
+            if change == "wrong_boot":
+                boot.return_value = "c" * 64
+            clear = {"source": "clear", "session_id": "native-next", "transcript_path": str(successor)}
+            if change == "same_successor_identity":
+                clear.update(common)
+            if change == "wrong_successor_identity":
+                clear["session_id"] = "wrong-native"
+            calls = health.call_count
+            closed_callbacks = close.call_count
+            hosted = os.environ["CLAUDE_CODE_REMOTE_SESSION_ID"] if change != "wrong_hosted" else "cse_other"
+            with mock.patch.dict(os.environ, {"CLAUDE_CODE_REMOTE_SESSION_ID": hosted}):
+                self.assertEqual(self._command("startup", callback(clear, "clear", "session_id", "native-one")), (0, "", ""))
+                result = self._command("close-witness")
+            start_server.assert_called_once()
+            self.assertEqual(health.call_count, calls)
+            self.assertEqual(close.call_count, closed_callbacks)
+            files = sorted((segment / "batches").glob("*.json"))
+            hashes = [hashlib.sha256(file.read_bytes()).hexdigest() for file in files]
+            witness_file = telemetry.state_dir() / telemetry.CLOSE_WITNESS
+            if witness_file.exists():
+                self.assertEqual(witness_file.stat().st_mode & 0o777, 0o600)
+            for command in (ready, terminal, before_successor, receipt, result):
+                for value in (prompt, "private-routine-answer", "private-tool-output", str(home),
+                              "private-request-", "msg_private_message_", "private-event-content",
+                              "private-conflicting-request", "private-conflicting-prompt", "private-background"):
+                    self.assertNotIn(value, command[1] + command[2])
+            return result, ready, receipt, before_successor, terminal_before_close, exit_checks, hashes
+
+    def test_routine_cloud_close_witness(self):
+        result, ready, receipt, early, terminal, exits, hashes = self._routine_close()
+        self.assertEqual((result[0], result[2]), (0, ""))
+        self.assertEqual((ready[0], ready[2], receipt[0], receipt[2]), (0, "", 0, ""))
+        self.assertEqual(early[0], 1)
+        self.assertEqual(json.loads(early[1]), {
+            "status": "incomplete", "reason": "close_witness_unavailable", "receipt": None, "evidence": None,
+        })
+
+        def sha(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+
+        def compact(value):
+            return sha(json.dumps(value, sort_keys=True, separators=(",", ":")))
+
+        run_id = telemetry.TASK + "-" + "d" * 32
+        hosted = sha("session_example123")
+        native = sha("native-one")
+        self.assertEqual(json.loads(ready[1]), {
+            "status": "ready", "task_id": telemetry.TASK, "run_id": run_id,
+            "session_sha256": native, "hosted_session_sha256": hosted, "source_commit": SOURCE,
+            "segment": 1, "listener_ready": True, "project_verified": True,
+        })
+        expected_receipt = {
+            "status": "drained", "reason": None, "session_sha256": native,
+            "hosted_session_sha256": hosted, "source_commit": SOURCE, "segment_run_ids": [run_id],
+            "submission_hook_events": 1, "stop_hook_events": 1, "terminal_reason": "clear",
+            "trace_rows": 3, "log_rows": 3, "token_metric_rows": 1, "pending_batches": 0,
+            "complete_local": True,
+        }
+        self.assertEqual(json.loads(receipt[1]), expected_receipt)
+        parent_rows, token_rows, proofs, responses = [], [], [], []
+        for index, values in enumerate(((11, 2, 3, 4), (13, 5, 7, 8))):
+            request = sha(f"private-request-{index}")
+            span = sha(f"{index + 1:016x}")
+            parent_rows.append([span, [sha(PARENT)]])
+            token_rows.append([request, "root", "claude-test", list(values)])
+            proofs.append({
+                "request_sha256": request, "response_sha256": request, "span_sha256": span,
+                "source_class": "sdk" if index else "repl_main_thread",
+                "success": True, "attempt_count": 1, "attempt_ordinals": [1],
+            })
+            responses.append({
+                "request_sha256": request, "message_sha256": sha(f"msg_private_message_{index}"),
+                "model": "claude-test", **dict(zip(telemetry.TRANSCRIPT_TOKENS, values)),
+            })
+        responses.sort(key=lambda row: row["request_sha256"])
+        proofs.sort(key=lambda row: row["request_sha256"])
+        snapshot = {
+            "batch_count": 3, "batch_sha256": compact(hashes),
+            "parent_sha256": sha(json.dumps(sorted(parent_rows), sort_keys=True)),
+            "token_sha256": sha(json.dumps(sorted(token_rows), sort_keys=True)),
+            "trace_count": 3, "api_log_count": 2, "model_count": 2, "model_proofs": proofs,
+        }
+        prompt = sha("private-routine-task")
+        transcript = compact({"accepted_input_sha256": prompt, "responses": responses})
+        before_drain = {
+            "startup_unix_ns": 100, "submit_unix_ns": 200, "stop_unix_ns": 300, "terminal_unix_ns": 400,
+            "boot_sha256": "b" * 64, "accepted_input_sha256": prompt,
+            "accepted_native_uuid_sha256": sha("native-user-id"), "transcript_ordinals": [0, 3],
+            "stop_transcript_sha256": transcript, "terminal_transcript_sha256": transcript,
+            "stop_background_count": 0, "stop_scheduled_count": 0, "responses": responses,
+        }
+        self.assertEqual(terminal, before_drain)
+        self.assertEqual(exits, [500, 501, 500, 501])
+        self.assertEqual(json.loads(result[1]), {
+            "status": "observed", "reason": None, "receipt": expected_receipt,
+            "evidence": {**before_drain, "drain_unix_ns": 500, "successor_unix_ns": 600,
+                         "successor_session_sha256": sha("native-next"), "receiver_closed": True,
+                         "forwarder_closed": True, "spool_at_drain": snapshot,
+                         "spool_at_successor": snapshot, "successor_model_responses": 0},
+        })
+
+    def test_routine_cloud_close_witness_failures(self):
+        expected = {"status": "incomplete", "reason": "close_witness_unavailable",
+                    "receipt": None, "evidence": None}
+        cases = (
+            "no_submit", "two_submits", "child", "resume", "wrong_startup_identity", "wrong_hosted",
+            "wrong_terminal_identity", "same_successor_identity", "wrong_successor_identity", "wrong_boot",
+            "changed_input", "changed_output", "background_tasks", "session_crons", "busy",
+            "missing_receiver", "missing_forwarder", "missing_sentinels", "live_receiver", "live_forwarder",
+            "unverified_pid", "missing_counter", "conflicting_message", "empty", "truncated", "symlink",
+            "duplicate_request_key", "duplicate_usage_key", "invalid_json_constant", "duplicate_batch_key",
+            "ambiguous_startup", "ambiguous_submit", "ambiguous_stop", "ambiguous_end", "ambiguous_clear",
+            "unbound_request", "unverified_startup", "missing_successor", "successor_model", "changed_spool",
+            "missing_attempt", "repeated_attempt", "invalid_attempt", "other_source",
+        )
+        for change in cases:
+            with self.subTest(change=change):
+                result, _, receipt, *_ = self._routine_close(change)
+                self.assertEqual((result[0], json.loads(result[1]), result[2]), (1, expected, ""))
+                if change not in {"wrong_startup_identity", "wrong_terminal_identity", "unverified_startup"}:
+                    self.assertEqual(receipt[0], 0)
+                if change.startswith("ambiguous_"):
+                    ordinary = {
+                        "status": "drained", "reason": None, "terminal_reason": "clear",
+                        "submission_hook_events": 1, "stop_hook_events": 1, "complete_local": True,
+                    }
+                    actual = json.loads(receipt[1])
+                    self.assertEqual({key: actual[key] for key in ordinary}, ordinary)
+                    self.assertEqual(receipt[2], "")
+
+        duplicate, *_ = self._routine_close("duplicate_message")
+        self.assertEqual(duplicate[0], 0)
+        self.assertEqual(len(json.loads(duplicate[1])["evidence"]["responses"]), 2)
+        for name, limit in (("byte_count", telemetry.MAX_TRANSCRIPT_BYTES),
+                            ("row_count", telemetry.MAX_TRANSCRIPT_ROWS),
+                            ("response_count", telemetry.MAX_CLOSE_RESPONSES)):
+            for delta in (-1, 0, 1):
+                with self.subTest(cap=name, delta=delta):
+                    result, _, receipt, *_ = self._routine_close(**{name: limit + delta})
+                    self.assertEqual(receipt[0], 0)
+                    self.assertEqual((result[0], result[2]), (1 if delta == 1 else 0, ""))
+                    if delta == 1:
+                        self.assertEqual(json.loads(result[1]), expected)
+                    else:
+                        self.assertEqual(json.loads(result[1])["status"], "observed")
 
     def test_token_metric_allowlist_and_privacy(self):
         segment, receipt, port = self._receiver()
