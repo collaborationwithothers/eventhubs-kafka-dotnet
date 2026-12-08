@@ -191,6 +191,11 @@
       "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
     },
     {
+      "shard": "consumer-judgement-p43",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
       "shard": "consumer-judgement-p5",
       "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
       "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
@@ -352,6 +357,16 @@
     },
     {
       "shard": "consumer-phase-evidence-p30",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p31",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p32",
       "target": "Judge/ConsumerPhaseEvidence.cs",
       "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
     },
