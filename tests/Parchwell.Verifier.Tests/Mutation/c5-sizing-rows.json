@@ -131,7 +131,62 @@
       "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
     },
     {
+      "shard": "consumer-judgement-p32",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p33",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p34",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p35",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p36",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p37",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p38",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p39",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
       "shard": "consumer-judgement-p4",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p40",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p41",
+      "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
+      "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
+    },
+    {
+      "shard": "consumer-judgement-p42",
       "target": "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
       "target_sha256": "3f22804435134733697d496c9517e30e4a8538ebcdaac97e0825222092de58c1"
     },
@@ -256,12 +311,47 @@
       "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
     },
     {
+      "shard": "consumer-phase-evidence-p24",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p25",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p26",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p27",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p28",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p29",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
       "shard": "consumer-phase-evidence-p3-a",
       "target": "Judge/ConsumerPhaseEvidence.cs",
       "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
     },
     {
       "shard": "consumer-phase-evidence-p3-b",
+      "target": "Judge/ConsumerPhaseEvidence.cs",
+      "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+    },
+    {
+      "shard": "consumer-phase-evidence-p30",
       "target": "Judge/ConsumerPhaseEvidence.cs",
       "target_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
     },

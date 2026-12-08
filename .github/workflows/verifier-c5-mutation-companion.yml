@@ -378,6 +378,28 @@ jobs:
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
           - shard: consumer-judgement-p31
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p32
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p33
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p34
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p35
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p36
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p37
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p38
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p39
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p40
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p41
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p42
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
           - shard: consumer-judgement-crossing
             target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
           - shard: consumer-phase-evidence-p1-a
@@ -431,6 +453,20 @@ jobs:
           - shard: consumer-phase-evidence-p22
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-p23
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p24
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p25
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p26
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p27
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p28
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p29
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p30
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-crossing
             target: Judge/ConsumerPhaseEvidence.cs

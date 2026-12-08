@@ -327,7 +327,7 @@ import c5_workflow as workflow
 REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
-CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 206}
+CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 224}
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -2456,7 +2456,8 @@ def c07_runner_admitted():
     """True when the runner at C07_S is the one reviewed transition from the runner at C02_S (3D.7 K3)."""
     return (C07_S is not None and C02_S is not None and c07_runner_transition(
         blob(C02_S, RUNNER), blob(C07_S, RUNNER),
-        blob(C02_S, C04_PHASE_EVIDENCE_PATH), blob(C07_S, C04_PHASE_EVIDENCE_PATH)))
+        blob(C02_S, C04_PHASE_EVIDENCE_PATH), blob(C07_S, C04_PHASE_EVIDENCE_PATH),
+        blob(C07_S, C02_JUDGEMENT_PATH)))
 
 
 @functools.lru_cache(maxsize=4)
@@ -2844,6 +2845,28 @@ def c07_descends(head):
     return True
 
 
+def c07_companion_admitted(head, added, changed):
+    """True when the companion workflow and its campaign limit differ from those at C02_S only as K4 admits.
+
+    Decision issues/810#issuecomment-7507421331 point 3, with the C02 precedent (issues/806#issuecomment-7483277256
+    points 1 to 3): at C07_S and at the head the companion workflow is byte-equal to each other and differs from the one
+    at C02_S only by the matrix rows in C07_COMPANION_ROWS, which must be exactly the shards the re-cut adds (`added`),
+    each row naming the target that owns the shard; everything outside the matrix is unchanged. The companion limit of
+    CAMPAIGN_LIMITS is C07_COMPANION_LIMIT at C07_S and at the head, and the coordinator limit does not change.
+    """
+    old, at_s, current = (blob(ref, COMPANION_WORKFLOW) for ref in (C02_S, C07_S, head))
+    if len({outside_matrix(data) for data in (old, at_s, current)}) != 1 or at_s != current:
+        return False
+    before, after = workflow_matrix(old), workflow_matrix(at_s)
+    if (set(added) != C07_COMPANION_ROWS or set(after) - set(before) != C07_COMPANION_ROWS or not set(before) <= set(after)
+            or any(after[name] not in changed or after[name] != workflow.SHARDS.get(name) for name in C07_COMPANION_ROWS)
+            or {name: target for name, target in after.items() if name not in C07_COMPANION_ROWS} != before):
+        return False
+    limits = [campaign_limits_at(ref) for ref in (C02_S, C07_S, head)]
+    expected = {WORKFLOW: limits[0][WORKFLOW], COMPANION_WORKFLOW: C07_COMPANION_LIMIT}
+    return limits[1] == limits[2] == expected
+
+
 @functools.lru_cache(maxsize=8)
 def c07_measurement_layout(head):
     """The measured maps of S4 (the extension record) and of C07_S (the shards of the two targets), or None (K4).
@@ -2851,10 +2874,12 @@ def c07_measurement_layout(head):
     Returns (maps_at_s4, maps_at_c07_s), each a (shared_inputs, target_sources) pair, or None. Every non-renewable
     input other than the runner is byte-equal at C02_S, C07_S and the head; the runner is byte-equal at C07_S and the
     head and is the one transition c07_runner_transition admits; the head's target sources and matrices equal those
-    at C07_S; the coordinator and companion workflows, the campaign validator, the runtime launcher and the campaign
-    limits are byte-equal at C02_S, C07_S and the head. Every physical shard outside the two targets keeps its name
-    and descriptor, and the two targets keep their shard names, each descriptor following its source. No cut change
-    and no companion row change is admitted.
+    at C07_S; the coordinator workflow, the campaign validator and the runtime launcher are byte-equal at C02_S, C07_S
+    and the head. The companion workflow and its campaign limit differ from those at C02_S only as c07_companion_admitted
+    admits (decision issues/810#issuecomment-7507421331 point 3). Every physical shard outside the two targets keeps its
+    name and descriptor. The two targets keep their shard names, each descriptor following its source, and may add shard
+    names for the cuts c07_runner_transition admits. No other name, cut, companion row or campaign limit change is
+    admitted.
     """
     try:
         if not c07_descends(head) or not c02_descends(head):
@@ -2867,18 +2892,25 @@ def c07_measurement_layout(head):
             return None
         if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
             return None
-        for path in (*C04_UNCHANGED_FILES, COMPANION_WORKFLOW):
+        for path in C04_UNCHANGED_FILES:
             if len({blob(ref, path) for ref in (C02_S, C07_S, head)}) != 1:
                 return None
         if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C02_S, C07_S, head)}) != 1:
             return None
-        if len({tuple(sorted(campaign_limits_at(ref).items())) for ref in (C02_S, C07_S, head)}) != 1:
-            return None
         before, after = consumer_sizing_descriptors(C02_S), consumer_sizing_descriptors(C07_S)
-        live = consumer_descriptors_at(head, workflow)
         changed = set(C06_TARGET_PATHS)
+        if not c07_companion_admitted(head, after.keys() - before.keys(), changed):
+            return None
+        live = consumer_descriptors_at(head, workflow)
         kept = {name for name, path in at_c02[4].items() if path not in changed}
-        if (before.keys() != after.keys() or at_c02[4].keys() != at_s[4].keys() or after != live
+        # Decision issues/810#issuecomment-7507421331 point 1: the names at C07_S may exceed those at C02_S only by
+        # shards of the two changed targets; no name is dropped and no kept shard changes its owner.
+        added = after.keys() - before.keys()
+        if (not before.keys() <= after.keys() or not at_c02[4].keys() <= at_s[4].keys()
+                or added != at_s[4].keys() - at_c02[4].keys()
+                or any(at_s[4][name] not in changed for name in added)
+                or any(at_c02[4][name] != at_s[4][name] for name in at_c02[4])
+                or after != live
                 or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
                 or any(before[name] != after[name] for name in kept)):
             return None
@@ -3326,14 +3358,28 @@ C02_SPLIT_SPAN = (28032, 29924)
 # execution_runner() of the runner at C07_S and C07_COHORT_INVENTORY_SHA256 the inventory digest of the three
 # ConsumerPhaseEvidence typed cohorts at C07_S. While any of the five is None the C07 rule never applies and every
 # head is judged as before. The one runner transition it admits is from the runner at C02_S to the runner at C07_S,
-# which differs from it in the six cohort hash values only; the cuts, the shard names and the companion workflow do
-# not change.
+# which differs from it in the six cohort hash values and, by decision issues/810#issuecomment-7507421331, in the
+# shard counts and added cuts of the two targets that c07_tables_admitted admits; the companion workflow gains the
+# rows of C07_COMPANION_ROWS and its limit becomes C07_COMPANION_LIMIT (c07_companion_admitted).
 C07_S = None
 C07_RECEIPTS = None
 C07_PROVIDER_INVENTORY_SHA256 = None
 C07_RUNNER_EXECUTION_SHA256 = None
 C07_COHORT_INVENTORY_SHA256 = None
 C07_RUNNER_CITATIONS = ('items/810/plan-c07-run.md', 'issues/810#issuecomment-7466001297')
+# Decision issues/810#issuecomment-7507421331 point 1: the eight shards of run 47959645275 that exceeded the time limit,
+# re-cut at C07_S. Each entry is the span (low cut, high cut) of one such shard at C02_S, with None for the end of the
+# file, and the number of cuts that may be added strictly inside it. Added cuts lie nowhere else.
+C07_RECUT_SPANS = {
+    'consumer-judgement': (((3196, 5390), 1), ((10479, 12175), 1), ((20506, 22564), 1), ((38686, None), 8)),
+    'consumer-phase-evidence': (((2740, 5819), 2), ((8990, 10429), 1), ((20494, 23027), 1), ((27300, None), 3)),
+}
+# Decision issues/810#issuecomment-7507421331 point 3 (adopting issues/806#issuecomment-7483277256 points 1 and 2): the
+# companion matrix rows of the shards that the re-cut adds, and the companion limit they bring. Nothing else about the
+# companion workflow or CAMPAIGN_LIMITS may differ from C02_S.
+C07_COMPANION_ROWS = frozenset({*(f'consumer-judgement-p{n}' for n in range(32, 43)),
+                                *(f'consumer-phase-evidence-p{n}' for n in range(24, 31))})
+C07_COMPANION_LIMIT = 224
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -3594,13 +3640,61 @@ def historical_c02_runner():
     return runner_literals(blob(C02_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
 
 
-def c07_runner_transition(prior, measured, prior_target, measured_target):
+def c07_tables_admitted(old, new, phase_evidence_target, judgement_target):
+    """True when the TARGETS and PRIMARY_CUTS of the runner at C07_S differ from those at C02_S only as K3 admits.
+
+    Decision issues/810#issuecomment-7507421331 points 1 and 3, with the C02 precedent
+    (issues/806#issuecomment-7481647132 point 1): only the shard counts of Judge/ConsumerPhaseEvidence.cs and
+    VerifyRun/Consumer/Judgement/ConsumerJudgement.cs, and cuts added for those two targets. No cut is removed or moved.
+    An added cut lies strictly inside one of the spans C07_RECUT_SPANS names for the target, at most as many per span as
+    that table allows, at a line start of the target at C07_S that is outside a static field declaration. Every other
+    entry is unchanged. The two targets are the bytes of ConsumerPhaseEvidence.cs and of ConsumerJudgement.cs at C07_S.
+    """
+    if old['TARGETS'].keys() != new['TARGETS'].keys() or old['PRIMARY_CUTS'].keys() != new['PRIMARY_CUTS'].keys():
+        return False
+    for table in ('TARGETS', 'PRIMARY_CUTS'):
+        if any(old[table][key] != new[table][key] for key in old[table] if key not in C02_RECUT_TARGETS):
+            return False
+    for key, path in C02_RECUT_TARGETS.items():
+        old_entry, new_entry = old['TARGETS'][key], new['TARGETS'][key]
+        old_cuts, new_cuts = old['PRIMARY_CUTS'][key], new['PRIMARY_CUTS'][key]
+        if (old_entry[0] != path or new_entry[0] != path or type(old_entry[1]) is not int or type(new_entry[1]) is not int
+                or not isinstance(old_cuts, tuple) or not isinstance(new_cuts, tuple)
+                or len(old_cuts) != old_entry[1] - 1 or len(new_cuts) != new_entry[1] - 1
+                or any(type(cut) is not int for cut in new_cuts)
+                or any(left >= right for left, right in zip(new_cuts, new_cuts[1:]))
+                or not set(old_cuts) <= set(new_cuts)):
+            return False
+        added = [cut for cut in new_cuts if cut not in old_cuts]
+        if not added:
+            continue
+        target = judgement_target if key == 'consumer-judgement' else phase_evidence_target
+        if target is None:
+            return False
+        text = workflow.target_text(target)
+        starts = set(workflow.line_starts(text))
+        regions = workflow.static_regions(text)
+        length = workflow.utf16_length(text)
+        if any(cut not in starts or cut >= length or any(start < cut < end for start, end in regions) for cut in added):
+            return False
+        spans = C07_RECUT_SPANS[key]
+        for (low, high), allowed in spans:
+            inside = [cut for cut in added if low < cut and (high is None or cut < high)]
+            if len(inside) > allowed:
+                return False
+        if any(not any(low < cut and (high is None or cut < high) for (low, high), _ in spans) for cut in added):
+            return False
+    return True
+
+
+def c07_runner_transition(prior, measured, prior_target, measured_target, judgement_target=None):
     """True only when `measured` (the runner at C07_S) differs from `prior` (the runner at C02_S) in the places 3D.7 K3 admits.
 
     With TARGETS and PRIMARY_CUTS masked as c04_runner_transition masks them, the two runners are byte-equal after the
     six cohort hash values are masked; the values at C02_S are the SHA-256 of ConsumerPhaseEvidence.cs at C02_S and
     C02_COHORT_INVENTORY_SHA256, and those at C07_S the SHA-256 of that file at C07_S and C07_COHORT_INVENTORY_SHA256;
-    TARGETS and PRIMARY_CUTS are unchanged; and the execution hashes equal C02_RUNNER_EXECUTION_SHA256 and
+    TARGETS and PRIMARY_CUTS are unchanged except as c07_tables_admitted admits (decision
+    issues/810#issuecomment-7507421331 points 1 and 3); and the execution hashes equal C02_RUNNER_EXECUTION_SHA256 and
     C07_RUNNER_EXECUTION_SHA256. Any other difference admits no transition.
     """
     try:
@@ -3617,7 +3711,7 @@ def c07_runner_transition(prior, measured, prior_target, measured_target):
         expect = lambda source, inventory: [(name, key, value) for name in C06_COHORT_LITERALS
                                            for key, value in (('source', source), ('inventory', inventory))]
         return (old == new and len(old_values) == 6 and len(new_values) == 6
-                and old_tables['TARGETS'] == new_tables['TARGETS'] and old_tables['PRIMARY_CUTS'] == new_tables['PRIMARY_CUTS']
+                and c07_tables_admitted(old_tables, new_tables, measured_target, judgement_target)
                 and old_values == expect(digest(prior_target), C02_COHORT_INVENTORY_SHA256)
                 and new_values == expect(digest(measured_target), C07_COHORT_INVENTORY_SHA256))
     except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError, IndexError):
@@ -3629,7 +3723,8 @@ def historical_c07_runner():
     """Prove the transition from the C02_S runner to the one at C07_S once; return C07_S's reviewed executable bytes."""
     if (C02_S is None or C07_S is None or not c07_runner_transition(
             blob(C02_S, RUNNER), blob(C07_S, RUNNER),
-            blob(C02_S, C04_PHASE_EVIDENCE_PATH), blob(C07_S, C04_PHASE_EVIDENCE_PATH))):
+            blob(C02_S, C04_PHASE_EVIDENCE_PATH), blob(C07_S, C04_PHASE_EVIDENCE_PATH),
+            blob(C07_S, C02_JUDGEMENT_PATH))):
         raise ValueError('unreviewed C07 runner transition')
     return runner_literals(blob(C07_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
 
