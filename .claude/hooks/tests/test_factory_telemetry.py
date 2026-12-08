@@ -365,7 +365,9 @@ class CaptureTests(unittest.TestCase):
             ready = self._command("status")
             for _ in range({"no_submit": 0, "two_submits": 2}.get(change, 1)):
                 submit = {**common, "prompt": " " + prompt + "\n"}
-                self._command("submit", callback(submit, "submit", "prompt", "private-conflicting-prompt"))
+                submitted = self._command("submit", callback(submit, "submit", "prompt", "private-conflicting-prompt"))
+                if change == "ambiguous_submit":
+                    self.assertEqual(submitted, (0, "", ""))
             if change == "resume":
                 self.assertEqual(self._command("startup", {**common, "source": "resume"}), (0, "", ""))
             stop = {**common, "background_tasks": [], "session_crons": []}
@@ -373,7 +375,9 @@ class CaptureTests(unittest.TestCase):
                 del stop[change]
             if change == "busy":
                 stop["background_tasks"] = ["private-background"]
-            self._command("stop", callback(stop, "stop", "background_tasks", ["private-background"]))
+            stopped = self._command("stop", callback(stop, "stop", "background_tasks", ["private-background"]))
+            if change == "ambiguous_stop":
+                self.assertEqual(stopped, (0, "", ""))
             if change == "changed_input":
                 start_rows[0]["message"]["content"] = "different-private-prompt"
                 write_transcript()
@@ -384,6 +388,8 @@ class CaptureTests(unittest.TestCase):
             if change == "wrong_terminal_identity":
                 end["session_id"] = "wrong-native"
             terminal = self._command("end", callback(end, "end", "reason", "resume"))
+            if change == "ambiguous_end":
+                self.assertEqual(terminal, (0, "", ""))
             before_successor = self._command("close-witness")
             receipt = self._command("receipt")
             segment = telemetry.state_dir() / "segment-1"
@@ -511,6 +517,14 @@ class CaptureTests(unittest.TestCase):
                 self.assertEqual((result[0], json.loads(result[1]), result[2]), (1, expected, ""))
                 if change not in {"wrong_startup_identity", "wrong_terminal_identity", "unverified_startup"}:
                     self.assertEqual(receipt[0], 0)
+                if change.startswith("ambiguous_"):
+                    ordinary = {
+                        "status": "drained", "reason": None, "terminal_reason": "clear",
+                        "submission_hook_events": 1, "stop_hook_events": 1, "complete_local": True,
+                    }
+                    actual = json.loads(receipt[1])
+                    self.assertEqual({key: actual[key] for key in ordinary}, ordinary)
+                    self.assertEqual(receipt[2], "")
 
         duplicate, *_ = self._routine_close("duplicate_message")
         self.assertEqual(duplicate[0], 0)
