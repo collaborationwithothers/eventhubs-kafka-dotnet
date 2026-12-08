@@ -10,7 +10,8 @@ repository (INPUT_FILES names the files).
   make_results.py --inputs DIR --check       re-render and require byte equality with the committed files
   make_results.py --inputs DIR --self-test   check the rule predicates at, below and above each boundary
 
-Every number in the files is computed here from the pinned inputs and the rules of scenarios/C02/expected.yaml.
+Every number in the files is computed here from the pinned inputs and the rules of scenarios/C02/expected.yaml, or typed text whose
+fact check_fixed_claims confirms.
 A failure prints `FAIL <check>: <reason>` and exits 1. The generator reads no network and holds no secret.
 """
 
@@ -281,6 +282,24 @@ PINNED = {"H1_C0": "holds", "H1_C1": "holds", "H2": "holds", "H3": "holds", "ver
           "commit_rejoin_signal": False, "finding_committed_never_processed": False}
 
 
+def check_fixed_claims(c, got):
+    """Facts the report states in fixed words; each must hold for the inputs, or the text would go stale."""
+    every = [x for p in CONFIGS for x in reps(c, p)]
+    expect(len(every) == 10, "G5", "not 10 repeats")
+    expect(all(x["consumer"]["witness_rejoin"]["detection_event"] == "revoked" for x in every), "G5", "a detection is not a revoked event")
+    expect(all(x["consumer"]["witness_rejoin"]["commit_error_codes_to_detection"] == [] and x["consumer"]["witness_rejoin"]["commit_error_codes_after_detection"] == []
+               for x in every), "G5", "a witness commit returned an error code")
+    expect(not any(any(v) for v in got["commit_rebalance_in_progress"].values()), "G5", "a commit list holds 27")
+    expect(all(not any(kinds(x["consumer"]["steady_run"]).values()) for x in every), "G5", "a steady run is not quiet in both configurations")
+    expect(all(x["counts"]["ok"] == 600 and x["counts"]["loss"] == 0 and x["counts"]["phantom"] == 0 and x["counts"]["reported_failure"] == 0
+               and x["counts"]["duplicate"] == 0 for x in every), "G5", "producer counts are not 600 ok and no loss, phantom, failure or duplicate")
+    expect(all(x["consumer"]["counts"]["processed_again"] == 0 and x["consumer"]["counts"]["committed_never_processed"] == 0 and
+               x["consumer"]["counts"]["processed_once"] == 600 for x in every), "G5", "a message was processed again or marked done unprocessed")
+    expect(all(x["consumer"]["partition_events"] == {"subject": {"assigned": 0, "revoked": 1, "lost": 0}, "witness": {"assigned": 1, "revoked": 2, "lost": 0}}
+               for x in every), "G5", "partition events differ between repeats")
+    expect(all(c.stop[(p, n)]["node"].startswith("aks-workload-") for p in CONFIGS for n in REPEATS), "G5", "a member did not run on the workload pool")
+
+
 def check_pinned(c):
     got = recompute(c)
     for k, v in PINNED.items():
@@ -380,7 +399,7 @@ def render_md(c, got):
     o = []
     o.append(f"# C02: with Close, the other member held a stopped consumer's partitions {r['C0']['re'][0]} to {r['C0']['re'][1]} s after the stop at `heartbeat.interval.ms` 3000 and {r['C1']['re'][0]} to {r['C1']['re'][1]} s after at 10000; the longer interval delayed the takeover and caused no rebalance or consumer error in a steady run")
     o.append("")
-    o.append(f"In run {RUN_ID_NUM} on Event Hubs Premium, a consumer in a two-member group was stopped by deleting its pod 60 s after the start line, and the other member held its partitions {r['C0']['re'][0]} to {r['C0']['re'][1]} s after the stop when every member ran `heartbeat.interval.ms` 3000 (C0) and {r['C1']['re'][0]} to {r['C1']['re'][1]} s after when every member ran 10000 with `session.timeout.ms` 30000 (C1), in five repeats each. The other member learned of the leave {r['C0']['de'][0]} to {r['C0']['de'][1]} s after the stop in C0 and {r['C1']['de'][0]} to {r['C1']['de'][1]} s after in C1, and no member had a rebalance or a consumer error before the stop in any repeat, so the proposed verdict is `confirmed`: changing the value had an observed cost, a later takeover, and no rebalance or consumer error in the steady run. The stop was a `Close` in every repeat; the workload is synthetic.")
+    o.append(f"In run {RUN_ID_NUM} on Event Hubs Premium, a consumer in a two-member group was stopped by deleting its pod 60 s after the start line, and the other member held its partitions {r['C0']['re'][0]} to {r['C0']['re'][1]} s after the stop when every member ran `heartbeat.interval.ms` 3000 (C0) and {r['C1']['re'][0]} to {r['C1']['re'][1]} s after when every member ran 10000 with `session.timeout.ms` 30000 (C1), in five repeats each. The other member learned of the leave {r['C0']['de'][0]} to {r['C0']['de'][1]} s after the stop in C0 and {r['C1']['de'][0]} to {r['C1']['de'][1]} s after in C1, and no member had a rebalance or a consumer error before the stop in any repeat, so the proposed verdict is `confirmed`. The verdict rule asks for a held takeover bound at 10000 and a later detection than at 3000, and both hold: changing the value had an observed cost, a later takeover. A steady run showed no rebalance or consumer error in either setting. The stop was a `Close` in every repeat; the workload is synthetic.")
     o.append("")
     o.append("Proposed verdict: `confirmed`.")
     o.append("")
@@ -390,7 +409,7 @@ def render_md(c, got):
     o.append("")
     o.append(f"**What was measured.** The takeover was {r['C0']['re'][0]} to {r['C0']['re'][1]} s in C0 and {r['C1']['re'][0]} to {r['C1']['re'][1]} s in C1; the detection was {r['C0']['de'][0]} to {r['C0']['de'][1]} s in C0 and {r['C1']['de'][0]} to {r['C1']['de'][1]} s in C1. The takeover followed the detection by {r['C0']['gap'][0]} to {r['C0']['gap'][1]} ms in C0 and {r['C1']['gap'][0]} to {r['C1']['gap'][1]} ms in C1. Every detection was a revoked event, and no witness commit returned an error code. Before the stop, no member had a partition event or a consumer error in any of the 10 repeats. Each repeat sent 600 synthetic messages over 150 s, and no message was lost, processed twice, or marked done without being processed.")
     o.append("")
-    o.append("**What the verdict means and does not mean.** The value that Microsoft says not to change had one observed cost in this setup: the other member learned of the leave later, and held the partitions later. This run does not show Microsoft's reason, which Microsoft does not give. It tests one change from 3000 to 10000 with `session.timeout.ms` 30000, and only a stop with `Close`. A member that ends without `Close` (C18 measured that) and every other heartbeat value are not tested. Five repeats per setting are a small sample, and the C1 detection times lie between 5.782 and 7.798 s, below the 10 s interval; that each is the witness's next heartbeat after the stop is inferred, not recorded, because the run does not record when the witness heartbeats.")
+    o.append(f"**What the verdict means and does not mean.** The value that Microsoft says not to change had one observed cost in this setup: the other member learned of the leave later, and held the partitions later. This run does not show Microsoft's reason, which Microsoft does not give. It tests one change from 3000 to 10000 with `session.timeout.ms` 30000, and only a stop with `Close`. A member that ends without `Close` (C18 measured that) and every other heartbeat value are not tested. Five repeats per setting are a small sample, and the C1 detection times lie between {r['C1']['de'][0]} and {r['C1']['de'][1]} s, below the 10 s interval; that each is the witness's next heartbeat after the stop is inferred, not recorded, because the run does not record when the witness heartbeats.")
     o.append("")
     o.append("## What was tested")
     o.append("")
@@ -582,10 +601,10 @@ def pipeline(raw, expected_text, scenario_text):
     check_expected_text(c)
     check_candidates(c)
     got = check_pinned(c)
+    check_fixed_claims(c, got)
     md = render_md(c, got)
     doc = json.dumps(build_publication(c, got), indent=1, ensure_ascii=True) + "\n"
     expect(all(ord(ch) < 128 for ch in md + doc), "G8", "non-ASCII character in an output")
-    expect("—" not in md and "–" not in md, "G8", "dash in the report")
     return {"md": md, "json": doc, "row": render_row(c)}
 
 
@@ -650,6 +669,10 @@ def self_test(raw, expected_text, scenario_text):
     case("h3_c1_error_c0_quiet", h3([quiet] * 5, [with_(quiet, "subject", "consumer_errors")] + [quiet] * 4), "contradicted")
     case("h3_c1_rebalance_c0_also", h3([with_(quiet, "witness", "assigned")] + [quiet] * 4, [with_(quiet, "witness", "revoked")] + [quiet] * 4), "inconclusive")
     case("h3_c1_lost_counts", h3([quiet] * 5, [with_(quiet, "subject", "lost")] + [quiet] * 4), "contradicted")
+    case("h3_c0_four_repeats_c1_shows", h3([quiet] * 4, [with_(quiet, "witness", "revoked")] + [quiet] * 4), "inconclusive")
+    case("h3_c1_four_repeats_shows", h3([quiet] * 5, [with_(quiet, "witness", "revoked")] + [quiet] * 3), "contradicted")
+    case("h3_c0_shows_other_kind", h3([with_(quiet, "witness", "consumer_errors")] + [quiet] * 4, [with_(quiet, "witness", "revoked")] + [quiet] * 4), "contradicted")
+    case("h2_c0_four_repeats_c1_all_below", h2(low[:4], low), "contradicted")
     case("h3_four_repeats", h3([quiet] * 5, [quiet] * 4), "inconclusive")
     case("h3_empty", h3([], []), "inconclusive")
     case("verdict_confirmed_by_h2", verdict("holds", "holds", "holds"), "confirmed")

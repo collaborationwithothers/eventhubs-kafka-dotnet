@@ -2,7 +2,7 @@
 
 This receipt records how the C02 evidence pack and proposed verdict were produced (issue 806, control action [7512946943](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/806#issuecomment-7512946943)). The proposed verdict is `confirmed`, recomputed from the two candidates of `scenario.yml` run 48003688179 by `make_results.py`. All values below were produced on 2026-12-08.
 
-No plan names this pull request: plan `c02-run` revision 3 lists the verdict pull request as deferred work, on its own child issue. The pull request follows factory.md "Item lifecycle" step 5 and factory-scenarios.md "Evidence pack", on the control session's request in the control action above.
+No approved plan names this pull request. Plan `c02-run` revision 3 lists the verdict pull request as deferred work for a later session on a child issue; no such child issue exists, and the work runs on issue 806. The pull request follows factory.md "Item lifecycle" step 5 and factory-scenarios.md "Evidence pack". Its authorization is the instruction that started this session, which names issue 806, the control action above and the branch. The control action is the evidence of the run and a preliminary reading, not an authorization.
 
 ## Inputs
 
