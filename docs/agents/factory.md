@@ -133,6 +133,8 @@ Apply [Outcome responsibility](#outcome-responsibility) at each applicable lifec
 
 When an item closes, Hari records his own time in one line on its issue, for example `Hari time: 1.5 h`. The session collector permitted by [issue 682's decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7404363108) records verified model-step and token observations under that issue's approved contract. Unverified metrics, including human-request counts without proven origin, are null. Incomplete observations do not satisfy the complete matched baseline. It excludes cost measurement. Its supported source versions and completeness limits are described by `scripts/session-usage.py --help`. This permission does not authorize an elapsed-time collector or routine allowance measurement. Comment history remains the record, and factory-outcome counts join the escape script planned with issue 17. Basis: [issue 85, decision 12](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/85#issuecomment-6284948629).
 
+For a factory task on a supported telemetry path, follow [Routine factory use](../operations/factory-braintrust.md#routine-factory-use). The implementing session names a post-close evidence owner in its handoff when it cannot inspect its own closed native session. That owner reports Braintrust capture separately after close; a missing or incomplete capture does not block the task's implementation, review, merge or verdict.
+
 ## Plan template
 
 Moved to [factory-planning.md "Plan template"](factory-planning.md#plan-template).
