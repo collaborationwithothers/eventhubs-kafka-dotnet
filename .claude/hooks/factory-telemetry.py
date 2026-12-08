@@ -10,6 +10,7 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -32,6 +33,21 @@ QUIET_SECONDS = 2
 QUIET_LIMIT_SECONDS = 15
 MAX_METRIC_SERIES = 128
 MAX_METRIC_REQUESTS = 400
+MAX_TRANSCRIPT_BYTES = 4 * 1024 * 1024
+MAX_TRANSCRIPT_ROWS = 800
+MAX_CLOSE_RESPONSES = 40
+CLOSE_STATE = "close-state.json"
+CLOSE_WITNESS = "close-witness.json"
+TRANSCRIPT_TOKENS = (
+    "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
+)
+RELAY_TOKENS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens")
+ROOT_CLOSE_SOURCES = frozenset({"sdk", "repl_main_thread"})
+TRANSCRIPT_AUXILIARY_ROWS = frozenset({
+    "api-request", "api-request-blob", "api-request-shape", "attachment", "atis-latch",
+    "cost-state", "file-history-snapshot", "last-prompt", "mode", "progress",
+    "queue-operation", "system", "tools-used",
+})
 TOKEN_TYPES = frozenset({"input", "output", "cacheRead", "cacheCreation"})
 TOKEN_SOURCES = frozenset({
     "main", "subagent", "auxiliary", "plugin_model_complete", "plugin_model_classify",
@@ -235,6 +251,27 @@ def _model_query_source(attributes):
     return "preserved", {"key": "query_source_safe", "value": {"stringValue": value}}
 
 
+def _single_attempt(attributes):
+    if not isinstance(attributes, list):
+        return False
+    values = [a.get("value") for a in attributes if isinstance(a, dict) and a.get("key") == "attempt"]
+    if len(values) != 1 or not isinstance(values[0], dict):
+        return False
+    try:
+        return _metric_integer(values[0].get("intValue"), 1) == 1
+    except ValueError:
+        return False
+
+
+def _single_request_attempt(span, attributes):
+    events = span.get("events")
+    if not isinstance(events, list) or not _single_attempt(attributes):
+        return False
+    attempts = [event for event in events if isinstance(event, dict)
+                and event.get("name") == "gen_ai.request.attempt"]
+    return len(attempts) == 1 and _single_attempt(attempts[0].get("attributes"))
+
+
 def _envelope(record, signal):
     fields = (
         ("traceId", "spanId", "parentSpanId", "kind", "startTimeUnixNano", "endTimeUnixNano")
@@ -314,6 +351,9 @@ def sanitize(payload, signal, run_id):
                 metadata = {"pilot_run_id": run_id, "factory_task_id": TASK}
                 if native_model:
                     metadata["native_model"] = native_model
+                if model_span and _single_request_attempt(item, attrs):
+                    metadata["native_request_attempt_count"] = 1
+                    metadata["native_request_event_ordinals"] = [1]
                 if signal == "traces":
                     safe["name"] = name
                     safe_attrs.append({"key": "braintrust.metadata", "value": {
@@ -626,13 +666,17 @@ def start():
         event = json.load(sys.stdin)
     except (ValueError, OSError) as error:
         raise CaptureError("invalid_config") from error
-    if not isinstance(event, dict) or event.get("source") not in {"startup", "resume"}:
+    observed_at = time.time_ns()
+    if not isinstance(event, dict) or event.get("source") not in {"startup", "resume", "clear"}:
         return 0
     native_id = event.get("session_id")
     if not isinstance(native_id, str) or not ID_RE.fullmatch(native_id):
         raise CaptureError("invalid_config")
     native_digest = digest(native_id)
     os.umask(0o077)
+    if event["source"] == "clear":
+        _clear_successor(event, observed_at)
+        return 0
     project_config()
     session_path = state_dir()
     secure_dir(state_base())
@@ -643,6 +687,8 @@ def start():
         manifest_file = session_path / "session.json"
         old = read_json(manifest_file) if manifest_file.exists() else None
         current_boot = boot_digest()
+        if event["source"] == "resume":
+            _discard_close_state(session_path)
         if old:
             if (session_path / "scope-mismatch").exists():
                 raise CaptureError("scope_mismatch")
@@ -735,6 +781,8 @@ def start():
         write_json(session_path / "receipt.json", _receipt_data(
             manifest, session_path, None, "native_terminal_missing",
         ))
+        if event["source"] == "startup" and not earlier_gap:
+            _record_close_start(event, observed_at, session_path, manifest)
     return 0
 
 
@@ -833,6 +881,366 @@ def finish():
     }
 
 
+def _require_close(condition):
+    if not condition:
+        raise CaptureError("close_witness_unavailable")
+
+
+def _compact_digest(value):
+    return digest(json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True))
+
+
+def _identity_digest(value):
+    _require_close(isinstance(value, str) and ID_RE.fullmatch(value))
+    return digest(value)
+
+
+def _owned_bytes(path, limit, *, private=False):
+    _require_close(path.is_absolute() and path.resolve(strict=True) == path)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+        before = os.fstat(source.fileno())
+        _require_close(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid()
+                       and (not private or not before.st_mode & 0o077)
+                       and before.st_size <= limit)
+        raw = source.read(limit + 1)
+        after = os.fstat(source.fileno())
+        _require_close(len(raw) == before.st_size == after.st_size
+                       and before.st_mtime_ns == after.st_mtime_ns)
+    return raw
+
+
+def _transcript_path(event):
+    session = event["session_id"]
+    path = Path(event["transcript_path"])
+    _require_close(path.is_absolute() and path.name == f"{session}.jsonl")
+    return path
+
+
+def _transcript_rows(event):
+    raw = _owned_bytes(_transcript_path(event), MAX_TRANSCRIPT_BYTES)
+    _require_close(not raw or raw.endswith(b"\n"))
+    lines = raw.split(b"\n")[:-1]
+    _require_close(len(lines) <= MAX_TRANSCRIPT_ROWS)
+    for ordinal, line in enumerate(lines):
+        row = json.loads(line)
+        _require_close(isinstance(row, dict) and row.get("sessionId", event["session_id"]) == event["session_id"]
+                       and not any(row.get(key) for key in ("isSidechain", "agentId", "agent_id")))
+        yield ordinal, row
+
+
+def _prompt_text(value):
+    if isinstance(value, str):
+        return value.strip()
+    _require_close(isinstance(value, list) and value and all(
+        isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+        for block in value
+    ))
+    return "\n".join(block["text"] for block in value).strip()
+
+
+def _transcript_projection(event, accepted_input):
+    selected = []
+    prompts = []
+    messages = {}
+    for ordinal, row in _transcript_rows(event):
+        kind = row["type"]
+        if kind in TRANSCRIPT_AUXILIARY_ROWS:
+            continue
+        message = row["message"]
+        _require_close(kind in {"user", "assistant"} and isinstance(message, dict)
+                       and message.get("role", kind) == kind)
+        content = message["content"]
+        if kind == "user":
+            tool_results = isinstance(content, list) and content and all(
+                isinstance(block, dict) and block.get("type") == "tool_result" for block in content
+            )
+            if tool_results or row.get("isMeta") or row.get("isVirtual"):
+                continue
+            prompt = _prompt_text(content)
+            _require_close(prompt and digest(prompt) == accepted_input)
+            prompts.append(_identity_digest(row["uuid"]))
+            _require_close(len(prompts) == 1)
+        else:
+            _require_close(prompts and not row.get("isMeta") and not row.get("isVirtual")
+                           and not row.get("isAbortedMidStream") and isinstance(content, list)
+                           and all(isinstance(block, dict) and (
+                               block.get("type") != "tool_use" or block.get("name") not in {"Agent", "Task"}
+                           ) for block in content))
+            model = message["model"]
+            _require_close(isinstance(model, str) and MODEL_RE.fullmatch(model))
+            _require_close(isinstance(message["id"], str) and message["id"].startswith("msg_"))
+            message_id = _identity_digest(message["id"])
+            response = {
+                "request_sha256": _identity_digest(row["requestId"]),
+                "message_sha256": message_id, "model": model,
+                **{key: _metric_integer(message["usage"][key], 10**12) for key in TRANSCRIPT_TOKENS},
+            }
+            _require_close(messages.setdefault(message_id, response) == response
+                           and len(messages) <= MAX_CLOSE_RESPONSES)
+        selected.append(ordinal)
+    responses = sorted(messages.values(), key=lambda item: item["request_sha256"])
+    _require_close(len(prompts) == 1 and responses
+                   and len({item["request_sha256"] for item in responses}) == len(responses))
+    return {
+        "accepted_native_uuid_sha256": prompts[0],
+        "transcript_ordinals": [selected[0], selected[-1]], "responses": responses,
+    }
+
+
+def _spool_attributes(record):
+    attributes = {}
+    for item in record["attributes"]:
+        _require_close(item["key"] not in attributes)
+        attributes[item["key"]] = next(iter(item["value"].values()))
+    return attributes
+
+
+def _spool_snapshot(path, receipt, counts, responses):
+    files = sorted((path / "batches").glob("*.json"))
+    _require_close(0 < len(files) <= MAX_RECORDS and len(files) == counts["batches"])
+    remaining = MAX_BYTES
+    batches, parents, tokens, proofs = [], [], [], []
+    spans, logs = {}, {}
+    metrics = 0
+    native = receipt["session_sha256"]
+    for index, file in enumerate(files):
+        _require_close(file.name == f"{index:08d}.json")
+        raw = _owned_bytes(file, remaining, private=True)
+        remaining -= len(raw)
+        batches.append(hashlib.sha256(raw).hexdigest())
+        batch = json.loads(raw)
+        signal = batch["signal"]
+        _require_close(signal in {"logs", "traces"})
+        root_key, scope_key, item_key = (("resourceSpans", "scopeSpans", "spans") if signal == "traces"
+                                        else ("resourceLogs", "scopeLogs", "logRecords"))
+        for root in batch["payload"][root_key]:
+            for scope in root[scope_key]:
+                for item in scope[item_key]:
+                    attrs = _spool_attributes(item)
+                    _require_close(not attrs.get("agent_id") and not attrs.get("parent_agent_id"))
+                    if signal == "logs":
+                        if attrs.get("factory.metric.name") == "claude_code.token.usage":
+                            metrics += 1
+                        else:
+                            request = _identity_digest(attrs["request_id"])
+                            _require_close(attrs["event.name"] == "api_request" and request not in logs
+                                           and attrs["pilot_run_id"] == receipt["run_id"]
+                                           and _identity_digest(attrs["session.id"]) == native)
+                            logs[request] = [_metric_integer(attrs[key], 10**12) for key in RELAY_TOKENS]
+                        continue
+                    span = _identity_digest(item["spanId"])
+                    _require_close(span not in spans)
+                    spans[span] = item["name"]
+                    parent = _identity_digest(item["parentSpanId"]) if "parentSpanId" in item else None
+                    if parent:
+                        parents.append([span, [parent]])
+                    if item["name"] != "claude_code.llm_request":
+                        continue
+                    metadata = json.loads(attrs["braintrust.metadata"])
+                    request = _identity_digest(attrs["request_id"])
+                    response = _identity_digest(attrs["gen_ai.response.id"])
+                    source = attrs["query_source_safe"]
+                    attempt = metadata["native_request_attempt_count"]
+                    ordinals = metadata["native_request_event_ordinals"]
+                    _require_close(parent and request == response and source in ROOT_CLOSE_SOURCES
+                                   and attrs["success"] is True and type(attempt) is int and attempt == 1
+                                   and isinstance(ordinals, list) and len(ordinals) == 1
+                                   and type(ordinals[0]) is int and ordinals[0] == 1
+                                   and _identity_digest(attrs["session.id"]) == native
+                                   and metadata["pilot_run_id"] == receipt["run_id"])
+                    proofs.append({
+                        "request_sha256": request, "response_sha256": response, "span_sha256": span,
+                        "source_class": source, "success": attrs["success"],
+                        "attempt_count": attempt, "attempt_ordinals": ordinals,
+                    })
+                    model = metadata["native_model"]
+                    values = [_metric_integer(attrs[key], 10**12) for key in RELAY_TOKENS]
+                    tokens.append([response, "root", model, values])
+                    _require_close(len(proofs) <= MAX_CLOSE_RESPONSES)
+    source_tokens = [[row["request_sha256"], "root", row["model"],
+                      [row[key] for key in TRANSCRIPT_TOKENS]] for row in responses]
+    _require_close(sorted(tokens) == source_tokens and sorted(logs) == [row[0] for row in source_tokens]
+                   and all(row[3] == logs[row[0]] for row in source_tokens)
+                   and len(spans) == counts["trace_rows"] and metrics == counts["token_metric_rows"]
+                   and len(logs) + metrics == counts["log_rows"])
+    model_spans = {proof["span_sha256"] for proof in proofs}
+    _require_close(all(spans.get(link[0]) == "claude_code.interaction"
+                       for span, link in parents if span in model_spans))
+    return {
+        "batch_count": len(batches), "batch_sha256": _compact_digest(batches),
+        "parent_sha256": digest(json.dumps(sorted(parents), sort_keys=True)),
+        "token_sha256": digest(json.dumps(sorted(tokens), sort_keys=True)),
+        "trace_count": len(spans), "api_log_count": len(logs), "model_count": len(proofs),
+        "model_proofs": sorted(proofs, key=lambda proof: proof["request_sha256"]),
+    }
+
+
+def _discard_close_state(session_path):
+    try:
+        (session_path / CLOSE_STATE).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _record_close_start(event, observed_at, session_path, manifest):
+    try:
+        transcript = _transcript_path(event)
+        _, path, segment = _current()
+        # The receiver is already serving. Allow the original forwarder a bounded
+        # interval to publish its verified-project status before recording readiness.
+        deadline = time.monotonic() + 2
+        while not (path / "forward-status.json").exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        ready = status()
+        _require_close(ready["run_id"] == segment["run_id"] and ready["segment"] == 1
+                       and segment["boot_digest"] == manifest["boot_digest"]
+                       and not event.get("agent_id") and alive(segment.get("receiver_pid")))
+        write_json(session_path / CLOSE_STATE, {
+            "scope": {
+                "session_sha256": manifest["session_sha256"], "hosted_session_sha256": session_path.name,
+                "run_sha256": digest(segment["run_id"]), "transcript_path_sha256": digest(str(transcript)),
+                "source_commit": manifest["source_commit"],
+                "receiver_pid": segment["receiver_pid"], "forwarder_pid": segment["forwarder_pid"],
+            },
+            "evidence": {"startup_unix_ns": observed_at, "boot_sha256": manifest["boot_digest"]},
+        })
+    except (CaptureError, OSError, ValueError, TypeError, KeyError):
+        _discard_close_state(session_path)
+
+
+def _close_context(manifest, path, segment):
+    state = json.loads(_owned_bytes(path.parent / CLOSE_STATE, MAX_REQUEST_BYTES, private=True))
+    scope, evidence = state["scope"], state["evidence"]
+    _require_close(manifest["segment"] == segment["segment"] == 1
+                   and not manifest.get("previous_incomplete") and not manifest.get("terminal_gap_reason")
+                   and scope["session_sha256"] == manifest["session_sha256"] == segment["session_sha256"]
+                   and scope["hosted_session_sha256"] == path.parent.name == segment["hosted_session_sha256"]
+                   and scope["source_commit"] == manifest["source_commit"] == segment["source_commit"]
+                   and scope["run_sha256"] == digest(segment["run_id"])
+                   and evidence["boot_sha256"] == manifest["boot_digest"] == segment["boot_digest"] == boot_digest()
+                   and all(scope[key] == segment[key] for key in ("receiver_pid", "forwarder_pid")))
+    return state
+
+
+def _record_close_boundary(kind, event, observed_at, manifest, path, segment):
+    try:
+        state = _close_context(manifest, path, segment)
+        scope, evidence = state["scope"], state["evidence"]
+        _require_close(digest(str(_transcript_path(event))) == scope["transcript_path_sha256"]
+                       and _identity_digest(event["session_id"]) == scope["session_sha256"]
+                       and not event.get("agent_id"))
+        if kind == "submit":
+            prompt = event["prompt"].strip()
+            _require_close("submit_unix_ns" not in evidence and isinstance(event["prompt"], str) and prompt
+                           and observed_at > evidence["startup_unix_ns"])
+            evidence.update(submit_unix_ns=observed_at, accepted_input_sha256=digest(prompt))
+        else:
+            candidate = _transcript_projection(event, evidence["accepted_input_sha256"])
+            projection = _compact_digest({"accepted_input_sha256": evidence["accepted_input_sha256"],
+                                          "responses": candidate["responses"]})
+            if kind == "stop":
+                background, crons = event["background_tasks"], event["session_crons"]
+                _require_close(type(background) is list and not background and type(crons) is list and not crons
+                               and "stop_unix_ns" not in evidence and observed_at > evidence["submit_unix_ns"])
+                evidence.update(candidate, stop_unix_ns=observed_at, stop_transcript_sha256=projection,
+                                stop_background_count=len(background), stop_scheduled_count=len(crons))
+            else:
+                _require_close(event["reason"] == "clear" and "terminal_unix_ns" not in evidence
+                               and observed_at > evidence["stop_unix_ns"]
+                               and projection == evidence["stop_transcript_sha256"]
+                               and all(evidence[key] == value for key, value in candidate.items()))
+                evidence.update(terminal_unix_ns=observed_at, terminal_transcript_sha256=projection)
+        write_json(path.parent / CLOSE_STATE, state)
+    except (CaptureError, OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        _discard_close_state(path.parent)
+
+
+def _process_exited(pid):
+    _require_close(type(pid) is int and pid >= 2)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def _closed_snapshot(path, segment, receipt, responses, *, wait_for_exit=False):
+    _require_close(receipt["complete_local"] is True and receipt["terminal_reason"] == "clear"
+                   and receipt["segment_run_ids"] == [segment["run_id"]]
+                   and receipt["pending_batches"] == 0 and receipt["submission_hook_events"] == 1
+                   and receipt["stop_hook_events"] == 1)
+    receiver = segment["receiver_pid"]
+    forwarder = segment["forwarder_pid"]
+    _require_close(receiver != forwarder)
+    deadline = time.monotonic() + (2 if wait_for_exit else 0)
+    while not (_process_exited(receiver) and _process_exited(forwarder)):
+        _require_close(time.monotonic() < deadline)
+        time.sleep(0.05)
+    for process in ("receiver", "forwarder"):
+        _require_close(_owned_bytes(path / (process + "-closed"), 6, private=True) == b"closed")
+    counts = read_json(path / "counts.json")
+    metrics = read_json(path / "metrics.json")
+    _require_close(metrics["finalized"] is True and counts["incomplete"] is False
+                   and all(counts[key] == receipt[key] for key in ("trace_rows", "log_rows", "token_metric_rows")))
+    return _spool_snapshot(path, segment, counts, responses)
+
+
+def _record_close_drain(manifest, path, segment, receipt):
+    try:
+        state = _close_context(manifest, path, segment)
+        evidence = state["evidence"]
+        terminal_at = evidence["terminal_unix_ns"]
+        snapshot = _closed_snapshot(path, segment, receipt, evidence["responses"], wait_for_exit=True)
+        now = time.time_ns()
+        _require_close(now > terminal_at)
+        evidence.update(drain_unix_ns=now, spool_at_drain=snapshot, receiver_closed=True,
+                        forwarder_closed=True)
+        write_json(path.parent / CLOSE_STATE, state)
+    except (CaptureError, OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, StopIteration):
+        _discard_close_state(path.parent)
+
+
+def _clear_successor(event, observed_at):
+    try:
+        session_path = state_dir()
+        if not (session_path / CLOSE_STATE).exists():
+            return
+        secure_dir(state_base())
+        secure_dir(session_path)
+        with (session_path / "start.lock").open("a") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            try:
+                manifest, path, segment = _current()
+                state = _close_context(manifest, path, segment)
+                evidence = state["evidence"]
+                successor = _identity_digest(event["session_id"])
+                _require_close(successor != manifest["session_sha256"] and observed_at > evidence["drain_unix_ns"]
+                               and not event.get("agent_id"))
+                # An owned successor transcript is direct evidence. A missing file
+                # or model count presented by a later operator readout cannot supply it.
+                for _, row in _transcript_rows(event):
+                    _require_close(row["type"] in {"mode", "system", "queue-operation", "atis-latch"})
+                receipt = stored_receipt()
+                snapshot = _closed_snapshot(path, segment, receipt, evidence["responses"])
+                _require_close(snapshot == evidence["spool_at_drain"])
+                evidence.update(successor_unix_ns=observed_at, successor_session_sha256=successor,
+                                spool_at_successor=snapshot, successor_model_responses=0)
+                write_json(session_path / CLOSE_WITNESS, {"status": "observed", "reason": None,
+                                                         "receipt": receipt, "evidence": evidence})
+            finally:
+                _discard_close_state(session_path)
+    except (CaptureError, OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, StopIteration):
+        pass
+
+
+def stored_close_witness():
+    manifest, path, _ = _current()
+    result = json.loads(_owned_bytes(path.parent / CLOSE_WITNESS, MAX_REQUEST_BYTES, private=True))
+    _require_close(result["status"] == "observed" and result["receipt"] == stored_receipt()
+                   and result["evidence"]["boot_sha256"] == manifest["boot_digest"] == boot_digest())
+    return result
+
+
 def _lifecycle_input(kind):
     try:
         event = json.load(sys.stdin)
@@ -845,7 +1253,7 @@ def _lifecycle_input(kind):
         raise CaptureError("invalid_config")
     if kind == "end" and event.get("reason") not in END_REASONS:
         raise CaptureError("invalid_config")
-    return native_id, event.get("reason") if kind == "end" else None
+    return event
 
 
 def _lifecycle_scope(native_id):
@@ -874,7 +1282,10 @@ def _append_lifecycle(session_path, segment, kind, reason=None):
 def lifecycle(kind):
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
         return 0
-    native_id, reason = _lifecycle_input(kind)
+    event = _lifecycle_input(kind)
+    observed_at = time.time_ns()
+    native_id = event["session_id"]
+    reason = event.get("reason") if kind == "end" else None
     os.umask(0o077)
     if kind == "end":
         session_path = state_dir()
@@ -900,6 +1311,7 @@ def lifecycle(kind):
                     or manifest.get("hosted_session_sha256") != session_path.name
                     or (session_path / "scope-mismatch").exists()
                     or manifest.get("segment") not in {1, 2}):
+                _discard_close_state(session_path)
                 raise CaptureError("scope_mismatch")
             path = segment_path(session_path, manifest["segment"])
             if not (path / "segment.json").exists():
@@ -917,14 +1329,21 @@ def lifecycle(kind):
                 return 0
             manifest, path, receipt = _lifecycle_scope(native_id)
             _append_lifecycle(session_path, manifest["segment"], kind, reason)
-            _end_receipt(manifest, path, receipt, reason)
+            _record_close_boundary(kind, event, observed_at, manifest, path, receipt)
+            result = _end_receipt(manifest, path, receipt, reason)
+            _record_close_drain(manifest, path, receipt, result)
         return 0
-    manifest, path, receipt = _lifecycle_scope(native_id)
+    manifest, path, receipt = _current()
     session_path = path.parent
     with (session_path / "start.lock").open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
-        manifest, path, receipt = _lifecycle_scope(native_id)
+        try:
+            manifest, path, receipt = _lifecycle_scope(native_id)
+        except CaptureError:
+            _discard_close_state(session_path)
+            raise
         _append_lifecycle(session_path, manifest["segment"], kind, reason)
+        _record_close_boundary(kind, event, observed_at, manifest, path, receipt)
     return 0
 
 
@@ -1031,6 +1450,7 @@ def _end_receipt(manifest, path, receipt, terminal_reason):
         manifest["terminal_gap_reason"] = manifest.get("terminal_gap_reason") or result["reason"]
         write_json(session_path / "session.json", manifest)
     write_json(session_path / "receipt.json", result)
+    return result
 
 
 def _blank_receipt(reason, native_digest=None, hosted_hash=None, terminal_reason=None,
@@ -1050,6 +1470,18 @@ def stored_receipt():
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
         raise CaptureError("not_opted_in")
     return read_json(state_dir() / "receipt.json")
+
+
+def _write_closed(path):
+    with path.open("w", encoding="ascii") as sentinel:
+        sentinel.write("closed")
+        sentinel.flush()
+        os.fsync(sentinel.fileno())
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 class Receiver(http.server.BaseHTTPRequestHandler):
@@ -1178,7 +1610,7 @@ def serve(path, port):
             if time.monotonic() >= deadline and not (path / "stop-request").exists():
                 counts["incomplete"] = True
             write_json(path / "counts.json", counts)
-            (path / "receiver-closed").write_text("closed", encoding="ascii")
+            _write_closed(path / "receiver-closed")
 
 
 def accepted_otlp_response(response):
@@ -1232,7 +1664,7 @@ def forward(path):
             if (path / "receiver-closed").exists():
                 final_files = sorted((path / "batches").glob("*.json"))
                 if status_value["sent_batches"] == len(final_files):
-                    (path / "forwarder-closed").write_text("closed", encoding="ascii")
+                    _write_closed(path / "forwarder-closed")
                     return
             time.sleep(0.5)
         raise ValueError("forward deadline")
@@ -1274,6 +1706,16 @@ def main(argv):
             reason = error.reason if isinstance(error, CaptureError) else "scope_mismatch"
             print(json.dumps({"status": "incomplete", "reason": reason}, separators=(",", ":")))
             return 1
+    if len(argv) == 2 and argv[1] == "close-witness":
+        try:
+            result = stored_close_witness()
+            code = 0
+        except (CaptureError, OSError, ValueError, KeyError, TypeError, RecursionError):
+            result = {"status": "incomplete", "reason": "close_witness_unavailable",
+                      "receipt": None, "evidence": None}
+            code = 1
+        print(json.dumps(result, separators=(",", ":"), sort_keys=True))
+        return code
     if len(argv) == 4 and argv[1] == "serve":
         try:
             serve(Path(argv[2]), int(argv[3]))
@@ -1286,7 +1728,8 @@ def main(argv):
             return 0
         except (CaptureError, OSError, ValueError):
             return 1
-    print("Usage: factory-telemetry.py startup|status|finish|submit|stop|end|receipt", file=sys.stderr)
+    print("Usage: factory-telemetry.py startup|status|finish|submit|stop|end|receipt|close-witness",
+          file=sys.stderr)
     return 2
 
 

@@ -48,6 +48,13 @@ ANTIGRAVITY_STATUS_FIELDS = (
     "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens",
 )
 UNKNOWN_TOKENS = (None,) * len(TOKEN_FIELDS)
+CLOUD_AFTER_DRAIN = "hosted_native_clear_after_drain"
+CLOUD_SCOPES = {"hosted_native_clear", CLOUD_AFTER_DRAIN}
+CLOUD_ROOT_SOURCES = {"sdk", "repl_main_thread"}
+CLOUD_STRUCTURAL_EVENTS = {"claude_code.interaction", "claude_code.tool", "claude_code.tool.execution",
+                           "claude_code.tool.blocked_on_user"}
+CLOUD_AFTER_DRAIN_STRUCTURAL_EVENTS = CLOUD_STRUCTURAL_EVENTS | {"claude_code.hook"}
+CLOUD_RAW_TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 
 class InvalidInput(Exception):
@@ -98,6 +105,7 @@ class Window:
     reasons: set[str] = field(default_factory=set)
     human_requests: dict[str, int] = field(default_factory=dict)
     whole_source: bool = False
+    withhold_usage: bool = False
 
 
 class Parser(argparse.ArgumentParser):
@@ -860,11 +868,12 @@ def whole_schema(session, data):
             or row["root_id"] != session.root):
         raise SourceError
     window = whole_record(row["window"], ("scope", whole_enum({
-        "fresh_process", "fresh_and_explicit_resume", "hosted_native_clear",
+        "fresh_process", "fresh_and_explicit_resume", *CLOUD_SCOPES,
     })), ("start stop flush", identifier), ("process_exit_code", whole_nullable(whole_integer)),
         ("overflow lost_records", flag), ("native_system", object_of))
-    hosted = window["scope"] == "hosted_native_clear"
-    if hosted != (window["process_exit_code"] is None):
+    hosted = window["scope"] in CLOUD_SCOPES
+    if (hosted != (window["process_exit_code"] is None)
+            or (window["scope"] == CLOUD_AFTER_DRAIN and session.adapter != "claude-cloud")):
         raise SourceError
     fields = {"receipts", "session_ids", "model_allowlist", "custody"}
     if hosted:
@@ -1031,12 +1040,14 @@ def whole_cloud_artifacts_match_close(artifacts, close):
 
 def whole_source_readback(session, data, receipts, native_sessions):
     _, per_owner, per_root = WHOLE_SOURCE_CUSTODY[session.adapter]
+    window = data["window"]
+    after_drain = window["scope"] == CLOUD_AFTER_DRAIN
     expected = {(owner, scope, kind) for owner, scope in native_sessions.items() for kind in per_owner}
     expected.update((session.root, native_sessions[session.root], kind) for kind in per_root)
     observed = set()
-    artifacts = {row["artifact_alias"]: row for row in data["window"]["native_system"]["custody"]["source_readback"]}
+    artifacts = {row["artifact_alias"]: row for row in window["native_system"]["custody"]["source_readback"]}
     terminals = {row["agent_id"]: receipts.get(row["stop"]) for row in data["agents"]}
-    close = receipts[data["window"]["flush"]]
+    close = receipts[window["flush"]]
     flush = whole_fields(close)
     codex_rollouts, codex_tree = whole_codex_readback_anchors(session, data, receipts) if session.adapter == "codex-local" else ({}, [])
     if session.adapter == "claude-cloud" and not whole_cloud_artifacts_match_close(artifacts, close):
@@ -1053,7 +1064,9 @@ def whole_source_readback(session, data, receipts, native_sessions):
         if native_sessions.get(owner) != scope:
             return False
         digest = row["final_sha256"]
-        if digest is None or row["initial_sha256"] != digest or row["first_sequence"] >= row["last_sequence"]:
+        first, last = row["first_sequence"], row["last_sequence"]
+        singleton_batch = after_drain and kind == "native_otlp" and first == last == 0
+        if digest is None or row["initial_sha256"] != digest or (first >= last and not singleton_batch):
             return False
         if kind == "native_transcript" and session.adapter.startswith("claude-"):
             terminal = terminals.get(owner)
@@ -1077,7 +1090,7 @@ def whole_source_readback(session, data, receipts, native_sessions):
                     session, close, data["capture_id"], codex_tree, row, receipts):
                 return False
         observed.add((owner, scope, kind))
-    if not expected <= observed:
+    if not expected <= observed or (after_drain and len(artifacts) != len(expected)):
         return False
     witnessed = defaultdict(dict)
     stream_exits = set()
@@ -1113,7 +1126,13 @@ def whole_source_readback(session, data, receipts, native_sessions):
                     witnessed[artifact_alias]["readback"] = True
                 elif kind == "native_transcript" and session.adapter == "claude-cloud":
                     terminal = terminals.get(row["owner_id"])
-                    if terminal is not None and (receipt == terminal if row["owner_id"] == session.root else
+                    if after_drain:
+                        ordinary_stop = receipts[window["native_system"]["cloud_close"]["stop_id"]]
+                        if receipt in (ordinary_stop, terminal) and fields["transcript_sha256"] == row["final_sha256"]:
+                            witnessed[artifact_alias][whole_event(receipt)] = True
+                        elif whole_cloud_reopen(receipt, row, close, terminal["id"]):
+                            witnessed[artifact_alias]["readback"] = True
+                    elif terminal is not None and (receipt == terminal if row["owner_id"] == session.root else
                             whole_cloud_reopen(receipt, row, close, terminal["id"])):
                         witnessed[artifact_alias]["readback"] = True
                 elif session.adapter == "claude-cloud" and kind in {"native_otlp", "braintrust_scoped_rows"}:
@@ -1128,6 +1147,10 @@ def whole_source_readback(session, data, receipts, native_sessions):
     if witnessed.keys() != artifacts.keys():
         return False
     for alias, row in artifacts.items():
+        if after_drain and row["kind"] == "native_transcript" and witnessed[alias].keys() != {
+                "Stop", "SessionEnd", "readback",
+        }:
+            return False
         if row["kind"] == "scoped_rollout" and witnessed[alias] != {
                 "session_meta": row["first_sequence"], "task_complete": row["last_sequence"], "readback": True,
         }:
@@ -1287,9 +1310,8 @@ def whole_input_custody(session, data, receipts, native_sessions, start, stop):
     return root_instruction or not (data["generations"] or any(row["kind"] == "generation" for row in receipts.values()))
 
 
-def whole_cloud_projection(session, receipts, native_session, close, start, stop, successor, drain):
-    structural_events = {"claude_code.interaction", "claude_code.tool", "claude_code.tool.execution",
-                         "claude_code.tool.blocked_on_user"}
+def whole_cloud_projection(session, receipts, native_session, close, start, stop, successor, drain, *, after_drain=False):
+    structural_events = CLOUD_AFTER_DRAIN_STRUCTURAL_EVENTS if after_drain else CLOUD_STRUCTURAL_EVENTS
     parent_links = {}
     root_interactions = set()
     model_tokens = {}
@@ -1314,8 +1336,8 @@ def whole_cloud_projection(session, receipts, native_session, close, start, stop
             if (response is None or not whole_model_semantics(session, row)
                     or not start["sequence"] < row["sequence"] < stop["sequence"]):
                 return False
-            indexed(model_tokens, response, (response, fields["native_agent_id"], fields["native_model"],
-                                             fields["token_counters"][:4]))
+            owner = "root" if after_drain else fields["native_agent_id"]
+            indexed(model_tokens, response, (response, owner, fields["native_model"], fields["token_counters"][:4]))
             parent_links[row["id"]] = fields["parent_span_ids"]
         elif kind == "corroboration" and event in structural_events:
             parent_links[row["id"]] = fields["parent_span_ids"]
@@ -1354,6 +1376,9 @@ def whole_cloud_boundaries(session, data, receipts, native_session, start, termi
             or (close["startup_id"], close["close_id"], close["drain_id"])
                != (start["id"], terminal["id"], drain["id"])):
         return False
+    if window["scope"] == CLOUD_AFTER_DRAIN:
+        return whole_cloud_after_drain_boundaries(session, data, receipts, close, start, terminal, drain)
+
     native_markers = (
         ("startup_id", "start", "SessionStart", "startup", native_session),
         ("stop_id", "stop", "Stop", "Stop", native_session),
@@ -1402,6 +1427,120 @@ def whole_cloud_boundaries(session, data, receipts, native_session, start, termi
             or close["pending_batches"] != 0 or any(close["drain_delta"].values())):
         return False
     return whole_cloud_projection(session, receipts, native_session, close, start, stop, successor, drain)
+
+
+def whole_cloud_after_drain_boundaries(session, data, receipts, close, start, terminal, drain):
+    native_session = close["old_session_id"]
+    successor_session = close["new_session_id"]
+    capture, boot = close["capture_scope"], close["boot_scope"]
+    if (session.agent_ids != (session.root,) or len(data["agents"]) != 1
+            or len(data["window"]["native_system"]["session_ids"]) != 2
+            or close["ready_id"] != close["stop_id"]
+            or not all(SHA256.fullmatch(alias) for alias in (session.root, native_session, successor_session, capture, boot))):
+        return False
+
+    submit, stop, successor = (receipts.get(close[key]) for key in ("submit_id", "stop_id", "successor_id"))
+    if (not whole_boundary_is(submit, "input", "UserPromptSubmit", session.root, native_session)
+            or not whole_boundary_is(stop, "stop", "Stop", session.root, native_session, capture, boot)
+            or not whole_boundary_is(successor, "successor", "SessionStart", session.root, successor_session, capture, boot)):
+        return False
+    lifecycle = (start, stop, terminal, drain, successor)
+    lifecycle_ids = {row["id"] for row in lifecycle}
+    for row in receipts.values():
+        kind = row["kind"]
+        if (kind in {"replay", "spawn", "attempt_failed_before_response"}
+                or (kind == "input" and row != submit)
+                or (kind == "ready" and whole_event(row) not in {
+                    "native_transcript", "native_otlp", "braintrust_scoped_rows",
+                })
+                or (kind in WHOLE_BOUNDARY_KINDS - {"ready"} and row["id"] not in lifecycle_ids)):
+            return False
+
+    if (len(data["inputs"]) != 1 or data["inputs"][0]["receipt_id"] != submit["id"]
+            or data["inputs"][0]["source_kind"] != "programmatic"):
+        return False
+    anchors = (start, submit, stop, terminal, drain, successor)
+    if (not whole_boundary_order(anchors, lambda row: row["sequence"])
+            or not whole_boundary_order(anchors, lambda row: whole_fields(row)["observed_unix_ns"])):
+        return False
+    startup, stopped, ended, flushed, reopened = map(whole_fields, lifecycle)
+    if (tuple(fields["source"] for fields in (startup, stopped, ended, flushed, reopened)) !=
+            ("startup", "Stop", "SessionEnd", "DrainComplete", "clear")
+            or any(fields["prior_native_session_id"] is not None for fields in (startup, stopped, ended, flushed))
+            or reopened["prior_native_session_id"] != native_session
+            or startup["collector_live"] is not True or startup["forwarder_live"] is not True
+            or any(fields["collector_live"] is not False or fields["forwarder_live"] is not False
+                   for fields in (flushed, reopened))
+            or stopped["active_background"] != 0 or stopped["scheduled_work"] != 0
+            or reopened["model_responses"] != 0 or flushed["pending_batches"] != 0 or flushed["delta"] is not False
+            or close["pending_batches"] != 0 or any(close["drain_delta"].values())):
+        return False
+    transcript_digest = whole_cloud_after_drain_transcript(session, receipts, submit, stop)
+    return (transcript_digest is not None and transcript_digest == stopped["transcript_sha256"] == ended["transcript_sha256"]
+            and whole_cloud_projection(session, receipts, native_session, close, start, stop, successor, drain,
+                                       after_drain=True))
+
+
+def whole_cloud_after_drain_transcript(session, receipts, submit, stop):
+    admitted = whole_fields(submit)
+    accepted, digest = admitted["accepted_id"], admitted["digest"]
+    if digest is None or not SHA256.fullmatch(accepted):
+        return None
+    input_witnesses = [row for row in receipts.values()
+                       if row["kind"] == "ingress" and whole_event(row) == "native_transcript"]
+    if len(input_witnesses) != 1:
+        return None
+    witness = input_witnesses[0]
+    if (witness["id"] not in submit["details"]["related_ids"] or whole_fields(witness)["digest"] != digest
+            or not submit["sequence"] < witness["sequence"] < stop["sequence"]
+            or not whole_durable_acceptance_matches(session, submit, witness, "user_prompt")):
+        return None
+
+    # The same request must appear in the original transcript, the scoped LLM
+    # span and exactly one API log with all four raw counters.
+    generations, transcript, logs = {}, {}, {}
+    sources = {"claude_code.llm_request": ("generation", generations),
+               "native_transcript": ("corroboration", transcript),
+               "claude_code.api_request": ("corroboration", logs)}
+    for row in receipts.values():
+        if row["kind"] not in {"generation", "corroboration"}:
+            continue
+        event = whole_event(row)
+        if event not in sources:
+            if row["kind"] != "corroboration" or event not in CLOUD_AFTER_DRAIN_STRUCTURAL_EVENTS:
+                return None
+            continue
+        kind, records = sources[event]
+        fields = whole_fields(row)
+        request = fields["native_request_id"]
+        raw = whole_partition_raw(session, row)
+        if (row["kind"] != kind or not submit["sequence"] < row["sequence"] < stop["sequence"]
+                or request is None or not SHA256.fullmatch(request) or request in records
+                or (event != "claude_code.api_request" and fields["native_model"] is None)
+                or len(raw) != 4 or any(counter is None or counter > 10**12 for counter in raw)):
+            return None
+        if kind == "generation" and (fields["source_class"] not in CLOUD_ROOT_SOURCES
+                or WHOLE_RESPONSE_OUTCOMES.get(fields["terminal_status"]) != "completed"
+                or not fields["native_attempt_count"] == row["details"]["attempt"] == 1
+                or not fields["attempt_ordinals"] == row["details"]["ordinals"] == [1]
+                or not whole_cloud_parent(row, receipts, session)):
+            return None
+        response = fields["native_response_id"]
+        if response != request and (event != "claude_code.api_request" or response is not None):
+            return None
+        records[request] = (fields["native_model"], raw, fields["native_message_id"])
+
+    if not generations or generations.keys() != transcript.keys() or generations.keys() != logs.keys():
+        return None
+    responses = []
+    for request, (model, raw, message) in sorted(transcript.items()):
+        log_model, log_raw, _ = logs[request]
+        if (message is None or not SHA256.fullmatch(message)
+                or (model, raw) != generations[request][:2] or log_raw != raw or log_model not in (None, model)):
+            return None
+        responses.append({"request_sha256": request, "message_sha256": message, "model": model,
+                          **dict(zip(CLOUD_RAW_TOKEN_FIELDS, raw))})
+    return whole_receipt_digest({"accepted_input_sha256": digest, "responses": responses})
 
 
 def whole_cloud_children_before_stop(session, data, receipts, submit, stop, close):
@@ -1601,7 +1740,7 @@ def whole_boundaries(session, data, receipts):
     system = window["native_system"]
     hosted = session.adapter == "claude-cloud"
     if (window["overflow"] or window["lost_records"]
-            or hosted != (window["scope"] == "hosted_native_clear")
+            or hosted != (window["scope"] in CLOUD_SCOPES)
             or (window["scope"] == "fresh_and_explicit_resume" and session.adapter != "antigravity-local")):
         return False, False
     start, stop, flush = (receipts.get(window[key]) for key in ("start", "stop", "flush"))
@@ -2302,7 +2441,7 @@ def whole_generation_shape(session, row, receipt):
     return identity_known
 
 
-def whole_generation_supported(session, row, native, corroboration, receipts, codex_turns):
+def whole_generation_supported(session, row, native, corroboration, receipts, codex_turns, scope):
     event, other_events = WHOLE_GENERATION_EVENTS[session.adapter]
     if whole_event(native) != event or whole_event(corroboration) not in other_events:
         return False
@@ -2313,7 +2452,10 @@ def whole_generation_supported(session, row, native, corroboration, receipts, co
     source = fields["source_class"]
     root = row["agent_id"] == session.root
     if session.adapter == "claude-cloud":
-        role_ok = (source in {"sdk", "agent_classifier"} if root else source == "agent.builtin.general-purpose")
+        if scope == CLOUD_AFTER_DRAIN:
+            role_ok = root and source in CLOUD_ROOT_SOURCES
+        else:
+            role_ok = (source in {"sdk", "agent_classifier"} if root else source == "agent.builtin.general-purpose")
         return (role_ok and fields["native_request_id"] == fields["native_response_id"] and
                 fields["native_attempt_count"] == 1 and fields["attempt_ordinals"] == [1] and
                 None not in token_values(native["details"]["usage"])[:4] and
@@ -2659,6 +2801,7 @@ def whole_reconcile_native_responses(session, receipts):
 
 
 def whole_generations(session, data, receipts, window, codex_turns):
+    scope = data["window"]["scope"]
     models = set(data["window"]["native_system"]["model_allowlist"])
     cloud_logs = whole_cloud_logs(session, receipts)
     by_response = {}
@@ -2730,7 +2873,7 @@ def whole_generations(session, data, receipts, window, codex_turns):
             reasons.add("unverified_mapping")
         if row["model"] not in models:
             reasons.add("unverified_mapping")
-        elif matching_witness and whole_generation_supported(session, row, native, corroboration, receipts, codex_turns):
+        elif matching_witness and whole_generation_supported(session, row, native, corroboration, receipts, codex_turns, scope):
             left, right = native_tokens, witness_tokens
             if typed_step:
                 tokens = tuple(a if a == b else None for a, b in zip(left, right))
@@ -2806,6 +2949,7 @@ def whole_session(session, data):
     complete, input_window = whole_boundaries(session, data, receipts)
     if not complete:
         window.reasons.add("source_incomplete")
+        window.withhold_usage = window_data["scope"] == CLOUD_AFTER_DRAIN
     whole_inventory(session, data, receipts, window)
     whole_inputs(session, data, receipts, window, input_window)
     codex_turns = {}
@@ -2864,6 +3008,8 @@ def agent_report(agent, session, window):
     metrics = dict(zip(METRIC_FIELDS, (steps, human_requests, *tokens)))
     if window.whole_source and "missing_agent" in reasons:
         models = []
+        metrics = dict.fromkeys(METRIC_FIELDS)
+    if window.withhold_usage:
         metrics = dict.fromkeys(METRIC_FIELDS)
     return {
         "agent_id": agent,
