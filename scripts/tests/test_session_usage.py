@@ -1381,7 +1381,11 @@ class SessionUsageTests(unittest.TestCase):
                     self.reject(self.observed_session(missing_key, adapter=adapter, root=root))
             with self.subTest(adapter=adapter, extra="unexpected"):
                 self.reject(self.observed_session({**source, "unexpected": None}, adapter=adapter, root=root))
-        self.reject(self.observed_session({**cloud, "producer_version": "2.1.336"}, adapter="claude-cloud"))
+        expected = self.report(self.observed_session(cloud, adapter="claude-cloud"))
+        for producer in ("2.1.336", "2.1.339"):
+            with self.subTest(producer=producer):
+                source = {**cloud, "producer_version": producer}
+                self.assertEqual(expected, self.report(self.observed_session(source, adapter="claude-cloud")))
 
     def test_antigravity_observed_cache_accounting(self):
         root = "conversation-001"
@@ -1631,6 +1635,33 @@ class SessionUsageTests(unittest.TestCase):
             with self.subTest(legacy=entry["adapter"]):
                 self.assertEqual([report], self.whole_reports(entry, status=3))
         self.assertEqual([reports[1], legacy_reports[0]], self.whole_reports(entries[1], legacy[0], status=3))
+
+    def test_whole_session_producer_version_is_provenance(self):
+        for build in (whole_claude_local, whole_claude_cloud, whole_codex, whole_antigravity):
+            fixture = build()
+            expected = self.whole_reports(self.whole_entry(fixture))
+            (report,) = expected
+            self.assertEqual("whole_session", report["coverage"])
+            self.assertIs(True, report["complete"])
+            for producer in ("v", "2.1.339", "v" * 128):
+                with self.subTest(adapter=fixture.adapter, producer=producer):
+                    fixture.source["producer_version"] = producer
+                    self.assertEqual(expected, self.whole_reports(self.whole_entry(fixture)))
+
+        cloud = self.whole_entry(whole_claude_cloud())
+        self.reject({**cloud, "source_version": "braintrust-whole-v9"})
+
+    def test_version_bearing_envelopes_reject_malformed_provenance(self):
+        cloud = cloud_observed()
+        for provenance in ({}, {"producer_version": None}, {"producer_version": 7},
+                           {"producer_version": ""}, {"producer_version": "v" * 129}):
+            with self.subTest(provenance=provenance):
+                fixture = whole_claude_cloud()
+                del fixture.source["producer_version"]
+                fixture.source.update(provenance)
+                self.reject(self.whole_entry(fixture))
+                source = {"data": cloud["data"], **provenance}
+                self.reject(self.observed_session(source, adapter="claude-cloud"))
 
     def test_whole_session_claude_local_model_and_coordinator_scope(self):
         (original,) = self.whole_reports(self.whole_entry(whole_claude_local()))
