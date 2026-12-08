@@ -1,6 +1,6 @@
 # Claude Cloud factory telemetry pilot
 
-A repository startup hook starts a local metadata receiver and a Braintrust forwarder for selected Claude Cloud factory sessions. Capture is opt-in through the dedicated cloud environment. A ready receipt and a Braintrust readback are required before a run counts as telemetry evidence.
+A repository startup hook starts the metadata receiver and Braintrust forwarder when a Claude Cloud factory session opts in. An exact Braintrust readback shows which model calls reached the pilot. Whole-session totals require the separate close checks below.
 
 This is the [approved startup plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7454896644) for the [factory telemetry issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682). The prior [documentation implementation](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/777#issuecomment-7454606843) had no local listener. Its exporter received connection refusals, so that session has no usable capture.
 
@@ -22,7 +22,9 @@ For a new Claude Cloud task, select the `telemetry-682-probe` environment, this 
 
 For a closed local Claude Code, Codex or Antigravity task, the next local session or operator on the same machine as its native export and private connection file, with authorized access to both, prepares a version-1 manifest for a source version supported by `scripts/session-usage.py --help`. The collector reads that manifest; it does not create one from an unavailable export. Follow [Publish a closed local session](#publish-a-closed-local-session): inspect the private preview, then explicitly add `--publish` only for the sanitized projection. Count backend storage as `verified` only when the publisher receipt says `readback_verified=true`, the terminal exact readback succeeds and `coverage=whole_session`. A preview, ingestion acknowledgement or `observed_window` does not qualify. If the native export or connection is absent, report the resulting gap; do not invent an export or a local startup hook.
 
-When a verified **local** real task has a reviewed public outcome identifying a concrete failure or delay, the parent may give the existing six-field sanitized packet to [the factory learner](#review-a-braintrust-lesson-candidate). Its current reader accepts local adapter rows and `factory-local-...` run IDs only, so do not use a Claude Cloud trace as its packet. The parent checks the proposed lesson against the public outcome. Keep it a candidate until a separately approved, bounded fresh-agent comparison shows the same accepted quality and accounts for task tokens and submitted requests, lesson drafting, review, revisions and grading. The [earlier equal-quality comparison](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7478434134) showed no saving. The earlier one-attempt cloud qualification and local learner calibration caps are historical; they do not authorize another probe, model task, insertion or comparison for every routine session.
+When a verified **local** real task has a reviewed public outcome identifying a concrete failure or delay, the parent may give the existing six-field sanitized packet to [the factory learner](#review-a-braintrust-lesson-candidate). The lesson route accepts only local adapter rows and `factory-local-...` run IDs. The parent checks the proposed lesson against the public outcome. Keep it a candidate until a separately approved, bounded fresh-agent comparison shows the same accepted quality and accounts for task tokens and submitted requests, lesson drafting, review, revisions and grading. The [earlier equal-quality comparison](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7478434134) showed no saving. The earlier one-attempt cloud qualification and local learner calibration caps are historical; they do not authorize another probe, model task, insertion or comparison for every routine session.
+
+Use [Analyze observed Claude Cloud usage](#analyze-observed-claude-cloud-usage) to explain stored Cloud calls when a closed transcript omits background requests or the close receipt is incomplete. Keep that analysis out of exact comparisons and automatic lesson reuse.
 
 Codex Cloud and Antigravity Remote Agents native export are [separate follow-ups](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7456815510). Report their Braintrust native capture as `unavailable` under this pilot until a supported export route is verified.
 
@@ -77,11 +79,19 @@ The parent independently reads the candidate's cited public repository sources. 
 
 ## Enable the dedicated environment
 
-After the token-category receiver and integral token metric compatibility pull requests both merge to `main`, keep `FACTORY_TELEMETRY_CAPTURE=1` in the existing `telemetry-682-probe` Claude Cloud environment and configure the metric settings below. Do not enable metric export before both merges. Keep its existing Braintrust Network secret. Do not put a Braintrust credential in a normal environment variable or in the repository. The receiver binds only to `127.0.0.1:4318`; the forwarder reads the project configuration from `BRAINTRUST_API_URL` and `BRAINTRUST_PROJECT_ID` and accepts only the approved EU host and `factory-telemetry-pilot` project.
+Use the existing European Union (EU) `factory-telemetry-pilot` Braintrust project. The operator needs its project identifier and permission to use its existing key. Reuse the existing Network secret when updating an environment. Enable metric export on `main` with the receiver and integral token metric compatibility changes. [Token-category receiver](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/commit/ff7b87c47d662e26210b18667c00ae73365fc737) [Integral token metrics](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/commit/34f6d3c12dee01e4629093a4b242cd00c5e997c2)
 
-The environment configures Claude's native OpenTelemetry Protocol (OTLP) exporter. OTLP is the format Claude uses to send traces and logs to the local receiver. These settings are required for the pilot:
+1. In the Claude Code web composer, open the environment selector and choose **New environment**. Name it `telemetry-682-probe`. [Configure your environment](https://code.claude.com/docs/en/cloud-environments#configure-your-environment)
+2. In **Environment variables**, paste the complete block below before sending the first message. Replace the project identifier placeholder with the project's lowercase UUID (universally unique identifier).
+3. In **Network access**, select **Limited**, keep **Allow package managers** on and leave **Allowed domains** empty. Select **Add environment** to save. Reopen the saved environment for editing from the environment selector. [Network access](https://code.claude.com/docs/en/cloud-environments#network-access)
+4. In **Network secrets**, select **Add secret** and choose **Bearer**. Set the host to `api-eu.braintrust.dev`, header to `Authorization` and prefix to `Bearer`. Paste the existing raw key into the private value field yourself. If the shorter form appears, enter the same host in **Host** and the same key in **Token**. Select **Add**. Each new environment needs its own secret entry. Keep the key out of environment variables, repository files and prompts. The Network secret makes its named host reachable through the proxy under Limited access. [Add a secret](https://code.claude.com/docs/en/cloud-environments#add-a-secret) [Request scope](https://code.claude.com/docs/en/cloud-environments#which-requests-get-the-secret)
+
+OpenTelemetry Protocol (OTLP) is the format Claude uses to send traces, logs and metrics to the receiver at `127.0.0.1:4318`. The forwarder uses the configured project identifier and accepts only the approved EU host and `factory-telemetry-pilot` project.
 
 ```text
+FACTORY_TELEMETRY_CAPTURE=1
+BRAINTRUST_API_URL=https://api-eu.braintrust.dev
+BRAINTRUST_PROJECT_ID=<lowercase-pilot-project-uuid>
 CLAUDE_CODE_ENABLE_TELEMETRY=1
 CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1
 OTEL_TRACES_EXPORTER=otlp
@@ -95,13 +105,49 @@ OTEL_METRICS_INCLUDE_SESSION_ID=true
 OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
 OTEL_TRACES_SAMPLER=always_on
+OTEL_LOG_USER_PROMPTS=0
+OTEL_LOG_ASSISTANT_RESPONSES=0
+OTEL_LOG_TOOL_DETAILS=0
+OTEL_LOG_TOOL_CONTENT=0
+OTEL_LOG_RAW_API_BODIES=0
+ENABLE_BETA_TRACING_DETAILED=0
 ```
 
-Keep `OTEL_LOG_USER_PROMPTS`, `OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS`, `OTEL_LOG_TOOL_CONTENT`, `OTEL_LOG_RAW_API_BODIES` and `ENABLE_BETA_TRACING_DETAILED` at `0`. The collector also strips fields outside its metadata allowlist before writing a batch. The committed hook is restricted to hosted sessions with the capture marker, so a local checkout does not start a receiver.
+Claude supplies `CLAUDE_CODE_REMOTE` and `CLAUDE_CODE_REMOTE_SESSION_ID`. The committed SessionStart hook starts the receiver at startup and resume in an opted-in hosted session. Leave **Setup script** blank for telemetry. The receiver strips fields outside its metadata allowlist before writing a batch. [Claude environment variables](https://code.claude.com/docs/en/env-vars) [SessionStart hooks](https://code.claude.com/docs/en/cloud-environments#setup-scripts-vs-sessionstart-hooks)
 
 The [Claude monitoring reference](https://code.claude.com/docs/en/monitoring-usage#token-counter) defines `claude_code.token.usage` as a post-request counter with `input`, `output`, `cacheRead` and `cacheCreation` types and `main`, `subagent`, `auxiliary`, `plugin_model_complete` and `plugin_model_classify` categories. The dedicated environment disables account-UUID inclusion and copying custom resource attributes onto datapoints and events. Resource blocks and other identity attributes may still reach the loopback receiver; it strips all raw resource, scope and datapoint attributes before storing or forwarding the sanitized projection. The receiver accepts cumulative token sums with exactly one value field: the existing `asInt` integer or decimal-string form, or `asDouble` when its decoded number is finite, integral and within the existing token bound. It normalizes an accepted `asDouble` to an integer before private state and sanitized log projection. Python JSON decoding may round a wire decimal before this validation; this contract checks the decoded value, not lexical decimal integrality. It ignores other metrics, including cost, and sends Braintrust sanitized token log records rather than raw metrics. A metric category is not the trace span's `query_source_safe` label.
 
-The hook runs at session startup and resume. Claude's [cloud environment documentation](https://code.claude.com/docs/en/cloud-environments#setup-scripts-vs-sessionstart-hooks) distinguishes this from a setup script, whose cached filesystem does not retain running processes. Its [settings documentation](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions) says a single-repository cloud session outside a Claude Project thread reads committed repository hooks. Use that launch shape. A Project thread or a multi-repository session does not qualify for this pilot.
+## Check the first ordinary task
+
+For the first authorized read-only task in the new environment, start a fresh Claude Code web session outside a Claude Project. Select `telemetry-682-probe`, only `collaborationwithothers/eventhubs-kafka-dotnet` and branch `main`. That launch shape loads the committed repository hooks. Ask the session to return the status and `run_id` from the command below as part of that first task. Keep the run ID private. [Start a task](https://code.claude.com/docs/en/web-quickstart#start-a-task) [Cloud settings](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)
+
+```sh
+python3 .claude/hooks/factory-telemetry.py status
+```
+
+A ready receipt confirms startup. After the task, pass its exact `run_id` to the analyzer below. At least one stored native model span with `api_log_matched=true` confirms routine delivery. This requires the span and a linked application programming interface (API) request log in Braintrust. Use [the routine close proof](#verify-the-routine-claude-cloud-close) for the separate receipt, native session evidence and complete readback required for exact totals. This recipe gives an authorized operator setup and observation steps. It authorizes no extra pilot run or replay of the exhausted close attempt. [Recorded close attempt](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/682#issuecomment-7520395398)
+
+## Analyze observed Claude Cloud usage
+
+Run this read-only command on the operator's machine from the repository root. Replace `RUN` with the receipt's exact run ID matching `factory-claude-cloud-[0-9a-f]{32}`. Replace `ABSOLUTE_JSON` with the absolute path to the existing owner-only [publisher connection file](#publish-a-closed-local-session), kept outside every worktree.
+
+```sh
+python3 scripts/analyze-claude-cloud-usage.py --run-id RUN --connection-file ABSOLUTE_JSON
+```
+
+The analyzer verifies the pilot project on the fixed EU host, then reads only the specified run through a bounded query that must reach a terminal page. A denied or incomplete read yields a reason and empty call and tip lists. Record the gap and stop the read. [Braintrust query pagination](https://docs.braintrust.dev/api-reference/query#pagination)
+
+A successful packet has `schema=factory-claude-cloud-analysis-v1`, `status=observed`, `coverage=observed_window`, `complete=false` and `whole_session_totals=null`. Read `calls` in ordinal order and compare their relative start times with `tool_execution_start_ms`. Task, classifier and suggestion roles come from recorded source labels. Other calls have an unknown role. A missing API log match leaves the stored call in the packet. The `observed_tokens` fields sum the returned calls. Each subtotal is null if any included call lacks the corresponding count.
+
+Use `tips` to choose a change to test. When the trace records a suggestion call, compare the same brief task with prompt suggestions enabled and disabled in a client that supports the setting. Check whether the call appears and compare observed input and output. Anthropic documents `promptSuggestionEnabled` as controlling the display of suggestions. When a call records cache-write input, compare an equivalent fresh task with only the required files in its context. Measure cache-write input in both runs. Apply the same answer-quality checklist to either comparison. Savings remain unknown until measured at equal quality. [Prompt suggestion setting](https://code.claude.com/docs/en/settings-reference#promptsuggestionenabled)
+
+The analyzer can explain the evidence directly without a model or Braintrust connector. For an optional explanation from `factory-learner`, save the successful sanitized JSON to the owner-only file at `$PRIVATE_CLOUD_ANALYSIS_PACKET` outside every worktree. Use a local Claude Code host that can already launch the learner and resolves at least one of its existing Braintrust tool aliases. From the repository root on that host, run the command below. Supply only the packet and keep the connection file and key private. The learner uses zero tools for this input. Use the analyzer output directly if the learner cannot start. [Subagent tool resolution](https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use) [Claude command-line reference](https://code.claude.com/docs/en/cli-reference)
+
+```sh
+claude --print --agent factory-learner < "$PRIVATE_CLOUD_ANALYSIS_PACKET"
+```
+
+The report supports diagnosis and test design. Keep it out of automatic lesson reuse and exact comparisons.
 
 ## Qualify the first checkout from main
 
