@@ -17,6 +17,7 @@ from types import SimpleNamespace
 COLLECTOR = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("session-usage.py"))))
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PAGES = 20
+PAGE_ROWS = 50
 MAX_ROWS = 1000
 MAX_RESPONSES = 40
 MAX_COUNTER = 10**12
@@ -79,12 +80,18 @@ def record(value, fields):
     return COLLECTOR.object_of(value, set(fields))
 
 
+def typed(value, *types, nullable=False):
+    if not (nullable and value is None) and type(value) not in types:
+        raise COLLECTOR.SourceError
+    return value
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
 def alias(value):
-    require(isinstance(value, str) and bool(value))
+    require(bool(typed(value, str, nullable=True)))
     return digest(value.encode("utf-8"))
 
 
@@ -94,6 +101,7 @@ def json_bytes(value):
 
 
 def raw_counter(value, *, maximum=MAX_COUNTER):
+    typed(value, int, str, nullable=True)
     if type(value) is str and value.isascii() and value.isdecimal():
         significant = value.lstrip("0") or "0"
         require(len(significant) <= len(str(maximum)))
@@ -103,7 +111,7 @@ def raw_counter(value, *, maximum=MAX_COUNTER):
 
 
 def ordered_ints(values):
-    return all(type(value) is int and value >= 0 for value in values) and all(
+    return all(value >= 0 for value in values) and all(
         left < right for left, right in zip(values, values[1:])
     )
 
@@ -119,9 +127,8 @@ def validate_responses(evidence):
                             for key in ("request_sha256", "message_sha256"))
         COLLECTOR.match(row["model"], COLLECTOR.MODEL)
         require(request not in by_request and message not in messages)
-        require(all(type(row[key]) is int for key in RAW_FIELDS))
         for key in RAW_FIELDS:
-            raw_counter(row[key])
+            raw_counter(typed(row[key], int))
         by_request[request] = row
         messages.add(message)
     require(list(by_request) == sorted(by_request))
@@ -132,17 +139,22 @@ def validate_responses(evidence):
     return by_request
 
 
-def single_attempt(count, ordinals):
-    return type(count) is int and count == 1 and isinstance(ordinals, list) and (
-        len(ordinals) == 1 and type(ordinals[0]) is int and ordinals[0] == 1
-    )
+def integer_array(value):
+    return [typed(item, int) for item in COLLECTOR.list_of(value)]
+
+
+def attempt_shape(count, ordinals):
+    typed(count, int, nullable=True)
+    if ordinals is not None:
+        integer_array(ordinals)
 
 
 def spool_proofs(snapshot):
-    require(isinstance(snapshot, dict) and "model_proofs" in snapshot)
+    COLLECTOR.object_of(snapshot)
+    require("model_proofs" in snapshot)
     record(snapshot, SPOOL_FIELDS)
     for key in ("batch_count", "trace_count", "api_log_count", "model_count"):
-        COLLECTOR.count(snapshot[key])
+        typed(snapshot[key], int)
     for key in ("batch_sha256", "parent_sha256", "token_sha256"):
         COLLECTOR.match(snapshot[key], COLLECTOR.SHA256)
     proofs = COLLECTOR.list_of(snapshot["model_proofs"])
@@ -150,11 +162,15 @@ def spool_proofs(snapshot):
     by_request = {}
     spans = set()
     for value in proofs:
-        require(isinstance(value, dict) and value.keys() == set(PROOF_FIELDS))
+        COLLECTOR.object_of(value)
+        require(set(PROOF_FIELDS) <= value.keys())
+        record(value, PROOF_FIELDS)
         request, response, span = (COLLECTOR.match(value[key], COLLECTOR.SHA256) for key in PROOF_FIELDS[:3])
+        source, success = typed(value["source_class"], str), typed(value["success"], bool)
+        attempt_shape(value["attempt_count"], value["attempt_ordinals"])
         require(request == response and request not in by_request and span not in spans
-                and value["source_class"] in SOURCE_CLASSES
-                and value["success"] is True and single_attempt(value["attempt_count"], value["attempt_ordinals"]))
+                and source in SOURCE_CLASSES and success
+                and value["attempt_count"] == 1 and value["attempt_ordinals"] == [1])
         by_request[request] = value
         spans.add(span)
     require(list(by_request) == sorted(by_request))
@@ -163,10 +179,33 @@ def spool_proofs(snapshot):
 
 def validate_witness(launch, witness):
     record(witness, ("status", "reason", "receipt", "evidence"))
-    require(witness["status"] == "observed" and witness["reason"] is None)
-    receipt = record(witness["receipt"], RECEIPT_FIELDS)
-    evidence = record(witness["evidence"], EVIDENCE_FIELDS)
-    COLLECTOR.match(receipt["session_sha256"], COLLECTOR.SHA256)
+    status = typed(witness["status"], str)
+    reason = typed(witness["reason"], str, nullable=True)
+    receipt = typed(witness["receipt"], dict, nullable=True)
+    evidence = typed(witness["evidence"], dict, nullable=True)
+    require(status == "observed" and reason is None and receipt is not None and evidence is not None)
+    record(receipt, RECEIPT_FIELDS)
+    record(evidence, EVIDENCE_FIELDS)
+    for key, pattern in (("session_sha256", COLLECTOR.SHA256), ("hosted_session_sha256", COLLECTOR.SHA256),
+                         ("source_commit", COMMIT)):
+        if typed(receipt[key], str, nullable=True) is not None:
+            COLLECTOR.match(receipt[key], pattern)
+    for key in ("status", "reason", "terminal_reason"):
+        typed(receipt[key], str, nullable=key != "status")
+    for key in ("pending_batches", "submission_hook_events", "stop_hook_events",
+                "token_metric_rows", "log_rows", "trace_rows"):
+        typed(receipt[key], int, nullable=True)
+    for run_id in COLLECTOR.list_of(receipt["segment_run_ids"]):
+        COLLECTOR.match(run_id, RUN)
+    typed(receipt["complete_local"], bool)
+    times = [typed(evidence[key], int) for key in TIMES]
+    activity = [typed(evidence[key], int) for key in (
+        "stop_background_count", "stop_scheduled_count", "successor_model_responses",
+    )]
+    receiver_closed = typed(evidence["receiver_closed"], bool)
+    forwarder_closed = typed(evidence["forwarder_closed"], bool)
+    extent = integer_array(evidence["transcript_ordinals"])
+    extent_ordered = ordered_ints(extent)
     for key in ("boot_sha256", "successor_session_sha256", "accepted_input_sha256",
                 "accepted_native_uuid_sha256", "stop_transcript_sha256", "terminal_transcript_sha256"):
         COLLECTOR.match(evidence[key], COLLECTOR.SHA256)
@@ -177,24 +216,18 @@ def validate_witness(launch, witness):
             and receipt["segment_run_ids"] == [launch["run_id"]]
             and evidence["successor_session_sha256"] != receipt["session_sha256"])
     require(receipt["status"] == "drained" and receipt["reason"] is None and receipt["complete_local"] is True
-            and receipt["terminal_reason"] == "clear" and COLLECTOR.count(receipt["pending_batches"]) == 0
-            and COLLECTOR.count(receipt["submission_hook_events"]) == 1
-            and COLLECTOR.count(receipt["stop_hook_events"]) == 1)
-    require(ordered_ints([evidence[key] for key in TIMES])
-            and evidence["receiver_closed"] is True and evidence["forwarder_closed"] is True
-            and all(type(evidence[key]) is int and evidence[key] == 0 for key in (
-                "stop_background_count", "stop_scheduled_count", "successor_model_responses",
-            )))
-    extent = COLLECTOR.list_of(evidence["transcript_ordinals"])
-    require(len(extent) == 2 and ordered_ints(extent))
+            and receipt["terminal_reason"] == "clear" and receipt["pending_batches"] == 0
+            and receipt["submission_hook_events"] == receipt["stop_hook_events"] == 1)
+    require(ordered_ints(times) and receiver_closed and forwarder_closed and activity == [0, 0, 0])
+    require(len(extent) == 2 and extent_ordered)
     responses = validate_responses(evidence)
     drain, successor = (evidence[key] for key in ("spool_at_drain", "spool_at_successor"))
     proofs = spool_proofs(drain)
     final_proofs = spool_proofs(successor)
     require(drain == successor and proofs == final_proofs and proofs.keys() == responses.keys())
-    metrics = COLLECTOR.count(receipt["token_metric_rows"])
-    logs = COLLECTOR.count(receipt["log_rows"]) - metrics
-    traces = COLLECTOR.count(receipt["trace_rows"])
+    metrics, log_rows, traces = (receipt[key] for key in ("token_metric_rows", "log_rows", "trace_rows"))
+    require(None not in (metrics, log_rows, traces))
+    logs = log_rows - metrics
     require(drain["batch_count"] > 0 and metrics > 0 and drain["trace_count"] == traces
             and drain["api_log_count"] == logs == drain["model_count"] == len(responses))
     return receipt, evidence, responses, proofs
@@ -207,7 +240,8 @@ def cursor(value):
 
 
 def traversal_rows(traversal, project, run):
-    require(traversal["project_id"] == project and traversal["run_id"] == run)
+    actual_project, actual_run = (typed(traversal[key], str) for key in ("project_id", "run_id"))
+    require(actual_project == project and actual_run == run)
     pages = traversal["pages"]
     require(bool(pages))
     rows = {}
@@ -221,20 +255,41 @@ def traversal_rows(traversal, project, run):
         seen.add(continuation)
         expected = continuation
         page_rows = COLLECTOR.list_of(page["rows"])
-        require(len(rows) + len(page_rows) <= MAX_ROWS)
+        # Keep the traversal ceiling from the bundle contract. With two equal
+        # readbacks, the combined page budget limits each to 500 rows.
+        require(len(page_rows) <= PAGE_ROWS and len(rows) + len(page_rows) <= MAX_ROWS)
         for value in page_rows:
-            row = record(value, ("span_id", "span_parents", "span_attributes", "metadata", "metrics"))
+            row = stored_row_shape(value)
             span = row["span_id"]
-            alias(span)
-            metadata = COLLECTOR.object_of(row["metadata"])
-            COLLECTOR.object_of(row["span_attributes"])
-            if row["metrics"] is not None:
-                COLLECTOR.object_of(row["metrics"])
-            if row["span_parents"] is not None:
-                COLLECTOR.list_of(row["span_parents"])
-            require(span not in rows and metadata.get("pilot_run_id") == run)
+            require(span and span not in rows and row["metadata"].get("pilot_run_id") == run)
             rows[span] = row
     return [rows[key] for key in sorted(rows)]
+
+
+def stored_row_shape(value):
+    row = record(value, ("span_id", "span_parents", "span_attributes", "metadata", "metrics"))
+    typed(row["span_id"], str)
+    if row["span_parents"] is not None:
+        for item in COLLECTOR.list_of(row["span_parents"]):
+            typed(item, str)
+    attributes = COLLECTOR.object_of(row["span_attributes"])
+    kind = typed(attributes.get("type"), str)
+    typed(attributes.get("name"), str, nullable=True)
+    metrics = typed(row["metrics"], dict, nullable=True)
+    metadata = COLLECTOR.object_of(row["metadata"])
+    for key in ("agent_id", "parent_agent_id", "session.id", "event.name", "factory.metric.name",
+                "pilot_run_id", "request_id", "gen_ai.response.id", "query_source_safe", "native_model"):
+        typed(metadata.get(key), str, nullable=True)
+    if kind == "llm":
+        typed(metadata.get("success"), bool, nullable=True)
+        attempt_shape(metadata.get("native_request_attempt_count"), metadata.get("native_request_event_ordinals"))
+        if metrics is not None:
+            typed(metrics.get("start"), int, float, nullable=True)
+            for key in COLLECTOR.SPAN_TOKEN_FIELDS_V2:
+                typed(metrics.get(key), int, str, nullable=True)
+    for key in COLLECTOR.LOG_TOKEN_FIELDS:
+        typed(metadata.get(key), int, str, nullable=True)
+    return row
 
 
 def owner_matches(metadata, old, *, session_required=False):
@@ -255,8 +310,7 @@ def stored_model(row, old, request, proof, raw):
         "attempt_count": metadata.get("native_request_attempt_count"),
         "attempt_ordinals": metadata.get("native_request_event_ordinals"),
     }
-    require(actual["success"] is True and single_attempt(actual["attempt_count"], actual["attempt_ordinals"])
-            and actual == proof)
+    require(actual == proof)
     stored_raw = tuple(raw_counter(metadata.get(key)) for key in COLLECTOR.LOG_TOKEN_FIELDS)
     require(stored_raw == raw)
     return stored_raw
@@ -264,7 +318,7 @@ def stored_model(row, old, request, proof, raw):
 
 def model_start(metrics, evidence):
     seconds = metrics.get("start") if metrics is not None else None
-    require(type(seconds) in (int, float))
+    require(seconds is not None)
     scaled = seconds * 10**9
     require(type(scaled) is int or math.isfinite(scaled))
     nanos = round(scaled)
@@ -546,6 +600,8 @@ def project(bundle, export_path):
     project_id = COLLECTOR.match(bundle["project_id"], PROJECT)
     require(bundle["launch"] is not None)
     launch = record(bundle["launch"], LAUNCH_FIELDS)
+    for key in ("repository", "ref", "environment"):
+        typed(launch[key], str)
     for key, pattern in (("source_commit", COMMIT), ("hosted_session_sha256", COLLECTOR.SHA256),
                          ("run_id", RUN), ("task_prompt_sha256", COLLECTOR.SHA256)):
         COLLECTOR.match(launch[key], pattern)

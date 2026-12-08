@@ -909,6 +909,25 @@ def _owned_bytes(path, limit, *, private=False):
     return raw
 
 
+def _decode_close_json(data):
+    def unique_object(pairs):
+        values = {}
+        for key, value in pairs:
+            _require_close(key not in values)
+            values[key] = value
+        return values
+
+    def invalid_constant(_value):
+        raise CaptureError("close_witness_unavailable")
+
+    value = data.decode("utf-8") if isinstance(data, bytes) else data
+    return json.loads(value, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+
+
+def _read_close_json(path):
+    return _decode_close_json(_owned_bytes(path, MAX_REQUEST_BYTES, private=True))
+
+
 def _transcript_path(event):
     session = event["session_id"]
     path = Path(event["transcript_path"])
@@ -922,7 +941,7 @@ def _transcript_rows(event):
     lines = raw.split(b"\n")[:-1]
     _require_close(len(lines) <= MAX_TRANSCRIPT_ROWS)
     for ordinal, line in enumerate(lines):
-        row = json.loads(line)
+        row = _decode_close_json(line)
         _require_close(isinstance(row, dict) and row.get("sessionId", event["session_id"]) == event["session_id"]
                        and not any(row.get(key) for key in ("isSidechain", "agentId", "agent_id")))
         yield ordinal, row
@@ -1008,7 +1027,7 @@ def _spool_snapshot(path, receipt, counts, responses):
         raw = _owned_bytes(file, remaining, private=True)
         remaining -= len(raw)
         batches.append(hashlib.sha256(raw).hexdigest())
-        batch = json.loads(raw)
+        batch = _decode_close_json(raw)
         signal = batch["signal"]
         _require_close(signal in {"logs", "traces"})
         root_key, scope_key, item_key = (("resourceSpans", "scopeSpans", "spans") if signal == "traces"
@@ -1036,7 +1055,7 @@ def _spool_snapshot(path, receipt, counts, responses):
                         parents.append([span, [parent]])
                     if item["name"] != "claude_code.llm_request":
                         continue
-                    metadata = json.loads(attrs["braintrust.metadata"])
+                    metadata = _decode_close_json(attrs["braintrust.metadata"])
                     request = _identity_digest(attrs["request_id"])
                     response = _identity_digest(attrs["gen_ai.response.id"])
                     source = attrs["query_source_safe"]
@@ -1109,7 +1128,7 @@ def _record_close_start(event, observed_at, session_path, manifest):
 
 
 def _close_context(manifest, path, segment):
-    state = json.loads(_owned_bytes(path.parent / CLOSE_STATE, MAX_REQUEST_BYTES, private=True))
+    state = _read_close_json(path.parent / CLOSE_STATE)
     scope, evidence = state["scope"], state["evidence"]
     _require_close(manifest["segment"] == segment["segment"] == 1
                    and not manifest.get("previous_incomplete") and not manifest.get("terminal_gap_reason")
@@ -1178,8 +1197,8 @@ def _closed_snapshot(path, segment, receipt, responses, *, wait_for_exit=False):
         time.sleep(0.05)
     for process in ("receiver", "forwarder"):
         _require_close(_owned_bytes(path / (process + "-closed"), 6, private=True) == b"closed")
-    counts = read_json(path / "counts.json")
-    metrics = read_json(path / "metrics.json")
+    counts = _read_close_json(path / "counts.json")
+    metrics = _read_close_json(path / "metrics.json")
     _require_close(metrics["finalized"] is True and counts["incomplete"] is False
                    and all(counts[key] == receipt[key] for key in ("trace_rows", "log_rows", "token_metric_rows")))
     return _spool_snapshot(path, segment, counts, responses)
@@ -1220,7 +1239,7 @@ def _clear_successor(event, observed_at):
                 # or model count presented by a later operator readout cannot supply it.
                 for _, row in _transcript_rows(event):
                     _require_close(row["type"] in {"mode", "system", "queue-operation", "atis-latch"})
-                receipt = stored_receipt()
+                receipt = _read_close_json(session_path / "receipt.json")
                 snapshot = _closed_snapshot(path, segment, receipt, evidence["responses"])
                 _require_close(snapshot == evidence["spool_at_drain"])
                 evidence.update(successor_unix_ns=observed_at, successor_session_sha256=successor,
@@ -1235,8 +1254,8 @@ def _clear_successor(event, observed_at):
 
 def stored_close_witness():
     manifest, path, _ = _current()
-    result = json.loads(_owned_bytes(path.parent / CLOSE_WITNESS, MAX_REQUEST_BYTES, private=True))
-    _require_close(result["status"] == "observed" and result["receipt"] == stored_receipt()
+    result = _read_close_json(path.parent / CLOSE_WITNESS)
+    _require_close(result["status"] == "observed" and result["receipt"] == _read_close_json(path.parent / "receipt.json")
                    and result["evidence"]["boot_sha256"] == manifest["boot_digest"] == boot_digest())
     return result
 

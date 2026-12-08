@@ -58,6 +58,15 @@ def stored_row(item, span_id, kind, name, *, metrics=None):
             "metadata": metadata, "metrics": metrics or {}}
 
 
+def paginate(rows, count):
+    return [
+        {"request_cursor": f"c{index}" if index else None,
+         "response_cursor": f"c{index + 1}" if index + 1 < count else None,
+         "rows": rows[index * len(rows) // count:(index + 1) * len(rows) // count]}
+        for index in range(count)
+    ]
+
+
 def synthetic_bundle(directory, *, structural_rows=0, raw_input=11):
     directory.mkdir()
     batches = directory / "batches"
@@ -240,10 +249,11 @@ class ProjectionTests(unittest.TestCase):
     def test_cloud_after_drain_remote_failures(self):
         baseline = deepcopy(self.bundle)
         cases = {
-            "repeated cursor": lambda head, tail: tail.update(response_cursor=head["response_cursor"]),
             "missing next page": lambda head, tail: tail.update(response_cursor="unread"),
             "wrong request cursor": lambda head, tail: tail.update(request_cursor="wrong"),
-            "omitted last span": lambda head, tail: tail["rows"].pop(),
+            "omitted last span": lambda head, tail: tail.update(rows=[
+                row for row in tail["rows"] if row["span_id"] != MODEL_SPANS[-1]
+            ]),
             "duplicate span": lambda head, tail: tail["rows"].append(deepcopy(head["rows"][0])),
             "malformed page": lambda head, tail: tail.update(unexpected=True),
         }
@@ -257,6 +267,23 @@ class ProjectionTests(unittest.TestCase):
                 self.bundle = deepcopy(baseline)
                 self.bundle["readbacks"][1][key] = "wrong-scope"
                 self.invoke(3)
+
+    def test_repeated_cursor_with_valid_continuations_and_terminal_page(self):
+        traversal = self.bundle["readbacks"][1]
+        rows = [row for page in traversal["pages"] for row in page["rows"]]
+        traversal["pages"] = paginate(rows, 3)
+        self.invoke(0)
+        self.export.unlink()
+        self.manifest.unlink()
+        head, middle, tail = traversal["pages"]
+        middle["response_cursor"] = tail["request_cursor"] = head["response_cursor"]
+        self.invoke(3)
+
+    def test_two_identical_readbacks_cannot_omit_last_model_span(self):
+        for traversal in self.bundle["readbacks"]:
+            page = traversal["pages"][-1]
+            page["rows"] = [row for row in page["rows"] if row["span_id"] != MODEL_SPANS[-1]]
+        self.invoke(3)
 
     def test_two_agreeing_readbacks_cannot_replace_local_model_proofs(self):
         baseline = deepcopy(self.bundle)
@@ -284,7 +311,7 @@ class ProjectionTests(unittest.TestCase):
 
     def test_extra_unowned_model_and_unmatched_log_are_incomplete(self):
         baseline = deepcopy(self.bundle)
-        for action in ("add model", "edit api session", "edit parent", "omit stored run", "omit metric"):
+        for action in ("add model", "change owner", "edit api session", "edit parent", "omit stored run", "omit metric"):
             with self.subTest(action=action):
                 self.bundle = deepcopy(baseline)
                 for traversal in self.bundle["readbacks"]:
@@ -296,6 +323,8 @@ class ProjectionTests(unittest.TestCase):
                         outsider["span_id"] = "unowned"
                         outsider["metadata"]["agent_id"] = "different-agent"
                         rows.append(outsider)
+                    elif action == "change owner":
+                        model["metadata"]["agent_id"] = "different-agent"
                     elif action == "edit api session":
                         log["metadata"]["session.id"] = NEW
                     elif action == "edit parent":
@@ -328,24 +357,76 @@ class ProjectionTests(unittest.TestCase):
                 self.bundle = deepcopy(baseline)
                 for traversal, count in zip(self.bundle["readbacks"], (first, second)):
                     rows = [row for page in traversal["pages"] for row in page["rows"]]
-                    traversal["pages"] = [
-                        {"request_cursor": f"c{index}" if index else None,
-                         "response_cursor": f"c{index + 1}" if index + 1 < count else None,
-                         "rows": rows[index * len(rows) // count:(index + 1) * len(rows) // count]}
-                        for index in range(count)
-                    ]
+                    traversal["pages"] = paginate(rows, count)
                 self.invoke(0 if first in (9, 10) and second == 10 else 3)
                 self.export.unlink(missing_ok=True)
                 self.manifest.unlink(missing_ok=True)
 
-    def test_per_traversal_row_bound(self):
+    def test_per_page_row_bound_on_two_complete_traversals(self):
         original_rows = len(self.all_rows()) // 2
-        for total in (999, 1000, 1001):
-            with self.subTest(total=total):
+        for total, page_count, expected in ((49, 1, 0), (50, 1, 0), (51, 1, 3), (499, 10, 0), (500, 10, 0)):
+            with self.subTest(total=total, page_count=page_count):
                 self.bundle = synthetic_bundle(self.path / f"spool-{total}", structural_rows=total - original_rows)
-                self.invoke(0 if total <= 1000 else 3)
+                for traversal in self.bundle["readbacks"]:
+                    rows = [row for page in traversal["pages"] for row in page["rows"]]
+                    traversal["pages"] = paginate(rows, page_count)
+                self.invoke(expected)
                 self.export.unlink(missing_ok=True)
                 self.manifest.unlink(missing_ok=True)
+
+    def test_malformed_values_are_invalid_input(self):
+        baseline = deepcopy(self.bundle)
+        witness = ("close_witness",)
+        evidence = (*witness, "evidence")
+        receipt = (*witness, "receipt")
+        snapshot = (*evidence, "spool_at_drain")
+        readback = ("readbacks", 1)
+        page = (*readback, "pages", 1)
+        model = (*page, "rows", 0)
+        cases = {
+            ("launch", "repository"): {},
+            (*witness, "status"): 0,
+            (*receipt, "complete_local"): "true",
+            (*receipt, "pending_batches"): "0",
+            (*receipt, "segment_run_ids", 0): 0,
+            (*evidence, "startup_unix_ns"): "10",
+            (*evidence, "receiver_closed"): "true",
+            (*evidence, "forwarder_closed"): 1,
+            (*evidence, "stop_scheduled_count"): True,
+            (*evidence, "transcript_ordinals", 1): "2",
+            (*evidence, "responses", 0, "input_tokens"): "11",
+            (*snapshot, "batch_count"): "3",
+            (*snapshot, "model_proofs", 0, "success"): 1,
+            (*snapshot, "model_proofs", 0, "attempt_ordinals", 0): True,
+            (*readback, "project_id"): False,
+            (*page, "response_cursor"): 0,
+            (*model, "span_id"): 2,
+            (*model, "span_parents", 0): False,
+            (*model, "span_attributes", "type"): [],
+            (*model, "metadata", "session.id"): [OLD],
+            (*model, "metadata", "success"): "true",
+            (*model, "metadata", "input_tokens"): False,
+            (*model, "metrics", "start"): "0.000000022",
+        }
+        for location, value in cases.items():
+            with self.subTest(location=location):
+                self.bundle = deepcopy(baseline)
+                node = self.bundle
+                for key in location[:-1]:
+                    node = node[key]
+                node[location[-1]] = value
+                self.invoke(2)
+
+    def test_well_typed_incomplete_witnesses(self):
+        baseline = deepcopy(self.bundle)
+        for field, value in (("receiver_closed", False), ("stop_scheduled_count", 1), ("startup_unix_ns", 25)):
+            with self.subTest(field=field):
+                self.bundle = deepcopy(baseline)
+                self.bundle["close_witness"]["evidence"][field] = value
+                self.invoke(3)
+        self.bundle = baseline
+        del self.bundle["close_witness"]["evidence"]["spool_at_drain"]["model_proofs"]
+        self.invoke(3)
 
     def test_private_bundle_byte_bound(self):
         payload = json.dumps(self.bundle).encode()

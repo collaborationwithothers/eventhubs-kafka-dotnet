@@ -145,7 +145,9 @@ Wait for the final task answer and idle Stop, then use `/clear` in the same chat
 python3 .claude/hooks/factory-telemetry.py close-witness
 ```
 
-An `observed` result contains the existing receipt and local close evidence. Access the old native task result through the same private route. Keep the launch and evidence files owner-only and outside worktrees. The launch record includes the repository, ref, checkout commit, environment, independently hashed hosted session ID, exact receipt run ID and SHA-256 digest of the task text after trimming leading and trailing whitespace and encoding it as UTF-8. The close proof binds the accepted input to the old native transcript. A command in the successor runs outside the old session and cannot establish that the successor had zero responses at startup.
+An `observed` result contains the existing receipt and local close evidence. Independently identify the response that delivered the final answer in the saved old native task result. Match the SHA-256 of its native message ID to `responses[].message_sha256` in the witness. Then use that response's request digest to find its model span and API request log in both Braintrust traversals. If the final response identity is unavailable or any match fails, report incomplete capture.
+
+Keep the launch and evidence files owner-only and outside worktrees. The launch record includes the repository, ref, checkout commit, environment, independently hashed hosted session ID, exact receipt run ID and SHA-256 digest of the task text after trimming leading and trailing whitespace and encoding it as UTF-8. The close proof binds the accepted input to the old native transcript. A command in the successor runs outside the old session and cannot establish that the successor had zero responses at startup.
 
 Use the existing credential-guarded EU Braintrust query for the configured pilot project. Acquire two independent traversals of the receipt's exact run using `POST /btql`, `LIMIT 50`, the exact `metadata.pilot_run_id` filter and only `span_id`, `span_parents`, `span_attributes`, `metadata` and `metrics`. Reject redirects. Record both the sent cursor and response cursor for every page, reconciling the `x-bt-cursor` header with the body if both supply one. Start each traversal with a null cursor. Stop at its terminal page and include that page in the evidence. The total cap is 20 read requests. [Braintrust query pagination](https://docs.braintrust.dev/api-reference/query)
 
@@ -159,7 +161,7 @@ python3 scripts/project-claude-cloud-close.py \
 python3 scripts/session-usage.py --manifest /absolute/private/cloud-manifest.json
 ```
 
-The projector reconciles both readbacks with the local witness and preserves the receipt's separate API-log and token-metric counts. Report `verified` only if the projector succeeds and the collector reports `whole_session`. Publish only aggregate coverage, verified counts, the checkout commit and disposition on the factory telemetry issue. If the final native record, idle or clear evidence, private readout or exact Braintrust reconciliation is missing, record the gap and any unknown fields as `null`. This consumes the single hosted proof attempt.
+The projector reconciles both readbacks with the local witness and preserves the receipt's separate API-log and token-metric counts. Report `verified` only if the final answer's native response matches, the projector succeeds and the collector reports `whole_session`. Publish only aggregate coverage, verified counts, the checkout commit and disposition on the factory telemetry issue. If the final native record, idle or clear evidence, private readout or exact Braintrust reconciliation is missing, record the gap and any unknown fields as `null`. This consumes the single hosted proof attempt.
 
 ## Qualify a closed native session
 

@@ -244,6 +244,14 @@ class CaptureTests(unittest.TestCase):
 
         def write_transcript():
             raw = b"".join(json.dumps(row).encode() + b"\n" for row in start_rows + responses)
+            if change == "duplicate_request_key":
+                raw = raw.replace(b'"requestId": "private-request-1"',
+                                  b'"requestId": "private-conflicting-request", "requestId": "private-request-1"')
+            if change == "duplicate_usage_key":
+                raw = raw.replace(b'"output_tokens": 5', b'"output_tokens": 99, "output_tokens": 5')
+            if change == "invalid_json_constant":
+                raw = raw.replace(b'"requestId": "private-request-1"',
+                                  b'"unsupported": NaN, "requestId": "private-request-1"')
             if byte_count is not None:
                 raw = raw[:-1].ljust(byte_count - 1) + b"\n"
             if change == "empty":
@@ -296,6 +304,10 @@ class CaptureTests(unittest.TestCase):
             metric = telemetry._metric_log_batch(groups, run_id)
             for index, (signal, payload) in enumerate((("traces", traces), ("logs", api), ("logs", metric))):
                 telemetry.write_json(segment / "batches" / f"{index:08d}.json", {"signal": signal, "payload": payload})
+            if change == "duplicate_batch_key":
+                batch = segment / "batches" / "00000000.json"
+                batch.write_bytes(batch.read_bytes().replace(b'"signal":"traces"',
+                                                            b'"signal":"logs","signal":"traces"'))
             telemetry.write_json(segment / "counts.json", {
                 "trace_rows": trace_rows, "log_rows": api_rows + 1,
                 "token_metric_rows": 1, "batches": 3, "incomplete": False,
@@ -395,7 +407,8 @@ class CaptureTests(unittest.TestCase):
                 self.assertEqual(witness_file.stat().st_mode & 0o777, 0o600)
             for command in (ready, terminal, before_successor, receipt, result):
                 for value in (prompt, "private-routine-answer", "private-tool-output", str(home),
-                              "private-request-", "msg_private_message_", "private-event-content"):
+                              "private-request-", "msg_private_message_", "private-event-content",
+                              "private-conflicting-request"):
                     self.assertNotIn(value, command[1] + command[2])
             return result, ready, receipt, before_successor, terminal_before_close, exit_checks, hashes
 
@@ -481,6 +494,7 @@ class CaptureTests(unittest.TestCase):
             "changed_input", "changed_output", "background_tasks", "session_crons", "busy",
             "missing_receiver", "missing_forwarder", "missing_sentinels", "live_receiver", "live_forwarder",
             "unverified_pid", "missing_counter", "conflicting_message", "empty", "truncated", "symlink",
+            "duplicate_request_key", "duplicate_usage_key", "invalid_json_constant", "duplicate_batch_key",
             "unbound_request", "unverified_startup", "missing_successor", "successor_model", "changed_spool",
             "missing_attempt", "repeated_attempt", "invalid_attempt", "other_source",
         )
