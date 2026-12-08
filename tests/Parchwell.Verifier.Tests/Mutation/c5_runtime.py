@@ -1018,8 +1018,44 @@ TYPED_COHORT_TABLES = (TYPED_COHORTS, TYPED_COHORTS_S)
 TYPED_COHORT_NAMES = frozenset(name for table in TYPED_COHORT_TABLES for name in table)
 
 
-def runner_literals(data, legacy=False, mask_names=None):
-    """Extract only reviewed literal declarations, retaining every other byte of runner code."""
+def c07_cohort_keys(owner):
+    """The bootstrap keys (str(a), str(b), str(c)) that the C07 pins give a three-cohort group, in order, or None while unset."""
+    pin, bounds = C07_COHORT_PINS.get(owner), C07_COHORT_RANGES.get(owner)
+    if (not isinstance(pin, tuple) or len(pin) != 2 or not isinstance(bounds, tuple) or len(bounds) != 2
+            or any(type(n) is not int for n in (*pin, *bounds)) or not bounds[0] < pin[0] < pin[1] < bounds[1]):
+        return None
+    return (str(bounds[0]), str(pin[0]), str(pin[1]))
+
+
+def c07_typed_cohorts():
+    """The ownership table of the runner at C07_S (3D.7 K3.6): that of the C06 re-cut, with the three keys of K3.4 for -p1 and -p2.
+
+    None while a pin is unset, so that no runner with a three-key bootstrap is parseable then.
+    """
+    table = dict(TYPED_COHORTS_S)
+    for name, owner in C07_COHORT_LITERAL_OWNERS.items():
+        keys = c07_cohort_keys(owner)
+        if keys is None:
+            return None
+        table[name] = (owner, TYPED_COHORTS_S[name][1], set(keys))
+    return table
+
+
+def c07_runner_pinned(data):
+    """True when C07_RUNNER_EXECUTION_SHA256 is set and `data` is the runner it names (the runner at C07_S, K3.6)."""
+    if C07_RUNNER_EXECUTION_SHA256 is None:
+        return False
+    try:
+        return digest(execution_runner(data)) == C07_RUNNER_EXECUTION_SHA256
+    except (ValueError, SyntaxError, UnicodeError):
+        return False
+
+
+def runner_literals(data, legacy=False, mask_names=None, c07=False):
+    """Extract only reviewed literal declarations, retaining every other byte of runner code.
+
+    With `c07` the ownership table of the runner at C07_S (3D.7 K3.6) is accepted as well, once the C07 pins are set.
+    """
     tree = ast.parse(data.decode('utf-8'))
     names = ({'COHORT_BOOTSTRAP_SPANS'} if legacy else COHORT_LITERAL_NAMES) | {'TARGETS', 'PRIMARY_CUTS'}
     assignments = {}
@@ -1083,9 +1119,10 @@ def runner_literals(data, legacy=False, mask_names=None):
                         or any(type(n) is not int or n < 1 for n in point.values())):
                     raise ValueError('invalid typed cohort location')
         values[name] = declaration
+    tables_allowed = TYPED_COHORT_TABLES + ((c07_typed_cohorts(),) if c07 and c07_typed_cohorts() is not None else ())
     if codecs and not any(
             all(name in table and declared[name] == (set(map(str, table[name][1])), table[name][2]) for name in codecs)
-            for table in TYPED_COHORT_TABLES):
+            for table in tables_allowed):
         raise ValueError('invalid typed cohort ownership')
     targets, cuts = values['TARGETS'], values['PRIMARY_CUTS']
     if (not isinstance(targets, dict) or not targets or any(
@@ -1141,6 +1178,12 @@ def committed_physical_owners(declarations, matrix):
         for declaration, (owner, _, _) in table.items():
             if declaration in declarations:
                 cohorts[owner] = (f'{owner}-a', f'{owner}-b')
+    # 3D.7 K3.6: only a declaration whose bootstrap names the three keys of K3.4 owns a third physical cohort.
+    for declaration, owner in C07_COHORT_LITERAL_OWNERS.items():
+        keys = c07_cohort_keys(owner)
+        if (keys is not None and declaration in declarations
+                and list(declarations[declaration]['bootstrap']) == list(keys)):
+            cohorts[owner] = (f'{owner}-a', f'{owner}-b', f'{owner}-c')
     result = {}
     for name, part in parts.items():
         for physical in cohorts.get(name, (name,)):
@@ -1176,7 +1219,7 @@ def proof_tree(ref):
         raise ValueError('proof source is not a commit')
     data = blob(ref, RUNNER)
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
-    declarations, code = runner_literals(data, legacy=legacy)
+    declarations, code = runner_literals(data, legacy=legacy, c07=c07_runner_pinned(data))
     maps = input_maps(ref, declarations['TARGETS'])
     paired = COMPANION_WORKFLOW in maps[0]
     return (declarations, code, maps, strict_json(blob(ref, CONFIG_PATH)),
@@ -2846,24 +2889,25 @@ def c07_descends(head):
 
 
 def c07_companion_admitted(head, added, changed):
-    """True when the companion workflow and its campaign limit differ from those at C02_S only as K4 admits.
+    """True when the companion workflow and its campaign limit differ from those at C02_S only as 3D.7 K4 admits.
 
-    Decision issues/810#issuecomment-7507421331 point 3, with the C02 precedent (issues/806#issuecomment-7483277256
-    points 1 to 3): at C07_S and at the head the companion workflow is byte-equal to each other and differs from the one
-    at C02_S only by the matrix rows in C07_COMPANION_ROWS, which must be exactly the shards the re-cut adds (`added`),
-    each row naming the target that owns the shard; everything outside the matrix is unchanged. The companion limit of
-    CAMPAIGN_LIMITS is C07_COMPANION_LIMIT at C07_S and at the head, and the coordinator limit does not change.
+    At C07_S and at the head the companion workflow is byte-equal to each other and differs from the one at C02_S only
+    by one matrix row per name in `added` (the shard names at C07_S that are not at C02_S), each row naming the target
+    that owns the shard; everything outside the matrix is unchanged, and the matrix has at most C07_COMPANION_ROW_LIMIT
+    rows. The companion limit of CAMPAIGN_LIMITS at C07_S and at the head is the limit at C02_S plus the number of added
+    names, and the coordinator limit does not change.
     """
     old, at_s, current = (blob(ref, COMPANION_WORKFLOW) for ref in (C02_S, C07_S, head))
     if len({outside_matrix(data) for data in (old, at_s, current)}) != 1 or at_s != current:
         return False
     before, after = workflow_matrix(old), workflow_matrix(at_s)
-    if (set(added) != C07_COMPANION_ROWS or set(after) - set(before) != C07_COMPANION_ROWS or not set(before) <= set(after)
-            or any(after[name] not in changed or after[name] != workflow.SHARDS.get(name) for name in C07_COMPANION_ROWS)
-            or {name: target for name, target in after.items() if name not in C07_COMPANION_ROWS} != before):
+    rows = set(added)
+    if (set(after) - set(before) != rows or not set(before) <= set(after) or len(after) > C07_COMPANION_ROW_LIMIT
+            or any(after[name] not in changed or after[name] != workflow.SHARDS.get(name) for name in rows)
+            or {name: target for name, target in after.items() if name not in rows} != before):
         return False
     limits = [campaign_limits_at(ref) for ref in (C02_S, C07_S, head)]
-    expected = {WORKFLOW: limits[0][WORKFLOW], COMPANION_WORKFLOW: C07_COMPANION_LIMIT}
+    expected = {WORKFLOW: limits[0][WORKFLOW], COMPANION_WORKFLOW: limits[0][COMPANION_WORKFLOW] + len(rows)}
     return limits[1] == limits[2] == expected
 
 
@@ -2876,10 +2920,10 @@ def c07_measurement_layout(head):
     head and is the one transition c07_runner_transition admits; the head's target sources and matrices equal those
     at C07_S; the coordinator workflow, the campaign validator and the runtime launcher are byte-equal at C02_S, C07_S
     and the head. The companion workflow and its campaign limit differ from those at C02_S only as c07_companion_admitted
-    admits (decision issues/810#issuecomment-7507421331 point 3). Every physical shard outside the two targets keeps its
-    name and descriptor. The two targets keep their shard names, each descriptor following its source, and may add shard
-    names for the cuts c07_runner_transition admits. No other name, cut, companion row or campaign limit change is
-    admitted.
+    admits (3D.7 K4). Every physical shard outside the two targets keeps its name and descriptor. The two targets keep
+    every shard name they have at C02_S, each descriptor following its source, and may add the shard names that the
+    runner at C07_S generates from the cuts and cohorts c07_runner_transition admits. No other name, cut, companion row
+    or campaign limit change is admitted.
     """
     try:
         if not c07_descends(head) or not c02_descends(head):
@@ -2903,8 +2947,8 @@ def c07_measurement_layout(head):
             return None
         live = consumer_descriptors_at(head, workflow)
         kept = {name for name, path in at_c02[4].items() if path not in changed}
-        # Decision issues/810#issuecomment-7507421331 point 1: the names at C07_S may exceed those at C02_S only by
-        # shards of the two changed targets; no name is dropped and no kept shard changes its owner.
+        # 3D.7 K4: the names at C07_S may exceed those at C02_S only by shards of the two changed targets; no name is
+        # dropped and no kept shard changes its owner.
         added = after.keys() - before.keys()
         if (not before.keys() <= after.keys() or not at_c02[4].keys() <= at_s[4].keys()
                 or added != at_s[4].keys() - at_c02[4].keys()
@@ -3358,31 +3402,30 @@ C02_SPLIT_SPAN = (28032, 29924)
 # execution_runner() of the runner at C07_S and C07_COHORT_INVENTORY_SHA256 the inventory digest of the three
 # ConsumerPhaseEvidence typed cohorts at C07_S. While any of the five is None the C07 rule never applies and every
 # head is judged as before. The one runner transition it admits is from the runner at C02_S to the runner at C07_S,
-# which differs from it in the six cohort hash values and, by decision issues/810#issuecomment-7507421331, in the
-# shard counts and added cuts of the two targets that c07_tables_admitted admits; the companion workflow gains the
-# rows of C07_COMPANION_ROWS and its limit becomes C07_COMPANION_LIMIT (c07_companion_admitted).
+# which differs from it only as 3D.7 K3.1 to K3.6 admit (c07_runner_transition): the TARGETS and PRIMARY_CUTS entries of
+# the two targets that c07_tables_admitted admits, the six cohort hash values, a third cohort for each of two static
+# field groups with its pinned bounds and derived bootstrap spans, and the aggregate expression. The companion
+# workflow gains one matrix row per added shard name and its limit grows by their number (c07_companion_admitted, K4).
 C07_S = None
 C07_RECEIPTS = None
 C07_PROVIDER_INVENTORY_SHA256 = None
 C07_RUNNER_EXECUTION_SHA256 = None
 C07_COHORT_INVENTORY_SHA256 = None
 C07_RUNNER_CITATIONS = ('items/810/plan-c07-run.md', 'issues/810#issuecomment-7466001297')
-# Decision issues/810#issuecomment-7507421331 point 1: the eight shards of run 47959645275 that exceeded the time limit,
-# and, by decision issues/810#issuecomment-7510197145 point 1, the three shards of run 48006714482 that exceeded 2150 s
-# (consumer-judgement-p7 and consumer-phase-evidence-p16 and -p25 at S2, spans (7278, 8558), (15090, 16721) and
-# (25185, 26795)), and, by decision issues/810#issuecomment-7516040698 point 1, every shard of run 48029419468 whose
-# estimate exceeded 1400 s (twelve spans of ConsumerJudgement.cs, eight of ConsumerPhaseEvidence.cs), re-cut at C07_S. Each entry is the span (low cut, high cut) of one such shard at C02_S, with None for the end of the
-# file, and the number of cuts that may be added strictly inside it. Added cuts lie nowhere else.
-C07_RECUT_SPANS = {
-    'consumer-judgement': (((3196, 5390), 1), ((5390, 6517), 1), ((7278, 8558), 2), ((9536, 10479), 1), ((10479, 12175), 2), ((13238, 14995), 1), ((19173, 20506), 1), ((20506, 22564), 2), ((22564, 24634), 1), ((26086, 28032), 1), ((38686, None), 11)),
-    'consumer-phase-evidence': (((2740, 5819), 2), ((7687, 8990), 1), ((8990, 10429), 2), ((10429, 11593), 1), ((15090, 16721), 2), ((18047, 19391), 1), ((20494, 23027), 3), ((25185, 26795), 1), ((27300, None), 4)),
-}
-# Decision issues/810#issuecomment-7507421331 point 3 (adopting issues/806#issuecomment-7483277256 points 1 and 2): the
-# companion matrix rows of the shards that the re-cut adds, and the companion limit they bring. Nothing else about the
-# companion workflow or CAMPAIGN_LIMITS may differ from C02_S.
-C07_COMPANION_ROWS = frozenset({*(f'consumer-judgement-p{n}' for n in range(32, 56)),
-                                *(f'consumer-phase-evidence-p{n}' for n in range(24, 41))})
-C07_COMPANION_LIMIT = 247
+# 3D.7 K3.4: the C07 rule pins, for each of the two three-cohort groups of ConsumerPhaseEvidence.cs, the two inner bounds
+# (b, c) of the three ranges range(a, b), range(b, c), range(c, d) of that group's cohort loop, and C07_COHORT_RANGES
+# names its outer bounds (a, d). A pin that is None admits no runner with a three-cohort loop. The pins were set at the
+# S5 commit from the receipts of run 48070910848 (issue 810 decision 7520608192 point 2; plan 3D.6): each of the six
+# cohorts of the two groups is estimated at 1400 s or less.
+C07_COHORT_PINS = {'consumer-phase-evidence-p1': (7997, 8002), 'consumer-phase-evidence-p2': (8012, 8017)}
+C07_COHORT_RANGES = {'consumer-phase-evidence-p1': (7991, 8007), 'consumer-phase-evidence-p2': (8007, 8022)}
+C07_COHORT_LITERAL_OWNERS = {'CONSUMER_PHASE_EVIDENCE_P1_COHORT': 'consumer-phase-evidence-p1',
+                             'CONSUMER_PHASE_EVIDENCE_P2_COHORT': 'consumer-phase-evidence-p2'}
+# The expression of `aggregate` in c5_workflow.py that K3.2 masks: two physical cohorts at C02_S, two or three at C07_S.
+C07_AGGREGATE_EXPRESSIONS = ('len(physical) == 2', 'len(physical) in (2, 3)')
+# 3D.7 K4: the companion workflow has at most 256 matrix rows (GitHub: "A matrix will generate a maximum of 256 jobs per
+# workflow run"), so the re-cut adds at most this many shard names to those at C02_S (206 rows at C02_S).
+C07_COMPANION_ROW_LIMIT = 256
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -3643,15 +3686,20 @@ def historical_c02_runner():
     return runner_literals(blob(C02_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
 
 
-def c07_tables_admitted(old, new, phase_evidence_target, judgement_target):
-    """True when the TARGETS and PRIMARY_CUTS of the runner at C07_S differ from those at C02_S only as K3 admits.
+# The cuts that the first three spans of ConsumerPhaseEvidence.cs keep: they are the spans the three typed cohorts own (3D.7 K3.3).
+C07_COHORT_SPAN_CUTS = (2081, 2413, 2740)
 
-    Decision issues/810#issuecomment-7507421331 points 1 and 3, with the C02 precedent
-    (issues/806#issuecomment-7481647132 point 1): only the shard counts of Judge/ConsumerPhaseEvidence.cs and
-    VerifyRun/Consumer/Judgement/ConsumerJudgement.cs, and cuts added for those two targets. No cut is removed or moved.
-    An added cut lies strictly inside one of the spans C07_RECUT_SPANS names for the target, at most as many per span as
-    that table allows, at a line start of the target at C07_S that is outside a static field declaration. Every other
-    entry is unchanged. The two targets are the bytes of ConsumerPhaseEvidence.cs and of ConsumerJudgement.cs at C07_S.
+
+def c07_tables_admitted(old, new, phase_evidence_target, judgement_target):
+    """True when the TARGETS and PRIMARY_CUTS of the runner at C07_S differ from those at C02_S only as 3D.7 K3.3 admits.
+
+    The keys of both tables are unchanged and every entry other than the two targets' is unchanged. For each of the two
+    targets (Judge/ConsumerPhaseEvidence.cs and VerifyRun/Consumer/Judgement/ConsumerJudgement.cs) the path is unchanged;
+    the count is an int at least the count at C02_S; the cuts are a tuple of ints, strictly increasing, one fewer than the
+    count. A cut at C02_S may be absent at C07_S (removed or moved). Every cut at C07_S that is not a cut at C02_S is a
+    line start of the target at C07_S, greater than 0 and below its UTF-16 length, and not strictly inside a static field
+    region. For ConsumerPhaseEvidence.cs the first three cuts at C07_S are C07_COHORT_SPAN_CUTS. No other bound applies.
+    The two targets are the bytes of ConsumerPhaseEvidence.cs and of ConsumerJudgement.cs at C07_S.
     """
     if old['TARGETS'].keys() != new['TARGETS'].keys() or old['PRIMARY_CUTS'].keys() != new['PRIMARY_CUTS'].keys():
         return False
@@ -3662,11 +3710,13 @@ def c07_tables_admitted(old, new, phase_evidence_target, judgement_target):
         old_entry, new_entry = old['TARGETS'][key], new['TARGETS'][key]
         old_cuts, new_cuts = old['PRIMARY_CUTS'][key], new['PRIMARY_CUTS'][key]
         if (old_entry[0] != path or new_entry[0] != path or type(old_entry[1]) is not int or type(new_entry[1]) is not int
+                or new_entry[1] < old_entry[1]
                 or not isinstance(old_cuts, tuple) or not isinstance(new_cuts, tuple)
                 or len(old_cuts) != old_entry[1] - 1 or len(new_cuts) != new_entry[1] - 1
                 or any(type(cut) is not int for cut in new_cuts)
-                or any(left >= right for left, right in zip(new_cuts, new_cuts[1:]))
-                or not set(old_cuts) <= set(new_cuts)):
+                or any(left >= right for left, right in zip(new_cuts, new_cuts[1:]))):
+            return False
+        if key == 'consumer-phase-evidence' and new_cuts[:len(C07_COHORT_SPAN_CUTS)] != C07_COHORT_SPAN_CUTS:
             return False
         added = [cut for cut in new_cuts if cut not in old_cuts]
         if not added:
@@ -3678,27 +3728,104 @@ def c07_tables_admitted(old, new, phase_evidence_target, judgement_target):
         starts = set(workflow.line_starts(text))
         regions = workflow.static_regions(text)
         length = workflow.utf16_length(text)
-        if any(cut not in starts or cut >= length or any(start < cut < end for start, end in regions) for cut in added):
+        if any(cut not in starts or not 0 < cut < length or any(start < cut < end for start, end in regions) for cut in added):
             return False
-        spans = C07_RECUT_SPANS[key]
-        for (low, high), allowed in spans:
-            inside = [cut for cut in added if low < cut and (high is None or cut < high)]
-            if len(inside) > allowed:
+    return True
+
+
+def c07_cohort_masked(data):
+    """Mask what 3D.7 K3.2 masks beyond the six cohort hash values; return the bytes and what was masked.
+
+    The masked places are the "bootstrap" value of CONSUMER_PHASE_EVIDENCE_P1_COHORT and CONSUMER_PHASE_EVIDENCE_P2_COHORT,
+    the iterable of the module-level for loop that builds the -p1 and the -p2 cohorts (the `zip(...)` call), and the one
+    expression of `aggregate` that compares `len(physical)`. Every other byte is kept. The facts are the bootstrap
+    values (as literals), the loop iterables (source text) and the expression (source text), each by owner; None means
+    the place was not found exactly once, which the caller treats as no transition.
+    """
+    tree = ast.parse(data.decode('utf-8'))
+    spans, facts = [], {'bootstrap': {}, 'loops': {}, 'expression': []}
+    for node in tree.body:
+        if (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                and node.target.id in C07_COHORT_LITERAL_OWNERS and isinstance(node.value, ast.Dict)):
+            owner = C07_COHORT_LITERAL_OWNERS[node.target.id]
+            places = [value for key, value in zip(node.value.keys, node.value.values)
+                      if isinstance(key, ast.Constant) and key.value == 'bootstrap']
+            if len(places) != 1 or owner in facts['bootstrap']:
+                return None
+            spans.append(places[0])
+            facts['bootstrap'][owner] = ast.literal_eval(places[0])
+        if isinstance(node, ast.For):
+            owners = {m.group(0) for child in ast.walk(node) if isinstance(child, ast.Constant) and isinstance(child.value, str)
+                      for m in [re.match(r'consumer-phase-evidence-p[12](?=-|$)', child.value)] if m}
+            if len(owners) == 1:
+                owner = owners.pop()
+                if owner in facts['loops'] or not isinstance(node.iter, ast.Call):
+                    return None
+                spans.append(node.iter)
+                facts['loops'][owner] = node.iter
+        if isinstance(node, ast.FunctionDef) and node.name == 'aggregate':
+            for child in ast.walk(node):
+                if isinstance(child, ast.Compare) and ast.unparse(child).startswith('len(physical)'):
+                    spans.append(child)
+                    facts['expression'].append(ast.unparse(child))
+    if (set(facts['bootstrap']) != set(C07_COHORT_LITERAL_OWNERS.values()) or set(facts['loops']) != set(C07_COHORT_LITERAL_OWNERS.values())
+            or len(facts['expression']) != 1):
+        return None
+    lines = data.splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    edits = sorted(((offsets[n.lineno - 1] + n.col_offset, offsets[n.end_lineno - 1] + n.end_col_offset) for n in spans), reverse=True)
+    if any(right > left_start for (_, right), (left_start, _) in zip(edits[1:], edits)):
+        return None
+    masked = data
+    for start, end in edits:
+        masked = masked[:start] + b'None' + masked[end:]
+    facts['loops'] = {owner: node for owner, node in facts['loops'].items()}
+    return masked, facts
+
+
+def c07_cohort_loop_admitted(owner, loop, bootstrap, identities, target):
+    """True when the cohort loop and bootstrap of one group at C07_S meet 3D.7 K3.4 and K3.5.
+
+    The loop is exactly `zip(("a", "b", "c"), (range(a, b), range(b, c), range(c, d)), strict=True)` with integers
+    a < b < c < d, a and d the outer bounds C07_COHORT_RANGES names and (b, c) the pin C07_COHORT_PINS names. The
+    bootstrap has exactly the keys str(a), str(b) and str(c), in that order, each valued ((s, e), ()), where s and e are
+    the UTF-16 offsets in `target` (ConsumerPhaseEvidence.cs at C07_S) of the start and the end of the location that the
+    `identities` of the same literal give that key.
+    """
+    keys = c07_cohort_keys(owner)
+    if keys is None or not isinstance(loop, ast.Call):
+        return False
+    try:
+        expected = ast.parse(f'zip(("a", "b", "c"), (range({keys[0]}, {keys[1]}), range({keys[1]}, {keys[2]}), '
+                             f'range({keys[2]}, {C07_COHORT_RANGES[owner][1]})), strict=True)', mode='eval').body
+        if ast.dump(loop) != ast.dump(expected) or list(bootstrap) != list(keys):
+            return False
+        text = workflow.target_text(target)
+        starts = workflow.line_starts(text)
+        length = workflow.utf16_length(text)
+        offset = lambda point: starts[point['line'] - 1] + point['column'] - 1
+        for key in keys:
+            location = identities[key]['location']
+            start, end = offset(location['start']), offset(location['end'])
+            if not 0 <= start < end <= length or bootstrap[key] != ((start, end), ()):
                 return False
-        if any(not any(low < cut and (high is None or cut < high) for (low, high), _ in spans) for cut in added):
-            return False
+    except (ValueError, TypeError, KeyError, IndexError, SyntaxError):
+        return False
     return True
 
 
 def c07_runner_transition(prior, measured, prior_target, measured_target, judgement_target=None):
     """True only when `measured` (the runner at C07_S) differs from `prior` (the runner at C02_S) in the places 3D.7 K3 admits.
 
-    With TARGETS and PRIMARY_CUTS masked as c04_runner_transition masks them, the two runners are byte-equal after the
-    six cohort hash values are masked; the values at C02_S are the SHA-256 of ConsumerPhaseEvidence.cs at C02_S and
-    C02_COHORT_INVENTORY_SHA256, and those at C07_S the SHA-256 of that file at C07_S and C07_COHORT_INVENTORY_SHA256;
-    TARGETS and PRIMARY_CUTS are unchanged except as c07_tables_admitted admits (decision
-    issues/810#issuecomment-7507421331 points 1 and 3); and the execution hashes equal C02_RUNNER_EXECUTION_SHA256 and
-    C07_RUNNER_EXECUTION_SHA256. Any other difference admits no transition.
+    K3.1: the execution hashes equal C02_RUNNER_EXECUTION_SHA256 and C07_RUNNER_EXECUTION_SHA256. K3.2: with TARGETS and
+    PRIMARY_CUTS masked, the six cohort hash values masked (the values at C02_S are the SHA-256 of ConsumerPhaseEvidence.cs
+    at C02_S and C02_COHORT_INVENTORY_SHA256, those at C07_S the SHA-256 of that file at C07_S and
+    C07_COHORT_INVENTORY_SHA256), and what c07_cohort_masked masks, the two runners are byte-equal; the masked aggregate
+    expression is `len(physical) == 2` at C02_S and `len(physical) in (2, 3)` at C07_S. K3.3: c07_tables_admitted.
+    K3.4 and K3.5: c07_cohort_loop_admitted for both groups. K3.6: the three-key bootstrap is parsed only through the
+    C07 ownership table (runner_literals with `c07`). Any other difference admits no transition.
     """
     try:
         if (C07_RUNNER_EXECUTION_SHA256 is None or C07_COHORT_INVENTORY_SHA256 is None
@@ -3708,12 +3835,21 @@ def c07_runner_transition(prior, measured, prior_target, measured_target, judgem
             return False
         masks = {'TARGETS', 'PRIMARY_CUTS'}
         old_tables, old_bytes = runner_literals(prior, mask_names=masks)
-        new_tables, new_bytes = runner_literals(measured, mask_names=masks)
+        new_tables, new_bytes = runner_literals(measured, mask_names=masks, c07=True)
         old, old_values = c04_cohort_masked(old_bytes)
         new, new_values = c04_cohort_masked(new_bytes)
+        old_masked, new_masked = c07_cohort_masked(old), c07_cohort_masked(new)
+        if old_masked is None or new_masked is None:
+            return False
+        (old, old_facts), (new, new_facts) = old_masked, new_masked
         expect = lambda source, inventory: [(name, key, value) for name in C06_COHORT_LITERALS
                                            for key, value in (('source', source), ('inventory', inventory))]
         return (old == new and len(old_values) == 6 and len(new_values) == 6
+                and old_facts['expression'] == [C07_AGGREGATE_EXPRESSIONS[0]]
+                and new_facts['expression'] == [C07_AGGREGATE_EXPRESSIONS[1]]
+                and all(c07_cohort_loop_admitted(owner, new_facts['loops'][owner], new_facts['bootstrap'][owner],
+                                                 new_tables[literal]['identities'], measured_target)
+                        for literal, owner in C07_COHORT_LITERAL_OWNERS.items())
                 and c07_tables_admitted(old_tables, new_tables, measured_target, judgement_target)
                 and old_values == expect(digest(prior_target), C02_COHORT_INVENTORY_SHA256)
                 and new_values == expect(digest(measured_target), C07_COHORT_INVENTORY_SHA256))
@@ -3729,7 +3865,7 @@ def historical_c07_runner():
             blob(C02_S, C04_PHASE_EVIDENCE_PATH), blob(C07_S, C04_PHASE_EVIDENCE_PATH),
             blob(C07_S, C02_JUDGEMENT_PATH))):
         raise ValueError('unreviewed C07 runner transition')
-    return runner_literals(blob(C07_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})[1]
+    return runner_literals(blob(C07_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[1]
 
 
 @functools.cache
@@ -3776,7 +3912,8 @@ def additive_bridge(head, entry):
         proof = prior_qualification(prior)
         if proof is not None:
             old = proof.runner
-            new, head_bytes = runner_literals(blob(head, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
+            head_runner = blob(head, RUNNER)
+            new, head_bytes = runner_literals(head_runner, mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=c07_runner_pinned(head_runner))
             if entry == CONSUMER_BRIDGE:
                 git('merge-base', '--is-ancestor', CONSUMER_S4, head)
                 consumer_runner_matches = head_bytes == (
