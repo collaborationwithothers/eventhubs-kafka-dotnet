@@ -662,10 +662,7 @@ def start_server(session_path, manifest, segment):
 def start():
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
         return 0
-    try:
-        event = json.load(sys.stdin)
-    except (ValueError, OSError) as error:
-        raise CaptureError("invalid_config") from error
+    event, unambiguous = _read_callback()
     observed_at = time.time_ns()
     if not isinstance(event, dict) or event.get("source") not in {"startup", "resume", "clear"}:
         return 0
@@ -675,7 +672,8 @@ def start():
     native_digest = digest(native_id)
     os.umask(0o077)
     if event["source"] == "clear":
-        _clear_successor(event, observed_at)
+        if unambiguous:
+            _clear_successor(event, observed_at)
         return 0
     project_config()
     session_path = state_dir()
@@ -687,7 +685,7 @@ def start():
         manifest_file = session_path / "session.json"
         old = read_json(manifest_file) if manifest_file.exists() else None
         current_boot = boot_digest()
-        if event["source"] == "resume":
+        if event["source"] == "resume" or not unambiguous:
             _discard_close_state(session_path)
         if old:
             if (session_path / "scope-mismatch").exists():
@@ -781,7 +779,7 @@ def start():
         write_json(session_path / "receipt.json", _receipt_data(
             manifest, session_path, None, "native_terminal_missing",
         ))
-        if event["source"] == "startup" and not earlier_gap:
+        if unambiguous and event["source"] == "startup" and not earlier_gap:
             _record_close_start(event, observed_at, session_path, manifest)
     return 0
 
@@ -926,6 +924,18 @@ def _decode_close_json(data):
 
 def _read_close_json(path):
     return _decode_close_json(_owned_bytes(path, MAX_REQUEST_BYTES, private=True))
+
+
+def _read_callback():
+    try:
+        raw = sys.stdin.read()
+        try:
+            return _decode_close_json(raw), True
+        except CaptureError:
+            _invalidate_ambiguous_callback()
+            return json.loads(raw), False
+    except (OSError, ValueError) as error:
+        raise CaptureError("invalid_config") from error
 
 
 def _transcript_path(event):
@@ -1101,6 +1111,20 @@ def _discard_close_state(session_path):
         pass
 
 
+def _invalidate_ambiguous_callback():
+    try:
+        session_path = state_dir()
+        if not (session_path / CLOSE_STATE).exists():
+            return
+        secure_dir(state_base())
+        secure_dir(session_path)
+        with (session_path / "start.lock").open("r+") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            _discard_close_state(session_path)
+    except (CaptureError, OSError):
+        pass
+
+
 def _record_close_start(event, observed_at, session_path, manifest):
     try:
         transcript = _transcript_path(event)
@@ -1141,7 +1165,10 @@ def _close_context(manifest, path, segment):
     return state
 
 
-def _record_close_boundary(kind, event, observed_at, manifest, path, segment):
+def _record_close_boundary(kind, event, observed_at, manifest, path, segment, unambiguous):
+    if not unambiguous:
+        _discard_close_state(path.parent)
+        return
     try:
         state = _close_context(manifest, path, segment)
         scope, evidence = state["scope"], state["evidence"]
@@ -1261,10 +1288,7 @@ def stored_close_witness():
 
 
 def _lifecycle_input(kind):
-    try:
-        event = json.load(sys.stdin)
-    except (OSError, ValueError) as error:
-        raise CaptureError("invalid_config") from error
+    event, unambiguous = _read_callback()
     if not isinstance(event, dict):
         raise CaptureError("invalid_config")
     native_id = event.get("session_id")
@@ -1272,7 +1296,7 @@ def _lifecycle_input(kind):
         raise CaptureError("invalid_config")
     if kind == "end" and event.get("reason") not in END_REASONS:
         raise CaptureError("invalid_config")
-    return event
+    return event, unambiguous
 
 
 def _lifecycle_scope(native_id):
@@ -1301,7 +1325,7 @@ def _append_lifecycle(session_path, segment, kind, reason=None):
 def lifecycle(kind):
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true" or os.environ.get("FACTORY_TELEMETRY_CAPTURE") != "1":
         return 0
-    event = _lifecycle_input(kind)
+    event, unambiguous = _lifecycle_input(kind)
     observed_at = time.time_ns()
     native_id = event["session_id"]
     reason = event.get("reason") if kind == "end" else None
@@ -1348,9 +1372,10 @@ def lifecycle(kind):
                 return 0
             manifest, path, receipt = _lifecycle_scope(native_id)
             _append_lifecycle(session_path, manifest["segment"], kind, reason)
-            _record_close_boundary(kind, event, observed_at, manifest, path, receipt)
+            _record_close_boundary(kind, event, observed_at, manifest, path, receipt, unambiguous)
             result = _end_receipt(manifest, path, receipt, reason)
-            _record_close_drain(manifest, path, receipt, result)
+            if unambiguous:
+                _record_close_drain(manifest, path, receipt, result)
         return 0
     manifest, path, receipt = _current()
     session_path = path.parent
@@ -1362,7 +1387,7 @@ def lifecycle(kind):
             _discard_close_state(session_path)
             raise
         _append_lifecycle(session_path, manifest["segment"], kind, reason)
-        _record_close_boundary(kind, event, observed_at, manifest, path, receipt)
+        _record_close_boundary(kind, event, observed_at, manifest, path, receipt, unambiguous)
     return 0
 
 

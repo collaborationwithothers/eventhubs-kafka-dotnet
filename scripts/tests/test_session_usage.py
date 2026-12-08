@@ -1963,6 +1963,33 @@ class SessionUsageTests(unittest.TestCase):
                 self.assertIn("source_incomplete", report["reasons"])
                 self.assertEqual(dict.fromkeys(METRICS), report["combined"])
 
+    def test_cloud_after_drain_withholds_unreconciled_generations(self):
+        for field, value, reason in (
+            (None, None, "missing_model_steps"),
+            ("native_receipt", None, "missing_model_steps"),
+            ("corroborating_receipt", None, "missing_tokens"),
+            ("status", "interrupted", None),
+            ("status", "unknown", "unverified_mapping"),
+        ):
+            with self.subTest(field=field, value=value):
+                fixture = whole_claude_cloud_after_drain()
+                if field is None:
+                    fixture.generations.pop(0)
+                else:
+                    fixture.generations[0][field] = value
+                reasons = (reason,) if reason is not None else ()
+                report = self.assert_whole_incomplete(fixture, *reasons)
+                expected = {**dict.fromkeys(METRICS), "user_requests": 0}
+                self.assertEqual(expected, report["main"])
+                self.assertEqual(expected, report["combined"])
+
+        fixture = whole_claude_cloud_after_drain()
+        omitted = fixture.generations.pop(0)
+        witness = fixture.receipt_by_id(omitted["corroborating_receipt"])
+        witness["details"]["source_fields"]["token_counters"][0] = 12
+        witness["details"]["usage"]["input_tokens"] = 19
+        self.reject(self.whole_entry(fixture))
+
     def test_cloud_after_drain_scope_and_input_origin(self):
         fixture = whole_claude_cloud_after_drain()
         entry = self.whole_entry(fixture)

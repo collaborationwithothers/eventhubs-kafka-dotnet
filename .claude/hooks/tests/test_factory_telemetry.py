@@ -343,6 +343,11 @@ class CaptureTests(unittest.TestCase):
                 raise PermissionError
             raise ProcessLookupError
 
+        def callback(event, kind, key, conflicting):
+            if change == "ambiguous_" + kind:
+                return json.dumps({key: conflicting})[:-1] + ", " + json.dumps(event)[1:]
+            return event
+
         times = itertools.count(100, 100)
         with mock.patch.object(telemetry, "health", side_effect=lambda nonce=None: (
             {"run_id": run_id, "pid": 500} if nonce and not closed else None
@@ -356,10 +361,11 @@ class CaptureTests(unittest.TestCase):
             startup = {**common, "source": "startup"}
             if change == "wrong_startup_identity":
                 startup["session_id"] = "wrong-native"
-            self.assertEqual(self._command("startup", startup), (0, "", ""))
+            self.assertEqual(self._command("startup", callback(startup, "startup", "source", "resume")), (0, "", ""))
             ready = self._command("status")
             for _ in range({"no_submit": 0, "two_submits": 2}.get(change, 1)):
-                self._command("submit", {**common, "prompt": " " + prompt + "\n"})
+                submit = {**common, "prompt": " " + prompt + "\n"}
+                self._command("submit", callback(submit, "submit", "prompt", "private-conflicting-prompt"))
             if change == "resume":
                 self.assertEqual(self._command("startup", {**common, "source": "resume"}), (0, "", ""))
             stop = {**common, "background_tasks": [], "session_crons": []}
@@ -367,7 +373,7 @@ class CaptureTests(unittest.TestCase):
                 del stop[change]
             if change == "busy":
                 stop["background_tasks"] = ["private-background"]
-            self._command("stop", stop)
+            self._command("stop", callback(stop, "stop", "background_tasks", ["private-background"]))
             if change == "changed_input":
                 start_rows[0]["message"]["content"] = "different-private-prompt"
                 write_transcript()
@@ -377,7 +383,7 @@ class CaptureTests(unittest.TestCase):
             end = {**common, "reason": "clear"}
             if change == "wrong_terminal_identity":
                 end["session_id"] = "wrong-native"
-            terminal = self._command("end", end)
+            terminal = self._command("end", callback(end, "end", "reason", "resume"))
             before_successor = self._command("close-witness")
             receipt = self._command("receipt")
             segment = telemetry.state_dir() / "segment-1"
@@ -386,16 +392,16 @@ class CaptureTests(unittest.TestCase):
                 batch.write_bytes(batch.read_bytes() + b" ")
             if change == "wrong_boot":
                 boot.return_value = "c" * 64
-            callback = {"source": "clear", "session_id": "native-next", "transcript_path": str(successor)}
+            clear = {"source": "clear", "session_id": "native-next", "transcript_path": str(successor)}
             if change == "same_successor_identity":
-                callback.update(common)
+                clear.update(common)
             if change == "wrong_successor_identity":
-                callback["session_id"] = "wrong-native"
+                clear["session_id"] = "wrong-native"
             calls = health.call_count
             closed_callbacks = close.call_count
             hosted = os.environ["CLAUDE_CODE_REMOTE_SESSION_ID"] if change != "wrong_hosted" else "cse_other"
             with mock.patch.dict(os.environ, {"CLAUDE_CODE_REMOTE_SESSION_ID": hosted}):
-                self.assertEqual(self._command("startup", callback), (0, "", ""))
+                self.assertEqual(self._command("startup", callback(clear, "clear", "session_id", "native-one")), (0, "", ""))
                 result = self._command("close-witness")
             start_server.assert_called_once()
             self.assertEqual(health.call_count, calls)
@@ -408,7 +414,7 @@ class CaptureTests(unittest.TestCase):
             for command in (ready, terminal, before_successor, receipt, result):
                 for value in (prompt, "private-routine-answer", "private-tool-output", str(home),
                               "private-request-", "msg_private_message_", "private-event-content",
-                              "private-conflicting-request"):
+                              "private-conflicting-request", "private-conflicting-prompt", "private-background"):
                     self.assertNotIn(value, command[1] + command[2])
             return result, ready, receipt, before_successor, terminal_before_close, exit_checks, hashes
 
@@ -495,6 +501,7 @@ class CaptureTests(unittest.TestCase):
             "missing_receiver", "missing_forwarder", "missing_sentinels", "live_receiver", "live_forwarder",
             "unverified_pid", "missing_counter", "conflicting_message", "empty", "truncated", "symlink",
             "duplicate_request_key", "duplicate_usage_key", "invalid_json_constant", "duplicate_batch_key",
+            "ambiguous_startup", "ambiguous_submit", "ambiguous_stop", "ambiguous_end", "ambiguous_clear",
             "unbound_request", "unverified_startup", "missing_successor", "successor_model", "changed_spool",
             "missing_attempt", "repeated_attempt", "invalid_attempt", "other_source",
         )

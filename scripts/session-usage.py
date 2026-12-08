@@ -105,7 +105,7 @@ class Window:
     reasons: set[str] = field(default_factory=set)
     human_requests: dict[str, int] = field(default_factory=dict)
     whole_source: bool = False
-    withhold_usage: bool = False
+    withheld_metrics: tuple[str, ...] = ()
 
 
 class Parser(argparse.ArgumentParser):
@@ -2949,7 +2949,6 @@ def whole_session(session, data):
     complete, input_window = whole_boundaries(session, data, receipts)
     if not complete:
         window.reasons.add("source_incomplete")
-        window.withhold_usage = window_data["scope"] == CLOUD_AFTER_DRAIN
     whole_inventory(session, data, receipts, window)
     whole_inputs(session, data, receipts, window, input_window)
     codex_turns = {}
@@ -2958,6 +2957,11 @@ def whole_session(session, data):
         for owner in whole_codex_unresolved_attempts(receipts, codex_turns):
             window.uncertain[owner].add("source_incomplete")
     whole_generations(session, data, receipts, window, codex_turns)
+    if window_data["scope"] == CLOUD_AFTER_DRAIN:
+        if not complete:
+            window.withheld_metrics = METRIC_FIELDS
+        elif (window.uncertain[session.root] | window.reasons) - {"missing_user_requests"}:
+            window.withheld_metrics = ("model_steps", *TOKEN_FIELDS)
     return window
 
 
@@ -3009,8 +3013,7 @@ def agent_report(agent, session, window):
     if window.whole_source and "missing_agent" in reasons:
         models = []
         metrics = dict.fromkeys(METRIC_FIELDS)
-    if window.withhold_usage:
-        metrics = dict.fromkeys(METRIC_FIELDS)
+    metrics.update(dict.fromkeys(window.withheld_metrics))
     return {
         "agent_id": agent,
         "parent_agent_id": parent,
