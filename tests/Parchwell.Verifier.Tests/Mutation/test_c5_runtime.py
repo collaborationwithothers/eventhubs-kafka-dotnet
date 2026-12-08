@@ -7244,7 +7244,7 @@ class SyntheticC07SourceTests(unittest.TestCase):
 
 
 class C07RunnerTransitionTests(unittest.TestCase):
-    """Plan c07-run 3D.6 M4: the one reviewed runner transition from the runner at C02_S to the runner of the commit under test.
+    """Plan c07-run 3D.6 M4: the one reviewed runner transition from the runner at C02_S to the runner of the commit under test (the source commit S).
 
     The C07 pins are patched to the values of the commit under test, as C02_S is patched in the C02 cases. The case passes
     only on a commit whose runner carries the three typed cohorts of its own ConsumerPhaseEvidence.cs, which is the source commit S.
