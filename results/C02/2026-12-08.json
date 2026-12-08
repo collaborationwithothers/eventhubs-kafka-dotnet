@@ -1,0 +1,3892 @@
+{
+ "publication": {
+  "item": "C02",
+  "workload": "synthetic",
+  "run": {
+   "workflow_run_id": 48003688179,
+   "attempt": 1,
+   "event": "workflow_dispatch",
+   "ref": "main",
+   "head_sha": "ecf3a1bbbc94548f2064e9bf09e6c87dc330e76b",
+   "created_at": "2026-12-08T06:36:59Z",
+   "conclusion": "success",
+   "run_id": "c02-48003688179-1"
+  },
+  "expected_outcome": {
+   "path": "scenarios/C02/expected.yaml",
+   "sha256": "b852d482aeab1725fcb040bb79ba5be1f270c53fe952fe2a731c80f0419c1c0b"
+  },
+  "scenario_definition": {
+   "path": "scenarios/C02/scenario.yaml",
+   "sha256": "200a034af95d3b69f3289c79e6f77f7d582ef6b063308b43cac4c2628598ebe3"
+  },
+  "proposed_verdict": "confirmed",
+  "rule": "scenarios/C02/expected.yaml verdict.confirmed_when: H1 holds in C1, and H2 holds or H3 is contradicted.",
+  "stop_point": "The workflow deletes the subject's pod 60000 ms after the start line, with the chart's 30 s termination grace. The subject treats ApplicationStopping as the stop request, finishes the message in progress, appends a stop_observed row, calls Close and Dispose, and writes a stop receipt (ADR-022 Amendment 1). Every member runs heartbeat.interval.ms 3000 in C0 and 10000 in C1, with session.timeout.ms 30000, enable.auto.commit true and auto.commit.interval.ms 5000 (ADR-022 Amendment 2).",
+  "window_policy": "The takeover bound is heartbeat.interval.ms plus 5000 ms for the rebalance after the witness learns of it; the 5000 ms is a policy value, not a measurement. The detection threshold of H2 is 4000 ms: the 3000 ms baseline interval plus 1000 ms for the revoked callback to reach the witness's record; the 1000 ms is a policy value, not a measurement.",
+  "hypotheses": {
+   "H1_C0": "holds",
+   "H1_C1": "holds",
+   "H2_detection_follows_interval": "holds",
+   "H3_steady_run_quiet": "holds"
+  },
+  "reassignment_microseconds": {
+   "C0": [
+    {
+     "repeat": 1,
+     "microseconds": 2619650
+    },
+    {
+     "repeat": 2,
+     "microseconds": 3287425
+    },
+    {
+     "repeat": 3,
+     "microseconds": 416555
+    },
+    {
+     "repeat": 4,
+     "microseconds": 1047872
+    },
+    {
+     "repeat": 5,
+     "microseconds": 1457266
+    }
+   ],
+   "C1": [
+    {
+     "repeat": 1,
+     "microseconds": 7852504
+    },
+    {
+     "repeat": 2,
+     "microseconds": 7213928
+    },
+    {
+     "repeat": 3,
+     "microseconds": 6847590
+    },
+    {
+     "repeat": 4,
+     "microseconds": 6708497
+    },
+    {
+     "repeat": 5,
+     "microseconds": 5828079
+    }
+   ]
+  },
+  "detection": {
+   "C0": [
+    {
+     "repeat": 1,
+     "microseconds": 2580053,
+     "event": "revoked"
+    },
+    {
+     "repeat": 2,
+     "microseconds": 3254123,
+     "event": "revoked"
+    },
+    {
+     "repeat": 3,
+     "microseconds": 381822,
+     "event": "revoked"
+    },
+    {
+     "repeat": 4,
+     "microseconds": 992682,
+     "event": "revoked"
+    },
+    {
+     "repeat": 5,
+     "microseconds": 1345369,
+     "event": "revoked"
+    }
+   ],
+   "C1": [
+    {
+     "repeat": 1,
+     "microseconds": 7797525,
+     "event": "revoked"
+    },
+    {
+     "repeat": 2,
+     "microseconds": 7167322,
+     "event": "revoked"
+    },
+    {
+     "repeat": 3,
+     "microseconds": 6790925,
+     "event": "revoked"
+    },
+    {
+     "repeat": 4,
+     "microseconds": 6659606,
+     "event": "revoked"
+    },
+    {
+     "repeat": 5,
+     "microseconds": 5781734,
+     "event": "revoked"
+    }
+   ]
+  },
+  "steady_run": {
+   "C0": [
+    {
+     "repeat": 1,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 2,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 3,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 4,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 5,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    }
+   ],
+   "C1": [
+    {
+     "repeat": 1,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 2,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 3,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 4,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    },
+    {
+     "repeat": 5,
+     "subject": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     },
+     "witness": {
+      "assigned": 0,
+      "revoked": 0,
+      "lost": 0,
+      "consumer_errors": 0
+     }
+    }
+   ]
+  },
+  "commit_rejoin_signal": {
+   "mode": "finding",
+   "separate_line": true,
+   "present": false
+  },
+  "commit_rebalance_in_progress": {
+   "mode": "recorded_only",
+   "separate_line": true,
+   "C0": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "C1": [
+    false,
+    false,
+    false,
+    false,
+    false
+   ]
+  },
+  "committed_never_processed": {
+   "mode": "finding",
+   "separate_line": true,
+   "present": false,
+   "C0": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "C1": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "witness_commits": {
+   "C0": [
+    {
+     "repeat": 1,
+     "rows_to_detection": 0,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 2,
+     "rows_to_detection": 0,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 3,
+     "rows_to_detection": 1,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 4,
+     "rows_to_detection": 1,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 5,
+     "rows_to_detection": 0,
+     "rows_after_detection": 1
+    }
+   ],
+   "C1": [
+    {
+     "repeat": 1,
+     "rows_to_detection": 1,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 2,
+     "rows_to_detection": 1,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 3,
+     "rows_to_detection": 1,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 4,
+     "rows_to_detection": 1,
+     "rows_after_detection": 1
+    },
+    {
+     "repeat": 5,
+     "rows_to_detection": 1,
+     "rows_after_detection": 1
+    }
+   ]
+  },
+  "stops": {
+   "C0": [
+    {
+     "repeat": 1,
+     "issued_at": "2026-12-08T07:13:18.321Z",
+     "start_line_returned_at": "2026-12-08T07:12:18.321Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 2,
+     "issued_at": "2026-12-08T07:19:41.900Z",
+     "start_line_returned_at": "2026-12-08T07:18:41.900Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 3,
+     "issued_at": "2026-12-08T07:26:00.426Z",
+     "start_line_returned_at": "2026-12-08T07:25:00.426Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 4,
+     "issued_at": "2026-12-08T07:32:28.424Z",
+     "start_line_returned_at": "2026-12-08T07:31:28.424Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 5,
+     "issued_at": "2026-12-08T07:39:00.414Z",
+     "start_line_returned_at": "2026-12-08T07:38:00.414Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    }
+   ],
+   "C1": [
+    {
+     "repeat": 1,
+     "issued_at": "2026-12-08T08:33:32.837Z",
+     "start_line_returned_at": "2026-12-08T08:32:32.836Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 2,
+     "issued_at": "2026-12-08T08:39:57.392Z",
+     "start_line_returned_at": "2026-12-08T08:38:57.392Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 3,
+     "issued_at": "2026-12-08T08:46:21.872Z",
+     "start_line_returned_at": "2026-12-08T08:45:21.872Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 4,
+     "issued_at": "2026-12-08T08:52:46.584Z",
+     "start_line_returned_at": "2026-12-08T08:51:46.584Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    },
+    {
+     "repeat": 5,
+     "issued_at": "2026-12-08T08:59:11.519Z",
+     "start_line_returned_at": "2026-12-08T08:58:11.519Z",
+     "grace_seconds": 30,
+     "exit_code": 0,
+     "node": "aks-workload-29100019-vmss00001s"
+    }
+   ]
+  },
+  "archives": {
+   "C0": {
+    "archive_complete": true,
+    "gaps": [],
+    "expected_objects": 221,
+    "verified_objects": 221,
+    "manifest_sha256": "d3fb15973c0f42fe02a9433f6cd8c6717484a23fbaa6d41582ca3f11bb596461"
+   },
+   "C1": {
+    "archive_complete": true,
+    "gaps": [],
+    "expected_objects": 221,
+    "verified_objects": 221,
+    "manifest_sha256": "3302ac4bb400997b7e89fb4e2f8b4e024015a90e6e5626c438c341390e3ea93d"
+   }
+  },
+  "producer_counts": {
+   "C0": [
+    {
+     "repeat": 1,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    },
+    {
+     "repeat": 2,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    },
+    {
+     "repeat": 3,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    },
+    {
+     "repeat": 4,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    },
+    {
+     "repeat": 5,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    }
+   ],
+   "C1": [
+    {
+     "repeat": 1,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 3
+    },
+    {
+     "repeat": 2,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    },
+    {
+     "repeat": 3,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    },
+    {
+     "repeat": 4,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    },
+    {
+     "repeat": 5,
+     "ok": 600,
+     "loss": 0,
+     "phantom": 0,
+     "reported_failure": 0,
+     "duplicate": 0,
+     "reorder": 0
+    }
+   ]
+  },
+  "broker_connection_counts": {
+   "C0": [
+    {
+     "repeat": 1,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 2,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 3,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 4,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 5,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    }
+   ],
+   "C1": [
+    {
+     "repeat": 1,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 2,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 3,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 4,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    },
+    {
+     "repeat": 5,
+     "role": "LoadGenProducer",
+     "maximum": 16,
+     "first_post_drain": 16,
+     "lower_bound": true
+    }
+   ]
+  },
+  "environment": {
+   "namespace_sku": "Premium",
+   "processing_units": 1,
+   "region": "uksouth",
+   "node_size": "Standard_D4ds_v5",
+   "node_size_source": "inferred from infra/cluster/aks.tf lines 35, 44 and 51 at the run head; not captured by the run"
+  },
+  "versions": {
+   "confluent_kafka": "2.16.0+56ef87df3402861f0dc72ef921fcfac702ae1f16",
+   "dotnet": "10.0.13",
+   "librdkafka": "2.16.0",
+   "verifier": "1.0.0.0",
+   "workload_generator": "1"
+  },
+  "mutation_acceptance": {
+   "workflow_run_id": 47940464826,
+   "commit": "428f9023b6cd9ef2b82a9de39e174cf04f2c24f8",
+   "measurement_complete": true,
+   "break_passed": true,
+   "summary_sha256": "b3c42d451d866e8559ddea5b7c30b3c5d8e3027d0ecc2eff2a4f4d1d47f368c3",
+   "relevance_check": {
+    "base": "428f9023b6cd9ef2b82a9de39e174cf04f2c24f8",
+    "head": "ecf3a1bbbc94548f2064e9bf09e6c87dc330e76b",
+    "status": "not_applicable"
+   }
+  },
+  "inputs": [
+   {
+    "name": "C0 candidate artifact ZIP",
+    "source": "artifact 16146254169, c02-C0-candidate-48003688179-1",
+    "sha256": "4691b8c4ad3727c8585ef88cfe591c8187dcfeced921ea95fddbe6d9294ebe4c"
+   },
+   {
+    "name": "C0 candidate member candidate.json",
+    "source": "member candidate.json of artifact 16146254169",
+    "sha256": "7a91ed1f1ed4ce23acb82180812089b9d4f16614dc838b15274ed3170dfb94af"
+   },
+   {
+    "name": "C0 archive artifact ZIP",
+    "source": "artifact 16147737156, c02-C0-archive-48003688179-1",
+    "sha256": "3c2ffb7e1c47dc6ad6a3d39bc8260ff8d6014c6eb70a07a170a2f3304357ef69"
+   },
+   {
+    "name": "C0 archive member archive-receipt.json",
+    "source": "member archive-receipt.json of artifact 16147737156",
+    "sha256": "e4a0f7d8b345660459637d3814dd285e698bfc8479daaf8cf6ffa6787abe1c17"
+   },
+   {
+    "name": "C0 archive member archive-manifest.json",
+    "source": "member archive-manifest.json of artifact 16147737156",
+    "sha256": "d3fb15973c0f42fe02a9433f6cd8c6717484a23fbaa6d41582ca3f11bb596461"
+   },
+   {
+    "name": "C0 pods artifact ZIP",
+    "source": "artifact 16146094618, c02-C0-pods-48003688179-1",
+    "sha256": "4cac979d3b894f3afedafc73ebee28a64cc9880765fdae6d141446303300f18b"
+   },
+   {
+    "name": "C0 job log",
+    "source": "job 147264664425 (probe)",
+    "sha256": "ce71ca8bc216704473590b6cc37235c65d98913974ecc0d0da4e934b82c9ce53"
+   },
+   {
+    "name": "C1 candidate artifact ZIP",
+    "source": "artifact 16150079784, c02-C1-candidate-48003688179-1",
+    "sha256": "008e94458ad27366eba9cc8877168ca3b2b3b787717d418dd3a3fc72f6aa237d"
+   },
+   {
+    "name": "C1 candidate member candidate.json",
+    "source": "member candidate.json of artifact 16150079784",
+    "sha256": "e4efd98bf31026c915ad90d40c3793c203f7e93c67f391c8c37a81ae8bfcca9a"
+   },
+   {
+    "name": "C1 archive artifact ZIP",
+    "source": "artifact 16152058222, c02-C1-archive-48003688179-1",
+    "sha256": "3f5ab752219bc36aae9dc2aa599c86e01eee1c3d87bc2c57ba50c4572177d612"
+   },
+   {
+    "name": "C1 archive member archive-receipt.json",
+    "source": "member archive-receipt.json of artifact 16152058222",
+    "sha256": "ac6b0065843b02c0935d8fb9d2e0009077105b3ea23080dcc53eccdcb64e6b73"
+   },
+   {
+    "name": "C1 archive member archive-manifest.json",
+    "source": "member archive-manifest.json of artifact 16152058222",
+    "sha256": "3302ac4bb400997b7e89fb4e2f8b4e024015a90e6e5626c438c341390e3ea93d"
+   },
+   {
+    "name": "C1 pods artifact ZIP",
+    "source": "artifact 16150633538, c02-C1-pods-48003688179-1",
+    "sha256": "2b949b00162f9508a273e44505ad94d1125e1a010852ea80ee9bc7a6ec8401d1"
+   },
+   {
+    "name": "C1 job log",
+    "source": "job 147305750467 (full-C3)",
+    "sha256": "06b32834da04d50f8316eae6a3d270ed1163137ffd723070f0fdc2558f39fdfb"
+   },
+   {
+    "name": "mutation summary artifact ZIP",
+    "source": "artifact 16117537656, c5-summary-47940464826-1",
+    "sha256": "5074c078759de94c0cbece20b86a860a17687cc0d04ffb03a0a038e53d512917"
+   },
+   {
+    "name": "mutation summary.json",
+    "source": "member summary.json of artifact 16117537656",
+    "sha256": "b3c42d451d866e8559ddea5b7c30b3c5d8e3027d0ecc2eff2a4f4d1d47f368c3"
+   },
+   {
+    "name": "scenarios/C02/expected.yaml",
+    "source": "working tree, equal to the run head; the expected outcome the run was judged against",
+    "sha256": "b852d482aeab1725fcb040bb79ba5be1f270c53fe952fe2a731c80f0419c1c0b"
+   },
+   {
+    "name": "scenarios/C02/scenario.yaml",
+    "source": "working tree, equal to the run head",
+    "sha256": "200a034af95d3b69f3289c79e6f77f7d582ef6b063308b43cac4c2628598ebe3"
+   }
+  ]
+ },
+ "candidates": {
+  "C0": {
+   "schema_version": 1,
+   "synthetic": true,
+   "scenario_id": "C02",
+   "configuration_id": "C0",
+   "run_id": "c02-48003688179-1",
+   "phase": "C0",
+   "source_commit": "ecf3a1bbbc94548f2064e9bf09e6c87dc330e76b",
+   "status": "complete_valid",
+   "gate": null,
+   "versions": {
+    "confluent_kafka": "2.16.0+56ef87df3402861f0dc72ef921fcfac702ae1f16",
+    "dotnet": "10.0.13",
+    "librdkafka": "2.16.0",
+    "verifier": "1.0.0.0",
+    "workload_generator": "1"
+   },
+   "image_digests": {
+    "loadgen": "sha256:ec366d0b270b1c0b0c0507a3d98e648dea19d9df27ee3256cd010c872c5fee65",
+    "verifier": "sha256:3085eb2925472ef9bb68e6cba28f1c6071a32f1fa6decb8d1437930c121823d9"
+   },
+   "timings": {
+    "duration_seconds": 1917.029412,
+    "judge_completed_utc": "2026-12-08T07:44:03.9080712+00:00",
+    "worker_started_utc": "2026-12-08T07:12:06.8786617+00:00"
+   },
+   "diagnostics": {
+    "disconnect_increment": null,
+    "error_codes": [],
+    "max_throttle_ms": null,
+    "request_timeout_increment": null,
+    "rtt_p99_ms": null
+   },
+   "repeats": [
+    {
+     "repeat": 1,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c0-r1-loadgen-9dhwq",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c0-r1-loadgen-9dhwq",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c0-r1-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T07:18:04.4195081Z",
+       "ended_utc": "2026-12-08T07:18:04.9308173Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 10,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 10,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 2619650,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 210126,
+       "process_end_microseconds": -281383
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 2580053,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 0,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 2,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c0-r2-loadgen-256jp",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c0-r2-loadgen-256jp",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c0-r2-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T07:24:28.9843729Z",
+       "ended_utc": "2026-12-08T07:24:29.3605583Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 20,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 3287425,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 267402,
+       "process_end_microseconds": 186224
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 3254123,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 0,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 3,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c0-r3-loadgen-vwq8z",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c0-r3-loadgen-vwq8z",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c0-r3-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T07:30:59.5035829Z",
+       "ended_utc": "2026-12-08T07:30:59.6796825Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 30,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 416555,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 109765,
+       "process_end_microseconds": -325604
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 381822,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 1,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 4,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c0-r4-loadgen-mtrvh",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c0-r4-loadgen-mtrvh",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c0-r4-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T07:37:25.5403772Z",
+       "ended_utc": "2026-12-08T07:37:25.9319684Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 40,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 1047872,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 202472,
+       "process_end_microseconds": -341384
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 992682,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 1,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 5,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c0-r5-loadgen-vgpn8",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c0-r5-loadgen-vgpn8",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c0-r5-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T07:43:50.5684556Z",
+       "ended_utc": "2026-12-08T07:43:50.8977145Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 50,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 1457266,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 45312,
+       "process_end_microseconds": -291381
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 1345369,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 0,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    }
+   ],
+   "counts": {
+    "ok": 3000,
+    "loss": 0,
+    "phantom": 0,
+    "reported_failure": 0,
+    "duplicate": 0,
+    "reorder": 0
+   },
+   "duplicate_breakdown": {
+    "duplicate_same_attempt": 0,
+    "duplicate_different_attempt": 0
+   },
+   "consumer": {
+    "status": "complete_valid",
+    "reasons": [],
+    "counts": {
+     "processed_once": 3000,
+     "processed_again": 0,
+     "processed_again_extra_rows": 0,
+     "committed_never_processed": 0
+    }
+   },
+   "reasons": []
+  },
+  "C1": {
+   "schema_version": 1,
+   "synthetic": true,
+   "scenario_id": "C02",
+   "configuration_id": "C1",
+   "run_id": "c02-48003688179-1",
+   "phase": "C1",
+   "source_commit": "ecf3a1bbbc94548f2064e9bf09e6c87dc330e76b",
+   "status": "complete_valid",
+   "gate": null,
+   "versions": {
+    "confluent_kafka": "2.16.0+56ef87df3402861f0dc72ef921fcfac702ae1f16",
+    "dotnet": "10.0.13",
+    "librdkafka": "2.16.0",
+    "verifier": "1.0.0.0",
+    "workload_generator": "1"
+   },
+   "image_digests": {
+    "loadgen": "sha256:ec366d0b270b1c0b0c0507a3d98e648dea19d9df27ee3256cd010c872c5fee65",
+    "verifier": "sha256:3085eb2925472ef9bb68e6cba28f1c6071a32f1fa6decb8d1437930c121823d9"
+   },
+   "timings": {
+    "duration_seconds": 1908.7896648,
+    "judge_completed_utc": "2026-12-08T09:04:09.1664653+00:00",
+    "worker_started_utc": "2026-12-08T08:32:20.3768017+00:00"
+   },
+   "diagnostics": {
+    "disconnect_increment": null,
+    "error_codes": [],
+    "max_throttle_ms": null,
+    "request_timeout_increment": null,
+    "rtt_p99_ms": null
+   },
+   "repeats": [
+    {
+     "repeat": 1,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c1-r1-loadgen-wm255",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c1-r1-loadgen-wm255",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 3
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c1-r1-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T08:38:21.2684065Z",
+       "ended_utc": "2026-12-08T08:38:21.9328403Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 10,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 15,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 25,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 10,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 7852504,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 296044,
+       "process_end_microseconds": 294838
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 7797525,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 1,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 2,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c1-r2-loadgen-rvlnk",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c1-r2-loadgen-rvlnk",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c1-r2-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T08:44:45.7495428Z",
+       "ended_utc": "2026-12-08T08:44:46.1101687Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 20,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 20,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 7213928,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 183510,
+       "process_end_microseconds": 724936
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 7167322,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 1,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 3,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c1-r3-loadgen-87qnc",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c1-r3-loadgen-87qnc",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c1-r3-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T08:51:09.8210449Z",
+       "ended_utc": "2026-12-08T08:51:10.0433729Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 30,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 45,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 30,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 6847590,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 106040,
+       "process_end_microseconds": 254194
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 6790925,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 1,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 4,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c1-r4-loadgen-6n8fm",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c1-r4-loadgen-6n8fm",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c1-r4-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T08:57:33.0451993Z",
+       "ended_utc": "2026-12-08T08:57:33.2533602Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 40,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 60,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 80,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 40,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 6708497,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 156729,
+       "process_end_microseconds": -416595
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 6659606,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 1,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    },
+    {
+     "repeat": 5,
+     "status": "complete_valid",
+     "reasons": [],
+     "checks": {
+      "j1_repeat_slots": true,
+      "j2_publication_unaccepted": true,
+      "j3_verifier_receipt": true,
+      "j4_producer_job_binding": true,
+      "j5_registered_producer_count": true,
+      "j6_broker_inventory_coverage": true,
+      "j8_probe_inconclusive": false
+     },
+     "identity": "c02-48003688179-1-c1-r5-loadgen-8t7r4",
+     "probe_observation": null,
+     "workload_observation": null,
+     "broker_count": {
+      "role": "LoadGenProducer",
+      "client_id": "c02-48003688179-1-c1-r5-loadgen-8t7r4",
+      "maximum": 16,
+      "first_post_drain": 16,
+      "lower_bound": true
+     },
+     "counts": {
+      "ok": 600,
+      "loss": 0,
+      "phantom": 0,
+      "reported_failure": 0,
+      "duplicate": 0,
+      "reorder": 0
+     },
+     "duplicate_breakdown": {
+      "duplicate_same_attempt": 0,
+      "duplicate_different_attempt": 0
+     },
+     "consumer": {
+      "status": "complete_valid",
+      "reasons": [],
+      "group_id": "c02-48003688179-1-c1-r5-consumers",
+      "kill_count": null,
+      "offset_read": {
+       "outcome": "success",
+       "requested_partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+       ],
+       "started_utc": "2026-12-08T09:03:57.1976777Z",
+       "ended_utc": "2026-12-08T09:03:57.4875128Z",
+       "error_code": 0,
+       "offsets": [
+        {
+         "partition": 0,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 1,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 2,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 3,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 4,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 5,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 6,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 7,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 8,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 9,
+         "offset": 50,
+         "error_code": 0
+        },
+        {
+         "partition": 10,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 11,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 12,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 13,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 14,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 15,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 16,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 17,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 18,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 19,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 20,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 21,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 22,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 23,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 24,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 25,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 26,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 27,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 28,
+         "offset": 75,
+         "error_code": 0
+        },
+        {
+         "partition": 29,
+         "offset": 125,
+         "error_code": 0
+        },
+        {
+         "partition": 30,
+         "offset": 100,
+         "error_code": 0
+        },
+        {
+         "partition": 31,
+         "offset": 50,
+         "error_code": 0
+        }
+       ]
+      },
+      "counts": {
+       "processed_once": 600,
+       "processed_again": 0,
+       "processed_again_extra_rows": 0,
+       "committed_never_processed": 0
+      },
+      "reassignment": {
+       "microseconds": 5828079,
+       "unavailable_reason": null
+      },
+      "shutdown_margin": {
+       "shutdown_outcome": "ok",
+       "receipt_microseconds": 263887,
+       "process_end_microseconds": 460540
+      },
+      "consumer_errors": {
+       "subject": 0,
+       "witness": 0
+      },
+      "partition_events": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 1,
+        "lost": 0
+       },
+       "witness": {
+        "assigned": 1,
+        "revoked": 2,
+        "lost": 0
+       }
+      },
+      "subject_commit_entries_after_stop": 15,
+      "steady_run": {
+       "subject": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       },
+       "witness": {
+        "assigned": 0,
+        "revoked": 0,
+        "lost": 0,
+        "consumer_errors": 0
+       }
+      },
+      "witness_rejoin": {
+       "detection_microseconds": 5781734,
+       "detection_event": "revoked",
+       "commit_rows_to_detection": 1,
+       "commit_error_codes_to_detection": [],
+       "commit_rows_after_detection": 1,
+       "commit_error_codes_after_detection": [],
+       "unavailable_reason": null
+      }
+     }
+    }
+   ],
+   "counts": {
+    "ok": 3000,
+    "loss": 0,
+    "phantom": 0,
+    "reported_failure": 0,
+    "duplicate": 0,
+    "reorder": 3
+   },
+   "duplicate_breakdown": {
+    "duplicate_same_attempt": 0,
+    "duplicate_different_attempt": 0
+   },
+   "consumer": {
+    "status": "complete_valid",
+    "reasons": [],
+    "counts": {
+     "processed_once": 3000,
+     "processed_again": 0,
+     "processed_again_extra_rows": 0,
+     "committed_never_processed": 0
+    }
+   },
+   "reasons": []
+  }
+ }
+}
