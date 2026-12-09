@@ -36,7 +36,7 @@ The certificate host writes `key.pem` (a PKCS#8 RSA 2048 private key) and `ca.pe
 
 ## The runner
 
-`infra/scripts/phase/rehearsal.py` runs one repeat of every configuration of C01, C03, C10, C04, C02 or C07 with the live repeat code, `ConsumerRepeats` of `infra/scripts/phase/consumer_repeat.py`. It replaces `Phase.run`, through which the repeat code issues the commands that this rehearsal covers, with a local command emulator. The C02 and C07 stops read a pod watch and a log stream that start `kubectl` outside `Phase.run`; the runner replaces those two starts (`start_watch` and `start_log` of the repeat object) with an emulated watch and an emulated log stream. The C18 and C06 watch and log streams are not rehearsed. It reaches no Azure resource and holds no Azure credential.
+`infra/scripts/phase/rehearsal.py` runs one repeat of every configuration of C01, C03, C10, C04, C02 or C07 with the live repeat code, `ConsumerRepeats` of `infra/scripts/phase/consumer_repeat.py`. It replaces `Phase.run`, through which the repeat code issues the commands that this rehearsal covers, with a local command emulator. The C02 and C07 stops read a pod watch and a log stream that start `kubectl` outside `Phase.run`; the runner replaces those two starts (`start_watch` and `start_log` of the repeat object) with an emulated watch and an emulated log stream. The C18 and C06 watch and log streams are not rehearsed. It reaches no Azure resource and holds no Azure credential. `C14` is the exception: it rehearses the C14 fencing smoke (`infra/scripts/phase/c14_fencing_smoke.py`, plan c14-fencing-smoke, section 3B.1), not a scenario. It has one configuration, named `C1`, for which the runner writes the phase inputs of scenario C06, phase C1, configuration C1, sets `PARCHWELL_SCENARIO` to `C06`, and calls the smoke's `run` and then its `collect` against the emulator, without `prepare`. The report entry is `{"configuration": "C1", "outcome": ..., "verify_wait": null, "root_status": null, "consumer_status": null, "reasons": ...}`: `outcome` is `counted` when `run` and `collect` both return 0, `not_counted` when either does not, and `not_run` when the broker did not start; `reasons` lists, in trial order, the `fenced` label of each `observed` trial and `not_attempted:<reason>` for the others, read from `c14-fencing-smoke.json`, or is null when no file was written. A C14 rehearsal counts whatever determined label Apache Kafka gives.
 
 Run it from the repository root with Python 3.12, PyYAML 6.0.3 and `helm` 4.3.1 on `PATH` (`install-tools.sh <dir> ci` provides them), a running Docker daemon, and the three test projects built in the chosen configuration (`dotnet build Parchwell.slnx -c Release`):
 
@@ -47,7 +47,7 @@ PARCHWELL_SCENARIO=C04 PARCHWELL_REHEARSAL_ROOT=<new directory> PARCHWELL_REHEAR
 
 | Variable | Meaning |
 |---|---|
-| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10`, `C04`, `C02` or `C07` |
+| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10`, `C04`, `C02`, `C07` or `C14` (the fencing smoke) |
 | `PARCHWELL_REHEARSAL_ROOT` | an empty or absent directory; the rehearsal's whole working tree |
 | `PARCHWELL_REHEARSAL_BUILD` | the build configuration of the test assemblies, `Release` or `Debug` |
 
@@ -92,7 +92,7 @@ The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` 
 
 | Failure | When | Exit |
 |---|---|---|
-| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10, C04, C02 or C07 | 2 |
+| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10, C04, C02, C07 or C14 | 2 |
 | `rehearsal_root_not_empty` | the root exists and is not empty (no report is written into it) | 2 |
 | `rehearsal_docker_unavailable` | `docker version` exits other than 0 | 2 |
 | `rehearsal_host_assembly_missing` | a host test assembly is absent for the build configuration | 2 |
@@ -136,5 +136,6 @@ The gate checks that a rehearsal ran and concluded `success`; it does not read t
 - The gate checks the conclusion of a rehearsal run of the dispatched commit, not the content of its report, and a passing rehearsal says nothing about Event Hubs or Kubernetes behaviour.
 - The local host is not started as `dotnet /app/Parchwell.Enrichment.dll`, so the rehearsal does not exercise the real process matcher of the C04 pause scripts (issue 651, decision 7443482174). That matcher is covered by the C04 redesign plan's own acceptance. The rehearsal covers the pause timing and the pause and resume behaviour.
 - A C07 rehearsal runs its members against Apache Kafka; its revoked counts and pauses are not evidence about Event Hubs.
+- A C14 rehearsal runs the fencing smoke against Apache Kafka; which member it fences is not evidence about Event Hubs.
 - A C02 rehearsal sends SIGTERM to a local test-host process, not to a container's main process, and its broker is Apache Kafka, so its takeover timings are not evidence about Event Hubs.
 - The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.
