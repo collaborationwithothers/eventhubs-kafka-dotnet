@@ -121,7 +121,7 @@ def survivor_holds(fenced, members):
 
 
 def classify(trial):
-    """The labels of plan c14-fencing-smoke section 3.5, from the trial's members, member_count, overlap_applied_at and observation.
+    """The labels of plan c14-fencing-smoke section 3.5, from the trial's members, member_count, overlap_applied_at, observation and pre_overlap_check.
 
     They decide nothing. A member is None when it was never seen; one whose registration was not read has the registration fields null.
     This is new code, not the verifier; its unit tests cover it.
