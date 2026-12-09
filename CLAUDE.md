@@ -47,6 +47,16 @@ AGENTS.md's "Before opening a pull request" applies in full, including [docs/age
 - Research and design subagents run on Opus. Code-location subagents and mechanical work that needs judgement or that no tool verifies (bulk edits, renames) run on Sonnet. Mechanical work in the Haiku row's task list, verified by a tool afterwards, runs on Haiku. Pin exact identifiers (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`) wherever a full ID is accepted (`--model`, a subagent definition's `model` frontmatter, or `CLAUDE_CODE_SUBAGENT_MODEL`). An Agent tool call cannot pass a full ID (https://code.claude.com/docs/en/sub-agents, "Choose a model"); pass an explicit alias (`sonnet`, `opus`, `haiku` or `fable`). An alias resolves to the version it points to, except when the main conversation's model belongs to the same family: then the subagent runs on the main conversation's exact model (same page; an Opus session passing `opus` gets its own Opus version). Set one explicitly on every spawn and record the resolved model when reported.
 - A subagent's output is unverified input. Check its claims against their sources before anything built on them is committed.
 
+## Task tracking
+
+In a main session that has `TaskCreate` and no `mcp__ccd_turn__update_plan` (cloud and background sessions get the task tools on every model: https://code.claude.com/docs/en/tools-reference, "Task tool availability"), plan multi-step work as tasks before acting. Subagents skip this section.
+
+1. When a request will edit a file or run more than one command, call `TaskCreate` once per step, in order, before any other tool call except the one that loads the task tools. Each task names its completion criterion: a result the task's own commands produce, such as a passing build, a script's output, a posted comment or a pushed commit. Replying to the user is never part of a task.
+2. Keep exactly one task `in_progress` with `TaskUpdate`. Mark it `completed` once its criterion appears in a tool result, then start the next.
+3. When the plan changes, update or delete the affected tasks before doing the new work.
+
+Where `mcp__ccd_turn__update_plan` exists, it is the task list and this section does not apply.
+
 ## Handoffs
 
 Start both handoff and completion comments under AGENTS.md GOVERNANCE "Handoffs" with `**Decision needed:**`. For completion, follow the marker with `None;` and the completion report required there. This keeps the report recognizable by the Stop hook.
