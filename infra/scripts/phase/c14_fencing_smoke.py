@@ -5,7 +5,7 @@ assignments, and 30 s later applies a second subject Job (mode consumer-overlap)
 It then records, for 150 s at most, which subject instance gets a fatal consumer error and with what code, whether either instance's
 container ends, whether the witness sees a rebalance, and whether the instance that stays holds the first instance's partitions. It
 changes no worker, scenario or verifier, judges nothing and publishes no result. The sequence, the bounds, the evidence file and the
-labels are set by plan c14-fencing-smoke (issue 846), sections 3.2 to 3.7; docs/operations/c14-fencing-smoke.md describes the evidence.
+labels are set by plan c14-fencing-smoke (issue 846, revision 3 for the pre-overlap check), sections 3.2 to 3.7; docs/operations/c14-fencing-smoke.md describes the evidence.
 The workflow alone creates and deletes every Job and pod (ADR-020).
 
 The module extends the C06 static smoke (c06_static_smoke.py) and reuses its record reads, readiness poll and pod reads unchanged.
@@ -51,6 +51,8 @@ REASONS = ("run_not_started", STORAGE_NOT_READY, "safety_stop", "render_failed",
            "rebalanced_before_overlap", "first_not_running", "overlap_render_failed", "overlap_apply_failed")
 END_REASONS = ("settled", "cap", "deadline")
 FENCED = ("first", "second", "both", "neither", "undetermined")
+# What the pre-overlap poll (plan 3.3 step 4) found: a rebalance, a failed record read (the failure of c06 read_record), or neither.
+PRE_OVERLAP_CHECKS = ("passed", "rebalanced", "list_failed", "download_failed", "row_invalid")
 CONTAINER_STATES = ("running", "terminated", "waiting")
 
 # Closed shapes of the evidence file (plan section 3.4). None is a leaf; a dict is a closed object; a list holds one shape.
@@ -72,7 +74,7 @@ TRIAL_SHAPE = {
     "members": {"first": MEMBER_SHAPE, "witness": MEMBER_SHAPE, "overlap": MEMBER_SHAPE},
     "member_count": None, "new_pod": None, "fidelity": None, "kip345_notices": None, "first_fatal": None, "overlap_fatal": None,
     "overlap_assigned": None, "witness_rebalanced": None, "survivor_holds_first_partitions": None,
-    "overlap_to_first_fatal_seen_seconds": None, "fenced": None}
+    "overlap_to_first_fatal_seen_seconds": None, "pre_overlap_check": None, "fenced": None}
 BOUNDS = {"trials": len(TRIALS), "readiness_cap_seconds": READINESS_CAP_SECONDS, "poll_interval_seconds": POLL_INTERVAL_SECONDS,
           "delay_after_ready_seconds": DELAY_AFTER_READY_SECONDS, "observation_cap_seconds": OBSERVATION_CAP_SECONDS,
           "settle_seconds": SETTLE_SECONDS, "deadline_after_subject_apply_seconds": DEADLINE_AFTER_SUBJECT_APPLY_SECONDS}
@@ -119,7 +121,7 @@ def survivor_holds(fenced, members):
 
 
 def classify(trial):
-    """The labels of plan c14-fencing-smoke section 3.5, from the trial's members, member_count, overlap_applied_at and observation.
+    """The labels of plan c14-fencing-smoke section 3.5, from the trial's members, member_count, overlap_applied_at, observation and pre_overlap_check.
 
     They decide nothing. A member is None when it was never seen; one whose registration was not read has the registration fields null.
     This is new code, not the verifier; its unit tests cover it.
@@ -164,7 +166,7 @@ def fenced_label(trial, labels):
     """The first rule that matches, of plan section 3.5."""
     observation = trial.get("observation") or {}
     if (labels["fidelity"] is not True or trial.get("member_count") != 3 or labels["new_pod"] is not True
-            or labels["kip345_notices"] != 0):
+            or labels["kip345_notices"] != 0 or trial.get("pre_overlap_check") != "passed"):
         return "undetermined"
     first, overlap = labels["first_fatal"], labels["overlap_fatal"]
     if first is True and overlap is True:
@@ -271,6 +273,7 @@ class Smoke(c06.Smoke):
         if trial["outcome"] == "observed":
             trial["reason"] = None
         trial["fenced"] = trial["fenced"] if trial["fenced"] in FENCED else None
+        trial["pre_overlap_check"] = trial["pre_overlap_check"] if trial["pre_overlap_check"] in PRE_OVERLAP_CHECKS else None
         if isinstance(trial["observation"], dict) and trial["observation"]["end_reason"] not in END_REASONS:
             trial["observation"]["end_reason"] = None
         for member in trial["members"].values():
@@ -362,14 +365,21 @@ class Smoke(c06.Smoke):
         return None
 
     def quiet_check(self, context):
-        """Step 4: wait 30 s after readiness, poll once, and stop if either member has a partition event after its readiness row."""
+        """Step 4: wait 30 s after readiness, poll once, and stop if either member has a partition event after its readiness row.
+
+        Otherwise record what the poll's read reported in pre_overlap_check: passed, or its failure (list_failed, download_failed or
+        row_invalid). A failed read is not retried and does not stop the trial, but it leaves the rebalance test unanswered for the rows it
+        did not read, so classify makes the trial's fenced label undetermined (plan c14-fencing-smoke revision 3, 3D.1).
+        """
         wait = context.ready_at + DELAY_AFTER_READY_SECONDS - self.monotonic()
         if wait > 0:
             self.sleep(wait)
-        _, members = self.read_record(context.prefix, f"{context.subject_job}-pre")
+        failure, members = self.read_record(context.prefix, f"{context.subject_job}-pre")
         for directory, ready in ((context.subject_dir, context.subject_ready), (context.witness_dir, context.witness_ready)):
             if any(row["row_sequence"] > ready["row_sequence"] for row in (members.get(directory) or {}).get("events") or []):
+                context.trial["pre_overlap_check"] = "rebalanced"
                 return "rebalanced_before_overlap"
+        context.trial["pre_overlap_check"] = failure if failure is not None else "passed"
         return None
 
     def read_pods_of(self, job):
