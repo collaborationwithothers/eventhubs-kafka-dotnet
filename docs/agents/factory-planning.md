@@ -1,6 +1,6 @@
 # Factory: planning rules
 
-This file holds the planning, plan-check, and plan-template rules moved from [factory.md](factory.md). Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
+This file holds the planning, plan-check, and plan-template rules. Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
 
 ## Item lifecycle step 1: Plan and plan check
 

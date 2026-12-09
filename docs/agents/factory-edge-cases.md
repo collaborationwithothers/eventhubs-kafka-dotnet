@@ -1,6 +1,6 @@
 # Factory: planning edge cases
 
-This file holds rare planning procedures moved from `.agents/skills/plan-pr/SKILL.md`. Read it only when a plan reaches the two-check cap or plans a model evaluation.
+This file holds rare planning procedures that the `plan-pr` skill cites. Read it only when a plan reaches the two-check cap or plans a model evaluation.
 
 ## Check cap extension
 

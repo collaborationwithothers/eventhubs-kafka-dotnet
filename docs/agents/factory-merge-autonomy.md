@@ -1,6 +1,6 @@
 # Factory: merge autonomy
 
-This file holds the merge-autonomy gate criteria, gate routing, path classes, and admission procedure moved from [factory-implementation.md](factory-implementation.md). Read it when changing CI gates, `scripts/gate-route.py`, proposing admission of a protected path class, or checking protected-path classes during control-session plan approval.
+This file holds the merge-autonomy gate criteria, gate routing, path classes, and admission procedure. Read it when changing CI gates, `scripts/gate-route.py`, proposing admission of a protected path class, or checking protected-path classes during control-session plan approval.
 
 ## Merge autonomy
 
