@@ -49,7 +49,7 @@ public sealed class ConsumerProcessingWorkerTests
     public void Given_U1b_maximum_run_id_and_boundary_repeat_When_validated_Then_identity_passes(int repeat) =>
         ConsumerTestHarness.ValidOptions(new string('a', 29), repeat).Validate();
 
-    // c07-run T1-8: the second subject instance of C07 runs as its own Job, so only a C07 subject may carry the overlap Job name, with a pod name that starts with it.
+    // c07-run T1-8: the second subject instance of C07 runs as its own Job, so only a C07 subject, or a C06 C1 subject (the C14 fencing smoke), may carry the overlap Job name, with a pod name that starts with it.
     private static ConsumerProcessingOptions OverlapOptions(string scenario, string role, string job, string pod)
     {
         ConsumerProcessingOptions options = ConsumerTestHarness.ValidOptions("c07-1-1");

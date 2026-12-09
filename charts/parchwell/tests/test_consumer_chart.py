@@ -364,7 +364,7 @@ def negatives():
         for key, value in SUBJECT_VALUES.items():
             bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
     bad_cases.append(mutate(other_scenario_verify(), lambda d: d['runtime'].update(SUBJECT_VALUES)))
-    # c07-run T1-6: the two overlap values are required by the C07 verify Job and rejected everywhere else, and consumer-overlap exists for C07 only.
+    # c07-run T1-6: the two overlap values are required by the C07 verify Job and rejected everywhere else, and consumer-overlap exists for C07, and for C06 C1 (the C14 fencing smoke), only.
     c07_verify = case('C07', 'C0', 'verify')
     for key in OVERLAP_VALUES:
         bad_cases.append(mutate(c07_verify, lambda d, key=key: d['runtime'].pop(key)))
