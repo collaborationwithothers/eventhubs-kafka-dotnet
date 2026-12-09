@@ -1,27 +1,27 @@
-Revision: 2
+Revision: 3
 
-Changes since revision 1 (`4643a6c1b52fd3ff332f7afb52a90f0d54dc5167`), on the [revision 1 check 7548453225](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7548453225):
-- Finding 1: D1 (section 7) now states the read of the newest completed `scenario.yml` run, 48003688179, whose pods show 2 CPU and 4Gi of requests on the one workload node at once; D1 stays a deployment assumption with that evidence, and the former Q4 is dropped. The former Q5 is now Q4.
-- Finding 2: the `Consume` path of the fatal-error mapping is cited (sections 3.4 and 9, S52), with the check's literal text.
-- Finding 3: the timeline sentence on the 330 s deadline (section 3.3) is corrected, with the check's literal text.
-- The check's two P2s marked `apply in implementation` are written in with their literal text: the chart-contract link (3A.3) and line 108 of `docs/operations/rehearsal.md` (3B.2, 3C.3).
-- Section 10 (d) adds the two routes the check found: the Azure trigger step of `.NET verification` and `Lifecycle verification`.
+Changes since revision 2 (`40fa62c358e58e27b4405f447b70cd2f164e7a02`, approved by [approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533) with Hari's thumbs-up), under [decision 7565757519](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7565757519):
+- Point 1: a recorded reason when the pre-overlap poll (3.3 step 4) ends on a failed record read. The trial records `pre_overlap_check` (3.3 step 4, 3.4), and rule 1 of `fenced` (3.5) makes such a trial `undetermined`. One new pull request, `c14-smoke-quiet-read` (2.4, 3D, 4D, 6.4), merges after `c14-smoke-script` and before `c14-smoke-workflow`, so the workflow pull request, which Hari merges, stays the last one before the dispatches.
+- Point 3: pull request `c14-smoke-workflow` adds the link to `c14-fencing-smoke.md` in `docs/operations/chart-contract.md` that 3A.3 names (2.3 item 12, 3A.3).
+- The approval's four `apply in implementation` fixes are written in with the literal text of check 7548749738: A1 and A3 (section 8), T2-13 (6.2), and the case count of `test_consumer_chart.py` (6.1).
+- The approval's answers to Q1 to Q4 and its acceptance of D1 and D2 by name are recorded (sections 7 and 11); section 11 holds no open question.
+- Pull requests are named, not numbered, where the order changed; `c14-smoke-overlap` and `c14-smoke-script` are merged (#848, #850) and are not re-planned.
 
-Finding 1 removes an open question, so this revision gets one fresh check.
+This revision changes a label rule and the scope (one pull request added), so it gets one fresh check (docs/agents/factory-planning.md step 1).
 
 # c14-fencing-smoke: the fencing smoke that comes before the C14 plan
 
-This plan covers the fencing smoke that [#794 decision 7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530) point 5 requires before the C14 plan is approved. It is an ordered set of three pull requests that let one manual workflow start a second subject instance with the same `group.instance.id` while the first still runs, three times, on Event Hubs, and record which instance gets a fatal error and with what code. No pull request of this plan dispatches anything, changes a verifier or an expected outcome, or publishes a result.
+This plan covers the fencing smoke that [#794 decision 7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530) point 5 requires before the C14 plan is approved. It is an ordered set of four pull requests that let one manual workflow start a second subject instance with the same `group.instance.id` while the first still runs, three times, on Event Hubs, and record which instance gets a fatal error and with what code. No pull request of this plan dispatches anything, changes a verifier or an expected outcome, or publishes a result.
 
 The C14 scenario plan (zombie role, fenced ending, verifier, scenario, expected outcome) is not this plan. It is planned after the smoke result exists, as the C18 and C06 smokes were planned before their scenario plans (#613 `c18-stop-smoke`, #650 `c06-static-smoke`). Section 3.9 states what each smoke result changes for that plan.
 
-Base commit: `main` at `18801c22692c943cff3c6eebbd8cd1d52b9e1860` (the merge of pull request 845, the last C07 pull request). Every file and line cited below is read at that commit unless stated.
+Base commit: `main` at `18801c22692c943cff3c6eebbd8cd1d52b9e1860` (the merge of pull request 845, the last C07 pull request) for revisions 1 and 2. Revision 3 is written against `main` at `40b1d72e3df4807ecaf045ec8a9ee879169565d2` (the merge of pull request 850, `c14-smoke-script`). Sections 3D, 4D and 6.4 cite that commit. Every other file and line cited below is read at `18801c22` unless stated; for the files that `c14-smoke-workflow` changes, the cited lines are the same at `40b1d72e`, because between the two commits only `phase.py` lines 1894 to 1904 and `docs/operations/rehearsal.md` lines 39, 50, 95 and 139 to 141 changed among them (`git diff 18801c22 40b1d72e`), and no cited line is in those ranges.
 
 ## 1. Goal and authority
 
-Goal. After the three pull requests merge, a `Rehearsal C14` run passes on a `main` commit, and one dispatch of `.github/workflows/c14-fencing-smoke.yml` on that commit produces `c14-fencing-smoke.json` with three trials. In each trial a subject and a witness run as a static-membership group (borrowed identity: scenario C06, configuration C1, instance IDs `c06-subject` and `c06-witness`); 30 s after readiness the workflow applies a second subject Job (mode `consumer-overlap`) with the same `group.instance.id` `c06-subject` while the first still runs; it then records, for 150 s at most, which subject instance gets a consumer-error row with the fatal flag, its error code, whether either instance's container ends, whether the witness sees a rebalance, and whether the instance that stays holds the first instance's partitions. The evidence answers the open fact in ADR-022 Amendment 2's consequences: "Which subject instance Event Hubs fences on a duplicate `group.instance.id`, if either, and with what error, is not verified. A smoke before the C14 plan is approved settles it" (docs/adr/ADR-022.md line 144).
+Goal. After the four pull requests merge, a `Rehearsal C14` run passes on a `main` commit, and one dispatch of `.github/workflows/c14-fencing-smoke.yml` on that commit produces `c14-fencing-smoke.json` with three trials. In each trial a subject and a witness run as a static-membership group (borrowed identity: scenario C06, configuration C1, instance IDs `c06-subject` and `c06-witness`); 30 s after readiness the workflow applies a second subject Job (mode `consumer-overlap`) with the same `group.instance.id` `c06-subject` while the first still runs; it then records, for 150 s at most, which subject instance gets a consumer-error row with the fatal flag, its error code, whether either instance's container ends, whether the witness sees a rebalance, and whether the instance that stays holds the first instance's partitions. The evidence answers the open fact in ADR-022 Amendment 2's consequences: "Which subject instance Event Hubs fences on a duplicate `group.instance.id`, if either, and with what error, is not verified. A smoke before the C14 plan is approved settles it" (docs/adr/ADR-022.md line 144).
 
-Today none of this runs:
+At `18801c22`, before `c14-smoke-overlap` and `c14-smoke-script` merged, none of this ran:
 - The worker admits the overlap Job name for a C07 subject only (`src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingOptions.cs` lines 27 to 33), and the chart schema rejects mode `consumer-overlap` for every scenario but C07 (`charts/parchwell/values.schema.json` lines 1246 to 1249).
 - No script starts a second subject instance of a static-membership group while the first runs. The C06 smoke starts its successor only after the first Job is confirmed gone (`infra/scripts/phase/c06_static_smoke.py` lines 766 to 792; docs/operations/c06-static-smoke.md step 9).
 - The rehearsal runner and its workflow offer C01, C03, C10, C04, C02 and C07 only (`infra/scripts/phase/rehearsal.py` line 29; `.github/workflows/scenario-rehearsal.yml` lines 11 to 17), and `REHEARSAL_GATED` holds the same six (`infra/scripts/phase/phase.py` line 1831).
@@ -33,6 +33,8 @@ Authority, in creation order (catch-up of #846 with parent #794 on 2026-12-09: `
 - #794 [decision 7461431864](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461431864): the #794 `ready-for-agent` label is the label point 1 of the standing decision reads for every child.
 - #794 [decision 7547814561](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7547814561): split entry 4 starts now; "The fencing smoke of point 5 of that decision still comes before the C14 plan is approved, and it needs its own decision with Hari's thumbs-up before any dispatch."
 - #846 [decision 7547824082](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7547824082): links and adopts the four #794 decisions above for this issue; the #806 and #810 decisions are not adopted.
+- #846 [approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533) (Hari's thumbs-up 2026-12-09T18:06:07Z): approves revision 2 at `40fa62c3`, with four `apply in implementation` fixes and the answers to Q1 to Q4 (section 11).
+- #846 [decision 7565757519](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7565757519): point 1, the revision this file is ("adds a recorded reason when the quiet poll before the overlap (plan 3.3 step 4) ends on a failed record read (`list_failed`, `download_failed` or `row_invalid`), so that the evidence states the pre-overlap rebalance check did not run, and the trial label follows the rule the revision sets. The revision adds one pull request on `c14_fencing_smoke.py` and its tests, merged before the smoke dispatch"); point 2, the `closed()` guard is not changed; point 3, `c14-smoke-workflow` adds the chart-contract link.
 - #794 decisions [7461409221](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461409221), [7461519041](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461519041) and [7465075226](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7465075226) are not adopted on #846; context only.
 - docs/adr/ADR-022.md Amendment 2 (lines 107 to 146): "Overlap" (line 121: "At most two subject instances run at once ... Each runs the subject's configuration, `group.instance.id` included when the configuration names one"), "Fenced ending" (line 124), and the consequences (lines 143 and 144). docs/blueprint.md section 12: the C14 row (line 647) and its fold note (line 754).
 
@@ -42,7 +44,7 @@ Evidence, not authority: [proposal revision 1](https://github.com/collaborationw
 
 Reading taken. The issue body says "the plan defines that smoke as its own step". I read that as: the smoke is planned first, as its own contract-grade plan with its own pull requests and approval, and the C14 scenario plan follows its result. A smoke-only pull request may precede plan approval for this purpose (docs/agents/factory-planning.md "Item lifecycle step 1", last paragraph). This matches #613 and #650. Section 3.9 carries "what each result changes".
 
-Approval route. This plan names a run of a workflow whose job uses the `parchwell-scenarios` environment, so its `## Approval` needs Hari's thumbs-up (docs/agents/factory.md "Item lifecycle" step 3), and it changes `.github/workflows/` (pull request 3), which Hari merges. Section 11 holds open questions, so the label alone does not approve it (standing decision point 1).
+Approval route. This plan names a run of a workflow whose job uses the `parchwell-scenarios` environment, so an `## Approval` of a revision needs Hari's thumbs-up (docs/agents/factory.md "Item lifecycle" step 3), and it changes `.github/workflows/` (`c14-smoke-workflow`), which Hari merges. Revision 3 holds no open question; decision 7565757519 point 1 leaves to the standing decision (#499 7234963031 point 1) whether the label approves it after a check with no blocking finding. Revision 3 names the same two runs, with the same workflows, inputs and cap, as approval 7560970533 Q3.
 
 ## 1a. Plan template
 
@@ -53,16 +55,16 @@ Decision rules: recorded only; the labels of 3.5 decide no validity and no verdi
 Configurations: one: the borrowed scenario C06, configuration C1 (static membership, subject session.timeout.ms 120000, witness at the baseline 30000, every member debug cgrp).
 Fault injected: a second subject Job (mode consumer-overlap) with the same group.instance.id, applied while the first runs.
 Measures: the evidence file of 3.4.
-Repeats: 3 trials in one dispatch (a diagnostic, not a scientific run; open question Q1).
+Repeats: 3 trials in one dispatch (a diagnostic, not a scientific run; Q1, decided).
 Repeat timeline: section 3.3, "Timeline".
-Harness changes needed: overlap admission for C06 C1 (3A); the smoke module and its rehearsal (3B); the smoke workflow, the rehearsal option and the gate (3C).
+Harness changes needed: overlap admission for C06 C1 (3A); the smoke module and its rehearsal (3B); the pre-overlap read record (3D); the smoke workflow, the rehearsal option and the gate (3C).
 Enforced checks: the worker identity check and the chart schema rule of 3A, each extended, not new; none new.
 Expected outcome file: none; the smoke is not scientific (3.8).
 ```
 
 ## 2. Scope
 
-Three pull requests, merged in this order. Each has its own files, contracts, requirements and tests, and each merges green on its own. Pull request n is built only after pull request n - 1 has merged.
+Four pull requests, merged in this order: `c14-smoke-overlap` (2.1), `c14-smoke-script` (2.2), `c14-smoke-quiet-read` (2.4) and `c14-smoke-workflow` (2.3). Each has its own files, contracts, requirements and tests, and each merges green on its own. Each is built only after the one before it in that order has merged. The first two are merged: #848 and #850. Section numbers 2.3, 3C, 4C, 6.3 and the labels R3 and T3 keep naming `c14-smoke-workflow`; the added pull request has 2.4, 3D, 4D, 6.4 and the labels RQ and TQ.
 
 ### 2.1 Pull request 1: `c14-smoke-overlap`
 
@@ -88,12 +90,12 @@ Files allowed to change:
 
 No path in this list is protected.
 
-### 2.3 Pull request 3: `c14-smoke-workflow`
+### 2.3 Pull request 4: `c14-smoke-workflow`
 
 Files allowed to change:
 1. `.github/workflows/c14-fencing-smoke.yml` (new; 3C.1). Protected by `/.*/`, so Hari merges this pull request. Its only trigger is `workflow_dispatch` (AGENTS.md hard safety rule 8).
 2. `.github/workflows/scenario-rehearsal.yml`: the option `- C14` after `- C07` in the `scenario` input, and nothing else (#794 decision 7461393530 point 6).
-3. `infra/scripts/phase/phase.py`: `REHEARSAL_GATED` (line 1831) becomes `("C01", "C03", "C10", "C04", "C02", "C07", "C14")`, and the comment above it (line 1830) gains `; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow`. Nothing else.
+3. `infra/scripts/phase/phase.py`: `REHEARSAL_GATED` (line 1831) becomes `("C01", "C03", "C10", "C04", "C02", "C07", "C14")`, and the comment above it (line 1830) gains `; C14 from pull request 4 of plan c14-fencing-smoke, for the fencing smoke workflow`. Nothing else.
 4. `infra/scripts/lifecycle/dispatch-state.py`: `"c14-fencing-smoke.yml"` appended to `WORKFLOWS` (line 19).
 5. `infra/scripts/tests/test_dispatch_state.py`: the `WORKFLOWS` assertion at line 191 gains `"c14-fencing-smoke.yml"` at its end; the `evaluate` helper (lines 84 to 89) gains `runs_path("c14-fencing-smoke.yml"): page("workflow_runs", [])`; each `assertEqual(<n>, len(http.calls))` whose lookup requests `c14-fencing-smoke.yml` becomes `<n + 1>`, and no other assertion changes. The implementation notes list each changed line with its old and new value.
 6. `infra/scripts/lifecycle/check-offline.sh`: `'c14-fencing-smoke.yml'` appended to the `required` tuple of `check_queue` (line 54); `.github/workflows/c14-fencing-smoke.yml` appended to the actionlint list at line 161 and to the `case` pattern at line 164.
@@ -102,8 +104,18 @@ Files allowed to change:
 9. `infra/scripts/phase/tests/test_phase.py`: one new test (6.3).
 10. `infra/scripts/tests/test_c14_fencing_smoke_workflow.py` (new).
 11. `docs/operations/c14-fencing-smoke.md` ("Workflow" section) and `docs/operations/rehearsal.md` ("The gate" and the runner's lists) (3C.3).
+12. `docs/operations/chart-contract.md` line 165 (at `40b1d72e`): the link of 3A.3, and nothing else (decision 7565757519 point 3).
 
-Paths that must not change in any of the three: `scenarios/` (every `scenario.yaml` and `expected.yaml`), `results/`, `src/` other than 2.1 item 1, `src/Parchwell.Verifier*/`, `tests/Parchwell.Verifier.Tests/`, every `.csproj` and `Directory.*.props`, `charts/` other than 2.1 items 2, 3 and 5, `.github/workflows/scenario.yml` (so no scientific run of any scenario changes), every other workflow, `infra/scripts/phase/consumer_repeat.py`, `c06_static_smoke.py`, `c18_stop_smoke.py`, `pod_watch.py`, `archive.py`, `infra/scripts/lifecycle/lifecycle.sh`, `install-tools.sh`, `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `docs/adr/`, `docs/blueprint.md`, `AGENTS.md`, `CLAUDE.md`. `rehearsal.py` changes only in pull request 2; `phase.py` only as 2.2 item 2 and 2.3 item 3 state.
+### 2.4 Pull request 3: `c14-smoke-quiet-read`
+
+Files allowed to change (decision 7565757519 point 1):
+1. `infra/scripts/phase/c14_fencing_smoke.py`: only as 3D.1 states.
+2. `infra/scripts/phase/tests/test_c14_fencing_smoke.py`: new cases and the fixture default of 6.4.
+3. `docs/operations/c14-fencing-smoke.md`: only as 3D.2 states.
+
+Reading taken. The decision names "one pull request on `c14_fencing_smoke.py` and its tests". The operations page states the module's steps, evidence keys and label rules (`docs/operations/c14-fencing-smoke.md` "Trials and bounds" step 4, "Evidence file" and "Labels", at `40b1d72e`). Without the 3D.2 edit it would state a rule the code no longer follows (AGENTS.md GOVERNANCE "Truth and verification"). So I read the page as part of that pull request. No other file changes; in particular `c06_static_smoke.py`, `rehearsal.py` and `phase.py` do not.
+
+Paths that must not change in any of the four: `scenarios/` (every `scenario.yaml` and `expected.yaml`), `results/`, `src/` other than 2.1 item 1, `src/Parchwell.Verifier*/`, `tests/Parchwell.Verifier.Tests/`, every `.csproj` and `Directory.*.props`, `charts/` other than 2.1 items 2, 3 and 5, `.github/workflows/scenario.yml` (so no scientific run of any scenario changes), every other workflow, `infra/scripts/phase/consumer_repeat.py`, `c06_static_smoke.py`, `c18_stop_smoke.py`, `pod_watch.py`, `archive.py`, `infra/scripts/lifecycle/lifecycle.sh`, `install-tools.sh`, `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `docs/adr/`, `docs/blueprint.md`, `AGENTS.md`, `CLAUDE.md`. `rehearsal.py` changes only in `c14-smoke-script`; `phase.py` only as 2.2 item 2 and 2.3 item 3 state; `docs/operations/chart-contract.md` only as 2.1 item 6 and 2.3 item 12 state.
 
 The module may import and call existing functions and classes of `phase.py`, `consumer_repeat.py`, `pod_watch.py` and `c06_static_smoke.py` (for example `prepare_shared`, `render`, `mode_job`, `blob_host`, `download_blob`, `ConsumerRepeats.storage_access`, `ConsumerRepeats.delete_check_job`, and the C06 module's `parse_rows`, `parse_time`, `stamp`, `clean` and `read_record`) without changing them.
 
@@ -134,7 +146,7 @@ The rule at lines 1240 to 1245 (the two overlap values only on the C07 verify Jo
 
 ### 3A.3 Documentation
 
-`docs/operations/chart-contract.md` line 165: "renders the second subject instance of C07" becomes "renders the second subject instance of C07, and of C06 configuration C1 for the C14 fencing smoke only ([plan c14-fencing-smoke](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846); the operations page is [c14-fencing-smoke.md](c14-fencing-smoke.md))"; "so the worker's identity check admits that name for a C07 subject only" becomes "so the worker's identity check admits that name for a C07 subject and a C06 C1 subject only"; "The schema rejects the mode for every other scenario" becomes "The schema rejects the mode for every other scenario and for C06 configuration C0". The link to `c14-fencing-smoke.md` is added in pull request 2, when that page exists; pull request 1 writes the sentence without it.
+`docs/operations/chart-contract.md` line 165: "renders the second subject instance of C07" becomes "renders the second subject instance of C07, and of C06 configuration C1 for the C14 fencing smoke only ([plan c14-fencing-smoke](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846); the operations page is [c14-fencing-smoke.md](c14-fencing-smoke.md))"; "so the worker's identity check admits that name for a C07 subject only" becomes "so the worker's identity check admits that name for a C07 subject and a C06 C1 subject only"; "The schema rejects the mode for every other scenario" becomes "The schema rejects the mode for every other scenario and for C06 configuration C0". Pull request 1 wrote the sentence without the link. No pull request in revision 2's file lists added it; under decision 7565757519 point 3, `c14-smoke-workflow` adds it (2.3 item 12): in line 165 at `40b1d72e`, `([plan c14-fencing-smoke](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846))` becomes `([plan c14-fencing-smoke](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846); the operations page is [c14-fencing-smoke.md](c14-fencing-smoke.md))`.
 
 ## 3B. External contracts of `c14-smoke-script`
 
@@ -150,11 +162,11 @@ One dispatch runs N = 3 trials in sequence in one ephemeral environment. Before 
 
 Trial n (n = 1, 2, 3) is repeat n of scenario C06, configuration C1, phase C1, rendered by the chart. Its Jobs are `<run>-c1-r<n>-consumer-subject`, `<run>-c1-r<n>-consumer-witness` and `<run>-c1-r<n>-consumer-overlap`. Its record prefix is `<run>/C1/r<n>/consumer/` and its group is `<run>-c1-r<n>-consumers` (`ConsumerProcessingOptions.cs` lines 21 and 22). No start line, load generator or verifier runs. The topic has no producer, so the members consume no message (inference from the environment being created by the same job, as in the C06 smoke).
 
-Steps, with literal bounds. Every bound is a proposed policy value, not a measurement (open question Q1):
+Steps, with literal bounds. Every bound is a policy value Hari decided (approval 7560970533 Q1), not a measurement:
 1. Render and apply the subject Job, then the witness Job, each with `kubectl apply -f <file> --request-timeout=30s`. `subject_apply_started` and `witness_apply_started` are the runner's monotonic times just before each apply command starts.
 2. Readiness, as the C06 smoke's step 2 (docs/operations/c06-static-smoke.md "Trials and bounds" step 2): poll the record prefix every 5 s, for at most 120 s after `witness_apply_started`, until exactly two member prefixes hold `registration.json` (one starting with the subject Job name plus `-`, one with the witness Job name plus `-`), each member's last `partition_event` row is `assigned`, the two sets are disjoint and their union is 0 to 31. Record each member's readiness row (`row_sequence`, `partitions`). Otherwise `not_attempted`, reason `readiness_not_observed`.
 3. Pod read: `kubectl get pods -n parchwell -l job-name=<job> -o json --request-timeout=30s` for both Jobs. Each must have exactly one pod, in phase `Running`; otherwise `not_attempted`, reason `pod_not_running`. Record the first subject's pod name, UID and node.
-4. Wait 30 s after readiness, then poll the record prefix once. A `partition_event` row after either member's readiness row makes the trial `not_attempted`, reason `rebalanced_before_overlap`.
+4. Wait 30 s after readiness, then poll the record prefix once (the pre-overlap poll). A `partition_event` row after either member's readiness row, among the rows that poll read, makes the trial `not_attempted`, reason `rebalanced_before_overlap`, and sets `pre_overlap_check` to `rebalanced`. Otherwise `pre_overlap_check` is `passed` when the poll's read reported no failure, and is the read's failure (`list_failed`, `download_failed` or `row_invalid`) when it did; the trial then goes on to step 5. A failed pre-overlap read is not retried and does not stop the trial; it makes the trial's `fenced` label `undetermined` (3.5, rule 1). (Revision 3, decision 7565757519 point 1; built by `c14-smoke-quiet-read`, 3D.)
 5. Read the first subject's pod again (the form of step 3). It must be in phase `Running`, its `enrichment-consumer` container in state `running`, and with no `metadata.deletionTimestamp`; otherwise `not_attempted`, reason `first_not_running`. This is the confirmation ADR-022 Amendment 2 "Invalid run" requires for an overlap (line 130).
 6. Render the overlap Job (mode `consumer-overlap`, repeat n) and apply it. Record `overlap_applied_at` (runner UTC, milliseconds) and its monotonic time. A failed render or apply makes the trial `not_attempted`, reason `overlap_render_failed` or `overlap_apply_failed`; the subject and witness Jobs are then deleted and confirmed as in step 9.
 7. Observation: every 5 s, poll the record prefix and read the pods of the subject and overlap Jobs. Record the runner time (UTC, milliseconds) of these first sightings: `overlap_registered_seen_at` (the overlap member's `registration.json`), `overlap_assigned_seen_at` (an overlap `partition_event` row with `event` `assigned`), `first_fatal_seen_at` and `overlap_fatal_seen_at` (a `consumer_error` row of that instance with `is_fatal` true), `first_ended_seen_at` and `overlap_ended_seen_at` (that instance's `enrichment-consumer` container in state `terminated`), and `witness_event_seen_at` (a witness `partition_event` row after its readiness row). Observation ends at the first of:
@@ -196,6 +208,7 @@ Why 150 s. librdkafka fences the existing member when the new member joins (S53)
       "overlap_job": "<run>-c1-r1-consumer-overlap",
       "readiness": {"outcome": "ready", "polls": 4, "elapsed_seconds": 20, "last_condition": "ready"},
       "overlap_applied_at": "...",
+      "pre_overlap_check": "passed",
       "observation": {"polls": 20, "end_reason": "settled", "ended_at": "...",
                       "overlap_registered_seen_at": "...", "overlap_assigned_seen_at": "...",
                       "first_fatal_seen_at": "...", "overlap_fatal_seen_at": null,
@@ -233,6 +246,7 @@ Why 150 s. librdkafka fences the existing member when the new member joins (S53)
 ```
 
 Field rules:
+- `pre_overlap_check` (revision 3) is `passed`, `rebalanced`, `list_failed`, `download_failed`, `row_invalid`, or null when step 4 did not run. `collect` writes any other saved value as null.
 - `outcome` is `observed` or `not_attempted`. `reason` is null for `observed`; otherwise one of `run_not_started`, `consumer_storage_access_not_ready`, `safety_stop`, `render_failed`, `apply_failed`, `readiness_not_observed`, `pod_not_running`, `rebalanced_before_overlap`, `first_not_running`, `overlap_render_failed`, `overlap_apply_failed`.
 - Every trial object holds every key of the example, and every member object every key of `first`'s. A key whose step did not run is null, except that `members` always holds its three keys (each null when that member was never seen) and lists are `[]`. A `not_attempted` trial keeps what its earlier steps recorded.
 - When `collect` finds no saved trial state, it writes three `not_attempted` trials with reason `run_not_started` and `consumer_storage_access` null. A trial without a final record is `not_attempted` with reason `run_not_started`.
@@ -257,7 +271,7 @@ Each `observed` trial gets these labels. They are recorded only and decide no va
 - `survivor_holds_first_partitions`: only when `fenced` is `first` or `second`, else null. The survivor is the instance not fenced. Its holding is replayed from its `partition_events` (an `assigned` row replaces the holding, as C06 C1 is eager; a `revoked` or `lost` row removes its partitions). True when that holding at the final read equals the first's `readiness_row.partitions`; false otherwise; null when `rows_truncated` is true for the survivor.
 - `overlap_to_first_fatal_seen_seconds`: the earliest of `first_fatal_seen_at` and `overlap_fatal_seen_at` minus `overlap_applied_at`, runner clock, 1 decimal; null when neither is set. It has the 5 s poll's granularity.
 - `fenced`, the first rule that matches:
-  1. `undetermined` when `fidelity` is not true, `member_count` is not 3, `new_pod` is not true, or `kip345_notices` is not 0;
+  1. `undetermined` when `fidelity` is not true, `member_count` is not 3, `new_pod` is not true, `kip345_notices` is not 0, or `pre_overlap_check` is not `passed` (the last condition from revision 3);
   2. `both` when `first_fatal` and `overlap_fatal` are both true;
   3. `first` when `first_fatal` is true and `overlap_fatal` is false;
   4. `second` when `overlap_fatal` is true and `first_fatal` is false;
@@ -288,7 +302,7 @@ The rehearsal broker is Apache Kafka (`confluentinc/cp-kafka:7.5.12`, `rehearsal
 
 ### 3.8 Not scientific
 
-The smoke is a diagnostic. It writes nothing under `results/`, has no `expected.yaml`, and produces no archive, judge or candidate. Its telemetry in the persistent Application Insights carries `scenario_id` C06, with run IDs that start `c14f-`; a query for a scientific C06 run must filter on the run ID (open question Q2).
+The smoke is a diagnostic. It writes nothing under `results/`, has no `expected.yaml`, and produces no archive, judge or candidate. Its telemetry in the persistent Application Insights carries `scenario_id` C06, with run IDs that start `c14f-`; a query for a scientific C06 run must filter on the run ID (Q2 (b), decided).
 
 ### 3.9 What each result changes
 
@@ -303,7 +317,7 @@ This is the input the C14 scenario plan takes from the smoke. It proposes; the e
 
 ### 3.10 Operations page
 
-`docs/operations/c14-fencing-smoke.md` (new) opens with two or three plain sentences: what the smoke does, that it is a diagnostic and not a scientific run, and the telemetry filter of 3.8. It then describes the trial (3.3), the evidence file (3.4), the labels (3.5), the exit status (3.6) and the rehearsal (3.7), citing this plan by path and revision on the plan branch. Pull request 3 adds the "Workflow" section (3C.3).
+`docs/operations/c14-fencing-smoke.md` (new) opens with two or three plain sentences: what the smoke does, that it is a diagnostic and not a scientific run, and the telemetry filter of 3.8. It then describes the trial (3.3), the evidence file (3.4), the labels (3.5), the exit status (3.6) and the rehearsal (3.7), citing this plan by path and revision on the plan branch. `c14-smoke-workflow` adds the "Workflow" section (3C.3).
 
 ## 3C. External contracts of `c14-smoke-workflow`
 
@@ -339,6 +353,39 @@ The gate. `require-rehearsal` reads `PARCHWELL_SCENARIO` (`phase.py` line 1837),
 ### 3C.3 Documentation
 
 `docs/operations/c14-fencing-smoke.md` gains "Workflow": the file, its one input, the guard, the rehearsal gate step and what an operator must do (dispatch `scenario-rehearsal.yml` with C14 on `main` and wait for `success` before dispatching the smoke on the same commit), the shared concurrency group, the sweeper's `WORKFLOWS` entry, and that only a merged workflow on `main` is dispatched, under a `## Decision` with Hari's thumbs-up (Q3). `docs/operations/rehearsal.md` line 108 ("The workflow"): `(`C01`, `C03`, `C10`, `C04`, `C02` or `C07`)` becomes `(`C01`, `C03`, `C10`, `C04`, `C02`, `C07` or `C14`)`. "The gate" gains one paragraph: the C14 fencing smoke workflow runs the same gate as a step of its `smoke` job with `PARCHWELL_SCENARIO` `C14`; the scenario list "C18, C06, B04, B10 and the other scenarios are not gated" is unchanged in meaning, and C14's gate is described.
+
+## 3D. External contracts of `c14-smoke-quiet-read`
+
+Cited at `40b1d72e3df4807ecaf045ec8a9ee879169565d2`.
+
+Today. `Smoke.quiet_check` (`infra/scripts/phase/c14_fencing_smoke.py` lines 364 to 373) discards the failure that `read_record` returns (line 368, `_, members = ...`). `read_record` of the C06 module returns `(failure, members)`, failure one of None, `list_failed`, `download_failed` or `row_invalid` (`c06_static_smoke.py` lines 542 to 547). On `list_failed` it returns no member (lines 553 to 560); on `download_failed` or `row_invalid` it stops reading at that member, so later members' rows are unread (lines 573 to 580). An unread member gives no row to the rebalance test, so the test passes, the overlap is applied, and the evidence records nothing about it ([comment 7563801701](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7563801701) point 1).
+
+### 3D.1 Module
+
+`c14_fencing_smoke.py`:
+- `TRIAL_SHAPE` gains the leaf key `pre_overlap_check`; a module constant `PRE_OVERLAP_CHECKS = ("passed", "rebalanced", "list_failed", "download_failed", "row_invalid")` holds its values.
+- `quiet_check` keeps the read's failure and sets `context.trial["pre_overlap_check"]` as 3.3 step 4 states: first the rebalance test on the rows read (unchanged: `rebalanced` and return `rebalanced_before_overlap`); else the failure when it is not None; else `passed`. In every case except `rebalanced` it returns None, so the stage loop goes on to `first_running`. The poll's timing, its tag (`<subject job>-pre`) and every other step are unchanged.
+- `closed()` writes `pre_overlap_check` as null when its saved value is not in `PRE_OVERLAP_CHECKS`, as it does for `fenced` (lines 261 to 282). Decision 7565757519 point 2 is unchanged: `closed()` gains no guard for a non-dict `members`.
+- `fenced_label` rule 1 (lines 163 to 168) gains `or trial.get("pre_overlap_check") != "passed"`. No other label changes. `survivor_holds_first_partitions` is then null, because it is set only for `first` or `second` (lines 108 to 118). `exit_status` is unchanged, so such a trial makes `run` exit 1 (3.6).
+- `schema_version` stays 1. No evidence file of this dialect has been written by a dispatch or a rehearsal workflow run: no `c14-fencing-smoke.yml` exists on `main`, `scenario-rehearsal.yml` offers no C14 (its `scenario` options, lines 11 to 17), and pull request 850 records that its local rehearsal was not run ([completion 7565456840](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7565456840), "Not run here").
+- The module docstring and the comment of `quiet_check` name revision 3 of this plan.
+
+Why this rule (decision 7565757519 point 1 leaves the rule to this revision). The pre-overlap poll is a gate that Hari approved as part of Q1: a rebalance before the overlap makes the trial not count. A failed read leaves that gate unknown. Three rules were weighed:
+- Chosen: record the failure, apply the overlap, and make `fenced` `undetermined`. A trial whose gate is unknown never yields a determined label, which keeps the gate's approved meaning; every observation, member and label value is still written, so Hari can read what happened; the protocol sequence and every bound are unchanged.
+- Stop the trial as `not_attempted` with a new reason, and apply no overlap. Same effect on the exit status and on 3.9 (the trial changes nothing), but the observation is lost. Rejected.
+- Record the failure, keep `fenced` as computed, and null only `witness_rebalanced` and `survivor_holds_first_partitions`, the two labels that compare against the readiness rows. Fewer wasted trials, but it changes what an unknown gate means, which the standing decision's point 3 ("gate meaning") keeps for Hari. Not chosen.
+
+Cost of the chosen rule: a transient storage read failure at the pre-overlap poll makes that trial `undetermined`, and the dispatch then ends under Q3's exhaustion action (3.9: "nothing changes"; hand off to Hari). No measurement says how often a single record read fails; the C06 and C07 runs read records the same way, and I have not counted their failed reads.
+
+### 3D.2 Operations page
+
+`docs/operations/c14-fencing-smoke.md`, at `40b1d72e`:
+- The plan citation (line 7) names revision 3 and the commit that the approved plan comment names, in place of revision 2 and `40fa62c3...`; the approval link gains the approval of revision 3.
+- "Trials and bounds" step 4 (line 20) gains, after its sentence: "Otherwise the trial records `pre_overlap_check`: `passed`, or the failure of that read (`list_failed`, `download_failed` or `row_invalid`). A failed read is not retried and does not stop the trial, but the trial's `fenced` label is then `undetermined`." The sentence on `rebalanced_before_overlap` gains "and `pre_overlap_check` `rebalanced`".
+- "Evidence file" (line 31) names `pre_overlap_check` among the trial's keys, with its five values and null when step 4 did not run.
+- "Labels", the `fenced` bullet (line 41): the first `undetermined` condition list gains "or the pre-overlap read failed (`pre_overlap_check` not `passed`)".
+
+No other line changes.
 
 ## 4. Requirements
 
@@ -376,14 +423,23 @@ The gate. `require-rehearsal` reads `PARCHWELL_SCENARIO` (`phase.py` line 1837),
 - R3-6. WHEN `scenario-rehearsal.yml` is read, THEN its options are `C01, C03, C10, C04, C02, C07, C14` and nothing else in it changed.
 - R3-7. WHEN `require-rehearsal` runs with `PARCHWELL_SCENARIO=C14`, THEN it passes only on a run titled `Rehearsal C14`.
 
+### 4D. `c14-smoke-quiet-read`
+
+- RQ-1. WHEN the pre-overlap poll's read returns `list_failed`, `download_failed` or `row_invalid`, and no row it read is a `partition_event` after its member's readiness row, THEN the trial records `pre_overlap_check` equal to that failure, steps 5 to 9 run as for a passed check (the overlap Job is applied), the trial is `observed`, and its `fenced` is `undetermined`.
+- RQ-2. WHEN the read returns no failure and no such row, THEN `pre_overlap_check` is `passed` and every other value is as before this pull request.
+- RQ-3. WHEN a row the read returned is such a row, with or without a failure, THEN the trial is `not_attempted` with `rebalanced_before_overlap`, `pre_overlap_check` is `rebalanced`, and no overlap Job is applied.
+- RQ-4. WHEN a trial ends before step 4, THEN its `pre_overlap_check` is null.
+- RQ-5. WHEN `collect` writes the file, THEN every trial object holds `pre_overlap_check`, keys sorted, with a value of `PRE_OVERLAP_CHECKS` or null; a saved value outside them is written as null.
+- RQ-6. WHEN any trial has `pre_overlap_check` not `passed` and is `observed`, THEN `run` exits 1 (through `fenced` `undetermined`, 3.6).
+
 ## 5. Invariants and safety rules
 
-- No pull request dispatches a workflow. The smoke and its rehearsal are dispatched after pull request 3 merges, only as Q3 decides.
+- No pull request dispatches a workflow. The smoke and its rehearsal are dispatched after `c14-smoke-workflow` merges, which is after `c14-smoke-quiet-read` merges, only as Q3 decides.
 - At most two subject instances run at once in a trial (ADR-022 Amendment 2 "Overlap"); the overlap Job is applied only after step 5 confirms the first runs.
 - Each trial deletes and confirms its three Jobs before the next trial starts; a failed delete stops every later trial.
 - No secret, token, connection string, tenant or subscription ID, consumer-error reason text, log line or member ID enters the evidence file (hard safety rule 7).
 - The scientific C06 path does not change: `consumer_repeat.py` renders `consumer-overlap` for C07 only, `scenario.yml` is unchanged, and the schema still rejects `consumer-overlap` for C06 C0.
-- Standing fixture rule (plan-pr skill "Plan rules" 2), for pull request 1's extended checks and any existing test that a change of this plan rejects: the implementer does exactly one of (a) change the fixture so it passes, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keep the input and change the expected values to exactly what the plan's checks produce. No case is removed, no assertion loosened and no check changed beyond this plan. The implementation notes list each change with the check that forces it; the cold review and Codex review check each. One change is planned: `test_rehearsal.py` line 890 loops `phase.SCENARIOS[scenario]` for every `rehearsal.SUPPORTED` scenario, which raises `KeyError` for C14; the loop takes C14's configurations from the runner (`['C1']`, rendered as C06 C1) and keeps every assertion for the other six.
+- Standing fixture rule (plan-pr skill "Plan rules" 2), for pull request 1's extended checks and any existing test that a change of this plan rejects: the implementer does exactly one of (a) change the fixture so it passes, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keep the input and change the expected values to exactly what the plan's checks produce. No case is removed, no assertion loosened and no check changed beyond this plan. The implementation notes list each change with the check that forces it; the cold review and Codex review check each. One change is planned: `test_rehearsal.py` line 890 loops `phase.SCENARIOS[scenario]` for every `rehearsal.SUPPORTED` scenario, which raises `KeyError` for C14; the loop takes C14's configurations from the runner (`['C1']`, rendered as C06 C1) and keeps every assertion for the other six. A second planned change (`c14-smoke-quiet-read`): the `built()` helper of `test_c14_fencing_smoke.py` (line 642 at `40b1d72e`) gains the default `pre_overlap_check='passed'`, rule (a), so the existing `ClassifyTests` keep their expected labels under the extended rule 1.
 
 ## 6. Test map
 
@@ -391,6 +447,7 @@ The gate. `require-rehearsal` reads `PARCHWELL_SCENARIO` (`phase.py` line 1837),
 
 - T1-1 (R1-1, R1-2), `ConsumerProcessingWorkerTests.cs`, a new theory beside the C07 overlap theory, with a phase parameter, run ID `c14f-1-1`: (`C06`, `C1`, `subject`, `c14f-1-1-c1-r2-consumer-overlap`, pod `c14f-1-1-c1-r2-consumer-overlap-abcde`) passes; (`C06`, `C0`, `subject`, `c14f-1-1-c0-r2-consumer-overlap`, `...-abcde`) throws `consumer_identity_invalid`; (`C06`, `C1`, `witness`, `c14f-1-1-c1-r2-consumer-overlap`, `...-abcde`) throws; (`C06`, `C1`, `subject`, `c14f-1-1-c1-r2-consumer-overlap`, pod `c14f-1-1-c1-r2-consumer-subject-abcde`) throws; (`C06`, `C1`, `subject`, `c14f-1-1-c1-r2-consumer-subject`, `...-consumer-subject-abcde`) passes. The existing C07 theory (lines 63 to 72) is unchanged and passes.
 - T1-2 (R1-3), `test_consumer_chart.py`: `member_cases` also yields `case('C06', 'C1', 'consumer-overlap', repeat)` for repeats 1 and 5; a new `c06_overlap_render(directory)` asserts, for C06 C1, what `c07_overlap_render` asserts for C07 (lines 410 to 422).
+- P2-1 of check 7548749738 (approval 7560970533 A4): `test_consumer_chart.py` `main()`, line 451: `assert len(members) == 56 and len(verifiers) == 28` becomes `assert len(members) == 58 and len(verifiers) == 28`, under the standing fixture rule. Merged in #848.
 - T1-3 (R1-4): the bad cases keep `case('C06', 'C0', 'consumer-overlap')` (line 375's loop, unchanged) and gain `case('C06', 'C1', 'consumer-overlap')` with `OVERLAP_VALUES` set, and `case('C04', 'C1', 'consumer-overlap')`.
 
 ### 6.2 `c14-smoke-script`
@@ -410,7 +467,9 @@ The gate. `require-rehearsal` reads `PARCHWELL_SCENARIO` (`phase.py` line 1837),
 
 `test_rehearsal.py`:
 - T2-12 (R2-13): a `ScriptedRehearsal` for `C14` with a fake smoke whose `run` and `collect` return 0 and whose evidence file holds three `first` trials writes `{"configuration": "C1", "outcome": "counted", "verify_wait": null, "root_status": null, "consumer_status": null, "reasons": ["first", "first", "first"]}` and `result` `pass`; with `run` returning 1 and one trial `not_attempted` with `readiness_not_observed`, the entry is `not_counted` with that reason as `not_attempted:readiness_not_observed`, and `result` `fail`.
-- T2-13 (R2-14): the real module, run against `rehearsal.Emulator` with scripted hosts, records no unsupported command for one trial (the helm render test at lines 879 to 900 extended to C14's three modes).
+- T2-13 (R2-14), `test_rehearsal.py`, two parts (check 7548749738 finding 3; approval 7560970533 A3). (a) `test_rehearsal_jobs_render_with_pinned_helm` also renders, for `C14` (the phase inputs of scenario C06, configuration C1, that 3B.1 sets), exactly the modes `consumer-storage-check`, `consumer-subject`, `consumer-witness` and `consumer-overlap`; each render has `render_code` 0, a Job named `instance.mode_job(instance.read('phase.json'), mode, 1)`, and image worker `enrichment`. (b) `test_c14_smoke_commands_match_emulated_forms`: every argv that T2-3's scripted runner records for one successful trial is passed to `dispatch` of a `rehearsal.Emulator` subclass whose `helm_template`, `apply`, `wait_job`, `collect_job`, `delete_job`, `pods`, `logs` and `blob` return success without side effects; no argv returns 97 (`UNSUPPORTED_EXIT`).
+
+Pull request `c14-smoke-script` is merged (#850). Its completion ([7565456840](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7565456840)) records that T2-4's "at 119.9 s met" cannot hold, because the reused C06 readiness loop's last poll that can read the record is at about 110 s; `docs/operations/c14-fencing-smoke.md` step 2 states it. This revision does not re-plan that pull request.
 
 ### 6.3 `c14-smoke-workflow`
 
@@ -423,18 +482,28 @@ The gate. `require-rehearsal` reads `PARCHWELL_SCENARIO` (`phase.py` line 1837),
 - T3-7 (R3-7), `test_phase.py`: `test_c14_needs_a_rehearsal_titled_for_c14`, the C07 test's shape (lines 2516 to 2525) with C14: `'C14' in phase.REHEARSAL_GATED`; pass on `Rehearsal C14`; fail on `[]` and on `Rehearsal C07`; `unavailable` on a URL error.
 - `test_storage_readiness_workflow.py`: the map entry of 2.3 item 7.
 
+### 6.4 `c14-smoke-quiet-read`
+
+`test_c14_fencing_smoke.py`, at `40b1d72e`, with the existing `SmokeFake`, `World` and fake clock. "Patched" means `c14.Smoke.read_record` wrapped as in `test_the_final_listing_failure_keeps_what_the_earlier_steps_recorded` (lines 541 to 555), acting only on the tag that ends `-pre`.
+- TQ-1 (RQ-1, RQ-6): for each failure `list_failed`, `download_failed` and `row_invalid`, the patched pre-overlap read returns that failure with the members the real read returned, which hold no row after a readiness row; `world.first_fatal = 5`. Each trial is `('observed', <failure>, 'undetermined')` as `(outcome, pre_overlap_check, fenced)`; every trial applies its overlap Job (`self.applied()` holds `-r1-`, `-r2-` and `-r3-` overlap Jobs); `first_fatal` is true; `survivor_holds_first_partitions` is null; `run` exits 1.
+- TQ-2 (RQ-2): `test_the_record_of_an_observed_trial` (line 417) also asserts `pre_overlap_check` `passed`; its other assertions are unchanged.
+- TQ-3 (RQ-3): `test_a_rebalance_before_the_overlap_stops_the_trial` (line 462) also asserts `pre_overlap_check` `rebalanced` for each trial. A new case: the world of that test with the patched read returning `download_failed` and the members the real read returned (which hold the revoked witness row): each trial is `('not_attempted', 'rebalanced_before_overlap', 'rebalanced')` and no overlap Job is applied.
+- TQ-4 (RQ-4): `test_readiness_timeout_deletes_both_jobs_and_applies_no_overlap` (line 453) also asserts `pre_overlap_check` null for each trial.
+- TQ-5 (RQ-5): `TRIAL_KEYS` (line 37) gains `'pre_overlap_check'` between `'overlap_to_first_fatal_seen_seconds'` and `'readiness'`; `test_the_evidence_file_has_the_keys_of_the_plan_sorted` then checks it. `test_an_extra_key_a_reason_text_and_an_unknown_label_are_not_copied` (line 777) also saves `pre_overlap_check` `'maybe'` and asserts null in the file.
+- TQ-6 (RQ-1, 3.5 rule 1), `ClassifyTests`: `test_rule_1_each_condition_makes_the_trial_undetermined_even_with_a_fatal_row` gains the cases `'a failed pre-overlap read': {'pre_overlap_check': 'list_failed'}` and `'no pre-overlap read recorded': {'pre_overlap_check': None}`, each `undetermined`; `built()` gains the default `pre_overlap_check='passed'` (section 5), so `test_a_trial_with_one_fatal_first_instance_is_first` still gives `first`.
+
 ## 7. Deployment assumptions
 
-How evidence was taken: the C06 smokes and the C06 run ran on fresh connections; the smokes were idle. This smoke is idle too (no producer), on fresh connections.
-- D1. Three consumer pods (the witness and two subject instances, each requesting 500m CPU and 1Gi, `_consumer.tpl` resources) schedule together on the single `workload` node. Evidence, a live-fact read (docs/agents/factory-planning.md "Live facts"): the newest completed `scenario.yml` run, 48003688179 (C02, created 2026-12-08, `success`), artifact 16150633538 (`c02-C1-pods-48003688179-1`), downloaded through the REST API and read 2026-12-09. In repeat 1, `c02-...-c1-r1-consumer-subject/pods.stop.json` shows the subject pod (requests 500m CPU, 1Gi, started 08:32:04 UTC), `c02-...-c1-r1-consumer-witness/pods.json` the witness pod (500m, 1Gi, started 08:32:05) and `c02-...-c1-r1-start-line/pods.json` the start-line pod (1 CPU, 2Gi, container 08:32:19 to 08:32:26), all on node `aks-workload-29100019-vmss00001s`. `infra/cluster/aks.tf` lines 43 to 45 make `workload` one `Standard_D4ds_v5` node with autoscaling off. So that node held 2 CPU and 4Gi of requests at once in a completed run, against 1.5 CPU and 3Gi for this smoke's three consumer pods. That the scheduler places the three pods follows from the requests (inference: no run has scheduled three consumer pods). The earlier read of the C07 run 48279696553 (`status` `waiting`, no artifacts, 2026-12-09) shows nothing. If a pod does not schedule, the overlap is never registered and the trial is `undetermined` (`member_count` 2), and the control session hands off under Q3's exhaustion action.
-- D2. The borrowed group shape (C06 C1: subject `session.timeout.ms` 120000, witness baseline, every member `debug` `cgrp`, idle) gives the same fencing behaviour as the C14 C1 configuration, which is not yet designed. Evidence: none; inference. The C14 plan states what it reuses. Open question Q2.
+How evidence was taken: the C06 smokes and the C06 run ran on fresh connections; the smokes were idle. This smoke is idle too (no producer), on fresh connections. `c14-smoke-quiet-read` adds no deployment assumption: it changes how one record read's result is recorded and labelled, and its tests cover each failure value offline (6.4).
+- D1. Three consumer pods (the witness and two subject instances, each requesting 500m CPU and 1Gi, `_consumer.tpl` resources) schedule together on the single `workload` node. Evidence, a live-fact read (docs/agents/factory-planning.md "Live facts"): the newest completed `scenario.yml` run, 48003688179 (C02, created 2026-12-08, `success`), artifact 16150633538 (`c02-C1-pods-48003688179-1`), downloaded through the REST API and read 2026-12-09. In repeat 1, `c02-...-c1-r1-consumer-subject/pods.stop.json` shows the subject pod (requests 500m CPU, 1Gi, started 08:32:04 UTC), `c02-...-c1-r1-consumer-witness/pods.json` the witness pod (500m, 1Gi, started 08:32:05) and `c02-...-c1-r1-start-line/pods.json` the start-line pod (1 CPU, 2Gi, container 08:32:19 to 08:32:26), all on node `aks-workload-29100019-vmss00001s`. `infra/cluster/aks.tf` lines 43 to 45 make `workload` one `Standard_D4ds_v5` node with autoscaling off. So that node held 2 CPU and 4Gi of requests at once in a completed run, against 1.5 CPU and 3Gi for this smoke's three consumer pods. That the scheduler places the three pods follows from the requests (inference: no run has scheduled three consumer pods). The earlier read of the C07 run 48279696553 (`status` `waiting`, no artifacts, 2026-12-09) shows nothing. If a pod does not schedule, the overlap is never registered and the trial is `undetermined` (`member_count` 2), and the control session hands off under Q3's exhaustion action. Accepted by name in [approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533) Q2 ("D1 is accepted by name as well").
+- D2. The borrowed group shape (C06 C1: subject `session.timeout.ms` 120000, witness baseline, every member `debug` `cgrp`, idle) gives the same fencing behaviour as the C14 C1 configuration, which is not yet designed. Evidence: none; inference. The C14 plan states what it reuses. Accepted by name in approval 7560970533 Q2 (c).
 
 ## 8. Acceptance commands
 
-- A1 (`c14-smoke-overlap`): `./scripts/verify-dotnet.sh --project Parchwell.Enrichment.Tests`, cited as a partial run (docs/agents/pull-requests.md "Verification gates" step 1); `python3 -m pytest charts/parchwell/tests -q`; `npm run check:docs`.
-- A2 (`c14-smoke-script`, `c14-smoke-workflow`): `python3 -m pytest infra/scripts/phase/tests infra/scripts/tests -q`; `bash infra/scripts/lifecycle/check-offline.sh`; `npm run check:docs`.
-- A3 (each): `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base BASE_SHA --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` prints `"status": "qualified"`; recorded in the implementation notes. A target re-measurement or renewal requirement is a stop (section 13).
-- A4 (`c14-smoke-script`): a local `PARCHWELL_SCENARIO=C14 python3 infra/scripts/phase/phase.py rehearse` on the pull request head, where Docker is available, exits 0 with the C1 entry `counted`; its report is summarized in the implementation notes. Where Docker is not available, the implementer records that, and the first `Rehearsal C14` dispatch (Q3) is the first such run.
+- A1 (`c14-smoke-overlap`): `./scripts/verify-dotnet.sh --project Parchwell.Enrichment.Tests`, cited as a partial run (docs/agents/pull-requests.md "Verification gates" step 1); `bash charts/parchwell/tests/check.sh`, with `PARCHWELL_TOOLS_DIRECTORY` set to a directory installed by `bash infra/scripts/lifecycle/install-tools.sh <directory> ci` (the script the required `Lifecycle verification` check runs through `check-offline.sh` line 205); it ends with the line `consumer chart acceptance passed: ...` (check 7548749738 finding 1; approval 7560970533 A1); `npm run check:docs`.
+- A2 (`c14-smoke-script`, `c14-smoke-quiet-read`, `c14-smoke-workflow`): `python3 -m pytest infra/scripts/phase/tests infra/scripts/tests -q`; `bash infra/scripts/lifecycle/check-offline.sh`; `npm run check:docs`.
+- A3 (each): `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base BASE_SHA --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` prints `"status": "not_applicable"` (no C5 input changes; `c5_runtime.py` lines 4493 to 4506 at the base commit; check 7548749738 finding 2, approval 7560970533 A2); recorded in the implementation notes. A target re-measurement or renewal requirement is a stop (section 13).
+- A4 (`c14-smoke-script`): a local `PARCHWELL_SCENARIO=C14 python3 infra/scripts/phase/phase.py rehearse` on the pull request head, where Docker is available, exits 0 with the C1 entry `counted`; its report is summarized in the implementation notes. Where Docker is not available, the implementer records that, and the first `Rehearsal C14` dispatch (Q3) is the first such run. The same command, under the same condition, for `c14-smoke-quiet-read`: the C1 entry `counted`, with `reasons` holding no `undetermined` that comes from `pre_overlap_check`.
 - A5 (each): the hosted `.NET verification` check green on the final head.
 - A6 (each): `git diff --name-only <merge base>` lists only the files the pull request's part of section 2 allows; an ASCII scan of the changed text finds nothing outside ASCII.
 
@@ -451,9 +520,9 @@ Confirmed and inferred. Confirmed by a cited source: S1's symptom and recommenda
 
 ## 10. Plan-check answers
 
-- (a) Effort that scales with a number unknown at planning time: none in the build. Trials are 3, members 3 per trial, rows kept at most 64 per list, logs at most 1048576 bytes. Dispatches: one `Rehearsal C14` and one smoke after pull request 3 merges, each cap 1 (Q3), exhaustion action: hand off to Hari with the run link and the evidence. Cold-review rounds follow docs/agents/pull-requests.md rule 8's budget.
+- (a) Effort that scales with a number unknown at planning time: none in the build. Trials are 3, members 3 per trial, rows kept at most 64 per list, logs at most 1048576 bytes. Dispatches: one `Rehearsal C14` and one smoke after `c14-smoke-workflow` merges, each cap 1 (Q3, decided), exhaustion action: hand off to Hari with the run link and the evidence. Cold-review rounds follow docs/agents/pull-requests.md rule 8's budget.
 - (b) Stricter than the parent: no approved parent plan exists beyond the split entry and decisions. Against ADR-022 Amendment 2 "Overlap": step 5 requires a running container and no deletion timestamp, not only a running pod, as C07's overlap read does (c07-run 3C.2 O3); step 9 confirms every Job gone before the next trial, which the ADR does not require of a smoke.
-- (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: pull request 2 depends on pull request 1 (the C06 C1 overlap admission) and pull request 3 on pull request 2 (the module, the commands and the rehearsal support); each is built after its predecessor merges. D1 and D2 have no offline test.
+- (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: `c14-smoke-script` depended on `c14-smoke-overlap` (both merged); `c14-smoke-quiet-read` depends on `c14-smoke-script` (merged, #850: the module and its tests are on `main` at `40b1d72e`); `c14-smoke-workflow` depends on `c14-smoke-quiet-read` by the merge order of section 2, so the rehearsal and the smoke run the revised module. Each is built after its predecessor merges. D1 and D2 have no offline test.
 - (d) Routes the plan depends on, each read at the base commit:
   - The required `.NET verification` check with `c5_runtime.py check` (`.github/workflows/dotnet-verification.yml`): no C5 input changes in any pull request (2.1; A3).
   - The worker's identity check (`ConsumerProcessingOptions.cs` lines 26 to 35): rejects a C06 overlap Job name today; changed by 3A.1, tested by T1-1.
@@ -467,28 +536,31 @@ Confirmed and inferred. Confirmed by a cited source: S1's symptom and recommenda
   - The `parchwell-scenarios` environment admits only `main` (ADR-023; AGENTS.md hard safety rule 8): the guard and the dispatch rule match.
   - The `.NET verification` step "Check Azure workflow triggers" (`scripts/azure-trigger-gate.py` lines 17 and 286 to 296): fails only a workflow with an Azure marker that also has a `pull_request`, `pull_request_target` or `merge_group` trigger; the new workflow has `workflow_dispatch` only, so it passes.
   - The required `Lifecycle verification` check (docs/agents/factory-implementation.md line 36): runs `infra/scripts/tests` by unittest discovery, which includes the phase tests through `infra/scripts/tests/test_phase_bridge.py`, `check-offline.sh` (changed by 2.3 item 6) and `charts/parchwell/tests/check.sh` (which runs `test_consumer_chart.py`); these accept the change once the planned edits and tests land, and the fixture and stop rules cover a rejection.
+  - For `c14-smoke-quiet-read`, read at `40b1d72e`: the required `Lifecycle verification` check runs the phase tests, `test_c14_fencing_smoke.py` included, through `infra/scripts/tests/test_phase_bridge.py`; the changed and new cases of 6.4 are its evidence, and the fixture rule of section 5 covers `built()`. The `.NET verification` step "Qualify verifier mutation runtime" returns `not_applicable` (A3). The rehearsal runner reads only `outcome`, `reason` and `fenced` of each trial (`rehearsal.py` lines 815 to 822), so the added key changes no rehearsal report shape; a trial with a failed pre-overlap read reports `undetermined` there and the C1 entry is `not_counted`, as for any `undetermined` trial (3B.1). `c06_static_smoke.py` `read_record` is reused unchanged.
   - The verifier and the mutation routes: not on this plan's route; no verifier runs.
 
 ## 11. Open questions for Hari
 
-- Q1. Policy values and label rules (standing decision point 3: thresholds and time limits). Proposed: 3 trials; readiness cap 120 s after the witness apply; poll 5 s; wait 30 s after readiness before the overlap; observation cap 150 s after the overlap apply; settle 60 s after the first fatal row or end seen; deadline 330 s after the subject apply; job `timeout-minutes: 360` (as the C06 smoke); the `fenced` rules of 3.5 (fatal consumer-error row means fenced; `neither` only at `cap` with both running); the rehearsal counting rule of 3B.1 (counted when `run` and `collect` exit 0, whatever determined label Apache Kafka gives). Alternatives: fewer trials (1) at lower cost and less evidence of consistency; a longer cap (for example 300 s, which needs a shorter wait or another identity, because the first subject's 360000 ms window bounds the trial).
-- Q2. Borrowing the C06 C1 identity. (a) Admitting `consumer-overlap` for C06 C1 in the worker and chart (3A), a harness change to a scenario whose verdict is published, used by the smoke only. (b) The telemetry risk: the smoke's records in the persistent Application Insights carry `scenario_id` C06, filtered by run IDs that start `c14f-` (3.8); Hari accepted the same kind of risk by name for the C18 smoke borrowing C03 ([#613 decision 7237226936](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/613#issuecomment-7237226936) point 4). (c) D2, the transfer from the borrowed shape to C14 C1, accepted by name. Alternative: add a minimal `scenarios/C14/scenario.yaml` now with its own static membership and overlap; that fixes C14 C1 settings before the scenario plan exists and touches the scenario contract, reader, worker admission, chart lists and packaging (my estimate, 2026-12-09, from the C07 member pull request's file list: about 20 files more).
-- Q3. Dispatches (AGENTS.md hard safety rule 8; standing decision point 3). Proposed: after pull request 3 merges, one `scenario-rehearsal.yml` dispatch with C14 on `main`, then, once it concludes `success`, one `c14-fencing-smoke.yml` dispatch with `confirm_fencing_smoke` true on the same commit, both by the control session of #846. The smoke dispatch is recorded first in a `## Decision` carrying `Confirmation: thumbs-up required` and waits for Hari's thumbs-up (the issue body; decision 7547814561). Cap: one each; a failed or cancelled rehearsal may be dispatched once more on the same commit. Exhaustion: post the run link and the evidence on #846 and hand off to Hari.
-- Q4. The split into three pull requests (section 2): pull requests 1 and 2 touch no protected path and merge under the merge rule; pull request 3 is Hari's. Alternative: one pull request, all Hari-merged.
+None. Revision 2's four questions are answered by [approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533), which revision 3 keeps:
+- Q1, decided: the policy values and label rules of revision 2, as written (3 trials; readiness cap 120 s after the witness apply; poll 5 s; wait 30 s after readiness; observation cap 150 s after the overlap apply; settle 60 s; deadline 330 s after the subject apply; job `timeout-minutes: 360`; the `fenced` rules of 3.5; the rehearsal counting rule of 3B.1). Revision 3 adds one condition to `fenced` rule 1 under decision 7565757519 point 1, which leaves that rule to this revision (3D.1).
+- Q2, decided: borrow scenario C06 configuration C1: (a) admit `consumer-overlap` for C06 C1 only; (b) accept that the smoke telemetry carries `scenario_id` C06, filtered by run IDs that start `c14f-`; (c) D2 accepted by name; D1 accepted by name as well.
+- Q3, decided: after the last pull request (`c14-smoke-workflow`) merges, one `scenario-rehearsal.yml` dispatch with C14 on `main`, then one `c14-fencing-smoke.yml` dispatch on the same commit, by the control session of #846. Cap: one each, plus one re-dispatch of a failed or cancelled rehearsal on the same commit. Exhaustion: post the evidence on #846 and hand off to Hari. The smoke dispatch also waits for its own `## Decision` carrying Hari's thumbs-up, and follows the C07 `scenario.yml` run 48279696553, keeping the order C02, C07, C14. Revision 2 named that pull request "pull request 3"; in revision 3 it is the fourth by merge order and still the last, so the dispatches, their workflows, inputs and cap are unchanged.
+- Q4, decided: the split. `c14-smoke-overlap` and `c14-smoke-script` merge under the merge rule; `c14-smoke-workflow` goes to Hari. Revision 3 adds `c14-smoke-quiet-read` under decision 7565757519 point 1; it touches no protected path (no `.github/CODEOWNERS` entry with an owner matches its three files; `/docs/operations/` is listed without one), so it merges under the merge rule.
 
 ## 12. Deferred work
 
-- The smoke and rehearsal dispatches. On the C14 verdict path; execution only after pull request 3 merges, under Q3. Responsible: the control session of #846. Completion evidence: a successful `Rehearsal C14` run and a smoke run whose artifact holds `c14-fencing-smoke.json`, both on the same `main` commit. Gate it blocks: the C14 scenario plan's approval.
+- The smoke and rehearsal dispatches. On the C14 verdict path; execution only after `c14-smoke-workflow` merges (after `c14-smoke-quiet-read`), under Q3. Responsible: the control session of #846. Completion evidence: a successful `Rehearsal C14` run and a smoke run whose artifact holds `c14-fencing-smoke.json`, both on the same `main` commit. Gate it blocks: the C14 scenario plan's approval.
 - The C14 scenario plan (zombie role, fenced ending, verifier, scenario, expected outcome, mutation sizing). On the verdict path; planned after the smoke result, under 3.9. Responsible: a planning session on #846 started by the control session. It also decides whether `Rehearsal C14` then rehearses the scenario instead of the smoke, whether the smoke workflow stays, and whether the C06 C1 overlap admission of 3A is removed. Gate it blocks: every C14 scenario pull request.
 - The C07 `scenario.yml` run 48279696553: not this plan's work.
 
 ## 13. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan; when the predecessor pull request has not merged; when an existing offline check or test rejects a planned file in a way the standing fixture rule (section 5) does not cover, for example a check that refuses `actions: read` in a workflow other than `scenario.yml`; when the module needs a command form the emulator lacks and adding it would change an existing form; when A3 reports a mutation input change; or when any pull request would need to dispatch a workflow.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan; when the predecessor pull request has not merged; when an existing offline check or test rejects a planned file in a way the standing fixture rule (section 5) does not cover, for example a check that refuses `actions: read` in a workflow other than `scenario.yml`; when the module needs a command form the emulator lacks and adding it would change an existing form; when A3 reports a mutation input change; when `c14-smoke-quiet-read` would need to change `c06_static_smoke.py`, `rehearsal.py` or the rehearsal report shape; or when any pull request would need to dispatch a workflow.
 
 ## 14. Size estimate
 
 Estimates, 2026-12-09, by analogy with the C06 smoke's module and tests (`c06_static_smoke.py` 902 lines; `test_c06_static_smoke.py` about 1130 lines) and the C07 rehearsal pull request, not measured; size is reported, not enforced.
 - `c14-smoke-overlap`: 6 files, about 80 changed lines.
 - `c14-smoke-script`: 6 files, about 1800 changed lines (module about 650, its tests about 900, rehearsal runner and tests about 200, documentation about 100).
-- `c14-smoke-workflow`: 11 files, about 550 changed lines (workflow 280, its test about 150, the rest small).
+- `c14-smoke-quiet-read`: 3 files, about 120 changed lines (module about 20, tests about 85, operations page about 15).
+- `c14-smoke-workflow`: 12 files, about 552 changed lines (workflow 280, its test about 150, the rest small).
