@@ -434,7 +434,7 @@ class TrialTests(SmokeTestCase):
         self.assertEqual('settled', trial['observation']['end_reason'])
 
     def test_readiness_is_met_at_the_last_poll_and_not_after_it(self):
-        for ready, expected in ((116, 'observed'), (117, 'not_attempted')):  # polls run at 0, 5, ... 115 s; the witness is visible from ready - 1
+        for ready, expected in ((116, 'observed'), (117, 'not_attempted')):  # polls run at 0, 5, ... 115 s; the witness is visible from ready - 1. This fake replaces Phase.run, so it does not apply the live command deadline: live, Phase.run refuses every command with 5 s or less left, so the last effective poll is at 110 s
             with self.subTest(ready=ready):
                 self.world = World()
                 self.world.ready = ready
@@ -446,7 +446,7 @@ class TrialTests(SmokeTestCase):
                 self.assertEqual(expected, trial['outcome'])
                 if expected == 'not_attempted':
                     self.assertEqual('readiness_not_observed', trial['reason'])
-                    self.assertEqual(115, trial['readiness']['elapsed_seconds'])  # the last poll; the C06 smoke's loop stops 5 s before the cap
+                    self.assertEqual(115, trial['readiness']['elapsed_seconds'])  # the last poll the inherited C06 loop makes, 5 s before the cap
                     self.assertNotIn(self.job('consumer-overlap', 1), self.applied())
                     self.assertEqual([self.job('consumer-subject', 1), self.job('consumer-witness', 1)], self.job_deletes()[:2])
 
