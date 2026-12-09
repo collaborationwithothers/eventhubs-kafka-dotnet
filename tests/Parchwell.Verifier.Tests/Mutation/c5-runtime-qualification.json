@@ -259,7 +259,7 @@
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerJudgementTests.cs": "1e1d549b0d772e57aa0c3eea342ae40ec12b0ac3c50239c076ca5c4ea27b008b",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerMembershipTests.cs": "e8c6f1db046d51fd238fcbd14090e81cb57b6432bc2dae440978315c16ce7c3e",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerNumericBoundaryTests.cs": "e2947d57cea08d8cf59a1c3274869673dbbf2506436e45e8f858ab16dca9132e",
-    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7",
+    "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": "c02b668bd4458d252fe0e35188548d397fc6519cee56bd0db1f6f2a95b20ebbc",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRegistrationPathTests.cs": "475284527c17705e17ee53f53c698a625bbfcb68199fe13d8d40f9ce469d7fb7",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSnapshotBoundaryTests.cs": "0ce940f1d58a7069cfa48b2cf251b4c3f3bd4ebd912c282a5d23e7cbd6c06a43",
@@ -11950,9 +11950,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": {
             "basis": [
@@ -12839,9 +12840,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerStopEvidenceTests.cs": {
             "basis": [
@@ -13728,9 +13730,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": {
             "basis": [
@@ -14756,9 +14759,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": {
             "basis": [
@@ -15473,7 +15477,14 @@
     },
     "74ab0d17071b2fe2c1a44aff63202bec212a650f2187169c6102f34310bf4850": {
       "assessments": {
-        "shared_inputs": {},
+        "shared_inputs": {
+          "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
+            "basis": [
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+            ],
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
+          }
+        },
         "target_sources": {}
       },
       "shared_inputs": {
@@ -16245,9 +16256,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": {
             "basis": [
@@ -17607,9 +17619,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": {
             "basis": [
@@ -19353,9 +19366,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": {
             "basis": [
@@ -20710,9 +20724,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
-              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844.",
+              "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
             ],
-            "current_sha256": "d30e9cb5f057eb76c64f9040d38ce3e04128d6651725b6f0131ec388ccc9d6b7"
+            "current_sha256": "639317888de948591264e7cf6f85d67e0929cf2266d63ed7f396cc04803e6c5e"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerRecordNameTests.cs": {
             "basis": [
