@@ -1894,7 +1894,9 @@ def main(argv):
         smoke = {"prepare-c18-stop-smoke": ("c18_stop_smoke.py", "prepare"), "run-c18-stop-smoke": ("c18_stop_smoke.py", "run"),
                  "collect-c18-stop-smoke": ("c18_stop_smoke.py", "collect"),
                  "prepare-c06-static-smoke": ("c06_static_smoke.py", "prepare"), "run-c06-static-smoke": ("c06_static_smoke.py", "run"),
-                 "collect-c06-static-smoke": ("c06_static_smoke.py", "collect")}
+                 "collect-c06-static-smoke": ("c06_static_smoke.py", "collect"),
+                 "prepare-c14-fencing-smoke": ("c14_fencing_smoke.py", "prepare"), "run-c14-fencing-smoke": ("c14_fencing_smoke.py", "run"),
+                 "collect-c14-fencing-smoke": ("c14_fencing_smoke.py", "collect")}
         if len(argv) == 1 and argv[0] in smoke:
             file, function = smoke[argv[0]]
             source = Path(__file__).with_name(file)
