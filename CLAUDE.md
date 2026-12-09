@@ -6,7 +6,7 @@ Claude Code entry point. The first line imports AGENTS.md, which holds every too
 
 ## Model bindings
 
-Status: approved by Hari on 2026-10-12 (amendment history: [docs/agents/history.md](docs/agents/history.md#claudemd-amendment-and-tool-metadata-history)). Each workflow pins its model with `claude_args: --model <id>`.
+Status: approved by Hari on 2026-10-12 (amendment history: [docs/agents/history.md](docs/agents/history.md#claudemd-amendment-and-tool-metadata-history)). A workflow that runs Claude pins its model with `claude_args: --model <id>`; no workflow under `.github/workflows/` runs Claude yet.
 
 | Role | Model |
 |---|---|
@@ -27,7 +27,7 @@ A session started with `create_session` sets `model` to the identifier in this t
 
 ## Identity
 
-In hosted interactive sessions, Claude acts as `haripraghash-bot` (AGENTS.md "Implementer and reviewer") through the claude.ai GitHub connector. In GitHub Actions, Claude acts through the factory's GitHub App using `actions/create-github-app-token`. Branch names start with `claude/` and include the issue number.
+In hosted interactive sessions, Claude acts as `haripraghash-bot` (AGENTS.md "Implementer and reviewer") through the claude.ai GitHub connector. In GitHub Actions, once a workflow runs Claude, Claude acts through the factory's GitHub App using `actions/create-github-app-token`; no workflow uses it yet. Branch names start with `claude/` and include the issue number.
 
 ## Merging
 
