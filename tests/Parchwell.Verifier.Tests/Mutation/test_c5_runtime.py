@@ -7835,13 +7835,17 @@ class C06LedgerTests(unittest.TestCase):
 
     # V29
     def test_exact_runner_pair_exists_only_with_the_pin(self):
-        unset = mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', None)
-        with unset, mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
+        @contextlib.contextmanager
+        def unset():
+            with (mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', None),
+                  mock.patch.object(runtime, 'C07_RUNNER_EXECUTION_SHA256', None)):
+                yield
+        with unset(), mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
             self.assertEqual(runtime.EXACT_TIMING_PAIRS[runtime.RUNNER], runtime.exact_timing_pairs(runtime.RUNNER))
-        with unset, mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
+        with unset(), mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
             self.assertIn((runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64), runtime.exact_timing_pairs(runtime.RUNNER))
         # The C04 pin adds the S4-to-C04 and C06-to-C04 runner pairs, and only with the pin.
-        with unset, mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', 'b' * 64):
+        with unset(), mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', 'b' * 64):
             pairs = runtime.exact_timing_pairs(runtime.RUNNER)
             self.assertIn((runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'b' * 64), pairs)
             self.assertIn(('a' * 64, 'b' * 64), pairs)
@@ -7851,6 +7855,12 @@ class C06LedgerTests(unittest.TestCase):
             pairs = runtime.exact_timing_pairs(runtime.RUNNER)
             for earlier in (runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64, 'b' * 64):
                 self.assertIn((earlier, 'c' * 64), pairs)
+        # The C07 pin adds the S4-to-C07, C06-to-C07, C04-to-C07 and C02-to-C07 runner pairs, and only with the pin.
+        with (mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', 'b' * 64),
+              mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', 'c' * 64), mock.patch.object(runtime, 'C07_RUNNER_EXECUTION_SHA256', 'd' * 64)):
+            pairs = runtime.exact_timing_pairs(runtime.RUNNER)
+            for earlier in (runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64, 'b' * 64, 'c' * 64):
+                self.assertIn((earlier, 'd' * 64), pairs)
 
 
 class RenewalCitationsTests(unittest.TestCase):
@@ -7903,7 +7913,8 @@ class RenewalCitationsTests(unittest.TestCase):
                 'c06': True,
                 'head': head_sha,
                 'renewable_shared_input_citation_sets': [bridge_citations, c06_assessment_citations],
-                'runner_citations': [*all_runner_citations, 'items/806/plan-c02-run.md', 'issues/806#issuecomment-7463503844'],
+                'runner_citations': [*all_runner_citations, 'items/806/plan-c02-run.md', 'issues/806#issuecomment-7463503844',
+                                     'items/810/plan-c07-run.md', 'issues/810#issuecomment-7466001297'],
             }),
             (runtime.C06_S, {
                 'active_bridge': consumer_bridge,
