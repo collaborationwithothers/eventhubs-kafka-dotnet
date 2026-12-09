@@ -1,6 +1,6 @@
 # Factory: implementation rules
 
-This file holds the factory rules that implementing sessions and merges apply: standing approval, escalation and the ruleset; merge autonomy moved to [factory-merge-autonomy.md](factory-merge-autonomy.md). The rules every role shares stay in [factory.md](factory.md). Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
+This file holds the factory rules that implementing sessions and merges apply: standing approval, escalation and the ruleset; merge autonomy is in [factory-merge-autonomy.md](factory-merge-autonomy.md). The rules every role shares stay in [factory.md](factory.md). Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
 
 ## Standing approval
 

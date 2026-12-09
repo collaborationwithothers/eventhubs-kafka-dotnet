@@ -1,6 +1,6 @@
 # Factory: scenario, verdict, and mutation rules
 
-This file holds scenario evidence-pack, verdict, and mutation cohort rules moved from [factory.md](factory.md). Read it when planning, implementing, or reviewing work under `scenarios/`, `results/`, `verdict` pull requests, or mutation inputs. Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
+This file holds scenario evidence-pack, verdict, and mutation cohort rules. Read it when planning, implementing, or reviewing work under `scenarios/`, `results/`, `verdict` pull requests, or mutation inputs. Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
 
 ## Evidence pack
 

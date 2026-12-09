@@ -1,6 +1,6 @@
 # Factory: stacked pull requests
 
-This file holds the stacked pull-request protocol moved from [factory.md](factory.md). Read it only when a prompt includes `stacked` or when continuing a stacked branch under item 6 below. Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
+This file holds the stacked pull-request protocol. Read it only when a prompt includes `stacked` or when continuing a stacked branch under item 6 below. Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
 
 ## Stacked pull requests
 

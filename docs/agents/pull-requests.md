@@ -50,7 +50,7 @@ Apply the current authority, gates, commands, checkpoints and review budget thro
 
 ## Verification gates
 
-This section owns the order of the verification gates and what each one is. Other files cite it rather than restating it. The order originated in [decision 6847972415](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/440#issuecomment-6847972415) on issue #440. [Issue #711](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/711) removes the pre-PR local sandbox gate. The order is a governance choice; its saving is not measured.
+This section owns the order of the verification gates and what each one is. Other files cite it rather than restating it. The order is a governance choice; its saving is not measured.
 
 1. Focused tests. Run the tests that cover the change while the change is still moving. `./scripts/verify-dotnet.sh --tier fast` and `./scripts/verify-dotnet.sh --project <name>` are partial runs for this step, and are cited as partial runs.
 2. Cold review, under rule 8.

@@ -10,6 +10,9 @@ The #211 amendment to "Evidence pack" follows [the adopted S0 decisions](https:/
 
 The #224 amendment to "Evidence pack", for traced items, follows [#224 decision 5](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/224#issuecomment-6438353573). Hari's merge of its pull request records approval of this amendment.
 
+Pull requests "Verification gates" order: it originated in [decision 6847972415](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/440#issuecomment-6847972415) on issue #440. [Issue #711](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/711) removed the pre-PR local sandbox gate. Moved here from docs/agents/pull-requests.md for issue #849.
+
+Factory "Authority reads", refresh before a push: this implements #85, decision of 2026-10-20, decision 10 (https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/85#issuecomment-6284948629). Moved here from docs/agents/factory.md for issue #849.
 
 ## Hard safety rule 8: basis and decision history
 
