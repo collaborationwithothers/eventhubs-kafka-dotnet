@@ -8,7 +8,7 @@ The sequence, the bounds, the evidence file and the labels are set by plan c14-f
 
 ## Commands
 
-`phase.py` has three commands, each without an argument: `prepare-c14-fencing-smoke`, `run-c14-fencing-smoke` and `collect-c14-fencing-smoke`. `prepare` records scenario C06, phase C1 and configuration C1 with purpose `c14_fencing_smoke` and run kind `smoke`, so the run ID is `c14f-<run id>-<attempt>`. The enrichment image is built and passed, as for any C06 run. The workflow that calls them is added by a later pull request of the plan.
+`phase.py` has three commands, each without an argument: `prepare-c14-fencing-smoke`, `run-c14-fencing-smoke` and `collect-c14-fencing-smoke`. `prepare` records scenario C06, phase C1 and configuration C1 with purpose `c14_fencing_smoke` and run kind `smoke`, so the run ID is `c14f-<run id>-<attempt>`. The enrichment image is built and passed, as for any C06 run. The workflow that calls them is described under "Workflow" below.
 
 ## Trials and bounds
 
@@ -53,3 +53,14 @@ That a fatal consumer-error row means "fenced" is inference, not a measurement. 
 ## Offline checks
 
 `infra/scripts/phase/tests/test_c14_fencing_smoke.py` runs the module against stub commands and a fake clock, and `infra/scripts/phase/tests/test_rehearsal.py` covers the rehearsal of C14.
+
+## Workflow
+
+`.github/workflows/c14-fencing-smoke.yml` is the C06 static smoke workflow with the changes of plan c14-fencing-smoke section 3C.1. It triggers only on `workflow_dispatch`, with one input, `confirm_fencing_smoke`, a boolean that must be true. Its `smoke` job runs in the `parchwell-scenarios` environment, which admits only `main`.
+
+- Step `guard` fails before any Azure login unless the ref is `refs/heads/main`, `confirm_fencing_smoke` is true and the three Azure identifiers are UUIDs.
+- Step `rehearsal` follows `checkout` and precedes every step that installs a tool, logs in or applies infrastructure. It runs `python3 infra/scripts/phase/phase.py require-rehearsal` with `PARCHWELL_SCENARIO` set to `C14`, so it passes only when a `scenario-rehearsal.yml` run titled `Rehearsal C14` concluded `success` on the dispatched commit ([rehearsal](rehearsal.md), "The gate"). When it fails, no step that reaches Azure runs, and the `stop` job still stops the cluster, as after any other failure of `smoke`.
+- Steps `prepare`, `smoke_run` and `collect` run `prepare-c14-fencing-smoke`, `run-c14-fencing-smoke` and `collect-c14-fencing-smoke`, and the artifact `c14-fencing-smoke-<run id>-<attempt>` holds the `c14-fencing-smoke` directory.
+- The workflow shares the concurrency group `parchwell-ephemeral` with the other Azure workflows, and `dispatch-state.py` lists it in `WORKFLOWS`, so the sweeper counts a running smoke as an active dispatch.
+
+What an operator must do: after pull request 3 of the plan merges, dispatch `scenario-rehearsal.yml` with `C14` on `main` and wait for `success`. Then dispatch this workflow on the same commit. Only a merged workflow on `main` is dispatched, and the smoke dispatch needs its own `## Decision` with Hari's thumbs-up ([approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533), question 3).
