@@ -8,7 +8,7 @@ The sequence, the bounds, the evidence file and the labels are set by plan c14-f
 
 ## Commands
 
-`phase.py` has three commands, each without an argument: `prepare-c14-fencing-smoke`, `run-c14-fencing-smoke` and `collect-c14-fencing-smoke`. `prepare` records scenario C06, phase C1 and configuration C1 with purpose `c14_fencing_smoke` and run kind `smoke`, so the run ID is `c14f-<run id>-<attempt>`. The enrichment image is built and passed, as for any C06 run. The workflow that calls them is described under "Workflow" below.
+`phase.py` has three commands, each without an argument: `prepare-c14-fencing-smoke`, `run-c14-fencing-smoke` and `collect-c14-fencing-smoke`. `prepare` records scenario C06, phase C1 and configuration C1 with purpose `c14_fencing_smoke` and run kind `smoke`, so the run ID is `c14f-<run id>-<attempt>`. The enrichment image is built and passed, as for any C06 run. The workflow `.github/workflows/c14-fencing-smoke.yml` calls them ("Workflow" below).
 
 ## Trials and bounds
 
