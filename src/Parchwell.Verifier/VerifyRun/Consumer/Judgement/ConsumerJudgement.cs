@@ -22,11 +22,15 @@ internal static class ConsumerJudgement
         var invalid=new SortedSet<string>(StringComparer.Ordinal);string? incomplete=null;var diagnostics=request.Artifacts.Diagnostics.ToList();
         ConsumerMember[] members=request.Artifacts.Members.Where(m=>m.Registration is not null).ToArray();
         bool skip=false;bool stopScenario=request.Plan.ShutdownMode is not null;bool twoSubjects=request.Plan.SubjectInstances==2&&!request.Plan.RebalanceWindowMs.HasValue;
+        // C07 has C06's two subject instances, but the second is an overlap that starts while the first runs, and a cooperative C1 member's assigned rows add to its holding.
+        bool overlapScenario=ConsumerPlanValidation.IsOverlapScenario(request.ScenarioId);bool cooperative=Cooperative(request.Plan);
         // C04 has one to three subject instances, each ending at its own kill intent in C0; it has no stop and no successor.
         bool rebalance=request.Plan.RebalanceWindowMs.HasValue;bool severalSubjects=rebalance&&request.Plan.SubjectInstances>1;
         ConsumerMember? first=null,successor=null;ConsumerMember[] instances=[];bool instanceOrderTied=false;
         if(request.RootStatus!=VerifierResultStatus.CompleteValid){invalid.Add("producer_side_not_complete_valid");skip=true;}
         else if(request.Artifacts.Unavailable){incomplete="consumer_record_unavailable";skip=true;}
+        // ADR-022 Amendment 2, "Invalid run": a second instance that was never applied makes every later count of members wrong, so no later check runs.
+        else if(overlapScenario&&request.Plan.OverlapConfirmed!=true){invalid.Add("consumer_overlap_unconfirmed");skip=true;}
         else
         {
             int memberCount=rebalance?1+request.Plan.SubjectInstances:twoSubjects?3:2;
@@ -36,7 +40,7 @@ internal static class ConsumerJudgement
             if(!registrationShape||!registrationIdentity)skip=true;
             if(!skip)
             {
-                // With two subject instances the first is the one in the start snapshot; the other is the successor, which started later.
+                // With two subject instances the first is the one in the start snapshot; the other is the successor (C06) or the overlap instance (C07), which started later.
                 if(twoSubjects){first=FirstInstance(request,members);successor=first is null?null:members.Single(m=>m.Registration!.Role=="subject"&&!ReferenceEquals(m,first));}
                 // C04 instance 1 is the subject in the start snapshot; instances 2 to S follow in ascending registration time, and two of them registered at the same instant cannot be ordered.
                 if(rebalance)
@@ -132,8 +136,9 @@ internal static class ConsumerJudgement
             }
             block["counts"]=new {ProcessedOnce=once,ProcessedAgain=again,ProcessedAgainExtraRows=extra,CommittedNeverProcessed=never};
             if(request.Plan.SlowMessageMode is not null)block["membership"]=Membership(request,members);
-            if(request.Plan.KillCount is not null&&!rebalance)block["reassignment"]=Reassignment(members);
-            if(twoSubjects)SuccessorBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
+            if(request.Plan.KillCount is not null&&!rebalance)block["reassignment"]=Reassignment(members,cooperative);
+            if(twoSubjects&&overlapScenario)OverlapBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
+            else if(twoSubjects)SuccessorBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
             else if(stopScenario)StopBlock(block,request,members);
             if(request.Plan.KillCount is not null&&request.ScenarioId=="C10")block["subject_commit_coverage"]=SubjectCommitCoverage(request,members);
             if(rebalance)RebalanceBlock(block,request,members,instances);
@@ -151,11 +156,23 @@ internal static class ConsumerJudgement
                 {invalid.Add("consumer_configuration_mismatch");diagnostics.Add(new("consumer_configuration_mismatch",r.InstanceId,member.Prefix,Field:key,Detail:"effective setting differs"));}
         }
     }
-    internal static IReadOnlySet<int> Held(ConsumerMember member,long sequence)
+    /// <summary>
+    /// The partitions a member holds after its partition-event rows up to <paramref name="sequence"/>. Under eager assignment an <c>assigned</c> row is the whole holding and replaces it; under
+    /// <c>cooperative-sticky</c> it is incremental and adds to it (ADR-022 Amendment 2, "Holdings"). <c>revoked</c> and <c>lost</c> rows remove their partitions in both.
+    /// </summary>
+    internal static IReadOnlySet<int> Held(ConsumerMember member,long sequence,bool cooperative)=>Replay(member.Rows.Where(r=>r.Kind=="partition_event"&&r.RowSequence<=sequence),cooperative);
+    private static HashSet<int> Replay(IEnumerable<ConsumerRow> events,bool cooperative)
     {
-        var held=new HashSet<int>();foreach(ConsumerRow row in member.Rows.Where(r=>r.Kind=="partition_event"&&r.RowSequence<=sequence).OrderBy(r=>r.RowSequence))
-            if(row.Event=="assigned")held=new HashSet<int>(row.Partitions??[]);else held.ExceptWith(row.Partitions??[]);return held;
+        var held=new HashSet<int>();foreach(ConsumerRow row in events.OrderBy(r=>r.RowSequence))held=Apply(held,row,cooperative);return held;
     }
+    private static HashSet<int> Apply(HashSet<int> held,ConsumerRow row,bool cooperative)
+    {
+        if(row.Event!="assigned"){held.ExceptWith(row.Partitions??[]);return held;}
+        if(cooperative){held.UnionWith(row.Partitions??[]);return held;}
+        return new HashSet<int>(row.Partitions??[]);
+    }
+    /// <summary>True when the configuration's effective <c>partition.assignment.strategy</c> is <c>cooperative-sticky</c>, which is the only value C07 sets.</summary>
+    private static bool Cooperative(ConsumerVerificationPlan plan)=>plan.SubjectSettings.TryGetValue("partition.assignment.strategy",out string? strategy)&&strategy=="cooperative-sticky";
     private static bool ValidStart(ConsumerJudgementRequest request,IReadOnlyList<ConsumerMember> members)
     {
         ConsumerStartSnapshot? snapshot=request.Snapshot;if(snapshot is null||snapshot.GroupId!=request.GroupId||snapshot.Members.Count!=2||!snapshot.Members.Select(m=>m.InstanceId).Order(StringComparer.Ordinal).SequenceEqual(members.Select(m=>m.Registration!.InstanceId).Order(StringComparer.Ordinal)))return false;
@@ -164,7 +181,8 @@ internal static class ConsumerJudgement
             ConsumerSnapshotMember s=snapshot.Members.Single(m=>m.InstanceId==member.Registration!.InstanceId);
             if(s.Role!=member.Registration!.Role||!member.Rows.Any(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&r.RowSequence<=s.FirstReadLastRowSequence)||member.Rows.Any(r=>r.Kind=="partition_event"&&r.RowSequence>s.FirstReadLastRowSequence&&r.RowSequence<=s.SecondReadLastRowSequence))return false;
         }
-        return request.Window.Partitions.All(p=>members.Count(m=>Held(m,snapshot.Members.Single(s=>s.InstanceId==m.Registration!.InstanceId).FirstReadLastRowSequence).Contains(p.Partition))==1);
+        bool cooperative=Cooperative(request.Plan);
+        return request.Window.Partitions.All(p=>members.Count(m=>Held(m,snapshot.Members.Single(s=>s.InstanceId==m.Registration!.InstanceId).FirstReadLastRowSequence,cooperative).Contains(p.Partition))==1);
     }
     /// <summary>
     /// The per-repeat membership observation of a scenario whose subject processes one slow message. Only rows before boundary B count,
@@ -223,7 +241,7 @@ internal static class ConsumerJudgement
     {
         ConsumerMember subject=members.Single(m=>m.Registration!.Role=="subject"),witness=members.Single(m=>m.Registration!.Role=="witness");
         ConsumerRow stop=subject.Rows.Single(r=>r.Kind=="stop_observed");ConsumerStopReceipt receipt=subject.StopReceipt!;
-        block["reassignment"]=StopReassignment(subject,witness,stop);
+        block["reassignment"]=StopReassignment(subject,witness,stop,Cooperative(request.Plan));
         bool sameUid=request.SubjectPodUid is not null&&string.Equals(request.SubjectPodUid,subject.Registration!.PodUid,StringComparison.Ordinal);
         block["shutdown_margin"]=new{receipt.ShutdownOutcome,ReceiptMicroseconds=FloorMicroseconds(receipt.ReceiptWrittenUtc-stop.Time),
             ProcessEndMicroseconds=sameUid&&request.SubjectProcessEndUtc is DateTimeOffset end?(long?)FloorMicroseconds(end-stop.Time):null};
@@ -234,7 +252,7 @@ internal static class ConsumerJudgement
         if(request.ScenarioId=="C02")
         {
             block["steady_run"]=SteadyRun(request,subject,witness,stop);
-            block["witness_rejoin"]=WitnessRejoin(subject,witness,stop);
+            block["witness_rejoin"]=WitnessRejoin(subject,witness,stop,Cooperative(request.Plan));
         }
     }
     /// <summary>
@@ -256,12 +274,12 @@ internal static class ConsumerJudgement
     /// C02 only. What the witness saw between the subject's stop and its takeover: when it first revoked or lost its assignment (D, which may not exist), and the error codes its commit
     /// callbacks returned before D and after it, up to the takeover row A. The two windows keep a commit result that reaches the record after D (the plan, 3D.3, "Why two kinds and two windows").
     /// </summary>
-    private static object WitnessRejoin(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop)
+    private static object WitnessRejoin(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop,bool cooperative)
     {
         static object Unavailable(string reason)=>new{DetectionMicroseconds=(long?)null,DetectionEvent=(string?)null,CommitRowsToDetection=(long?)null,CommitErrorCodesToDetection=(long[]?)null,
             CommitRowsAfterDetection=(long?)null,CommitErrorCodesAfterDetection=(long[]?)null,UnavailableReason=(string?)reason};
         if(subject.Registration!.NodeName!=witness.Registration!.NodeName)return Unavailable("different_nodes");
-        ConsumerRow? takeover=WitnessTakeoverRow(subject,witness,stop);
+        ConsumerRow? takeover=WitnessTakeoverRow(subject,witness,stop,cooperative);
         if(takeover is null)return Unavailable("no_reassignment");
         ConsumerRow? detection=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Event is "revoked" or "lost"&&r.Time>=stop.Time&&r.Time<=takeover.Time)
             .OrderBy(r=>r.Time).ThenBy(r=>r.RowSequence).FirstOrDefault();
@@ -288,7 +306,7 @@ internal static class ConsumerJudgement
     private static void SuccessorBlock(Dictionary<string,object?> block,ConsumerJudgementRequest request,ConsumerMember first,ConsumerMember successor,ConsumerMember witness)
     {
         ConsumerRow stop=first.Rows.Single(r=>r.Kind=="stop_observed");ConsumerStopReceipt receipt=first.StopReceipt!;
-        block["reassignment"]=SuccessorReassignment(first,successor,witness,stop);
+        block["reassignment"]=SuccessorReassignment(first,successor,witness,stop,Cooperative(request.Plan));
         bool sameUid=request.SubjectPodUid is not null&&string.Equals(request.SubjectPodUid,first.Registration!.PodUid,StringComparison.Ordinal);
         block["shutdown_margin"]=new{receipt.ShutdownOutcome,ReceiptMicroseconds=FloorMicroseconds(receipt.ReceiptWrittenUtc-stop.Time),
             ProcessEndMicroseconds=sameUid&&request.SubjectProcessEndUtc is DateTimeOffset end?(long?)FloorMicroseconds(end-stop.Time):null};
@@ -297,17 +315,106 @@ internal static class ConsumerJudgement
         block["subject_commit_entries_after_stop"]=first.Rows.Where(r=>r.Kind=="commit"&&r.ErrorCode==0&&r.RowSequence>stop.RowSequence)
             .SelectMany(r=>r.Offsets??[]).Count(o=>o.Topic==RunWindow.Topic&&o.Offset>=0&&o.ErrorCode==0);
         block["witness_rebalance"]=WitnessRebalance(request,witness,stop);
-        IReadOnlySet<int> held=Held(first,stop.RowSequence);
+        IReadOnlySet<int> held=Held(first,stop.RowSequence,Cooperative(request.Plan));
         ConsumerRow? firstAssigned=successor.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned").MinBy(r=>r.RowSequence);
         block["successor_same_partitions"]=firstAssigned is null?(bool?)null:held.SetEquals(firstAssigned.Partitions??[]);
+    }
+    /// <summary>
+    /// C07 only. The stop keys of C06 without its two successor keys, then the four overlap keys. The first instance is "subject", the second subject instance is "successor" in the block's
+    /// members (it is the overlap instance, not a replacement), and every time is read from the rows of the three members on one node (ADR-022 Amendment 2, "Holdings" and "Overlap"; plan c07-run 3D.3).
+    /// </summary>
+    private static void OverlapBlock(Dictionary<string,object?> block,ConsumerJudgementRequest request,ConsumerMember first,ConsumerMember overlap,ConsumerMember witness)
+    {
+        bool cooperative=Cooperative(request.Plan);
+        ConsumerRow stop=first.Rows.Single(r=>r.Kind=="stop_observed");ConsumerStopReceipt receipt=first.StopReceipt!;
+        (long? takeoverMicroseconds,string? unavailableReason,DateTimeOffset? takeover)=OverlapTakeover(first,overlap,witness,stop,cooperative);
+        block["reassignment"]=new {Microseconds=takeoverMicroseconds,UnavailableReason=unavailableReason};
+        bool sameUid=request.SubjectPodUid is not null&&string.Equals(request.SubjectPodUid,first.Registration!.PodUid,StringComparison.Ordinal);
+        block["shutdown_margin"]=new{receipt.ShutdownOutcome,ReceiptMicroseconds=FloorMicroseconds(receipt.ReceiptWrittenUtc-stop.Time),
+            ProcessEndMicroseconds=sameUid&&request.SubjectProcessEndUtc is DateTimeOffset end?(long?)FloorMicroseconds(end-stop.Time):null};
+        block["consumer_errors"]=new{Subject=first.Rows.Count(r=>r.Kind=="consumer_error"),Successor=overlap.Rows.Count(r=>r.Kind=="consumer_error"),Witness=witness.Rows.Count(r=>r.Kind=="consumer_error")};
+        block["partition_events"]=new{Subject=PartitionEvents(first),Successor=PartitionEvents(overlap),Witness=PartitionEvents(witness)};
+        block["subject_commit_entries_after_stop"]=first.Rows.Where(r=>r.Kind=="commit"&&r.ErrorCode==0&&r.RowSequence>stop.RowSequence)
+            .SelectMany(r=>r.Offsets??[]).Count(o=>o.Topic==RunWindow.Topic&&o.Offset>=0&&o.ErrorCode==0);
+        // The overlap instance's registration is written on its node before it constructs its consumer (ADR-022 "Registration"), so it is the start of the join window.
+        DateTimeOffset joinStart=overlap.Registration!.RegisteredUtc;
+        block["overlap_assigned_before_stop"]=OverlapAssignedBeforeStop(overlap,stop,cooperative);
+        block["witness_held_at_start"]=(long)Held(witness,request.Snapshot!.Members.Single(s=>s.InstanceId==witness.Registration!.InstanceId).FirstReadLastRowSequence,cooperative).Count;
+        block["witness_revoked"]=new{Join=WitnessRevokedIn(witness,joinStart,stop.Time,false),Leave=takeover is null?null:WitnessRevokedIn(witness,stop.Time,takeover.Value,true)};
+        block["witness_gap"]=new{JoinMicroseconds=(long?)LongestIdleMicroseconds(witness,joinStart,stop.Time),LeaveMicroseconds=LeaveGap(witness,stop.Time,takeover)};
+    }
+    /// <summary>
+    /// Timed from the first instance's stop_observed row to the earliest assigned row, of the witness or the overlap instance, at or after it at which the two members together hold every partition
+    /// the first instance held at that row. The three members must share a node, or the time is not available.
+    /// </summary>
+    private static (long? Microseconds,string? UnavailableReason,DateTimeOffset? Takeover) OverlapTakeover(ConsumerMember first,ConsumerMember overlap,ConsumerMember witness,ConsumerRow stop,bool cooperative)
+    {
+        string node=first.Registration!.NodeName;
+        if(overlap.Registration!.NodeName!=node||witness.Registration!.NodeName!=node)return (null,"different_nodes",null);
+        IReadOnlySet<int> held=Held(first,stop.RowSequence,cooperative);
+        foreach(ConsumerRow row in witness.Rows.Concat(overlap.Rows).Where(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&r.Time>=stop.Time).OrderBy(r=>r.Time))
+        {
+            HashSet<int> together=new(HeldAt(witness,row.Time,cooperative));together.UnionWith(HeldAt(overlap,row.Time,cooperative));
+            if(held.All(together.Contains))return (FloorMicroseconds(row.Time-stop.Time),null,row.Time);
+        }
+        return (null,"no_reassignment",null);
+    }
+    /// <summary>The member's holding after every partition-event row with <c>event_utc</c> at or before <paramref name="time"/>, replayed in row-sequence order.</summary>
+    private static HashSet<int> HeldAt(ConsumerMember member,DateTimeOffset time,bool cooperative)=>Replay(member.Rows.Where(r=>r.Kind=="partition_event"&&r.Time<=time),cooperative);
+    /// <summary>True when, after some partition-event row earlier than the stop, the overlap instance's replayed holding is not empty: it held a partition before the first instance left.</summary>
+    private static bool OverlapAssignedBeforeStop(ConsumerMember overlap,ConsumerRow stop,bool cooperative)
+    {
+        var held=new HashSet<int>();
+        foreach(ConsumerRow row in overlap.Rows.Where(r=>r.Kind=="partition_event").OrderBy(r=>r.RowSequence))
+        {
+            held=Apply(held,row,cooperative);
+            if(row.Time<stop.Time&&held.Count>0)return true;
+        }
+        return false;
+    }
+    /// <summary>
+    /// The witness's <c>revoked</c> and <c>lost</c> rows, in rows and in partitions, with <c>event_utc</c> at or after <paramref name="from"/> and before <paramref name="to"/>, or at or before it when
+    /// <paramref name="inclusiveEnd"/> is set. The join window ends before the first instance's stop and the leave window ends at the takeover, which the stop row cannot share with a join row.
+    /// </summary>
+    private static object WitnessRevokedIn(ConsumerMember witness,DateTimeOffset from,DateTimeOffset to,bool inclusiveEnd)
+    {
+        ConsumerRow[] inside=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Time>=from&&(inclusiveEnd?r.Time<=to:r.Time<to)).ToArray();
+        ConsumerRow[] revoked=inside.Where(r=>r.Event=="revoked").ToArray(),lost=inside.Where(r=>r.Event=="lost").ToArray();
+        return new{RevokedRows=(long)revoked.Length,RevokedPartitions=revoked.Sum(r=>(long)(r.Partitions?.Count??0)),LostRows=(long)lost.Length,LostPartitions=lost.Sum(r=>(long)(r.Partitions?.Count??0))};
+    }
+    /// <summary>The leave window's longest idle time: from the stop to the start of the witness's first message that starts after the takeover; null without a takeover or such a message.</summary>
+    private static long? LeaveGap(ConsumerMember witness,DateTimeOffset stop,DateTimeOffset? takeover)
+    {
+        if(takeover is null)return null;
+        DateTimeOffset? next=witness.Rows.Where(r=>r.Kind=="processed"&&(r.ProcessingStartedUtc??r.Time)>takeover.Value).Select(r=>(DateTimeOffset?)(r.ProcessingStartedUtc??r.Time)).Min();
+        return next is null?null:LongestIdleMicroseconds(witness,stop,next.Value);
+    }
+    /// <summary>
+    /// The longest time in [<paramref name="from"/>, <paramref name="to"/>] in which no processed row of the witness was being processed, floored to microseconds. A processed row occupies
+    /// [<c>processing_started_utc</c>, <c>processing_ended_utc</c>]; rows that overlap leave no idle time between them; an interval with no processed row is idle throughout, and one that ends before it starts is empty.
+    /// </summary>
+    private static long LongestIdleMicroseconds(ConsumerMember witness,DateTimeOffset from,DateTimeOffset to)
+    {
+        if(to<=from)return 0;
+        DateTimeOffset cursor=from;TimeSpan longest=TimeSpan.Zero;
+        foreach(ConsumerRow row in witness.Rows.Where(r=>r.Kind=="processed").OrderBy(r=>r.ProcessingStartedUtc??r.Time))
+        {
+            DateTimeOffset start=row.ProcessingStartedUtc??row.Time;
+            if(start>=to)break;
+            if(start>cursor&&start-cursor>longest)longest=start-cursor;
+            if(row.Time>cursor)cursor=row.Time;
+            if(cursor>=to)return FloorMicroseconds(longest);
+        }
+        if(to-cursor>longest)longest=to-cursor;
+        return FloorMicroseconds(longest);
     }
     /// <summary>
     /// Timed from the first instance's stop_observed row to the earliest assigned row, of the witness or the successor, at or after it that holds every partition
     /// the first instance held then. A witness row wins a tie in time. The taker must be on the first instance's node, or the time is not available.
     /// </summary>
-    private static object SuccessorReassignment(ConsumerMember first,ConsumerMember successor,ConsumerMember witness,ConsumerRow stop)
+    private static object SuccessorReassignment(ConsumerMember first,ConsumerMember successor,ConsumerMember witness,ConsumerRow stop,bool cooperative)
     {
-        IReadOnlySet<int> held=Held(first,stop.RowSequence);
+        IReadOnlySet<int> held=Held(first,stop.RowSequence,cooperative);
         (ConsumerRow Row,ConsumerMember Member,int Order)? taker=null;
         foreach((ConsumerMember member,int order) in new[]{(witness,0),(successor,1)})
             foreach(ConsumerRow row in member.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&r.Time>=stop.Time&&held.All(p=>(r.Partitions??[]).Contains(p))))
@@ -374,23 +481,23 @@ internal static class ConsumerJudgement
         return new{Assigned=later.Count(r=>r.Event=="assigned"),Revoked=later.Count(r=>r.Event=="revoked"),Lost=later.Count(r=>r.Event=="lost")};
     }
     /// <summary>Timed from the subject's stop_observed row to the earliest witness assignment at or after it that holds every partition the subject held then.</summary>
-    private static object StopReassignment(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop)
+    private static object StopReassignment(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop,bool cooperative)
     {
         if(subject.Registration!.NodeName!=witness.Registration!.NodeName)return new {Microseconds=(long?)null,UnavailableReason=(string?)"different_nodes"};
-        ConsumerRow? assigned=WitnessTakeoverRow(subject,witness,stop);
+        ConsumerRow? assigned=WitnessTakeoverRow(subject,witness,stop,cooperative);
         return new {Microseconds=assigned is null?(long?)null:FloorMicroseconds(assigned.Time-stop.Time),UnavailableReason=assigned is null?"no_reassignment":(string?)null};
     }
     /// <summary>The earliest witness assigned row at or after the subject's stop_observed row that holds every partition the subject held then, or null.</summary>
-    private static ConsumerRow? WitnessTakeoverRow(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop)
+    private static ConsumerRow? WitnessTakeoverRow(ConsumerMember subject,ConsumerMember witness,ConsumerRow stop,bool cooperative)
     {
-        IReadOnlySet<int> held=Held(subject,stop.RowSequence);
+        IReadOnlySet<int> held=Held(subject,stop.RowSequence,cooperative);
         return witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&r.Time>=stop.Time&&held.All(p=>(r.Partitions??[]).Contains(p))).MinBy(r=>r.Time);
     }
-    private static object Reassignment(IReadOnlyList<ConsumerMember> members)
+    private static object Reassignment(IReadOnlyList<ConsumerMember> members,bool cooperative)
     {
         ConsumerMember subject=members.Single(m=>m.Registration!.Role=="subject"),witness=members.Single(m=>m.Registration!.Role=="witness");
         if(subject.Registration!.NodeName!=witness.Registration!.NodeName)return new {Microseconds=(long?)null,UnavailableReason=(string?)"different_nodes"};
-        ConsumerRow last=subject.Rows[^1];IReadOnlySet<int> held=Held(subject,last.RowSequence);
+        ConsumerRow last=subject.Rows[^1];IReadOnlySet<int> held=Held(subject,last.RowSequence,cooperative);
         ConsumerRow? assigned=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned"&&r.Time>=last.Time&&held.All(p=>(r.Partitions??[]).Contains(p))).MinBy(r=>r.Time);
         return new {Microseconds=assigned is null?(long?)null:(assigned.Time-last.Time).Ticks/10,UnavailableReason=assigned is null?"no_reassignment":(string?)null};
     }
@@ -402,7 +509,7 @@ internal static class ConsumerJudgement
     {
         ConsumerMember subject=members.Single(m=>m.Registration!.Role=="subject");
         long start=request.Snapshot!.Members.Single(s=>s.InstanceId==subject.Registration!.InstanceId).FirstReadLastRowSequence;
-        IReadOnlySet<int> held=Held(subject,start);
+        IReadOnlySet<int> held=Held(subject,start,Cooperative(request.Plan));
         long kill=subject.Rows.Single(r=>r.Kind=="kill_intent").RowSequence;
         int[] qualifying=request.Window.Partitions.Where(p=>p.Start<p.End&&held.Contains(p.Partition)).Select(p=>p.Partition).Distinct().Order().ToArray();
         int[] uncovered=qualifying.Where(partition=>!subject.Rows.Any(r=>r.Kind=="commit"&&r.ErrorCode==0&&r.RowSequence<kill&&

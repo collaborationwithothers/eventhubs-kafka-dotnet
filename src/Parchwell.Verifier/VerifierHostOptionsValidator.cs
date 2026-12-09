@@ -27,7 +27,10 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
             return ValidateOptionsResult.Fail("B10 lifecycle timestamps are only accepted by b10-sweep-line mode.");
         bool stopVerify = mode == VerifierMode.ConsumerVerify && ConsumerPlanValidation.IsStopScenario(options.ScenarioId);
         if (!stopVerify && (options.ConsumerSubjectProcessEndUtc is not null || options.ConsumerSubjectPodUid is not null))
-            return ValidateOptionsResult.Fail("The consumer subject process end and pod uid are only accepted by consumer-verify mode for C18, C02 or C06.");
+            return ValidateOptionsResult.Fail("The consumer subject process end and pod uid are only accepted by consumer-verify mode for C18, C02, C06 or C07.");
+        bool overlapVerify = mode == VerifierMode.ConsumerVerify && ConsumerPlanValidation.IsOverlapScenario(options.ScenarioId);
+        if (!overlapVerify && (options.ConsumerOverlapConfirmed is not null || options.ConsumerOverlapStartedUtc is not null))
+            return ValidateOptionsResult.Fail("The consumer overlap values are only accepted by consumer-verify mode for C07.");
         if(mode==VerifierMode.SingleActionJudge)return ValidateSingleAction(options);
         if (mode is VerifierMode.Verify or VerifierMode.B10AbruptVerify or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep)
         {
@@ -47,8 +50,9 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         RequireText(options.ScenarioId, "Verifier:ScenarioId", errors);
         if (mode is VerifierMode.ConsumerVerify or VerifierMode.StartLine or VerifierMode.Verify or VerifierMode.Judge or VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && !(mode is VerifierMode.StartLine or VerifierMode.ConsumerVerify or VerifierMode.Judge && ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) && !ScenarioPhases.IsExecutableScenario(options.ScenarioId))
             errors.Add("Verifier:ScenarioId must be A01 or B04 for C5 modes.");
-        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C02, C03, C04, C06, C10 or C18.");
+        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C02, C03, C04, C06, C07, C10 or C18.");
         if (stopVerify) ValidateSubjectProcessEnd(options, errors);
+        if (overlapVerify) ValidateOverlap(options, errors);
         if (mode is VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && options.ScenarioId != "B10")
             errors.Add("Verifier:b10-sweep mode requires ScenarioId B10.");
         if ((mode is VerifierMode.B10Sweep or VerifierMode.B10FinalSweep || mode == VerifierMode.Judge && options.ScenarioId == "B10") &&
@@ -310,6 +314,15 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
             errors.Add("Verifier:ConsumerSubjectProcessEndUtc must be a UTC RFC 3339 timestamp ending in Z.");
         if (!Guid.TryParseExact(options.ConsumerSubjectPodUid, "D", out _))
             errors.Add("Verifier:ConsumerSubjectPodUid must be a GUID.");
+    }
+
+    private static void ValidateOverlap(VerifierHostOptions options, List<string> errors)
+    {
+        if (options.ConsumerOverlapConfirmed is null)
+            errors.Add("Verifier:ConsumerOverlapConfirmed must be true or false.");
+        if (!DateTimeOffset.TryParseExact(options.ConsumerOverlapStartedUtc, SubjectProcessEndFormats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out _))
+            errors.Add("Verifier:ConsumerOverlapStartedUtc must be a UTC RFC 3339 timestamp ending in Z.");
     }
 
     private static void ValidateLifecycleUtc(string? text, string name, List<string> errors)

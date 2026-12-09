@@ -91,6 +91,69 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         }
     }
 
+    // c07-run 3D.1 and 3D.2: two subject instances with the stop, the member window, every member on the configuration's settings and the two overlap values of the verify run.
+    [Theory]
+    [InlineData("C0", "range,roundrobin")]
+    [InlineData("C1", "cooperative-sticky")]
+    public void Given_C07_When_the_production_source_is_asked_Then_it_returns_the_overlap_plan_with_every_member_on_the_configurations_assignor(string phase, string strategy)
+    {
+        VerifierHostOptions options = Options("C07", phase);
+        options.ConsumerOverlapConfirmed = true; options.ConsumerOverlapStartedUtc = "2026-12-07T10:01:00.1234567Z";
+        Assert.True(Source(options).TryGetPlan("C07", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal(("close", 2, 900000), (plan!.ShutdownMode, plan.SubjectInstances, plan.MemberWindowMs));
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.WindowMs);
+        Assert.Null(plan.RebalanceWindowMs);
+        Assert.Equal(30000, plan.CompletionDeadlineMs);
+        Assert.True(plan.OverlapConfirmed);
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 10, 1, 0, TimeSpan.Zero).AddTicks(1234567), plan.OverlapStartedUtc);
+        Assert.Equal(strategy, plan.SubjectSettings["partition.assignment.strategy"]);
+        Assert.Equal(plan.SubjectSettings.OrderBy(p => p.Key, StringComparer.Ordinal), plan.WitnessSettings.OrderBy(p => p.Key, StringComparer.Ordinal));
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Fact]
+    public void Given_C07_When_the_overlap_values_are_not_given_Then_the_plan_carries_none_and_is_valid_for_the_start_line()
+    {
+        VerifierHostOptions options = Options("C07", "C1");
+        Assert.True(Source(options).TryGetPlan("C07", "C1", out ConsumerVerificationPlan? plan));
+        Assert.Null(plan!.OverlapConfirmed);
+        Assert.Null(plan.OverlapStartedUtc);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Theory]
+    [InlineData("C02")]
+    [InlineData("C06")]
+    [InlineData("C18")]
+    public void Given_a_scenario_other_than_C07_When_overlap_options_are_set_Then_the_plan_ignores_them(string scenario)
+    {
+        VerifierHostOptions options = Options(scenario, "C0");
+        options.ConsumerOverlapConfirmed = true; options.ConsumerOverlapStartedUtc = "2026-12-07T10:01:00Z";
+        Assert.True(Source(options).TryGetPlan(scenario, "C0", out ConsumerVerificationPlan? plan));
+        Assert.Null(plan!.OverlapConfirmed);
+        Assert.Null(plan.OverlapStartedUtc);
+    }
+
+    [Theory]
+    [InlineData(true, true, 2, "close", null, true)]
+    [InlineData(true, false, 2, "close", null, false)]
+    [InlineData(false, true, 2, "close", null, false)]
+    [InlineData(true, true, 1, "close", null, false)]
+    [InlineData(true, true, 2, null, null, false)]
+    [InlineData(true, true, 2, "close", 420000, false)]
+    public void Given_a_plan_with_overlap_values_When_the_other_fields_vary_Then_both_values_come_together_with_two_instances_and_a_stop_and_no_rebalance_window(bool confirmed, bool started, int instances, string? mode, int? rebalance, bool valid)
+    {
+        VerifierHostOptions options = Options("C07", "C1");
+        Assert.True(Source(options).TryGetPlan("C07", "C1", out ConsumerVerificationPlan? source));
+        ConsumerVerificationPlan plan = source! with
+        {
+            SubjectInstances = instances, ShutdownMode = mode, RebalanceWindowMs = rebalance, MemberWindowMs = instances == 2 ? 900000 : null,
+            OverlapConfirmed = confirmed ? true : null, OverlapStartedUtc = started ? new DateTimeOffset(2026, 12, 7, 10, 1, 0, TimeSpan.Zero) : null
+        };
+        Assert.Equal(valid, ConsumerPlanValidation.IsValid(plan, options));
+    }
+
     [Theory]
     [InlineData(3, 20, true)]
     [InlineData(4, 20, false)]

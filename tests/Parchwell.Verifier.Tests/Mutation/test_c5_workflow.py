@@ -273,8 +273,8 @@ EXPECTED_PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2369, 3196, 5390, 6517, 7278, 8558, 9536, 10479, 12175, 13238, 14995, 15975, 17369, 18283, 19173, 20506, 22564, 24634, 26086, 28032, 28443, 29924, 31014, 32460, 33303, 34635, 35129, 36052, 36979, 38686),
- 'consumer-phase-evidence': (2081, 2413, 2740, 5819, 6865, 7687, 8990, 10429, 11593, 12946, 13881, 15090, 16721, 18047, 19391, 20494, 23027, 24006, 24071, 25185, 26795, 27300)}
+ 'consumer-judgement': (2570, 3280, 3697, 4842, 6017, 6507, 7101, 7595, 7951, 8754, 9897, 10344, 10859, 11541, 12070, 12998, 13454, 14064, 14957, 16440, 17544, 18024, 19124, 19858, 20409, 20907, 21368, 22272, 23150, 24080, 25335, 26923, 27244, 28742, 30408, 30938, 32876, 34597, 35501, 36818, 38672, 39872, 41351, 42676, 43621, 44315, 44929, 45682, 46954, 47652, 48664, 49165),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5584, 7780, 8625, 9100, 9519, 9956, 10784, 11790, 12970, 13621, 14558, 15265, 15642, 16222, 16901, 17684, 18800, 19399, 20319, 21365, 22094, 22512, 23686, 24284, 25300, 26183, 26643, 27209, 27621, 28173, 30366, 30983)}
 NEW_CONSUMER_SHARDS = [
     'consumer-judgement-p1',
     'consumer-judgement-p2',
@@ -307,11 +307,35 @@ NEW_CONSUMER_SHARDS = [
     'consumer-judgement-p29',
     'consumer-judgement-p30',
     'consumer-judgement-p31',
+    'consumer-judgement-p32',
+    'consumer-judgement-p33',
+    'consumer-judgement-p34',
+    'consumer-judgement-p35',
+    'consumer-judgement-p36',
+    'consumer-judgement-p37',
+    'consumer-judgement-p38',
+    'consumer-judgement-p39',
+    'consumer-judgement-p40',
+    'consumer-judgement-p41',
+    'consumer-judgement-p42',
+    'consumer-judgement-p43',
+    'consumer-judgement-p44',
+    'consumer-judgement-p45',
+    'consumer-judgement-p46',
+    'consumer-judgement-p47',
+    'consumer-judgement-p48',
+    'consumer-judgement-p49',
+    'consumer-judgement-p50',
+    'consumer-judgement-p51',
+    'consumer-judgement-p52',
+    'consumer-judgement-p53',
     'consumer-judgement-crossing',
     'consumer-phase-evidence-p1-a',
     'consumer-phase-evidence-p1-b',
+    'consumer-phase-evidence-p1-c',
     'consumer-phase-evidence-p2-a',
     'consumer-phase-evidence-p2-b',
+    'consumer-phase-evidence-p2-c',
     'consumer-phase-evidence-p3-a',
     'consumer-phase-evidence-p3-b',
     'consumer-phase-evidence-p4',
@@ -334,6 +358,23 @@ NEW_CONSUMER_SHARDS = [
     'consumer-phase-evidence-p21',
     'consumer-phase-evidence-p22',
     'consumer-phase-evidence-p23',
+    'consumer-phase-evidence-p24',
+    'consumer-phase-evidence-p25',
+    'consumer-phase-evidence-p26',
+    'consumer-phase-evidence-p27',
+    'consumer-phase-evidence-p28',
+    'consumer-phase-evidence-p29',
+    'consumer-phase-evidence-p30',
+    'consumer-phase-evidence-p31',
+    'consumer-phase-evidence-p32',
+    'consumer-phase-evidence-p33',
+    'consumer-phase-evidence-p34',
+    'consumer-phase-evidence-p35',
+    'consumer-phase-evidence-p36',
+    'consumer-phase-evidence-p37',
+    'consumer-phase-evidence-p38',
+    'consumer-phase-evidence-p39',
+    'consumer-phase-evidence-p40',
     'consumer-phase-evidence-crossing',
     'consumer-repeat-extension']
 NEW_CONSUMER_MUTATE = [
@@ -695,11 +736,35 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'consumer-judgement-p29',
  'consumer-judgement-p30',
  'consumer-judgement-p31',
+ 'consumer-judgement-p32',
+ 'consumer-judgement-p33',
+ 'consumer-judgement-p34',
+ 'consumer-judgement-p35',
+ 'consumer-judgement-p36',
+ 'consumer-judgement-p37',
+ 'consumer-judgement-p38',
+ 'consumer-judgement-p39',
+ 'consumer-judgement-p40',
+ 'consumer-judgement-p41',
+ 'consumer-judgement-p42',
+ 'consumer-judgement-p43',
+ 'consumer-judgement-p44',
+ 'consumer-judgement-p45',
+ 'consumer-judgement-p46',
+ 'consumer-judgement-p47',
+ 'consumer-judgement-p48',
+ 'consumer-judgement-p49',
+ 'consumer-judgement-p50',
+ 'consumer-judgement-p51',
+ 'consumer-judgement-p52',
+ 'consumer-judgement-p53',
  'consumer-judgement-crossing',
  'consumer-phase-evidence-p1-a',
  'consumer-phase-evidence-p1-b',
+ 'consumer-phase-evidence-p1-c',
  'consumer-phase-evidence-p2-a',
  'consumer-phase-evidence-p2-b',
+ 'consumer-phase-evidence-p2-c',
  'consumer-phase-evidence-p3-a',
  'consumer-phase-evidence-p3-b',
  'consumer-phase-evidence-p4',
@@ -722,6 +787,23 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'consumer-phase-evidence-p21',
  'consumer-phase-evidence-p22',
  'consumer-phase-evidence-p23',
+ 'consumer-phase-evidence-p24',
+ 'consumer-phase-evidence-p25',
+ 'consumer-phase-evidence-p26',
+ 'consumer-phase-evidence-p27',
+ 'consumer-phase-evidence-p28',
+ 'consumer-phase-evidence-p29',
+ 'consumer-phase-evidence-p30',
+ 'consumer-phase-evidence-p31',
+ 'consumer-phase-evidence-p32',
+ 'consumer-phase-evidence-p33',
+ 'consumer-phase-evidence-p34',
+ 'consumer-phase-evidence-p35',
+ 'consumer-phase-evidence-p36',
+ 'consumer-phase-evidence-p37',
+ 'consumer-phase-evidence-p38',
+ 'consumer-phase-evidence-p39',
+ 'consumer-phase-evidence-p40',
  'consumer-phase-evidence-crossing',
  'consumer-repeat-extension')
 
@@ -920,8 +1002,8 @@ class CommittedContractTests(unittest.TestCase):
          'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
          'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
          'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
-         'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 31),
-         'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 23),
+         'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 53),
+         'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 40),
          'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
         shards = {'phase-p1': 'Judge/PhaseJudge.cs',
          'phase-p2': 'Judge/PhaseJudge.cs',
@@ -1278,11 +1360,35 @@ class CommittedContractTests(unittest.TestCase):
         'consumer-judgement-p29': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
         'consumer-judgement-p30': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
         'consumer-judgement-p31': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p32': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p33': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p34': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p35': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p36': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p37': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p38': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p39': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p40': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p41': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p42': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p43': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p44': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p45': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p46': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p47': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p48': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p49': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p50': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p51': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p52': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p53': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
          'consumer-judgement-crossing': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
          'consumer-phase-evidence-p1-a': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p1-b': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p1-c': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p2-a': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p2-b': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p2-c': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p3-a': 'Judge/ConsumerPhaseEvidence.cs',
         'consumer-phase-evidence-p3-b': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p4': 'Judge/ConsumerPhaseEvidence.cs',
@@ -1305,6 +1411,23 @@ class CommittedContractTests(unittest.TestCase):
          'consumer-phase-evidence-p21': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p22': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p23': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p24': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p25': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p26': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p27': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p28': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p29': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p30': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p31': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p32': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p33': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p34': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p35': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p36': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p37': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p38': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p39': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p40': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-crossing': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-repeat-extension': 'VerifyRun/Consumer/ConsumerRepeatExtension.cs'}
         root = Path(__file__).resolve().parents[3]
@@ -1318,7 +1441,7 @@ class CommittedContractTests(unittest.TestCase):
         matrices = [yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
                     for path in (root / ".github/workflows/verifier-c5-mutation.yml",
                                  root / ".github/workflows/verifier-c5-mutation-companion.yml")]
-        self.assertEqual([178, 146 + 60], list(map(len, matrices)))
+        self.assertEqual([178, 146 + 101], list(map(len, matrices)))
         for is_companion, matrix in enumerate(matrices):
             expected = [(name, target) for name, target in shards.items()
                         if (target in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
@@ -1526,7 +1649,7 @@ class ConsumerRecutSpanTests(unittest.TestCase):
 
     def test_both_re_cut_targets_have_their_planned_spans(self):
         root = Path(__file__).resolve().parents[3] / "src/Parchwell.Verifier"
-        for key, spans in (("consumer-judgement", 31), ("consumer-phase-evidence", 23)):
+        for key, spans in (("consumer-judgement", 53), ("consumer-phase-evidence", 40)):
             with self.subTest(target=key):
                 source = (root / workflow.TARGETS[key][0]).read_bytes()
                 self.assertEqual(spans, len(workflow.primary_spans(key, source)))
@@ -3771,7 +3894,10 @@ def consumer_phase_aggregate(directory, owner, source, rows, subset_hash, fault=
     key = "consumer-phase-evidence"
     target = workflow.TARGETS[key][0]
     left, right = owner + "-a", owner + "-b"
-    cohorts = {shard: workflow.COHORTS[shard] for shard in (left, right)}
+    # The owner's physical cohorts in declaration order; the `missing` fault removes the last one, every other fault the second.
+    names = [shard for shard, (logical, _) in workflow.COHORTS.items() if logical == owner]
+    last = names[-1]
+    cohorts = {shard: workflow.COHORTS[shard] for shard in names}
     first_refs, second_refs = cohorts[left][1], cohorts[right][1]
     # Supply internally consistent receipts for a faulty assignment so only the sibling union detects it.
     if fault == "duplicate":
@@ -3792,7 +3918,7 @@ def consumer_phase_aggregate(directory, owner, source, rows, subset_hash, fault=
         by_id = {item["mutant_id"]: item for item in plan}
         for shard, (_, refs) in cohorts.items():
             folder = fixture.paths[shard]
-            if fault == "missing" and shard == right:
+            if fault == "missing" and shard == last:
                 shutil.rmtree(folder)
                 continue
             native = copy.deepcopy(rows)
@@ -3827,13 +3953,13 @@ class ProductionLayoutTests(unittest.TestCase):
     def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
         root = Path(__file__).resolve().parents[3]
         source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
-        source_hash = "bd9cc73d79f5a98e3cab91fcf769f2cbdabe25074c13065b520d098df2f7c893"
-        inventory_hash = "b68aa5f0ddba754c75f8ef9034b36ae60bb46a454e8fd57407509ea5a4d75fd1"
+        source_hash = "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+        inventory_hash = "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b"
         self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
         for owner, bounds, spans, subset_hash in (
-                ("consumer-phase-evidence-p1", (7991, 7999, 8007), ((1511, 1542), (1791, 1820)),
+                ("consumer-phase-evidence-p1", (7991, 7997, 8002, 8007), ((1511, 1542), (1717, 1750), (1902, 1934)),
                  "a53e0975d4970122d7e7061d1280b6a09468d53d700ed30691f9e4c824061beb"),
-                ("consumer-phase-evidence-p2", (8007, 8015, 8022), ((2137, 2145), (2239, 2256)),
+                ("consumer-phase-evidence-p2", (8007, 8012, 8017, 8022), ((2137, 2145), (2199, 2207), (2277, 2295)),
                  "2ae0e7d98cf7c07b4767603b5b64e9590960717a9e41a2d5354aa9c10ee236f3")):
             definition = workflow.cohort_definition(owner)
             self.assertEqual((source_hash, inventory_hash),
@@ -3842,7 +3968,7 @@ class ProductionLayoutTests(unittest.TestCase):
                     for ref, identity in definition["identities"].items()]
             identities = sorted(workflow.identity_json(row) for row in rows)
             self.assertEqual(subset_hash, hashlib.sha256(("[" + ",".join(identities) + "]").encode()).hexdigest())
-            for suffix, low, high, span in zip(("a", "b"), bounds[:-1], bounds[1:], spans, strict=True):
+            for suffix, low, high, span in zip(("a", "b", "c"), bounds[:-1], bounds[1:], spans, strict=True):
                 self.assertEqual((owner, tuple(map(str, range(low, high)))), workflow.COHORTS[owner + "-" + suffix])
                 self.assertEqual({"mutant_id": str(low), "span": list(span), "exclusions": []},
                                  workflow.cohort_bootstrap(owner, str(low)))
@@ -3868,7 +3994,7 @@ class ProductionLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(EXPECTED_PRIMARY_CUTS, workflow.PRIMARY_CUTS)
         self.assertEqual(EXPECTED_JOB_NAMES, tuple(workflow.SHARDS))
-        self.assertEqual(324 + 60, len(set(EXPECTED_JOB_NAMES)))
+        self.assertEqual(324 + 101, len(set(EXPECTED_JOB_NAMES)))
         original_paths = workflow.BASE_CONFIG["stryker-config"]["mutate"]
         self.assertEqual(34, len(set(original_paths)))
         self.assertEqual(original_paths, [target for target, _ in workflow.TARGETS.values()])

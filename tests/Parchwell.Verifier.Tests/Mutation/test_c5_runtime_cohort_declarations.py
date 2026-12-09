@@ -11,7 +11,7 @@ class CohortDeclarationTests(unittest.TestCase):
         self.data = Path(workflow.__file__).read_bytes()
 
     def test_typed_literal_remains_in_executable_fingerprint(self):
-        values, code = runtime.runner_literals(self.data)
+        values, code = runtime.runner_literals(self.data, c07=True)
         self.assertEqual(workflow.RESULT_CODEC_COHORT, values['RESULT_CODEC_COHORT'])
         self.assertEqual(workflow.RESULT_CODEC_P4_COHORT, values['RESULT_CODEC_P4_COHORT'])
         self.assertIn(b'RESULT_CODEC_COHORT: CohortDefinition = {', code)
@@ -19,7 +19,7 @@ class CohortDeclarationTests(unittest.TestCase):
         changed = self.data.replace(b'8526a0adbb9e5ac1cac4c92177377616d2768c003fa7d91338d231d99baa8dba',
                                     b'9526a0adbb9e5ac1cac4c92177377616d2768c003fa7d91338d231d99baa8dba', 1)
         self.assertNotEqual(self.data, changed)
-        _, changed_code = runtime.runner_literals(changed)
+        _, changed_code = runtime.runner_literals(changed, c07=True)
         self.assertNotEqual(code, changed_code)
 
     def test_duplicate_nested_key_and_rebinding_rejected(self):
@@ -29,10 +29,10 @@ class CohortDeclarationTests(unittest.TestCase):
         for data in (damaged, self.data + b'\nRESULT_CODEC_COHORT = {}\n',
                      self.data + b'\nRESULT_CODEC_P4_COHORT = {}\n'):
             with self.subTest(damage=data[-30:]), self.assertRaises(ValueError):
-                runtime.runner_literals(data)
+                runtime.runner_literals(data, c07=True)
 
     def test_old_and_new_matrices_use_their_own_cohort_declarations(self):
-        values, _ = runtime.runner_literals(self.data)
+        values, _ = runtime.runner_literals(self.data, c07=True)
         new_matrix = dict(workflow.SHARDS)
         new = runtime.committed_physical_owners(values, new_matrix)
         self.assertEqual(workflow.LOGICAL_PARTS['verifier-result-codec-p2'],
@@ -53,7 +53,7 @@ class CohortDeclarationTests(unittest.TestCase):
                 runtime.committed_physical_owners(declarations, matrix)
 
     def test_derive_earlier_p4_owner_and_retain_exact_earlier_cohorts(self):
-        new, _ = runtime.runner_literals(self.data)
+        new, _ = runtime.runner_literals(self.data, c07=True)
         old = dict(new)
         del old['RESULT_CODEC_P4_COHORT']
         new_matrix = dict(workflow.SHARDS)

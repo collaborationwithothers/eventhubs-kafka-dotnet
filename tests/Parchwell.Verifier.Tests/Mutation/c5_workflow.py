@@ -56,8 +56,8 @@ TARGETS = {'phase': ('Judge/PhaseJudge.cs', 6),
  'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
  'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
  'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
- 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 31),
- 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 23),
+ 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 53),
+ 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 40),
  'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
 PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
  'publication': (887, 2532, 3857, 5506, 7129, 8239),
@@ -268,8 +268,8 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2369, 3196, 5390, 6517, 7278, 8558, 9536, 10479, 12175, 13238, 14995, 15975, 17369, 18283, 19173, 20506, 22564, 24634, 26086, 28032, 28443, 29924, 31014, 32460, 33303, 34635, 35129, 36052, 36979, 38686),
- 'consumer-phase-evidence': (2081, 2413, 2740, 5819, 6865, 7687, 8990, 10429, 11593, 12946, 13881, 15090, 16721, 18047, 19391, 20494, 23027, 24006, 24071, 25185, 26795, 27300)}
+ 'consumer-judgement': (2570, 3280, 3697, 4842, 6017, 6507, 7101, 7595, 7951, 8754, 9897, 10344, 10859, 11541, 12070, 12998, 13454, 14064, 14957, 16440, 17544, 18024, 19124, 19858, 20409, 20907, 21368, 22272, 23150, 24080, 25335, 26923, 27244, 28742, 30408, 30938, 32876, 34597, 35501, 36818, 38672, 39872, 41351, 42676, 43621, 44315, 44929, 45682, 46954, 47652, 48664, 49165),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5584, 7780, 8625, 9100, 9519, 9956, 10784, 11790, 12970, 13621, 14558, 15265, 15642, 16222, 16901, 17684, 18800, 19399, 20319, 21365, 22094, 22512, 23686, 24284, 25300, 26183, 26643, 27209, 27621, 28173, 30366, 30983)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""
@@ -299,10 +299,10 @@ for suffix, identifiers in zip(("a", "b"), (range(4093, 4098), range(4098, 4103)
 for suffix, identifiers in zip(("a", "b"), (range(4110, 4115), range(4115, 4120)), strict=True):
     COHORTS[f"verifier-result-codec-p4-{suffix}"] = (
         "verifier-result-codec-p4", tuple(map(str, identifiers)))
-for suffix, identifiers in zip(("a", "b"), (range(7991, 7999), range(7999, 8007)), strict=True):
+for suffix, identifiers in zip(("a", "b", "c"), (range(7991, 7997), range(7997, 8002), range(8002, 8007)), strict=True):
     COHORTS[f"consumer-phase-evidence-p1-{suffix}"] = (
         "consumer-phase-evidence-p1", tuple(map(str, identifiers)))
-for suffix, identifiers in zip(("a", "b"), (range(8007, 8015), range(8015, 8022)), strict=True):
+for suffix, identifiers in zip(("a", "b", "c"), (range(8007, 8012), range(8012, 8017), range(8017, 8022)), strict=True):
     COHORTS[f"consumer-phase-evidence-p2-{suffix}"] = (
         "consumer-phase-evidence-p2", tuple(map(str, identifiers)))
 for suffix, identifiers in zip(("a", "b"), (range(8022, 8027), range(8027, 8031)), strict=True):
@@ -1248,11 +1248,12 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
-    "source_sha256": "bd9cc73d79f5a98e3cab91fcf769f2cbdabe25074c13065b520d098df2f7c893",
-    "inventory_sha256": "b68aa5f0ddba754c75f8ef9034b36ae60bb46a454e8fd57407509ea5a4d75fd1",
+    "source_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20",
+    "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "7991": ((1511, 1542), ()),
-        "7999": ((1791, 1820), ()),
+        "7997": ((1717, 1750), ()),
+        "8002": ((1902, 1934), ()),
     },
     "identities": {
         "7991": {"mutatorName": "String mutation", "replacement": '""',
@@ -1308,11 +1309,12 @@ CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
-    "source_sha256": "bd9cc73d79f5a98e3cab91fcf769f2cbdabe25074c13065b520d098df2f7c893",
-    "inventory_sha256": "b68aa5f0ddba754c75f8ef9034b36ae60bb46a454e8fd57407509ea5a4d75fd1",
+    "source_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20",
+    "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "8007": ((2137, 2145), ()),
-        "8015": ((2239, 2256), ()),
+        "8012": ((2199, 2207), ()),
+        "8017": ((2277, 2295), ()),
     },
     "identities": {
         "8007": {"mutatorName": "String mutation", "replacement": '""',
@@ -1365,8 +1367,8 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
-    "source_sha256": "bd9cc73d79f5a98e3cab91fcf769f2cbdabe25074c13065b520d098df2f7c893",
-    "inventory_sha256": "b68aa5f0ddba754c75f8ef9034b36ae60bb46a454e8fd57407509ea5a4d75fd1",
+    "source_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20",
+    "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "8022": ((2482, 2498), ()),
         "8027": ((2583, 2606), ()),
@@ -1900,7 +1902,7 @@ def aggregate(input_dir: Path, expected_commit: str, run_id: str, run_attempt: s
     for logical in dict.fromkeys(owner for owner, _ in COHORTS.values()):
         physical = [name for name, (owner, _) in COHORTS.items() if owner == logical]
         try:
-            require(len(physical) == 2 and all(name in cohort_records for name in physical),
+            require(len(physical) in (2, 3) and all(name in cohort_records for name in physical),
                     "physical cohorts incomplete")
             first_baseline, first_plan, _, _ = cohort_records[physical[0]]
             def native_identity(rows):

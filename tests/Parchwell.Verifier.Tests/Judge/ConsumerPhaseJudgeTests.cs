@@ -970,6 +970,213 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.False(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // The stop keys of C07 and its four overlap keys (plan c07-run 3D.3): three members in the per-member keys, a reassignment without a member, and the four keys after the stop keys.
+    private static readonly string[] OverlapKeyNames = ["overlap_assigned_before_stop", "witness_held_at_start", "witness_revoked", "witness_gap"];
+    private const string OverlapErrors = """{"subject":0,"successor":0,"witness":0}""";
+    private const string OverlapEvents = """{"subject":{"assigned":0,"revoked":1,"lost":0},"successor":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":1,"revoked":0,"lost":0}}""";
+    private const string WitnessRevoked = """{"join":{"revoked_rows":1,"revoked_partitions":6,"lost_rows":1,"lost_partitions":1},"leave":{"revoked_rows":0,"revoked_partitions":0,"lost_rows":0,"lost_partitions":0}}""";
+    private const string WitnessGap = """{"join_microseconds":119600000,"leave_microseconds":3500000}""";
+
+    private static JsonObject OverlapBlock(int repeat, string phase)
+    {
+        JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+        block["reassignment"] = Reassignment(2000000, null);
+        block["shutdown_margin"] = JsonNode.Parse(StopMargin);
+        block["consumer_errors"] = JsonNode.Parse(OverlapErrors);
+        block["partition_events"] = JsonNode.Parse(OverlapEvents);
+        block["subject_commit_entries_after_stop"] = 2;
+        block["overlap_assigned_before_stop"] = true;
+        block["witness_held_at_start"] = 16;
+        block["witness_revoked"] = JsonNode.Parse(WitnessRevoked);
+        block["witness_gap"] = JsonNode.Parse(WitnessGap);
+        return block;
+    }
+
+    private static async Task<Stores> BuildOverlap(string phase, Action<JsonObject>? change = null, string sourceScenario = "C07", int? exitOfRepeat2 = null)
+    {
+        Stores stores = await BuildAsync(sourceScenario, phase, addConsumer: false, sourceId: sourceScenario);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, phase, repeat, result =>
+            {
+                JsonObject block = OverlapBlock(repeat, phase);
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            }, repeat == 2 ? exitOfRepeat2 : null);
+        return stores;
+    }
+
+    // V11
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_ValidC07Blocks_When_Judged_Then_J3PassesAndTheProjectionPlacesTheFourKeysAfterTheStopKeys(string phase)
+    {
+        (int exit, byte[] bytes) = await JudgeAsync(await BuildOverlap(phase), "C07", phase);
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "reassignment", "shutdown_margin", "consumer_errors", "partition_events",
+            "subject_commit_entries_after_stop", "overlap_assigned_before_stop", "witness_held_at_start", "witness_revoked", "witness_gap"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+        Assert.Equal(WitnessRevoked, Text(second["consumer"]!["witness_revoked"]));
+        Assert.Equal(WitnessGap, Text(second["consumer"]!["witness_gap"]));
+    }
+
+    // V12 to V14
+    [Theory]
+    [InlineData("missing_overlap_assigned")]
+    [InlineData("missing_held_at_start")]
+    [InlineData("missing_witness_revoked")]
+    [InlineData("missing_witness_gap")]
+    [InlineData("extra_key")]
+    [InlineData("overlap_assigned_not_boolean")]
+    [InlineData("held_at_start_negative")]
+    [InlineData("held_at_start_null")]
+    [InlineData("revoked_member_missing")]
+    [InlineData("revoked_extra_key")]
+    [InlineData("revoked_join_null")]
+    [InlineData("revoked_join_negative")]
+    [InlineData("revoked_leave_missing_count")]
+    [InlineData("revoked_leave_object_without_takeover")]
+    [InlineData("revoked_leave_null_with_takeover")]
+    [InlineData("gap_missing_key")]
+    [InlineData("gap_extra_key")]
+    [InlineData("gap_join_negative")]
+    [InlineData("gap_leave_negative")]
+    [InlineData("gap_leave_present_without_takeover")]
+    [InlineData("reassignment_with_member")]
+    [InlineData("two_member_errors")]
+    [InlineData("two_member_events")]
+    public async Task Given_C07BlockThatBreaksItsKeyRules_When_Judged_Then_J3FailsForThatSlot(string change)
+    {
+        Stores stores = await BuildOverlap("C0", block =>
+        {
+            switch (change)
+            {
+                case "missing_overlap_assigned": block.Remove("overlap_assigned_before_stop"); break;
+                case "missing_held_at_start": block.Remove("witness_held_at_start"); break;
+                case "missing_witness_revoked": block.Remove("witness_revoked"); break;
+                case "missing_witness_gap": block.Remove("witness_gap"); break;
+                case "extra_key": block["x"] = 0; break;
+                case "overlap_assigned_not_boolean": block["overlap_assigned_before_stop"] = 1; break;
+                case "held_at_start_negative": block["witness_held_at_start"] = -1; break;
+                case "held_at_start_null": block["witness_held_at_start"] = null; break;
+                case "revoked_member_missing": block["witness_revoked"]!.AsObject().Remove("leave"); break;
+                case "revoked_extra_key": block["witness_revoked"]!["x"] = 0; break;
+                case "revoked_join_null": block["witness_revoked"]!["join"] = null; break;
+                case "revoked_join_negative": block["witness_revoked"]!["join"]!["revoked_partitions"] = -1; break;
+                case "revoked_leave_missing_count": block["witness_revoked"]!["leave"]!.AsObject().Remove("lost_partitions"); break;
+                case "revoked_leave_object_without_takeover": block["reassignment"] = Reassignment(null, "no_reassignment"); block["witness_gap"]!["leave_microseconds"] = null; break;
+                case "revoked_leave_null_with_takeover": block["witness_revoked"]!["leave"] = null; break;
+                case "gap_missing_key": block["witness_gap"]!.AsObject().Remove("join_microseconds"); break;
+                case "gap_extra_key": block["witness_gap"]!["x"] = 0; break;
+                case "gap_join_negative": block["witness_gap"]!["join_microseconds"] = -1; break;
+                case "gap_leave_negative": block["witness_gap"]!["leave_microseconds"] = -1; break;
+                case "gap_leave_present_without_takeover": block["reassignment"] = Reassignment(null, "no_reassignment"); block["witness_revoked"]!["leave"] = null; break;
+                case "reassignment_with_member": block["reassignment"] = JsonNode.Parse("""{"microseconds":2000000,"unavailable_reason":null,"member":"witness"}"""); break;
+                case "two_member_errors": block["consumer_errors"] = JsonNode.Parse("""{"subject":0,"witness":0}"""); break;
+                case "two_member_events": block["partition_events"] = JsonNode.Parse("""{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":0}}"""); break;
+                default: throw new ArgumentOutOfRangeException(nameof(change));
+            }
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C07", "C0");
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.False(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Null(second["consumer"]);
+    }
+
+    [Fact]
+    public async Task Given_C07BlockWithNoTakeover_When_Judged_Then_J3PassesWithANullLeaveAndNullLeaveGap()
+    {
+        Stores stores = await BuildOverlap("C1", block =>
+        {
+            block["reassignment"] = Reassignment(null, "different_nodes");
+            block["witness_revoked"]!["leave"] = null; block["witness_gap"]!["leave_microseconds"] = null;
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C07", "C1");
+        Assert.True(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_C07BlockWithATakeoverAndNoMessageAfterIt_When_Judged_Then_J3PassesWithANullLeaveGap()
+    {
+        Stores stores = await BuildOverlap("C1", block => block["witness_gap"]!["leave_microseconds"] = null);
+        (_, byte[] bytes) = await JudgeAsync(stores, "C07", "C1");
+        Assert.True(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    // R4-5: the four keys belong to C07 alone.
+    [Theory]
+    [InlineData("C18")]
+    [InlineData("C02")]
+    public async Task Given_OtherStopScenarioBlockWithTheC07Keys_When_Judged_Then_J3FailsForThatSlot(string scenario)
+    {
+        Stores stores = await BuildStop(scenario, "C0", block =>
+        {
+            block["overlap_assigned_before_stop"] = true; block["witness_held_at_start"] = 16;
+            block["witness_revoked"] = JsonNode.Parse(WitnessRevoked); block["witness_gap"] = JsonNode.Parse(WitnessGap);
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, scenario, "C0");
+        Assert.False(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("overlap_assigned_before_stop")]
+    [InlineData("witness_gap")]
+    public async Task Given_InvalidC07BlockWithAC07Key_When_Judged_Then_J3FailsForThatSlot(string key)
+    {
+        Stores stores = await BuildOverlap("C0", block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_record_invalid"); block.Remove("counts");
+            foreach (string name in (string[])["reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", .. OverlapKeyNames])
+                if (name != key) block.Remove(name);
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C07", "C0");
+        Assert.False(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_InvalidC07BlockWithTheOverlapUnconfirmedReason_When_Judged_Then_J3PassesWithNoCountsAndNoStopKeys()
+    {
+        Stores stores = await BuildOverlap("C0", block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_overlap_unconfirmed"); block.Remove("counts");
+            foreach (string name in (string[])["reassignment", "shutdown_margin", "consumer_errors", "partition_events", "subject_commit_entries_after_stop", .. OverlapKeyNames])
+                block.Remove(name);
+        }, exitOfRepeat2: 1);
+        (_, byte[] bytes) = await JudgeAsync(stores, "C07", "C0");
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+        Assert.Equal("""["consumer_overlap_unconfirmed"]""", Text(second["consumer"]!["reasons"]));
+    }
+
+    [Fact]
+    public async Task Given_C07BlockWithTheOverlapUnconfirmedReasonAndStopKeys_When_Judged_Then_J3FailsBecauseAnInvalidBlockCarriesNone()
+    {
+        Stores stores = await BuildOverlap("C0", block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_overlap_unconfirmed"); block.Remove("counts");
+        });
+        (_, byte[] bytes) = await JudgeAsync(stores, "C07", "C0");
+        Assert.False(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_OneUnconfirmedC07Repeat_When_Judged_Then_TheConsumerObjectIsInvalidWithThatReason()
+    {
+        Stores stores = await BuildOverlap("C0");
+        Apply(stores, "C0", 3, result =>
+        {
+            JsonObject block = DefaultBlockWithoutMembership(3, "C0");
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_overlap_unconfirmed"); block.Remove("counts");
+            result["consumer"] = block;
+        }, 1);
+        (_, byte[] bytes) = await JudgeAsync(stores, "C07", "C0");
+        JsonNode root = Parse(bytes);
+        Assert.Equal("invalid", root["consumer"]!["status"]!.GetValue<string>());
+        Assert.Contains("consumer_overlap_unconfirmed", root["consumer"]!["reasons"]!.AsArray().Select(r => r!.GetValue<string>()));
+    }
+
     private static (string, string) Pair(ConsumerPhaseResult result) => (result.Status, result.RootStatus);
 
     internal sealed record Stores(Dictionary<string, byte[]> Verifier, Dictionary<string, byte[]> Ledger)

@@ -2,7 +2,7 @@ namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
 /// What the verifier expects of one consumer pair. <paramref name="WindowMs"/> and <paramref name="SlowMessageMode"/> are set together,
-/// for a scenario whose subject processes one slow message, and absent for every other plan. <paramref name="ShutdownMode"/> is set for C18, C06 and C02 alone:
+/// for a scenario whose subject processes one slow message, and absent for every other plan. <paramref name="ShutdownMode"/> is set for C18, C06, C07 and C02 alone:
 /// the mode (<c>close</c> or <c>dispose</c>) that the subject, and no other member, must register.
 /// C06 alone has <paramref name="SubjectInstances"/> 2: the subject is the first instance and a successor Job that replaces it, and both are held to
 /// the subject settings. <paramref name="SubjectInstanceId"/> and <paramref name="WitnessInstanceId"/> are its static <c>group.instance.id</c> values (null in C0),
@@ -10,12 +10,14 @@ namespace Parchwell.Verifier.Common.Consumer;
 /// observed interval. The last is set only with two subject instances.
 /// C04 alone sets <paramref name="RebalanceWindowMs"/>, the scenario's window that bounds each member's counted partition events, and has one to three subject instances:
 /// with more than one, each subject instance is killed by its own kill count in turn. It has no shutdown mode, no slow message and no member window.
+/// C07 alone sets <paramref name="OverlapConfirmed"/> and <paramref name="OverlapStartedUtc"/> in a consumer-verify run: whether the workflow confirmed that the first subject instance
+/// still ran when it started the second, and when it applied that second instance's Job. It has two subject instances, a shutdown mode and a member window, as C06 does.
 /// </summary>
 internal sealed record ConsumerVerificationPlan(int? KillCount, int CompletionDeadlineMs,
     IReadOnlyDictionary<string, string> SubjectSettings, IReadOnlyDictionary<string, string> WitnessSettings,
     int? WindowMs = null, string? SlowMessageMode = null, string? ShutdownMode = null,
     int SubjectInstances = 1, string? SubjectInstanceId = null, string? WitnessInstanceId = null, string? DebugContexts = null, int? MemberWindowMs = null,
-    int? RebalanceWindowMs = null);
+    int? RebalanceWindowMs = null, bool? OverlapConfirmed = null, DateTimeOffset? OverlapStartedUtc = null);
 
 internal interface IConsumerVerificationPlanSource
 {
@@ -42,6 +44,9 @@ internal static class ConsumerPlanValidation
         // The witness interval ends at the subject's session timeout minus the heartbeat interval of 3000 ms, so it needs a usable session timeout.
         if (plan.SubjectInstances == 2 && !plan.RebalanceWindowMs.HasValue && (!plan.SubjectSettings.TryGetValue("session.timeout.ms", out string? session) ||
             !int.TryParse(session, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int sessionMs) || sessionMs <= 3000)) return false;
+        // The two overlap values come together, and only with the two subject instances and the stop that C07 declares.
+        if (plan.OverlapConfirmed.HasValue != plan.OverlapStartedUtc.HasValue ||
+            plan.OverlapConfirmed.HasValue && (plan.SubjectInstances != 2 || plan.ShutdownMode is null || plan.RebalanceWindowMs.HasValue)) return false;
         string[] reserved = ["bootstrap.servers", "client.id", "group.id"];
         if (reserved.Any(key => plan.SubjectSettings.ContainsKey(key) || plan.WitnessSettings.ContainsKey(key)) ||
             !plan.SubjectSettings.TryGetValue("isolation.level", out string? subject) ||
@@ -54,11 +59,14 @@ internal static class ConsumerPlanValidation
     }
 
     internal static string GroupId(VerifierHostOptions options) => $"{options.RunId}-{options.Phase!.ToLowerInvariant()}-r{options.Repeat}-consumers";
-    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C10" or "C18";
+    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C10" or "C18";
 
     /// <summary>True for the scenario whose consumer records may hold <c>consumer_error</c> rows and whose blocks count each member's rebalance events without a stop: C04.</summary>
     internal static bool IsRebalanceScenario(string? scenario) => scenario == "C04";
 
     /// <summary>True for a scenario whose subject is stopped by a pod delete and judged from a stop receipt.</summary>
-    internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06" or "C02";
+    internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06" or "C07" or "C02";
+
+    /// <summary>True for the scenario whose second subject instance starts while the first still runs, and whose verify run is told whether the workflow confirmed that: C07.</summary>
+    internal static bool IsOverlapScenario(string? scenario) => scenario == "C07";
 }
