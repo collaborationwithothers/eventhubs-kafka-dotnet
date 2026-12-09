@@ -35,8 +35,8 @@ TOP_KEYS = ['bounds', 'configuration', 'consumer_storage_access', 'dialect', 'ru
 BOUND_KEYS = ['deadline_after_subject_apply_seconds', 'delay_after_ready_seconds', 'observation_cap_seconds', 'poll_interval_seconds',
               'readiness_cap_seconds', 'settle_seconds', 'trials']
 TRIAL_KEYS = ['fenced', 'fidelity', 'first_fatal', 'kip345_notices', 'member_count', 'members', 'new_pod', 'observation', 'outcome',
-              'overlap_applied_at', 'overlap_assigned', 'overlap_fatal', 'overlap_job', 'overlap_to_first_fatal_seen_seconds', 'readiness',
-              'reason', 'subject_job', 'survivor_holds_first_partitions', 'trial', 'witness_job', 'witness_rebalanced']
+              'overlap_applied_at', 'overlap_assigned', 'overlap_fatal', 'overlap_job', 'overlap_to_first_fatal_seen_seconds',
+              'pre_overlap_check', 'readiness', 'reason', 'subject_job', 'survivor_holds_first_partitions', 'trial', 'witness_job', 'witness_rebalanced']
 OBSERVATION_KEYS = ['ended_at', 'end_reason', 'first_ended_seen_at', 'first_fatal_seen_at', 'first_running_at_end', 'overlap_assigned_seen_at',
                     'overlap_ended_seen_at', 'overlap_fatal_seen_at', 'overlap_registered_seen_at', 'overlap_running_at_end', 'polls',
                     'witness_event_seen_at']
@@ -432,6 +432,7 @@ class TrialTests(SmokeTestCase):
                                                                     trial['survivor_holds_first_partitions']))
         self.assertEqual(5.0, trial['overlap_to_first_fatal_seen_seconds'])
         self.assertEqual('settled', trial['observation']['end_reason'])
+        self.assertEqual('passed', trial['pre_overlap_check'])
 
     def test_readiness_is_met_at_the_last_poll_and_not_after_it(self):
         for ready, expected in ((116, 'observed'), (117, 'not_attempted')):  # polls run at 0, 5, ... 115 s; the witness is visible from ready - 1. This fake replaces Phase.run, so it does not apply the live command deadline: live, Phase.run refuses every command with 5 s or less left, so the last effective poll is at 110 s
@@ -455,6 +456,7 @@ class TrialTests(SmokeTestCase):
         self.assertEqual(1, self.run_smoke())
         for number, trial in enumerate(self.trials(), 1):
             self.assertEqual(('not_attempted', 'readiness_not_observed'), (trial['outcome'], trial['reason']))
+            self.assertIsNone(trial['pre_overlap_check'])
         self.assertEqual([], [job for job in self.applied() if job.endswith('overlap')])
         self.assertEqual(sorted(job for number in (1, 2, 3) for job in (self.job('consumer-subject', number), self.job('consumer-witness', number))),
                          sorted(self.job_deletes()))
@@ -464,7 +466,46 @@ class TrialTests(SmokeTestCase):
         self.assertEqual(1, self.run_smoke())
         for trial in self.trials():
             self.assertEqual(('not_attempted', 'rebalanced_before_overlap'), (trial['outcome'], trial['reason']))
+            self.assertEqual('rebalanced', trial['pre_overlap_check'])
         self.assertEqual([], [job for job in self.applied() if job.endswith('overlap')])
+
+    def test_a_rebalance_is_found_in_the_rows_that_a_failed_pre_overlap_read_returned(self):
+        self.world.extra_witness = [(30, line('partition_event', 2, event='revoked', partitions=self.world.witness_partitions, event_utc=iso(30)))]
+        original = c14.Smoke.read_record
+
+        def read(smoke, prefix, tag):
+            failure, members = original(smoke, prefix, tag)
+            return ('download_failed', members) if tag.endswith('-pre') else (failure, members)
+
+        with patch.object(c14.Smoke, 'read_record', read):
+            self.assertEqual(1, self.run_smoke())
+        for trial in self.trials():
+            self.assertEqual(('not_attempted', 'rebalanced_before_overlap', 'rebalanced'),
+                             (trial['outcome'], trial['reason'], trial['pre_overlap_check']))
+        self.assertEqual([], [job for job in self.applied() if job.endswith('overlap')])
+
+    def test_a_failed_pre_overlap_read_is_recorded_and_the_overlap_still_runs(self):
+        original = c14.Smoke.read_record
+        for failure in ('list_failed', 'download_failed', 'row_invalid'):
+            with self.subTest(failure):
+                self.world = World()
+                self.world.first_fatal = 5
+                self.fake.calls.clear()
+                self.now = START
+
+                def read(smoke, prefix, tag, failure=failure):
+                    result, members = original(smoke, prefix, tag)
+                    return (failure, members) if tag.endswith('-pre') else (result, members)
+
+                with patch.object(c14.Smoke, 'read_record', read):
+                    self.assertEqual(1, self.run_smoke())
+                trials = self.trials()
+                self.assertEqual([('observed', failure, 'undetermined')] * 3,
+                                 [(trial['outcome'], trial['pre_overlap_check'], trial['fenced']) for trial in trials])
+                self.assertEqual([self.job('consumer-overlap', number) for number in (1, 2, 3)],
+                                 [job for job in self.applied() if job.endswith('overlap')])
+                self.assertEqual([True] * 3, [trial['first_fatal'] for trial in trials])
+                self.assertEqual([None] * 3, [trial['survivor_holds_first_partitions'] for trial in trials])
 
     def test_a_first_subject_that_is_not_running_stops_the_trial(self):
         cases = {'a pod that succeeded': lambda name: pod_object(name, False, phase_name='Succeeded'),
@@ -639,7 +680,7 @@ def assigned(partitions, sequence=1):
     return {'row_sequence': sequence, 'event': 'assigned', 'partitions': partitions, 'event_utc': iso(1)}
 
 
-def built(first=None, witness=None, overlap=None, end_reason='settled', running=(True, True), count=3, **changes):
+def built(first=None, witness=None, overlap=None, end_reason='settled', running=(True, True), count=3, pre_overlap_check='passed', **changes):
     """A trial as the final read leaves it, before its labels, with the first instance fenced unless the arguments say otherwise."""
     first = first or member(partition_events=[assigned(list(range(16)))], readiness_row={'row_sequence': 1, 'partitions': list(range(16))},
                             consumer_errors=[{'row_sequence': 2, 'source': 'error_handler', 'error_code': 82, 'is_fatal': True, 'event_utc': iso(2)}],
@@ -648,6 +689,7 @@ def built(first=None, witness=None, overlap=None, end_reason='settled', running=
                                 partition_events=[assigned(list(range(16, 32)))], readiness_row={'row_sequence': 1, 'partitions': list(range(16, 32))})
     overlap = overlap or member(pod='pod-c', pod_uid='uid-c', partition_events=[assigned(list(range(16)))])
     trial = {'members': {'first': first, 'witness': witness, 'overlap': overlap}, 'member_count': count, 'overlap_applied_at': iso(0),
+             'pre_overlap_check': pre_overlap_check,
              'observation': {'end_reason': end_reason, 'first_running_at_end': running[0], 'overlap_running_at_end': running[1],
                              'first_fatal_seen_at': iso(5.2), 'overlap_fatal_seen_at': None}}
     trial.update(changes)
@@ -672,7 +714,9 @@ class ClassifyTests(unittest.TestCase):
                  'two members': {'count': 2},
                  'the same pod': {'overlap': member(partition_events=[assigned([1])])},
                  'a KIP-345 notice': {'overlap': member(pod='pod-c', pod_uid='uid-c', kip345_notices=1, partition_events=[assigned([1])])},
-                 'a KIP-345 count not read': {'overlap': member(pod='pod-c', pod_uid='uid-c', kip345_notices=None, partition_events=[assigned([1])])}}
+                 'a KIP-345 count not read': {'overlap': member(pod='pod-c', pod_uid='uid-c', kip345_notices=None, partition_events=[assigned([1])])},
+                 'a failed pre-overlap read': {'pre_overlap_check': 'list_failed'},
+                 'no pre-overlap read recorded': {'pre_overlap_check': None}}
         for label, arguments in cases.items():
             with self.subTest(label):
                 self.assertEqual('undetermined', self.labels(**arguments)['fenced'])
@@ -783,6 +827,7 @@ class EvidenceTests(SmokeTestCase):
         trial['members']['first']['consumer_errors'][0]['reason'] = 'text that must not be kept'
         trial['members']['first']['token'] = 'x'
         trial['fenced'] = 'maybe'
+        trial['pre_overlap_check'] = 'maybe'
         trial['reason'] = 'a reason text'
         trial['observation']['end_reason'] = 'whenever'
         trial['members']['first']['container']['state'] = 'exploded'
@@ -792,7 +837,7 @@ class EvidenceTests(SmokeTestCase):
         for unwanted in ('secret', 'must not be kept', '"token"', 'maybe', 'whenever', 'exploded'):
             self.assertNotIn(unwanted, text)
         saved = self.evidence()['trials'][0]
-        self.assertEqual(('observed', None, None), (saved['outcome'], saved['reason'], saved['fenced']))
+        self.assertEqual(('observed', None, None, None), (saved['outcome'], saved['reason'], saved['fenced'], saved['pre_overlap_check']))
 
     def test_no_saved_state_gives_three_run_not_started_trials(self):
         self.assertEqual(0, self.collect())
