@@ -78,6 +78,10 @@ def member_cases():
             # The second subject instance of C07 is a member of its own mode (plan c07-run 3A.5).
             for repeat in (1, 5):
                 yield case(item, configuration, 'consumer-overlap', repeat)
+        if (item, configuration) == ('C06', 'C1'):
+            # The C14 fencing smoke borrows C06 C1 and starts a second subject instance of it (plan c14-fencing-smoke 3A.2).
+            for repeat in (1, 5):
+                yield case(item, configuration, 'consumer-overlap', repeat)
 
 
 def verifier_cases():
@@ -360,7 +364,7 @@ def negatives():
         for key, value in SUBJECT_VALUES.items():
             bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
     bad_cases.append(mutate(other_scenario_verify(), lambda d: d['runtime'].update(SUBJECT_VALUES)))
-    # c07-run T1-6: the two overlap values are required by the C07 verify Job and rejected everywhere else, and consumer-overlap exists for C07 only.
+    # c07-run T1-6: the two overlap values are required by the C07 verify Job and rejected everywhere else, and consumer-overlap exists for C07, and for C06 C1 (the C14 fencing smoke), only.
     c07_verify = case('C07', 'C0', 'verify')
     for key in OVERLAP_VALUES:
         bad_cases.append(mutate(c07_verify, lambda d, key=key: d['runtime'].pop(key)))
@@ -374,6 +378,9 @@ def negatives():
             bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
     for item in ('C01', 'C02', 'C03', 'C04', 'C06', 'C10', 'C18'):
         bad_cases.append(mutate(case(item, 'C0', 'consumer-overlap'), lambda d: None))
+    # c14-fencing-smoke T1-3: consumer-overlap is admitted for C06 C1 only, and the overlap values stay rejected on its Job.
+    bad_cases.append(mutate(case('C06', 'C1', 'consumer-overlap'), lambda d: d['runtime'].update(OVERLAP_VALUES)))
+    bad_cases.append(mutate(case('C04', 'C1', 'consumer-overlap'), lambda d: None))
     bad_cases.append(mutate(other_scenario_verify(), lambda d: d['runtime'].update(OVERLAP_VALUES)))
     # The enrichment-consumer account stays rejected for scenarios that are not consumer scenarios.
     a01 = case('A01', 'C0', 'loadgen')
@@ -422,6 +429,20 @@ def c07_overlap_render(directory, configuration):
     assert env['ConsumerProcessing__Role'] == 'subject' and env['ConsumerProcessing__JobName'].endswith('-consumer-overlap')
 
 
+def c06_overlap_render(directory):
+    # c14-fencing-smoke T1-2: the overlap member of C06 C1 is the subject member of the same configuration with only its Job name changed; its Role stays subject.
+    renders = {}
+    for mode in ('consumer-subject', 'consumer-overlap'):
+        rendered = render(directory, f'equal-C06-C1-{mode}-c14', case('C06', 'C1', mode))
+        assert rendered.returncode == 0, rendered.stderr
+        renders[mode] = rendered.stdout
+    assert renders['consumer-subject'] != renders['consumer-overlap']
+    assert renders['consumer-subject'].replace('consumer-subject', 'consumer-overlap') == renders['consumer-overlap']
+    overlap = jobs_of(renders['consumer-overlap'])[0]
+    env = {e['name']: e.get('value') for e in overlap['spec']['template']['spec']['containers'][0]['env']}
+    assert env['ConsumerProcessing__Role'] == 'subject' and env['ConsumerProcessing__JobName'].endswith('-consumer-overlap')
+
+
 def assert_c18_equals_c01(directory, configuration, mode):
     # R8: a C18 member Job is the C01 Job of the same configuration with the scenario identifiers replaced.
     renders = {}
@@ -448,7 +469,7 @@ def main():
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
     verifiers = list(verifier_cases())
-    assert len(members) == 56 and len(verifiers) == 28
+    assert len(members) == 58 and len(verifiers) == 28
     with tempfile.TemporaryDirectory(prefix='consumer-chart-') as name:
         directory = Path(name)
         for index, values in enumerate(members + verifiers):
@@ -476,6 +497,7 @@ def main():
                 c02_stop_render(directory, configuration, f'consumer-{member}')
             c02_stop_render(directory, configuration, 'verify')
             c07_overlap_render(directory, configuration)
+        c06_overlap_render(directory)
         for index, values in enumerate(storage_check_cases()):
             rendered = render(directory, f'storage-check-{index}', values)
             assert rendered.returncode == 0, (index, rendered.stderr)

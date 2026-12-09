@@ -49,7 +49,7 @@ public sealed class ConsumerProcessingWorkerTests
     public void Given_U1b_maximum_run_id_and_boundary_repeat_When_validated_Then_identity_passes(int repeat) =>
         ConsumerTestHarness.ValidOptions(new string('a', 29), repeat).Validate();
 
-    // c07-run T1-8: the second subject instance of C07 runs as its own Job, so only a C07 subject may carry the overlap Job name, with a pod name that starts with it.
+    // c07-run T1-8: the second subject instance of C07 runs as its own Job, so only a C07 subject, or a C06 C1 subject (the C14 fencing smoke), may carry the overlap Job name, with a pod name that starts with it.
     private static ConsumerProcessingOptions OverlapOptions(string scenario, string role, string job, string pod)
     {
         ConsumerProcessingOptions options = ConsumerTestHarness.ValidOptions("c07-1-1");
@@ -58,6 +58,23 @@ public sealed class ConsumerProcessingWorkerTests
         options.JobName = job;
         options.PodName = pod;
         return options;
+    }
+
+    // c14-fencing-smoke T1-1: in C06 C1 only, the fencing smoke's second subject instance carries the overlap Job name.
+    [Theory]
+    [InlineData("C06", "C1", "subject", "c14f-1-1-c1-r2-consumer-overlap", "c14f-1-1-c1-r2-consumer-overlap-abcde", null)]
+    [InlineData("C06", "C0", "subject", "c14f-1-1-c0-r2-consumer-overlap", "c14f-1-1-c0-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C06", "C1", "witness", "c14f-1-1-c1-r2-consumer-overlap", "c14f-1-1-c1-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C06", "C1", "subject", "c14f-1-1-c1-r2-consumer-overlap", "c14f-1-1-c1-r2-consumer-subject-abcde", "consumer_identity_invalid")]
+    [InlineData("C06", "C1", "subject", "c14f-1-1-c1-r2-consumer-subject", "c14f-1-1-c1-r2-consumer-subject-abcde", null)]
+    public void Given_C06_overlap_job_name_When_options_validated_Then_only_a_C1_subject_with_a_matching_pod_is_admitted(
+        string scenario, string phase, string role, string job, string pod, string? failure)
+    {
+        ConsumerProcessingOptions options = OverlapOptions(scenario, role, job, pod);
+        options.RunId = "c14f-1-1";
+        options.Phase = phase;
+        if (failure is null) options.Validate();
+        else Assert.Equal(failure, Assert.Throws<InvalidOperationException>(options.Validate).Message);
     }
 
     [Theory]

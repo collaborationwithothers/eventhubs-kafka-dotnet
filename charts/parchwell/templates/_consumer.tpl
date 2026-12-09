@@ -7,7 +7,7 @@
 {{- /* One consumer group member (subject or witness). The worker binds ConsumerProcessing__* with unknown names rejected. */ -}}
 {{- define "parchwell.consumerJob" -}}
 {{- $r := .Values.runtime -}}
-{{- /* The overlap instance of C07 is a second subject: its Job name differs, its role does not. */ -}}
+{{- /* The overlap instance of C07, and of C06 C1 in the C14 fencing smoke, is a second subject: its Job name differs, its role does not. */ -}}
 {{- $role := ternary "subject" (trimPrefix "consumer-" $r.mode) (eq $r.mode "consumer-overlap") -}}
 {{- $job := include "parchwell.jobName" . -}}
 {{- $account := index $r.service_accounts "enrichment-consumer" -}}
