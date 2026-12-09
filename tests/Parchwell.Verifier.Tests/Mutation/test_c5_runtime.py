@@ -5466,8 +5466,7 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
 class ConsumerC06RunnerTransitionTests(unittest.TestCase):
     """Plan c06-run 3C.7 M8c and the typed cohort tables of M8b (V20, V21, V26).
 
-    S is the runner the checker is running, which is the runner of this commit: it carries the C06 cuts and the cohort
-    loops and literals that the re-cut derived (M2). S4 is the #598 consumer sizing source.
+    S is the runner at `C06_S`: it carries the C06 cuts and the cohort loops and literals that the re-cut derived (M2). S4 is the #598 consumer sizing source.
     """
 
     @classmethod

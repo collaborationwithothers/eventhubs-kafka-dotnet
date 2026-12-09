@@ -318,6 +318,7 @@ public sealed class ConsumerOverlapJudgementTests
     [Theory]
     [InlineData(-1, true, true)]
     [InlineData(0, false, false)]
+    [InlineData(1, false, false)]
     public void Given_OverlapAssignedRowNearTheStop_When_Judged_Then_TrueOnlyWhenItIsEarlierThanTheStop(int ticksFromStop, bool expected, bool _)
     {
         ConsumerRow[] overlap = [F.Assigned("overlap", 0, [], Js.AddSeconds(1)), Part("overlap", "assigned", [20, 21], T.AddTicks(ticksFromStop)), .. Enumerable.Range(105, 5).Select(o => F.Processed("overlap", o))];

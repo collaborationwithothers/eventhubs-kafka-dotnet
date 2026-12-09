@@ -3524,8 +3524,8 @@ C07_COHORT_LITERAL_OWNERS = {'CONSUMER_PHASE_EVIDENCE_P1_COHORT': 'consumer-phas
                              'CONSUMER_PHASE_EVIDENCE_P2_COHORT': 'consumer-phase-evidence-p2'}
 # The expression of `aggregate` in c5_workflow.py that K3.2 masks: two physical cohorts at C02_S, two or three at C07_S.
 C07_AGGREGATE_EXPRESSIONS = ('len(physical) == 2', 'len(physical) in (2, 3)')
-# 3D.7 K4: the companion workflow has at most 256 matrix rows (GitHub: "A matrix will generate a maximum of 256 jobs per
-# workflow run"), so the re-cut adds at most this many shard names to those at C02_S (206 rows at C02_S).
+# 3D.7 K4: the companion workflow has at most 256 matrix rows (GitHub, https://docs.github.com/en/actions/reference/limits: "A job matrix can generate a maximum of 256 jobs per
+# workflow run."), so the re-cut adds at most this many shard names to those at C02_S (206 rows at C02_S).
 C07_COMPANION_ROW_LIMIT = 256
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
