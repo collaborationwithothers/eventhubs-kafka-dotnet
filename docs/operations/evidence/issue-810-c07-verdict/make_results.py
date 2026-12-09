@@ -471,7 +471,7 @@ def render_md(c, got):
     o.append("")
     o.append("The workload is synthetic: one stage of 30 offered messages per second for 240 s, 7200 messages per repeat, with a 100 ms processing delay (`scenarios/profiles/c07-consumer.yaml`). The join falls 60 s after the start line and the leave 180 s after it, both inside the load. Each repeat is a new consumer group; the witness, the first instance and the second instance ran on the same `workload` node in every repeat (table below). The consumer window is 900 s (`scenarios/C07/scenario.yaml`).")
     o.append("")
-    o.append("The join window runs from the second instance's registration to the first instance's `stop_observed` row; the leave window runs from that row to the takeover, the earliest time at which the witness and the second instance together hold every partition the first instance held at that row (`expected.yaml` `assessment_rules.evidence`). The verifier's consumer block uses the key `successor` for the second instance.")
+    o.append("The join window runs from the second instance's registration to the first instance's `stop_observed` row; the leave window runs from that row to the takeover, the earliest time at which the witness and the second instance together hold every partition the first instance held at that row. For `witness_gap` only, the leave window instead ends at the start of the witness's first message after the takeover (`expected.yaml` `assessment_rules.evidence`). The verifier's consumer block uses the key `successor` for the second instance.")
     o.append("")
     o.append("## What Microsoft, librdkafka and Confluent.Kafka say")
     o.append("")
