@@ -238,7 +238,8 @@ def h3(rows):
     if len(rows) == 5 and all(r is not None for r in rows):
         if all(r[1] == r[0] and r[2] >= 1 for r in rows):
             return "holds"
-        return "contradicted"
+        if any(r[1] < r[0] or r[2] < 1 for r in rows):
+            return "contradicted"
     return "inconclusive"
 
 
@@ -311,6 +312,9 @@ def check_fixed_claims(c, got):
     expect(all(x["consumer"]["witness_held_at_start"] == 16 for x in every), "G5", "the witness did not hold 16 partitions at the start")
     expect(all(x["consumer"]["witness_revoked"][w]["lost_partitions"] == 0 and x["consumer"]["witness_revoked"][w]["lost_rows"] == 0
                for x in every for w in ("join", "leave")), "G5", "a lost partition event")
+    expect(all(given_up(x["consumer"]["witness_revoked"]["join"]) == 5 and given_up(x["consumer"]["witness_revoked"]["leave"]) == 0 for x in reps(c, "C1")),
+           "G5", "C1 join and leave given up are not 5 and 0 in every repeat")
+    expect(all(given_up(x["consumer"]["witness_revoked"]["leave"]) == 10 for x in reps(c, "C0")), "G5", "C0 leave given up is not 10 in every repeat")
     expect(all(c.stop[(p, n)]["node"].startswith("aks-workload-") for p in CONFIGS for n in REPEATS), "G5", "a member did not run on the workload pool")
     expect(all(x["consumer"]["shutdown_margin"]["shutdown_outcome"] == "ok" for x in every), "G5", "a shutdown outcome is not ok")
 
@@ -363,7 +367,7 @@ def offset_s(later, earlier):
     return format(decimal.Decimal(delta.days * 86400 * 1000000 + delta.seconds * 1000000 + delta.microseconds) / decimal.Decimal(1000000), ".3f")
 
 
-README_ROW = ("| C07 | Partition assignment strategy | The member that stayed held 16 partitions in every repeat. When a second member joined, it gave up all 16 under "
+README_ROW = ("| C07 | Partition assignment strategy | The member that stayed held 16 partitions at the start of every repeat. When a second member joined, it gave up all 16 under "
               "`range,roundrobin` and 5 under `cooperative-sticky`; when the first member left, it gave up {c0l} under `range,roundrobin` and none under "
               "`cooperative-sticky`. Its longest pause around the leave was {c1gl} ms under `cooperative-sticky` and {c0gl} ms under `range,roundrobin`; around the join "
               "it was {c1gj} ms and {c0gj} ms, so the join pause is inconclusive. Five repeats each; the overlap of two Jobs stands in for the broker-side half of "
@@ -441,7 +445,7 @@ def render_md(c, got):
     o = []
     o.append(f"# C07: when a second member joined and then the first left, the member that stayed gave up all 16 of its partitions and then {span(c0_leave)} under `range,roundrobin`, and 5 and then none under `cooperative-sticky`, and paused {span(gl1, milli)} ms around the leave against {span(gl0, milli)} ms")
     o.append("")
-    o.append(f"In run {RUN_ID_NUM} on Event Hubs Premium, a witness consumer held 16 partitions at the start of every repeat. A second instance of the subject joined 60 s after the start line, and the first instance left with `Close` 180 s after it, in a burst of 30 messages per second for 240 s. Under `range,roundrobin` (C0) the witness gave up all 16 partitions at the join and {span(c0_leave)} at the leave; under `cooperative-sticky` (C1) it gave up 5 at the join and none at the leave, in all five repeats of each. Its longest pause in processing around the leave was {span(gl1, milli)} ms under C1 and {span(gl0, milli)} ms under C0, with every C1 value below every C0 value, so the proposed verdict is `confirmed`. Its longest pause around the join was not shorter in every C1 repeat ({span(gj1, milli)} ms against {span(gj0, milli)} ms), so that hypothesis is inconclusive and is published on its own line. The workload is synthetic.")
+    o.append(f"In run {RUN_ID_NUM} on Event Hubs Premium, a witness consumer that held 16 partitions at the start gave up all 16 when a second member joined and {span(c0_leave)} when the first member left under `range,roundrobin` (C0), and gave up 5 and then none under `cooperative-sticky` (C1), in all five repeats of each. Its longest pause in processing around the leave was {span(gl1, milli)} ms under C1 and {span(gl0, milli)} ms under C0, with every C1 value below every C0 value, so the proposed verdict is `confirmed`; the pause around the join was not shorter in every C1 repeat, so that hypothesis is inconclusive and stands on its own line. The workload is synthetic, with a burst of 30 messages per second for 240 s, and the overlap of two Jobs stands in for only the broker-side half of a rolling update surge.")
     o.append("")
     o.append("Proposed verdict: `confirmed`.")
     o.append("")
@@ -503,7 +507,7 @@ def render_md(c, got):
     o.append("")
     o.append(event_rows(c))
     o.append("")
-    o.append("Partition events count each member's assigned, revoked and lost events over the whole run; which event belongs to which window is in the revoked columns of the table above, not here.")
+    o.append("Partition events are the verifier's counts after each member's first `assigned` row (`docs/operations/verifier-contract.md`); which event belongs to which window is in the revoked columns of the table above, not here. The process end margin may be negative because the pod's end has one-second precision (`docs/operations/verifier-contract.md`).")
     o.append("")
     o.append("## Overlap and stop timing")
     o.append("")
@@ -679,7 +683,8 @@ def self_test(raw, expected_text, scenario_text):
     ok = (16, 16, 10)
     case("h3_holds", h3([ok] * 5), "holds")
     case("h3_join_below_held", h3([ok] * 4 + [(16, 15, 10)]), "contradicted")
-    case("h3_join_above_held_not_equal", h3([ok] * 4 + [(16, 17, 10)]), "contradicted")
+    case("h3_join_above_held", h3([ok] * 4 + [(16, 17, 10)]), "inconclusive")
+    case("h3_join_above_held_and_leave_zero", h3([(16, 17, 10), (16, 16, 0)] + [ok] * 3), "contradicted")
     case("h3_leave_zero", h3([ok] * 4 + [(16, 16, 0)]), "contradicted")
     case("h3_leave_one", h3([(16, 16, 1)] * 5), "holds")
     case("h3_not_counted", h3([ok] * 4 + [None]), "inconclusive")
