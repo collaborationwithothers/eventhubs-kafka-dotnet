@@ -24,9 +24,9 @@ internal sealed class ConsumerProcessingOptions
     public void Validate()
     {
         string expectedJob = $"{RunId}-{Phase.ToLowerInvariant()}-r{RepeatNumber.ToString(CultureInfo.InvariantCulture)}-consumer-{Role}";
-        // C07's second subject instance runs as its own Job, so its Job name ends in "overlap", not in its role (ADR-022 Amendment 2, "Overlap").
+        // C07's second subject instance, and in C06 C1 the C14 fencing smoke's second subject instance, runs as its own Job, so its Job name ends in "overlap", not in its role (ADR-022 Amendment 2, "Overlap"; plan c14-fencing-smoke 3A.1).
         string overlapJob = $"{RunId}-{Phase.ToLowerInvariant()}-r{RepeatNumber.ToString(CultureInfo.InvariantCulture)}-consumer-overlap";
-        bool overlapInstance = ScenarioId == "C07" && Role == "subject" && StringComparer.Ordinal.Equals(JobName, overlapJob);
+        bool overlapInstance = (ScenarioId == "C07" || ScenarioId == "C06" && Phase == "C1") && Role == "subject" && StringComparer.Ordinal.Equals(JobName, overlapJob);
         if (!DnsLabel(RunId, 29) || ScenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04") ||
             Phase is not ("C0" or "C1") || RepeatNumber is < 1 or > 5 || Role is not ("subject" or "witness") ||
             !(overlapInstance || StringComparer.Ordinal.Equals(JobName, expectedJob)) || !DnsLabel(PodName, 63) ||

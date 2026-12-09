@@ -60,6 +60,23 @@ public sealed class ConsumerProcessingWorkerTests
         return options;
     }
 
+    // c14-fencing-smoke T1-1: in C06 C1 only, the fencing smoke's second subject instance carries the overlap Job name.
+    [Theory]
+    [InlineData("C06", "C1", "subject", "c14f-1-1-c1-r2-consumer-overlap", "c14f-1-1-c1-r2-consumer-overlap-abcde", null)]
+    [InlineData("C06", "C0", "subject", "c14f-1-1-c0-r2-consumer-overlap", "c14f-1-1-c0-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C06", "C1", "witness", "c14f-1-1-c1-r2-consumer-overlap", "c14f-1-1-c1-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C06", "C1", "subject", "c14f-1-1-c1-r2-consumer-overlap", "c14f-1-1-c1-r2-consumer-subject-abcde", "consumer_identity_invalid")]
+    [InlineData("C06", "C1", "subject", "c14f-1-1-c1-r2-consumer-subject", "c14f-1-1-c1-r2-consumer-subject-abcde", null)]
+    public void Given_C06_overlap_job_name_When_options_validated_Then_only_a_C1_subject_with_a_matching_pod_is_admitted(
+        string scenario, string phase, string role, string job, string pod, string? failure)
+    {
+        ConsumerProcessingOptions options = OverlapOptions(scenario, role, job, pod);
+        options.RunId = "c14f-1-1";
+        options.Phase = phase;
+        if (failure is null) options.Validate();
+        else Assert.Equal(failure, Assert.Throws<InvalidOperationException>(options.Validate).Message);
+    }
+
     [Theory]
     [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-overlap", "c07-1-1-c1-r2-consumer-overlap-abcde", null)]
     [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-subject", "c07-1-1-c1-r2-consumer-subject-abcde", null)]

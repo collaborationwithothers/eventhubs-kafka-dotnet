@@ -1238,13 +1238,17 @@
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_subject_process_end_utc"] }, { "required": ["consumer_subject_pod_uid"] }] } } } }
     },
     {
-      "$comment": "The two overlap values belong to the C07 verify Job only; consumer-overlap is the second subject instance of C07 and no other scenario.",
+      "$comment": "The two overlap values belong to the C07 verify Job only; consumer-overlap is the second subject instance of C07, and of C06 C1 for the C14 fencing smoke.",
       "if": { "properties": { "scenario_id": { "const": "C07" }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
       "then": { "properties": { "runtime": { "required": ["consumer_overlap_confirmed", "consumer_overlap_started_utc"] } } },
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_overlap_confirmed"] }, { "required": ["consumer_overlap_started_utc"] }] } } } }
     },
     {
-      "if": { "properties": { "scenario_id": { "const": "C07" } }, "required": ["scenario_id"] },
+      "$comment": "consumer-overlap is the second subject instance of C07, and of C06 configuration C1 for the C14 fencing smoke only (plan c14-fencing-smoke 3A.2).",
+      "if": { "anyOf": [
+        { "properties": { "scenario_id": { "const": "C07" } }, "required": ["scenario_id"] },
+        { "properties": { "scenario_id": { "const": "C06" }, "configuration_id": { "const": "C1" } }, "required": ["scenario_id", "configuration_id"] }
+      ] },
       "else": { "properties": { "runtime": { "properties": { "mode": { "not": { "const": "consumer-overlap" } } } } } }
     },
     {
