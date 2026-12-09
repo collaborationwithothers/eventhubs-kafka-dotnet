@@ -467,7 +467,7 @@ class TrialTests(SmokeTestCase):
         self.assertEqual([], [job for job in self.applied() if job.endswith('overlap')])
 
     def test_a_first_subject_that_is_not_running_stops_the_trial(self):
-        cases = {'a pod that succeeded': lambda name: pod_object(name, True, exit_code=0, phase_name='Succeeded'),
+        cases = {'a pod that succeeded': lambda name: pod_object(name, False, phase_name='Succeeded'),
                  'a terminated container': lambda name: pod_object(name, True),
                  'a deletion timestamp': lambda name: pod_object(name, False, deletion='2026-12-01T10:01:00Z')}
         for label, build in cases.items():
@@ -490,14 +490,24 @@ class TrialTests(SmokeTestCase):
         self.run_smoke()
         self.assertEqual({('not_attempted', 'pod_not_running')}, {(trial['outcome'], trial['reason']) for trial in self.trials()})
 
-    def test_failures_to_render_or_apply(self):
-        cases = [('render_failed', lambda job, count: False), ('apply_failed', lambda job, count: job.endswith('witness'))]
-        self.fake.apply_failures = cases[1][1]
+    def test_a_failed_apply_still_deletes_the_job_it_may_have_created(self):
+        self.fake.apply_failures = lambda job, count: job.endswith('witness')
         self.run_smoke()
         self.assertEqual({('not_attempted', 'apply_failed')}, {(trial['outcome'], trial['reason']) for trial in self.trials()})
         for number in (1, 2, 3):
             self.assertIn(self.job('consumer-subject', number), self.job_deletes())
             self.assertIn(self.job('consumer-witness', number), self.job_deletes())  # a failed apply may still have created the Job
+
+    def test_a_failed_member_render_applies_nothing_and_is_render_failed(self):
+        original = phase.Phase.render
+
+        def render(instance, mode, repeat, *rest, **named):
+            return None if mode == 'consumer-witness' else original(instance, mode, repeat, *rest, **named)
+
+        with patch.object(phase.Phase, 'render', render):
+            self.run_smoke()
+        self.assertEqual({('not_attempted', 'render_failed')}, {(trial['outcome'], trial['reason']) for trial in self.trials()})
+        self.assertEqual([self.job('consumer-subject', n) for n in (1, 2, 3)], self.applied())
 
     def test_a_failed_render_of_the_overlap_deletes_the_first_two_jobs(self):
         original = phase.Phase.render

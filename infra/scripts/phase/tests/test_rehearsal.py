@@ -22,6 +22,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_phase as shared  # noqa: E402  (the phase module and its fixtures only)
+import test_c14_fencing_smoke as smoke_tests  # noqa: E402  (its scripted world; T2-13 (b) reuses T2-3's recorded commands)
 
 import importlib.util  # noqa: E402
 
@@ -65,7 +66,7 @@ STUB = textwrap.dedent('''
             signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
         if behaviour == "ignoreterm":
             signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        prefix = store / "consumer-record" / os.environ["ConsumerProcessing__RunId"] / phase.upper() / ("r" + os.environ.get("ConsumerProcessing__Repeat", "1")) / "consumer" / os.environ["ConsumerProcessing__PodName"]
+        prefix = store / "consumer-record" / os.environ["ConsumerProcessing__RunId"] / phase.upper() / ("r" + os.environ.get("ConsumerProcessing__RepeatNumber", "1")) / "consumer" / os.environ["ConsumerProcessing__PodName"]
         (prefix / "record").mkdir(parents=True, exist_ok=True)
         (prefix / "registration.json").write_text("{}\\n")
         (prefix / "record" / "000000.jsonl").write_text(event(list(range(16)) if role == "subject" else list(range(16, 32))))
@@ -137,7 +138,7 @@ class ScriptedEmulator(rehearsal.Emulator):
                ('Verifier__Mode', 'consumer-verify' if mode == 'verify' else mode), ('LoadGen__ScenarioSourceRoot', '/app'),
                ('ConsumerProcessing__Role', 'subject' if mode == 'consumer-overlap' else mode.removeprefix('consumer-')),  # _consumer.tpl line 11
                ('ConsumerProcessing__Phase', runtime['phase']),
-               ('ConsumerProcessing__Repeat', str(runtime.get('repeat', 1))),
+               ('ConsumerProcessing__RepeatNumber', str(runtime.get('repeat', 1))),
                ('ConsumerProcessing__RunId', runtime['run_id']),
                ('ConsumerProcessing__PodName', {'fieldRef': {'fieldPath': 'metadata.name'}})]
         deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'consumer-overlap': 1800, 'start-line': 150, 'loadgen': 1140,
@@ -1017,6 +1018,47 @@ class RehearsalTests(unittest.TestCase):
                             self.assertIsNotNone(found, image)
                             self.assertEqual(roles[mode], found.group(1))
                             self.assertIn(found.group(1), rehearsal.HOSTS)
+
+
+class C14EmulatedFormsTests(smoke_tests.SmokeTestCase):
+    """T2-13 (b): every argv the C14 smoke issues in one successful trial is a form the emulator handles."""
+
+    def test_c14_smoke_commands_match_emulated_forms(self):
+        class Silent(rehearsal.Emulator):
+            """The real dispatch, with every handler replaced by a side-effect-free success."""
+            def helm_template(self, values, seconds):
+                return 0, b''
+
+            def apply(self, path):
+                return 0
+
+            def wait_job(self, job, seconds):
+                return 0
+
+            def collect_job(self, job, label):
+                return 0
+
+            def delete_job(self, job):
+                return 0
+
+            def pods(self, job):
+                return b'{"items": []}'
+
+            def logs(self, job):
+                return 0, b''
+
+            def blob(self, args):
+                return 0, b''
+
+        self.world.first_fatal = 5
+        self.assertEqual(0, self.run_smoke())
+        emulator = Silent(REPO, self.root, 'Release', '127.0.0.1:1', self.root / 'ca.pem')
+        argvs = {call[0] for call in self.fake.calls if call[0][0] != 'STOP'}
+        self.assertTrue({'helm', 'kubectl', 'az', 'bash'} <= {argv[0] for argv in argvs})
+        for argv in sorted(argvs):
+            with self.subTest(argv=argv[:6]):
+                code, _ = emulator.dispatch(list(argv), 30)
+                self.assertNotEqual(rehearsal.UNSUPPORTED_EXIT, code)
 
 
 STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07')

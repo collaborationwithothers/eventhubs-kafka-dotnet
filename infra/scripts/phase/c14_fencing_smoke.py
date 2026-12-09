@@ -39,8 +39,9 @@ SUBJECT_MODE = "consumer-subject"
 WITNESS_MODE = "consumer-witness"
 OVERLAP_MODE = "consumer-overlap"
 # Policy values set by Hari (approval 7560970533, Q1), not measurements. POLL_INTERVAL_SECONDS is the cadence of polls.
-READINESS_CAP_SECONDS = 120
-POLL_INTERVAL_SECONDS = 5
+# The readiness loop is the C06 smoke's, which reads its own module's values; these are bound to them so the evidence's bounds are what ran.
+READINESS_CAP_SECONDS = c06.READINESS_CAP_SECONDS  # 120
+POLL_INTERVAL_SECONDS = c06.POLL_INTERVAL_SECONDS  # 5
 DELAY_AFTER_READY_SECONDS = 30
 OBSERVATION_CAP_SECONDS = 150
 SETTLE_SECONDS = 60
