@@ -1,6 +1,6 @@
 """The local rehearsal of a consumer scenario: `phase.py rehearse`.
 
-The rehearsal runs one repeat of every configuration of C01, C03, C10, C04 or C02 with the live repeat code
+The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02 or C07 with the live repeat code
 (consumer_repeat.py) and a local command emulator in place of Phase.run. The emulator renders each Job with the real chart
 and `helm`, then starts the Job's container as a local process: a rehearsal host class of a test project (plan for issue 736,
 section 5.3) that runs the production worker against a local SASL_SSL Kafka broker, with a file store in place of Azure Blob.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07")
 BUILDS = ("Release", "Debug")
 UNSUPPORTED_EXIT = 97  # the exit code the emulator returns for an argv it does not handle (R2.3)
 # The three failure groups of section 5.5. Exit 2 stops the rehearsal before a broker starts; exit 1 is a failure during a configuration.
@@ -388,7 +388,13 @@ class Emulator:
             phase = "Succeeded" if code == 0 else "Failed"
             state = {"terminated": {"exitCode": code, "startedAt": stamp(host.started_at), "finishedAt": stamp(host.finished_at),
                                     "reason": "Completed" if code == 0 else "Error"}}
-        return {"metadata": {"name": host.pod, "uid": host.uid}, "spec": {"nodeName": host.node},
+        metadata = {"name": host.pod, "uid": host.uid}
+        if host.deleted_at is not None and code is None:
+            # The pod delete form has named this pod: the live API server sets the deletion time and grace period, which the C07 overlap read
+            # (consumer_repeat.first_instance_running) and the C02 and C07 stop watch both see.
+            metadata["deletionTimestamp"] = stamp(host.deleted_at + timedelta(seconds=host.grace))[:19] + "Z"
+            metadata["deletionGracePeriodSeconds"] = host.grace
+        return {"metadata": metadata, "spec": {"nodeName": host.node},
                 "status": {"phase": phase, "containerStatuses": [{"name": host.container, "state": state}]}}
 
     def pods(self, job):
@@ -422,10 +428,7 @@ class Emulator:
                 return 0  # a pod that is already being deleted: the live command succeeds, and nothing starts twice
             host.deleted_at = datetime.now(timezone.utc)
             if host.watch is not None:
-                document = self.pod_object(host, None)
-                document["metadata"]["deletionTimestamp"] = stamp(host.deleted_at + timedelta(seconds=host.grace))[:19] + "Z"
-                document["metadata"]["deletionGracePeriodSeconds"] = host.grace
-                host.watch.add("MODIFIED", document)
+                host.watch.add("MODIFIED", self.pod_object(host, None))
             host.grace_timer = threading.Timer(host.grace, self.grace_kill, args=(host,))
             host.grace_timer.daemon = True
             host.grace_timer.start()

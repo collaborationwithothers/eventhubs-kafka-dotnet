@@ -1019,7 +1019,7 @@ class ScenarioRehearsalWorkflowTests(unittest.TestCase):
         inputs = self.workflow['on']['workflow_dispatch']['inputs']
         self.assertEqual(['scenario'], list(inputs))
         self.assertEqual('choice', inputs['scenario']['type'])
-        self.assertEqual(['C01', 'C03', 'C10', 'C04', 'C02'], inputs['scenario']['options'])
+        self.assertEqual(['C01', 'C03', 'C10', 'C04', 'C02', 'C07'], inputs['scenario']['options'])
         self.assertEqual('Rehearsal ${{ inputs.scenario }}', self.workflow['run-name'])
         self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
         self.assertEqual(['rehearse'], list(self.workflow['jobs']))
