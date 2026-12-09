@@ -1,267 +1,187 @@
 # Factory baseline read-only script contract-grade plan
 
-- Issue: #844 (Parent items: #843, #687; Related: #821, #17, #682)
+- Issue: #844 (Parent items: #843, #687; Related: #821, #17)
 - PR short name: `factory-baseline`
-- Revision: 2
-- Base commit: `b1ea1a7705071383d36b9b1710e7266e801594da`
-- Changes since Revision 1: fixed E2 PR-title issue regex and self-link fallthrough semantics, aligned R3 test-map cases and scan-cap boundary, fixed E4/R7 backtick SHA matching and fixture, and tightened R4/R5 literal test expectations (addressing Check 1 comment 7543735759).
+- Revision: 3
+- Base commit: `18801c22692c943cff3c6eebbd8cd1d52b9e1860`
+- Changes since Revision 2: applied Hari's [decision 7561023979](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/844#issuecomment-7561023979) (fail-closed `null` post-merge escapes when `escape` label is missing, per-item lead time and PR count, per-item plan weight, window dates and governance-change PRs, `count` beside every stat, `ready-for-agent` and thumbs-up touches, `Codex P0/P1 findings and dispositions` naming, dropped startup read-set bytes to #821, dropped Braintrust join, and added CI unittest step) plus required workflow-pinning test updates in `scripts/tests/test_docs_skip_gate.py` and `infra/scripts/phase/tests/test_workflow.py`.
 
 ## Goal and authority
 
-Add one read-only Python 3.12 standard-library script (`scripts/factory-baseline.py`) and its offline `unittest` suite (`scripts/tests/test_factory_baseline.py`). The script measures factory throughput, Hari's manual touches and protected-path class breakdown, per-role startup read sizes, Codex P0/P1 findings and escapes, and optional Braintrust Claude Cloud totals across the last `N` (default 50) merged pull requests on `main`.
+Add one read-only Python 3.12 standard-library script (`scripts/factory-baseline.py`), its offline `unittest` suite (`scripts/tests/test_factory_baseline.py`), and one CI step in `.github/workflows/dotnet-verification.yml` (with its two workflow-pinning test updates). The script measures pull-request and item lead times, Hari's manual touches, protected-path class breakdown, per-item plan weight, `Codex P0/P1 findings and dispositions`, and repo-wide `escape` label status across the last `N` (default 50) merged pull requests on `main`.
 
 Authority in creation order:
-1. Issue #844 body (opened 2026-12-09).
-2. Issue #843 [decision 7543374486](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/843#issuecomment-7543374486) (2026-12-09, approves the 4-step factory direction sequence and opens #844 as Step 1).
-3. Issue #687 [decision 7543379007](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7543379007) (2026-12-09, adopts #843 decision 7543374486 and aligns #687 landing order with #844 first).
+1. Issue #844 body (2026-12-09).
+2. Issue #843 [decision 7543374486](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/843#issuecomment-7543374486) (2026-12-09, approves 4-step direction and Step 1 baseline script).
+3. Issue #687 [decision 7543379007](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/687#issuecomment-7543379007) (2026-12-09, adopts #843 decision and places #844 first).
+4. Issue #844 [decision 7561023979](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/844#issuecomment-7561023979) (2026-12-09, settles Revision 3 scope and metric rules).
 
-This plan defines one standalone script and its unit tests as a single coherent pull request under `docs/agents/factory.md` "Item lifecycle" step 3 "Split by scope". Because it adds files under `/scripts/` (Hari-only class H2 in `docs/agents/factory-merge-autonomy.md:29`) and is checked by an Antigravity plan-check subagent (`docs/agents/antigravity.md:30`), it is reserved to Hari for plan `## Approval`, `ready-for-agent`, and pull request merge (`docs/agents/factory-control.md:17-20, 31`).
+Single coherent PR under `docs/agents/factory.md` "Item lifecycle" step 3 "Split by scope". Reserved to Hari for `## Approval`, `ready-for-agent`, and PR merge because it touches `/scripts/` and `.github/workflows/` (`/.*/`) (class H2 in `docs/agents/factory-merge-autonomy.md:29`; hard safety rule 8 in `AGENTS.md:46`) and uses an Antigravity plan-check subagent (`docs/agents/antigravity.md:30`, `docs/agents/factory-control.md:17-20, 31`).
 
 ## Scope
 
-Files allowed to change (new files only):
-- `scripts/factory-baseline.py`
-- `scripts/tests/test_factory_baseline.py`
+Allowed files (5 files):
+1. `scripts/factory-baseline.py` (new)
+2. `scripts/tests/test_factory_baseline.py` (new)
+3. `.github/workflows/dotnet-verification.yml` (insert the exact 2-line step immediately after line 319 `Test the mutation test runner` inside job `dotnet-verification`, keeping all triggers and permissions unchanged):
+   ```yaml
+         - name: Test the factory baseline script
+           run: python3 -I -m unittest discover -s scripts/tests -p test_factory_baseline.py -v
+   ```
+4. `scripts/tests/test_docs_skip_gate.py` (line 290 in `test_t14_workflow_contract_wiring`: replace `self.assertEqual(self.next_step(dotnet, "Test the mutation test runner"), "Require passing scope gate")` with two consecutive `next_step` assertions: `Test the mutation test runner` -> `Test the factory baseline script`, and `Test the factory baseline script` -> `Require passing scope gate`).
+5. `infra/scripts/phase/tests/test_workflow.py` (append `, and the factory baseline script tests of issue #844` to line 865, and update line 870 `BASE_WORKFLOWS['.github/workflows/dotnet-verification.yml']` from `'161f6763f8b727ca8c7246d4ebb91222244df56d67deabe934e3915a7f5d086c'` to `'ffac8a4d1a5b0e03509991cd95367957f5a8d2ba5d01fbcad31715011a7d3d5a'`).
 
-Paths that must not change:
-- `AGENTS.md`, `CLAUDE.md`, `docs/`, `.github/`, `scripts/build-file-allowlist.txt`, every existing file under `scripts/`, `src/`, `tests/`, `scenarios/`, `results/`, `infra/`, and `charts/`.
+Forbidden paths: `AGENTS.md`, `CLAUDE.md`, `docs/`, every other file under `.github/`, `scripts/`, and `infra/`, plus `src/`, `tests/`, `scenarios/`, `results/`, and `charts/`.
 
-Size estimate (AGENTS.md hard safety rule 11; estimate dated 2026-12-09; basis: comparison with `scripts/decision-log.py` at 238 lines, `scripts/issue-context.py` at 877 lines, and `scripts/tests/test_decision_log.py` at 356 lines on `b1ea1a7705071383d36b9b1710e7266e801594da`): 2 new files, approximately 450 to 650 lines in `scripts/factory-baseline.py` and 350 to 550 lines in `scripts/tests/test_factory_baseline.py` (roughly 800 to 1,200 lines total). Reported only, not enforced.
+Size estimate (AGENTS.md hard safety rule 11; estimate dated 2026-12-09; basis: `scripts/decision-log.py` 238 lines and `scripts/tests/test_decision_log.py` 356 lines on `18801c22692c943cff3c6eebbd8cd1d52b9e1860`): 5 files, ~400-550 lines in `scripts/factory-baseline.py`, ~350-500 lines in `scripts/tests/test_factory_baseline.py`, +2 lines in `.github/workflows/dotnet-verification.yml`, +2/-1 lines in `scripts/tests/test_docs_skip_gate.py`, +2/-2 lines in `infra/scripts/phase/tests/test_workflow.py`. Reported only, not enforced.
 
 ## External contracts
 
-### E1. CLI interface and exit codes
+### E1. CLI, exit codes, and transport
 
-Invocation:
 ```text
-python3 -I scripts/factory-baseline.py [--limit N] [--rev REV] [--repo OWNER/NAME] [--braintrust-totals PATH] [--format {json,markdown}] [--max-pages N]
+python3 -I scripts/factory-baseline.py [--limit N] [--rev REV] [--repo OWNER/NAME] [--format {json,markdown}] [--max-pages N]
 ```
 
-Options, defaults, and bounds:
-- `--limit`: integer, default `50`, valid `1 <= N <= 200`.
-- `--rev`: git revision string, default `HEAD`.
-- `--repo`: repository `OWNER/NAME` matching `^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`, default `collaborationwithothers/eventhubs-kafka-dotnet`.
-- `--braintrust-totals`: optional path to a JSON file matching E6 (default omitted). Read-only; never writes files and never requires Braintrust credentials.
-- `--format`: `{json,markdown}`, default `json`.
-- `--max-pages`: integer, default `20`, valid `1 <= N <= 100`.
+- `--limit`: int, default `50`, valid `1..200`. `--rev`: git rev, default `HEAD`.
+- `--repo`: matches `^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`, default `collaborationwithothers/eventhubs-kafka-dotnet`.
+- `--format`: `{json,markdown}`, default `json`. `--max-pages`: int, default `20`, valid `1..100`.
+- Exit codes: `0` complete report on stdout; `2` invalid CLI/repo/rev (`factory-baseline: error: ` on stderr); `3` git/REST failure, malformed JSON payload, or pagination cap hit while final page returned 100 items (`incomplete_pagination`).
+- Python 3.12 stdlib only (`python3 -I` safe); GitHub REST via `gh api <route>` with `per_page=100&page=P` only (never `--paginate`, never GraphQL, `AGENTS.md:113-114`); zero writes to disk, git, or GitHub.
 
-Exit codes:
-- `0`: complete read-only report printed to stdout.
-- `2`: invalid CLI arguments, out-of-range `--limit` or `--max-pages`, invalid `--repo`, unresolvable `--rev`, or missing, unreadable, or invalid `--braintrust-totals` file (error line on stderr prefixed `factory-baseline: error: `).
-- `3`: git command failure, missing startup read-set file at `--rev`, GitHub REST `gh api` failure, malformed GitHub payload, or pagination cap exhausted while the last fetched page returned 100 items (`incomplete_pagination`; error line on stderr prefixed `factory-baseline: error: `).
+### E2. Pull request selection, window metadata, linked issues, and lead times
 
-Transport:
-- Python 3.12 standard library only (`python3 -I` safe).
-- GitHub reads invoke `gh api <route>` using REST routes with `per_page=100&page=P` only; never passes `--paginate` and never calls GraphQL (`AGENTS.md:113-114`).
-- Writes nothing to disk, git, or GitHub.
-
-### E2. Pull request selection, linked-issue resolution, and timing
-
-- Select merged pull requests from first-parent merge commits reachable from `--rev` via:
-  `git log --first-parent --merges -n <scan_cap> --format=%H%x00%P%x00%ct%x00%s <rev>`
-  where `scan_cap = max(limit * 2, 200)`.
-- Match commit subjects against `^Merge pull request #(\d+) from `, taking the first `limit` matches (newest first). Set `pull_request_selection_capped = true` iff fewer than `limit` pull request merges were found after scanning `scan_cap` merge commits.
-- Changed files per pull request come from local git:
-  `git diff --name-only --no-renames -z <parent1> <merge_commit>`.
-- Linked issue extraction evaluates sources in order, scanning all regex matches left-to-right within each step and skipping any candidate equal to `pr_number` (a skipped self-link falls through to later matches in the same step and then to later steps):
+- Select merged PRs from first-parent merges reachable from `--rev` via `git log --first-parent --merges -n <scan_cap> --format=%H%x00%P%x00%ct%x00%s <rev>` with `scan_cap = max(limit * 2, 200)`. Match `^Merge pull request #(\d+) from ` (first `limit`, newest first). `pull_request_selection_capped = true` iff `< limit` matched after scanning `scan_cap` merge commits.
+- Changed files per PR: `git diff --name-only --no-renames -z <parent1> <merge_commit>`.
+- Governance marker: `touched_governance = true` iff any changed path equals `AGENTS.md` or `CLAUDE.md`, or starts with `docs/agents/` or `.github/workflows/`. `window = {"earliest_merged_at": min_iso_or_null, "latest_merged_at": max_iso_or_null, "governance_change_prs": [pr_numbers_newest_first]}`.
+- Linked issue extraction scans regex matches left-to-right per step, skipping any match equal to `pr_number` (skipped self-links fall through to later matches/steps):
   1. `head.ref` matching `^(?:claude|codex|antigravity)/(?:issue-)?(\d+)(?:[-/]|$)`.
-  2. PR title: first try `(?i)\b(?:issue\s*#?|closes\s+#|fixes\s+#|resolves\s+#)(\d+)\b`; if no non-self match is found, try `(?<!\w)#(\d+)\b`.
+  2. PR title: first `(?i)\b(?:issue\s*#?|closes\s+#|fixes\s+#|resolves\s+#)(\d+)\b`; if no non-self match, `(?<!\w)#(\d+)\b`.
   3. PR body matching `(?i)\b(?:issue\s*#?|closes\s+#|fixes\s+#|resolves\s+#)(\d+)\b`.
-  If no step yields a non-self candidate, `linked_issue = null`. If the resolved candidate's `GET repos/{repo}/issues/{candidate}` payload contains `"pull_request"` (meaning it is a pull request rather than an issue), set `linked_issue = null` and do not fall through to later steps.
-- Timing (UTC ISO-8601 timestamps parsed to seconds, rounded to 2 decimal places):
-  - `pr_open_to_merge_hours = round((pr.merged_at - pr.created_at) / 3600, 2)` when both timestamps are valid and `pr.merged_at >= pr.created_at`, else `null`.
-  - `issue_to_merge_hours = round((pr.merged_at - issue.created_at) / 3600, 2)` when `linked_issue` is a non-PR issue with valid `created_at` and `pr.merged_at >= issue.created_at`, else `null`.
-- Summary stats helper over non-null values in a sequence: `count`, `median` (average of two middle elements when even), `p90` (nearest-rank index `ceil(0.9 * n) - 1` on sorted list), `mean`, `min`, `max` (each rounded to 2 decimal places). When `count == 0`, `median`, `p90`, `mean`, `min`, `max` are all `null`.
+  If no candidate resolves, `linked_issue = null`. If `GET repos/{repo}/issues/{candidate}` contains `"pull_request"`, set `linked_issue = null` without falling through.
+- Timing (UTC ISO-8601 to seconds, hours rounded to 2 decimals; negative duration -> `null`):
+  - Per PR (`pull_requests[]`): `pr_open_to_merge_hours` only (no per-PR issue lead time).
+  - Per deduplicated linked issue (`issues[]`, sorted by `number` ascending): `prs` (sorted PR numbers in window), `prs_in_window_count`, `issue_state`, `issue_closed_at`, `latest_pr_merged_at` (max `pr.merged_at` across `prs`), `item_window_lead_time_hours` (`latest_pr_merged_at - issue.created_at`), `item_closed_lead_time_hours` (`issue.closed_at - issue.created_at` when `issue_state == "closed"`, else `null`).
+- Summary stats helper over non-null numbers: `{"count": n, "median": ..., "p90": ..., "mean": ..., "min": ..., "max": ...}` (`p90` index `ceil(0.9 * n) - 1`; when `n == 0`, non-count fields are `null`). Always include `count` beside every statistic (`pr_open_to_merge_hours`, `item_window_lead_time_hours`, `item_closed_lead_time_hours`, `prs_per_item`).
 
 ### E3. Protected-path and class classification
 
-Live 15 `Required reviewers` patterns evaluated in ruleset order (`docs/agents/factory-implementation.md:33`, mirrored in `.github/CODEOWNERS:5-19`):
-1. `/docs/` (matches `docs/...`)
-2. `!/docs/operations/` (negation: removes match for `docs/operations/...`)
-3. `/.*/` (matches `<dot-dir>/...` where top-level segment starts with `.` and contains `/`; does not match root dot-files without `/`)
-4. `/*.md` (matches root-level `*.md` with no `/`)
-5. `/skills-lock.json` (exact root path)
-6. `/infra/persistent/` (prefix `infra/persistent/`)
-7. `/infra/ephemeral/identity*.tf` (files directly in `infra/ephemeral/` matching `identity*.tf`)
-8. `/infra/ephemeral/network*.tf` (files directly in `infra/ephemeral/` matching `network*.tf`)
-9. `/scripts/` (prefix `scripts/`)
-10. `/results/` (prefix `results/`)
-11. `expected.yaml` (basename `expected.yaml` at any depth)
-12. `Parchwell.Verifier*/` (any directory segment matching `Parchwell.Verifier*` with at least one path segment beneath it)
-13. `/Directory.*.props` (root-level `Directory.*.props` with no `/`)
-14. `*.sln*` (basename matching `*.sln*` at any depth)
-15. `*.csproj` (basename matching `*.csproj` at any depth)
+Live 15 `Required reviewers` patterns evaluated in ruleset order (`docs/agents/factory-implementation.md:33`, `.github/CODEOWNERS:5-19`):
+1. `/docs/` -> 2. `!/docs/operations/` -> 3. `/.*/` (root dot-directory with `/`, not root dot-files) -> 4. `/*.md` -> 5. `/skills-lock.json` -> 6. `/infra/persistent/` -> 7. `/infra/ephemeral/identity*.tf` -> 8. `/infra/ephemeral/network*.tf` -> 9. `/scripts/` -> 10. `/results/` -> 11. `expected.yaml` -> 12. `Parchwell.Verifier*/` -> 13. `/Directory.*.props` -> 14. `*.sln*` -> 15. `*.csproj`.
 
-A path is protected under the live ruleset iff at least one positive pattern matches and is not negated by a later negation pattern. Record each positive pattern whose match stands after negation in `matched_ruleset_patterns`.
+A path is protected iff a positive pattern matches and is not negated by a later negation pattern. Record surviving positive patterns in `matched_ruleset_patterns`.
 
 First-match class table per protected path (`docs/agents/factory-merge-autonomy.md:24-35`):
-- `H1`: `results/...`, basename `expected.yaml`, `README.md`, `docs/traces/...`, `docs/research/...` (and any PR with label `verdict` adds `H1` to the PR's `path_classes`).
-- `H2`: `AGENTS.md`, `CLAUDE.md`, `docs/agents/...`, `docs/engineering/...`, `docs/blueprint.md`, `docs/adr/...`, `/.*/` root dot-directories, `skills-lock.json`, `scripts/...`, basename in `{"Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "packages.lock.json"}`.
+- `H1`: `results/...`, basename `expected.yaml`, `README.md`, `docs/traces/...`, `docs/research/...` (plus PR label `verdict` adds `H1`).
+- `H2`: `AGENTS.md`, `CLAUDE.md`, `docs/agents/...`, `docs/engineering/...`, `docs/blueprint.md`, `docs/adr/...`, `/.*/` root dot-dirs, `skills-lock.json`, `scripts/...`, basename in `{"Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "packages.lock.json"}`.
 - `H3`: `infra/persistent/...`, `infra/ephemeral/identity*.tf`, `infra/ephemeral/network*.tf`.
 - `H4`: `src/Parchwell.Verifier*/...`.
 - `A1`: basename `*.csproj` or `*.sln*`.
 - `A2`: `tests/Parchwell.Verifier.Tests/Mutation/...`.
-- `A3`: `tests/Parchwell.Verifier*/...` (evaluated after `A2`).
+- `A3`: `tests/Parchwell.Verifier*/...` (after `A2`).
 - `A4`: `docs/networking/...`, `CONTEXT.md`.
-- Fallback for any other ruleset-protected path: `unmatched_protected`.
+- Fallback for other ruleset-protected paths: `unmatched_protected`.
 
-PR `path_bucket`:
-- `"h_reserved"` if PR has label `verdict` or any matched class in `{"H1", "H2", "H3", "H4", "unmatched_protected"}`.
-- `"a_only"` if not `"h_reserved"` and at least one protected path matched (all in `A1` to `A4`).
-- `"unprotected"` if no protected path matched and no `verdict` label.
+PR `path_bucket`: `"h_reserved"` if label `verdict` or any class in `{"H1", "H2", "H3", "H4", "unmatched_protected"}`; `"a_only"` if protected and all classes in `{"A1", "A2", "A3", "A4"}`; else `"unprotected"`.
 
-### E4. Hari touches, trust filtering, vendor split, and Codex findings
+### E4. Trust filtering, Hari touches, and plan weight
 
-- Trusted accounts (`AGENTS.md:50`, `scripts/codex-review-gate.py:30-31, 40`): `author_association` in `{"OWNER", "MEMBER", "COLLABORATOR"}`, plus Codex bot (`user.id == 199175422` and `user.type == "Bot"`). Items outside the trusted set are ignored.
-- Hari login: `haripraghash`; bot login: `haripraghash-bot` (`scripts/decision-log.py:14-16`).
-- Per-PR Hari touches (from `GET repos/{repo}/pulls/{pr}`, `pulls/{pr}/reviews`, `issues/{pr}/comments`, `pulls/{pr}/comments`):
-  - `hari_pr_reviews`: count of trusted PR reviews with `user.login == "haripraghash"`.
-  - `hari_pr_approvals`: subset of `hari_pr_reviews` with `state == "APPROVED"`.
-  - `hari_pr_comments`: count of trusted `issues/{pr}/comments` plus trusted `pulls/{pr}/comments` with `user.login == "haripraghash"`.
-  - `hari_merged`: boolean `merged_by.login == "haripraghash"` (false if `merged_by` is null).
-  - `hari_pr_touch_total = hari_pr_reviews + hari_pr_comments + (1 if hari_merged else 0)`.
-- Per-linked-issue touches (deduplicated per issue across the selected pull requests, from `GET repos/{repo}/issues/{I}` and `issues/{I}/comments`):
-  - `hari_direct_comments`: count of trusted comments on `issues/{I}/comments` authored by `haripraghash`.
-  - `decision_or_approval_comments_by_hari`: count of trusted comments on `issues/{I}/comments` authored by `haripraghash` whose first non-empty line starts with `## Decision` or `## Approval` (`scripts/decision-log.py:61-64`).
-  - `decision_or_approval_comments_by_bot`: same heading rule for `haripraghash-bot`.
-  - `decision_or_approval_comments_total = decision_or_approval_comments_by_hari + decision_or_approval_comments_by_bot`.
-  - `total_hari_touches_across_issue_and_prs = hari_direct_comments + decision_or_approval_comments_by_bot + sum(pr.hari_pr_touch_total for pr in linked_prs)` (avoids double-counting Hari's own `## Decision` or `## Approval` comments).
-- Vendor split per PR from `GET repos/{repo}/pulls/{pr}/commits?per_page=100&page=P` (`docs/agents/factory-implementation.md:16`, `docs/adr/ADR-018.md:20`, `AGENTS.md:78-79`):
-  - Ignore merge commits (`len(parents) > 1`).
-  - Parse `(?im)^co-authored-by:\s*(.+)$` trailers; recognize trailer values starting with `Claude`, `Codex`, or `Antigravity` (exact case on tool prefix).
-  - Ignore untrailed commits whose `author.login == "haripraghash"` (a tool trailer on Hari's commit still counts).
-  - If no remaining commits: `"hari_only"`.
-  - Else if any remaining commit has a `Codex` trailer or no recognized tool trailer: `"same_vendor_or_untrailed"`.
-  - Else: `"cross_vendor"`.
-- Codex findings per PR (`scripts/codex-review-gate.py:30-43, 259-261, 293-295, 353-361`, `docs/agents/history.md:80-91`):
-  - Inspect `pulls/{pr}/comments` authored by Codex (`user.id == 199175422` and `user.type == "Bot"`).
-  - Security finding: body contains `<!-- codex-security-review-finding:v1 -->` (`codex_security_findings_count`).
-  - Pre-merge P0/P1 finding: top-level review comment (`in_reply_to_id` is None) matching `![P0 Badge]` or `![P1 Badge]`.
-  - Thread disposition from trusted non-Codex replies where `in_reply_to_id == root.id`, sorted by `created_at` ascending:
-    - `"fixed"` if any reply's first line matches `` ^Fixed in `([0-9a-f]{7,40})` `` (with literal backticks around the 7-to-40-hex SHA, matching `scripts/codex-review-gate.py:38`).
-    - Else if any reply starts with `Not valid:`: `"disputed_hari_replied"` if any reply after the first `Not valid:` in that thread has `user.login == "haripraghash"`, else `"disputed_unconfirmed"`.
-    - Else: `"other_or_no_reply"`.
-  - Post-merge escapes: count of issues from `GET repos/{repo}/issues?labels=escape&state=all&per_page=100&page=P` excluding pull requests (`"pull_request" not in item`, `docs/agents/history.md:87`).
+- Trusted authors (`AGENTS.md:50`, `scripts/codex-review-gate.py:30-31, 40`): `author_association` in `{"OWNER", "MEMBER", "COLLABORATOR"}` or Codex bot (`user.id == 199175422` and `user.type == "Bot"`). Untrusted items ignored. Hari login: `haripraghash`; bot login: `haripraghash-bot` (`scripts/decision-log.py:14-16`).
+- Per PR: `hari_pr_reviews`, `hari_pr_approvals` (`state == "APPROVED"`), `hari_pr_comments` (`issues/{pr}/comments` + `pulls/{pr}/comments`), `hari_merged` (`merged_by.login == "haripraghash"`), `hari_pr_touch_total = hari_pr_reviews + hari_pr_comments + (1 if hari_merged else 0)`.
+- Per deduplicated linked issue (`issues[]`):
+  - `hari_direct_comments`, `decision_or_approval_comments_by_hari`, `decision_or_approval_comments_by_bot` (first non-empty line starts with `## Decision` or `## Approval`), `decision_or_approval_comments_total`.
+  - `hari_ready_for_agent_labels`: from `GET repos/{repo}/issues/{I}/events?per_page=100&page=P`, count events with `event == "labeled"`, `label.name == "ready-for-agent"`, `actor.login == "haripraghash"` (`docs/agents/factory.md:121`).
+  - `hari_confirmation_thumbs_up`: for each trusted comment on `issues/{I}/comments` having a stripped line equal to `Confirmation: thumbs-up required` (`scripts/decision-log.py:19, 70-71`), fetch `GET repos/{repo}/issues/comments/{id}/reactions?per_page=100&page=P` and count comments having at least one reaction with `content == "+1"`, `user.login.lower() == "haripraghash"`, and `created_at >= comment.updated_at` (`scripts/decision-log.py:137-142`).
+  - `total_hari_touches_across_issue_and_prs = hari_direct_comments + decision_or_approval_comments_by_bot + hari_ready_for_agent_labels + hari_confirmation_thumbs_up + sum(pr.hari_pr_touch_total for pr in linked_prs)` (avoids double-counting Hari's own `## Decision`/`## Approval` comments).
+- Plan weight per deduplicated linked issue (from trusted `issues/{I}/comments`):
+  - `plan_comments_count`: trusted comments whose first non-empty line matches `(?i)^(?:#{1,6}\s+)?.*\bcontract-grade plan\b`.
+  - `plan_checks_count`: trusted comments whose first non-empty line starts with `## Plan check`.
+  - For each plan pointer comment, parse `revision` via `(?im)^Revision:\s*R?(\d+)\b` (default `1` if absent), `path` via ``(?im)^(?:Plan\s+)?File:\s*`?([^\s`]+)`?``, and `commit` via ``(?im)^(?:Plan\s+)?Commit:\s*`?([0-9a-f]{7,40})`?``. When both `path` and `commit` match, call `GET repos/{repo}/contents/{path}?ref={commit}`: HTTP 200 JSON dict with non-boolean int `size >= 0` -> `bytes = size`; HTTP 404 (`Not Found` / deleted branch) -> `bytes = null`; any other REST failure exits `3`.
+  - Per-item fields: `plan_comments_count`, `plan_revisions_recorded` (sum of `revision`, `0` if `plan_comments_count == 0`), `plan_checks_count`, `plan_files` (`[{comment_id, revision, path, commit, bytes}]`), `plan_file_bytes_total` (sum of `bytes` when `plan_comments_count > 0` and all entries have non-null `bytes`, else `null`), `plan_file_bytes_unavailable_count`.
+  - `summary.plan_weight`: `{items_with_plan, items_without_plan, items_with_unavailable_plan_bytes}`, plus stats `{count, median, p90, mean, min, max}` over items with `plan_comments_count > 0` for `plan_revisions_recorded`, `plan_checks_count`, and non-null `plan_file_bytes_total`.
 
-### E5. Per-role startup read sets at `--rev`
+### E5. Vendor split, Codex P0/P1 findings and dispositions, and escape label check
 
-Read UTF-8 byte lengths via `git cat-file -s <resolved_sha>:<path>` (`AGENTS.md:9-23`, `CLAUDE.md:1-59`, `docs/agents/antigravity.md:1-35`, `docs/agents/factory.md:79-85`, `.agents/skills/*/SKILL.md` on `b1ea1a7705071383d36b9b1710e7266e801594da`). Whole files are measured because agent sessions load full files and section citations in `docs/agents/pull-requests.md` span most of the file.
+- Vendor split per PR from `pulls/{pr}/commits` (`docs/agents/factory-implementation.md:16`, `docs/adr/ADR-018.md:20`, `AGENTS.md:78-79`): ignore merge commits (`len(parents) > 1`) and untrailed commits with `author.login == "haripraghash"` (tool trailers on Hari's commits still count). Parse `(?im)^co-authored-by:\s*(.+)$` for values starting with `Claude`, `Codex`, or `Antigravity` (exact case). Yield `"hari_only"` (no remaining commits), `"same_vendor_or_untrailed"` (any remaining `Codex` or untrailed commit), or `"cross_vendor"`.
+- Codex findings per PR (`codex_p0_p1_findings`, NOT called escapes; `scripts/codex-review-gate.py:30-43, 259-261, 293-295, 353-361`):
+  - From `pulls/{pr}/comments` authored by Codex (`user.id == 199175422` and `user.type == "Bot"`): `codex_security_findings_count` (contains `<!-- codex-security-review-finding:v1 -->`), and top-level (`in_reply_to_id is None`) P0/P1 findings matching `![P0 Badge]` or `![P1 Badge]`.
+  - Disposition from trusted non-Codex replies (`in_reply_to_id == root.id`, sorted by `created_at` asc): `"fixed"` if any reply's first line matches `` ^Fixed in `([0-9a-f]{7,40})` `` (`scripts/codex-review-gate.py:38`); else if any starts with `Not valid:`, `"disputed_hari_replied"` if any reply after the first `Not valid:` has `user.login == "haripraghash"`, else `"disputed_unconfirmed"`; else `"other_or_no_reply"`. Aggregated by `vendor_split`.
+- Repo-wide post-merge escape label check (NEVER split by vendor): fetch `GET repos/{repo}/labels?per_page=100&page=P`. If no label has `name == "escape"`, set `post_merge_escape_status = "label_missing"` and `post_merge_escape_issues = null`. If present, fetch `GET repos/{repo}/issues?labels=escape&state=all&per_page=100&page=P`, count items without `"pull_request"`, and set `post_merge_escape_status = "measured"` and `post_merge_escape_issues = count` (`docs/agents/history.md:87`).
 
-Tool base files:
-- `claude`: `["AGENTS.md", "CLAUDE.md"]`
-- `codex`: `["AGENTS.md"]`
-- `antigravity`: `["AGENTS.md", "docs/agents/antigravity.md"]`
+### E6. JSON and Markdown outputs
 
-Role files appended to tool base files:
-- `planning`: `["docs/agents/factory.md", "docs/agents/factory-planning.md", "docs/agents/pull-requests.md", ".agents/skills/plan-pr/SKILL.md"]`
-- `plan-check`: `["docs/agents/factory.md", "docs/agents/factory-planning.md", "docs/agents/pull-requests.md", ".agents/skills/plan-check/SKILL.md"]`
-- `implementation`: `["docs/agents/factory.md", "docs/agents/factory-implementation.md", "docs/agents/pull-requests.md", ".agents/skills/implement-plan/SKILL.md"]`
-- `cold-review`: `["docs/agents/pull-requests.md", ".agents/skills/repo-review/SKILL.md"]`
-- `control-session`: `["docs/agents/factory.md", "docs/agents/factory-control.md", "docs/agents/pull-requests.md", ".agents/skills/control-session/SKILL.md"]`
-
-### E6. Optional `--braintrust-totals` JSON schema
-
-Input JSON object: `{"schema": "factory-braintrust-totals-v1", "entries": [...]}`.
-- Each entry must be a dict with:
-  - `status` in `{"verified", "incomplete", "unavailable"}`
-  - `coverage` in `{"whole_session", "observed_window", None}`
-  - at least one integer key `pr` (`>= 1`) or `issue` (`>= 1`) (booleans rejected)
-  - optional integer (`>= 0`, booleans rejected) or `null` keys: `model_steps`, `input_tokens`, `output_tokens`, `cached_input_tokens`, `cache_write_input_tokens`.
-- Any key containing `cost` (case-insensitive) or any schema other than `factory-braintrust-totals-v1` is rejected with exit 2 (`docs/agents/factory.md:134`).
-- Matching per PR: match by `pr` first, else by `linked_issue`. Only entries with `status == "verified"` and `coverage == "whole_session"` supply numeric totals (`docs/operations/factory-braintrust.md:19, 23`); all other PRs report `status: "unavailable"` and `null` numeric fields.
-
-### E7. Output schemas (`json` and `markdown`)
-
-- `json`: strict JSON (`json.dumps(..., allow_nan=False, indent=2)`) with top-level keys:
-  `schema` (`"factory-baseline-v1"`), `repository`, `revision`, `requested_limit`, `measured_pull_requests`, `pull_request_selection_capped`, `startup_read_sets`, `summary`, `pull_requests`, `issues`.
-- `markdown`: deterministic ASCII-only Markdown tables summarizing metadata, timing (`pr_open_to_merge_hours`, `issue_to_merge_hours`), Hari touches and protected-path class/pattern counts (`h_reserved`, `a_only`, `unprotected`, and per-class/per-pattern counts), startup read sets per tool and role, Codex findings (`p0_p1_total`, dispositions, security findings, post-merge `escape` issues, split by vendor bucket), and Braintrust status/totals.
+- `json`: strict JSON (`allow_nan=False`, `indent=2`), keys: `schema` (`"factory-baseline-v1"`), `repository`, `revision`, `requested_limit`, `measured_pull_requests`, `pull_request_selection_capped`, `window`, `summary` (`timing`, `hari_touches`, `path_classes`, `plan_weight`, `codex_p0_p1_findings`, `post_merge_escapes`), `pull_requests`, `issues`.
+- `markdown`: deterministic ASCII-only Markdown tables showing `window`, timing with `count` beside every stat, Hari touches (`ready-for-agent` and thumbs-up included), protected-path classes/patterns, plan weight, `Codex P0/P1 findings and dispositions` by vendor split, and repo-wide `post_merge_escapes`.
 
 ## Requirements
 
-- **R1 (CLI bounds and validation):** WHEN invoked with `--limit` outside `1..200`, `--max-pages` outside `1..100`, `--repo` not matching `OWNER/NAME`, an unresolvable `--rev`, or a missing/malformed/`cost`-containing `--braintrust-totals` file, THEN the script exits with code `2` and prints a `factory-baseline: error: ` line to stderr.
-- **R2 (Read-only transport and pagination bounds):** WHEN fetching GitHub REST data, THEN the script invokes only `gh api <rest-route>` with `per_page=100&page=P`, never passes `--paginate` or GraphQL, writes nothing to disk, git, or GitHub, and exits with code `3` (`incomplete_pagination`) if `--max-pages` is reached while the final page returned 100 items or if `gh api` exits non-zero or returns malformed JSON.
-- **R3 (PR selection and timing):** WHEN `--rev` is resolved, THEN the script selects up to `--limit` merged pull requests matching `^Merge pull request #(\d+) from ` from first-parent merges (setting `pull_request_selection_capped` iff fewer than `--limit` match within `max(limit * 2, 200)` merges), resolves `linked_issue` in branch-prefix then PR-title (keyword first, then `(?<!\w)#(\d+)\b`) then PR-body-keyword order with self-link fallthrough and PR-as-issue rejection without fallthrough, and computes `pr_open_to_merge_hours`, `issue_to_merge_hours`, and `count`/`median`/`p90`/`mean`/`min`/`max` summaries (`null` when invalid or empty).
-- **R4 (Ruleset and class matching):** WHEN classifying changed files from `git diff --name-only --no-renames -z <parent1> <merge_commit>`, THEN the script evaluates all 15 live ruleset patterns in order (including `!/docs/operations/` negation and `/.*/` directory-only dot matching), assigns first-match classes `H1..H4`, `A1..A4`, or `unmatched_protected`, adds `H1` for label `verdict`, and classifies each PR as `h_reserved`, `a_only`, or `unprotected`.
-- **R5 (Trust filtering and Hari touch accounting):** WHEN counting reviews, comments, and `## Decision`/`## Approval` markers, THEN untrusted authors outside E4 are ignored, `haripraghash` review+approval are counted properly, Hari's own `## Decision`/`## Approval` comments are not double-counted against `hari_direct_comments`, `haripraghash-bot` decisions are included in `decision_or_approval_comments_total`, and linked-issue metrics are deduplicated in `issues`.
-- **R6 (Vendor split):** WHEN classifying PR commit provenance, THEN merge commits and untrailed commits authored by `haripraghash` are ignored (while tool trailers on `haripraghash` commits still count), yielding `hari_only`, `cross_vendor`, or `same_vendor_or_untrailed`.
-- **R7 (Codex findings and post-merge escapes):** WHEN reading PR review threads from Codex (`user.id == 199175422`, `user.type == "Bot"`) and `labels=escape` issues, THEN security markers, top-level P0/P1 findings (ignoring P2 and untrusted comments), thread dispositions (`fixed`, `disputed_hari_replied`, `disputed_unconfirmed`, `other_or_no_reply`), and non-PR `escape` issues are counted accurately and aggregated by vendor split.
-- **R8 (Startup read sets):** WHEN computing `startup_read_sets`, THEN the script reads exact UTF-8 byte sizes from `git cat-file -s <resolved_sha>:<path>` for every tool (`claude`, `codex`, `antigravity`) and role (`planning`, `plan-check`, `implementation`, `cold-review`, `control-session`), exiting with code `3` if any required governance or skill file is absent at `--rev`.
-- **R9 (Braintrust join):** WHEN `--braintrust-totals` is omitted, THEN every PR and summary reports `status: "unavailable"` and `null` totals; WHEN supplied, THEN only `status == "verified"` and `coverage == "whole_session"` entries contribute numeric totals, and non-verified or `observed_window` entries stay `null`.
-- **R10 (JSON and Markdown formatting):** WHEN `--format json` is selected, THEN strict JSON matching E7 (`allow_nan=False`) is printed to stdout; WHEN `--format markdown` is selected, THEN ASCII-only Markdown summary tables are printed to stdout.
+- **R1 (CLI bounds):** WHEN `--limit` is outside `1..200`, `--max-pages` is outside `1..100`, `--repo` is invalid, or `--rev` fails to resolve, THEN exit `2` with `factory-baseline: error: ` on stderr.
+- **R2 (Read-only transport and pagination):** WHEN querying GitHub, THEN invoke only `gh api <rest>` with `per_page=100&page=P`, never `--paginate` or GraphQL, write nothing, and exit `3` (`incomplete_pagination`) if page `--max-pages` returns 100 items or any non-404 API error occurs.
+- **R3 (Selection, window, linked issues, and item lead time):** WHEN `--rev` resolves, THEN select up to `--limit` PR merges (`scan_cap = max(limit * 2, 200)`), populate `window` (`earliest_merged_at`, `latest_merged_at`, `governance_change_prs`), resolve `linked_issue` per E2 with self-link fallthrough and PR-as-issue rejection without fallthrough, and compute PR `pr_open_to_merge_hours` plus deduplicated item `prs_in_window_count`, `item_window_lead_time_hours`, `item_closed_lead_time_hours`, and `{count, ...}` summaries (`null` when negative/absent).
+- **R4 (Ruleset and path classes):** WHEN classifying `git diff --name-only --no-renames -z`, THEN evaluate E3's 15 live patterns and first-match classes (`H1..H4`, `A1..A4`, `unmatched_protected`, plus `verdict` -> `H1`) into `h_reserved`, `a_only`, or `unprotected`.
+- **R5 (Trust filter, Hari touches, and plan weight):** WHEN aggregating PR and deduplicated issue touches, THEN ignore untrusted authors, avoid double-counting Hari's own `## Decision`/`## Approval` comments, count `haripraghash-bot` decisions, count `ready-for-agent` label events and valid `haripraghash` `+1` confirmation reactions (`created_at >= updated_at`), and compute plan weight (`plan_file_bytes_total = null` if any plan file fetch returns 404).
+- **R6 (Vendor split):** WHEN classifying PR commits, THEN ignore merge commits and untrailed `haripraghash` commits (keeping trailers on Hari commits), yielding `hari_only`, `cross_vendor`, or `same_vendor_or_untrailed`.
+- **R7 (Codex P0/P1 findings and repo-wide escape check):** WHEN counting Codex findings (`id == 199175422`), THEN classify P0/P1 dispositions and security findings by `vendor_split`, and set `post_merge_escapes` to `label_missing`/`null` when the `escape` label is absent or `measured`/non-PR issue count when present.
+- **R8 (Formats):** WHEN formatting `json` or `markdown`, THEN emit `allow_nan=False` JSON matching E6 or ASCII-only Markdown tables with `count` beside every stat.
+- **R9 (CI workflow wiring and pinned workflow tests):** WHEN `.github/workflows/dotnet-verification.yml` adds the 2-line `Test the factory baseline script` step after line 319, THEN update `scripts/tests/test_docs_skip_gate.py:290` adjacency assertions and `infra/scripts/phase/tests/test_workflow.py:865, 870` SHA-256 pin to `'ffac8a4d1a5b0e03509991cd95367957f5a8d2ba5d01fbcad31715011a7d3d5a'` without changing triggers, permissions, or loosening any test assertion.
 
 ## Invariants and safety rules
 
-- **Read-only guarantee:** Never mutates files on disk, git refs/config, or GitHub state; writes no cache or output artifact.
-- **Network and credential safety (`AGENTS.md` hard safety rules 3, 7, 12):** Uses existing `gh` session read routes only; holds no Braintrust or Azure credentials; ignores untrusted GitHub authors (`author_association` outside `OWNER`/`MEMBER`/`COLLABORATOR`, except Codex bot `id=199175422, type=Bot`).
-- **Truth and measurement integrity (`AGENTS.md` hard safety rule 11, `docs/agents/factory.md:134`):** Emits no cost fields (`cost` forbidden), sets no numeric targets, and sets missing/unverified durations or Braintrust metrics to `null` rather than `0`.
-- **ASCII and strict JSON:** Markdown output must satisfy `.isascii()`; JSON output uses `allow_nan=False`.
+- Strictly read-only (zero disk, git, or GitHub writes); no secrets or credentials; no `--paginate` or GraphQL (`AGENTS.md:45, 113-114`).
+- Untrusted GitHub authors ignored (`AGENTS.md:50`). Missing/unverified metrics report `null`, never `0` (`AGENTS.md:49`).
+- Workflow triggers, permissions, and Azure rules stay untouched (`AGENTS.md:46-47`). Output JSON uses `allow_nan=False`; Markdown satisfies `.isascii()`.
 
 ## Test map
 
-All tests live in `scripts/tests/test_factory_baseline.py` (`unittest.TestCase`), using temporary git repositories and a fake `gh` executable on `PATH` (modeled on `scripts/tests/test_decision_log.py:18-55`) with zero live network calls:
+Unit tests in `scripts/tests/test_factory_baseline.py` (`unittest.TestCase`) use temporary git repos and a fake `gh` on `PATH` (`scripts/tests/test_decision_log.py:18-55`) with zero network calls:
 
-| Requirement | Test method(s) | Exact inputs and boundaries | Literal expected result |
+| Req | Test method(s) | Exact inputs and boundaries | Literal expected result |
 |---|---|---|---|
-| R1 | `test_cli_bounds_and_invalid_inputs` | `--limit 0`, `1`, `200`, `201`; `--max-pages 0`, `1`, `100`, `101`; `--repo bad`; `--rev missing-ref` | `0`, `201`, `101`, `bad`, `missing-ref` exit `2` with `factory-baseline: error: `; `1`, `200`, `100` accepted |
-| R1, R9 | `test_braintrust_validation_rejects_cost_and_bad_json` | `--braintrust-totals` with unknown schema, invalid JSON, or `"cost_usd": 1.2` | Exit `2` with `factory-baseline: error: ` |
-| R2 | `test_pagination_cap_and_no_paginate_or_graphql` | 100 items on page 1 with `--max-pages 1`; also valid 2-page run checking recorded fake `gh` args | Page cap exhausted exits `3` (`incomplete_pagination`); valid run never passes `--paginate` or `graphql` |
-| R3 | `test_pr_selection_cap_and_linked_issue_precedence` | (a) `--limit 3` with 2 PR merges + 1 non-PR merge; (b) `--limit 2` with 199 non-PR merges + 1 PR merge (200 scanned); (c) 7 PRs: `#101` (`head.ref="claude/810-x"`, title `"Fix (#17)"`), `#102` (`head.ref="feature/misc"`, title `"Refactor (#17)"`), `#103` (`head.ref="feature/misc"`, title `"Cleanup"`, body `"Fixes #687"`), `#104` (`head.ref="claude/104-self"`, title `"Update (#104)"`, body `"Fixes #500"`), `#105` (`head.ref="claude/105-only"`, title `"Only #105"`, body `""`), `#106` (`head.ref="feature/misc"`, title `"Refs #200"` where `issues/200` has `"pull_request": {}`), `#107` (`head.ref="feature/misc"`, title `"Docs"`, body `""`); (d) negative duration boundary (`pr.created_at="2026-12-01T00:00:00Z"`, `pr.merged_at="2026-12-01T02:30:00Z"`, `issue.created_at="2026-12-01T03:00:00Z"`) | (a) `measured_pull_requests == 2`, `pull_request_selection_capped == False`; (b) `measured_pull_requests == 1`, `pull_request_selection_capped == True`; (c) linked issues `[810, 17, 687, 500, None, None, None]` for PRs `#101..#107`; (d) `pr_open_to_merge_hours == 2.5`, `issue_to_merge_hours is None` |
-| R4 | `test_ruleset_and_class_precedence_boundaries` | Changed files covering `docs/x.md`, `docs/operations/a.md`, `.github/x.yml`, `.tflint.hcl`, `README.md`, `Directory.Build.props`, `src/a/Directory.Build.props`, `src/Parchwell.Verifier/A.cs`, `tests/Parchwell.Verifier.Tests/Mutation/m.py`, `tests/Parchwell.Verifier.Tests/T.cs`, `docs/networking/n.md`, `CONTEXT.md`, `docs/unknown/u.md`, plus `verdict` label | `docs/operations/a.md`, `.tflint.hcl`, and `src/a/Directory.Build.props` unprotected; `docs/x.md`->`unmatched_protected`; `.github/x.yml`->`H2`; `src/Parchwell.Verifier/A.cs`->`H4`; `Mutation/m.py`->`A2`; `T.cs`->`A3`; `n.md`->`A4`; `u.md`->`unmatched_protected`; buckets `h_reserved`, `a_only`, `unprotected` |
-| R5 | `test_hari_touches_trust_filter_and_issue_dedup` | PR 1 (`haripraghash` 1 `APPROVED` review + 1 PR comment + `merged_by="haripraghash"`) and PR 2 (0 Hari touches), both linked to issue 10 (`haripraghash` 1 `## Decision` comment + `haripraghash-bot` 1 `## Decision` comment + 1 untrusted `NONE` comment) | Untrusted ignored; PR 1 `hari_pr_touch_total == 3`, PR 2 `hari_pr_touch_total == 0`; `issues` has 1 deduplicated entry for issue 10 with `hari_direct_comments == 1`, `decision_or_approval_comments_by_hari == 1`, `decision_or_approval_comments_by_bot == 1`, `decision_or_approval_comments_total == 2`, `total_hari_touches_across_issue_and_prs == 5` |
-| R6 | `test_vendor_split_classification` | Commits: (a) merge + Hari untrailed only; (b) Claude trailer + Antigravity trailer; (c) Hari with Codex trailer; (d) untrailed non-Hari commit | `(a) == "hari_only"`, `(b) == "cross_vendor"`, `(c) == "same_vendor_or_untrailed"`, `(d) == "same_vendor_or_untrailed"` |
-| R7 | `test_codex_findings_dispositions_and_escapes` | 4 Codex P0/P1 findings: P0 with reply `` Fixed in `abcdef1` ``, P1 with reply `Not valid: reason` and no Hari reply, P1 with reply `Not valid: reason` and later Hari reply, P1 with reply `Fixed in abcdef1` (no backticks); plus P2 (ignored), security marker, fake bot ID `999` (ignored), 1 `escape` issue + 1 `escape` PR | `p0_p1_total == 4`, `dispositions == {"fixed": 1, "disputed_unconfirmed": 1, "disputed_hari_replied": 1, "other_or_no_reply": 1}`, `codex_security_findings_count == 1`, `post_merge_escape_issues == 1` |
-| R8 | `test_startup_read_sets_exact_bytes_and_missing_file` | Temp git repo with known byte sizes for all startup files; second case missing `AGENTS.md` | Exact byte sum for all 3 tools x 5 roles; missing file exits `3` |
-| R9 | `test_braintrust_join_verified_vs_incomplete` | PR 1 verified `whole_session` (`input_tokens=100`); PR 2 `observed_window`; PR 3 unmatched | PR 1 shows `status="verified"` and `input_tokens=100`; PRs 2 and 3 show `status="unavailable"` and `null` tokens |
-| R10 | `test_markdown_output_is_ascii_and_complete` | Run with `--format markdown` | Exit `0`, `output.isascii()` true, contains timing, touches, path-class, startup-bytes, and Codex summary sections |
+| R1 | `test_cli_bounds` | `--limit 0,1,200,201`; `--max-pages 0,1,100,101`; `--repo bad`; `--rev missing` | `0`, `201`, `101`, `bad`, `missing` exit `2`; `1`, `200`, `100` exit `0` |
+| R2 | `test_pagination_cap_and_rest_only` | 100 items on page 1 (`--max-pages 1`); 2-page run checking recorded fake `gh` argv | Cap hit exits `3` (`incomplete_pagination`); never calls `--paginate` or `graphql` |
+| R3 | `test_pr_selection_window_and_linked_issues` | (a) `--limit 3` w/ 2 PRs + 1 non-PR merge; (b) `--limit 2` w/ 199 non-PRs + 1 PR; (c) PRs `#101..#107` (`claude/810-x`, `Fix (#17)`, `Fixes #687`, self-link `#104`+`Fixes #500`, `Only #105`, PR-as-issue `#200`, unlinked); (d) PRs touching `AGENTS.md` and `src/a.cs` | (a) `measured=2, capped=False`; (b) `measured=1, capped=True`; (c) linked `[810, 17, 687, 500, None, None, None]`; (d) `window.governance_change_prs == [pr_agents]`, exact `earliest_merged_at`/`latest_merged_at` |
+| R3 | `test_item_lead_time_dedup_and_stats` | Issue 810 open w/ 2 PRs (`merged_at` t+10h, t+25h); Issue 10 closed w/ 1 PR (t+5h, closed t+6h); negative `issue_to_merge` PR (`issue.created_at > merged_at`) | `issues` deduplicated; Issue 810 `prs_in_window_count=2`, `item_window_lead_time_hours=25.0`, `item_closed_lead_time_hours=None`; Issue 10 `item_closed_lead_time_hours=6.0`; negative -> `None`; `summary.timing` includes `count` |
+| R4 | `test_ruleset_and_class_boundaries` | `docs/x.md`, `docs/operations/a.md`, `.github/x.yml`, `.tflint.hcl`, `README.md`, `Directory.Build.props`, `src/a/Directory.Build.props`, `src/Parchwell.Verifier/A.cs`, `tests/Parchwell.Verifier.Tests/Mutation/m.py`, `tests/Parchwell.Verifier.Tests/T.cs`, `docs/networking/n.md`, `CONTEXT.md`, plus `verdict` label | `docs/operations/a.md`, `.tflint.hcl`, `src/a/Directory.Build.props` unprotected; `docs/x.md`->`unmatched_protected`; `.github/x.yml`->`H2`; `src/Parchwell.Verifier/A.cs`->`H4`; `Mutation/m.py`->`A2`; `T.cs`->`A3`; `n.md`->`A4`; buckets `h_reserved`/`a_only`/`unprotected` |
+| R5 | `test_hari_touches_labels_reactions_and_plan_weight` | PR1 (`haripraghash` `APPROVED`+comment+`merged_by`) + PR2 (0 touches) on Issue 10 (`haripraghash` `## Decision` + `haripraghash-bot` `## Decision` w/ `Confirmation: thumbs-up required` + stale `+1` + valid `+1` + `ready-for-agent` by `haripraghash` + untrusted `NONE` + `Revision: 2` plan comment w/ 200 size `1200` + `## Plan check` + second plan comment w/ 404 branch) | Untrusted & stale `+1` ignored; PR1 `hari_pr_touch_total=3`, PR2 `0`; Issue 10 `hari_ready_for_agent_labels=1`, `hari_confirmation_thumbs_up=1`, `total_hari_touches_across_issue_and_prs=7`, `plan_comments_count=2`, `plan_revisions_recorded=3`, `plan_checks_count=1`, `plan_file_bytes_total=None`, `plan_file_bytes_unavailable_count=1` |
+| R6 | `test_vendor_split` | Commits: (a) merge+Hari untrailed; (b) Claude+Antigravity trailers; (c) Hari w/ Codex trailer; (d) untrailed non-Hari | `["hari_only", "cross_vendor", "same_vendor_or_untrailed", "same_vendor_or_untrailed"]` |
+| R7 | `test_codex_dispositions_and_escape_label` | 4 Codex P0/P1 (`Fixed in \`abcdef1\``, `Not valid:` no Hari, `Not valid:` + Hari, `Fixed in abcdef1` no backticks) + P2 + security + bot `999`; Run A without `escape` label; Run B with `escape` label + 1 issue + 1 PR | `p0_p1_total=4`, `{"fixed":1, "disputed_unconfirmed":1, "disputed_hari_replied":1, "other_or_no_reply":1}`, `security=1`; Run A `label_missing`/`None`; Run B `measured`/`1` |
+| R8 | `test_markdown_output` | `--format markdown` | Exit `0`, `isascii()` true, shows window range, `count`, `Codex P0/P1 findings and dispositions`, and `label_missing` |
+| R9 | Existing tests in `test_docs_skip_gate.py` & `test_workflow.py` | Updated workflow `.github/workflows/dotnet-verification.yml` + lines 290 / 865, 870 | Both suites exit `0` with updated workflow SHA-256 `ffac8a4d1a5b0e03509991cd95367957f5a8d2ba5d01fbcad31715011a7d3d5a` |
 
-Standing fixture rule (`plan-pr` Plan rule 2): this PR adds only new files under `scripts/` and `scripts/tests/` and tightens no existing check, so no existing test fixture is affected.
+Standing fixture rule (`plan-pr` Rule 2): the two existing-test updates in `scripts/tests/test_docs_skip_gate.py:290` and `infra/scripts/phase/tests/test_workflow.py:865, 870` are forced by adding the new step to `.github/workflows/dotnet-verification.yml` under R9; they preserve every step-adjacency and workflow-integrity assertion with no loosened or deleted check.
 
 ## Deployment assumptions
 
-None. The script runs locally and in CI using Python 3.12 standard library, local `git`, and existing GitHub REST routes verified on merged pull request #842 at `b1ea1a7705071383d36b9b1710e7266e801594da`.
+None. Runs locally and in CI with Python 3.12 stdlib, local `git`, and existing GitHub REST endpoints verified on PR #842, issues #806 and #810, and repo labels at `18801c22692c943cff3c6eebbd8cd1d52b9e1860`.
 
 ## Acceptance commands and evidence
 
-1. `python3 -I -m unittest discover -s scripts/tests -p test_factory_baseline.py -v` -> exits `0` with all unit tests passing.
-2. `python3 -I scripts/factory-baseline.py --limit 50 --format markdown` -> exits `0` and prints ASCII-only baseline report (recorded in the PR implementation notes without committing generated output).
-3. `npm run check:docs` and `npm run test:docs` -> exit `0` with zero errors.
-4. Hosted required status checks `.NET verification`, `Lifecycle verification`, and `Codex review gate` pass on the PR head.
+1. `python3 -I -m unittest discover -s scripts/tests -p test_factory_baseline.py -v` -> exit 0.
+2. `python3 -I -m unittest discover -s scripts/tests -p test_docs_skip_gate.py -v`, `test_gate_route.py`, `test_run_mutation_tests.py`, and `test_azure_trigger_gate.py` -> exit 0.
+3. `python3 -m unittest discover -s infra/scripts/tests -p test_phase_bridge.py -v` (under PyYAML 6.0.3 env or in hosted `Lifecycle verification`) -> exit 0.
+4. `python3 -I scripts/factory-baseline.py --limit 50 --format markdown` -> exit 0, ASCII-only baseline table recorded in PR implementation notes without committing generated output.
+5. `npm run check:docs` and `npm run test:docs` -> exit 0.
+6. Hosted required checks `.NET verification` (including `Test the factory baseline script`), `Lifecycle verification` (`test_phase_bridge.py` and `check-offline.sh`), and `Codex review gate` pass on PR head.
 
 ## Bounds and plan-check questions
 
-- **(a) Steps whose effort scales with a runtime-unknown count, and caps:**
-  1. First-parent git merge scan is capped by `--limit` (`1..200`, default `50`) and `scan_cap = max(limit * 2, 200)`.
-  2. GitHub REST pagination on PR commits, reviews, comments, linked-issue comments, and `escape` issues is bounded by `per_page=100` and `--max-pages` (`1..100`, default `20`); hitting the cap while page `--max-pages` has 100 items fails closed with exit `3`.
-  3. Linked issues and `escape` queries deduplicate repeated issue IDs before fetching.
-- **(b) Where this plan is stricter than its parent plans:**
-  Parent proposals #843 and #687 request one read-only baseline script over the last ~50 merged pull requests without new telemetry infrastructure or targets. This plan enforces hard input caps (`--limit <= 200`, `--max-pages <= 100`), fails closed on truncated pagination or missing startup files, excludes non-verified or `observed_window` Braintrust rows, and bans `cost` keys to comply with `docs/agents/factory.md:134` and `docs/operations/factory-braintrust.md:19, 23`.
-- **(c) Tests or checks depending on code, data, or behaviour not on `main` or in the PR:**
-  None. Unit tests use local temporary git repositories and a fake `gh` binary; live GitHub REST endpoints (`/pulls/{n}`, `/pulls/{n}/reviews`, `/pulls/{n}/comments`, `/pulls/{n}/commits`, `/issues/{n}`, `/issues/{n}/comments`, `/issues?labels=escape`) are verified on `origin/main` and merged PR #842.
-- **(d) Routes the plan depends on (verified on `b1ea1a7705071383d36b9b1710e7266e801594da`):**
-  1. `Docs skip gate` (`.github/workflows/dotnet-verification.yml:15-34`, `scripts/docs-skip-gate.py:136-138, 164-165, 190-197`): `scripts/` files are not allowlisted docs, so `docs_only=false` and the full `.NET verification` jobs run.
-  2. `.NET verification` script tests and gates (`.github/workflows/dotnet-verification.yml:179-320`, `scripts/build-file-gate.py:108-135`, `scripts/mutation-gate-inputs.py:76-80`, `scripts/check-verifier-tests.py:114-116`, `scripts/azure-trigger-gate.py:7-8`): adding files under `scripts/` and `scripts/tests/` touches no `.csproj`/`.sln*`/`packages.lock.json`, mutation input, `tests/Parchwell.Verifier*/`, or `.github/workflows/`, so G2, G3, G4, and the Azure trigger gate pass; existing `scripts/tests/` suites remain untouched. Note that `.github/workflows/dotnet-verification.yml` does not auto-discover `test_factory_baseline.py`, so `python3 -I -m unittest discover -s scripts/tests -p test_factory_baseline.py -v` runs as a required acceptance command before push.
-  3. `Lifecycle verification` (`.github/workflows/dotnet-verification.yml:332-406`, `infra/scripts/lifecycle/check-offline.sh:156-160`): runs shellcheck only on `scripts/*.sh`; Python files under `scripts/` do not break it.
-  4. `Codex review gate` (`.github/workflows/dotnet-verification.yml:407-425`, `scripts/codex-review-gate.py:1-17`): enforces completed Codex code and security review on the PR head; unrelated to `scripts/factory-baseline.py`.
-  5. `docs-advisory` (`.github/workflows/docs-advisory.yml:1-24`, `scripts/docs-rules.mjs:59-98`): runs `npm run test:docs` and `npm run check:docs`; passes when no Markdown rule is violated.
-  6. Local Python 3.12 runtime (`.github/workflows/dotnet-verification.yml:367`): Python 3.12 is installed for running `test_factory_baseline.py` locally with `-I`.
+- **(a) Effort scaling with runtime-unknown counts:** Merge scan bounded by `--limit` (`<= 200`) and `scan_cap = max(limit * 2, 200)`; REST pagination bounded by `per_page=100` and `--max-pages` (`<= 100`, fail closed exit `3` on truncated page); linked-issue fetches deduplicated (`<= limit`); reaction fetches run only on trusted issue comments carrying `Confirmation: thumbs-up required`; `contents` fetches run only on trusted plan pointer comments on linked issues.
+- **(b) Stricter than parent authorities:** Adds explicit input bounds (`--limit <= 200`, `--max-pages <= 100`), fail-closed pagination (`exit 3`), `label_missing`/`null` guard for absent `escape` label, stale-reaction timestamp check matching `scripts/decision-log.py:137-142`, and exact workflow-pin preservation in R9.
+- **(c) Uncommitted/external dependencies:** None. Unit tests are 100% offline with temp git repos and fake `gh`; live REST fields verified on `18801c22692c943cff3c6eebbd8cd1d52b9e1860`, PR #842, issues #806/#810, and repo labels.
+- **(d) Routes depended on (`18801c22692c943cff3c6eebbd8cd1d52b9e1860`):**
+  1. `Docs skip gate` (`.github/workflows/dotnet-verification.yml:15-34`, `scripts/docs-skip-gate.py:136-138, 164-165, 190-197`): non-doc files set `docs_only=false` so full verification runs; `scripts/tests/test_docs_skip_gate.py:290` updated by R9 to accept the inserted step.
+  2. `.NET verification` (`.github/workflows/dotnet-verification.yml:35-331, 426-494`; `scripts/build-file-gate.py:108-135`; `scripts/mutation-gate-inputs.py:76-80`; `scripts/check-verifier-tests.py:114-116, 626-640`; `scripts/azure-trigger-gate.py:17-59, 202-250`; `scripts/tests/test_azure_trigger_gate.py:445-457`; `scripts/tests/test_gate_route.py:269, 314-356`; `scripts/tests/test_run_mutation_tests.py:232-242`; `scripts/tests/test_mutation_gate_inputs.py:562-592`): no `.csproj`/`.sln*`/lockfile, mutation input, or Verifier test change; workflow triggers and `Test the Codex review gate` -> `Test the mutation test runner` adjacency preserved; `Test the Azure trigger gate` passes because triggers and `azure-trigger` markers are unchanged.
+  3. `Lifecycle verification` (`.github/workflows/dotnet-verification.yml:332-406`, `infra/scripts/tests/test_phase_bridge.py:1-10`, `infra/scripts/phase/tests/test_workflow.py:865, 870, 1001-1003`, `infra/scripts/tests/test_tools_offline.py:70-74, 138`, `infra/scripts/lifecycle/check-offline.sh:89, 95-120, 156-171`): `test_workflow.py` updated by R9 with SHA-256 `ffac8a4d1a5b0e03509991cd95367957f5a8d2ba5d01fbcad31715011a7d3d5a`; `check-offline.sh` accepts unchanged triggers and valid YAML via `actionlint`.
+  4. `Codex review gate` (`.github/workflows/dotnet-verification.yml:407-425`, `scripts/codex-review-gate.py:1-21`).
+  5. `docs-advisory` (`.github/workflows/docs-advisory.yml:1-24`, `scripts/check-docs.mjs:14-30`, `scripts/docs-rules.mjs:59-98`).
+  6. Python 3.12 runtime (`.github/workflows/dotnet-verification.yml:367`).
 
 ## Sources
 
-- `AGENTS.md:9-23` ("On-demand documentation map"), `:38-51` ("Hard safety rules" 7, 10, 11, 12), `:73-80` ("Implementer and reviewer"), `:111-115` ("GitHub issues and pull requests").
-- `CLAUDE.md:1-59`.
-- `docs/agents/antigravity.md:1-35`.
-- `docs/agents/factory.md:74-144` ("Authority reads", "Decision log", "Item lifecycle").
-- `docs/agents/factory-planning.md:1-34`.
-- `docs/agents/factory-implementation.md:15-35` ("Escalation", "Ruleset").
-- `docs/agents/factory-merge-autonomy.md:24-35` (class table `H1..H4`, `A1..A4`).
-- `docs/agents/factory-control.md:13-39` ("Plan approval").
-- `docs/agents/history.md:80-91` ("Escapes").
-- `docs/operations/factory-braintrust.md:11-24` (status table, `whole_session`).
-- `.github/CODEOWNERS:1-20`.
-- `scripts/decision-log.py:13-68`, `scripts/tests/test_decision_log.py:18-55`.
-- `scripts/codex-review-gate.py:29-46, 259-295, 353-361`.
-- `.github/workflows/dotnet-verification.yml:15-425`, `.github/workflows/docs-advisory.yml:1-24`, `scripts/docs-skip-gate.py:136-197`, `infra/scripts/lifecycle/check-offline.sh:156-160`.
-- Issues and decisions: `#844`, `#843` (`issuecomment-7543374486`), `#687` (`issuecomment-7543379007`).
+- `AGENTS.md:45-51, 78-79, 113-114`; `docs/agents/antigravity.md:1-35`; `docs/agents/factory.md:115-134`; `docs/agents/factory-planning.md:1-34`; `docs/agents/factory-implementation.md:15-35`; `docs/agents/factory-merge-autonomy.md:24-35`; `docs/agents/factory-control.md:13-39`; `docs/agents/history.md:80-91`.
+- `.github/CODEOWNERS:1-20`; `.github/workflows/dotnet-verification.yml:15-494`; `.github/workflows/docs-advisory.yml:1-24`.
+- `scripts/decision-log.py:13-71, 109-148`; `scripts/tests/test_decision_log.py:18-55`; `scripts/codex-review-gate.py:29-46, 259-295, 353-361`; `scripts/tests/test_docs_skip_gate.py:251-308`; `scripts/tests/test_gate_route.py:255-356`; `scripts/tests/test_run_mutation_tests.py:232-242`; `scripts/tests/test_azure_trigger_gate.py:443-458`; `infra/scripts/tests/test_phase_bridge.py:1-10`; `infra/scripts/phase/tests/test_workflow.py:862-875, 1001-1004`; `infra/scripts/lifecycle/check-offline.sh:89-171`.
+- Issues and decisions: `#844` (`issuecomment-7561023979`), `#843` (`issuecomment-7543374486`), `#687` (`issuecomment-7543379007`).
 
 ## Open questions for Hari
 
