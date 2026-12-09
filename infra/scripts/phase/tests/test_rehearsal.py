@@ -58,7 +58,9 @@ STUB = textwrap.dedent('''
     if worker == "enrichment":
         role = os.environ["ConsumerProcessing__Role"]
         phase = os.environ["ConsumerProcessing__Phase"]
-        behaviour = script["members"][phase][role]
+        behaviours = script["members"][phase]
+        # The overlap Job of C07 runs the subject role; its behaviour is the "overlap" entry when the script has one.
+        behaviour = behaviours["overlap"] if "overlap" in os.environ.get("PARCHWELL_JOB_NAME", "") and "overlap" in behaviours else behaviours[role]
         if behaviour == "term":  # ends with exit 0 on SIGTERM, as the production member does after its stop receipt
             signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
         if behaviour == "ignoreterm":
@@ -130,13 +132,14 @@ class ScriptedEmulator(rehearsal.Emulator):
         worker = {'start-line': 'verifier', 'verify': 'verifier', 'loadgen': 'loadgen'}.get(mode, 'enrichment')
         image = f'rehearsal.invalid/parchwell/{worker}@sha256:' + {'loadgen': '1', 'verifier': '2', 'enrichment': '3'}[worker] * 64
         args = {'consumer-storage-check': ['--consumer-storage-check'], 'consumer-subject': ['--consumer-processing'],
-                'consumer-witness': ['--consumer-processing']}.get(mode, [])
+                'consumer-witness': ['--consumer-processing'], 'consumer-overlap': ['--consumer-processing']}.get(mode, [])
         env = [('PARCHWELL_JOB_NAME', name), ('Verifier__Phase', runtime['phase']), ('Verifier__RunId', runtime['run_id']),
                ('Verifier__Mode', 'consumer-verify' if mode == 'verify' else mode), ('LoadGen__ScenarioSourceRoot', '/app'),
-               ('ConsumerProcessing__Role', mode.removeprefix('consumer-')), ('ConsumerProcessing__Phase', runtime['phase']),
+               ('ConsumerProcessing__Role', 'subject' if mode == 'consumer-overlap' else mode.removeprefix('consumer-')),  # _consumer.tpl line 11
+               ('ConsumerProcessing__Phase', runtime['phase']),
                ('ConsumerProcessing__RunId', runtime['run_id']),
                ('ConsumerProcessing__PodName', {'fieldRef': {'fieldPath': 'metadata.name'}})]
-        deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'start-line': 150, 'loadgen': 1140,
+        deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'consumer-overlap': 1800, 'start-line': 150, 'loadgen': 1140,
                     'verify': 750}[mode]
         text = job_text(name, deadline, 'enrichment-consumer' if worker == 'enrichment' else worker, image, args, env, grace=30)  # values.schema.json: 30
         return 0, text.encode()
@@ -152,6 +155,7 @@ class FastPhase(phase.Phase):
     pause_seconds = 1
     stop_length = (0.5, 5.0)
     stop_after = None  # seconds after the start line at which the C18, C06, C02 or C07 stop deletes the pod; None keeps the live value
+    overlap_after = None  # seconds after the start line at which the C07 overlap thread reads the first pod; None keeps the live value
 
     def sleep(self, seconds):
         time.sleep(min(seconds, 0.05))
@@ -164,6 +168,8 @@ class FastPhase(phase.Phase):
         scope['PAUSE_STOP_LENGTH_MINIMUM'], scope['PAUSE_STOP_LENGTH_MAXIMUM'] = self.stop_length
         if self.stop_after is not None:
             scope['STOP_AFTER_START_LINE_SECONDS'] = {name: self.stop_after for name in scope['STOP_AFTER_START_LINE_SECONDS']}
+        if self.overlap_after is not None:
+            scope['OVERLAP_AFTER_START_LINE_SECONDS'] = self.overlap_after
         return repeats
 
 
@@ -571,6 +577,116 @@ class RehearsalTests(unittest.TestCase):
             self.assertIsNone(document['deletion_grace_period_seconds'])
         self.assertEqual(['not_counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
 
+    # -- the C07 overlap (plan c07-run 3E.2, tests R5-T1 to R5-T3) ----------------------------------------------------------
+
+    def pods_command(self, job):
+        return ['kubectl', 'get', 'pods', '-n', 'parchwell', '-l', f'job-name={job}', '-o', 'json', '--request-timeout=30s']
+
+    def read_pod(self, emulator, job, directory):
+        output = Path(directory) / f'{job}-pods.json'
+        self.assertEqual(0, emulator.run(self.pods_command(job), 30, output=output))
+        items = json.loads(output.read_text())['items']
+        self.assertEqual(1, len(items))
+        return items[0]
+
+    def test_pod_read_reports_uid_container_state_and_deletion_of_two_hosts(self):
+        """R5-T1: two hosts of different Job names. The first's pod read returns Running, its uid, a running container and no deletion time; after
+        the delete form names its pod the read returns a deletion time with the process still running, and after the process ends a terminated
+        state. The second host's read is unaffected, and the overlap read of the repeat code accepts the first only before the delete."""
+        program = 'import signal, sys, time, pathlib\nsignal.signal(signal.SIGTERM, lambda number, frame: time.sleep(5))\npathlib.Path(sys.argv[1]).write_text("up")\ntime.sleep(30)\n'
+        consumer = importlib_consumer_repeat()
+        with tempfile.TemporaryDirectory() as directory:
+            ready = Path(directory) / 'ready'
+            emulator = self.emulator(directory, [sys.executable, '-c', program, str(ready)])
+            try:
+                for name in ('j-first', 'j-overlap'):
+                    self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(self.job_file(directory, name, 600, grace=30)), '--request-timeout=30s'], 60))
+                self.wait_for_file(ready)
+                first, second = emulator.processes['j-first'], emulator.processes['j-overlap']
+                self.assertNotEqual(first.pod, second.pod)
+                pod = self.read_pod(emulator, 'j-first', directory)
+                self.assertEqual((first.pod, first.uid, 'Running'), (pod['metadata']['name'], pod['metadata']['uid'], pod['status']['phase']))
+                self.assertNotIn('deletionTimestamp', pod['metadata'])
+                self.assertEqual([{'name': 'enrichment-consumer', 'state': {'running': pod['status']['containerStatuses'][0]['state']['running']}}],
+                                 pod['status']['containerStatuses'])
+                self.assertTrue(consumer.ConsumerRepeats.first_instance_running([pod], first.uid))
+                self.assertEqual(0, emulator.run(self.delete_pod_command(first.pod), 60))
+                deleting = self.read_pod(emulator, 'j-first', directory)
+                self.assertRegex(deleting['metadata']['deletionTimestamp'], r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+                self.assertEqual(30, deleting['metadata']['deletionGracePeriodSeconds'])
+                self.assertIn('running', deleting['status']['containerStatuses'][0]['state'])  # the stand-in ignores SIGTERM for 5 s
+                self.assertFalse(consumer.ConsumerRepeats.first_instance_running([deleting], first.uid))
+                other = self.read_pod(emulator, 'j-overlap', directory)
+                self.assertNotIn('deletionTimestamp', other['metadata'])
+                self.assertEqual(second.uid, other['metadata']['uid'])
+                emulator.kill(first)
+                ended = self.read_pod(emulator, 'j-first', directory)
+                self.assertIn('terminated', ended['status']['containerStatuses'][0]['state'])
+                self.assertNotIn('running', ended['status']['containerStatuses'][0]['state'])
+                self.assertFalse(consumer.ConsumerRepeats.first_instance_running([ended], first.uid))
+            finally:
+                emulator.stop_all()
+
+    def test_a_watch_records_only_its_own_pod_and_a_stream_copies_only_its_own_host(self):
+        """R5-T2: with a watch on the first pod, the second host's end adds no event and the first host's adds its terminated event. A log stream
+        copies the output of the host whose pod it names."""
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = self.emulator(directory, [sys.executable, '-c', 'import os, sys, time; print(os.environ["PARCHWELL_JOB_NAME"], flush=True); time.sleep(30)'])
+            try:
+                for name in ('j-first', 'j-overlap'):
+                    path = self.job_file(directory, name, 600, env=[('PARCHWELL_JOB_NAME', name)], grace=30)
+                    self.assertEqual(0, emulator.run(['kubectl', 'apply', '-f', str(path), '--request-timeout=30s'], 60))
+                first, second = emulator.processes['j-first'], emulator.processes['j-overlap']
+                for host in (first, second):  # each stand-in has printed its Job name before it is ended
+                    end = time.monotonic() + 20
+                    while not host.stdout.read_bytes():
+                        self.assertLess(time.monotonic(), end, 'a host printed nothing')
+                        REAL_SLEEP(0.02)
+                watch = emulator.start_watch(self.watch_command(first.pod))
+                self.assertTrue(watch.started)
+                emulator.kill(second)
+                self.assertEqual([], watch.events)
+                emulator.kill(first)
+                self.assertEqual(['MODIFIED'], [event['type'] for event in watch.events])
+                self.assertEqual(first.uid, watch.events[0]['object']['metadata']['uid'])
+                self.assertIn('terminated', watch.events[0]['object']['status']['containerStatuses'][0]['state'])
+                streamed = Path(directory) / 'second.log'
+                stream = emulator.start_log(['kubectl', 'logs', '-f', '-n', 'parchwell', second.pod, '-c', 'enrichment-consumer', '--limit-bytes=1',
+                                             '--request-timeout=0'], streamed)
+                stream.stop()
+                self.assertEqual(b'j-overlap\n', streamed.read_bytes())
+            finally:
+                emulator.stop_all()
+
+    def test_c07_repeat_starts_the_overlap_host_and_deletes_the_first_by_sigterm(self):
+        """R5-1 end to end, with the stand-in hosts: the repeat code's own overlap thread reads the first instance's pod, applies the overlap Job as
+        a second host while the first runs, the stop thread then deletes the first by SIGTERM, the evidence of both is written, and the verifier
+        stand-in's verdict counts the configuration."""
+        os.environ['PARCHWELL_SCENARIO'] = 'C07'
+        members = {'subject': 'term', 'witness': 'exit0', 'overlap': 'exit0'}
+        runner = self.script(members={'C0': members, 'C1': members})
+        runner.phase_class = type('OverlappingPhase', (FastPhase,), {'overlap_after': 0.5, 'stop_after': 2.5})
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual(0, code, (report, stderr))
+        self.assertEqual('C07', report['scenario'])
+        self.assertEqual(['counted', 'counted'], [item['outcome'] for item in report['configurations']])
+        for configuration in ('C0', 'C1'):
+            artifacts = self.output / configuration / 'artifacts'
+            overlap = json.loads(next(artifacts.glob('*-consumer-subject/overlap-start.json')).read_text())
+            self.assertEqual('c07_overlap_start', overlap['dialect'])
+            self.assertTrue(overlap['first_running'])
+            self.assertEqual(0, overlap['apply_exit_code'])
+            self.assertTrue(overlap['confirmed'])
+            stop = json.loads(next(artifacts.glob('*-consumer-subject/pod-stop.json')).read_text())
+            self.assertEqual(0, stop['delete_exit_code'])
+            self.assertEqual(2, stop['watch_events'])  # the deletion and the end of the first pod only; the overlap host's end is not recorded
+            self.assertEqual((stop['pod'], stop['pod_uid']), (overlap['first_pod'], overlap['first_pod_uid']))
+            self.assertLess(overlap['apply_started_at'], stop['issued_at'])  # the overlap Job was applied while the first instance still ran
+            logs = self.output / configuration / 'logs'
+            self.assertEqual(1, len(list(logs.glob('*-consumer-overlap.*.stdout'))))
+        starts = [json.loads(line) for line in (self.root / 'stub.log').read_text().splitlines()]
+        self.assertEqual(2, sum(1 for item in starts if 'consumer-overlap' in (item['job'] or '')))  # one overlap host per configuration
+
     def test_environment_paths_remapped(self):
         env = [('A', '/app'), ('B', '/work/loadgen'), ('C', '/application'), ('D', 'x'), ('E', {'fieldRef': {'fieldPath': 'spec.nodeName'}})]
         probe = 'import json, os; print(json.dumps({key: os.environ[key] for key in "ABCDE"}))'
@@ -762,8 +878,8 @@ class RehearsalTests(unittest.TestCase):
 
     def test_rehearsal_jobs_render_with_pinned_helm(self):
         """Renders every rehearsal Job with the real chart and the `helm` on PATH. Without helm every render fails, so the test fails (R2.9)."""
-        modes = ('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'verify')
-        roles = {'consumer-storage-check': 'enrichment', 'consumer-subject': 'enrichment', 'consumer-witness': 'enrichment',
+        modes = ('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'consumer-overlap', 'start-line', 'loadgen', 'verify')
+        roles = {'consumer-storage-check': 'enrichment', 'consumer-subject': 'enrichment', 'consumer-witness': 'enrichment', 'consumer-overlap': 'enrichment',
                  'start-line': 'verifier', 'loadgen': 'loadgen', 'verify': 'verifier'}
         version = subprocess.run(['helm', 'version', '--short'], capture_output=True, text=True, check=False) if shutil_which('helm') else None
         self.assertIsNotNone(version, 'helm is not on PATH')
@@ -783,8 +899,12 @@ class RehearsalTests(unittest.TestCase):
                         emulator = rehearsal.Emulator(REPO, base, 'Release', '127.0.0.1:1', base / 'ca.pem')
                         instance.run = emulator.run
                         for mode in modes:
+                            if mode == 'consumer-overlap' and scenario not in OVERLAP_SCENARIOS:
+                                continue  # only C07 renders an overlap Job
                             if mode == 'verify' and scenario in STOP_SCENARIOS:
                                 write_emulated_stop(instance, emulator)  # R5-T5: the verify Job's two runtime values come from the subject's pod-stop.json
+                            if mode == 'verify' and scenario in OVERLAP_SCENARIOS:
+                                write_emulated_overlap(instance)  # the C07 verify Job's two overlap values come from overlap-start.json (3C.2 O5)
                             deadline = instance.render(mode, 1)
                             self.assertEqual(0, instance.render_code, mode)
                             self.assertIsNotNone(deadline, mode)
@@ -799,6 +919,16 @@ class RehearsalTests(unittest.TestCase):
 
 
 STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07')
+OVERLAP_SCENARIOS = ('C07',)
+
+
+def write_emulated_overlap(instance):
+    """Write the subject's overlap-start.json with the keys phase.consumer_overlap_start reads, as a confirmed overlap would leave it."""
+    job = instance.mode_job(instance.read('phase.json'), 'consumer-subject', 1)
+    directory = instance.artifacts / job
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / 'overlap-start.json').write_text(json.dumps({'confirmed': True, 'apply_started_at': '2026-12-09T00:01:00.0000000Z',
+                                                              'scheduled_at': '2026-12-09T00:01:00.0000000Z'}) + '\n')
 
 
 def write_emulated_stop(instance, emulator):
