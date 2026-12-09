@@ -10,8 +10,10 @@ repository (INPUT_FILES names the files).
   make_results.py --inputs DIR --check       re-render and require byte equality with the committed files
   make_results.py --inputs DIR --self-test   check the rule predicates at, below and above each boundary
 
-Every number in the files is computed here from the pinned inputs and the rules of scenarios/C07/expected.yaml,
-or is typed text whose fact check_fixed_claims confirms. A failure prints `FAIL <check>: <reason>` and exits 1.
+Every measured number in the files is computed here from the pinned inputs and the rules of scenarios/C07/expected.yaml.
+Typed text states a fact about the inputs only where check_fixed_claims confirms it. Other typed values are not guarded
+by --check: the workload parameters, the environment lines of the job logs and the cited line numbers of the sources, each of
+which was read by hand and is recorded in receipt.md. A failure prints `FAIL <check>: <reason>` and exits 1.
 The generator reads no network and holds no secret.
 """
 
@@ -699,6 +701,7 @@ def self_test(raw, expected_text, scenario_text):
     case("h2_join_one", h2([(16, 1, 0)] * 5), "holds")
     case("h2_join_fifteen", h2([(16, 15, 0)] * 5), "holds")
     case("h2_join_all", h2([co] * 4 + [(16, 16, 0)]), "contradicted")
+    case("h2_join_above_held", h2([co] * 4 + [(16, 17, 0)]), "inconclusive")
     case("h2_join_zero", h2([co] * 4 + [(16, 0, 0)]), "inconclusive")
     case("h2_join_zero_and_all", h2([(16, 0, 0), (16, 16, 0)] + [co] * 3), "contradicted")
     case("h2_not_counted", h2([co] * 4 + [None]), "inconclusive")
