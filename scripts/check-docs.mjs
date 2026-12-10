@@ -18,6 +18,7 @@ const files = execFileSync('git', ['ls-files', '-z'], {cwd: root, encoding: 'utf
     && !rawEvidence.test(path));
 if (files.length === 0) throw new Error('No tracked Markdown files found');
 
+const reportFileOrder = (a, b) => String(a.path || '').localeCompare(String(b.path || ''));
 const fatalScore = value => value ? 0 : value === false ? 1 : 2;
 const reportOrder = (a, b) => (a.line || 0) - (b.line || 0) || (a.column || 0) - (b.column || 0)
   || fatalScore(a.fatal) - fatalScore(b.fatal)
@@ -34,9 +35,10 @@ engine({
   if (error) throw error;
   process.exitCode = code;
   // One rule and fix pair per distinct rule id, in the order the report shows the
-  // findings: files in scan order, and each file's messages sorted as the reporter
-  // sorts them (vfile-sort 4.0.0 compareMessage), not in the order rules added them.
-  const ids = new Set(context.files.flatMap(file =>
+  // findings. The reporter re-sorts the engine's files by path (vfile-sort 4.0.0
+  // compareFile) and each file's messages (compareMessage), so both are sorted
+  // the same way here rather than taken in engine or rule order.
+  const ids = new Set([...context.files].sort(reportFileOrder).flatMap(file =>
     [...file.messages].sort(reportOrder).map(message => message.ruleId)));
   for (const id of ids) {
     if (!Object.hasOwn(rulePointers, id)) continue;
