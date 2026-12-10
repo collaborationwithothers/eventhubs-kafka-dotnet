@@ -1178,6 +1178,56 @@ class C14ArchiveTests(unittest.TestCase):
                 self.assertEqual([], self.names(manifest, 'consumer_overlap_start'))
 
 
+    def fenced(self, fixture, repeat=1, mode='consumer-subject', **changes):
+        """Replace one subject instance's completion receipt with a fenced receipt, as the C14 worker writes it for a fenced instance."""
+        fixture.h.cli.blobs.pop(('source123', 'consumer-record', fixture.root(repeat, mode) + 'completion.json'), None)
+        identity = fixture.identity(repeat, mode)
+        document = {'schema_version': 1, 'kind': 'consumer_fenced_receipt', **identity, 'rows': 40001, 'record_blobs': 2, 'messages_processed': 40001,
+                    'error_code': 82, 'error_reason': 'Broker: fenced instance', 'fatal_utc': '2026-11-28T10:02:44.0000000Z',
+                    'receipt_written_utc': '2026-11-28T10:02:45.0000000Z', **changes}
+        fixture.h.cli.put('consumer-record', fixture.root(repeat, mode) + 'fenced-receipt.json', document)
+        return fixture.root(repeat, mode) + 'fenced-receipt.json'
+
+    def test_c1_a_fenced_receipt_is_archived_for_each_subject_instance(self):
+        for mode in ('consumer-subject', 'consumer-overlap'):
+            with self.subTest(mode):
+                fixture = C14OverlapPhase()
+                self.addCleanup(fixture.close)
+                name = self.fenced(fixture, mode=mode)
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual([], manifest['gaps'])
+                self.assertEqual([name], self.names(manifest, 'consumer_fenced_receipt'))
+
+    def test_c1_a_malformed_fenced_receipt_is_a_gap(self):
+        for label, changes in (('wrong kind identity', {'pod_uid': 'other'}), ('extra key', {'extra': 1}), ('code not integer', {'error_code': '82'}),
+                               ('reason not text', {'error_reason': 5}), ('reason too long', {'error_reason': 'x' * 1025}),
+                               ('blob count', {'record_blobs': 3}), ('negative rows', {'rows': -1, 'record_blobs': 0}), ('no fatal time', {'fatal_utc': ''})):
+            with self.subTest(label):
+                fixture = C14OverlapPhase()
+                self.addCleanup(fixture.close)
+                name = self.fenced(fixture, **changes)
+                _, manifest, _ = fixture.run_archive()
+                self.assertIn(('monitoring_incomplete', 'consumer fenced receipt contract'), [(g['code'], g['boundary']) for g in manifest['gaps']])
+
+    def test_a_fenced_receipt_is_not_read_for_the_witness_phase_c0_or_other_scenarios(self):
+        fixture = C14OverlapPhase()
+        self.addCleanup(fixture.close)
+        self.fenced(fixture, mode='consumer-witness')
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_fenced_receipt'))
+        zombie = C14ZombiePhase()
+        self.addCleanup(zombie.close)
+        self.fenced(zombie)
+        _, manifest, _ = zombie.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_fenced_receipt'))
+        other = C07Phase('C1')
+        self.addCleanup(other.close)
+        self.fenced(other)
+        _, manifest, _ = other.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_fenced_receipt'))
+        self.assertTrue(archive.fenced_phase('C14', 'C1') and not archive.fenced_phase('C14', 'C0') and not archive.fenced_phase('C07', 'C1'))
+
+
 class C06Phase(Phase):
     """A C06 phase: every repeat has a successor Job. It has the subject Job's name, its own pod, and its files in "<job>.successor"."""
 

@@ -340,6 +340,13 @@ def overlap_phase(scenario, phase):
     return scenario in OVERLAP_SCENARIOS and (scenario != 'C14' or phase == 'C1')
 def zombie_phase(scenario, phase):
     return scenario in ZOMBIE_SCENARIOS and phase == 'C0'
+# A C14 phase C1 subject instance that Event Hubs fences writes `fenced-receipt.json` in place of `completion.json` (plan c14-run 3A.4 F5, 3C.4 as amended
+# by decision 7594930508): the completion receipt's keys with its own kind and without `closed_utc`, plus the first fatal row's error and two times.
+FENCED_RECEIPT_KEYS = frozenset({'schema_version', 'kind', 'run_id', 'scenario_id', 'configuration_id', 'phase', 'repeat_number', 'role', 'instance_id',
+                                 'job_name', 'pod_uid', 'source_commit', 'rows', 'record_blobs', 'messages_processed', 'error_code', 'error_reason',
+                                 'fatal_utc', 'receipt_written_utc'})
+def fenced_phase(scenario, phase):
+    return scenario in ZOMBIE_SCENARIOS and phase == 'C1'
 # The last line of a record blob is read for the self-kill check from at most this many bytes.
 ConsumerTailMaxBytes = 65536
 READINESS_OUTCOMES = ('ready', 'not_observed', 'not_attempted')
@@ -1297,6 +1304,24 @@ class Collector:
             if receipt:
                 self.source(container, root + 'stop-receipt.json', 'consumer_stop_receipt', repeat,
                             inspect_source=inspect_stop_receipt, source_properties=receipt)
+        if fenced_phase(phase['scenario'], phase['phase']) and identity['role'] == 'subject':
+            def inspect_fenced_receipt(path, size):
+                try:
+                    value = document(path, size, 'consumer_fenced_receipt', identity)
+                    counts = [value.get(key) for key in ('rows', 'record_blobs', 'messages_processed')]
+                    if (set(value) != FENCED_RECEIPT_KEYS or type(value['schema_version']) is not int or value['schema_version'] != 1
+                            or any(type(count) is not int or count < 0 for count in counts)
+                            or counts[1] != (counts[0] + CONSUMER_RECORD_ROWS - 1) // CONSUMER_RECORD_ROWS
+                            or type(value['error_code']) is not int
+                            or not isinstance(value['error_reason'], str) or len(value['error_reason'].encode('utf-16-le')) > 2048
+                            or not all(isinstance(value[key], str) and value[key] for key in ('fatal_utc', 'receipt_written_utc'))):
+                        raise InvalidArchiveConfig()
+                except (OSError, ValueError, KeyError, TypeError, InvalidArchiveConfig):
+                    self.gap('monitoring_incomplete', 'consumer fenced receipt contract', root + 'fenced-receipt.json')
+            fenced = self.probe(container, root + 'fenced-receipt.json')
+            if fenced:
+                self.source(container, root + 'fenced-receipt.json', 'consumer_fenced_receipt', repeat,
+                            inspect_source=inspect_fenced_receipt, source_properties=fenced)
         valid = []
         def inspect_completion(path, size):
             try:
