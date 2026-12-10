@@ -105,11 +105,11 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
-    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1",
+    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d",
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
@@ -11700,9 +11700,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -11714,9 +11715,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -12719,18 +12721,20 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -13480,9 +13484,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -13494,9 +13499,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -14509,9 +14515,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -14523,9 +14530,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -15478,6 +15486,18 @@
     "74ab0d17071b2fe2c1a44aff63202bec212a650f2187169c6102f34310bf4850": {
       "assessments": {
         "shared_inputs": {
+          "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
+            "basis": [
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
+            ],
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
+          },
+          "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
+            "basis": [
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
+            ],
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/ConsumerOverlapJudgementTests.cs": {
             "basis": [
               "C07 verifier (issue 810, items/810/plan-c07-run.md issues/810#issuecomment-7466001297): admits C07, adds cooperative holdings and its overlap keys; adds an above-boundary case to ConsumerOverlapJudgementTests. The two changed consumer targets are measured again at S5. Earlier plans: items/650/plan-c06-run.md issues/650#issuecomment-7305212763; items/651/plan-c04-run.md issues/651#issuecomment-7425773824; items/806/plan-c02-run.md issues/806#issuecomment-7463503844."
@@ -16017,9 +16037,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -16030,9 +16051,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -17115,9 +17137,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -17131,9 +17154,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
             "basis": [
@@ -18826,9 +18850,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -18842,9 +18867,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
             "basis": [
@@ -20486,9 +20512,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "1d6b5e07e30138b93fb0d39c0809f3b2431e3a0f4be71913b4a34407a069f856"
+            "current_sha256": "b446f4ab3f251e590e442a0fa5fb63a0caf2f15c3413237f35c3ed5c9a1dec45"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -20499,9 +20526,10 @@
               "C04 member admission (issue 651, items/651/plan-c04-run.md): adds the C04 scenario definition and loader admission; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763.",
               "C04 redesign (issue 651, items/651/plan-c04-redesign.md): a C04-only profile and window, a C1 pause declaration and tests; no verifier target source changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824. The bridge renewal-basis test follows the extra line under decision issues/651#issuecomment-7442014383.",
               "C02 admission (issue 806, items/806/plan-c02-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
-              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824."
+              "C07 admission (issue 810, items/810/plan-c07-run.md): shared inputs only; no consumer target changes. The consumer measurements it keeps are those of items/650/plan-c06-run.md at issues/650#issuecomment-7305212763 and of items/651/plan-c04-run.md at issues/651#issuecomment-7425773824.",
+              "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "ae4edd85e8f86e90343c5ada393e23269862c199bda2593c7328c7502d14ffc1"
+            "current_sha256": "94b646cff5cbcfa436b53400835e7d8ed844970d01e27b115b45eff7f814513d"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
