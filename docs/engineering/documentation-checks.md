@@ -40,6 +40,29 @@ Assess findings against this contract. Correct a defect within the supported inp
 
 Before proposing a blocking check, record examples of mistakes caught and valid documents rejected during normal use in [issue #42](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/42). Hari decides whether that evidence justifies making it required. Current acceptance tests are regression evidence, not proof of future review savings.
 
+## Startup read budgets
+
+The startup read budget check measures how many bytes each session role reads before it starts work, and fails when that number changes without its budget changing too. It exists so that a cut to one governance file cannot move the same text into another file that every role still reads without the number showing it ([issue #821](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/821)).
+
+What it counts:
+- A cell is one session role (planning, plan check, implementation, cold review, control session) under one tool (Claude Code, Codex, Antigravity): 15 cells in all.
+- Each cell lists the repository files that role loads at startup or is told to read before work: the instruction files a tool loads, the role's skill file, its subagent definition where it has one, and the files the skill's read sentence names. A file is counted whole, even where a role is pointed at one section of it.
+- Task-dependent reads are not counted: the issue catch-up, comments, the files a plan changes, blueprint sections, ADRs, review diffs, and files that the "On-demand documentation map" of AGENTS.md loads only when triggered.
+- It does not count the skill and subagent descriptions that a tool lists at startup for every skill and agent in the repository; it counts the whole files that a role loads or is told to read.
+
+Where the data lives: the declared reads and the budgets are in the one JSON block of [startup-budgets.md](startup-budgets.md). Each read carries `loading` and `basis`. `loading` is `verified` when a cited source or the tool loading probe shows that the tool loads or reads the whole file, and `assumption` otherwise. `basis` says which source or probe that is.
+
+How it runs:
+- `python3 -I scripts/startup-bytes.py measure --rev HEAD` prints the measured value of each cell (`--details` adds one row per file).
+- `python3 -I scripts/startup-bytes.py check --rev HEAD` fails when a cell's measured value differs from its budget, in either direction, when a declared file is missing, not a regular file or not UTF-8, or when a skill's read sentence names a file that the role's cells do not count. Each failure line says how to fix it.
+- The check runs in the required `.NET verification` job, documentation-only changes included, so a failure blocks the merge.
+
+Changing a counted file: a pull request that changes a counted file sets the affected budgets to the new measured values that `measure` reports. A raise is made in the same pull request as the growth, and a cut lowers the budget in the same pull request as the cut ([#826 decision 7580792334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7580792334) point 5). The first measured values, the tool loading probe and the before-and-after table for the earlier `AGENTS.md` cut are recorded in the pull request that added this check.
+
+This check fails CI from its first version by Hari's decision ([#826 decision 7580792334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7580792334) point 5), which is the approval that docs/agents/pull-requests.md rule 5 requires for a blocking documentation check; it did not pass through the advisory stage that "Rollout and review" describes.
+
+The tool loading probe is repeated when a tool updates or when the layout of the documentation map changes (point 8 of the same decision). It may change only `loading` and `basis`, never which files a cell counts.
+
 ## Evidence and dependencies
 
 [PR #43](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/43) preserves the superseded implementation and review examples. Its punctuation, undefined-identifier and Markdown-context examples informed the regression tests; its custom parser and online coordination code are not carried over.
