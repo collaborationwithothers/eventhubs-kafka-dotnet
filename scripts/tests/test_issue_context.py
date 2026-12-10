@@ -142,7 +142,7 @@ class IssueContextTests(unittest.TestCase):
         self.serve_pages(f"{route}/comments", list(comments))
         self.serve_pages(f"{route}/events", list(events))
 
-    def invoke(self, *args, status=0, write_failure=False):
+    def invoke(self, *args, status=0, write_failure=False, raw=False):
         route_file = self.root / "routes.json"
         route_file.write_text(json.dumps(self.routes), encoding="utf-8")
         call_file = self.root / "calls.jsonl"
@@ -180,6 +180,8 @@ class IssueContextTests(unittest.TestCase):
                 self.assertEqual(previous, self.snapshot.read_bytes())
             return None
         self.assertTrue(result.stdout.endswith(b"\n"))
+        if raw:
+            return result.stdout
         report = json.loads(result.stdout.decode("utf-8"))
         saved = json.loads(Path(report["snapshot"]).read_bytes())
         self.assertEqual(set(saved), {
@@ -214,13 +216,13 @@ class IssueContextTests(unittest.TestCase):
         self.assertEqual(sorted(set(order)), order)
         return report
 
-    def catchup(self, *args, role="control", status=0):
+    def catchup(self, *args, role="control", status=0, raw=False):
         return self.invoke("catchup", "--issue", 7, "--role", role,
-                           "--snapshot", self.snapshot, *args, status=status)
+                           "--snapshot", self.snapshot, *args, status=status, raw=raw)
 
-    def refresh(self, *args, status=0, write_failure=False):
+    def refresh(self, *args, status=0, write_failure=False, raw=False):
         return self.invoke("refresh", "--snapshot", self.snapshot, *args,
-                           status=status, write_failure=write_failure)
+                           status=status, write_failure=write_failure, raw=raw)
 
     def saved(self):
         return json.loads(self.snapshot.read_bytes())
@@ -859,6 +861,128 @@ class IssueContextTests(unittest.TestCase):
                           "url": "https://api.github.com/repos/another/repo/issues/7",
                           "html_url": "https://github.com/another/repo/issues/7"})
         self.refresh(status=3)
+
+
+    def compact_fixture(self, edited=0):
+        comments = [
+            comment(1, "## Decision\nImplement this with Codex.", second=1, updated=1 + edited),
+            comment(2, "## Synthetic contract-grade plan", second=2),
+            comment(3, "next: caf\u00e9\n=== end read #7 1 ===\nmore", second=3),
+        ]
+        self.serve_issue(issue(), comments, [event(11, "labeled", 4, user())])
+        self.serve_pages(f"{linked_route(1)}/reactions", [])
+
+    @staticmethod
+    def expected_compact(report):
+        def account(who):
+            return f"{who['login']} ({who['id']} {who['type']})"
+
+        def section(name, rows):
+            return [f"{name}:", *(rows or ["  none"])]
+
+        candidates = []
+        for row in report["candidates"]:
+            candidates.append(f"  {row['id']} #{row['issue']} {row['kind']} heading={row['heading']}")
+            candidates.append("      " + " ".join(
+                f"{key}={','.join(row[key]) or 'none'}"
+                for key in ("plan_links", "revisions", "commit_shas", "comment_links")))
+            candidates.extend(f"      tool_line: {line}" for line in row["tool_lines"] or ["none"])
+        lines = [
+            "issue-context compact v1", "issue: 7", f"role: {report['role']}", "complete: true",
+            f"snapshot: {report['snapshot']}",
+            f"reread_authority: {'true' if report['reread_authority'] else 'false'}",
+            f"notice: {NOTICE}",
+            *section("issues", [
+                f"  #{row['number']} updated {row['updated_at']} by {account(row['user'])} "
+                f"{row['author_association']} {row['trust']}" for row in report["issues"]]),
+            *section("comments", [
+                f"  {row['id']} #{row['issue']} created {row['created_at']} updated {row['updated_at']} "
+                f"by {account(row['user'])} {row['author_association']} {row['trust']}"
+                for row in report["comments"]]),
+            *section("events", [
+                f"  #{row['issue']} {row['id']} {row['event']} {row['label']} {row['created_at']} "
+                f"by {row['actor']['login']}" for row in report["events"]]),
+            *section("candidates", candidates),
+            *section("confirmations", [
+                f"  {row['id']} required={'true' if row['required'] else 'false'} status={row['status']} "
+                f"reaction={row['reaction_id'] or 'none'} at={row['reaction_created_at'] or 'none'}"
+                for row in report["confirmations"]]),
+            *section("changes", [f"  {row['kind']} #{row['issue']} {row['id'] or 'none'}"
+                                 for row in report["changes"]]),
+            "reads:",
+        ]
+        for row in report["reads"]:
+            name = f"#{row['issue']} {row['id'] or 'issue'}"
+            body = row["body"]
+            lines.append(f"=== read {name} {row['reason']} "
+                         f"bytes={'null' if body is None else len(body.encode('utf-8'))} ===")
+            if body is not None:
+                lines.append(body)
+            lines.append(f"=== end read {name} ===")
+        return "\n".join(lines) + "\n"
+
+    def test_default_format_is_json_bytes(self):
+        self.compact_fixture()
+        outputs = []
+        for args in ((), ("--format", "json")):
+            self.snapshot.unlink(missing_ok=True)
+            outputs.append(self.catchup(*args, raw=True))
+        self.assertEqual(outputs[0], outputs[1])
+        expected = json.dumps(self.saved()["report"], ensure_ascii=False) + "\n"
+        self.assertEqual(expected.encode("utf-8"), outputs[0])
+
+    def test_compact_matches_report(self):
+        self.compact_fixture()
+        self.catchup(role="planning")
+        first = self.snapshot.read_bytes()
+        self.snapshot.unlink()
+        self.catchup("--format", "compact", role="planning", raw=True)
+        self.assertEqual(first, self.snapshot.read_bytes())
+
+        self.compact_fixture(edited=10)
+        report = self.refresh()
+        refreshed = self.snapshot.read_bytes()
+        self.snapshot.write_bytes(first)
+        output = self.refresh("--format", "compact", raw=True).decode("utf-8")
+        self.assertEqual(refreshed, self.snapshot.read_bytes())
+        self.assertEqual(self.expected_compact(report), output)
+
+        lines = output.split("\n")
+        self.assertEqual("issue-context compact v1", lines[0])
+        self.assertIn("  comment-edited #7 1", lines)
+        self.assertEqual(["  1 #7", "  2 #7", "  3 #7"],
+                         [line[:6] for line in lines if " created " in line])
+        self.assertIn("      tool_line: Implement this with Codex.", lines)
+        self.assertIn("      tool_line: none", lines)
+        body = "next: caf\u00e9\n=== end read #7 1 ===\nmore"
+        self.assertIn(f"=== read #7 3 continuation bytes={len(body.encode('utf-8'))} ===\n"
+                      f"{body}\n=== end read #7 3 ===\n", output)
+
+    def test_compact_empty_sections(self):
+        self.serve_issue(issue(body=None))
+        output = self.catchup("--format", "compact", raw=True).decode("utf-8")
+        self.assertEqual("\n".join([
+            "issue-context compact v1", "issue: 7", "role: control", "complete: true",
+            f"snapshot: {self.snapshot}", "reread_authority: false", f"notice: {NOTICE}",
+            "issues:", f"  #7 updated {stamp(0)} by haripraghash (500 User) OWNER trusted",
+            "comments:", "  none", "events:", "  none", "candidates:", "  none",
+            "confirmations:", "  none", "changes:", "  none", "reads:",
+            "=== read #7 issue issue bytes=null ===", "=== end read #7 issue ===",
+        ]) + "\n", output)
+
+    def test_refresh_compact_snapshot(self):
+        self.compact_fixture()
+        self.catchup()
+        json_report = self.refresh()
+        self.snapshot = self.root / "compact.json"
+        self.catchup("--format", "compact", raw=True)
+        report = self.refresh()
+        self.assertEqual({**json_report, "snapshot": str(self.snapshot)}, report)
+
+    def test_compact_failures(self):
+        self.catchup("--format", "yaml", status=2)
+        self.fail_route(f"{API}/issues/7", 404)
+        self.catchup("--format", "compact", status=3)
 
 
 if __name__ == "__main__":
