@@ -3,12 +3,13 @@
 
 Reads local git history and GitHub REST metadata (via `gh api` without `--paginate`
 or GraphQL) to report timing, Hari touches, protected-path classes, linked-item
-plan weight, Codex P0/P1 findings and dispositions, and repo-wide `escape` label
-status. Uses only the Python 3.12 standard library and writes nothing to disk,
+plan weight, an estimate of the required reading of each plan check, Codex P0/P1
+findings and dispositions, and repo-wide `escape` label status. Uses only the Python 3.12 standard library and writes nothing to disk,
 git, or GitHub.
 """
 
 import argparse
+import base64
 from datetime import datetime, timezone
 import fnmatch
 import json
@@ -37,6 +38,7 @@ VENDOR_SPLIT_KEYS = ("hari_only", "cross_vendor", "same_vendor_or_untrailed")
 
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 HTTP_404_RE = re.compile(rb"(?m)^gh: [^\r\n]* \(HTTP 404\)\r?$")
+HTTP_422_RE = re.compile(rb"(?m)^gh: [^\r\n]* \(HTTP 422\)\r?$")
 PR_MERGE_RE = re.compile(r"^Merge pull request #(\d+) from ")
 HEAD_ISSUE_RE = re.compile(r"^(?:claude|codex|antigravity)/(?:issue-)?(\d+)(?:[-/]|$)")
 TITLE_BODY_ISSUE_RE = re.compile(r"(?i)\b(?:issue\s*#?|closes\s+#|fixes\s+#|resolves\s+#)(\d+)\b")
@@ -47,6 +49,14 @@ PLAN_REVISION_RE = re.compile(
 CO_AUTHORED_BY_RE = re.compile(r"(?im)^co-authored-by:\s*(.+)$")
 P0_P1_BADGE_RE = re.compile(r"!\[P[01] Badge\]")
 FIX_REPLY_RE = re.compile(r"^Fixed in `([0-9a-f]{7,40})`")
+PLAN_FILE_PATH_RE = re.compile(r"items/[0-9]+/[A-Za-z0-9._/-]+\.md")
+FULL_SHA_RE = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{40}(?![0-9A-Fa-f])")
+PATH_RUN_RE = re.compile(r"[A-Za-z0-9._/-]+")
+READING_LABEL = (
+    "estimate of required reading, not observed reading: UTF-8 bytes of each checked plan file plus "
+    "every repository file it names by full path, at the checked commit; excludes directories, "
+    "issue comments and external sources"
+)
 
 GOVERNANCE_EXACT_PATHS = frozenset({"AGENTS.md", "CLAUDE.md"})
 GOVERNANCE_PREFIXES = (
@@ -133,13 +143,15 @@ def resolve_revision(rev):
     return sha
 
 
-def gh_api_json(route, *, allow_404=False):
+def gh_api_json(route, *, allow_404=False, allow_422=False):
     try:
         result = subprocess.run(["gh", "api", route], capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeFailure(f"gh api {route} failed: {exc}") from exc
     if result.returncode != 0:
         if allow_404 and HTTP_404_RE.search(result.stderr):
+            return None
+        if allow_422 and HTTP_422_RE.search(result.stderr):
             return None
         err = result.stderr.decode("utf-8", errors="replace").strip()
         raise RuntimeFailure(f"gh api {route} failed (exit {result.returncode}): {err}")
@@ -599,7 +611,141 @@ def parse_plan_comment(repo, comment, contents_cache):
     }
 
 
-def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents_cache):
+def locate_checked_plan(body):
+    """Return (plan_path, commit) that a plan check comment names, or (None, None).
+
+    The commit follows the path on its line, or sits on the next line next to the word `commit`.
+    """
+    lines = body.splitlines()
+    for index, line in enumerate(lines):
+        path_match = PLAN_FILE_PATH_RE.search(line)
+        if not path_match:
+            continue
+        sha_match = FULL_SHA_RE.search(line, path_match.end())
+        if not sha_match and index + 1 < len(lines) and "commit" in lines[index + 1].lower():
+            sha_match = FULL_SHA_RE.search(lines[index + 1])
+        if sha_match:
+            return path_match.group(0), sha_match.group(0).lower()
+    return None, None
+
+
+def fetch_tree_blobs(repo, commit):
+    """Return (reason, {path: (size, blob_sha)}) for the files of one commit."""
+    route = f"repos/{repo}/git/trees/{commit}?recursive=1"
+    # GitHub answers 422, not 404, for a commit it does not hold.
+    payload = gh_api_json(route, allow_404=True, allow_422=True)
+    if payload is None:
+        return "commit_not_found", None
+    if not isinstance(payload, dict) or not isinstance(payload.get("tree"), list):
+        raise RuntimeFailure(f"malformed tree payload at {commit}")
+    if not isinstance(payload.get("truncated"), bool):
+        raise RuntimeFailure(f"tree truncated flag is not a boolean at {commit}")
+
+    blobs = {}
+    for entry in payload["tree"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            raise RuntimeFailure(f"malformed tree entry at {commit}")
+        if entry.get("type") != "blob":
+            continue
+        size = entry.get("size")
+        sha = entry.get("sha")
+        if type(size) is not int or size < 0:
+            raise RuntimeFailure(f"malformed tree entry size for {entry['path']} at {commit}")
+        if not isinstance(sha, str) or not FULL_SHA_RE.fullmatch(sha):
+            raise RuntimeFailure(f"malformed tree entry sha for {entry['path']} at {commit}")
+        blobs[entry["path"]] = (size, sha)
+
+    if payload["truncated"]:
+        return "tree_truncated", None
+    return None, blobs
+
+
+def fetch_plan_text(repo, blob_sha):
+    """Return (reason, text) for one plan blob."""
+    payload = gh_api_json(f"repos/{repo}/git/blobs/{blob_sha}", allow_404=True)
+    if payload is None:
+        return "plan_blob_not_found", None
+    if (
+        not isinstance(payload, dict)
+        or payload.get("encoding") != "base64"
+        or not isinstance(payload.get("content"), str)
+    ):
+        raise RuntimeFailure(f"malformed blob payload for {blob_sha}")
+    try:
+        # GitHub wraps the base64 content in newlines, which strict decoding rejects.
+        data = base64.b64decode(payload["content"].replace("\n", ""), validate=True)
+    except ValueError as exc:
+        raise RuntimeFailure(f"malformed base64 content in blob {blob_sha}: {exc}") from exc
+    try:
+        return None, data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "plan_file_not_utf8", None
+
+
+def cited_paths(repo, text, plan_path, blobs):
+    """Return the repository files that the plan text names by full path, sorted."""
+    url_re = re.compile(
+        rf"""https://github\.com/{re.escape(repo)}/(?:blob|tree)/[^/\s]+/([^\s)\]"'<>#?]+)"""
+    )
+    candidates = [*url_re.findall(text), *PATH_RUN_RE.findall(text)]
+    cited = set()
+    for candidate in candidates:
+        while candidate.startswith(("./", "/")):
+            candidate = candidate[2:] if candidate.startswith("./") else candidate[1:]
+        candidate = candidate.rstrip(".,;:")
+        if candidate != plan_path and candidate in blobs:
+            cited.add(candidate)
+    return sorted(cited)
+
+
+def estimate_check_reading(repo, comment, body, reading_cache):
+    """Estimate what one plan check had to read: its plan file and the files that plan names."""
+    plan_path, commit = locate_checked_plan(body)
+    record = {
+        "comment_id": require_int(comment, "id", "plan check comment"),
+        "created_at": comment.get("created_at"),
+        "plan_path": plan_path,
+        "plan_commit": commit,
+        "status": "unresolved",
+        "reason": "no_plan_file_and_commit_in_check_comment",
+        "plan_bytes": None,
+        "cited_files": None,
+        "cited_files_bytes": None,
+        "required_reading_bytes": None,
+    }
+    parse_utc(record["created_at"])
+    if plan_path is None:
+        return record
+
+    trees, texts = reading_cache["trees"], reading_cache["texts"]
+    if commit not in trees:
+        trees[commit] = fetch_tree_blobs(repo, commit)
+    reason, blobs = trees[commit]
+    if reason is None and plan_path not in blobs:
+        reason = "plan_file_not_in_tree"
+    if reason is None:
+        plan_bytes, blob_sha = blobs[plan_path]
+        if blob_sha not in texts:
+            texts[blob_sha] = fetch_plan_text(repo, blob_sha)
+        reason, text = texts[blob_sha]
+    if reason is not None:
+        record.update(status="unavailable", reason=reason)
+        return record
+
+    cited = cited_paths(repo, text, plan_path, blobs)
+    cited_bytes = sum(blobs[path][0] for path in cited)
+    record.update(
+        status="measured",
+        reason=None,
+        plan_bytes=plan_bytes,
+        cited_files=cited,
+        cited_files_bytes=cited_bytes,
+        required_reading_bytes=plan_bytes + cited_bytes,
+    )
+    return record
+
+
+def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents_cache, reading_cache):
     comments = gh_api_list(f"repos/{repo}/issues/{issue_number}/comments", max_pages)
     events = gh_api_list(f"repos/{repo}/issues/{issue_number}/events", max_pages)
 
@@ -610,6 +756,7 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
     hari_confirmation_thumbs_up = 0
     plan_files = []
     plan_checks_count = 0
+    plan_checks = []
 
     for comment in trusted_comments:
         login = user_login(comment).lower()
@@ -641,6 +788,7 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
             plan_files.append(parse_plan_comment(repo, comment, contents_cache))
         if heading.startswith("## Plan check"):
             plan_checks_count += 1
+            plan_checks.append(estimate_check_reading(repo, comment, body, reading_cache))
 
     hari_ready_labels = sum(
         1
@@ -677,6 +825,12 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
         + sum(pr["hari_pr_touch_total"] for pr in linked_prs)
     )
 
+    measured_checks = sum(1 for check in plan_checks if check["status"] == "measured")
+    if plan_checks and measured_checks == len(plan_checks):
+        required_reading_total = sum(check["required_reading_bytes"] for check in plan_checks)
+    else:
+        required_reading_total = None
+
     return {
         "number": issue_number,
         "prs": pr_numbers,
@@ -702,6 +856,31 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
         "plan_files": plan_files,
         "plan_file_bytes_total": plan_file_bytes_total,
         "plan_file_bytes_unavailable_count": unavailable_bytes_count,
+        "plan_check_reading": {
+            "plan_checks": plan_checks,
+            "plan_check_rounds": plan_checks_count,
+            "measured_checks": measured_checks,
+            "required_reading_bytes_total": required_reading_total,
+        },
+    }
+
+
+def summarize_plan_check_reading(issues):
+    items = [item["plan_check_reading"] for item in issues if item["plan_checks_count"] > 0]
+    checks = [check for item in items for check in item["plan_checks"]]
+    by_status = {status: 0 for status in ("measured", "unresolved", "unavailable")}
+    for check in checks:
+        by_status[check["status"]] += 1
+    return {
+        "label": READING_LABEL,
+        "items_with_plan_checks": len(items),
+        "plan_checks_total": len(checks),
+        "plan_checks_measured": by_status["measured"],
+        "plan_checks_unresolved": by_status["unresolved"],
+        "plan_checks_unavailable": by_status["unavailable"],
+        "required_reading_bytes_per_check": summary_stats([check["required_reading_bytes"] for check in checks]),
+        "required_reading_bytes_per_item": summary_stats([item["required_reading_bytes_total"] for item in items]),
+        "plan_check_rounds_per_item": summary_stats([item["plan_check_rounds"] for item in items]),
     }
 
 
@@ -719,6 +898,7 @@ def build_report(args, resolved_rev):
     selected_merges, capped = select_merged_prs(resolved_rev, args.limit)
     issue_cache = {}
     contents_cache = {}
+    reading_cache = {"trees": {}, "texts": {}}
     pull_requests = []
     linked_issue_prs = {}
 
@@ -785,7 +965,15 @@ def build_report(args, resolved_rev):
             linked_issue_prs.setdefault(linked_issue_num, []).append(pr_record)
 
     issues = [
-        analyze_issue(args.repo, issue_num, issue_cache[issue_num], linked_issue_prs[issue_num], args.max_pages, contents_cache)
+        analyze_issue(
+            args.repo,
+            issue_num,
+            issue_cache[issue_num],
+            linked_issue_prs[issue_num],
+            args.max_pages,
+            contents_cache,
+            reading_cache,
+        )
         for issue_num in sorted(linked_issue_prs)
     ]
 
@@ -899,6 +1087,7 @@ def build_report(args, resolved_rev):
             "hari_touches": hari_touches_summary,
             "path_classes": path_classes_summary,
             "plan_weight": plan_weight_summary,
+            "plan_check_reading": summarize_plan_check_reading(issues),
             "codex_p0_p1_findings": codex_summary,
             "post_merge_escapes": escapes_summary,
         },
@@ -918,6 +1107,7 @@ def render_markdown(report):
     touches = summary["hari_touches"]
     paths = summary["path_classes"]
     plan_w = summary["plan_weight"]
+    reading = summary["plan_check_reading"]
     codex = summary["codex_p0_p1_findings"]
     escapes = summary["post_merge_escapes"]
 
@@ -1004,6 +1194,27 @@ def render_markdown(report):
         ("Plan file UTF-8 bytes", "plan_file_bytes_total"),
     ):
         st = plan_w[key]
+        lines.append(
+            f"| {label} | {st['count']} | {fmt_val(st['median'])} | {fmt_val(st['p90'])} | "
+            f"{fmt_val(st['mean'])} | {fmt_val(st['min'])} | {fmt_val(st['max'])} |"
+        )
+
+    lines.extend([
+        "",
+        "## Plan-check required reading (estimate)",
+        "",
+        f"- {reading['label']}",
+        f"- Plan checks: `{reading['plan_checks_total']}` (measured `{reading['plan_checks_measured']}`, unresolved `{reading['plan_checks_unresolved']}`, unavailable `{reading['plan_checks_unavailable']}`) across `{reading['items_with_plan_checks']}` items",
+        "",
+        "| Metric | count | median | p90 | mean | min | max |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ])
+    for label, key in (
+        ("Required reading per check (bytes)", "required_reading_bytes_per_check"),
+        ("Required reading per item (bytes)", "required_reading_bytes_per_item"),
+        ("Plan-check rounds per item", "plan_check_rounds_per_item"),
+    ):
+        st = reading[key]
         lines.append(
             f"| {label} | {st['count']} | {fmt_val(st['median'])} | {fmt_val(st['p90'])} | "
             f"{fmt_val(st['mean'])} | {fmt_val(st['min'])} | {fmt_val(st['max'])} |"
