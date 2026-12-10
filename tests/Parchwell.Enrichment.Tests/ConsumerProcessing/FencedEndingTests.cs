@@ -158,7 +158,8 @@ public sealed class FencedEndingTests
     {
         ConsumerProcessingPlan plan = Plan("C1", "subject");
         Assert.Equal("c14-subject", plan.GroupInstanceId);
-        Assert.Equal("120000", Assert.Single(plan.ConsumerSettings).Value);
+        var setting = Assert.Single(plan.ConsumerSettings);
+        Assert.Equal(("session.timeout.ms", "120000"), (setting.Key, setting.Value));
         Assert.True(plan.FencedEnding);
         Assert.False(plan.Zombie);
         Assert.False(plan.StopConfigured);
