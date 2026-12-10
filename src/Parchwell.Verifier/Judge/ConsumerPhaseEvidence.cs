@@ -64,6 +64,22 @@ internal static partial class ConsumerEvidenceRules
     /// </summary>
     private static readonly string[] OverlapReasonNames = ["consumer_overlap_unconfirmed"];
 
+    /// <summary>
+    /// The five keys of C14, projected after those of <c>OverlapNames</c>: the zombie's consumption (C0), each member's consumer errors, which subject instance was fenced, the signed time from the fatal error to
+    /// the others holding the fenced instance's partitions, and the partitions the witness gave up while the second instance joined (C1). A key that does not apply to the configuration is null (plan c14-run 3D.3).
+    /// Both C14 name lists are properties, not static fields: a static field's mutants run in isolation, which costs about 180 s each (plan c14-run 3D.6 M1).
+    /// </summary>
+    private static string[] C14Names => ["zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
+
+    /// <summary>
+    /// The two reasons a C14 block adds to <c>ReasonNames</c>, kept here for the reason <c>OverlapReasonNames</c> gives: a fenced receipt that its member may not write or that disagrees with the member's
+    /// record, and a zombie that processed a message or another member that consumed one as a zombie (plan c14-run 3D.4).
+    /// </summary>
+    private static string[] C14ReasonNames => ["consumer_fenced_receipt_invalid", "consumer_zombie_invalid"];
+
+    /// <summary>True for the scenario whose complete blocks also carry the five <c>C14Names</c> keys after the C07 keys: C14.</summary>
+    internal static bool CarriesC14(string? scenarioId) => scenarioId == "C14";
+
     /// <summary>True for the scenario whose complete blocks also carry the four <c>OverlapNames</c> keys after the C02 keys, and whose invalid blocks the workflow can mark <c>consumer_overlap_unconfirmed</c>: C07. J3 accepts that reason for any scenario's invalid block.</summary>
     internal static bool CarriesOverlap(string? scenarioId) => scenarioId == "C07";
 
@@ -134,6 +150,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesRebalance(scenarioId)) expected.AddRange(hasKill ? ["member_consumer_errors", "rebalance_events", "restart_rebalance"] : ["member_consumer_errors", "rebalance_events"]);
         if (complete && CarriesHeartbeat(scenarioId)) expected.AddRange(HeartbeatNames);
         if (complete && CarriesOverlap(scenarioId)) expected.AddRange(OverlapNames);
+        if (complete && CarriesC14(scenarioId)) expected.AddRange(C14Names);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -144,7 +161,7 @@ internal static partial class ConsumerEvidenceRules
         }
         JsonElement reasonsElement = e.GetProperty("reasons");
         if (!TryReadReasons(reasonsElement, out string[]? reasons) || (reasons!.Length == 0) != complete) return null;
-        if (reasons.Any(reason => !ReasonNames.Contains(reason, StringComparer.Ordinal) && !OverlapReasonNames.Contains(reason, StringComparer.Ordinal))) return null;
+        if (reasons.Any(reason => !ReasonNames.Contains(reason, StringComparer.Ordinal) && !OverlapReasonNames.Contains(reason, StringComparer.Ordinal) && !C14ReasonNames.Contains(reason, StringComparer.Ordinal))) return null;
         JsonElement group = e.GetProperty("group_id");
         if (group.ValueKind != JsonValueKind.String || group.GetString() != groupId) return null;
         ConsumerCounts? counts = null;
@@ -160,9 +177,10 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesRebalance(scenarioId) && !ValidRebalanceKeys(e, hasKill)) return null;
             if (CarriesHeartbeat(scenarioId) && !ValidHeartbeatKeys(e)) return null;
             if (CarriesOverlap(scenarioId) && !ValidOverlapKeys(e)) return null;
+            if (CarriesC14(scenarioId) && !ValidC14Keys(e)) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
-        return new(status, reasons, counts, Project(e));
+        return new(status, reasons, counts, Project(e, CarriesC14(scenarioId)));
     }
 
     private static bool TryReadReasons(JsonElement element, out string[]? reasons)
@@ -325,6 +343,50 @@ internal static partial class ConsumerEvidenceRules
         return (join.ValueKind == JsonValueKind.Null || NonnegativeCount(join)) && (leaveGap.ValueKind == JsonValueKind.Null || takeover && NonnegativeCount(leaveGap));
     }
 
+    /// <summary>
+    /// The five keys of C14 (plan c14-run 3D.3). A block is C0 when <c>zombie</c> is an object, and then <c>fenced</c>, <c>fence_takeover</c> and <c>witness_revoked</c> are null and <c>member_errors</c> names the
+    /// subject, the witness and the zombie; otherwise it is C1, <c>zombie</c> is null, those three keys are objects and <c>member_errors</c> names the subject, the witness and the overlap instance.
+    /// </summary>
+    private static bool ValidC14Keys(JsonElement e)
+    {
+        JsonElement zombie = e.GetProperty("zombie"), errors = e.GetProperty("member_errors"), fenced = e.GetProperty("fenced"), takeover = e.GetProperty("fence_takeover"), revoked = e.GetProperty("witness_revoked");
+        bool zombieBlock = zombie.ValueKind != JsonValueKind.Null;
+        if (!HasExactly(errors, ["subject", "witness", zombieBlock ? "zombie" : "overlap"]) || !errors.EnumerateObject().All(member => ValidMemberErrors(member.Value))) return false;
+        if (zombieBlock)
+        {
+            if (!HasExactly(zombie, ["held_at_start", "partitions", "consumed_rows", "consumed_messages"]) || !NonnegativeCount(zombie.GetProperty("held_at_start")) ||
+                !TryReadPartitions(zombie.GetProperty("partitions"), out _) || !NonnegativeCount(zombie.GetProperty("consumed_rows")) || !NonnegativeCount(zombie.GetProperty("consumed_messages"))) return false;
+            return fenced.ValueKind == JsonValueKind.Null && takeover.ValueKind == JsonValueKind.Null && revoked.ValueKind == JsonValueKind.Null;
+        }
+        if (!HasExactly(fenced, ["first", "overlap"]) || !ValidFencedInstance(fenced.GetProperty("first")) || !ValidFencedInstance(fenced.GetProperty("overlap"))) return false;
+        if (!HasExactly(takeover, ["microseconds", "unavailable_reason"])) return false;
+        JsonElement microseconds = takeover.GetProperty("microseconds"), reason = takeover.GetProperty("unavailable_reason");
+        if ((microseconds.ValueKind != JsonValueKind.Null) == (reason.ValueKind != JsonValueKind.Null)) return false;
+        if (microseconds.ValueKind != JsonValueKind.Null ? microseconds.ValueKind != JsonValueKind.Number || !microseconds.TryGetInt64(out _) :
+            reason.ValueKind != JsonValueKind.String || reason.GetString() is not ("not_fenced" or "different_nodes" or "no_reassignment")) return false;
+        // The time is unavailable as "not_fenced" exactly when the first instance has no fenced receipt.
+        if ((fenced.GetProperty("first").ValueKind == JsonValueKind.Null) != (reason.ValueKind == JsonValueKind.String && reason.GetString() == "not_fenced")) return false;
+        return ValidRevokedCounts(revoked);
+    }
+
+    private static bool ValidMemberErrors(JsonElement e)
+    {
+        if (!HasExactly(e, ["rows", "fatal_rows", "codes"]) || !NonnegativeCount(e.GetProperty("rows")) || !NonnegativeCount(e.GetProperty("fatal_rows"))) return false;
+        JsonElement codes = e.GetProperty("codes");
+        if (codes.ValueKind != JsonValueKind.Array) return false;
+        long? previous = null;
+        foreach (JsonElement code in codes.EnumerateArray())
+        {
+            if (code.ValueKind != JsonValueKind.Number || !code.TryGetInt64(out long value) || previous.HasValue && value <= previous) return false;
+            previous = value;
+        }
+        return true;
+    }
+
+    private static bool ValidFencedInstance(JsonElement e) =>
+        e.ValueKind == JsonValueKind.Null || HasExactly(e, ["error_code", "fatal_utc"]) && e.GetProperty("error_code").ValueKind == JsonValueKind.Number &&
+        e.GetProperty("error_code").TryGetInt64(out _) && e.GetProperty("fatal_utc").ValueKind == JsonValueKind.String && NullOrTimestamp(e.GetProperty("fatal_utc"));
+
     private static bool ValidRevokedCounts(JsonElement e) => HasExactly(e, RevokedCountNames) && RevokedCountNames.All(name => NonnegativeCount(e.GetProperty(name)));
 
     private static bool ValidErrorCodes(JsonElement e)
@@ -413,13 +475,16 @@ internal static partial class ConsumerEvidenceRules
         return count == names.Length;
     }
 
-    private static JsonElement Project(JsonElement source)
+    /// <summary>
+    /// <paramref name="c14"/> projects the five <c>C14Names</c> keys in place of the four <c>OverlapNames</c> keys: <c>witness_revoked</c> is a name of both, with another value, and a block carries one set only.
+    /// </summary>
+    private static JsonElement Project(JsonElement source, bool c14)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(OverlapNames))
+            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

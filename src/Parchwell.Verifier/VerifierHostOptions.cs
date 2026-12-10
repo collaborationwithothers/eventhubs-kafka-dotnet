@@ -42,9 +42,9 @@ internal sealed class VerifierHostOptions
     public string? ConsumerSubjectProcessEndUtc { get; set; }
     /// <summary>C18, C02, C06 and C07 consumer-verify only (C06 and C07: the first instance): the uid of the pod whose end <see cref="ConsumerSubjectProcessEndUtc"/> is.</summary>
     public string? ConsumerSubjectPodUid { get; set; }
-    /// <summary>C07 consumer-verify only: whether the workflow confirmed that the first subject instance still ran when it started the second (overlap-start.json, <c>confirmed</c>).</summary>
+    /// <summary>C07 and C14 C1 consumer-verify only: whether the workflow confirmed that the first subject instance still ran when it started the second (overlap-start.json, <c>confirmed</c>).</summary>
     public bool? ConsumerOverlapConfirmed { get; set; }
-    /// <summary>C07 consumer-verify only: when the workflow applied the second subject instance's Job, or the time it scheduled the apply when it applied nothing. Recorded evidence only.</summary>
+    /// <summary>C07 and C14 C1 consumer-verify only: when the workflow applied the second subject instance's Job, or the time it scheduled the apply when it applied nothing. Recorded evidence only.</summary>
     public string? ConsumerOverlapStartedUtc { get; set; }
     public long? B10SettleIntervalMilliseconds { get; set; }
     public long? MaxOutputBytes { get; set; }

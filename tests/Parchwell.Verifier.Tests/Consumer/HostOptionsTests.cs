@@ -294,7 +294,89 @@ public sealed class HostOptionsTests
         if (mode != "consumer-verify") { options.ConsumerSubjectProcessEndUtc = null; options.ConsumerSubjectPodUid = null; }
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("The consumer overlap values are only accepted by consumer-verify mode for C07.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("The consumer overlap values are only accepted by consumer-verify mode for C07 and for C14 C1.", StringComparison.Ordinal));
+    }
+
+    // c14-run V3 (3D.1): C14 C1 consumer-verify takes the two overlap options and no subject options; C14 C0 takes none of them.
+    private static VerifierHostOptions C14Options(string mode, string configuration, bool? confirmed = null, string? started = null)
+    {
+        VerifierHostOptions options = StopOptions(mode, "C14", null, null);
+        options.Phase = configuration; options.ConfigurationId = configuration;
+        options.RepeatPrefix = $"run-1/{configuration}/r1/"; options.PhasePrefix = $"run-1/{configuration}/"; options.ArtifactPrefix = $"run-1/{configuration}/r1/producer/";
+        options.StartLineInputName = $"run-1/{configuration}/r1/start-line.json"; options.ResultOutputName = $"run-1/{configuration}/r1/result.json";
+        options.JobName = $"run-1-{configuration.ToLowerInvariant()}-r1-verify";
+        options.ConsumerOverlapConfirmed = confirmed; options.ConsumerOverlapStartedUtc = started;
+        return options;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Given_C14C1ConsumerVerifyWithTheTwoOverlapOptions_When_Validated_Then_Valid(bool confirmed) =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, C14Options("consumer-verify", "C1", confirmed, "2026-12-10T10:01:00.1234567Z")).Succeeded);
+
+    [Theory]
+    [InlineData(null, "2026-12-10T10:01:00Z")]
+    [InlineData(true, null)]
+    [InlineData(true, "yesterday")]
+    public void Given_C14C1ConsumerVerifyWithMissingOrMalformedOverlapOption_When_Validated_Then_Rejected(bool? confirmed, string? started)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, C14Options("consumer-verify", "C1", confirmed, started));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Verifier:ConsumerOverlap", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_C14C0ConsumerVerifyWithNoOptions_When_Validated_Then_Valid() =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, C14Options("consumer-verify", "C0")).Succeeded);
+
+    [Fact]
+    public void Given_C14C0ConsumerVerifyWithOverlapOptions_When_Validated_Then_RejectedNamingC07AndC14C1()
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, C14Options("consumer-verify", "C0", true, "2026-12-10T10:01:00Z"));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C07 and for C14 C1.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("start-line")]
+    [InlineData("judge")]
+    public void Given_C14C1OverlapOptionsOutsideConsumerVerify_When_Validated_Then_Rejected(string mode)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, C14Options(mode, "C1", true, "2026-12-10T10:01:00Z"));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C07 and for C14 C1.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_C14ConsumerVerifyWithTheSubjectOptions_When_Validated_Then_RejectedAsForAScenarioWithoutAStop()
+    {
+        VerifierHostOptions options = C14Options("consumer-verify", "C1", true, "2026-12-10T10:01:00Z");
+        options.ConsumerSubjectProcessEndUtc = "2026-11-28T10:00:02Z"; options.ConsumerSubjectPodUid = "00000000-0000-0000-0000-000000000014";
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C18, C02, C06 or C07", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_C14JudgeAndStartLineForAPhase_When_Validated_Then_Valid(string phase)
+    {
+        foreach (string mode in new[] { "judge", "start-line" })
+        {
+            VerifierHostOptions options = mode == "judge" ? VerifierHostTestOptions.ValidOptions("judge") : C14Options("start-line", phase);
+            if (mode == "judge")
+            {
+                options.ScenarioId = "C14"; options.RunId = "synthetic-c5"; options.Phase = phase; options.ConfigurationId = phase;
+                options.Repeat = null; options.RepeatPrefix = null; options.ExpectedInstanceId = null;
+                options.CandidateOutputName = $"synthetic-c5/{phase}/candidate.json";
+                options.LoadGenImage = "loadgen:tag@sha256:" + new string('b', 64); options.VerifierImage = "verifier:tag@sha256:" + new string('c', 64);
+                options.JobName = PhaseIdentity.JudgeJobName("synthetic-c5", phase);
+            }
+            var result = new VerifierHostOptionsValidator().Validate(null, options);
+            Assert.True(result.Succeeded, mode + ": " + string.Join("; ", result.Failures ?? []));
+        }
     }
 
     [Fact]
@@ -350,7 +432,7 @@ public sealed class HostOptionsTests
     public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC04AndC06()
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C19", null, null));
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10 or C18.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14 or C18.", StringComparison.Ordinal));
     }
 
     [Theory]
