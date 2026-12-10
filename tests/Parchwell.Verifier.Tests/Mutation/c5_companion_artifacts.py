@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and verify the pinned companion run's C5 evidence artifacts."""
+"""Download and verify the pinned companion runs' C5 evidence artifacts (the companion and, when it exists, the second companion)."""
 import argparse
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -196,13 +196,13 @@ def catalog(transport, repository, identity, commit, shards, *, role='companion'
 
 
 def recovered_catalog(transport, repository, manifest, commit, layout):
-    """Catalogue a schema 2 manifest: every companion shard at its origin attempt, and each coordinator
-    shard that an earlier attempt ran; the coordinator's own download step fetches its current attempt."""
+    """Catalogue a schema 2 manifest: every companion and second companion shard at its origin attempt, and each
+    coordinator shard that an earlier attempt ran; the coordinator's own download step fetches its current attempt."""
     artifacts, missing = {}, set()
-    for role in ('companion', 'coordinator'):
+    for role in (*(r for r in ('companion', 'companion2') if r in layout), 'coordinator'):
         identity = manifest['runs'][role]
         origins = {shard: int(manifest['shards'][shard]['run_attempt']) for shard in layout[role]}
-        wanted = [shard for shard, origin in origins.items() if role == 'companion' or origin != identity['attempt']]
+        wanted = [shard for shard, origin in origins.items() if role != 'coordinator' or origin != identity['attempt']]
         if not wanted:
             continue
         found, absent = catalog(transport, repository, identity, commit, wanted, role=role, origins=origins)
@@ -274,14 +274,22 @@ def main():
     try:
         manifest = c5_runtime.strict_json(Path(args.manifest).read_bytes())
         layout = c5_campaign.matrices()
-        c5_campaign.validate_manifest(manifest, args.commit, layout['coordinator'], layout['companion'])
+        if 'companion2' in layout:
+            # validate_manifest checks the matrices; the second companion must also match its template.
+            c5_campaign.validate_layout(layout, c5_campaign.workflow_sources())
+        c5_campaign.validate_manifest(manifest, args.commit, layout['coordinator'], layout['companion'],
+                                      layout.get('companion2'))
         c5_campaign.require(manifest['repository'] == args.repository, 'manifest repository mismatch')
         transport = Transport(os.environ.get('GH_TOKEN'))
         if manifest.get('schema') == 2:
             artifacts, missing = recovered_catalog(transport, args.repository, manifest, args.commit, layout)
         else:
-            artifacts, missing = catalog(transport, args.repository, manifest['runs']['companion'], args.commit,
-                                         layout['companion'])
+            artifacts, missing = {}, set()
+            for role in (r for r in ('companion', 'companion2') if r in layout):
+                found, absent = catalog(transport, args.repository, manifest['runs'][role], args.commit,
+                                        layout[role], role=role)
+                artifacts.update(found)
+                missing |= absent
         for name, artifact in sorted(artifacts.items()):
             try:
                 download(transport, args.repository, name, artifact, Path(args.output_dir))
