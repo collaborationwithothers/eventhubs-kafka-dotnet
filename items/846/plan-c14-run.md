@@ -1,0 +1,705 @@
+Revision: 1
+
+# c14-run: C14 scenario, worker, workflow, verifier and rehearsal
+
+This plan covers C14 ("Zombie consumer sharing a `group.id`") as an ordered set of five pull requests: `c14-member`, `c14-scenario`, `c14-workflow`, `c14-verifier` and `c14-rehearsal`. Together they let one rehearsal and then one dispatch of `scenario.yml` run five repeats of C0, in which a third member that consumes but never processes shares the group, and five of C1, in which a second subject instance with the same `group.instance.id` starts while the first runs. The verifier then reports what the application missed and which instance was fenced. No pull request dispatches anything or publishes a result.
+
+The expected outcome, every hypothesis, decision rule and verdict rule, the time limits and capacities, the workflow changes, the mutation route, every dispatch and each deployment risk are Hari's. This revision proposes them under section 11 and decides none of them.
+
+Base commit: `main` at `09b5d7165bcbb5699136f8b710ab6f6bb29bc365` (the merge of pull request 862). Every file and line cited below is read at that commit unless stated. "Smoke plan" means `items/846/plan-c14-fencing-smoke.md` revision 4 at `b9709edc8d542a5fb4450e4ed465e6661330cf90`. "C07 plan" means `items/810/plan-c07-run.md` revision 7 at `e0cfc994ad6a6d4be74a14a2c3c3220b0d35be98`; this plan reuses its contracts by citation, with C14 in place of C07 where it says so, and changes none of them for C07.
+
+## 1. Goal and authority
+
+Goal. After the five pull requests merge and mutation acceptance passes, a `Rehearsal C14` run passes on a `main` commit, and one dispatch of `.github/workflows/scenario.yml` with scenario `C14` on that commit runs five repeats of each configuration:
+- C0. The witness, the subject and a zombie member start together, every one with the baseline consumer settings and no `group.instance.id`. The zombie consumes, writes a zombie-consumed row for each message and stores its offset, but processes nothing (ADR-022 Amendment 2 "Zombie"). The verifier counts the messages the zombie consumed and no application member processed ("Zombie class"), the partitions it held, and each member's consumer-error rows. This tests Microsoft's row "Not receiving all data from all partitions", likely cause "Zombie consumer application running in your environment with the same `group.id`" (S1).
+- C1. The subject and the witness are static members with their own `group.instance.id` values. 60 s after the start line the workflow confirms the first subject instance still runs and starts a second subject instance with the same `group.instance.id` (ADR-022 Amendment 2 "Overlap"). An instance that receives a fatal error writes a fenced receipt and ends ("Fenced ending"). The verifier reports which instance was fenced, the error code, how long the other members took to hold the fenced instance's partitions, and whether the witness gave up any partition (K-24, the consequence of K-08).
+
+Today none of this runs:
+- No `scenarios/C14/` exists, and no list of consumer scenarios names C14: the loader (`src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` lines 33 to 39), the worker (`ConsumerProcessingOptions.cs` line 30, `ScenarioConsumerProcessingPlanSource.cs` lines 26 and 49), the load generator (`LoadGenHostOptions.cs` line 67), the chart (`_consumer.tpl` line 2), the workflow (`phase.py` lines 26 to 38; `consumer_repeat.py` line 62 and 64; `scenario.yml` lines 10 to 21) and the verifier (`ConsumerVerificationPlan.cs` line 62; `PhaseWireCodec.cs` line 350).
+- The worker knows only the roles `subject` and `witness` (`ConsumerProcessingOptions.cs` line 31), and the verifier rejects any other role as `consumer_artifact_invalid` (`ConsumerArtifactCodec.cs` line 98). No row records a message consumed without processing.
+- A fatal consume error ends the worker with `Close`, no receipt and exit 1 (`ConsumerProcessingWorker.cs` lines 56, 99 to 105, 135 to 151, 184 to 187, 244), which ADR-022 makes an invalid repeat. The smoke shows that this is exactly what the first instance does on Event Hubs (control action 7578645464).
+- The workflow's overlap runs only beside a stop: `overlap_prepare` reads the first pod from the stop record (`consumer_repeat.py` line 765) and `overlap_schedule` anchors on it (lines 772 to 774). The verifier's plan validation rejects an overlap without a shutdown mode (`ConsumerVerificationPlan.cs` lines 47 to 49).
+- Readiness admits exactly two members (`consumer_repeat.py` lines 1486 to 1493), and the start check exactly two snapshot members (`ConsumerJudgement.cs` `ValidStart`, line 178).
+
+Authority, in creation order (catch-up of #846 with parent #794 on 2026-12-10: `python3 scripts/issue-context.py catchup --issue 846 --role planning`, exit 0, `complete` true; `python3 scripts/decision-log.py --issue 794`, exit 0, 17 comments read):
+- The issue body of #846: split entry 4 of #794 (C14: zombie role, overlap reuse from C07, fenced ending, fencing smoke, rehearsal, verifier, scenario and expected outcome); the C0 and C1 questions; reuse of the C07 overlap; "Where C14 changes a mutation target, the plan states how the target is sized with margin and how it fits that limit, and raises any choice for Hari"; the item adds itself to the rehearsal runner, `REHEARSAL_GATED` and the rehearsal workflow's input before its first dispatch, and each Azure dispatch waits for a passing rehearsal of the dispatched `main` commit (#736); the `Repeat timeline:` field; the expected outcome, hypotheses, decision rules, verdict, every dispatch and every protected-path merge are Hari's.
+- #794 [decision 7460439937](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7460439937), adopting the standing decision [#499 7234963031](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/499#issuecomment-7234963031), all four points. Point 3 sends to Hari "scope, money and dispatches not already decided, expected outcomes and verdicts, gate meaning, thresholds and the test set, job capacities and time limits, new NuGet packages, workflow changes beyond those already decided".
+- #794 [decision 7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530): point 1 (order C02, C07, C14), point 5 (the smoke before this plan is approved), point 6 (rehearsal entry before the first dispatch), point 7 (the narrowing: K-24's consequence tested, K-08's cause and KIP-848 fencing not tested).
+- #794 [decision 7461431864](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461431864): the #794 `ready-for-agent` label is the label point 1 of the standing decision reads for every child.
+- #794 [decision 7547814561](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7547814561): split entry 4 starts; the order C02, C07, C14 for dispatch and verdicts holds.
+- #846 [decision 7547824082](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7547824082): adopts the four #794 decisions above; "The decisions on #806 and #810 are not adopted: the 2650 s ceiling, the re-cut allowances and the C07 sizing targets, among others. The plan states which of them it needs, as an open question for Hari."
+- #846 [approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533), [decision 7565757519](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7565757519) and [approval 7566728147](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7566728147): the smoke plan and its revisions. They bind the smoke, not this plan, except that the smoke plan's section 12 names this plan as deferred work and its section 3.9 states what the smoke result changes.
+- #846 [decision 7577319752](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7577319752): the one smoke dispatch, used ([control action 7577375808](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7577375808)).
+- #846 control actions [7578645464](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7578645464) (the smoke result; smoke plan 3.9's first case) and [7578652940](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7578652940) (this planning session). Neither carries an engineering-choice, check-cap or plan-approval line, so neither is authority; both are evidence.
+- docs/adr/ADR-022.md: the decision (lines 16 to 62), Amendment 1 (lines 64 to 105: "Subject instances", "Members", "Static membership", "Consumer errors", "Rebalance count", "Configuration fidelity") and Amendment 2 (lines 107 to 146: "Group settings" (in C14 the witness keeps the baseline), "Overlap", "Zombie", "Zombie class", "Fenced ending", "Members", "Configuration fidelity", "Invalid run" and the consequences at lines 143 and 144). docs/blueprint.md section 12: the C14 row (line 647) and its fold note (line 754).
+- #794 decisions [7461409221](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461409221), [7461519041](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461519041) and [7465075226](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7465075226) are not adopted on #846; context only.
+
+Evidence, not authority: [proposal revision 1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7460519809) (C14 rows); the smoke result (section 7, D2); the C07 plan.
+
+Approval route. This plan is reserved to Hari (docs/agents/factory-control.md "Plan approval"): it adds an `expected.yaml`, changes `Parchwell.Verifier*/`, workflows under `/.*/`, `*.csproj` files and `/scripts/` paths, and names runs of `scenario.yml`. Section 11 holds open questions, so point 1 of the standing decision does not approve it by the label. An approval that adopts the dispatches of Q7 needs Hari's thumbs-up (docs/agents/factory.md "Item lifecycle" step 3).
+
+## 1a. Plan template
+
+```
+Item: C14 Zombie consumer sharing a group.id
+Hypothesis: proposed in 3B.1 (Q1): H1 a zombie with the same group.id takes partitions and the application never processes the messages it consumes (C0); H2 no application member records a consumer error while it does (C0); H3 Event Hubs fences the existing subject instance with error code 82 and not the newcomer (C1); H4 the witness gives up no partition when the duplicate instance joins (C1).
+Decision rules: 3B.1, written into scenarios/C14/expected.yaml.
+Configurations: C0 every member at the baseline, dynamic membership, plus the zombie; C1 static membership (c14-subject, c14-witness), subject session.timeout.ms 120000, two subject instances overlapping (Q2).
+Fault injected: C0 a zombie member Job started with the others; C1 a second subject Job with the same group.instance.id, applied 60 s after the start line while the first runs.
+Measures: counts (with committed_never_processed excluding the zombie class), zombie, member_errors, fenced, fence_takeover, witness_revoked (3D.3).
+Repeats: 5 per configuration.
+Repeat timeline: below.
+Harness changes needed: the zombie role and fenced ending (3A), the chart modes (3A.5), the no-stop overlap and three-member readiness (3C), the verifier's zombie class, fenced receipt and keys (3D), the scenario rehearsal (3E).
+Enforced checks: no new check beyond the extensions of sections 3A and 3D; two new reasons implement ADR-022 Amendment 2 "Invalid run": consumer_zombie_invalid and consumer_fenced_receipt_invalid (3D.4).
+Expected outcome file: scenarios/C14/expected.yaml (approved with this plan; Q1)
+```
+
+Repeat timeline. Times are from the subject's apply unless stated. Bounds are configured caps, not measurements; every policy value is Q2 or Q3.
+
+C0:
+- S1, S2, S2z: render (bound 120 s) and apply (bound 60 s) the subject, the witness and then the zombie (`consumer_repeat.py` lines 462 to 465, with the zombie added to the member tuple for C14 C0; 3C.2 Z1). Each member's 360000 ms window starts at its own `Subscribe` (3A.1).
+- S3: readiness polls every 5 s, capped at 300 s from the zombie apply (the anchor moves from the witness apply to the last member apply, 3C.2 Z2), until three members are registered, each last `partition_event` row is `assigned`, the three sets are pairwise disjoint and their union is 0 to 31.
+- S4: the start line (Job deadline 150 s). The start snapshot holds all three members ("Zombie": the zombie "takes part in Start order").
+- S5: the load generator offers 4 messages per second for 150 s (`scenarios/profiles/c01-consumer.yaml`, 600 messages; 200 ms processing per message, so one member processes at most 5 per second). With 32 partitions shared by three members, each partition gets about 19 messages and the zombie's share is about a third (arithmetic from the profile; the share follows the assignor, inference).
+- S6, S7, S7z: wait for each member's window end (remaining of 1800 s from its apply, plus the 90 s margin), collect, delete. Each member ends with its completion receipt.
+- S8: verify (Job deadline 750 s), completion deadline 30000 ms. Every partition's committed frontier must reach E[p] (ADR-022 "Completion"). The zombie stores the offset of each message it consumes and auto commit is on (`BaselineSettingsCatalog.cs` lines 179 and 183), so its partitions' frontiers advance with no processing (inference from the commit path; the verifier's commit agreement reads every member's commit rows, `ConsumerJudgement.cs` line 104).
+
+C1:
+- S1, S2: render and apply the first subject instance, then the witness. Each member's 360000 ms window starts at its own `Subscribe`.
+- S3: readiness, as today for two members, capped at 300 s from the witness apply.
+- S3a: read the first instance's one running pod (bound 30 s, `running_pod`, lines 577 to 593) and render the overlap Job to its own file (C07 plan 3C.2 O1). No pod watch and no log stream start, because no pod is deleted (3C.2 V1).
+- S4: the start line. `start_line_returned_at` is the runner time when S4 returns.
+- S4o: at `start_line_returned_at` + 60 s, read the first instance's pod (bound 30 s) and, when it still runs, apply the overlap Job (bound 60 s), on its own thread while S5 runs (C07 plan 3C.2 O3). The smoke saw the first instance's fatal consume error 18.4 to 19.7 s after the overlap apply, poll-bounded at 5 s, idle (control action 7578645464); under load this is inference.
+- S5: the load as in C0, 150 s. S4o falls inside it when the load starts within 90 s of the start line (inference, as C07 plan S5).
+- Fence: the fenced instance appends its fatal consumer-error row, disposes its consumer without `Close`, writes its fenced receipt and exits 0 (3A.4 F1 to F5). The other instance continues until its window ends.
+- S6: wait for the first instance (remaining of 1800 s from its apply, plus 90 s), collect, delete. S6o: wait for the overlap instance, anchored to its own apply (C07 plan 3C.2 O6), collect under its own Job name, delete and confirm. S7: the witness.
+- S8: verify, as C0. The overlap instance subscribes about 60 s after the start line and its window covers the drain of the load (inference: the load ends 150 s after it starts and 600 messages at two members' 10 per second at most drain in about 60 s more).
+
+Configured worst case of one repeat: `worst_case_seconds('C14')` is computed by the implementer from the formula at `consumer_repeat.py` lines 153 to 221 with the C14 steps of 3C.2 Z5. This plan bounds it by the reserve Hari decides (Q3); WHEN the computed value exceeds that reserve, THEN the implementer stops (section 13).
+
+## 2. Scope
+
+An ordered set of five pull requests under docs/agents/factory.md "Item lifecycle" step 3 "Split by scope". Each merges green on its own and is built only after the one before it has merged. Merge order: `c14-member`, `c14-scenario`, `c14-workflow`, `c14-verifier`, `c14-rehearsal`, as for C07, because the rehearsal runs the verifier. Each touches a protected path, so Hari merges each.
+
+Predecessors: #802 and the five C07 pull requests, all merged (issue body; checked on `main` at the base commit: `scenarios/C07/expected.yaml` exists and `OVERLAP_SCENARIOS` holds C07).
+
+### 2.1 Pull request 1: `c14-member`
+
+1. `scenarios/C14/scenario.yaml` (new; 3A.1 byte for byte).
+2. `src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` and `src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs` (3A.3).
+3. `src/Parchwell.Enrichment/ConsumerProcessing/`: `ConsumerProcessingOptions.cs`, `ScenarioConsumerProcessingPlanSource.cs`, `ConsumerProcessingPlan.cs` (the `GroupInstanceId` and zombie fields only), `ConsumerProcessingWorker.cs`, `ConsumerRecordCodec.cs`, `IConsumerRecordStore.cs` and `BlobConsumerRecordStore.cs` (3A.4).
+4. `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj`: one `Content` line for `scenarios/C14/scenario.yaml`, in the form of line 17. No new profile file: C14 uses `profiles/c01-consumer.yaml`, already packaged (line 20).
+5. `charts/parchwell/templates/_consumer.tpl`, `charts/parchwell/templates/jobs.yaml`, `charts/parchwell/values.schema.json`, `charts/parchwell/tests/test_consumer_chart.py` (3A.5).
+6. Tests: `tests/Parchwell.Scenarios.Tests/` (one new file `C14ConsumerProcessingDefinitionTests.cs`, and existing consumer definition tests under the fixture rule of section 5); `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/` (`ConsumerProcessingWorkerTests.cs`, and new files `ZombieMemberTests.cs` and `FencedEndingTests.cs`); `tests/Parchwell.ArchitectureTests/DeploymentContracts/EnrichmentScenarioPackagingTests.cs` and `ChartContractTests.cs`.
+7. `docs/operations/scenario-contract.md` and `docs/operations/chart-contract.md` (3A.6).
+8. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, only by what `renew` writes (3A.7).
+
+### 2.2 Pull request 2: `c14-scenario`
+
+1. `scenarios/C14/expected.yaml` (new, protected; 3B.1 byte for byte as Hari approves it).
+2. `src/Parchwell.LoadGen/Run/Input/LoadGenHostOptions.cs` (admission line 67 and its summary comment, line 61) and `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj` (one `Content` line for `scenarios/C14/scenario.yaml`).
+3. `tests/Parchwell.LoadGen.Tests/Host/C03AdmissionTests.cs`: the C14 cases of 6.2.
+4. `docs/operations/consumer-workflow.md` line 1: one sentence appended: "C14 has its scenario and load generator input; its workflow admission, verifier and rehearsal come with pull requests 3 to 5 of the C14 split."
+5. `c5-runtime-qualification.json`, only by what `renew` writes (3A.7).
+
+### 2.3 Pull request 3: `c14-workflow`
+
+1. `.github/workflows/scenario.yml` (protected; hard safety rule 8), only at the places 3C.1 gives (Q4).
+2. `infra/scripts/lifecycle/check-offline.sh` (the pinned options list, line 82).
+3. `infra/scripts/phase/phase.py`: `SCENARIOS`, `CONSUMER_SCENARIOS`, the overlap values of the verify Job (line 734) and its failure tuple (line 747), and the `REHEARSAL_GATED` comment (line 1830). `REHEARSAL_GATED` (line 1831) already holds C14 and does not change.
+4. `infra/scripts/phase/consumer_repeat.py` (3C.2).
+5. `infra/scripts/phase/archive.py` and `infra/scripts/phase/archive_pack.py` (3C.4).
+6. Tests: `infra/scripts/phase/tests/test_workflow.py`, `test_phase.py`, `test_consumer_repeat.py` (a C14 test class, the C14 budget pins and the readiness cases of 6.3), `test_archive_consumer.py`, `test_archive_config.py`, `test_archive_pack.py`, and any test that pins a list this pull request extends, under the fixture rule.
+7. `docs/operations/consumer-workflow.md` (C14 in each list; the zombie and no-stop overlap steps in "Order of one repeat"; the `c14_overlap_start` keys; the budget line) and `docs/operations/archive-smoke.md` (one C14 paragraph in the C07 paragraph's form); `docs/operations/rehearsal.md` one sentence: "From pull request 3 of the C14 split, `scenario.yml` offers C14 and the existing C14 gate applies to it; until pull request 5 merges, a `Rehearsal C14` run rehearses the fencing smoke, not the scenario."
+
+### 2.4 Pull request 4: `c14-verifier`
+
+1. `src/Parchwell.Verifier/Common/Consumer/`: `ConsumerVerificationPlan.cs` (admission, plan fields, validation), `ScenarioConsumerVerificationPlanSource.cs`, `ConsumerArtifactCodec.cs`, `ConsumerArtifactReader.cs`, `ConsumerArtifacts.cs` (3D.1, 3D.2).
+2. `src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs` and one new file `src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/C14Judgement.cs` (3D.3, 3D.4; Q5 option A). `ConsumerRepeatExtension.cs` does not change.
+3. `src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs` (predicate, key array, reason array and validator, placed after `OverlapNames` and `OverlapReasonNames`, as C07 placed its own after `HeartbeatNames`); `src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs` (admission, line 350); `src/Parchwell.Verifier/VerifierHostOptionsValidator.cs` (admission messages and the overlap options for C14 C1).
+4. `src/Parchwell.Verifier/Parchwell.Verifier.csproj`: one `Content` line for `scenarios/C14/scenario.yaml`.
+5. Tests under `tests/Parchwell.Verifier.Tests/`: new files `Consumer/ConsumerZombieJudgementTests.cs`, `Consumer/ConsumerFencedJudgementTests.cs` and `Consumer/C14ArtifactCodecTests.cs`; C14 cases in `Consumer/PhaseWireConsumerTests.cs`, `Consumer/HostOptionsTests.cs`, `Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs`, `Judge/ConsumerPhaseJudgeTests.cs`, `Host/ConsumerJudgeOptionsTests.cs`.
+6. `docs/operations/verifier-contract.md` (3D.5).
+7. Mutation files, only as 3D.6 and 3D.7 set: `tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py`, `test_c5_runtime.py`, `c5-runtime-qualification.json`, `c5_workflow.py`, `test_c5_workflow.py`, `stryker-c5-config.json` (the `mutate` list gains the new file, Q5 option A), `c5-sizing-rows.json` (only in the source commit of the sizing dispatch, removed in the commit after it); `.github/workflows/verifier-c5-mutation-companion.yml` only by added matrix rows; `scripts/run-mutation-tests.py` (`SLOW_FIRST`, ordering of new checker test classes only); `docs/operations/verifier-mutation.md` (one section, "C14 measurement of the consumer targets") and `docs/operations/verifier-c5-sizing.md` ("Current campaign" names the C14 campaign; the C07 paragraph moves under the earlier runs).
+
+### 2.5 Pull request 5: `c14-rehearsal`
+
+1. `infra/scripts/phase/rehearsal.py` (3E.2).
+2. `infra/scripts/phase/tests/test_rehearsal.py` (3E.2; the smoke tests replaced under section 5's fixture rule, item 3).
+3. `docs/operations/rehearsal.md` (3E.3) and `docs/operations/c14-fencing-smoke.md` (one paragraph, 3E.3).
+
+`.github/workflows/scenario-rehearsal.yml` does not change: its options already hold C14 (lines 11 to 18).
+
+Paths that must not change in any of the five: `infra/persistent/`, `infra/ephemeral/`, `infra/cluster/`, `results/`, every `expected.yaml` other than `scenarios/C14/expected.yaml`, every `scenario.yaml` other than `scenarios/C14/scenario.yaml`, every file under `scenarios/profiles/`, `src/Parchwell.Kafka/` (no override entry changes: `session.timeout.ms` is already set by C06 and C04 through the same entry, `KafkaScenarioOverrideSetting.cs` line 154, and `group.instance.id` reaches members only through the static-membership declaration, docs/operations/scenario-contract.md line 149), `FrozenInventory.cs`, `docs/blueprint.md`, `docs/adr/`, `src/Parchwell.Verifier/VerifyRun/Consumer/ConsumerRepeatExtension.cs`, `.github/workflows/c14-fencing-smoke.yml`, `infra/scripts/phase/c14_fencing_smoke.py` and its tests, every workflow under `.github/workflows/` other than `scenario.yml` (in `c14-workflow`) and `verifier-c5-mutation-companion.yml` (in `c14-verifier`, added rows only), `AGENTS.md` and `CLAUDE.md`. `src/Parchwell.Enrichment/`, `src/Parchwell.Scenarios/` and `charts/` change only in `c14-member`; `src/Parchwell.LoadGen/` only in `c14-scenario`; `src/Parchwell.Verifier*/` only in `c14-verifier`; `infra/scripts/phase/rehearsal.py` only in `c14-rehearsal`. The C06 C1 overlap admission of the smoke (`ConsumerProcessingOptions.cs` line 29; `values.schema.json` lines 1246 to 1253) stays (Q6).
+
+## 3. External contracts
+
+### 3A. `c14-member`
+
+#### 3A.1 Exact content of `scenarios/C14/scenario.yaml`
+
+The values are Q2's recommendation; the implementer commits the file byte for byte as Hari approves it.
+
+```yaml
+schema_version: 1
+id: C14
+baseline: Parchwell.Kafka
+roles:
+  - LoadGenProducer
+  - EnrichmentConsumer
+  - VerifierConsumer
+profile: profiles/c01-consumer.yaml
+
+configurations:
+  C0: {}
+  C1:
+    EnrichmentConsumer:
+      session.timeout.ms: 120000
+
+fault:
+  live: {kind: none}
+  component: {kind: none}
+
+repeats: 5
+
+gate: {kind: none}
+
+measures:
+  - {id: ledger.delivery_error_code, role: LoadGenProducer}
+  - {id: client.fatal_error, role: LoadGenProducer}
+  - {id: verifier.ok, role: VerifierConsumer}
+  - {id: verifier.loss, role: VerifierConsumer}
+  - {id: verifier.phantom, role: VerifierConsumer}
+  - {id: verifier.reported_failure, role: VerifierConsumer}
+  - {id: verifier.duplicate, role: VerifierConsumer}
+  - {id: verifier.reorder, role: VerifierConsumer}
+
+consumer_processing:
+  window_ms: 360000
+  completion_deadline_ms: 30000
+  configurations:
+    C0:
+      zombie: true
+    C1:
+      overlap: {after_start_line_ms: 60000}
+      subject_instances: 2
+      static_membership: {subject: c14-subject, witness: c14-witness}
+```
+
+Why these values (each a proposal under Q2):
+- C0 names no setting: the question is about a zombie under the defaults, and ADR-022 Amendment 2 "Zombie" gives the zombie the baseline. Membership is dynamic, so no member sets `group.instance.id` (Amendment 1 "Static membership").
+- C1's static membership and subject `session.timeout.ms` 120000 copy the smoke's shape (scenario C06 C1, `scenarios/C06/scenario.yaml` lines 13 to 15 and 45 to 48) with C14's own instance IDs, so the smoke's result transfers with one difference fewer (D2). The witness keeps the baseline settings (Amendment 2 "Group settings") with its own `group.instance.id` (Amendment 1 "Static membership"). The alternative is the baseline 30000 for the subject too; the smoke saw the fence at 18.4 to 19.7 s, below either value.
+- No `debug` contexts: the C04 witness log was truncated at 1048576 bytes in 9 of 10 repeats (C07 plan 3A.1), and the fenced receipt, not a log line, carries the evidence.
+- The profile `c01-consumer` (4 per second for 150 s, 200 ms processing) is already packaged in every image that reads scenarios (`Parchwell.Enrichment.csproj` line 20), and 600 messages keep each member's appends far below 50,000 per blob (ADR-022 "Durability").
+- `window_ms` 360000 is the loader's default (`ConsumerProcessingDefinitionReader.cs` line 10), as C06 uses: the load ends about 150 s after the start line, and S4o is at 60 s.
+- J = 60000 ms: after the start line, so the start snapshot holds the first instance only, and within the load.
+
+#### 3A.2 Override policy
+
+No change. `("C14", "C1") => ["EnrichmentConsumer:session.timeout.ms=120000"]` is added to `ExpectedOverrides` (3A.3); the resolver accepts the value through the existing entry (`KafkaScenarioOverrideSetting.cs` line 154: range 1 to 3600000), as for C06 and C04.
+
+#### 3A.3 Loader
+
+`ConsumerProcessingDefinitionReader.cs`:
+- C14 is its own item kind (`isZombieItem = definition.Id == "C14"`, included in `declares`, line 39), read by a new `ReadZombieEntry`. C0 has exactly the key `zombie`, the plain scalar `true`. C1 has exactly the keys `overlap` (a map with exactly `after_start_line_ms`, the plain scalar 60000), `subject_instances` (the plain scalar 2) and `static_membership` (a map with exactly `subject` `c14-subject` and `witness` `c14-witness`). A missing or extra key gives `consumer_processing_shape`; another literal gives `consumer_processing_literal`, at the path of the key, as for the other entries. C1 has no `stop` and no `debug`.
+- The window literal for C14 is 360000 (the default arm of line 63); the deadline 30000.
+- `ExpectedOverrides` gains `("C14", "C1") => ["EnrichmentConsumer:session.timeout.ms=120000"]`; C14 C0 falls to `_ => []`.
+- `EveryMemberSettings` stays false for C14 (line 134).
+- `ConsumerProcessingDefinition` gains `Zombies`, an `init` set (or dictionary to `true`) of the configuration IDs that name a zombie, holding `C0` for C14 and empty for every other item; `Overlaps`, `SubjectInstances` and `StaticMemberships` hold C14 C1's entries. Doc comments (`ScenarioContracts.cs` lines 153 to 176) name C14 where they list the items that fill each dictionary.
+
+#### 3A.4 Worker
+
+Admission and identity:
+- `ConsumerProcessingOptions.cs` line 30 and `ScenarioConsumerProcessingPlanSource.cs` line 26 admit C14. `RecordsConsumerErrors` (line 49) is true for C14.
+- `Role` accepts `zombie` only for scenario C14, phase C0; the Job name for it is `{RunId}-c0-r{n}-consumer-zombie`, by the existing rule `...-consumer-{Role}` (line 26). Every other role check is unchanged.
+- The overlap Job name (line 29) is admitted for C14 C1 as for C07: `(ScenarioId == "C07" || ScenarioId == "C14" && Phase == "C1" || ScenarioId == "C06" && Phase == "C1") && Role == "subject" && ...`.
+- `ScenarioConsumerProcessingPlanSource`: `GroupInstanceId` is the subject's value for role `subject`, the witness's for role `witness`, and null for role `zombie` in every case (today lines 183 to 185 give any non-subject role the witness value). A zombie's settings are the baseline (the empty replacement branch, lines 187 to 189). The plan carries `Zombie = true` for role `zombie` and `FencedEnding = true` for role `subject` in C14 C1, both false otherwise.
+
+Zombie (ADR-022 Amendment 2 "Zombie"):
+- Z1. WHEN the plan's `Zombie` is true, THEN for each message `Consume` returns, the worker appends one `zombie_consumed` row, then stores that message's offset (`StoreOffset`, as line 292 does, with the same `Local_State` catch), and does no processing: no delay, no `processed` row, no slow or kill logic.
+- Z2. The `zombie_consumed` row has exactly the keys `schema_version` (1), `kind` (`"zombie_consumed"`), `instance_id`, `row_sequence`, `partition`, `offset` and `event_utc` (the time the row is built, the form of the other rows' times), in that order as the codec writes the other rows.
+- Z3. The zombie writes `partition_event`, `commit` and `consumer_error` rows as every member does, and ends at its window end with its completion receipt, whose `messages_processed` is 0. A zombie in which `RecordsConsumerErrors` is false is not reachable (C14 sets it).
+
+Fenced ending (ADR-022 Amendment 2 "Fenced ending"):
+- F1. WHEN the plan's `FencedEnding` is true and `Consume` raises a `ConsumeException` whose `Error.IsFatal` is true, THEN the worker appends its `consumer_error` row with source `consume` (as line 243 does) and does not rethrow; it ends its consume loop.
+- F2. WHEN `FencedEnding` is true and the error handler receives an `Error` whose `IsFatal` is true, THEN the worker appends its `consumer_error` row with source `error_handler` (as line 63 does) and marks the instance fenced. After each `Poll` returns, a fenced instance ends its consume loop without processing the message `Poll` returned, if any, and writes no row for it.
+- F3. The first fatal row (by row sequence) is the fatal error of the receipt: its `error_code`, `reason` and `event_utc`.
+- F4. A fenced instance disposes its consumer without calling `Close` (S57: "the application should simply destroy the consumer instance"), closes its record so no later callback appends, and writes its fenced receipt as its last action. It writes no completion receipt.
+- F5. The fenced receipt is the blob `fenced-receipt.json` in the member's record prefix, written with `IfNoneMatch=*` as the other receipts are (`BlobConsumerRecordStore.cs` lines 67 to 75). It has exactly the keys of the completion receipt (`ConsumerRecordCodec.cs` lines 379 to 387) with `kind` `"consumer_fenced_receipt"` and without `closed_utc`, plus `error_code` (integer), `error_reason` (string, at most 1024 UTF-16 units, cut as the `consumer_error` row cuts it), `fatal_utc` (the `event_utc` of F3) and `receipt_written_utc`. `messages_processed` is the count of the instance's `processed` rows; `rows` and `record_blobs` as in the completion receipt.
+- F6. After a written fenced receipt the worker returns 0 (a fenced receipt "stands where ADR-020 reads a completion receipt for worker success"). If the receipt cannot be written, the failure is `consumer_fenced_receipt_failed` and the worker returns 1 with the existing failure line.
+- F7. WHEN `FencedEnding` is false, THEN every fatal error keeps today's path (lines 99 to 105, 135 to 151, 244). A fatal error before `Subscribe` returns keeps today's path too.
+
+`IConsumerRecordStore` gains one method for the fenced receipt; `ConsumerRecordCodec` gains `ZombieConsumed` and `FencedReceipt`.
+
+#### 3A.5 Chart
+
+- One new consumer mode, `consumer-zombie`, admitted only for scenario C14, configuration C0: `jobs.yaml` line 7's mode list; the schema's runtime mode enum (`values.schema.json` lines 121 to 124), the repeat rule (line 843), the consumer mode enum (line 1261) and the `else` forbid list (line 1272); and a new `allOf` rule: if not (`scenario_id` C14 and `configuration_id` C0), then `runtime.mode` is not `consumer-zombie`. Its Job name is `parchwell.jobName` of that mode (`_helpers.tpl` line 25); its `Role` is `zombie` by line 11's existing `trimPrefix`. It renders as the `consumer-witness` member of the same values in every other respect.
+- `consumer-overlap` is admitted for C14 C1: the `anyOf` at `values.schema.json` lines 1248 to 1251 gains `{ "properties": { "scenario_id": { "const": "C14" }, "configuration_id": { "const": "C1" } }, "required": ["scenario_id", "configuration_id"] }`, and its `$comment` (line 1247) and `_consumer.tpl` line 10 name C14 C1.
+- C14 joins the scenario enums (lines 11 to 38 and about 1196 to 1208), the consumer-scenario `if` (line 1255) and `consumerScenarios` (`_consumer.tpl` line 2); the fail messages at `_consumer.tpl` lines 14 and 139 name it.
+- The verify Job of C14 C1 takes `consumer_overlap_confirmed` and `consumer_overlap_started_utc` as C07's does: `jobs.yaml` line 199's condition and the schema rule at lines 1240 to 1245 admit C07 and C14 (C1 only), and forbid them otherwise. C14 is not in the stop-verify list (line 1236; `jobs.yaml` line 193).
+
+#### 3A.6 Documentation
+
+`docs/operations/scenario-contract.md`: C14 joins each consumer list (line 149); the entry shapes (line 151) and the literal table (lines 155 to 184) gain `| zombie, C14 C0 | true |`, `| overlap.after_start_line_ms, C14 C1 | 60000 |`, `| subject_instances, C14 C1 | 2 |`, `| static_membership, C14 C1 | subject c14-subject, witness c14-witness |`, and the window row 360000 for C14; the overrides table gains `| C14 | none | EnrichmentConsumer session.timeout.ms: 120000 |` in C1's column. `docs/operations/chart-contract.md`: C14 where it names C07 (lines 11, 155); the role list (line 159) gains `zombie` for C14 C0; `consumer-zombie` and its restriction; `consumer-overlap`'s restriction (line 165) names C14 C1.
+
+#### 3A.7 Mutation runtime qualification
+
+`c14-member` and `c14-scenario` change shared mutation inputs only (the scenario contracts, packaging); no consumer target changes. WHEN A3 reports `stale_inputs`, THEN the implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew` with the basis text "C14 admission (issue 846, items/846/plan-c14-run.md): shared inputs only; no consumer target changes." and commits only what it writes. WHEN A3 reports a target re-measurement, THEN the implementer stops (section 13).
+
+### 3B. `c14-scenario`
+
+#### 3B.1 Proposed content of `scenarios/C14/expected.yaml` (Q1)
+
+It reads the existing `counts` and the keys of 3D.3. Hari decides every hypothesis, rule and threshold; the implementer commits the text he approves byte for byte.
+
+```yaml
+schema_version: 1
+id: C14
+subject: >-
+  Microsoft lists the symptom "Not receiving all data from all partitions"
+  with the likely cause "Zombie consumer application running in your
+  environment with the same group.id", and the solution "Isolate and kill
+  the zombie application". librdkafka v2.16.0 states that if a new consumer
+  joins the group with the same group.instance.id as an existing consumer,
+  the existing consumer will be fenced and raise a fatal error, after which
+  it stops consuming. Both describe the client; no Microsoft source read
+  states what Event Hubs does with a zombie member or a duplicate
+  group.instance.id. This item asks what the application misses while a
+  zombie member shares its group, and which of two subject instances with
+  one group.instance.id Event Hubs fences.
+
+assessment_rules:
+  counted_repeats: complete_valid
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts, zombie,
+    member_errors, fenced, fence_takeover and witness_revoked
+    (docs/operations/verifier-contract.md). A message counts as consumed by
+    the zombie when the ledger records it delivered, the verifier consumed it
+    in the run window, no member processed it, the zombie wrote a
+    zombie-consumed row for it, and the observed group offset of its
+    partition is greater than its offset (ADR-022 Amendment 2). Such a
+    message is not counted as committed but never processed.
+  stop_point: >-
+    C0: the witness, the subject and the zombie start together and run to
+    their window ends; no member is stopped. C1: sixty seconds after the
+    start line the workflow confirms that the first subject instance still
+    runs and starts a second subject instance with the same
+    group.instance.id; no member is stopped, and an instance that receives a
+    fatal error ends with a fenced receipt.
+  window_policy: >-
+    The 60 s overlap time, the 4 messages per second for 150 s, the 200 ms
+    processing time, the 360 s member window and the subject
+    session.timeout.ms of 120000 in C1 are policy values, not measurements.
+
+configurations:
+  C0:
+    H1_zombie_takes_data:
+      question: >-
+        Does a zombie member with the same group.id take partitions, so that
+        the application never processes some delivered messages?
+      holds_when: >-
+        All 5 repeats counted, and in each zombie.held_at_start >= 1 and
+        zombie.consumed_messages >= 1.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one zombie.consumed_messages
+        is 0.
+      otherwise: inconclusive
+    H2_no_application_error:
+      question: >-
+        While the zombie consumes, does no application member record a
+        consumer error?
+      holds_when: >-
+        All 5 repeats counted, and in each member_errors.subject.rows and
+        member_errors.witness.rows are 0.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one either is >= 1.
+      otherwise: inconclusive
+  C1:
+    H3_existing_instance_fenced:
+      question: >-
+        When a second subject instance joins with the same group.instance.id,
+        does Event Hubs fence the existing instance, with error code 82
+        (FENCED_INSTANCE_ID), and not the new one?
+      holds_when: >-
+        All 5 repeats counted, and in each fenced.first.error_code is 82 and
+        fenced.overlap is null.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one fenced.first is null or
+        fenced.overlap is not null.
+      otherwise: inconclusive
+    H4_witness_keeps_partitions:
+      question: >-
+        Does the witness give up no partition when the duplicate instance
+        joins?
+      holds_when: >-
+        All 5 repeats counted, and in each witness_revoked.revoked_partitions
+        + lost_partitions is 0.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one it is >= 1.
+      otherwise: inconclusive
+  both:
+    zombie_partitions:
+      mode: recorded_only
+      value: zombie.partitions and zombie.consumed_messages per C0 repeat
+    fence_takeover:
+      mode: recorded_only
+      value: fence_takeover.microseconds per C1 repeat
+    fenced_codes:
+      mode: recorded_only
+      value: fenced per C1 repeat, both instances
+    loss_and_duplicates:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1,
+        or in C1 counts.processed_again >= 1.
+      text: >-
+        A message was marked done without being processed, or processed
+        twice. It is reported on its own line with the repeats and
+        partitions concerned, and does not change the verdict.
+
+verdict:
+  confirmed_when: >-
+    H1 and H2 hold: a zombie with the same group.id took partitions, the
+    application did not process the messages it consumed, and no application
+    member recorded an error, as Microsoft's troubleshooting row describes.
+  contradicted_when: >-
+    H1 or H2 is contradicted.
+  no_verdict_when: neither of the above; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    H3 and H4 (the duplicate group.instance.id fold, K-24), the zombie's
+    partitions, the takeover time, the fenced codes and the
+    loss_and_duplicates finding are published on their own lines and do not
+    change the verdict.
+  text_must_state:
+    - The stop point and window policy in assessment_rules.
+    - The workload is synthetic; 4 messages per second for 150 s.
+    - The zombie is a member started by the workflow that consumes and
+      commits without processing; the application code that would make a
+      real zombie is not modelled.
+    - Two subject Jobs started by the workflow stand in for a Kubernetes Job
+      started twice (K-08); the double start itself is not caused, and that
+      the broker sees the same thing is inference (ADR-022 Amendment 2).
+    - Fencing under the KIP-848 consumer protocol is not tested
+      (docs/blueprint.md section 12, C14 note).
+    - The fencing smoke of issue 846 (run 48487255371) is a diagnostic, not
+      a result.
+
+sources:
+  - https://learn.microsoft.com/azure/event-hubs/apache-kafka-configurations#troubleshooting-common-issues
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/ErrorCode.cs
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/
+```
+
+Why these hypotheses (sources and inference, for Hari's decision):
+- H1 and H2 are Microsoft's row read literally: data not received, a zombie as the cause (S1); "no error" is implied by the row being a troubleshooting row rather than an error message (inference). The member-error count is the existing evidence of "no error" (Amendment 1 "Consumer errors": "A member record with no consumer-error row is the evidence of 'no error'").
+- H3 is the smoke's result on Event Hubs, idle, three trials, all `first` with `[82]` (control action 7578645464), and S53's text for Apache Kafka's coordinator. Code 82 is `FencedInstanceId` (S59). Under load H3 can fail; that would be a finding.
+- H4: in the smoke the witness recorded no rebalance in any trial (`witness_rebalanced` false). Static membership is documented to let a known instance rejoin "without a rebalance" (S6, S53, Amendment 1 context); that a replacing instance does the same is inference.
+- The verdict reads C0 only, because Microsoft's claim is the C0 symptom; C1 is the K-24 fold (blueprint line 754), published on its own lines, as C07 published its H5. Hari may choose instead a verdict that also needs H3 (Q1).
+
+#### 3B.2 Load generator admission
+
+`LoadGenHostOptions.cs` line 67 admits `"C14"` for phases C0 and C1 with configuration equal to phase; the summary comment (line 61) names it. The load is `profiles/c01-consumer.yaml`.
+
+### 3C. `c14-workflow`
+
+#### 3C.1 Workflow (Q4)
+
+At each place `.github/workflows/scenario.yml` names C07 for the consumer route (the option at line 21, the C0 and C1 phase selectors at lines 86 and 545, the artifact names at lines 234, 244, 261, 722, 732 and 749, the `full-C0` exclusion list at line 302 and the `allow-images` case at line 579), C14 is added with the same value, and the artifact names use `c14` (`c14-C0`, `c14-C1`). The option `- C14` goes after `- C07`. No trigger, permission, environment, `timeout-minutes` or other job change; the `require-rehearsal` step (lines 107 to 112) is unchanged. `check-offline.sh` line 82 lists `'C14'` after `'C07'`. The scientific run ID is `c14-<run_id>-<run_attempt>`.
+
+#### 3C.2 Phase and repeat
+
+`phase.py`: `SCENARIOS` gains `"C14": {"C0": "C0", "C1": "C1"}`; `CONSUMER_SCENARIOS` gains `"C14"` in sorted position; line 734 passes the overlap values for C07 and for C14 phase C1; line 747's tuple admits C14 phase C1 so a failed overlap read becomes verify `render_failed`, as for C07; the `REHEARSAL_GATED` comment names this plan for C14's scenario gate.
+
+`consumer_repeat.py`. C14 is in a new `ZOMBIE_SCENARIOS = ("C14",)` (phase C0) and in `OVERLAP_SCENARIOS` (phase C1 only); it is not in `STOP_SCENARIOS`, `SUCCESSOR_SCENARIOS`, `INSTANCE_SCENARIOS` or `PAUSE_SCENARIOS`. Keeping it out of `STOP_SCENARIOS` matters: a fenced first instance ends by itself and would never be confirmed as stopped (`stop_end`, lines 655 to 656; docs/operations/consumer-workflow.md line 46).
+- Z1. Members. For C14 C0 the member tuple is `MEMBERS` plus `("zombie", "consumer-zombie")`, applied in that order; every loop that uses `MEMBERS` (lines 432 to 435, 462 to 469, 523 to 527, 552 to 556, 1354 to 1365) uses the repeat's tuple. Every other scenario and phase keeps `MEMBERS`.
+- Z2. Readiness. The anchor is the last member's apply (the zombie's in C14 C0, the witness's otherwise). The rule becomes N-way, with N the number of members in the repeat's tuple: N members and N `registration.json` files; every last `partition_event` row `assigned`; the N sets (C07 C1's replayed holdings, otherwise the last row's list) pairwise disjoint; their union 0 to 31. For N = 2 every result equals today's (the reasons `member_count`, `not_assigned`, `overlap`, `coverage` unchanged).
+- V1. No-stop overlap. For C14 C1, S3a reads the first instance's running pod with `running_pod` (lines 577 to 593) into the overlap record's own `first_pod` and `first_pod_uid`, and renders the overlap Job, with no stop record: no pod watch, no log stream, no `pod-stop.json`. The anchor `start_line_returned_at` is set when S4 returns, as `pause_schedule` does (line 902). A failed render skips the repeat with `consumer_overlap_render_failed` before the start line, and stops the members as the C07 path does, without touching a stop record. O3 (the pod read, `first_running`, the apply) and O6 (the overlap's own wait, collect, delete and confirm) are C07's, unchanged.
+- V2. Evidence. The thread writes `<first subject job>/overlap-start.json` with the keys of C07's `OVERLAP_KEYS` (line 72), unchanged, and `dialect` `"c14_overlap_start"`; C07 keeps `"c07_overlap_start"`. `phase.py` `consumer_overlap_start` (lines 680 to 695) accepts the dialect of the run's scenario.
+- V3. Ends. A first instance that ends with exit 0 after its fenced receipt is `complete` (line 1337), and with exit 1 `failed`, which runs verify as today (line 548); the verifier judges the ending (3D.4). No end confirmation by pod read is added.
+- Z5. Budget. `budget()` gives C14 its own pair for both phases, Q3's values (recommended `(11800, 6600)`, as C07). `worst_case_seconds('C14')` has its own branch that does not index `STOP_AFTER_START_LINE_SECONDS`: C0 adds a third member's render, apply and `wait_end` to the C01 sum; C1 adds C07's overlap steps (render 120 s, pod read 30 s, apply 60 s, the overlap's wait anchored to its apply, collect 210 s, delete-confirm 150 s) without the stream stop and the stop delay. Both constants and the worst case are pinned by tests, as C07's are (`test_consumer_repeat.py` lines 2241 to 2250).
+
+#### 3C.3 Records
+
+A C14 C0 repeat appends one record more than a C01 repeat (`consumer-zombie`); a C14 C1 repeat appends `consumer-overlap` as C07 does, and no stop record.
+
+#### 3C.4 Archive
+
+`archive.py` admits C14 (`CONSUMER_SCENARIOS` line 312; `OVERLAP_SCENARIOS` line 319 for C1; the phases map line 2370; the run prefix `c14`, line 2379; `repeat_modes` lines 2137 to 2147 with `consumer-zombie` for C0 and `consumer-overlap` for C1; the required-started list line 2176; the member lists lines 2237 and 2255), archives `overlap-start.json` with dialect `c14_overlap_start` (lines 1763 to 1786), and the role map (line 1263) maps `consumer-zombie` to `zombie`. C14 is not in `STOP_SCENARIOS` (line 315) or `POD_STOP_DIALECTS` (line 1739). `archive_pack.py` line 40 gains C14.
+
+### 3D. `c14-verifier`
+
+#### 3D.1 Admission and plan
+
+- `IsConsumerScenario` (`ConsumerVerificationPlan.cs` line 62), `ScenarioConsumerVerificationPlanSource.cs` line 24 and `PhaseWireCodec.cs` line 350 admit C14. `IsOverlapScenario` is true for C07, and for C14 when the configuration is C1 (its callers pass the configuration; the predicate's doc comment names both). A new `IsZombieScenario(scenario, configuration)` is true for C14 C0 only. A new `IsFencedScenario(scenario, configuration)` is true for C14 C1 only.
+- `ConsumerVerificationPlan` gains `ZombieSettings` (the baseline map, no `group.instance.id`; null except C14 C0) and `FencedEnding` (bool). Plan validation (lines 36 to 52) admits, for C14 C1 only, two subject instances with the overlap values and no shutdown mode; every other combination keeps today's rule.
+- The validator (`VerifierHostOptionsValidator.cs` lines 30 to 33, 53) requires the two overlap options for C14 C1 verify and rejects them for C14 C0; its messages name C14 where they name C07.
+
+#### 3D.2 Records
+
+`ConsumerArtifactCodec.cs` and `ConsumerArtifactReader.cs` (shared mutation inputs, not targets):
+- Role `zombie` is admitted for C14 C0 only (line 98's check takes the scenario and configuration); any other role stays `consumer_artifact_invalid`.
+- Row kind `zombie_consumed` with exactly the keys of 3A.4 Z2 is admitted for C14 C0 only; elsewhere it is `consumer_row_kind` as today (line 74). `consumer_error` rows are admitted for C14 (the `errorRows` predicate, reader lines 23 to 24).
+- `fenced-receipt.json` is read for C14 C1 subject instances; its shape is 3A.4 F5. `ConsumerMember` gains `FencedReceipt`. The reader checks, as it checks a completion receipt (reader lines 51 to 52): identity, `rows`, `record_blobs`, `messages_processed` equal to the processed rows. A member with both a completion receipt and a fenced receipt keeps both for the judgement (3D.4 decides).
+- A completion receipt of a zombie has `messages_processed` 0, so line 51's rule holds unchanged.
+
+#### 3D.3 Block keys
+
+A complete C14 block carries the projected keys every consumer block carries and none of the stop, successor, C02, C04 or C07 keys. After `OverlapNames` it carries, in this order, the keys of a new array `C14Names`: `zombie`, `member_errors`, `fenced`, `fence_takeover`, `witness_revoked`. A key that does not apply to the configuration is null (each shape below). Let `Z` be the zombie, `F` the first subject instance (the subject in the start snapshot, `FirstInstance`, `ConsumerJudgement.cs` lines 294 to 299), `O` the other subject instance, `W` the witness.
+- `counts`: as today, except that in C14 C0 a message in the `count == 0` branch (line 135) that has a `zombie_consumed` row at its partition and offset and whose partition's observed group offset is greater than its offset is counted in `zombie.consumed_messages`, not in `committed_never_processed`. Every other scenario's counts are unchanged.
+- `zombie`: in C0 an object with exactly `held_at_start` (the size of Z's holding replayed up to its snapshot row sequence), `partitions` (the sorted distinct partitions of Z's `zombie_consumed` rows), `consumed_rows` (the number of Z's `zombie_consumed` rows) and `consumed_messages` (the count above); null in C1.
+- `member_errors`: an object with exactly one key per member role present (`subject`, `witness`, and `zombie` in C0 or `overlap` in C1, where `subject` is F), each an object with exactly `rows` (consumer-error rows), `fatal_rows` (those with the fatal flag) and `codes` (sorted distinct `error_code` values).
+- `fenced`: in C1 an object with exactly `first` and `overlap`, each null when that instance has no fenced receipt, otherwise an object with exactly `error_code` and `fatal_utc` from its fenced receipt; null in C0.
+- `fence_takeover`: in C1 an object with exactly `microseconds` and `unavailable_reason`; null in C0. WHEN `fenced.first` is null, THEN `microseconds` is null and the reason `"not_fenced"`. WHEN F, O and W do not all have the same registration `node_name`, THEN null and `"different_nodes"`. Otherwise let `P` be F's holding replayed up to its first fatal `consumer_error` row, and `A` the earliest `event_utc`, at or after that row's, of an `assigned` row of W or O at which `P` is a subset of the union of their holdings at `A` (C07 plan 3D.3's rule with the fatal row in place of the stop row). `microseconds` is the floor of `A` minus the fatal row's `event_utc`, reason null; when no such row exists, null and `"no_reassignment"`.
+- `witness_revoked`: in C1 an object with exactly `revoked_rows`, `revoked_partitions`, `lost_rows` and `lost_partitions`, counting W's `revoked` and `lost` rows with `event_utc` at or after O's registration `registered_utc` (the C07 join anchor, C07 plan 3D.3); null in C0.
+
+J3 validation (`ConsumerPhaseEvidence.cs`): a complete C14 block that lacks any of these keys, carries another, or has a value outside these shapes fails J3. An incomplete or invalid C14 block carries none of the five keys.
+
+#### 3D.4 Validity (ADR-022 Amendment 2 "Invalid run")
+
+- Members. C0: exactly one witness, one subject and one zombie registered; C1: one witness and two subject instances. Otherwise `consumer_registration_invalid` (line 37's shape, with the zombie counted).
+- Overlap. C1 with `OverlapConfirmed` not true: `consumer_overlap_unconfirmed`, checked as for C07 (line 33).
+- Start. The start snapshot holds every member that takes part in "Start order": in C0 three, in C1 two (`ValidStart`, line 178, takes the expected count).
+- Endings, C0. Every member has its completion receipt and no `kill_intent`; otherwise `consumer_stop_invalid` (the existing reason for a wrong ending, line 80).
+- Endings, C1. Each subject instance has no `kill_intent` and no `stop_observed` row, and exactly one of a completion receipt and a fenced receipt; the witness has its completion receipt. Otherwise `consumer_stop_invalid`.
+- `consumer_fenced_receipt_invalid` (new): WHEN a member to which "Fenced ending" does not apply (the witness, the zombie, or any member outside C14 C1) has a fenced receipt; or a fenced receipt's `error_code` and `fatal_utc` do not equal those of the member's first `consumer_error` row with the fatal flag, or there is no such row; or the member has a `processed` or `zombie_consumed` row after that row, THEN the block is `invalid` with this reason.
+- `consumer_zombie_invalid` (new): WHEN the zombie has a `processed` row, or another member has a `zombie_consumed` row, THEN `invalid` with this reason.
+- Fidelity. The zombie's effective settings must equal `ZombieSettings` plus the reserved keys (`CheckSettings`, lines 148 to 157), with no `group.instance.id`; the subject instances and the witness as today, with C1's instance IDs.
+- Which instance was fenced, and whether both or neither were, decides no validity (Amendment 2).
+
+The two new reasons go in a new array beside `OverlapReasonNames` (`ConsumerPhaseEvidence.cs` line 65), and line 147's check admits it, so the bytes before `RebalanceNames` that the typed cohorts pin by coordinates do not change (the C07 placement rule, lines 61 to 64). The contract's closed reason list gains both.
+
+#### 3D.5 Contract text
+
+`docs/operations/verifier-contract.md`: C14 joins the consumer pairs (line 97); one sentence defines the zombie class and the five keys as 3D.3 does, citing this plan; one sentence states the fenced receipt and the two reasons; the projection order adds the five keys after the C07 keys.
+
+#### 3D.6 Mutation route (Q5)
+
+Facts (base commit):
+- `ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` are the mutation targets `consumer-judgement` and `consumer-phase-evidence` (`c5_workflow.py` lines 59 to 60), with 54 and 46 shards; the codec and reader are not targets (`stryker-c5-config.json` lines 49 to 51). Any byte change to either target breaks the C07 rule's layout (`c5_runtime.py` `c07_measurement_layout`, line 2940), so `check` reports `missing_measurement`, and `renew` refuses a target change (lines 4557 to 4558). Any byte change to `ConsumerPhaseEvidence.cs` breaks the three typed cohorts' `source_sha256` pins (`c5_workflow.py` lines 1250, 1311, 1369; docs/agents/factory-scenarios.md "Cohort source pins").
+- The companion matrix has 247 rows (counted by script: the `- shard:` entries of `.github/workflows/verifier-c5-mutation-companion.yml`), its limit is 247 (`c5_runtime.py` line 330), and GitHub's matrix limit is 256 jobs (`c5_runtime.py` lines 3527 to 3529, citing docs.github.com/en/actions/reference/limits). So C14 can add at most 9 shard names without a second companion workflow.
+- C07's verifier pull request added 49 names over five sizing runs; its last run's slowest shard took 1715.6 s, six shards were above 1400 s, and four could not be cut to 1400 s (docs/operations/verifier-c5-sizing.md line 11; docs/operations/verifier-mutation.md line 388). Per-shard times varied 25 to 60 percent between hosted runs (issue body).
+- Issue #834 (sizing from measured times) is open, with a feasibility finding only ([comment 7510216235](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/834#issuecomment-7510216235)); nothing on `main` implements it.
+
+Route under Q5 option A (recommended):
+- M1. Placement. New C14 logic (the zombie class count, the C14 endings and reasons, the five keys and their J3 shapes) goes into the new file `VerifyRun/Consumer/Judgement/C14Judgement.cs`, a new mutation target `consumer-c14`. `ConsumerJudgement.cs` and `ConsumerPhaseEvidence.cs` change only by admission predicates, the member count, the C14 calls into the new file, and in `ConsumerPhaseEvidence.cs` the key and reason arrays placed after `OverlapNames` and `OverlapReasonNames`. This keeps the mutant growth of the two existing targets small, so their existing cuts, moved where needed, keep their estimates (inference from the C07 re-cuts: estimates scale with tested mutants per shard).
+- M2. Names. The C14 layout adds at most 9 shard names in total: the new target's shards plus any added cut of the two existing targets. WHEN an estimate needs more, THEN the session stops before any sizing dispatch and hands off to Hari (Q5 options B and C).
+- M3. Estimate target. Every shard of the three targets has an estimate of at most 1400 s, by the method of [#810 decision 7516040698](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/810#issuecomment-7516040698) point 1 applied to the receipts of C07's final sizing run 48182415397 (the newest receipts of these targets); for the new target, its tested mutants times the median seconds per tested mutant of `consumer-judgement`'s shards in that run. The four C07 shards that could not reach 1400 s keep their C07 estimate as an exception only if Hari adopts it (Q5).
+- M4. Stop at S. The implementer commits the layout and `c5-sizing-rows.json` at source commit `C14_S`, runs `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py'` on a clean checkout with full history (docs/agents/factory-scenarios.md "Cohort source pins"), pushes, and hands off (AGENTS.md "Before opening a pull request" rule 11: the receipts are the first measurement).
+- M5. Sizing dispatch. One dispatch of `verifier-c5-sizing.yml` on `main` with `source_sha` `C14_S`, by the control session, after its own `## Decision` (Q7). Cap: 1 run; job ceiling N times 50 job-minutes. Each receipt is judged against 2150 s (the C07 aim; the checker's limit is 2650 s, `c5_runtime.py` lines 3059 to 3060). WHEN the run fails or any shard is at or above 2150 s, THEN no re-cut or further dispatch without Hari. Exhaustion action: `push -wip and hand off to the next session` for the records, and hand off to Hari for any re-cut.
+- M6. Records. When the run passes, the receipts are pinned under the C14 rule of 3D.7, as C07's were (docs/operations/verifier-mutation.md line 384 lists the steps).
+- M7. Acceptance. After `c14-verifier` merges, one dispatch each of `verifier-c5-mutation-companion.yml` and `verifier-c5-mutation.yml` on `main` (docs/agents/factory-scenarios.md "Evidence pack": a passing run whose `summary.json` reports `measurement_complete: true` and `break_passed: true` on a commit that includes the merge). Cap: 1 each. Exhaustion action: open a fix issue and hand off to Hari; no `scenario.yml` dispatch until it passes.
+
+#### 3D.7 C14 receipt rule in `c5_runtime.py`
+
+C07 plan 3D.7, with every `C07_` constant read as the matching `C14_` constant, `C07_S` as `C14_S` and `C02_S` as `C07_S`, plus the changes below. So: K1 adds `C14_S`, `C14_RECEIPTS`, `C14_PROVIDER_INVENTORY_SHA256`, `C14_RUNNER_EXECUTION_SHA256` and `C14_COHORT_INVENTORY_SHA256`, all `None` until M6; K2 selects the C14 rule when `C14_S` is set, descends from `C07_S`, and the head descends from `C14_S`; a head that descends from `C07_S` but not `C14_S` keeps the C07 rule; with the C14 constants `None`, `check` and `renew` give the result they give at the base commit for every head (K8).
+- K3 (runner transition) as C07's, with these changes: `TARGETS` and `PRIMARY_CUTS` gain exactly one key, `consumer-c14`, with the path of M1, and every other key's entry other than the two consumer targets' is unchanged; the two consumer targets keep K3.3's rules against their entries at `C07_S`; the cohort loops and `bootstrap` maps are byte-equal to those at `C07_S`, except that the six cohort hash values are those of `ConsumerPhaseEvidence.cs` at `C14_S` and `C14_COHORT_INVENTORY_SHA256`. The `mutate` list of `stryker-c5-config.json` gains exactly the new file; the rule admits that one difference in that non-renewable input.
+- K4 (layout) as C07's, with the companion limit at `C14_S` equal to 247 plus the number of added names, at most 256 rows, so at most 9 added names (M2); the coordinator limit (178) unchanged.
+- The C14 rule also covers `consumer-c14` in `consumer_receipt_inventory` and `consumer_timing_linked` (`c5_runtime.py` lines 3012 to 3100), and in `exact_timing_pairs`.
+
+### 3E. `c14-rehearsal`
+
+#### 3E.1 What the rehearsal must drive
+
+The emulator keys hosts by Job name and refuses only a second apply of a running name (`rehearsal.py` lines 287 to 334), so the zombie and the overlap Jobs run as further hosts with no new command form. The C1 overlap uses the pod read form C07 uses (`pod_object`, lines 394 to 414). No pod delete, watch or log stream is used in C14. A host that exits 0 after a fenced receipt is `complete`; one that exits 1 is `failed`, and verify still runs. The rehearsal broker is Apache Kafka (`confluentinc/cp-kafka:7.5.12`, line 47; classic group coordinator, no `group.protocol` setting, lines 752 to 770), so a C1 rehearsal shows Apache Kafka's fencing (S53 describes that coordinator fencing the existing member; that this image's broker version does so is inference, not tested by any test of this plan).
+
+#### 3E.2 Rehearsal runner
+
+`rehearsal.py`:
+- C14 rehearses the scenario, as C07: the smoke branch goes (`SMOKE_SCENARIO`, `BORROWED_SCENARIO`, `SMOKE_EVIDENCE` and `_SMOKE_MODULE`, lines 32 to 34 and 83; `smoke_module`, lines 86 to 93; the `phases` exception, lines 688 to 690; `smoke`, `smoke_reasons` and `rehearse_smoke`, lines 811 to 850; the switch at lines 852 to 854); the docstring (lines 3 to 6) names C14 as a scenario.
+- The stub host (lines 63 to 64) gains a behaviour for the zombie Job, chosen by `"zombie"` in `PARCHWELL_JOB_NAME`, as `"overlap"` is today.
+- No other form changes.
+
+`test_rehearsal.py`: the C14 smoke tests (lines 252 to 348 and 1023 to 1061, and the import at line 25) are replaced by C14 scenario tests (6.5); the render loop (lines 979 to 1020) renders C14 with C14's own modes; `OVERLAP_SCENARIOS` (line 1065) gains C14.
+
+#### 3E.3 Rehearsal documentation
+
+`docs/operations/rehearsal.md`: the C14 exception paragraph (line 39), the smoke notes (lines 50, 95, 131 and 141) and the scenario counts (line 58) are rewritten so that C14 is a scenario like C07; the table of emulated commands (lines 63 to 70) names C14 where it names C07; "Limits" gains: "A C14 rehearsal runs its members against Apache Kafka; which instance it fences is not evidence about Event Hubs." `docs/operations/c14-fencing-smoke.md` gains one paragraph: "From pull request 5 of plan c14-run, `Rehearsal C14` rehearses the C14 scenario, not this smoke, and this workflow's gate step passes on such a rehearsal. The smoke ran once (run 48487255371) and is not dispatched again without a decision."
+
+## 4. Requirements
+
+### 4A. `c14-member`
+
+- R1-1. WHEN `scenarios/C14/scenario.yaml` is loaded, THEN the definition has window 360000, deadline 30000, `Zombies` `{C0}`, C1's overlap 60000, two subject instances and static membership `c14-subject`/`c14-witness`, no stop, no debug, and `ExpectedOverrides` as 3A.3.
+- R1-2. WHEN a C14 entry has a missing or extra key, a `stop`, a `debug`, or another literal, THEN the loader fails with `consumer_processing_shape` or `consumer_processing_literal` at that key's path.
+- R1-3. WHEN the worker starts with role `zombie` for C14 C0 and Job `<run>-c0-r<n>-consumer-zombie`, THEN it validates; for any other scenario, phase or Job name, role `zombie` throws `consumer_identity_invalid`.
+- R1-4. WHEN the zombie consumes a message, THEN it appends exactly one `zombie_consumed` row (3A.4 Z2), stores the offset, and appends no `processed` row; its completion receipt has `messages_processed` 0.
+- R1-5. WHEN a C14 C1 subject receives a fatal error from `Consume` or from the error handler, THEN F1 to F6 hold: one fatal row, no further message processed, no `Close` call, the fenced receipt as the last write, exit 0.
+- R1-6. WHEN a fatal error occurs for any member to which `FencedEnding` does not apply, THEN today's path runs unchanged.
+- R1-7. WHEN the zombie's plan is built, THEN its `group.instance.id` is null and its settings are the baseline, in C0 and in any configuration.
+- R1-8. WHEN the chart renders C14 C0 `consumer-zombie`, THEN it renders one Job named `<run>-c0-r<n>-consumer-zombie` with `ConsumerProcessing__Role` `zombie`, equal to the witness Job of the same values except name and role; WHEN any other scenario or C14 C1 is given that mode, THEN the schema rejects it. WHEN C14 C1 is given `consumer-overlap`, THEN it renders; C14 C0 with that mode is rejected.
+
+### 4B. `c14-scenario`
+
+- R2-1. WHEN `scenarios/C14/expected.yaml` is read, THEN it equals the text Hari approved under Q1.
+- R2-2. WHEN the load generator starts for C14 C0 or C1 with configuration equal to phase, THEN it accepts; another configuration is rejected as today.
+
+### 4C. `c14-workflow`
+
+- R3-1. WHEN a C14 C0 repeat runs, THEN the subject, witness and zombie Jobs are applied in that order, readiness requires three disjoint assigned sets covering 0 to 31, and all three are waited for, collected and deleted.
+- R3-2. WHEN readiness runs with two members, THEN every result equals today's for the same rows.
+- R3-3. WHEN a C14 C1 repeat runs, THEN no pod watch, log stream, pod delete or `pod-stop.json` occurs; the overlap is scheduled 60 s after `start_line_returned_at`, applied only when `first_running` is true, and `overlap-start.json` has C07's keys with dialect `c14_overlap_start`.
+- R3-4. WHEN the overlap render fails in C14 C1, THEN the repeat is skipped with `consumer_overlap_render_failed` before the start line and the members are stopped.
+- R3-5. WHEN the C14 C1 verify Job is rendered, THEN it carries `consumer_overlap_confirmed` and `consumer_overlap_started_utc` from that file; an unreadable file gives verify `render_failed`.
+- R3-6. WHEN `budget('C14', phase)` and `worst_case_seconds('C14')` are read, THEN they equal Q3's decided values and the computed sum is at most the reserve.
+- R3-7. WHEN `scenario.yml` is read, THEN C14 appears at exactly the places of 3C.1, and nothing else changed.
+- R3-8. WHEN a C14 repeat is archived, THEN the zombie's records are archived with role `zombie` and the overlap evidence with its dialect.
+
+### 4D. `c14-verifier`
+
+- R4-1. WHEN a C14 C0 record set holds a `zombie` registration, `zombie_consumed` rows and completion receipts for all three members, THEN it reads; a zombie role or row elsewhere is `consumer_artifact_invalid` or `consumer_row_kind` as today.
+- R4-2. WHEN a delivered, consumed message in the window has no processed row, a zombie-consumed row, and an observed group offset above its offset, THEN it counts in `zombie.consumed_messages` and not in `committed_never_processed`; WHEN the observed offset is at or below its offset, or it has no zombie-consumed row, THEN it counts in `committed_never_processed`.
+- R4-3. WHEN the endings, members, fidelity or fenced receipts break 3D.4, THEN the reason is exactly as 3D.4 names it.
+- R4-4. WHEN a C14 C1 block is complete, THEN `fenced`, `fence_takeover` and `witness_revoked` follow 3D.3 exactly, including the `not_fenced`, `different_nodes` and `no_reassignment` cases.
+- R4-5. WHEN J3 reads a complete C14 block, THEN it requires the five keys in order with 3D.3's shapes; an incomplete or invalid block carries none.
+- R4-6. WHEN any other scenario is judged, THEN every block, count, key and reason is unchanged.
+- R4-7. WHEN the mutation route runs, THEN 3D.6 M1 to M7 and 3D.7 hold, with at most 9 added shard names.
+
+### 4E. `c14-rehearsal`
+
+- R5-1. WHEN the rehearsal runs C14, THEN it rehearses C0 and C1 of the scenario through `consumer_repeat` and the verifier, as C07, and counts a configuration only when verify returns 0 and both statuses are `complete_valid`.
+- R5-2. WHEN the rehearsal runs, THEN every command the C14 repeat issues is an existing emulated form.
+
+## 5. Invariants and safety rules
+
+- No pull request dispatches a workflow. Every dispatch is Q7's, after the merges, with its own decision and thumbs-up where AGENTS.md hard safety rule 8 requires.
+- At most two subject instances run at once (ADR-022 Amendment 2 "Overlap"); the overlap Job is applied only after `first_running` is true.
+- The zombie never writes a `processed` row; no other member writes a `zombie_consumed` row (enforced by the worker's role and by 3D.4).
+- No secret, token, connection string, tenant or subscription ID enters any record, receipt or evidence file (hard safety rule 7). The fenced receipt's `error_reason` is librdkafka's reason text, as the existing `consumer_error` row's `reason` is.
+- Every existing scenario's behaviour, records and verifier output are unchanged (R1-6, R3-2, R4-6).
+- Standing fixture rule (plan-pr skill "Plan rules" 2): when an existing test's fixture is rejected by a check this plan adds or extends, the implementer does exactly one of (a) change the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keep the input and change the expected values to exactly what the plan's checks produce. No case is removed, no assertion loosened and no check changed beyond this plan. The implementation notes list each change with the check that forces it; the cold review and Codex review check each. Planned instances: (1) `test_consumer_chart.py`'s member and verifier case counts gain the C14 cases; (2) `test_rehearsal.py` line 330's `assertNotIn('C14', phase.SCENARIOS)` becomes `assertIn`, because 3C.2 adds C14; (3) the C14 smoke rehearsal tests of `test_rehearsal.py` (3E.2) assert behaviour this plan removes, so they are replaced, not loosened: each smoke test's purpose (counting rule, failed run, unsupported command, emulated forms) gets a C14 scenario test with the same purpose in 6.5; (4) every test that pins a list this plan extends (scenario lists, mode enums, the companion limit) changes only by the added entry.
+
+## 6. Test map
+
+### 6.1 `c14-member`
+
+- T1-1 (R1-1), `C14ConsumerProcessingDefinitionTests.cs`: load the committed file; assert each value of R1-1, `EveryMemberSettings` false, and the overrides `["EnrichmentConsumer:session.timeout.ms=120000"]` for C1, `[]` for C0.
+- T1-2 (R1-2): one case each: C0 `zombie: false` (`consumer_processing_literal`); C0 with an extra `stop` (`consumer_processing_shape`); C1 without `static_membership` (shape); C1 `subject: c06-subject` (literal); C1 `overlap.after_start_line_ms: 59999` (literal); C1 `subject_instances: 3` (literal); C1 with `debug: cgrp` (shape).
+- T1-3 (R1-3), `ConsumerProcessingWorkerTests.cs`, a theory: (`C14`, `C0`, `zombie`, `c14-1-1-c0-r2-consumer-zombie`, pod `...-abcde`) passes; (`C14`, `C1`, `zombie`, `c14-1-1-c1-r2-consumer-zombie`) throws `consumer_identity_invalid`; (`C07`, `C0`, `zombie`, `...-c0-r2-consumer-zombie`) throws; (`C14`, `C1`, `subject`, `c14-1-1-c1-r2-consumer-overlap`) passes; (`C14`, `C0`, `subject`, `...-c0-r2-consumer-overlap`) throws.
+- T1-4 (R1-4), `ZombieMemberTests.cs`, with the existing fake consumer and store: three messages (partitions 3, 3, 7; offsets 10, 11, 4) give three `zombie_consumed` rows with those partitions and offsets, row sequences contiguous, `StoreOffset` called three times in order, no `processed` row, no delay elapsed on the fake clock, and a completion receipt with `messages_processed` 0. A non-fatal consume error (code -185) gives one `consumer_error` row and the zombie goes on.
+- T1-5 (R1-5), `FencedEndingTests.cs`: (a) `Consume` throws a fatal `ConsumeException` with code 82 after two processed messages: rows end with one `consumer_error` (`consume`, 82, `is_fatal` true); `Close` is not called; `Dispose` is called once; `fenced-receipt.json` holds `error_code` 82, `fatal_utc` equal to the row's `event_utc`, `messages_processed` 2; no `completion.json`; exit 0. (b) The error handler receives a fatal `Error` (82) while `Consume` returns a message: that message is not processed and has no row; the receipt names the handler row; exit 0. (c) Two fatal rows (handler then consume): the receipt names the first. (d) The fenced receipt upload fails: exit 1 with `consumer_fenced_receipt_failed`.
+- T1-6 (R1-6): the same fatal `ConsumeException` for a C14 C1 witness, a C14 C0 member and a C07 subject: today's path (one row, `Close` attempted, no receipt, exit 1, `consumer_fatal_error`).
+- T1-7 (R1-7): plan source for role `zombie` in C14 C0 gives `GroupInstanceId` null and the baseline settings; for role `witness` in C14 C1, `c14-witness`; for role `subject`, `c14-subject` and `session.timeout.ms` 120000.
+- T1-8 (R1-8), `test_consumer_chart.py`: `member_cases` yields C14 C0 `consumer-subject`, `consumer-witness`, `consumer-zombie` and C14 C1 `consumer-subject`, `consumer-witness`, `consumer-overlap` for repeats 1 and 5; a new `c14_zombie_render` asserts the R1-8 equality; bad cases: `case('C14', 'C1', 'consumer-zombie')`, `case('C07', 'C0', 'consumer-zombie')`, `case('C14', 'C0', 'consumer-overlap')`; the C14 C1 verify case requires the two overlap values and C14 C0 verify rejects them.
+- T1-9: `EnrichmentScenarioPackagingTests` and `ChartContractTests` admit C14 (fixture rule item 4).
+
+### 6.2 `c14-scenario`
+
+- T2-1 (R2-1): the existing expected-outcome loader test reads `scenarios/C14/expected.yaml` (the form the C07 file's test uses).
+- T2-2 (R2-2), `C03AdmissionTests.cs`: (`C14`, `C0`, `C0`) and (`C14`, `C1`, `C1`) accepted; (`C14`, `C1`, `C0`) rejected.
+
+### 6.3 `c14-workflow`
+
+`test_consumer_repeat.py`, a C14 test class with the existing scripted runner and fake clock:
+- T3-1 (R3-1): C0 applies subject, witness, zombie in that order; readiness with three disjoint sets covering 0 to 31 is ready; with sets {0..10}, {11..21}, {21..31} it is `overlap`; with {0..10}, {11..21}, {22..30} it is `coverage`; with two registrations it is `member_count`; the zombie is waited for, collected and deleted.
+- T3-2 (R3-2): every existing readiness case keeps its result (unchanged tests).
+- T3-3 (R3-3): C1 issues no `--watch`, no `kubectl logs -f`, no pod delete, writes no `pod-stop.json`; the overlap pod read runs at `start_line_returned_at` + 60 s; `first_running` false applies nothing and writes `confirmed` false; the file has C07's keys and dialect `c14_overlap_start`.
+- T3-4 (R3-4): a failed overlap render skips with `consumer_overlap_render_failed` before the start line.
+- T3-5 (R3-6): `budget('C14', 'C0')` and `budget('C14', 'C1')` equal Q3's values; `worst_case_seconds('C14')` equals the implementer's computed value and is at most the reserve.
+- T3-6 (R3-5), `test_phase.py`: C14 C1 verify values carry the two overlap values from a written file; an unreadable file gives `render_failed`; C14 C0 verify carries none.
+- T3-7 (R3-7), `test_workflow.py`: the options list and each place of 3C.1.
+- T3-8 (R3-8), `test_archive_consumer.py`, `test_archive_config.py`, `test_archive_pack.py`: C14 C0 archives the zombie with role `zombie`; C14 C1 archives `overlap-start.json`.
+
+### 6.4 `c14-verifier`
+
+Each case builds records with the existing test builders; "valid C0" means three registrations, the zombie with baseline settings, completion receipts, and a start snapshot of three members; "valid C1" means two subject instances and the witness on one node, `OverlapConfirmed` true.
+- V1 (R4-1): valid C0 reads; a `zombie_consumed` row in a C07 record is `consumer_record_invalid`; role `zombie` in C14 C1 is `consumer_registration_invalid`.
+- V2 (R4-2), boundaries: observed offset of partition 3 is 12; zombie rows at (3, 10) and (3, 11): both count as zombie (`consumed_messages` 2); at (3, 12) with a zombie row: observed 12 is not greater than 12, so `committed_never_processed` 1; a message at (5, 4) with no zombie row and no processed row: `committed_never_processed`; a C07 block with the same rows except role: unchanged counts.
+- V3 (R4-3): one case each: the zombie with a `processed` row (`consumer_zombie_invalid`); the witness with a `zombie_consumed` row (`consumer_zombie_invalid`); the witness with a fenced receipt (`consumer_fenced_receipt_invalid`); a C0 member with a fenced receipt (`consumer_fenced_receipt_invalid`); a fenced receipt with `error_code` 25 and a fatal row with 82 (`consumer_fenced_receipt_invalid`); a fenced receipt and a `processed` row after the fatal row (`consumer_fenced_receipt_invalid`); a C1 subject with both a completion and a fenced receipt (`consumer_stop_invalid`); a C1 subject with neither (`consumer_stop_invalid`); a zombie with `group.instance.id` set (`consumer_configuration_mismatch`); C0 with two registrations (`consumer_registration_invalid`); C1 with `OverlapConfirmed` false (`consumer_overlap_unconfirmed`).
+- V4 (R4-4): valid C1 with F fenced (82) at T, O assigned F's partitions 0 to 15 at T + 2.5 s: `fenced.first` `{82, T}`, `overlap` null, `fence_takeover.microseconds` 2500000; O assigned 0 to 14 at T + 2 s and 15 at T + 3 s (cooperative is not used, so each assigned row replaces: the earliest row holding all of 0 to 15 counts): 3000000; neither fenced: `not_fenced`; F on another node: `different_nodes`; F fenced and nobody assigned 0 to 15: `no_reassignment`; both fenced: both objects set. `witness_revoked` counts a W `revoked` row at O's registration time (boundary, counted) and not one 1 microsecond before.
+- V5 (R4-5): J3 accepts the complete C0 and C1 blocks of V2 and V4; rejects a block missing `zombie`, one with an extra key, one with `zombie` present in C1, and an invalid block carrying `fenced`.
+- V6 (R4-6): the existing verifier tests pass unchanged.
+- V7 (R4-7): `test_c5_runtime.py` cases for the C14 rule, in the form of the C07 rule's: with the constants `None`, every head gives the base commit's result; a runner that adds a key other than `consumer-c14` is rejected; a companion with 257 rows, or with a limit other than 247 plus the added names, is rejected; a changed cohort loop is rejected.
+
+### 6.5 `c14-rehearsal`
+
+- T5-1 (R5-1), `test_rehearsal.py`: a C14 runner with stub hosts (`subject`, `witness`, `zombie` exit 0 in C0; in C1 `subject` exits 0 after a scripted fenced receipt, `overlap` and `witness` exit 0) and a scripted verdict `complete_valid` gives `counted` for both configurations and `result` `pass`; with the subject exiting 1 and a scripted `invalid` verdict, `not_counted`.
+- T5-2 (R5-2): every argv of one scripted C0 and one C1 repeat passes `dispatch` of an emulator subclass without returning 97 (`UNSUPPORTED_EXIT`), in the form of the removed `C14EmulatedFormsTests`.
+- T5-3: `test_rehearsal_jobs_render_with_pinned_helm` renders C14 C0 with `consumer-zombie` and C14 C1 with `consumer-overlap`.
+
+## 7. Deployment assumptions
+
+How evidence was taken: the smoke was idle (no producer) on fresh connections; the C07 run was under load (30 per second) on fresh connections. A C14 run is under load (4 per second) on fresh connections.
+- D1. Three consumer pods (each requesting 500m CPU and 1Gi, `_consumer.tpl` resources) schedule together on the single `workload` node. Evidence, live-fact reads (docs/agents/factory-planning.md "Live facts"): REST `actions/runs/48487255371` (the C14 smoke, created 2026-12-10T06:25:41Z, `success`, head `3902ed53`), artifact 16375373477 downloaded through the REST API and read 2026-12-10 in this session: in each of the three trials the first, witness and overlap members ran on node `aks-workload-29100019-vmss00001u`. The smoke plan's D1 records the same for the C07 run 48279696553 under load. `infra/cluster/aks.tf` lines 43 to 45 make `workload` one node. That C14 C0's zombie and C1's overlap schedule the same way is inference from those runs. If a pod does not schedule, the repeat is invalid (`consumer_registration_invalid`), not wrong.
+- D2. The smoke's fencing result transfers to C14 C1: the smoke used scenario C06 C1's shape (subject `session.timeout.ms` 120000, `debug` `cgrp`, idle, instance IDs `c06-subject`/`c06-witness`); C14 C1 differs by its instance IDs, no `debug`, and load. Evidence: none beyond the smoke; inference. H3 is the test of it, so a different result is a finding, not a wrong publication. Listed under Q8 for Hari to accept by name.
+- D3. In the smoke the fatal error reached the worker through `Consume` (every trial's first-instance `consumer_errors` hold source `consume` only; artifact 16375373477, read above) and no error-handler row was written. F2 covers the handler path anyway; which path Event Hubs' fence takes under load is not known, and both are tested offline (T1-5).
+
+## 8. Acceptance commands
+
+- A1 (`c14-member`): `./scripts/verify-dotnet.sh --project Parchwell.Scenarios.Tests`, `--project Parchwell.Enrichment.Tests` and `--project Parchwell.ArchitectureTests`, cited as partial runs (docs/agents/pull-requests.md "Verification gates" step 1); `bash charts/parchwell/tests/check.sh` with `PARCHWELL_TOOLS_DIRECTORY` set by `bash infra/scripts/lifecycle/install-tools.sh <directory> ci`, ending with `consumer chart acceptance passed: ...`; `npm run check:docs`.
+- A2 (`c14-scenario`): `./scripts/verify-dotnet.sh --project Parchwell.LoadGen.Tests` (partial run); `npm run check:docs`.
+- A3 (each): `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base BASE_SHA --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` prints `not_applicable` or, after `renew` (3A.7), `qualified`, for every pull request except `c14-verifier`; for `c14-verifier` it prints `qualified` only after M6. Recorded in the implementation notes.
+- A4 (`c14-workflow`, `c14-rehearsal`): `python3 -m pytest infra/scripts/phase/tests infra/scripts/tests -q`; `bash infra/scripts/lifecycle/check-offline.sh`; `npm run check:docs`.
+- A5 (`c14-verifier`): `./scripts/verify-dotnet.sh --project Parchwell.Verifier.Tests` (partial run); `python3 -m unittest discover -s tests/Parchwell.Verifier.Tests/Mutation -p 'test_c5_*.py'` on a clean checkout of `C14_S` with full history (M4).
+- A6 (`c14-rehearsal`): a local `PARCHWELL_SCENARIO=C14 python3 infra/scripts/phase/phase.py rehearse` where Docker is available, exit 0 with C0 and C1 `counted`; where it is not, the implementer records that and the first `Rehearsal C14` dispatch (Q7) is the first such run.
+- A7 (each): the hosted `.NET verification` check green on the final head.
+- A8 (each): `git diff --name-only <merge base>` lists only the files the pull request's part of section 2 allows; an ASCII scan of the changed text finds nothing outside ASCII.
+
+## 9. Sources
+
+Documentation tools used: the Microsoft Learn MCP server (`microsoft_docs_search`, query "Event Hubs Kafka troubleshooting not receiving all data from all partitions zombie consumer same group.id", 2026-12-10), and the raw files at their pinned tags, read as text with `curl` from `raw.githubusercontent.com`, 2026-12-10, with their SHA-256 computed in this session.
+- S1. Microsoft Learn, [Apache Kafka client configurations for Azure Event Hubs, "Troubleshooting common issues"](https://learn.microsoft.com/azure/event-hubs/apache-kafka-configurations#troubleshooting-common-issues): "Not receiving all data from all partitions | Zombie consumer application running in your environment with the same `group.id` | Isolate and kill the zombie application"; and "Consider setting unique `group.instance.id` per consumer instance to reduce rebalances from transient disconnections". No page returned states what Event Hubs does with a zombie member or a duplicate `group.instance.id`.
+- S6. ADR-022 Amendment 1's static-membership facts as cited there (S6, S53 of docs/blueprint.md).
+- S52. Confluent.Kafka v2.16.0 `src/Confluent.Kafka/Impl/SafeKafkaHandle.cs` (SHA-256 `c297a0f5963586d1e412ff0560560fc04513f99934ca538947109f551109b116`), lines 197 to 221: `CreatePossiblyFatalMessageError` and `CreatePossiblyFatalError` return `CreateFatalError()` for `Local_Fatal`, which reads `rd_kafka_fatal_error` and builds `new Error(err, reason, true)`. `src/Confluent.Kafka/Consumer.cs` (SHA-256 `0b1b21af9f763a7fc5c81e81fed15a36eadb1c05cd0185a86fb45c6bad6cb3ad`), lines 104 to 110: the error callback passes `CreatePossiblyFatalError(err, reason)` to the error handler.
+- S53. librdkafka v2.16.0 `INTRODUCTION.md` (SHA-256 `109a00994a9c8eed91564b11af7b95251363dac6e514740563fb4f69b378de31`), lines 1693 to 1697: "If a new consumer joins the group with same `group.instance.id` as an existing consumer, the existing consumer will be fenced and raise a fatal error."
+- S57. The same file, lines 2394 to 2412: the fatal error is propagated through `error_cb` and `rd_kafka_consumer_poll()`; "The consumer will automatically stop consuming when a fatal error has occurred ... At this point the application should simply destroy the consumer instance and terminate the application since it has been replaced by a newer instance."
+- S59. Confluent.Kafka v2.16.0 `src/Confluent.Kafka/ErrorCode.cs` (SHA-256 `99af8c1567302cf14d897c4d00129ba55cf211be7c60c74ec36bd45ea88490b8`), lines 770 to 773: "Static consumer fenced by other consumer with same group.instance.id." `FencedInstanceId = 82`.
+- S24. Kubernetes Jobs, as cited by ADR-022 Amendment 2: "the same program may sometimes be started twice".
+- Repository, at the base commit: docs/adr/ADR-022.md, docs/blueprint.md section 12, the code, charts, workflows and documents cited above; the smoke evidence (run 48487255371, artifact 16375373477).
+
+Confirmed and inferred. Confirmed by a cited source: S1's symptom, cause and solution; S52's fatal-error mapping; S53's fencing of the existing consumer with Apache Kafka's coordinator; S57's propagation, stop and "destroy the consumer instance"; S59's code 82. Observed once, idle, on Event Hubs: the smoke's fence of the first instance with code 82 through `Consume`. Inferred, and labelled where used: that the zombie's partitions' frontiers advance through its stored offsets (S8); that the result transfers to a loaded C14 C1 (D2); that the witness keeps its partitions when a static instance is replaced (H4); that the rehearsal broker fences the existing member (3E.1); the load arithmetic of the timeline.
+
+## 10. Plan-check answers
+
+- (a) Effort that scales with a number unknown at planning time: the mutation sizing (shards, mutants, receipts) is capped by 3D.6 M2 (at most 9 added names), M3 (estimate at most 1400 s), M5 (one sizing dispatch) and M7 (one acceptance dispatch each), with their exhaustion actions; cold-review rounds follow docs/agents/pull-requests.md rule 8's budget; repeats are 5 per configuration; the dispatches are Q7's, cap 1 each. Fixture changes are bounded by section 5's list.
+- (b) Stricter than the parent: no approved parent plan exists beyond the split entry and decisions. Against ADR-022 Amendment 2: 3D.4's `consumer_fenced_receipt_invalid` checks that a fenced receipt matches the member's first fatal row and that nothing was consumed after it, which the ADR implies ("consumes no further message") but does not name as a check; the zombie gets `group.instance.id` null in every configuration, not only where the scenario names none.
+- (c) Tests depending on code, data or behaviour neither on `main` nor in the pull request: each pull request depends on the one before it by merge order; `c14-verifier`'s M5 and M7 depend on dispatches after their stages; D1 to D3 have no offline test, and D3's both paths are tested offline (T1-5).
+- (d) Routes the plan depends on:
+  - The required `.NET verification` check with `c5_runtime.py check` (`.github/workflows/dotnet-verification.yml`): A3; for `c14-verifier`, 3D.6 and 3D.7 change the route so it accepts the change after M6.
+  - The scenario loader, worker identity check and plan source (lines cited in 3A): changed by 3A.3 and 3A.4, tested by T1-1 to T1-7.
+  - The chart schema and templates: changed by 3A.5, tested by T1-8.
+  - `phase.py` `SCENARIOS`, `CONSUMER_SCENARIOS`, verify values (lines 26 to 38, 734, 747): changed by 3C.2, tested by T3-6.
+  - `consumer_repeat.py` readiness, members, overlap and budget: changed by 3C.2, tested by T3-1 to T3-5.
+  - `require-rehearsal` (`phase.py` lines 1835 to 1876) with C14 already in `REHEARSAL_GATED` (line 1831): accepts a `Rehearsal C14` run on the dispatched commit; `scenario.yml`'s gate step (lines 107 to 112) runs it with the dispatched scenario.
+  - The rehearsal runner and emulator (`rehearsal.py` lines 287 to 434, 852 to 893): changed by 3E.2, tested by T5-1 to T5-3.
+  - The archive (`archive.py`): changed by 3C.4, tested by T3-8.
+  - The verifier admission, reader, judgement and J3 (lines cited in 3D): changed by 3D, tested by V1 to V6.
+  - The mutation route: `c5_runtime.py` (`check`, the rule chain at lines 4216 to 4226), `c5_workflow.py`, the companion workflow (247 rows, limit 247), `verifier-c5-sizing.yml` (`c5_sizing_rows.py` line 28: at most 256 rows), `verifier-c5-mutation.yml`: changed by 3D.6 and 3D.7, tested by V7 and A5; acceptance by M7.
+  - The `.NET verification` step "Check Azure workflow triggers" (`scripts/azure-trigger-gate.py`): `scenario.yml`'s triggers do not change.
+  - The `parchwell-scenarios` environment admits only `main` (ADR-023; AGENTS.md hard safety rule 8): every dispatch is on `main`.
+
+## 11. Open questions for Hari
+
+Each has a recommendation; none is decided here.
+- Q1. Expected outcome: H1 to H4, the counted-repeat rule, the `loss_and_duplicates` finding and the verdict rule of 3B.1 (verdict on C0 only; C1 on separate lines). Alternative: a verdict that also needs H3. Recommended: as written.
+- Q2. Configuration values: C0 all baseline with a zombie; C1 static membership `c14-subject`/`c14-witness` with subject `session.timeout.ms` 120000 (the smoke's shape; alternative: the baseline 30000); overlap 60 s; window 360000 ms; profile `c01-consumer`; no `debug`. Recommended: as 3A.1.
+- Q3. Time limits and capacities: phase budget and repeat reserve for C14, both phases. Recommended `(11800, 6600)`, as C07, with the stop of section 13 when `worst_case_seconds('C14')` exceeds 6600.
+- Q4. The `scenario.yml` and `check-offline.sh` changes of 3C.1.
+- Q5. Mutation route. (A, recommended) 3D.6 and 3D.7: a new target file for the C14 logic, small changes to the two existing targets, at most 9 added shard names, every estimate at most 1400 s, one sizing dispatch, and a stop to Hari if it does not fit. Whether the four C07 shards that could not reach 1400 s keep their C07 estimate as an exception (they did under C07). (B) First a separate factory change that adds a second companion workflow and checker support for it (protected paths; its own issue), then C14 sizes as C07 did with no 9-name bound. (C) Wait for issue 834. A delays nothing else but may stop at M2; B and C cost a separate item first.
+- Q6. Rehearsal and smoke files: C14's rehearsal becomes the scenario's (3E); the smoke workflow, module and C06 C1 overlap admission stay, and the smoke's gate then passes on a scenario rehearsal (3E.3 states it). Alternative: retire the smoke workflow and module in a later pull request (Hari merges). Recommended: keep, as written.
+- Q7. Dispatches, each on `main` by the control session of this issue, each after its predecessor: (1) after `c14-verifier`'s M4 handoff, one `verifier-c5-sizing.yml` run with `source_sha` `C14_S`, under its own `## Decision` with Hari's thumbs-up; (2) after `c14-verifier` merges, one `verifier-c5-mutation-companion.yml` and one `verifier-c5-mutation.yml` run; (3) after all five merge and acceptance passes, one `scenario-rehearsal.yml` run with C14, plus one re-dispatch of a failed or cancelled rehearsal on the same commit; (4) one `scenario.yml` run with C14 on the same commit, after the C07 run's order holds, under its own `## Decision` with Hari's thumbs-up. Cap: as listed. Exhaustion: post the evidence on this issue and hand off to Hari.
+- Q8. Deployment assumptions D1 and D2, each to be accepted by name; D3 is covered by offline tests.
+
+## 12. Deferred work
+
+- Mutation sizing, records and acceptance for `c14-verifier`. On the verdict path; route, caps and exhaustion actions in 3D.6; only execution waits for its stage. Responsible: the `c14-verifier` implementing session (M1 to M4, M6), the control session (M5, M7). Completion evidence: a passing acceptance campaign on `main` that includes the merge. Gate it blocks: the dispatches of Q7 (3) and (4).
+- The C14 rehearsal and scenario dispatches. On the verdict path; execution after all merges under Q7. Completion evidence: a successful `Rehearsal C14` run and a `scenario.yml` run on the same commit. Gate it blocks: the C14 verdict pull request.
+- Verdict pull request (split entry 7 of #794 proposal revision 1). Not on this plan's path. Responsible: a later session after the C14 run. Gate it blocks: publication.
+- Retiring the smoke workflow and module, and the C06 C1 overlap admission (Q6 alternative). Optional, not on the verdict path. No session unless Hari decides it.
+- K-08's cause and KIP-848 fencing: not tested, by #794 decision 7461393530 point 7; the expected outcome states it. No session.
+
+## 13. Stop rule
+
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan, the 3D.7 rule included; when the predecessor pull request has not merged; at 3D.6 M2 (more than 9 added names needed) and M4 (the first measurement); when a mutation target source changes after `C14_S`; when A3 reports a target re-measurement for any pull request other than `c14-verifier`; when `worst_case_seconds('C14')` exceeds the approved reserve; when a fixture change falls outside the standing fixture rule; or when any pull request would need to dispatch a workflow.
+
+## 14. Size estimate
+
+Estimates, 2026-12-10, by analogy with the C07 plan's section 14 and the file lists of section 2, not measured; size is reported, not enforced.
+- `c14-member`: about 22 files, about 800 changed lines (the zombie path, the fenced ending and their tests).
+- `c14-scenario`: about 5 files, about 250 changed lines.
+- `c14-workflow`: about 14 files, about 700 changed lines (the N-way readiness, the no-stop overlap and their tests).
+- `c14-verifier`: about 20 files, about 1200 changed lines, plus the C14 rule (about 150 to 300 lines in `c5_runtime.py` and 300 to 400 in `test_c5_runtime.py`, by analogy with the C07 rule) and the records, whose size scales with the shard count.
+- `c14-rehearsal`: about 4 files, about 300 changed lines.
