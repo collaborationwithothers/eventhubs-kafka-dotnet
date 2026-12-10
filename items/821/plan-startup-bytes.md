@@ -1,6 +1,6 @@
 # Startup read budget: contract-grade plan for issue 821
 
-Revision: r3. Base commit: `09b5d7165bcbb5699136f8b710ab6f6bb29bc365` (`main`, read 2026-12-10).
+Revision: r4. Base commit: `09b5d7165bcbb5699136f8b710ab6f6bb29bc365` (`main`, read 2026-12-10).
 
 This plan adds one script that counts, for each of the five session roles and each of the three tools, the UTF-8 bytes of the files a session loads or is told to read before it starts work. A required CI check fails when any role-and-tool total differs from its budget, so a cut must lower the budget and growth must raise it in the same pull request, which Hari merges. Before the budgets are locked, a one-off probe per tool checks which loading assumptions hold, and the pull request records the results.
 
@@ -12,6 +12,7 @@ This plan adds one script that counts, for each of the five session roles and ea
   2. [#826 decision 7580792334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7580792334), adopted by item 3 for points 1 to 5, 8 and 9 only.
   3. [#821 decision 7580795352](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/821#issuecomment-7580795352): scope item 1 counts whole files, reports per role and per tool, and counts skill and subagent files; scope item 2 becomes a failing ratchet from the measured baseline; the point 8 probe runs before the baseline locks and is recorded in this pull request; scope item 4's before-and-after table for pull request 819 stays.
   4. [#821 decision 7583855694](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/821#issuecomment-7583855694), answering [handoff 7582648103](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/821#issuecomment-7582648103) on r2: exact-equality ratchet adopted (point 1); one billed `codex exec` probe session agreed, and an Antigravity CLI probe allowed once Hari has installed it and agreed in chat (point 2); budgets kept in a fenced JSON block in `docs/engineering/startup-budgets.md` in place of `docs/engineering/startup-budgets.md` (point 3); model self-report accepted by name (point 4); the exact Part 2 quote check adopted (point 5); and the plan-text fixes of the handoff adopted (check 7582617681 finding 6, the first half of finding 5, P2-1 and P2-2), with finding 6 naming `docs/engineering/startup-budgets.md`.
+  5. [#821 decision 7584307101](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/821#issuecomment-7584307101), answering [handoff 7584073946](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/821#issuecomment-7584073946) on r3: option (B) keeps the step position and adds `scripts/tests/test_docs_skip_gate.py` to the files allowed to change, with its line 292 assertion replaced by three assertions (point 1); `measure` writes nothing to standard output when there are findings (point 2).
 - Not authority, read as evidence: [#821 comment 7512778351](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/821#issuecomment-7512778351) (feasibility note). Its suggestion to count the union of byte ranges per section is superseded by decision point 2 (whole files).
 - Issue 821 has no item plan and no `ready-for-agent` label: it is directly authorized governance work, so this contract-grade plan is the plan Hari approves (issue body "Authority").
 - No `Confirmation: thumbs-up required` applies: the plan names no run of a workflow with a job that uses the `parchwell-scenarios` environment.
@@ -28,6 +29,7 @@ Files allowed to change:
 | `docs/engineering/startup-budgets.md` | New. A short page whose one fenced JSON block holds the declared reads and the budgets (decision 7583855694 point 3). |
 | `scripts/tests/test_startup_bytes.py` | New. Unit tests. |
 | `.github/workflows/dotnet-verification.yml` | Two new steps in job `dotnet-verification`, nothing else. |
+| `scripts/tests/test_docs_skip_gate.py` | Line 292 (at the base commit) only: the assertion `self.assertEqual(self.next_step(dotnet, "Test the cold-review record script"), "Require passing scope gate")` is replaced by exactly the three assertions in R15 (decision 7584307101 point 1). |
 | `docs/engineering/documentation-checks.md` | One new section, "Startup read budgets". |
 
 Paths that must not change: every file the manifest counts (`AGENTS.md`, `CLAUDE.md`, `docs/agents/*.md`, `.agents/skills/*/SKILL.md`, `.claude/agents/*`, `.codex/agents/*`), `scripts/docs-rules.mjs` (the `AGENTS.md` ceiling stays as it is; its new value is deferred by decision 7580792334), every other workflow, and the triggers of `dotnet-verification.yml`. Moving or rewording any rule is out of scope (issue 821 "Out of scope").
@@ -122,7 +124,7 @@ Whole files are counted where a role is pointed at a section of a file (#826 dec
 | <role> | <tool> | <path> | <bytes> | <verified or assumption> |
 ```
 
-one row per read, in cell order then manifest read order. Numbers have no thousands separator. If any finding of R5 to R8 exists, `measure` prints the table for nothing, writes each finding line to standard error and exits 1.
+one row per read, in cell order then manifest read order. Numbers have no thousands separator. If any finding of R5 to R8 exists, `measure` writes nothing to standard output, writes each finding line to standard error and exits 1 (decision 7584307101 point 2).
 
 ### Output of `check`
 
@@ -187,7 +189,13 @@ No `if:` and no `env:`, so both run for documentation-only changes like the neig
   - An answer that contradicts itself, or a quote that does not match, leaves every entry it would have changed as it is, and the record says so. Self-report by a model is accepted as evidence by name in decision 7583855694 point 4, together with the quote comparison.
   - Each probe result is recorded in the pull request description: tool, version if the tool reports one, commit, command, the verbatim Part 1 list and Part 2 answer, the comparison output, and each manifest entry it changed.
 - R14. The pull request description carries the baseline table of issue 821 scope item 4, computed by `measure`: `--rev 1dc109fe45f5021bdc79b857247d0c114091f025` (`main` before pull request 819, the first parent of its merge) with the pre-819 manifest below, `--rev 3286582f8e18c8e9428bdd02ad0d96cedb768f5d` (the merge of pull request 819) with `--manifest docs/engineering/startup-budgets.md` (the committed manifest's reads; `measure` ignores budgets), and `--rev HEAD`. The pre-819 manifest is a Markdown file in the format of "Manifest format", written outside the repository, and its full text is in the description. Pre-819 reads differ from the initial cells only as follows, because at `1dc109fe` the skills' read sentences named only these files: planning and plan-check read `docs/agents/factory.md` and the skill (no `factory-planning.md`, no `pull-requests.md`); implementation reads `docs/agents/factory.md`, `docs/agents/pull-requests.md` and the skill; control-session reads `docs/agents/factory.md` and the skill; cold-review is as in the initial cells. The table is labelled with the AGENTS.md size at `1dc109fe` (32,531 bytes per issue 818), which exceeded Antigravity's 24 KB limit, so the Antigravity pre-819 values count bytes the tool truncated. The label also states, with sizes taken from `measure --details`, that `docs/agents/factory.md` was 89,040 bytes at `1dc109fe`, so a whole-file Claude Code read under the 25,000-token default is not established for that revision, and that `AGENTS.md` sat 237 bytes under Codex's 32 KiB limit there, so the pre-819 Codex values depend on the size of any global file.
-- R15. The new script, data file and workflow steps change no existing check's behaviour and no existing test.
+- R15. The new script, budget page and workflow steps change no existing check's behaviour. The only existing test that changes is `scripts/tests/test_docs_skip_gate.py`, whose line 292 assertion of the step order is replaced by these three assertions, keeping the check that `Require passing scope gate` follows the test steps (decision 7584307101 point 1):
+
+  ```python
+          self.assertEqual(self.next_step(dotnet, "Test the cold-review record script"), "Check startup read budgets")
+          self.assertEqual(self.next_step(dotnet, "Check startup read budgets"), "Test the startup read budget script")
+          self.assertEqual(self.next_step(dotnet, "Test the startup read budget script"), "Require passing scope gate")
+  ```
 
 ## Invariants and safety rules
 
@@ -201,7 +209,7 @@ No `if:` and no `env:`, so both run for documentation-only changes like the neig
 
 ## Standing fixture rule
 
-When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it, and the cold review and Codex review check each listed change. No existing test is expected to be affected: the new check reads its own manifest and no existing fixture.
+When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it, and the cold review and Codex review check each listed change. No existing fixture is expected to be affected: the new check reads its own manifest and no existing fixture. The one existing assertion that changes is not a fixture change under this rule: it is the step-order assertion of `scripts/tests/test_docs_skip_gate.py` line 292, replaced as R15 states by Hari's decision 7584307101 point 1, and the PR implementation notes list it with that decision.
 
 ## Test map
 
@@ -217,7 +225,7 @@ All tests are in `scripts/tests/test_startup_bytes.py`, use `unittest`, build a 
 | `test_measure_details` | R4 | as above with `--details` | second table rows equal the literal expected rows, 30 data rows |
 | `test_measure_ignores_budget` | R4 | budgets all 0 | exit 0, same table |
 | `test_unverified_count` | R4 | in planning/antigravity, skill read labelled `assumption` | that row's last column `1`, others `0` |
-| `test_missing_file` | R5 | a read `docs/agents/gone.md` absent at rev in plan-check/codex | `missing-file role=plan-check tool=codex path=docs/agents/gone.md` line; no budget finding for that cell; exit 1; same under `measure` on stderr |
+| `test_missing_file` | R5 | a read `docs/agents/gone.md` absent at rev in plan-check/codex | `missing-file role=plan-check tool=codex path=docs/agents/gone.md` line; no budget finding for that cell; exit 1; under `measure` the same line on stderr, standard output empty, exit 1 |
 | `test_undeclared_read_first_line` | R6 | planning skill body line `Read docs/agents/extra.md now.`, file present, not in planning cells | exactly one `undeclared-read role=planning path=docs/agents/extra.md source=.agents/skills/plan-pr/SKILL.md` line, exit 1 |
 | `test_declared_read_passes` | R6 | same, with `docs/agents/extra.md` in all three planning cells and budgets matching | PASS, exit 0 |
 | `test_declared_in_one_tool_only` | R6 | extra file in planning/claude-code only | one `undeclared-read` line for planning |
@@ -251,6 +259,7 @@ The literal `fix:` text of each line is asserted in full at least once (R2, R3, 
 At the base commit `09b5d7165bcbb5699136f8b710ab6f6bb29bc365`:
 
 - `.NET verification`, job `dotnet-verification`: the new steps run in it (lines 234-323). The job's other gates do not inspect the new files: G4 `scripts/build-file-gate.py` covers `*.csproj`, `*.sln*` and lock files (docs/agents/factory-implementation.md "Deterministic rules", line 15); G3 `scripts/mutation-gate-inputs.py` covers three data files under `tests/Parchwell.Verifier.Tests/Mutation/` and the Verifier mutation build list (lines 3-6); G2 `scripts/check-verifier-tests.py` covers `tests/Parchwell.Verifier*/`. The pull request changes `scripts/*.py`, so `scripts/docs-skip-gate.py:137-138` classifies it as not documentation-only and every test runs. A later pull request that changes only `AGENTS.md`, `CLAUDE.md`, `docs/**.md` and the budget page stays documentation-only under the same lines, and the two new steps still run, because they have no `if:` (decision 7583855694 point 3).
+- `scripts/tests/test_docs_skip_gate.py`, run by step `Test the docs skip gate` in the same job (`.github/workflows/dotnet-verification.yml:308-309`): its line 292 pins the step after `Test the cold-review record script` as `Require passing scope gate`, which rejects the planned position. R15 changes that assertion so the route accepts the change and pins the new order.
 - `Lifecycle verification` and `Codex review gate`: unaffected by these files.
 - `docs-advisory` (`npm run check:docs`, not required): the new documentation section must have ASCII punctuation and valid local links (docs/engineering/documentation-checks.md "Contract").
 - Later route created by this plan: after merge, every pull request that changes a counted file must update `docs/engineering/startup-budgets.md` or fail `.NET verification`. This includes the parallel fix-it pointer pull request of issue 826 point 7 if it changes a counted file, and every prose cut of point 9. Those pull requests touch Hari-only paths and merge through Hari. Strict status checks are off and the merge queue merges one entry at a time (ruleset read 2026-12-10), so when two open pull requests both change counted files, the second fails in the merge queue and re-measures (decision 7583855694 point 1).
@@ -270,6 +279,7 @@ At the base commit `09b5d7165bcbb5699136f8b710ab6f6bb29bc365`:
 | Command | Evidence |
 |---|---|
 | `python3 -I -m unittest discover -s scripts/tests -p test_startup_bytes.py -v` | every test in the map passes |
+| `python3 -I -m unittest discover -s scripts/tests -p test_docs_skip_gate.py -v` | every test passes, including the three new step-order assertions |
 | `python3 -I scripts/startup-bytes.py check --rev HEAD` | last line `startup-bytes: PASS 15 cells`, exit 0 |
 | `python3 -I scripts/startup-bytes.py measure --rev HEAD --details` | table in the pull request description; each budget equals its row |
 | `python3 -I scripts/startup-bytes.py measure --rev 1dc109fe45f5021bdc79b857247d0c114091f025 --manifest <pre-819 manifest>` and `--rev 3286582f8e18c8e9428bdd02ad0d96cedb768f5d` | the scope item 4 table (R14) |
@@ -279,7 +289,7 @@ At the base commit `09b5d7165bcbb5699136f8b710ab6f6bb29bc365`:
 
 ## Size estimate
 
-Estimate, made 2026-12-10, basis: `scripts/record-cold-review.py` (284 lines) and `scripts/tests/test_record_cold_review.py` (228 lines), a comparable single-purpose gate script and its tests (`wc -l` at the base commit). About 300 lines of script, 400 lines of tests, 250 lines of manifest JSON in the budget page, 4 workflow lines and 40 documentation lines: about 990 changed lines in 5 files. Size is reported, not enforced.
+Estimate, made 2026-12-10, basis: `scripts/record-cold-review.py` (284 lines) and `scripts/tests/test_record_cold_review.py` (228 lines), a comparable single-purpose gate script and its tests (`wc -l` at the base commit). About 300 lines of script, 400 lines of tests, 250 lines of manifest JSON in the budget page, 4 workflow lines and 40 documentation lines: plus 3 lines in `scripts/tests/test_docs_skip_gate.py`: about 995 changed lines in 6 files. Size is reported, not enforced.
 
 ## Sources
 
