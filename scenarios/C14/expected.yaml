@@ -1,0 +1,148 @@
+schema_version: 1
+id: C14
+subject: >-
+  Microsoft lists the symptom "Not receiving all data from all partitions"
+  with the likely cause "Zombie consumer application running in your
+  environment with the same group.id", and the solution "Isolate and kill
+  the zombie application". librdkafka v2.16.0 states that if a new consumer
+  joins the group with the same group.instance.id as an existing consumer,
+  the existing consumer will be fenced and raise a fatal error, after which
+  it stops consuming. Both describe the client; no Microsoft source read
+  states what Event Hubs does with a zombie member or a duplicate
+  group.instance.id. This item asks what the application misses while a
+  zombie member shares its group, and which of two subject instances with
+  one group.instance.id Event Hubs fences.
+
+assessment_rules:
+  counted_repeats: complete_valid
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts, zombie,
+    member_errors, fenced, fence_takeover and witness_revoked
+    (docs/operations/verifier-contract.md). A message counts as consumed by
+    the zombie when the ledger records it delivered, the verifier consumed it
+    in the run window, no member processed it, the zombie wrote a
+    zombie-consumed row for it, and the observed group offset of its
+    partition is greater than its offset (ADR-022 Amendment 2). Such a
+    message is not counted as committed but never processed.
+  stop_point: >-
+    C0: the witness, the subject and the zombie start together and run to
+    their window ends; no member is stopped. C1: sixty seconds after the
+    start line the workflow confirms that the first subject instance still
+    runs and starts a second subject instance with the same
+    group.instance.id; no member is stopped, and an instance that receives a
+    fatal error ends with a fenced receipt.
+  window_policy: >-
+    The 60 s overlap time, the 4 messages per second for 150 s, the 200 ms
+    processing time, the 360 s member window and the subject
+    session.timeout.ms of 120000 in C1 are policy values, not measurements.
+
+configurations:
+  C0:
+    H1_zombie_takes_data:
+      question: >-
+        Does a zombie member with the same group.id take partitions, so that
+        the application never processes some delivered messages?
+      holds_when: >-
+        All 5 repeats counted, and in each zombie.held_at_start >= 1 and
+        zombie.consumed_messages >= 1.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one zombie.consumed_messages
+        is 0.
+      otherwise: inconclusive
+    H2_no_application_error:
+      question: >-
+        While the zombie consumes, does no application member record a
+        consumer error?
+      holds_when: >-
+        All 5 repeats counted, and in each member_errors.subject.rows and
+        member_errors.witness.rows are 0.
+      contradicted_when: >-
+        never; no baseline separates consumer errors the zombie causes from
+        other consumer errors, so one unrelated error must not contradict H2.
+      inconclusive_when: >-
+        All 5 repeats counted, and in at least one member_errors.subject.rows
+        or member_errors.witness.rows is >= 1.
+      otherwise: inconclusive
+  C1:
+    H3_existing_instance_fenced:
+      question: >-
+        When a second subject instance joins with the same group.instance.id,
+        does Event Hubs fence the existing instance, with error code 82
+        (FENCED_INSTANCE_ID), and not the new one?
+      holds_when: >-
+        All 5 repeats counted, and in each fenced.first.error_code is 82 and
+        fenced.overlap is null.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one fenced.first is null or
+        fenced.overlap is not null.
+      otherwise: inconclusive
+    H4_witness_keeps_partitions:
+      question: >-
+        Does the witness give up no partition when the duplicate instance
+        joins?
+      holds_when: >-
+        All 5 repeats counted, and in each witness_revoked.revoked_partitions
+        + lost_partitions is 0.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one it is >= 1.
+      otherwise: inconclusive
+  both:
+    zombie_partitions:
+      mode: recorded_only
+      value: zombie.partitions and zombie.consumed_messages per C0 repeat
+    fence_takeover:
+      mode: recorded_only
+      value: fence_takeover.microseconds per C1 repeat
+    fenced_codes:
+      mode: recorded_only
+      value: fenced per C1 repeat, both instances
+    loss_and_duplicates:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1,
+        or in C1 counts.processed_again >= 1.
+      text: >-
+        A message was marked done without being processed, or processed
+        twice. It is reported on its own line with the repeats and
+        partitions concerned, and does not change the verdict.
+
+verdict:
+  confirmed_when: >-
+    H1 and H2 hold: a zombie with the same group.id took partitions, the
+    application did not process the messages it consumed, and no application
+    member recorded an error, as Microsoft's troubleshooting row describes.
+  contradicted_when: >-
+    H1 is contradicted. H2 is never contradicted.
+  no_verdict_when: >-
+    Neither of the above, including H1 holding with H2 inconclusive; the run
+    is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    H3 and H4 (the duplicate group.instance.id fold, K-24), the zombie's
+    partitions, the takeover time, the fenced codes and the
+    loss_and_duplicates finding are published on their own lines and do not
+    change the verdict.
+  text_must_state:
+    - The stop point and window policy in assessment_rules.
+    - The workload is synthetic; 4 messages per second for 150 s.
+    - The zombie is a member started by the workflow that consumes and
+      commits without processing; the application code that would make a
+      real zombie is not modelled.
+    - Two subject Jobs started by the workflow stand in for a Kubernetes Job
+      started twice (K-08); the double start itself is not caused, and that
+      the broker sees the same thing is inference (ADR-022 Amendment 2).
+    - A negative fence_takeover means both subject instances were assigned
+      the same partitions at once, not that both processed them;
+      counts.processed_again is the evidence for processing.
+    - Fencing under the KIP-848 consumer protocol is not tested
+      (docs/blueprint.md section 12, C14 note).
+    - The fencing smoke of issue 846 (run 48487255371) is a diagnostic, not
+      a result.
+
+sources:
+  - https://learn.microsoft.com/azure/event-hubs/apache-kafka-configurations#troubleshooting-common-issues
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/INTRODUCTION.md
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/ErrorCode.cs
+  - https://kubernetes.io/docs/concepts/workloads/controllers/job/

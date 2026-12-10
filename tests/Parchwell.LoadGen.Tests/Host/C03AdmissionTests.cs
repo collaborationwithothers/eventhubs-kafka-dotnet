@@ -52,6 +52,8 @@ public sealed class C03AdmissionTests
     [InlineData("C02", "C1")]
     [InlineData("C07", "C0")]
     [InlineData("C07", "C1")]
+    [InlineData("C14", "C0")]
+    [InlineData("C14", "C1")]
     public void Given_a_consumer_scenario_with_matching_phase_and_configuration_When_validating_Then_options_and_run_context_accept_it(string scenario, string phase)
     {
         Assert.Null(Record.Exception(HostOptions(scenario, phase, phase).Validate));
@@ -75,6 +77,7 @@ public sealed class C03AdmissionTests
     [InlineData("C02", "C3", "C3")]
     [InlineData("C07", "C0", "C1")]
     [InlineData("C07", "C3", "C3")]
+    [InlineData("C14", "C1", "C0")]
     public void Given_an_unaccepted_pair_When_validating_Then_each_check_keeps_its_failure_name(string scenario, string phase, string configuration)
     {
         Assert.Equal("phase_configuration_pair_invalid", Assert.Throws<InvalidOperationException>(HostOptions(scenario, phase, configuration).Validate).Message);
