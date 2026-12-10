@@ -132,6 +132,12 @@ class PythonLineTests(Repo):
             b"== cr.py lines 3-4 (worktree) ==\n3\tdef b():\n4\t    pass\r\n",
         )
 
+    # B-E3: the range starts at the "@", even when the decorator's expression begins on a later line.
+    def test_parenthesized_decorator(self):
+        self.write("p.py", "class K:\n    @(\n        # why\n        staticmethod\n    )\n    def f():\n        pass\n")
+        self.assertEqual(self.output("p.py", "--list"), "1-7\tK\n2-7\tK.f\n")
+        self.assertEqual(self.output("p.py", "--line", "2").splitlines()[0], "== p.py lines 2-7 (worktree) ==")
+
     # B-E3: a valid file whose syntax tree is deeper than the recursion limit is still listed.
     def test_deeply_nested_file(self):
         self.write("deep.py", "def f():\n    return " + "+".join(["1"] * 2000) + "\n")

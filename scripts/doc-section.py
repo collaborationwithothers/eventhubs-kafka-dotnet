@@ -179,7 +179,7 @@ def markdown_range(args, lines):
     return (headings[index][0], section_end(headings, index, total)), None
 
 
-def python_symbols(text, path):
+def python_symbols(text, lines, path):
     """Return (start, end, dotted name) for every class and function, in source order."""
     try:
         with warnings.catch_warnings():
@@ -195,6 +195,9 @@ def python_symbols(text, path):
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             name = prefix + node.name
             start = min([node.lineno] + [d.lineno for d in node.decorator_list])
+            # A decorator's lineno is its expression's; in "@(" over two lines the "@" is above it.
+            while node.decorator_list and not lines[start - 1].lstrip().startswith("@"):
+                start -= 1
             symbols.append((start, node.end_lineno, name))
             prefix = name + "."
         pending.extend((child, prefix) for child in reversed(list(ast.iter_child_nodes(node))))
@@ -205,8 +208,8 @@ def symbol_row(symbol):
     return f"{symbol[0]}-{symbol[1]}\t{symbol[2]}"
 
 
-def python_range(args, text):
-    symbols = python_symbols(text, args.file)
+def python_range(args, text, lines):
+    symbols = python_symbols(text, lines, args.file)
     if args.list:
         return None, [symbol_row(symbol) for symbol in symbols]
     if args.symbol is not None:
@@ -249,7 +252,7 @@ def render(args):
     elif args.file.endswith(".md"):
         span, listing = markdown_range(args, lines)
     else:
-        span, listing = python_range(args, text)
+        span, listing = python_range(args, text, lines)
     if listing is not None:
         return "".join(row + "\n" for row in listing)
     start, end = span
