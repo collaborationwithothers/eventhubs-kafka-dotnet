@@ -18,6 +18,12 @@ const files = execFileSync('git', ['ls-files', '-z'], {cwd: root, encoding: 'utf
     && !rawEvidence.test(path));
 if (files.length === 0) throw new Error('No tracked Markdown files found');
 
+const fatalScore = value => value ? 0 : value === false ? 1 : 2;
+const reportOrder = (a, b) => (a.line || 0) - (b.line || 0) || (a.column || 0) - (b.column || 0)
+  || fatalScore(a.fatal) - fatalScore(b.fatal)
+  || ['source', 'ruleId', 'reason'].reduce((order, field) =>
+    order || String(a[field] || '').localeCompare(String(b[field] || '')), 0);
+
 engine({
   processor: remark, cwd: root,
   files: files.map(path => new VFile({cwd: root, path: resolve(root, path)})),
@@ -27,8 +33,11 @@ engine({
 }, (error, code, context) => {
   if (error) throw error;
   process.exitCode = code;
-  // One rule and fix pair per distinct rule id, in the order the findings were reported.
-  const ids = new Set(context.files.flatMap(file => file.messages.map(message => message.ruleId)));
+  // One rule and fix pair per distinct rule id, in the order the report shows the
+  // findings: files in scan order, and each file's messages sorted as the reporter
+  // sorts them (vfile-sort 4.0.0 compareMessage), not in the order rules added them.
+  const ids = new Set(context.files.flatMap(file =>
+    [...file.messages].sort(reportOrder).map(message => message.ruleId)));
   for (const id of ids) {
     if (!Object.hasOwn(rulePointers, id)) continue;
     const [path, heading, qualifier, fix] = rulePointers[id];

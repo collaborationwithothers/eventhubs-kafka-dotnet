@@ -59,6 +59,15 @@ test('pointer blocks follow findings', t => {
   ], result.output);
 });
 
+test('pointer blocks follow the report order, not the order rules add findings', t => {
+  const {run} = fixture(t, {'README.md': '# Readme\n\nS999.\n\n[x](#nope)\n\nUse \u201cquotes\u201d.\n'});
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  const rules = result.stdout.split('\n').filter(line => line.startsWith('check-docs: rule '))
+    .map(line => line.split(':')[1].replace(' rule ', ''));
+  assert.deepEqual(rules, ['undefined-id', 'missing-heading', 'punctuation'], result.output);
+});
+
 test('no pointer on a clean scan', t => {
   const {run} = fixture(t, {'README.md': '# Readme\n\n[S1](https://does-not-exist.invalid)\n'});
   const result = run();
