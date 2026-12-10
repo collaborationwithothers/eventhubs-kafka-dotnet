@@ -307,6 +307,10 @@ jobs:
         run: python3 -I -m unittest discover -s scripts/tests -p test_gate_route.py -v
       - name: Test the docs skip gate
         run: python3 -I -m unittest discover -s scripts/tests -p test_docs_skip_gate.py -v
+      - name: Test the section extractor
+        run: python3 -I -m unittest discover -s scripts/tests -p test_doc_section.py -v
+      - name: Test the pin search
+        run: python3 -I -m unittest discover -s scripts/tests -p test_pin_search.py -v
       - name: Install pinned offline tools
         if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         run: |
