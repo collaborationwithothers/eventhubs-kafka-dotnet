@@ -1,5 +1,6 @@
 """Exercise scripts/factory-baseline.py offline with temp git repos and fake gh."""
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -85,6 +86,36 @@ def issue_payload(
     if is_pr:
         data["pull_request"] = {"url": f"https://api.github.com/repos/{REPO}/pulls/{number}"}
     return data
+
+
+def plan_check_comment(comment_id, body):
+    return {
+        "id": comment_id,
+        "user": BOT_USER,
+        "author_association": "MEMBER",
+        "created_at": "2026-12-01T10:50:00Z",
+        "updated_at": "2026-12-01T10:50:00Z",
+        "body": body,
+    }
+
+
+def tree_route(commit):
+    return f"repos/{REPO}/git/trees/{commit}?recursive=1"
+
+
+def blob_route(sha):
+    return f"repos/{REPO}/git/blobs/{sha}"
+
+
+def blob_entry(path, size, sha):
+    return {"path": path, "type": "blob", "size": size, "sha": sha}
+
+
+def blob_payload(data):
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    # GitHub wraps blob content in newlines; encodebytes does too, at a different width.
+    return {"encoding": "base64", "content": base64.encodebytes(data).decode("ascii")}
 
 
 class FactoryBaselineTests(unittest.TestCase):
@@ -431,6 +462,16 @@ class FactoryBaselineTests(unittest.TestCase):
 
     # R5: protect trust filtering, double-count avoidance, label/reaction counting, and E4 plan weight.
     def test_hari_touches_labels_reactions_and_plan_weight(self):
+        self.write_plan_weight_fixture()
+
+        self.clear_calls()
+        code, out, err = self.run_cli("--limit", "3")
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out)
+        self.assert_plan_weight_report(rep)
+        self.assertFalse(any("src/A.cs" in " ".join(argv) for argv in self.calls()))
+
+    def write_plan_weight_fixture(self):
         self.add_pr_merge(1)
         self.add_pr_merge(2)
         self.add_pr_merge(3)
@@ -540,10 +581,7 @@ class FactoryBaselineTests(unittest.TestCase):
         routes[f"repos/{REPO}/contents/items/11/plan.md?ref=abcdef4"] = {"size": 2500}
         self.write_routes(routes)
 
-        self.clear_calls()
-        code, out, err = self.run_cli("--limit", "3")
-        self.assertEqual(code, 0, err)
-        rep = json.loads(out)
+    def assert_plan_weight_report(self, rep):
         prs = {pr["number"]: pr for pr in rep["pull_requests"]}
         issues = {it["number"]: it for it in rep["issues"]}
 
@@ -568,7 +606,6 @@ class FactoryBaselineTests(unittest.TestCase):
         pw = rep["summary"]["plan_weight"]
         self.assertEqual(pw["items_with_plan"], 2)
         self.assertEqual(pw["items_with_unavailable_plan_bytes"], 1)
-        self.assertFalse(any("src/A.cs" in " ".join(argv) for argv in self.calls()))
 
     # R6: protect commit-trailer vendor-split rules ignoring merge and untrailed Hari commits.
     def test_vendor_split(self):
@@ -787,6 +824,258 @@ class FactoryBaselineTests(unittest.TestCase):
         self.assertIn("| count |", out)
         self.assertIn("Codex P0/P1 findings and dispositions", out)
         self.assertIn("label_missing", out)
+        section = out.index("## Plan-check required reading (estimate)")
+        self.assertGreater(section, out.index("## Plan weight (linked items)"))
+        self.assertLess(section, out.index("## Codex P0/P1 findings and dispositions"))
+        self.assertIn(
+            "- Plan checks: `0` (measured `0`, unresolved `0`, unavailable `0`) across `0` items",
+            out,
+        )
+
+    def write_check_fixture(self, checks_by_issue, extra_routes):
+        """One merged PR per issue; checks_by_issue maps issue number to comment bodies."""
+        routes = {}
+        comment_id = 5000
+        for pr_number, (issue, bodies) in enumerate(checks_by_issue.items(), start=1):
+            self.add_pr_merge(pr_number)
+            self.setup_minimal_pr_routes(routes, pr_number, pr_overrides={"head_ref": f"claude/{issue}-a"})
+            routes[f"repos/{REPO}/issues/{issue}"] = issue_payload(issue)
+            routes[f"repos/{REPO}/issues/{issue}/events?per_page=100&page=1"] = []
+            comments = []
+            for body in bodies:
+                comment_id += 1
+                comments.append(plan_check_comment(comment_id, body))
+            routes[f"repos/{REPO}/issues/{issue}/comments?per_page=100&page=1"] = comments
+        routes.update(extra_routes)
+        self.write_routes(routes)
+
+    def run_report(self, limit):
+        self.clear_calls()
+        code, out, err = self.run_cli("--limit", str(limit))
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
+
+    def called_routes(self, fragment):
+        return [argv[2] for argv in self.calls() if fragment in argv[2]]
+
+    def test_plan_check_reading_measured(self):
+        commit = "a" * 40
+        plan_text = (
+            "See AGENTS.md. Edit ./scripts/x.py:12 and /scripts/x.py; read "
+            f"https://github.com/{REPO}/blob/main/docs/a.md#L3, docs/adr/ and missing/file.py."
+        )
+        self.write_check_fixture(
+            {
+                10: [
+                    f"## Plan check\n\nPlan file: `items/10/plan-x.md` at commit `{commit}`",
+                    f"## Plan check\n\nPlan file: `items/10/plan-x.md`\nCommit: `{commit}`",
+                ]
+            },
+            {
+                tree_route(commit): {
+                    "truncated": False,
+                    "tree": [
+                        blob_entry("items/10/plan-x.md", 400, "1" * 40),
+                        blob_entry("AGENTS.md", 1000, "2" * 40),
+                        blob_entry("scripts/x.py", 250, "3" * 40),
+                        blob_entry("docs/a.md", 50, "4" * 40),
+                        {"path": "docs/adr", "type": "tree", "sha": "5" * 40},
+                    ],
+                },
+                blob_route("1" * 40): blob_payload(plan_text),
+            },
+        )
+        rep = self.run_report(1)
+
+        reading = rep["issues"][0]["plan_check_reading"]
+        for record in reading["plan_checks"]:
+            self.assertEqual(record["status"], "measured")
+            self.assertIsNone(record["reason"])
+            self.assertEqual(record["plan_path"], "items/10/plan-x.md")
+            self.assertEqual(record["plan_commit"], commit)
+            self.assertEqual(record["plan_bytes"], 400)
+            self.assertEqual(record["cited_files"], ["AGENTS.md", "docs/a.md", "scripts/x.py"])
+            self.assertEqual(record["cited_files_bytes"], 1300)
+            self.assertEqual(record["required_reading_bytes"], 1700)
+        self.assertEqual([r["comment_id"] for r in reading["plan_checks"]], [5001, 5002])
+        self.assertEqual(reading["plan_check_rounds"], 2)
+        self.assertEqual(reading["measured_checks"], 2)
+        self.assertEqual(reading["required_reading_bytes_total"], 3400)
+        self.assertEqual(len(self.called_routes("/git/trees/")), 1)
+        self.assertEqual(len(self.called_routes("/git/blobs/")), 1)
+        self.assertEqual(
+            rep["summary"]["plan_check_reading"]["required_reading_bytes_per_check"],
+            {"count": 2, "median": 1700.0, "p90": 1700.0, "mean": 1700.0, "min": 1700.0, "max": 1700.0},
+        )
+
+    def test_plan_check_reading_shared_blob(self):
+        commits = ("a" * 40, "b" * 40)
+        tree = {"truncated": False, "tree": [blob_entry("items/10/plan-x.md", 400, "1" * 40)]}
+        self.write_check_fixture(
+            {10: [f"## Plan check\n\n`items/10/plan-x.md` at `{c}`" for c in commits]},
+            {
+                tree_route(commits[0]): tree,
+                tree_route(commits[1]): tree,
+                blob_route("1" * 40): blob_payload("none"),
+            },
+        )
+        rep = self.run_report(1)
+
+        reading = rep["issues"][0]["plan_check_reading"]
+        self.assertEqual(len(self.called_routes("/git/trees/")), 2)
+        self.assertEqual(len(self.called_routes("/git/blobs/")), 1)
+        for record in reading["plan_checks"]:
+            self.assertEqual(record["status"], "measured")
+            self.assertEqual(record["plan_bytes"], 400)
+            self.assertEqual(record["cited_files"], [])
+            self.assertEqual(record["cited_files_bytes"], 0)
+            self.assertEqual(record["required_reading_bytes"], 400)
+        self.assertEqual(reading["required_reading_bytes_total"], 800)
+
+    def test_plan_check_reading_unresolved(self):
+        sha = "c" * 40
+        self.write_check_fixture(
+            {
+                10: [
+                    "## Plan check\n\nBlocking findings: none",
+                    f"## Plan check\n\n`items/10/plan-x.md` at `{'c' * 39}`",
+                    f"## Plan check\n\nCommit: `{sha}`\n`items/10/plan-x.md`",
+                    f"## Plan check\n\n`items/10/plan-x.md`\nBase: `{sha}`",
+                ]
+            },
+            {},
+        )
+        rep = self.run_report(1)
+
+        reading = rep["issues"][0]["plan_check_reading"]
+        self.assertEqual([r["status"] for r in reading["plan_checks"]], ["unresolved"] * 4)
+        self.assertEqual(
+            [r["reason"] for r in reading["plan_checks"]],
+            ["no_plan_file_and_commit_in_check_comment"] * 4,
+        )
+        for record in reading["plan_checks"]:
+            for key in ("plan_path", "plan_commit", "plan_bytes", "cited_files", "cited_files_bytes", "required_reading_bytes"):
+                self.assertIsNone(record[key], key)
+        self.assertEqual(self.called_routes("/git/"), [])
+        self.assertIsNone(reading["required_reading_bytes_total"])
+        self.assertEqual(rep["summary"]["plan_check_reading"]["plan_checks_unresolved"], 4)
+
+    def test_plan_check_reading_unavailable(self):
+        commits = [str(i) * 40 for i in range(1, 7)]
+        path = "items/10/plan-x.md"
+        line_422 = "gh: Invalid object requested. SHA must identify a commit or a tree. (HTTP 422)\n"
+
+        def tree(*entries, truncated=False):
+            return {"truncated": truncated, "tree": list(entries)}
+
+        self.write_check_fixture(
+            {10 + i: [f"## Plan check\n\n`{path}` at `{c}`"] for i, c in enumerate(commits)},
+            {
+                # commits[0] has no route, so the fake gh answers HTTP 404.
+                tree_route(commits[1]): {"__status__": 1, "stderr": line_422},
+                tree_route(commits[2]): tree(blob_entry(path, 4, "a" * 40), truncated=True),
+                tree_route(commits[3]): tree(blob_entry("AGENTS.md", 4, "b" * 40)),
+                tree_route(commits[4]): tree(blob_entry(path, 4, "c" * 40)),
+                tree_route(commits[5]): tree(blob_entry(path, 4, "d" * 40)),
+                blob_route("d" * 40): blob_payload(b"\xff\xfe"),
+            },
+        )
+        rep = self.run_report(6)
+
+        records = [item["plan_check_reading"]["plan_checks"][0] for item in rep["issues"]]
+        self.assertEqual(
+            [r["reason"] for r in records],
+            [
+                "commit_not_found",
+                "commit_not_found",
+                "tree_truncated",
+                "plan_file_not_in_tree",
+                "plan_blob_not_found",
+                "plan_file_not_utf8",
+            ],
+        )
+        for record, commit in zip(records, commits):
+            self.assertEqual(record["status"], "unavailable")
+            self.assertEqual((record["plan_path"], record["plan_commit"]), (path, commit))
+            for key in ("plan_bytes", "cited_files", "cited_files_bytes", "required_reading_bytes"):
+                self.assertIsNone(record[key], key)
+        self.assertEqual(rep["summary"]["plan_check_reading"]["plan_checks_unavailable"], 6)
+
+    def test_plan_check_reading_malformed(self):
+        commit = "a" * 40
+        path = "items/10/plan-x.md"
+        good_tree = {"truncated": False, "tree": [blob_entry(path, 4, "1" * 40)]}
+        good_blob = blob_payload("none")
+        line_422 = "gh: Invalid object requested. SHA must identify a commit or a tree. (HTTP 422)\n"
+        cases = {
+            "size": ({"truncated": False, "tree": [blob_entry(path, "10", "1" * 40)]}, good_blob),
+            "truncated": ({"truncated": "no", "tree": good_tree["tree"]}, good_blob),
+            "encoding": (good_tree, {**good_blob, "encoding": "utf-8"}),
+            "content": (good_tree, {"encoding": "base64", "content": "!!"}),
+            "sha": ({"truncated": False, "tree": [blob_entry(path, 4, "../1")]}, good_blob),
+            "tree 500": ({"__status__": 1, "stderr": "gh: Server Error (HTTP 500)\n"}, good_blob),
+            "blob 422": (good_tree, {"__status__": 1, "stderr": line_422}),
+        }
+        self.write_check_fixture({10: [f"## Plan check\n\n`{path}` at `{commit}`"]}, {})
+        base_routes = json.loads((self.bin_dir / "routes.json").read_text(encoding="utf-8"))
+        for name, (tree, blob) in cases.items():
+            with self.subTest(name):
+                self.write_routes({**base_routes, tree_route(commit): tree, blob_route("1" * 40): blob})
+                code, out, err = self.run_cli("--limit", "1")
+                self.assertEqual(code, 3, err)
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+                self.assertEqual(out, "")
+
+        comments_route = f"repos/{REPO}/issues/10/comments?per_page=100&page=1"
+        for field in ("id", "created_at"):
+            with self.subTest(f"comment without {field}"):
+                comment = dict(base_routes[comments_route][0])
+                del comment[field]
+                self.write_routes({**base_routes, comments_route: [comment]})
+                code, out, err = self.run_cli("--limit", "1")
+                self.assertEqual(code, 3, err)
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+                self.assertEqual(out, "")
+
+    def test_plan_check_reading_keys_additive(self):
+        self.write_plan_weight_fixture()
+        rep = self.run_report(3)
+
+        self.assert_plan_weight_report(rep)
+        self.assertEqual(
+            set(rep),
+            {
+                "schema", "repository", "revision", "requested_limit", "measured_pull_requests",
+                "pull_request_selection_capped", "window", "summary", "pull_requests", "issues",
+            },
+        )
+        self.assertEqual(
+            set(rep["summary"]),
+            {
+                "timing", "hari_touches", "path_classes", "plan_weight", "codex_p0_p1_findings",
+                "post_merge_escapes", "plan_check_reading",
+            },
+        )
+        for item in rep["issues"]:
+            self.assertEqual(
+                set(item),
+                {
+                    "number", "prs", "prs_in_window_count", "issue_state", "issue_created_at",
+                    "issue_closed_at", "latest_pr_merged_at", "item_window_lead_time_hours",
+                    "item_closed_lead_time_hours", "hari_direct_comments",
+                    "decision_or_approval_comments_by_hari", "decision_or_approval_comments_by_bot",
+                    "decision_or_approval_comments_total", "hari_ready_for_agent_labels",
+                    "hari_confirmation_thumbs_up", "total_hari_touches_across_issue_and_prs",
+                    "plan_comments_count", "plan_revisions_recorded", "plan_checks_count",
+                    "plan_files", "plan_file_bytes_total", "plan_file_bytes_unavailable_count",
+                    "plan_check_reading",
+                },
+            )
+            reading = item["plan_check_reading"]
+            self.assertEqual(len(reading["plan_checks"]), item["plan_checks_count"])
+        reading = {item["number"]: item for item in rep["issues"]}[10]["plan_check_reading"]
+        self.assertEqual(len(reading["plan_checks"]), 1)
+        self.assertEqual(reading["plan_checks"][0]["status"], "unresolved")
 
 
 if __name__ == "__main__":
