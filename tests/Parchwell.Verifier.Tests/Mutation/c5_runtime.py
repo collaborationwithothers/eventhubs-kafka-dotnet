@@ -184,7 +184,7 @@ def expected_layout_at_head(head, repository):
         raise ValueError('invalid head SHA')
     try:
         companion = subprocess.check_output(
-            ['git', 'ls-tree', '--name-only', head, '--', COMPANION_WORKFLOW],
+            ['git', 'ls-tree', '--name-only', head, '--', COMPANION_WORKFLOW, COMPANION2_WORKFLOW],
             cwd=repository, text=True, stderr=subprocess.DEVNULL)
         if companion:
             raise ValueError('use c5_campaign.py terminal for coordinated C5 runs')
@@ -328,6 +328,11 @@ REPO = ROOT
 WORKFLOW = '.github/workflows/verifier-c5-mutation.yml'
 COMPANION_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion.yml'
 CAMPAIGN_LIMITS = {WORKFLOW: 178, COMPANION_WORKFLOW: 247}
+# Issue 875: the second companion workflow holds the shards that no longer fit the first companion's matrix. It is
+# absent until a scenario adds shard names beyond that matrix; CAMPAIGN_LIMITS keeps two keys because the checks that
+# compare it at pinned commits compare a two-key dict. GitHub: "A matrix will generate a maximum of 256 jobs per workflow run."
+COMPANION2_WORKFLOW = '.github/workflows/verifier-c5-mutation-companion2.yml'
+COMPANION2_LIMIT = 256
 RUNTIME = 'tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py'
 RUNNER = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 CAMPAIGN_VALIDATOR = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
@@ -339,8 +344,8 @@ PROJECTION_TIMING_PAIR = ('b1c9a96740111676caa0b9e95db90b4ff93f07ff2317710233558
 RUNNER_TIMING_PAIR = ('dcf4ac956fe262a3178d0673071811fef63bf1a357ae42df7ea14629a0af4625',
                       'c147bb8000ef1273609052660e80b20c8da8bf33a77a0df65a94d32a5f7a1c40')
 # Shard jobs never run c5_campaign.py: only the coordinator's aggregate job does, so its bytes cannot change
-# a shard's elapsed time. input_maps records the one reviewed hash pinned below at CAMPAIGN_VALIDATOR_BASE,
-# its measured hash, while the executable runner is as reviewed and neither the companion workflow nor the
+# a shard's elapsed time. input_maps records CAMPAIGN_VALIDATOR_BASE, its measured hash, for either reviewed hash
+# pinned below (CAMPAIGN_VALIDATOR_PIN or CAMPAIGN_VALIDATOR_COMPANION2_PIN), while the executable runner is as reviewed and neither companion workflow nor the
 # coordinator's jobs before its aggregate job mention the validator. Any other tree records the actual hash. Issue 494, plan items/494/plan-c5-failure-causes.md requirement 15.
 # Issue 602 adds the full-suite mode to the runner and both workflows. Default-mode execution is byte-identical
 # to the base commit (test_fast_shard_command_matches_base), and full-suite mode builds the same tests on the same
@@ -365,12 +370,20 @@ EXACT_TIMING_PAIRS = {
 }
 CAMPAIGN_VALIDATOR_PIN = '47ee18cd4ee3d5dd391bd3bdc6070f8a52da462b1ba48dc42c2387082a8cab84'
 CAMPAIGN_VALIDATOR_BASE = '5dd294fcb0b3bb9ff2de8a5df5ac71242e775066a91e444091d382cb3406b46f'
+# Issue 875: the validator that adds the second companion role, reviewed with the coordinator workflow that passes its
+# run to the validator. Both are recorded at their pre-875 hashes by input_maps (execution_workflow and
+# campaign_validator_is_reviewed), so no timing record changes; the raw bytes are admitted only by raw_unchanged.
+CAMPAIGN_VALIDATOR_COMPANION2_PIN = '401cac044f03deff919ba456266e4679c84a28a87055439a8ee6bfa3470aef45'
+COMPANION2_SUPPORT_PINS = {
+    WORKFLOW: ('35ca316b4b016ef79e7433eb38251c1774fe04a3c819b94af07c5f916ef0e68a', '7401bfde649f65dba3ba80e209b32f4851c006d6e6201b2e604d5da9ed6a4e28'),
+    CAMPAIGN_VALIDATOR: ('47ee18cd4ee3d5dd391bd3bdc6070f8a52da462b1ba48dc42c2387082a8cab84', CAMPAIGN_VALIDATOR_COMPANION2_PIN),
+}
 RUNNER_EXECUTION_PIN = '41969e2a3209480d5bdd4dbc2643750417843abd523d07adef323abaa0b9bbe8'
 CONSUMER_RUNNER_EXECUTION_SHA256 = '048fad8071e4512f1e4345fb9c446e37193132607829ad83293470d686e52758'
 CONSUMER_S2 = 'fccd38839c7dfe6c9b5e17859f327a751f16e02a'
 CONSUMER_S3 = '23570363b49c92dffb881f2e486ad516d19155e1'
 CONSUMER_S4 = 'db5e87e7546d6874f0234c2ed0ad6e72c79b73fa'
-NON_RENEWABLE = {RUNNER, WORKFLOW, COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR, PROJECTION,
+NON_RENEWABLE = {RUNNER, WORKFLOW, COMPANION_WORKFLOW, COMPANION2_WORKFLOW, CAMPAIGN_VALIDATOR, PROJECTION,
                  'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json', '.config/dotnet-tools.json'}
 EXCLUDED = ('Component/', 'Support/ComponentEvidenceBuilder.cs', 'Host/VerifyRunHandlerTests.cs',
             'Host/VerifierHostTests.cs', 'Host/B10AbruptRejectionTests.cs')
@@ -423,8 +436,68 @@ def outside_matrix(data):
     return text[:start] + text[end:]
 
 
+# Issue 875: the exact text the coordinator gains to pass the second companion run to the campaign validator. The
+# coordinator's shard jobs never read it, so execution_workflow removes it and records the coordinator at its pre-875 hash.
+COMPANION2_INPUTS = (
+    "      companion2_run_id:\n"
+    "        description: Second companion workflow run ID on the same main commit\n"
+    "        required: false\n"
+    "        type: string\n"
+    "        default: ''\n"
+    "      companion2_run_attempt:\n"
+    "        description: Second companion workflow attempt number\n"
+    "        required: false\n"
+    "        type: string\n"
+    "        default: ''\n"
+)
+COMPANION2_PREPARE_OLD = (
+    "          C5_COMPANION_ATTEMPT: ${{ inputs.companion_run_attempt }}\n"
+    "          C5_CAMPAIGN: ${{ runner.temp }}/c5-campaign.json\n"
+    "        run: |\n"
+    "          python3 tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py prepare \\\n"
+    "            --repository \"$GITHUB_REPOSITORY\" --commit \"$GITHUB_SHA\" \\\n"
+    "            --coordinator-run-id \"$GITHUB_RUN_ID\" --coordinator-attempt \"$GITHUB_RUN_ATTEMPT\" \\\n"
+    "            --companion-run-id \"$C5_COMPANION_ID\" --companion-attempt \"$C5_COMPANION_ATTEMPT\" \\\n"
+    "            --output \"$C5_CAMPAIGN\"\n"
+)
+COMPANION2_PREPARE_NEW = (
+    "          C5_COMPANION_ATTEMPT: ${{ inputs.companion_run_attempt }}\n"
+    "          C5_COMPANION2_ID: ${{ inputs.companion2_run_id }}\n"
+    "          C5_COMPANION2_ATTEMPT: ${{ inputs.companion2_run_attempt }}\n"
+    "          C5_CAMPAIGN: ${{ runner.temp }}/c5-campaign.json\n"
+    "        run: |\n"
+    "          companion2=()\n"
+    "          if [ -n \"$C5_COMPANION2_ID\" ]; then\n"
+    "            companion2=(--companion2-run-id \"$C5_COMPANION2_ID\" --companion2-attempt \"$C5_COMPANION2_ATTEMPT\")\n"
+    "          fi\n"
+    "          python3 tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py prepare \\\n"
+    "            --repository \"$GITHUB_REPOSITORY\" --commit \"$GITHUB_SHA\" \\\n"
+    "            --coordinator-run-id \"$GITHUB_RUN_ID\" --coordinator-attempt \"$GITHUB_RUN_ATTEMPT\" \\\n"
+    "            --companion-run-id \"$C5_COMPANION_ID\" --companion-attempt \"$C5_COMPANION_ATTEMPT\" \\\n"
+    "            \"${companion2[@]}\" \\\n"
+    "            --output \"$C5_CAMPAIGN\"\n"
+)
+
+
+def companion2_template_matches(companion, companion2):
+    """True when companion2 is the companion workflow with its own name line and its own non-empty matrix rows."""
+    first, second = b'name: C5 verifier mutation companion\n', b'name: C5 verifier mutation companion 2\n'
+    try:
+        if not companion.startswith(first) or not companion2.startswith(second):
+            return False
+        rows = workflow_matrix(companion2)
+        return (0 < len(rows) <= COMPANION2_LIMIT
+                and outside_matrix(companion)[len(first):] == outside_matrix(companion2)[len(second):])
+    except ValueError:
+        return False
+
+
 def execution_workflow(data):
     worker, aggregate_header, aggregate = outside_matrix(data).partition('\n  aggregate:\n')
+    # Both reviewed changes must be present exactly; a head with only one of them keeps its own hash.
+    if COMPANION2_INPUTS in worker and COMPANION2_PREPARE_NEW in aggregate:
+        worker = worker.replace(COMPANION2_INPUTS, '', 1)
+        aggregate = aggregate.replace(COMPANION2_PREPARE_NEW, COMPANION2_PREPARE_OLD, 1)
     # Preserve the timing fingerprint for the exact reviewed companion transport changes.
     step = ("      - name: Download companion shard evidence\n"
             "        if: always() && steps.campaign.outputs.run-id != ''\n")
@@ -498,6 +571,10 @@ def campaign_limits_at(ref):
     return {WORKFLOW: limits['WORKFLOW'], COMPANION_WORKFLOW: limits['COMPANION_WORKFLOW']}
 
 
+def has_companion2(ref):
+    return bool(git('ls-tree', '--name-only', ref, '--', COMPANION2_WORKFLOW).strip())
+
+
 def workflow_layout(ref, paired, limits=None):
     coordinator = workflow_matrix(blob(ref, WORKFLOW))
     if not paired:
@@ -509,7 +586,13 @@ def workflow_layout(ref, paired, limits=None):
             or len(coordinator) > limits[WORKFLOW]
             or len(companion) > limits[COMPANION_WORKFLOW]):
         raise ValueError('overlapping or oversized C5 campaign matrices')
-    return coordinator | companion
+    if not has_companion2(ref):
+        return coordinator | companion
+    companion2 = workflow_matrix(blob(ref, COMPANION2_WORKFLOW))
+    if (not companion2 or len(companion2) > COMPANION2_LIMIT or companion2.keys() & (coordinator.keys() | companion.keys())
+            or not companion2_template_matches(blob(ref, COMPANION_WORKFLOW), blob(ref, COMPANION2_WORKFLOW))):
+        raise ValueError('overlapping or oversized C5 campaign matrices')
+    return coordinator | companion | companion2
 
 
 def project_closure(ref, names):
@@ -565,6 +648,17 @@ def project_closure(ref, names):
     return projects, extra
 
 
+def raw_unchanged(path, *refs):
+    """True when every ref carries the same bytes of path, or the earlier refs carry the pre-875 bytes and the last ref
+    carries the bytes that issue 875 reviewed (COMPANION2_SUPPORT_PINS). No other difference is admitted."""
+    blobs = [blob(ref, path) for ref in refs]
+    if len(set(blobs)) == 1:
+        return True
+    pin = COMPANION2_SUPPORT_PINS.get(path)
+    sums = [digest(data) for data in blobs]
+    return pin is not None and sums[-1] == pin[1] and all(value == pin[0] for value in sums[:-1])
+
+
 def input_maps(ref, declared_targets=None):
     names = files(ref)
     projects, extra = project_closure(ref, names)
@@ -576,6 +670,8 @@ def input_maps(ref, declared_targets=None):
         'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'}
     if COMPANION_WORKFLOW in names:
         selected.update((COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR))
+    if COMPANION2_WORKFLOW in names:
+        selected.add(COMPANION2_WORKFLOW)
     ancestors = {str(parent) for project in projects for parent in PurePosixPath(project).parents}
     selected.update(p for p in names if (PurePosixPath(p).name in ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props') and str(PurePosixPath(p).parent) in ancestors) or re.fullmatch(r'(?:NuGet\.[Cc]onfig|global\.json|.*?/packages\.lock\.json)', p))
     selected.update(p for p in names if re.fullmatch(r'scenarios/profiles/[^/]+\.yaml', p))
@@ -604,7 +700,7 @@ def input_maps(ref, declared_targets=None):
                 raise ValueError('unsupported build inclusion')
         if p == RUNNER:
             data = execution_runner(data)
-        elif p in CAMPAIGN_LIMITS:
+        elif p in CAMPAIGN_LIMITS or p == COMPANION2_WORKFLOW:
             data = execution_workflow(data)
         result[p] = digest(data)
     if campaign_validator_is_reviewed(ref, result):
@@ -623,11 +719,14 @@ def campaign_validator_is_reviewed(ref, result):
                         *((C04_RUNNER_EXECUTION_SHA256,) if C04_RUNNER_EXECUTION_SHA256 else ()),
                         *((C02_RUNNER_EXECUTION_SHA256,) if C02_RUNNER_EXECUTION_SHA256 else ()),
                         *((C07_RUNNER_EXECUTION_SHA256,) if C07_RUNNER_EXECUTION_SHA256 else ()))
-    if result.get(CAMPAIGN_VALIDATOR) != CAMPAIGN_VALIDATOR_PIN or result.get(RUNNER) not in reviewed_runners:
+    if (result.get(CAMPAIGN_VALIDATOR) not in (CAMPAIGN_VALIDATOR_PIN, CAMPAIGN_VALIDATOR_COMPANION2_PIN)
+            or result.get(RUNNER) not in reviewed_runners):
         return False
     companion = blob(ref, COMPANION_WORKFLOW).decode('utf-8')
     coordinator = blob(ref, WORKFLOW).decode('utf-8').partition('\n  aggregate:\n')[0]
-    return 'c5_campaign' not in companion and 'c5_campaign' not in coordinator
+    # A second companion's shard jobs must not run the validator either.
+    companion2 = blob(ref, COMPANION2_WORKFLOW).decode('utf-8') if COMPANION2_WORKFLOW in result else ''
+    return 'c5_campaign' not in companion and 'c5_campaign' not in coordinator and 'c5_campaign' not in companion2
 
 
 # The initial live-qualification pilot's only approved incomplete native inventories.
@@ -2919,7 +3018,8 @@ def c07_measurement_layout(head):
     input other than the runner is byte-equal at C02_S, C07_S and the head; the runner is byte-equal at C07_S and the
     head and is the one transition c07_runner_transition admits; the head's target sources and matrices equal those
     at C07_S; the coordinator workflow, the campaign validator and the runtime launcher are byte-equal at C02_S, C07_S
-    and the head. The companion workflow and its campaign limit differ from those at C02_S only as c07_companion_admitted
+    and the head, except that raw_unchanged also admits the bytes of issue 875 (COMPANION2_SUPPORT_PINS) at the head
+    when C02_S and C07_S carry the base bytes. The companion workflow and its campaign limit differ from those at C02_S only as c07_companion_admitted
     admits (3D.7 K4). Every physical shard outside the two targets keeps its name and descriptor. The two targets keep
     every shard name they have at C02_S, each descriptor following its source, and may add the shard names that the
     runner at C07_S generates from the cuts and cohorts c07_runner_transition admits. No other name, cut, companion row
@@ -2937,7 +3037,7 @@ def c07_measurement_layout(head):
         if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
             return None
         for path in C04_UNCHANGED_FILES:
-            if len({blob(ref, path) for ref in (C02_S, C07_S, head)}) != 1:
+            if not raw_unchanged(path, C02_S, C07_S, head):
                 return None
         if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C02_S, C07_S, head)}) != 1:
             return None
@@ -4037,12 +4137,12 @@ def additive_bridge(head, entry):
                 and all(new['TARGETS'][k] == value for k, value in old.TARGETS.items())
                 and {k: v for k, v in new['PRIMARY_CUTS'].items() if k not in keys} == old.PRIMARY_CUTS
                 and config_matches
-                and blob(head, WORKFLOW) == blob(prior, WORKFLOW)
+                and raw_unchanged(WORKFLOW, prior, head)
                 and list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *added]
                 and CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
                                        COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(added)}
                 and runner_matches
-                and blob(head, CAMPAIGN_VALIDATOR) == blob(prior, CAMPAIGN_VALIDATOR)
+                and raw_unchanged(CAMPAIGN_VALIDATOR, prior, head)
                 and outside_matrix(companion) == outside_matrix(old_companion))
             return AdditiveBridge(paths, citations, proof, config_matches, layout_matches, consumer_runner_matches,
                                   entry == CONSUMER_BRIDGE and c06_descends(head),
@@ -4206,6 +4306,13 @@ def retained_additive_errors(bridge, config, shared, targets, path, shard, item)
     return reasons | provenance_errors(context, shared, targets, path, additive=(bridge, previous, binding))
 
 
+def matrix_limit(shared, paired):
+    """The most shard names a layout may hold: the sum of the paired workflows' limits, or 256 for a single run."""
+    if not paired:
+        return 256
+    return sum(CAMPAIGN_LIMITS.values()) + (COMPANION2_LIMIT if COMPANION2_WORKFLOW in shared else 0)
+
+
 def validate(config, shared, targets, source, matrix, head=None):
     reasons = set()
     entry = active_additive_bridge(head)
@@ -4239,7 +4346,7 @@ def validate(config, shared, targets, source, matrix, head=None):
     if config['shared_inputs'] != shared:
         reasons.add('stale_inputs')
     paired = COMPANION_WORKFLOW in shared and head is not None
-    limit = sum(CAMPAIGN_LIMITS.values()) if paired else 256
+    limit = matrix_limit(shared, paired)
     if len(matrix) > limit or len(workflow.SHARDS) > limit:
         reasons.add('matrix_over_capacity')
     if paired and matrix != workflow_layout(head, paired=True):
