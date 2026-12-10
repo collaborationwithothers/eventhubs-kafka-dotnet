@@ -1669,9 +1669,9 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         route.assert_called_once_with()
         repeats.run.assert_called_once_with()
 
-    def prepare_consumer_values(self, selected):
+    def prepare_consumer_values(self, selected, phase_name='C0'):
         os.environ['PARCHWELL_SCENARIO'] = selected
-        self.prepare('C0')
+        self.prepare(phase_name)
         state = json.loads((self.private / 'phase.json').read_text())
         state['images']['enrichment'] = {'digest': BATCH_DIGESTS['enrichment'],
                                          'reference': 'parchwellacr.azurecr.io/parchwell/enrichment@' + BATCH_DIGESTS['enrichment']}
@@ -1682,7 +1682,7 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
 
     # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job, and c06-run 3C.1 for the C06 verify Job
     def test_consumer_values_carry_no_consumer_subject_keys(self):
-        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02', 'C07'):
+        for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02', 'C07', 'C14'):
             for mode in ('start-line', 'loadgen', 'verify'):
                 with self.subTest(scenario=selected, mode=mode):
                     self.prepare_consumer_values(selected)
@@ -1743,6 +1743,44 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                     self.write_overlap_start(document)
                 with self.assertRaises(phase.Failure):
                     phase.Phase().values('verify', 1)
+
+    # Plan c14-run 3C.2 V2 and test T3-6: the C14 phase C1 verify Job carries the overlap pair from a written file, as C07's does, and no stop pair
+    def test_c14_c1_verify_values_carry_the_overlap_start(self):
+        self.prepare_consumer_values('C14', 'C1')
+        cases = (({'confirmed': True, 'apply_started_at': '2026-11-28T10:01:40.1230000Z', 'scheduled_at': '2026-11-28T10:01:40.0000000Z'},
+                  'true', '2026-11-28T10:01:40.1230000Z'),
+                 ({'confirmed': False, 'apply_started_at': None, 'scheduled_at': '2026-11-28T10:01:40.0000000Z'}, 'false', '2026-11-28T10:01:40.0000000Z'))
+        for document, confirmed, started in cases:
+            with self.subTest(confirmed=confirmed):
+                self.write_overlap_start(document)
+                runtime = phase.Phase().values('verify', 1)['runtime']
+                self.assertEqual({'consumer_overlap_confirmed': confirmed, 'consumer_overlap_started_utc': started},
+                                 {key: value for key, value in runtime.items() if key.startswith('consumer_overlap')})
+                self.assertEqual([], [key for key in runtime if key.startswith('consumer_subject')])
+        for mode in ('start-line', 'loadgen'):
+            self.assertEqual([], [key for key in phase.Phase().values(mode, 1)['runtime'] if key.startswith('consumer_overlap')])
+
+    def test_c14_c1_unreadable_overlap_evidence_fails_the_verify_render(self):
+        self.prepare_consumer_values('C14', 'C1')
+        for label, document in (('missing', None), ('not json', 'not json'), ('confirmed not boolean', {'confirmed': 'true', 'apply_started_at': 'x', 'scheduled_at': 'x'}),
+                                ('no time', {'confirmed': False, 'apply_started_at': None, 'scheduled_at': None})):
+            with self.subTest(label):
+                directory = self.artifacts / phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), 'consumer-subject', 1)
+                (directory / 'overlap-start.json').unlink(missing_ok=True)
+                if document is not None:
+                    self.write_overlap_start(document)
+                with self.assertRaises(phase.Failure) as caught:
+                    phase.Phase().values('verify', 1)
+                self.assertIn('C14 overlap evidence', str(caught.exception))
+                with self.mocked():
+                    instance = phase.Phase()
+                    self.assertIsNone(instance.render('verify', 1))
+                    self.assertEqual(1, instance.render_code)
+
+    def test_c14_c0_verify_values_carry_no_overlap_pair(self):
+        self.prepare_consumer_values('C14', 'C0')
+        runtime = phase.Phase().values('verify', 1)['runtime']
+        self.assertEqual([], [key for key in runtime if key.startswith('consumer_overlap') or key.startswith('consumer_subject')])
 
     # Plan c18-verifier V13
     def test_c18_verify_values_carry_the_subject_stop(self):
