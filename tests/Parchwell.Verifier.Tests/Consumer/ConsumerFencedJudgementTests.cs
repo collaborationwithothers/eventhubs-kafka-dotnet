@@ -20,7 +20,7 @@ public sealed class ConsumerFencedJudgementTests
     private static DateTimeOffset At(double milliseconds) => T.AddTicks((long)(milliseconds * TimeSpan.TicksPerMillisecond));
     private static readonly int[] All = [.. Enumerable.Range(0, 16)];
     private static readonly string[] CompleteKeys = ["schema_version", "status", "reasons", "group_id", "kill_count", "members", "offset_read", "partitions", "diagnostics",
-        "counts", "member_errors", "zombie", "fenced", "fence_takeover", "witness_revoked"];
+        "counts", "zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
 
     internal static Dictionary<string, string> Settings() => new(ConsumerZombieJudgementTests.Baseline(), StringComparer.Ordinal) { ["group.instance.id"] = "c14-subject" };
     internal static ConsumerRow Part(string member, string kind, int[] partitions, DateTimeOffset time) => new("partition_event", member, 0, time, Event: kind, Partitions: partitions);
@@ -349,5 +349,32 @@ public sealed class ConsumerFencedJudgementTests
         ConsumerJudgementRequest request = Build();
         request = request with { Snapshot = request.Snapshot! with { Members = [new("subject", "subject", 0, 0), new("witness", "witness", 0, 0), new("overlap", "subject", 0, 0)] } };
         Assert.Equal(["consumer_start_assignment_invalid"], Reasons(Judge(request)));
+    }
+
+    // Review finding: the first instance held nothing at its first fatal row, so every row of the witness or the overlap instance at or after the registration holds that empty set.
+    [Fact]
+    public void Given_FirstInstanceHoldingNothingAtItsFatalRow_When_Judged_Then_TheEarliestAssignedRowAfterTheRegistrationGivesTheTime() =>
+        Assert.Equal(-2058000, Microseconds(Judge(Build(first: [F.Assigned("subject", 0, All), Part("subject", "revoked", All, At(-5000)), F.Commit("subject", 110), Fatal("subject")]))));
+
+    [Fact]
+    public void Given_ZombieConsumedRowAfterTheFatalRow_When_Judged_Then_BothC14ReasonsAreReported() =>
+        Assert.Equal(["consumer_fenced_receipt_invalid", "consumer_zombie_invalid"],
+            Reasons(Judge(Build(first: [F.Assigned("subject", 0, All), F.Commit("subject", 110), Fatal("subject"), ConsumerZombieJudgementTests.Consumed("subject", 100)]))));
+
+    // Review finding: what the judgement writes is what J3 reads.
+    [Fact]
+    public void Given_JudgedC1Block_When_ReadByJ3_Then_ItPasses() =>
+        Assert.NotNull(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(Judge(Build()), F.Group, "C14"));
+
+    [Fact]
+    public void Given_JudgedC0Block_When_ReadByJ3_Then_ItPasses() =>
+        Assert.NotNull(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(ConsumerZombieJudgementTests.Judge(ConsumerZombieJudgementTests.Build()), F.Group, "C14"));
+
+    [Fact]
+    public void Given_JudgedC1BlockWithTheFiveKeysOutOfOrder_When_ReadByJ3_Then_ItFails()
+    {
+        System.Text.Json.Nodes.JsonObject block = System.Text.Json.Nodes.JsonNode.Parse(Judge(Build()).GetRawText())!.AsObject();
+        System.Text.Json.Nodes.JsonNode? zombie = block["zombie"]; block.Remove("zombie"); block["zombie"] = zombie;
+        Assert.Null(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(System.Text.Json.JsonDocument.Parse(block.ToJsonString()).RootElement, F.Group, "C14"));
     }
 }

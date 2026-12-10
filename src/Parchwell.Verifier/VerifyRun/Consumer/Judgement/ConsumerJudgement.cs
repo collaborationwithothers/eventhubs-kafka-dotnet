@@ -86,7 +86,7 @@ internal static class ConsumerJudgement
                 }
                 if(request.Plan.SlowMessageMode is not null&&(members.Where(m=>m.Registration!.Role=="subject").Sum(m=>m.Rows.Count(r=>r.Kind=="processed"&&r.Slow))!=1||
                     members.Where(m=>m.Registration!.Role=="witness").Any(m=>m.Rows.Any(r=>r.Kind=="processed"&&r.Slow))))invalid.Add("consumer_slow_message_invalid");
-                // The start snapshot holds the witness and the first instance only.
+                // The start snapshot holds the witness and the first instance only; in C14 C0 it holds the zombie too, which takes part in "Start order" (three members).
                 IReadOnlyList<ConsumerMember> startMembers=severalSubjects?first is null?[]:members.Where(m=>m.Registration!.Role=="witness"||ReferenceEquals(m,first)).ToArray()
                     :!twoSubjects?members:first is null?[]:members.Where(m=>!ReferenceEquals(m,successor)).ToArray();
                 if(!ValidStart(request,startMembers,zombieScenario?3:2)||instanceOrderTied)invalid.Add("consumer_start_assignment_invalid");

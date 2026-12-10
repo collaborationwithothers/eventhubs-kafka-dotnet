@@ -15,7 +15,7 @@ namespace Parchwell.Verifier.Tests.Consumer;
 public sealed class ConsumerZombieJudgementTests
 {
     private static readonly string[] CompleteKeys = ["schema_version", "status", "reasons", "group_id", "kill_count", "members", "offset_read", "partitions", "diagnostics",
-        "counts", "member_errors", "zombie", "fenced", "fence_takeover", "witness_revoked"];
+        "counts", "zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
 
     internal static Dictionary<string, string> Baseline() => new(StringComparer.Ordinal)
     {

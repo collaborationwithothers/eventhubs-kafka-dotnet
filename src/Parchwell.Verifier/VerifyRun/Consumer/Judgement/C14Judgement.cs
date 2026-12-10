@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Parchwell.Verifier.Common.Consumer;
+using Parchwell.Verifier.Judge;
 using Parchwell.Verifier.VerifyRun.Consumer.Offsets;
 
 namespace Parchwell.Verifier.VerifyRun.Consumer.Judgement;
@@ -73,7 +75,6 @@ internal static class C14Judgement
             errors["zombie"] = MemberErrors(zombie);
             long snapshotRow = request.Snapshot!.Members.Single(s => s.InstanceId == zombie.Registration!.InstanceId).FirstReadLastRowSequence;
             ConsumerRow[] consumed = zombie.Rows.Where(r => r.Kind == "zombie_consumed").ToArray();
-            block["member_errors"] = errors;
             block["zombie"] = new
             {
                 HeldAtStart = (long)ConsumerJudgement.Held(zombie, snapshotRow, cooperative).Count,
@@ -81,6 +82,7 @@ internal static class C14Judgement
                 ConsumedRows = (long)consumed.Length,
                 ConsumedMessages = zombieMessages
             };
+            block["member_errors"] = errors;
             block["fenced"] = null;
             block["fence_takeover"] = null;
             block["witness_revoked"] = null;
@@ -89,8 +91,8 @@ internal static class C14Judgement
         errors["subject"] = MemberErrors(first);
         errors["witness"] = MemberErrors(witness);
         errors["overlap"] = MemberErrors(overlap!);
-        block["member_errors"] = errors;
         block["zombie"] = null;
+        block["member_errors"] = errors;
         block["fenced"] = new { First = Fenced(first), Overlap = Fenced(overlap!) };
         block["fence_takeover"] = FenceTakeover(first, overlap!, witness, cooperative);
         // The overlap instance's registration is written on its node before it constructs its consumer (ADR-022 "Registration"), so it starts the window. The window ends before B, the earliest registration
@@ -132,4 +134,50 @@ internal static class C14Judgement
         return Unavailable("no_reassignment");
         static object Unavailable(string reason) => new { Microseconds = (long?)null, UnavailableReason = (string?)reason };
     }
+
+    /// <summary>
+    /// The five keys of C14 (plan c14-run 3D.3). A block is C0 when <c>zombie</c> is an object, and then <c>fenced</c>, <c>fence_takeover</c> and <c>witness_revoked</c> are null and <c>member_errors</c> names the
+    /// subject, the witness and the zombie; otherwise it is C1, <c>zombie</c> is null, those three keys are objects and <c>member_errors</c> names the subject, the witness and the overlap instance.
+    /// </summary>
+    internal static bool ValidKeys(JsonElement e, string[] names)
+    {
+        // The five keys follow each other in the order of `names`, whatever else the block holds between them (R4-5).
+        if (!e.EnumerateObject().Select(property => property.Name).Where(names.Contains).SequenceEqual(names)) return false;
+        JsonElement zombie = e.GetProperty("zombie"), errors = e.GetProperty("member_errors"), fenced = e.GetProperty("fenced"), takeover = e.GetProperty("fence_takeover"), revoked = e.GetProperty("witness_revoked");
+        bool zombieBlock = zombie.ValueKind != JsonValueKind.Null;
+        if (!ConsumerEvidenceRules.HasExactly(errors, ["subject", "witness", zombieBlock ? "zombie" : "overlap"]) || !errors.EnumerateObject().All(member => ValidMemberErrors(member.Value))) return false;
+        if (zombieBlock)
+        {
+            if (!ConsumerEvidenceRules.HasExactly(zombie, ["held_at_start", "partitions", "consumed_rows", "consumed_messages"]) || !ConsumerEvidenceRules.NonnegativeCount(zombie.GetProperty("held_at_start")) ||
+                !ConsumerEvidenceRules.TryReadPartitions(zombie.GetProperty("partitions"), out _) || !ConsumerEvidenceRules.NonnegativeCount(zombie.GetProperty("consumed_rows")) || !ConsumerEvidenceRules.NonnegativeCount(zombie.GetProperty("consumed_messages"))) return false;
+            return fenced.ValueKind == JsonValueKind.Null && takeover.ValueKind == JsonValueKind.Null && revoked.ValueKind == JsonValueKind.Null;
+        }
+        if (!ConsumerEvidenceRules.HasExactly(fenced, ["first", "overlap"]) || !ValidFencedInstance(fenced.GetProperty("first")) || !ValidFencedInstance(fenced.GetProperty("overlap"))) return false;
+        if (!ConsumerEvidenceRules.HasExactly(takeover, ["microseconds", "unavailable_reason"])) return false;
+        JsonElement microseconds = takeover.GetProperty("microseconds"), reason = takeover.GetProperty("unavailable_reason");
+        if ((microseconds.ValueKind != JsonValueKind.Null) == (reason.ValueKind != JsonValueKind.Null)) return false;
+        if (microseconds.ValueKind != JsonValueKind.Null ? microseconds.ValueKind != JsonValueKind.Number || !microseconds.TryGetInt64(out _) :
+            reason.ValueKind != JsonValueKind.String || reason.GetString() is not ("not_fenced" or "different_nodes" or "no_reassignment")) return false;
+        // The time is unavailable as "not_fenced" exactly when the first instance has no fenced receipt.
+        if ((fenced.GetProperty("first").ValueKind == JsonValueKind.Null) != (reason.ValueKind == JsonValueKind.String && reason.GetString() == "not_fenced")) return false;
+        return ConsumerEvidenceRules.ValidRevokedCounts(revoked);
+    }
+
+    private static bool ValidMemberErrors(JsonElement e)
+    {
+        if (!ConsumerEvidenceRules.HasExactly(e, ["rows", "fatal_rows", "codes"]) || !ConsumerEvidenceRules.NonnegativeCount(e.GetProperty("rows")) || !ConsumerEvidenceRules.NonnegativeCount(e.GetProperty("fatal_rows"))) return false;
+        JsonElement codes = e.GetProperty("codes");
+        if (codes.ValueKind != JsonValueKind.Array) return false;
+        long? previous = null;
+        foreach (JsonElement code in codes.EnumerateArray())
+        {
+            if (code.ValueKind != JsonValueKind.Number || !code.TryGetInt64(out long value) || previous.HasValue && value <= previous) return false;
+            previous = value;
+        }
+        return true;
+    }
+
+    private static bool ValidFencedInstance(JsonElement e) =>
+        e.ValueKind == JsonValueKind.Null || ConsumerEvidenceRules.HasExactly(e, ["error_code", "fatal_utc"]) && e.GetProperty("error_code").ValueKind == JsonValueKind.Number &&
+        e.GetProperty("error_code").TryGetInt64(out _) && e.GetProperty("fatal_utc").ValueKind == JsonValueKind.String && ConsumerEvidenceRules.NullOrTimestamp(e.GetProperty("fatal_utc"));
 }
