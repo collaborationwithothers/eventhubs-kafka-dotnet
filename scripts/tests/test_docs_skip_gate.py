@@ -288,7 +288,8 @@ class DocsSkipGateTests(unittest.TestCase):
         for step in ("Install pinned offline tools", "Test the Codex review gate"):
             self.assertIn("needs.scope-gate.outputs.docs_only != 'true'", self.step(dotnet, step))
         self.assertEqual(self.next_step(dotnet, "Test the mutation test runner"), "Test the factory baseline script")
-        self.assertEqual(self.next_step(dotnet, "Test the factory baseline script"), "Require passing scope gate")
+        self.assertEqual(self.next_step(dotnet, "Test the factory baseline script"), "Test the cold-review record script")
+        self.assertEqual(self.next_step(dotnet, "Test the cold-review record script"), "Require passing scope gate")
         self.assertEqual(self.next_step(dotnet, "Require passing scope gate"), "Report docs-only verification skip")
         self.assertIn("needs.scope-gate.result != 'success'", self.step(dotnet, "Require passing scope gate"))
         self.assertIn("needs.scope-gate.outputs.docs_only == 'true'", self.step(dotnet, "Report docs-only verification skip"))
