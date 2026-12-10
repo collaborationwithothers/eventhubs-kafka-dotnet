@@ -30,6 +30,7 @@ Apply docs/agents/factory.md "Outcome responsibility" to this role.
 | `scenarios/`, `results/` | AGENTS.md verdict integrity; every ADR in `docs/adr/` |
 | `.github/workflows/` | AGENTS.md safety rules 8 and 9; every ADR in `docs/adr/` |
 | `charts/`, `infra/scripts/`, `scripts/` | every ADR in `docs/adr/` |
+| a deterministic check: a `scripts/*.py` or `scripts/*.mjs` script that a workflow or a hook runs, a .NET analyzer setting or rule, or a test under `tests/Parchwell.ArchitectureTests/` | "Prose retirement" below |
 | `docs/adr/` | each changed ADR file; the ADR index in docs/blueprint.md section 4 |
 | a file that a rule elsewhere in the repository cites by name | the citing rule |
 
@@ -44,6 +45,16 @@ Build this set when the review scope touches a file under `AGENTS.md`, `CLAUDE.m
 The headings of a touched section are its `## ` heading and the `### ` heading of each subsection that holds a line the diff adds, removes or changes, each taken on the comparison revision and on the reviewed revision. Each heading gives two search keys: the heading cut before the first ` (` and written in double quotes, such as `"Item lifecycle"` or `"Merge rule"`; and the cut heading as a link anchor: `#`, then the cut heading in lower case with each space replaced by `-` and every character other than a letter, digit or `-` removed, such as `#item-lifecycle` or `#deferred-work-in-plans`. A touched line in AGENTS.md "Hard safety rules" adds the key `safety rule`, searched without regard to case: add `-i` to the `git grep` command for that key. A touched line in docs/agents/pull-requests.md "Rules" adds the key `"Before opening a pull request"`, because those rules are cited by the AGENTS.md section that holds their numbers. A key is a fixed string, so it also matches longer text, such as `#rules` inside `#ruleset`; keep such a match, which only adds reads. A preamble has no search key. The search keys of a touched file read in full are its path from the repository root and, for a skill or agent definition, its name: the skill's directory name or the agent file's name without its extension, such as `plan-check`.
 
 Apply items 2 and 3 once, to the touched sections and files only, not to the sections they bring in. When a touched section cannot be located, read that file in full. When a search cannot be run or fails, read docs/agents/factory.md and its split role files under docs/agents/ (`factory-planning.md`, `factory-implementation.md`, `factory-control.md`, `factory-scenarios.md`, `factory-stacked.md`, `factory-merge-autonomy.md`, `factory-edge-cases.md`, `merge-procedure.md`) in full and say so in the report. Rubric row 1 and the row for a file that a rule elsewhere cites by name still apply.
+
+## Prose retirement
+
+Apply this section when the review scope adds or widens a deterministic check: a new check, or a change after which a check rejects an input that it accepted at the comparison revision. A change that only edits a check's messages, or narrows what it rejects, does not widen it. Basis: [#826 decision 7580792334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7580792334) point 6.
+
+1. Owning rule. For each such check, the owning rule is the section that its failure output names in a `rule` line, at the reviewed revision. Where its output names none, it is the section that the diff, the check's docstring or the supplied plan cites as the rule the check enforces. Read that section.
+2. Search. Run `git grep -n -F -e <key> <revision> -- AGENTS.md CLAUDE.md docs/agents .agents/skills .claude .codex` at the reviewed revision, using `--cached` when the reviewed revision is the staged index, once for each key: the check's script or test path from the repository root, and each failure code that the change adds or widens, except a generic code (`error`, `usage`) that names no rule. Read each matching paragraph, and the owning rule's section.
+3. Copies. A prose copy is a passage outside the owning rule's own statement that tells an agent to do or avoid what the check now rejects. A passage that only names the check or cites the owning rule, without restating what it rejects, is not a copy.
+4. Finding. Report each prose copy that the reviewed revision leaves in place as one finding. Locate it on the changed line of the check that adds or widens it, because the copy may sit in an unchanged file, and give the copy's `path:line` as evidence. Severity follows "Report" below.
+5. Report. List each check this section applied to, each `git grep` command with the number of lines it matched, and each copy found.
 
 ## Report
 
