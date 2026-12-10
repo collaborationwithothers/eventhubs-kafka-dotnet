@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from unittest.mock import patch
 
@@ -621,6 +622,217 @@ class RecoveryTests(unittest.TestCase):
                 if variant != 'complete':
                     self.assertTrue(any(rerun in reason and 'receipt identity/completion mismatch' in reason
                                         for reason in summary['incomplete_reasons']))
+
+
+class SecondCompanionCampaignTests(unittest.TestCase):
+    """Issue 875: a campaign has three runs when the second companion workflow exists."""
+
+    def setUp(self):
+        self.commit = 'a' * 40
+        self.repo = 'owner/repo'
+        self.layout = {'coordinator': {'a': 'A.cs'}, 'companion': {'b': 'B.cs'}, 'companion2': {'c': 'C.cs'}}
+        self.runs = {role: {'id': index, 'run_attempt': 1, 'path': campaign.ALL_PATHS[role],
+                            'event': 'workflow_dispatch', 'head_branch': 'main',
+                            'head_sha': self.commit, 'repository': {'full_name': self.repo},
+                            'head_repository': {'full_name': self.repo},
+                            'created_at': '2026-11-19T00:00:00Z',
+                            'status': 'in_progress' if role == 'coordinator' else 'completed',
+                            'conclusion': None if role == 'coordinator' else 'success'}
+                     for index, role in enumerate(campaign.ALL_PATHS, 1)}
+        self.shards = patch.object(campaign.c5_workflow, 'SHARDS', {'a': 'A.cs', 'b': 'B.cs', 'c': 'C.cs'})
+        self.shards.start()
+        self.addCleanup(self.shards.stop)
+
+    def two_role_runs(self):
+        return {role: self.runs[role] for role in campaign.PATHS}
+
+    def test_two_role_manifest_is_byte_equal_to_the_stored_manifest(self):
+        layout = {'coordinator': {'a': 'A.cs'}, 'companion': {'b': 'B.cs'}}
+        with patch.object(campaign.c5_workflow, 'SHARDS', {'a': 'A.cs', 'b': 'B.cs'}):
+            manifest = campaign.build_manifest(self.repo, self.commit, self.two_role_runs(), layout)
+        expected = (
+            '{"commit": "' + self.commit + '", "incomplete_reasons": [], "repository": "owner/repo", '
+            '"runs": {"companion": {"attempt": 1, "created_at": "2026-11-19T00:00:00Z", "id": 2, "path": '
+            '".github/workflows/verifier-c5-mutation-companion.yml"}, "coordinator": {"attempt": 1, '
+            '"created_at": "2026-11-19T00:00:00Z", "id": 1, "path": ".github/workflows/verifier-c5-mutation.yml"}}, '
+            '"schema": 1, "shards": {"a": {"run_attempt": "1", "run_id": "1", "target": "A.cs"}, '
+            '"b": {"run_attempt": "1", "run_id": "2", "target": "B.cs"}}}')
+        self.assertEqual(expected, json.dumps(manifest, sort_keys=True))
+
+    def test_layout_of_three_matrices(self):
+        campaign.validate_layout(self.layout)
+        names = {f'c{i}': f'C{i}.cs' for i in range(256)}
+        for rows, valid in ((names, True), ({**names, 'c256': 'C256.cs'}, False)):
+            with self.subTest(rows=len(rows)), patch.object(campaign.c5_workflow, 'SHARDS',
+                                                            {'a': 'A.cs', 'b': 'B.cs', **rows}):
+                layout = {**self.layout, 'companion2': rows}
+                if valid:
+                    campaign.validate_layout(layout)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'overlapping or oversized matrices'):
+                        campaign.validate_layout(layout)
+        for companion2 in ({}, {'b': 'B.cs'}, {'a': 'A.cs', 'c': 'C.cs'}):
+            with self.subTest(companion2=companion2), self.assertRaisesRegex(ValueError, 'overlapping or oversized matrices'):
+                campaign.validate_layout({**self.layout, 'companion2': companion2})
+        with patch.object(campaign.c5_workflow, 'SHARDS', {'a': 'A.cs', 'b': 'B.cs', 'c': 'C.cs', 'd': 'D.cs'}), \
+                self.assertRaisesRegex(ValueError, 'matrix does not cover C5 shards'):
+            campaign.validate_layout(self.layout)
+        # An empty coordinator or companion keeps its own message.
+        for role in ('coordinator', 'companion'):
+            with self.subTest(role=role), self.assertRaisesRegex(ValueError, 'empty or invalid matrix'):
+                campaign.validate_layout({**self.layout, role: {}})
+
+    def test_layout_checks_the_second_companion_template_when_given_the_sources(self):
+        with patch.object(campaign.c5_runtime, 'companion2_template_matches', return_value=False) as matches, \
+                self.assertRaisesRegex(ValueError, 'overlapping or oversized matrices'):
+            campaign.validate_layout(self.layout, (b'companion', b'companion2'))
+        matches.assert_called_once_with(b'companion', b'companion2')
+
+    def test_three_run_manifest_binds_each_shard_and_requires_distinct_runs(self):
+        manifest = campaign.build_manifest(self.repo, self.commit, self.runs, self.layout)
+        self.assertEqual(1, manifest['schema'])
+        self.assertEqual({'coordinator', 'companion', 'companion2'}, set(manifest['runs']))
+        origins = campaign.validate_manifest(manifest, self.commit, self.layout['coordinator'],
+                                             self.layout['companion'], self.layout['companion2'])
+        self.assertEqual({'target': 'C.cs', 'run_id': '3', 'run_attempt': '1'}, origins['c'])
+        runs = copy.deepcopy(self.runs)
+        runs['companion2']['id'] = 2
+        with self.assertRaisesRegex(ValueError, 'run ids must differ'):
+            campaign.build_manifest(self.repo, self.commit, runs, self.layout)
+        # A manifest with two runs does not validate against three matrices.
+        with self.assertRaisesRegex(ValueError, 'invalid manifest runs'):
+            campaign.validate_manifest({**manifest, 'runs': {r: manifest['runs'][r] for r in campaign.PATHS}},
+                                       self.commit, self.layout['coordinator'], self.layout['companion'],
+                                       self.layout['companion2'])
+
+    def test_three_run_manifest_is_schema_two_when_any_run_was_retried(self):
+        runs = copy.deepcopy(self.runs)
+        runs['companion2']['run_attempt'] = 2
+        manifest = campaign.build_manifest(self.repo, self.commit, runs, self.layout,
+                                           origins={'c': 1}, firsts={'companion2': '2026-11-18T00:00:00Z'})
+        self.assertEqual(2, manifest['schema'])
+        origins = campaign.validate_manifest(manifest, self.commit, self.layout['coordinator'],
+                                             self.layout['companion'], self.layout['companion2'])
+        self.assertEqual({'target': 'C.cs', 'run_id': '3', 'run_attempt': '1'}, origins['c'])
+
+    def prepare(self, companion2_id, companion2_attempt, *, present=True, api=None, jobs=None, clock=None):
+        by_id = {run['id']: role for role, run in self.runs.items()}
+        calls = []
+        def default_api(_repo, suffix):
+            calls.append(suffix)
+            parts = suffix.split('/')
+            run = copy.deepcopy(self.runs[by_id[int(parts[2])]])
+            if len(parts) == 5:
+                run['run_attempt'] = int(parts[4])
+            return run
+        def default_jobs(_repo, run_id, attempt):
+            role = by_id[run_id]
+            shard, target = next(iter(self.layout[role].items()))
+            rows = [{'id': 10, 'name': f'mutation ({shard}, {target})', 'run_id': run_id, 'run_attempt': attempt,
+                     'head_sha': self.commit, 'status': 'completed', 'conclusion': 'success'}]
+            if role == 'coordinator':
+                rows.append({'id': 11, 'name': 'aggregate', 'run_id': run_id, 'run_attempt': attempt,
+                             'head_sha': self.commit, 'status': 'in_progress', 'conclusion': None})
+            return {'jobs': rows, 'total_count': len(rows)}
+        layout = self.layout if present else {role: self.layout[role] for role in campaign.PATHS}
+        paths = campaign.ALL_PATHS if present else campaign.PATHS
+        shards = {name: target for matrix in layout.values() for name, target in matrix.items()}
+        with tempfile.TemporaryDirectory() as directory, patch.object(campaign, 'matrices', return_value=layout), \
+                patch.object(campaign.c5_workflow, 'SHARDS', shards), \
+                patch.object(campaign, 'role_paths', return_value=paths), \
+                patch.object(campaign, 'workflow_sources', return_value=(b'c', b'c2')), \
+                patch.object(campaign.c5_runtime, 'companion2_template_matches', return_value=True), \
+                patch.object(campaign, 'api', side_effect=api or default_api), \
+                patch.object(campaign, 'jobs', side_effect=jobs or default_jobs), \
+                patch.object(campaign.subprocess, 'check_output',
+                             side_effect=[self.commit + '\n', *([b'workflow'] * 3)]), \
+                patch.object(Path, 'read_bytes', return_value=b'workflow'), \
+                patch.object(campaign.time, 'sleep'), \
+                patch.object(campaign.time, 'monotonic', **({'side_effect': clock} if clock else {'return_value': 0})):
+            target = Path(directory) / 'manifest.json'
+            campaign.prepare(self.repo, self.commit, 1, 1, 2, 1, target, companion2_id, companion2_attempt)
+            return json.loads(target.read_text()), calls
+
+    def test_prepare_requires_the_second_companion_identity_exactly_when_the_role_is_present(self):
+        for present, given in ((True, (None, None)), (True, (3, None)), (True, (None, 1)),
+                               (False, (3, 1)), (False, (3, None)), (True, (2, 1)), (True, (1, 1)), (True, (3, 0))):
+            with self.subTest(present=present, given=given):
+                api = unittest.mock.Mock(side_effect=AssertionError('no API call is allowed'))
+                with self.assertRaisesRegex(ValueError, 'invalid pinned run identities'):
+                    self.prepare(*given, present=present, api=api)
+                api.assert_not_called()
+
+    def test_prepare_records_a_successful_second_companion_and_its_failures(self):
+        manifest, _ = self.prepare(3, 1)
+        self.assertEqual([], manifest['incomplete_reasons'])
+        self.assertEqual(3, manifest['runs']['companion2']['id'])
+        self.assertEqual('3', manifest['shards']['c']['run_id'])
+        self.runs['companion2']['conclusion'] = 'failure'
+        manifest, _ = self.prepare(3, 1)
+        self.assertEqual(['companion2 run was not successful'], manifest['incomplete_reasons'])
+
+    def test_prepare_second_companion_attempts_and_polling(self):
+        by_id = {run['id']: role for role, run in self.runs.items()}
+        def api_with(latest):
+            def api(_repo, suffix):
+                parts = suffix.split('/')
+                run = copy.deepcopy(self.runs[by_id[int(parts[2])]])
+                if len(parts) == 5:
+                    run['run_attempt'] = int(parts[4])
+                elif run['id'] == 3:
+                    run['run_attempt'] = latest
+                return run
+            return api
+        manifest, _ = self.prepare(3, 2, api=api_with(1))
+        self.assertIn('companion2 attempt regressed', manifest['incomplete_reasons'])
+        manifest, _ = self.prepare(3, 2, api=api_with(3))
+        self.assertEqual(3, manifest['runs']['companion2']['attempt'])
+        self.runs['companion2'].update(status='in_progress', conclusion=None)
+        manifest, _ = self.prepare(3, 1, clock=[0, 0, campaign.POLL_SECONDS])
+        self.assertIn('companion2 polling timed out', manifest['incomplete_reasons'])
+
+    def terminal(self, last_update):
+        manifest_bytes = json.dumps(campaign.build_manifest(self.repo, self.commit, self.runs, self.layout)).encode()
+        summary = {'commit': self.commit, 'run_id': '1', 'run_attempt': '1',
+                   'campaign_manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
+                   'measurement_complete': True, 'break_passed': True}
+        runs, documents = copy.deepcopy(self.runs), {}
+        starts = {'coordinator': '2026-11-19T00:00:00Z', 'companion': '2026-11-19T00:00:10Z',
+                  'companion2': '2026-11-19T00:00:20Z'}
+        ends = {'coordinator': '2026-11-19T01:00:00Z', 'companion': '2026-11-19T01:00:30Z', 'companion2': last_update}
+        for role, run in runs.items():
+            run.update(status='completed', conclusion='success', created_at=starts[role], updated_at=ends[role])
+            shard, target = next(iter(self.layout[role].items()))
+            rows = [{'id': 10, 'name': f'mutation ({shard}, {target})', 'run_id': run['id'], 'run_attempt': 1,
+                     'head_sha': self.commit, 'status': 'completed', 'conclusion': 'success',
+                     'created_at': '2026-11-19T00:01:00Z', 'started_at': '2026-11-19T00:02:00Z',
+                     'completed_at': '2026-11-19T00:30:00Z'}]
+            if role == 'coordinator':
+                rows.append({**rows[0], 'id': 11, 'name': 'aggregate'})
+            documents[role] = {'jobs': rows, 'total_count': len(rows)}
+        manifest = json.loads(manifest_bytes)
+        manifest['runs'] = {role: {**manifest['runs'][role], 'created_at': starts[role]} for role in manifest['runs']}
+        manifest_bytes = json.dumps(manifest).encode()
+        summary['campaign_manifest_sha256'] = hashlib.sha256(manifest_bytes).hexdigest()
+        return campaign.terminal_report(self.repo, self.commit, manifest_bytes, json.dumps(summary).encode(),
+                                        self.layout, runs, documents)
+
+    def test_terminal_measures_from_the_earliest_start_to_the_latest_end_of_three_runs(self):
+        report = self.terminal('2026-11-19T01:10:00Z')
+        self.assertEqual(('met', 4200.0), (report['status'], report['elapsed_seconds']))
+        self.assertEqual({'coordinator', 'companion', 'companion2'}, set(report['runs']))
+        report = self.terminal('2026-11-19T01:10:01Z')
+        self.assertEqual(('missed', 4201.0, ['campaign_exceeded_budget']),
+                         (report['status'], report['elapsed_seconds'], report['reasons']))
+
+    def test_terminal_rejects_a_failed_second_companion(self):
+        self.runs['companion2']['conclusion'] = 'failure'
+        manifest_bytes = json.dumps(campaign.build_manifest(self.repo, self.commit, self.runs, self.layout)).encode()
+        runs = copy.deepcopy(self.runs)
+        for run in runs.values():
+            run.update(status='completed', updated_at='2026-11-19T00:40:00Z')
+        report = campaign.terminal_report(self.repo, self.commit, manifest_bytes, b'{}', self.layout, runs, {})
+        self.assertEqual('incomplete', report['status'])
 
 
 if __name__ == '__main__':

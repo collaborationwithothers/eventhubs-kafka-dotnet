@@ -1466,6 +1466,63 @@ class CommittedContractTests(unittest.TestCase):
         self.assertEqual(('b10-repeat', 6, 6), workflow.PARTS['b10-repeat-crossing'])
         self.assertEqual(('b10-sweep-codec', 9, 9), workflow.PARTS['b10-sweep-codec-crossing'])
 
+    def test_second_companion_workflow_runs_only_the_coordinator_mutation_job(self):
+        import yaml
+        root = Path(__file__).resolve().parents[3]
+        path = root / ".github/workflows/verifier-c5-mutation-companion2.yml"
+        if not path.exists():
+            self.assertFalse(path.exists())
+            return
+        jobs = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())["jobs"]
+        jobs2 = yaml.safe_load(path.read_text())["jobs"]
+        self.assertEqual({"mutation"}, set(jobs2))
+        self.assertEqual(jobs["mutation"]["steps"], jobs2["mutation"]["steps"])
+
+    def coordinator_workflow(self):
+        import yaml
+        root = Path(__file__).resolve().parents[3]
+        return root, yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text(), )
+
+    def test_coordinator_passes_the_second_companion_run_only_when_given(self):
+        root, workflow_file = self.coordinator_workflow()
+        # PyYAML reads the `on` key as True.
+        triggers = workflow_file[True]
+        self.assertEqual({"workflow_dispatch"}, set(triggers))
+        inputs = triggers["workflow_dispatch"]["inputs"]
+        self.assertEqual(["companion_run_id", "companion_run_attempt", "companion2_run_id",
+                          "companion2_run_attempt", "suite"], list(inputs))
+        self.assertEqual({"description": "Second companion workflow run ID on the same main commit",
+                          "required": False, "type": "string", "default": ""}, inputs["companion2_run_id"])
+        self.assertEqual({"description": "Second companion workflow attempt number",
+                          "required": False, "type": "string", "default": ""}, inputs["companion2_run_attempt"])
+        step = next(step for step in workflow_file["jobs"]["aggregate"]["steps"]
+                    if step.get("name") == "Verify both C5 runs")
+        self.assertEqual("${{ inputs.companion2_run_id }}", step["env"]["C5_COMPANION2_ID"])
+        self.assertEqual("${{ inputs.companion2_run_attempt }}", step["env"]["C5_COMPANION2_ATTEMPT"])
+        self.assertIn('if [ -n "$C5_COMPANION2_ID" ]; then', step["run"])
+        def argv(companion2_id, companion2_attempt):
+            with tempfile.TemporaryDirectory() as directory:
+                log = Path(directory) / "argv"
+                script = 'python3() { printf \'%s\\n\' "$*" >> "$ARGV"; }\n' + step["run"]
+                env = {"PATH": os.environ["PATH"], "ARGV": str(log), "GITHUB_REPOSITORY": "owner/repo",
+                       "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+                       "GITHUB_OUTPUT": os.devnull, "C5_COMPANION_ID": "2", "C5_COMPANION_ATTEMPT": "1",
+                       "C5_COMPANION2_ID": companion2_id, "C5_COMPANION2_ATTEMPT": companion2_attempt,
+                       "C5_CAMPAIGN": "campaign.json"}
+                subprocess.run(["bash", "-e", "-c", script], env=env, check=True, cwd=root)
+                return log.read_text().splitlines()[0]
+        self.assertNotIn("--companion2", argv("", ""))
+        self.assertIn("--companion-run-id 2 --companion-attempt 1 --companion2-run-id 12 --companion2-attempt 1 --output",
+                      argv("12", "1"))
+
+    def test_coordinator_mutation_job_is_byte_equal_to_the_first_companion_job(self):
+        _, workflow_file = self.coordinator_workflow()
+        import yaml
+        base = subprocess.run(
+            ["git", "show", "fc5a74902935d1436a9358438c3c587b4bf4981b:.github/workflows/verifier-c5-mutation.yml"],
+            cwd=Path(__file__).resolve().parents[3], capture_output=True, check=True).stdout
+        self.assertEqual(yaml.safe_load(base)["jobs"]["mutation"], workflow_file["jobs"]["mutation"])
+
     def test_workflow_keeps_stryker_logs_out_of_aggregate_input(self):
         import yaml
         root = Path(__file__).resolve().parents[3]
@@ -2008,6 +2065,89 @@ class AggregationTests(unittest.TestCase):
         self.assertTrue((fixture.input / f"c5-mutation-{companion_id}-{companion_attempt}-phase" / "receipt.json").is_file())
         self.assertTrue((fixture.output / "summary.md").is_file())
         self.assertTrue((fixture.output / "survivors.json").is_file())
+
+    def test_missing_second_companion_archive_preserves_verified_partial_aggregate(self):
+        from zipfile import ZipFile
+        import c5_campaign
+        import c5_companion_artifacts as downloader
+
+        fixture = AggregateFixture(self.directory)
+        repository = "owner/repo"
+        ids = {"coordinator": (RUN_ID, ATTEMPT), "companion": ("67890", "1"), "companion2": ("67891", "1")}
+        peers = {"phase": "companion", "publication": "companion2"}
+        layout = {role: {shard: target for shard, target in workflow.SHARDS.items()
+                         if peers.get(shard, "coordinator") == role}
+                  for role in c5_campaign.ALL_PATHS}
+        runs = {role: {"id": int(rid), "attempt": int(attempt), "path": c5_campaign.ALL_PATHS[role],
+                       "created_at": "2026-10-25T17:59:00Z"} for role, (rid, attempt) in ids.items()}
+        manifest = self.directory / "campaign.json"
+        write_json(manifest, {
+            "schema": 1, "repository": repository, "commit": COMMIT, "runs": runs, "incomplete_reasons": [],
+            "shards": {name: {"target": path, "run_id": str(runs[role]["id"]),
+                              "run_attempt": str(runs[role]["attempt"])}
+                       for role, entries in layout.items() for name, path in entries.items()},
+        })
+        fixture.receipts["phase"].update(run_id="67890", run_attempt="1")
+        fixture.save("phase")
+        data = io.BytesIO()
+        phase = fixture.paths["phase"]
+        with ZipFile(data, "w") as archive:
+            for path in phase.rglob("*"):
+                if path.is_file():
+                    archive.write(path, path.relative_to(phase).as_posix())
+        archive_bytes = data.getvalue()
+        for shard in peers:
+            shutil.rmtree(fixture.paths[shard])
+        artifacts = {67890: [{"name": "c5-mutation-67890-1-phase", "id": 1, "expired": False,
+                              "size_in_bytes": len(archive_bytes),
+                              "digest": "sha256:" + hashlib.sha256(archive_bytes).hexdigest(),
+                              "workflow_run": {"id": 67890, "head_sha": COMMIT}}],
+                     67891: []}
+        run_documents = {int(rid): {"id": int(rid), "run_attempt": int(attempt), "path": c5_campaign.ALL_PATHS[role],
+                                    "event": "workflow_dispatch", "head_branch": "main", "head_sha": COMMIT,
+                                    "repository": {"full_name": repository},
+                                    "head_repository": {"full_name": repository},
+                                    "created_at": runs[role]["created_at"]}
+                         for role, (rid, attempt) in ids.items()}
+
+        class Transport:
+            def request(self, path, consume):
+                run_id = int(path.split("/runs/")[1].split("/")[0]) if "/runs/" in path else None
+                if "/artifacts?" in path:
+                    return json.dumps({"total_count": len(artifacts[run_id]), "artifacts": artifacts[run_id]}).encode()
+                if path.endswith("/zip"):
+                    return consume(io.BytesIO(archive_bytes), float("inf"))
+                return json.dumps(run_documents[run_id]).encode()
+
+        tree = self.directory / "tree"
+        tree.mkdir()
+        (tree / c5_campaign.COMPANION2_PATH.rsplit("/", 1)[1]).write_bytes(b"second companion")
+        args = ["downloader", "--repository", repository, "--commit", COMMIT,
+                "--manifest", str(manifest), "--output-dir", str(fixture.input)]
+        stderr = io.StringIO()
+        with (patch.object(sys, "argv", args),
+              patch.dict(os.environ, {"GH_TOKEN": "synthetic", "GITHUB_REPOSITORY": repository}),
+              patch.object(c5_campaign, "matrices", return_value=layout),
+              patch.object(c5_campaign, "workflow_sources", return_value=(b"first", b"second")),
+              patch.object(c5_campaign.c5_runtime, "companion2_template_matches", return_value=True),
+              patch.object(c5_campaign, "ROOT", tree),
+              patch.object(c5_campaign, "COMPANION2_PATH", c5_campaign.COMPANION2_PATH.rsplit("/", 1)[1]),
+              patch.object(downloader, "Transport", return_value=Transport()),
+              patch.object(workflow, "git", side_effect=[COMMIT.encode(), TREE.encode()]),
+              contextlib.redirect_stderr(stderr)):
+            self.assertEqual(downloader.main(), 1)
+            result = workflow.aggregate(fixture.input, COMMIT, RUN_ID, ATTEMPT, fixture.output, manifest)
+
+        self.assertIn("missing companion artifacts: c5-mutation-67891-1-publication", stderr.getvalue())
+        summary = json.loads((fixture.output / "summary.json").read_text())
+        self.assertEqual(result, 1)
+        self.assertIs(summary["measurement_complete"], False)
+        self.assertIsNone(summary["break_passed"])
+        self.assertIn("phase", summary["shards"])
+        self.assertIn("a01", summary["shards"])
+        self.assertNotIn("publication", summary["shards"])
+        self.assertTrue(any(reason.startswith("publication:") for reason in summary["incomplete_reasons"]))
+        self.assertTrue((fixture.input / "c5-mutation-67890-1-phase" / "receipt.json").is_file())
 
     def test_receipt_requires_statsbeat_disabled_override(self):
         for value in (None, "false"):
