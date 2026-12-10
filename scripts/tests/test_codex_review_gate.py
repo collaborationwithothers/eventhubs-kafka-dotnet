@@ -182,6 +182,53 @@ class World:
             "pageInfo": {"hasNextPage": more, "endCursor": str(start + 100)}}}}}
 
 
+# The rule pointer of each failure name, as the approved plan for issue 826 (section 3.3, with
+# approval 7583856337 point 4) pins it.
+ESCALATION = 'docs/agents/factory-implementation.md "Escalation" item 2'
+RULE_10 = 'docs/agents/pull-requests.md "Rules" rule 10'
+OPS_FIX = ('not caused by the change; rerun the check, and if it fails again hand off to Hari '
+           'under AGENTS.md GOVERNANCE "Handoffs" with this output')
+CANNOT_CLEAR = "this pull request cannot clear Codex review; hand off to Hari as the last paragraph of rule 10 sets"
+POINTERS = {
+    "binding-parents": (ESCALATION, OPS_FIX),
+    "binding-pull-request": (ESCALATION, "make sure exactly one open pull request into main has this head commit, "
+                                         "then rerun"),
+    "api-error": (ESCALATION, OPS_FIX),
+    "summary-missing": (ESCALATION, "request a Codex review of the head with a comment that is exactly @codex "
+                                    "review, and rerun after Codex posts its summary"),
+    "summary-ambiguous": (ESCALATION, OPS_FIX),
+    "summary-malformed": (ESCALATION, OPS_FIX),
+    "comment-edited-by-other": (ESCALATION, OPS_FIX),
+    "code-review-not-on-head": (ESCALATION, "request a Codex review of the head with a comment that is exactly "
+                                            "@codex review, and wait until it completes on this head"),
+    "security-review-not-on-head": (ESCALATION, "request a Codex security review of the head with a comment that is "
+                                                "exactly @codex security review, and wait until it completes on this "
+                                                "head"),
+    "finding-missing": (ESCALATION, OPS_FIX),
+    "finding-unclassified": (ESCALATION, OPS_FIX),
+    "blocking-finding-raised": (RULE_10, "fix the finding, or answer it starting with Not valid: and the evidence; "
+                                         "reply in its thread (a fix reply starts with Fixed in and the fixing "
+                                         "commit), resolve the thread, and request @codex review of the head"),
+    "blocking-finding-repeated": (RULE_10, "this pull request cannot clear Codex review while the pushback reply "
+                                           "stands; hand off to Hari as the last paragraph of rule 10 sets"),
+    "fix-rounds-exceeded": (RULE_10, CANNOT_CLEAR),
+    "codex-reports-unresolved": (RULE_10, CANNOT_CLEAR),
+    "unresolved-blocking-finding": (ESCALATION, "fix the security finding, resolve its thread, and push a later "
+                                                "commit"),
+    "usage": (ESCALATION, "run the script only on pull_request or merge_group events with GITHUB_EVENT_PATH, "
+                          "GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN set"),
+}
+
+
+def pointers(names):
+    """The two pointer lines of each distinct name, in order of first appearance."""
+    lines = []
+    for name in dict.fromkeys(names):
+        rule, fix = POINTERS[name]
+        lines += [f"codex-review-gate: rule {name}: {rule}", f"codex-review-gate: fix {name}: {fix}"]
+    return lines
+
+
 class GateTestCase(unittest.TestCase):
     def setUp(self):
         self.world = World()
@@ -203,6 +250,7 @@ class GateTestCase(unittest.TestCase):
         return code, lines
 
     def expect(self, failures, code=1, pr=str(N), head=H, event="merge_group", **changes):
+        """Check the result line, and that the rule pointers of every failure name follow the detail lines."""
         actual_code, lines = self.run_gate(event, **changes)
         prefix = "REPORT " if event == "pull_request" else ""
         if failures:
@@ -211,6 +259,8 @@ class GateTestCase(unittest.TestCase):
             expected = f"codex-review-gate: {prefix}PASS pr={pr} head={head}"
         self.assertEqual(expected, lines[0])
         self.assertEqual(code, actual_code)
+        names = failures.split(",") if failures else []
+        self.assertEqual(pointers(names), lines[1 + len(names):])
         return lines
 
 
@@ -313,6 +363,18 @@ class FindingTests(GateTestCase):
         lines = self.expect("blocking-finding-raised")
         self.assertIn("101", lines[1])
 
+
+    def test_pointer_block_after_details(self):
+        self.add(finding(101, "P0"))
+        self.world.resolve(101, False)
+        target = self.scratch / "summary.md"
+        code, lines = self.run_gate(GITHUB_STEP_SUMMARY=str(target))
+        self.assertEqual(1, code)
+        self.assertEqual(4, len(lines))
+        self.assertEqual(lines[0] + "\n", target.read_text(encoding="utf-8"))
+        self.assertIn("101", lines[1])
+        self.assertEqual(pointers(["blocking-finding-raised"]), lines[2:])
+        self.assertTrue(lines[2].endswith('docs/agents/pull-requests.md "Rules" rule 10'))
 
     def test_p1_on_head_resolved(self):
         self.add(finding(101, "P1"))
@@ -964,11 +1026,26 @@ class ReportModeTests(GateTestCase):
         self.world.overrides[f"/repos/{REPOSITORY}/issues/{N}/comments"] = (500, None)
         self.expect("api-error", code=0, event="pull_request")
 
+    def test_report_mode_fail_has_pointer(self):
+        self.world.review_comments.append(finding(101, "P0"))
+        self.world.resolve(101, False)
+        code, lines = self.run_gate("pull_request")
+        self.assertEqual(0, code)
+        self.assertEqual(f"codex-review-gate: REPORT FAIL pr={N} head={H} failures=blocking-finding-raised", lines[0])
+        self.assertIn("101", lines[1])
+        self.assertEqual(pointers(["blocking-finding-raised"]), lines[2:])
+
+    def test_usage_has_pointer(self):
+        code, lines = self.run_gate(GH_TOKEN=None)
+        self.assertEqual(2, code)
+        self.assertEqual(pointers(["usage"]), lines[1:])
+
     def test_unsupported_event(self):
         code, lines = self.run_gate("push")
         self.assertEqual(2, code)
-        self.assertEqual(1, len(lines))
+        self.assertEqual(3, len(lines))
         self.assertTrue(lines[0].startswith("codex-review-gate: usage "))
+        self.assertEqual(pointers(["usage"]), lines[1:])
 
     def test_missing_token(self):
         code, lines = self.run_gate(GH_TOKEN=None)

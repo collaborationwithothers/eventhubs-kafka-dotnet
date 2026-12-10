@@ -28,6 +28,7 @@ function fixture(t, files = {}) {
   }
   mkdirSync(join(cwd, 'scripts'), {recursive: true});
   copyFileSync(join(root, 'scripts/check-docs.mjs'), join(cwd, 'scripts/check-docs.mjs'));
+  copyFileSync(join(root, 'scripts/docs-rules.mjs'), join(cwd, 'scripts/docs-rules.mjs'));
   writeFileSync(join(cwd, '.remarkrc.mjs'), `export {default} from ${JSON.stringify(pathToFileURL(join(root, '.remarkrc.mjs')).href)};\n`);
   symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'), 'dir');
   execFileSync('git', ['init', '--quiet'], {cwd});
@@ -39,10 +40,56 @@ function fixture(t, files = {}) {
         cwd, encoding: 'utf8', env: {...process.env, NO_COLOR: '1'},
       });
       assert.ifError(result.error);
-      return {status: result.status, output: result.stdout + result.stderr};
+      return {status: result.status, output: result.stdout + result.stderr, stdout: result.stdout};
     },
   };
 }
+
+test('pointer blocks follow findings', t => {
+  const {run} = fixture(t, {'README.md': '# Readme\n\nUse \u201cquotes\u201d.\n\nS999.\n'});
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  const contract = 'docs/engineering/documentation-checks.md "Contract"';
+  assert.deepEqual(result.stdout.split('\n').filter(Boolean), [
+    `check-docs: rule punctuation: ${contract}`,
+    'check-docs: fix punctuation: replace the non-ASCII punctuation in that prose with ASCII',
+    `check-docs: rule undefined-id: ${contract}`,
+    'check-docs: fix undefined-id: define the identifier in the document\'s sources or the blueprint, or correct the reference',
+    'Documentation scan completed. Warnings are advisory; external URLs were not checked.',
+  ], result.output);
+});
+
+test('pointer blocks follow the report order, not the order rules add findings', t => {
+  const {run} = fixture(t, {'README.md': '# Readme\n\nS999.\n\n[x](#nope)\n\nUse \u201cquotes\u201d.\n'});
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  const rules = result.stdout.split('\n').filter(line => line.startsWith('check-docs: rule '))
+    .map(line => line.split(':')[1].replace(' rule ', ''));
+  assert.deepEqual(rules, ['undefined-id', 'missing-heading', 'punctuation'], result.output);
+});
+
+test('pointer blocks follow the report order of files', t => {
+  const {run} = fixture(t, {'README.md': '# Readme\n\nUse \u201cquotes\u201d.\n', 'docs/a.md': '# A\n\nS999.\n'});
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  assert.ok(result.output.indexOf('docs/a.md') < result.output.indexOf('README.md'), result.output);
+  const rules = result.stdout.split('\n').filter(line => line.startsWith('check-docs: rule '))
+    .map(line => line.split(':')[1].replace(' rule ', ''));
+  assert.deepEqual(rules, ['undefined-id', 'punctuation'], result.output);
+});
+
+test('no pointer on a clean scan', t => {
+  const {run} = fixture(t, {'README.md': '# Readme\n\n[S1](https://does-not-exist.invalid)\n'});
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  assert.doesNotMatch(result.output, /^check-docs: rule /m);
+});
+
+test('rulePointers covers the known rule ids', async () => {
+  const {rulePointers} = await import(pathToFileURL(join(root, 'scripts/docs-rules.mjs')).href);
+  assert.deepEqual(Object.keys(rulePointers).sort(), ['agents-size', 'duplicate-id', 'missing-file', 'missing-heading',
+    'missing-heading-in-file', 'punctuation', 'undefined-id']);
+});
 
 test('recorded mistake classes are reported in an advisory scan', t => {
   const {run} = fixture(t, {

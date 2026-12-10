@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate G4 of docs/agents/factory-implementation.md "Merge autonomy": judge changes to build files.
+"""Gate G4 of docs/agents/factory-merge-autonomy.md "Merge autonomy": judge changes to build files.
 
 Usage:
   build-file-gate.py check --base <commit> --head <commit> [--allowlist <file>]
@@ -13,7 +13,9 @@ writes for that change. It reads git objects only; the one place it runs a build
 regenerate_lock_files. The plan is items/730/plan-build-file-gate.md of issue #730.
 
 Exit 0 when the change passes, 1 when it is rejected, 2 for an error. Every output line starts with
-"build-file-gate: ". The last line says which of the outcomes happened.
+"build-file-gate: ". The last line says which of the outcomes happened. Just before it, a rejected
+or failed run names the rule each failure code breaks and its fix: two lines per distinct code,
+"rule <code>: <file> "<section>" G4" and "fix <code>: <text>" (issue 826, plan section 3).
 """
 import argparse
 import fnmatch
@@ -46,6 +48,29 @@ FINDING_NAMES = (
     "lock-not-regenerated",
 )
 
+# Where each failure code's rule lives, and what fixes it. The rule pointer test in
+# scripts/tests/test_gate_route.py checks that every named section exists.
+_G4 = ("docs/agents/factory-merge-autonomy.md", "Merge autonomy", "G4")
+RULE_POINTERS = {
+    "file-added": _G4 + ("a new build file cannot pass this gate; it merges only with Hari's approval of the "
+                         "head commit",),
+    "file-deleted": _G4 + ("a deleted or renamed build file cannot pass this gate; it merges only with Hari's "
+                           "approval of the head commit",),
+    "file-type-changed": _G4 + ("restore the file mode it has on main",),
+    "not-text": _G4 + ("make the file a text file",),
+    "not-xml": _G4 + ("make the project or solution file well-formed XML",),
+    "unlisted-line": _G4 + ("change only lines that add or remove an exact entry of scripts/build-file-allowlist.txt; "
+                            "any other line needs Hari's approval of the head commit",),
+    "misplaced-element": _G4 + ("put each allowlisted reference on its own line as one element inside an ItemGroup, "
+                                "or inside a Folder or Solution element in a .slnx file",),
+    "version-override": _G4 + ("remove every VersionOverride attribute from the project file",),
+    "lock-without-reference-change": _G4 + ("change a lock file only together with the allowlisted reference change "
+                                            "that causes it",),
+    "lock-not-json": _G4 + ("regenerate the lock file with dotnet restore and commit it",),
+    "lock-not-regenerated": _G4 + ("run dotnet restore for the change and commit exactly the lock files it writes",),
+    "error": _G4 + ("fix the command line, the allowlist entry or the repository state the error names, then rerun",),
+}
+
 GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_LITERAL_PATHSPECS": "1"}
 HUNK = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
@@ -70,6 +95,15 @@ class Finding:
 
     def render(self):
         return f"{PREFIX}FAIL {self.name} {self.path}:{self.line}: {self.detail}"
+
+
+def emit_pointers(codes):
+    """Two lines per distinct code, in order of first appearance; none for an unknown code."""
+    for code in dict.fromkeys(codes):
+        if code in RULE_POINTERS:
+            path, heading, qualifier, fix = RULE_POINTERS[code]
+            emit(f'{PREFIX}rule {code}: {path} "{heading}"' + (f" {qualifier}" if qualifier else ""))
+            emit(f"{PREFIX}fix {code}: {fix}")
 
 
 def emit(text):
@@ -417,8 +451,10 @@ def check(arguments):
         regenerate_lock_files(base, head, modified_sources, arguments.restore_command,
                               arguments.restore_timeout, findings)
     if findings:
-        for finding in sorted(findings, key=Finding.sort_key):
+        ordered = sorted(findings, key=Finding.sort_key)
+        for finding in ordered:
             emit(finding.render())
+        emit_pointers(finding.name for finding in ordered)
         emit(f"{PREFIX}rejected: findings {len(findings)}")
         return 1
     emit(f"{PREFIX}passed: {len(changed)} build files checked")
@@ -445,6 +481,7 @@ def main(argv):
         arguments = parser.parse_args(argv)
         return check(arguments)
     except GateError as error:
+        emit_pointers(["error"])
         emit(f"{PREFIX}error: {error}")
         return 2
 

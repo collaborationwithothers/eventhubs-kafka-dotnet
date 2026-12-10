@@ -161,6 +161,36 @@ def unlisted(path, line, label, text):
     return fail("unlisted-line", path, line, f"{label} '{text}'")
 
 
+# The rule pointer of each code, as the approved plan for issue 826 (section 3.3) pins it.
+G4_RULE = 'docs/agents/factory-merge-autonomy.md "Merge autonomy" G4'
+FIXES = {
+    "file-added": "a new build file cannot pass this gate; it merges only with Hari's approval of the head commit",
+    "file-deleted": "a deleted or renamed build file cannot pass this gate; it merges only with Hari's approval of "
+                    "the head commit",
+    "file-type-changed": "restore the file mode it has on main",
+    "not-text": "make the file a text file",
+    "not-xml": "make the project or solution file well-formed XML",
+    "unlisted-line": "change only lines that add or remove an exact entry of scripts/build-file-allowlist.txt; any "
+                     "other line needs Hari's approval of the head commit",
+    "misplaced-element": "put each allowlisted reference on its own line as one element inside an ItemGroup, or "
+                         "inside a Folder or Solution element in a .slnx file",
+    "version-override": "remove every VersionOverride attribute from the project file",
+    "lock-without-reference-change": "change a lock file only together with the allowlisted reference change that "
+                                     "causes it",
+    "lock-not-json": "regenerate the lock file with dotnet restore and commit it",
+    "lock-not-regenerated": "run dotnet restore for the change and commit exactly the lock files it writes",
+    "error": "fix the command line, the allowlist entry or the repository state the error names, then rerun",
+}
+
+
+def pointers(codes):
+    """The two pointer lines of each distinct code, in order of first appearance."""
+    lines = []
+    for code in dict.fromkeys(codes):
+        lines += [f"{PREFIX}rule {code}: {G4_RULE}", f"{PREFIX}fix {code}: {FIXES[code]}"]
+    return lines
+
+
 NULLABLE_FINDINGS = [
     unlisted("a/A.csproj", 3, "removed", "<Nullable>enable</Nullable>"),
     unlisted("a/A.csproj", 3, "added", "<Nullable>disable</Nullable>"),
@@ -171,7 +201,7 @@ class BuildFileGateTests(unittest.TestCase):
     def assert_rejected(self, outcome, findings):
         code, lines = outcome
         self.assertEqual(1, code, lines)
-        self.assertEqual(findings, lines[:-1])
+        self.assertEqual(findings + pointers(line.split()[2] for line in findings), lines[:-1])
         self.assertEqual(f"{PREFIX}rejected: findings {len(findings)}", lines[-1])
 
     def assert_passed(self, outcome, count):
@@ -225,6 +255,33 @@ class BuildFileGateTests(unittest.TestCase):
         code, lines = fx.run(allowlist=allowlist)
         self.assertEqual(2, code)
         self.assertEqual(f"{PREFIX}error: {allowlist}:5: invalid entry", lines[-1])
+
+    def test_pointer_block_before_rejected_line(self):
+        """Issue 826: the rule and fix of each code come after the findings and before the outcome line."""
+        line = '<PackageReference Include="Confluent.Kafka" VersionOverride="2.15.0" />'
+        fx = Fixture(self, head_files={"a/A.csproj": insert_after(A_CSPROJ, 8, f"    {line}\n")})
+        self.assertEqual((1, [
+            unlisted("a/A.csproj", 9, "added", line),
+            fail("version-override", "a/A.csproj", 9, "VersionOverride"),
+            'build-file-gate: rule unlisted-line: docs/agents/factory-merge-autonomy.md "Merge autonomy" G4',
+            "build-file-gate: fix unlisted-line: change only lines that add or remove an exact entry of "
+            "scripts/build-file-allowlist.txt; any other line needs Hari's approval of the head commit",
+            'build-file-gate: rule version-override: docs/agents/factory-merge-autonomy.md "Merge autonomy" G4',
+            "build-file-gate: fix version-override: remove every VersionOverride attribute from the project file",
+            "build-file-gate: rejected: findings 2",
+        ]), fx.run())
+
+    def test_error_pointer_before_error_line(self):
+        """Issue 826: an error names its rule and fix first, so the error line stays last."""
+        line = '<PackageReference Include="Confluent.Kafka" versionoverride="2.15.0" />'
+        fx = Fixture(self, head_files={"a/A.csproj": insert_after(A_CSPROJ, 8, f"    {line}\n")})
+        allowlist = fx.tool_file("bad-allowlist.txt", ALLOWLIST + line + "\n")
+        self.assertEqual((2, [
+            'build-file-gate: rule error: docs/agents/factory-merge-autonomy.md "Merge autonomy" G4',
+            "build-file-gate: fix error: fix the command line, the allowlist entry or the repository state the "
+            "error names, then rerun",
+            f"build-file-gate: error: {allowlist}:5: invalid entry",
+        ]), fx.run(allowlist=allowlist))
 
     def test_T7c_version_override_child_element_is_rejected(self):
         line = "<VersionOverride>2.15.0</VersionOverride>"

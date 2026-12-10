@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Route a failing merge-autonomy gate to Hari instead of blocking every change.
 
-A merge-autonomy gate (G2, G3 or G4 of docs/agents/factory-implementation.md
+A merge-autonomy gate (G2, G3 or G4 of docs/agents/factory-merge-autonomy.md
 "Merge autonomy") decides who merges a change, not whether it can merge. This
 script runs one gate command and turns its exit status into a route.
 
@@ -62,6 +62,12 @@ dismissal, an unknown state or a push after the approval cancels the approval.
 No agent can produce the approval. An HTTP status other than 200, a body of the
 wrong type or a network error is api-error, and a read that fails never becomes
 a pass.
+
+Rule pointers. Before the route line of a FAIL or ROUTED-TO-HARI route, and
+after a usage line, the script prints two lines for the reason: "rule <code>:"
+names the file, the section and the part of it that the route applies, and
+"fix <code>:" says what to do next. RULE_POINTERS holds them. The step summary
+still holds only the route line.
 """
 import http.client
 import json
@@ -91,6 +97,32 @@ REQUIRED_ENV = {
     "report": ("GITHUB_EVENT_PATH", "GITHUB_REPOSITORY", "GH_TOKEN"),
     "pass-through": (),
 }
+
+
+OPS_FIX = ("not caused by the change; rerun the check, and if it fails again hand off to Hari under "
+           'AGENTS.md GOVERNANCE "Handoffs" with this output')
+_ROUTING = ("docs/agents/factory-merge-autonomy.md", "Merge autonomy", "Gate routing")
+# code -> (path, heading, qualifier, fix); the code is the reason= value of the route line, or usage.
+RULE_POINTERS = {
+    "not-approved": _ROUTING + ("fix each failure the gate printed above, or ask Hari to approve this head commit; "
+                                "a later push cancels his approval",),
+    "gate-failed": _ROUTING + ("fix each failure the gate printed above",),
+    "binding-parents": _ROUTING + (OPS_FIX,),
+    "binding-pull-request": _ROUTING + (OPS_FIX,),
+    "api-error": _ROUTING + (OPS_FIX,),
+    "usage": _ROUTING + ("run as gate-route.py --gate <G2, G3 or G4> -- <gate command> on a merge_group, "
+                         "pull_request, push or workflow_dispatch event",),
+}
+
+
+def pointer_lines(code):
+    """Return the rule and fix lines for one code; a code without an entry gets none."""
+    entry = RULE_POINTERS.get(code)
+    if entry is None:
+        return []
+    path, heading, qualifier, fix = entry
+    where = f'{path} "{heading}"' + (f" {qualifier}" if qualifier else "")
+    return [f"{PREFIX}rule {code}: {where}", f"{PREFIX}fix {code}: {fix}"]
 
 
 class ApiError(Exception):
@@ -240,12 +272,16 @@ def run(env, argv, get, out):
             known["number"], known["head"] = read_event(env)
     except UsageError as error:
         out(f"{PREFIX}usage {error}")
+        for pointer in pointer_lines("usage"):
+            out(pointer)
         return 2
 
     try:
         passed = subprocess.run(command).returncode == 0
     except OSError as error:
         out(f"{PREFIX}usage the gate command cannot be started: {error}")
+        for pointer in pointer_lines("usage"):
+            out(pointer)
         return 2
 
     if passed:
@@ -254,6 +290,9 @@ def run(env, argv, get, out):
         line, status = f"{gate} FAIL reason=gate-failed", 1
     else:
         line, status = route_failed_gate(env, get, mode, gate, known)
+    if " FAIL " in line or " ROUTED-TO-HARI " in line:
+        for pointer in pointer_lines(line.rsplit("reason=", 1)[1]):
+            out(pointer)
     line = PREFIX + line
     out(line)
     summary = env.get("GITHUB_STEP_SUMMARY")

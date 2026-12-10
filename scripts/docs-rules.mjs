@@ -6,6 +6,20 @@ const blueprintPath = 'docs/blueprint.md';
 const agentsPath = 'AGENTS.md';
 const agentsMaxBytes = 20480;
 
+// Rule pointers: ruleId -> [path, heading, qualifier, fix]. scripts/check-docs.mjs
+// prints the rule and the fix for each rule id that a scan reports. The ids are
+// this module's own rules and the three of remark-validate-links.
+const contract = ['docs/engineering/documentation-checks.md', 'Contract', ''];
+export const rulePointers = {
+  'agents-size': [...contract, 'cut AGENTS.md to the byte limit that scripts/docs-rules.mjs sets'],
+  'duplicate-id': [...contract, 'remove or renumber the second definition of that identifier'],
+  punctuation: [...contract, 'replace the non-ASCII punctuation in that prose with ASCII'],
+  'undefined-id': [...contract, 'define the identifier in the document\'s sources or the blueprint, or correct the reference'],
+  'missing-file': [...contract, 'correct the link to a file that exists'],
+  'missing-heading': [...contract, 'correct the link to a heading that exists in this file'],
+  'missing-heading-in-file': [...contract, 'correct the link to a heading that exists in the target file'],
+};
+
 function text(node) {
   if (node.type === 'text') return node.value;
   // Keep non-text leaves as separators: dropping code or images can make
