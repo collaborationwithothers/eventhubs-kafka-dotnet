@@ -572,7 +572,10 @@ class ConsumerRepeats:
                 for role, _ in roster:
                     after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
                     exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
-                    if len(roster) > len(MEMBERS) and not exhausted:  # C14 phase C0: each member is deleted and confirmed gone after its collection (R3-1)
+                    member_record = members[role]["record"]
+                    # C14 phase C0 (R3-1): a member that was waited for and whose end is known is deleted and confirmed gone after its collection. An
+                    # unknown end was deleted by finish_member, and a member skipped by a safety stop (no wait) is left alone, as in every other scenario.
+                    if len(roster) > len(MEMBERS) and member_record["wait"] is not None and member_record["outcome"] != "unknown":
                         self.delete_confirm(members[role])
                     if overlap is not None and role == "subject":  # S6o, between S6 and S7
                         exhausted |= self.finish_overlap(repeat, overlap)

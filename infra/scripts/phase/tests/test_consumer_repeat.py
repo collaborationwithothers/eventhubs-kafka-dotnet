@@ -2408,6 +2408,33 @@ class C14ZombieTests(C14WorkflowTests):
         self.assertEqual((0, 0, 0), tuple(self.records()['consumer-zombie'][step] for step in ('apply', 'wait', 'collect')))
         self.assertEqual('complete', self.records()['consumer-zombie']['outcome'])
 
+    def scripted(self, rules):
+        """Responses by prefix of the command: rules is a list of (argv prefix, (exit code, output))."""
+        class Rules(dict):
+            def get(inner, key, default=None):
+                return next((value for prefix, value in rules if tuple(key[:len(prefix)]) == prefix), default)
+        self.fake.responses = Rules()
+
+    def deletes(self, calls):
+        return {mode: sum(1 for args in calls if args[:4] == ('kubectl', 'delete', 'job', self.name(mode, 1)))
+                for mode in ('consumer-subject', 'consumer-witness', 'consumer-zombie')}
+
+    def test_an_unknown_end_is_deleted_once_and_the_later_members_are_still_deleted(self):
+        for unknown in ('consumer-subject', 'consumer-witness'):
+            with self.subTest(unknown):
+                self.setUp()
+                self.scripted([(('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job', self.name(unknown, 1)), (124, ''))])
+                self.run_repeats()
+                self.assertEqual({'consumer-subject': 1, 'consumer-witness': 1, 'consumer-zombie': 1}, self.deletes([call[0] for call in self.fake.calls]))
+
+    def test_a_safety_stop_leaves_the_later_members_untouched(self):
+        self.scripted([(('kubectl', 'delete', 'job', self.name('consumer-subject', 1)), (1, ''))])
+        self.run_repeats()
+        self.assertEqual({'consumer-subject': 1, 'consumer-witness': 0, 'consumer-zombie': 0}, self.deletes([call[0] for call in self.fake.calls]))
+        records = self.records()
+        for mode in ('consumer-witness', 'consumer-zombie'):
+            self.assertEqual(('safety_stop', None, None), (records[mode]['reason'], records[mode]['wait'], records[mode]['collect']))
+
     def test_readiness_is_n_way(self):
         for label, layout, expected in (
                 ('three disjoint sets', self.three(), 'ready'),
