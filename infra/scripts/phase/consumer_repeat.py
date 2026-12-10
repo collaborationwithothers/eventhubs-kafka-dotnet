@@ -470,8 +470,8 @@ class ConsumerRepeats:
             print(f"safety_stop: pods of {job} may still run", flush=True)
 
     def skip_repeat(self, repeat, reason):
-        """Append the records of a repeat that runs no command: six, seven for C06, C07 and C14 in phase C1, and eight for C04 in phase C0
-        and for C14 in phase C0 (the zombie's record)."""
+        """Append the records of a repeat that runs no command: six, seven for C06, C07 and C14 (in phase C1 its overlap record, in phase C0
+        the zombie's), and eight for C04 in phase C0."""
         for _, mode in self.repeat_members():
             record = self.blank(mode, repeat, self.job(mode, repeat))
             record["reason"] = reason
@@ -572,6 +572,8 @@ class ConsumerRepeats:
                 for role, _ in roster:
                     after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
                     exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
+                    if len(roster) > len(MEMBERS) and not exhausted:  # C14 phase C0: each member is deleted and confirmed gone after its collection (R3-1)
+                        self.delete_confirm(members[role])
                     if overlap is not None and role == "subject":  # S6o, between S6 and S7
                         exhausted |= self.finish_overlap(repeat, overlap)
         finally:
@@ -1449,7 +1451,7 @@ class ConsumerRepeats:
     # -- readiness (S3) ------------------------------------------------------------------------------------
 
     def readiness(self, repeat, applied):
-        """Poll the member records until both members hold disjoint assignments covering every partition."""
+        """Poll the member records until every member of the repeat holds disjoint assignments, together covering every partition."""
         job = self.job(READINESS_MODE, repeat)
         record = self.readiness_record(repeat, polls=0)
         index = self.append(record)

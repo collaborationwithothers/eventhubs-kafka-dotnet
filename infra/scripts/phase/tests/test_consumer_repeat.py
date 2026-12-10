@@ -2400,8 +2400,11 @@ class C14ZombieTests(C14WorkflowTests):
         self.assertEqual('ready', self.records()['consumer-readiness']['last_condition'])
         self.assertEqual(1, calls.count(('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job', zombie)))
         self.assertEqual(1, sum(1 for args in calls if args[:3] == ('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job') and args[3] == zombie))
-        witness = self.name('consumer-witness', 1)  # a completed member is not deleted by the repeat: the zombie is handled as the witness is
-        self.assertEqual(sum(1 for args in calls if args[:4] == ('kubectl', 'delete', 'job', witness)), sum(1 for args in calls if args[:4] == ('kubectl', 'delete', 'job', zombie)))
+        for mode in ('consumer-subject', 'consumer-witness', 'consumer-zombie'):  # R3-1: all three are waited for, collected and deleted
+            job = self.name(mode, 1)
+            self.assertEqual(1, sum(1 for args in calls if args[:4] == ('kubectl', 'delete', 'job', job)), mode)
+            self.assertLess(calls.index(('bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job', job)),
+                            next(i for i, args in enumerate(calls) if args[:4] == ('kubectl', 'delete', 'job', job)), mode)
         self.assertEqual((0, 0, 0), tuple(self.records()['consumer-zombie'][step] for step in ('apply', 'wait', 'collect')))
         self.assertEqual('complete', self.records()['consumer-zombie']['outcome'])
 
@@ -2445,10 +2448,12 @@ class C14ZombieTests(C14WorkflowTests):
 
     def test_readiness_anchor_is_the_zombie_apply(self):
         self.fake.layout = lambda poll: {PODS3[0]: [event(list(range(16)))]}
+        self.fake.hooks.append(lambda args: setattr(self, 'now', self.now + 200) if args == list(self.apply('consumer-zombie', 1)) else None)
         self.run_repeats()
         record = self.records()['consumer-readiness']
         self.assertEqual('member_count', record['last_condition'])
-        self.assertGreaterEqual(record['elapsed_seconds'], consumer_repeat.READINESS_CAP_SECONDS - 10)
+        # The zombie is applied 200 s after the witness: counted from the zombie's apply the cap allows about 60 polls 5 s apart, from the witness's about 20.
+        self.assertGreaterEqual(record['polls'], 55)
 
 
 class C14OverlapTests(C14WorkflowTests):
