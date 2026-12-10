@@ -2,7 +2,7 @@
 
 This plan covers two pull requests of issue #826. The first makes every failure message of seven deterministic gate scripts name the rule it enforces (file and section) and the fix, with tests that pin the new messages and a test that fails when a named section disappears. The second adds a rule to the `repo-review` rubric that flags a pull request which adds or widens a deterministic check but leaves a prose copy of that rule in place.
 
-Revision: r1. Base commit: `09b5d7165bcbb5699136f8b710ab6f6bb29bc365` (`main`). Short name: `fix-it pointers`.
+Revision: r2. Base commit: `09b5d7165bcbb5699136f8b710ab6f6bb29bc365` (`main`). Short name: `fix-it pointers`.
 
 ## 1. Goal and authority
 
@@ -38,6 +38,8 @@ Reasons for two: they are separate coherent pieces with no shared file (scripts 
 - `scripts/check-docs.mjs`, `scripts/docs-rules.mjs`
 - `scripts/tests/test_azure_trigger_gate.py`, `scripts/tests/test_build_file_gate.py`, `scripts/tests/test_check_verifier_tests.py`, `scripts/tests/test_mutation_gate_inputs.py`, `scripts/tests/test_codex_review_gate.py`, `scripts/tests/test_gate_route.py`, `scripts/tests/docs-check.test.mjs`
 
+The docs test fixture copies only `scripts/check-docs.mjs` into its temporary checkout (`scripts/tests/docs-check.test.mjs:30`). If `check-docs.mjs` imports `./docs-rules.mjs`, the fixture also copies it, with this line directly after line 30: `copyFileSync(join(root, 'scripts/docs-rules.mjs'), join(cwd, 'scripts/docs-rules.mjs'));`.
+
 ### PR B: files allowed to change
 
 - `.agents/skills/repo-review/SKILL.md` (`.claude/skills/repo-review` is a symlink to it and is not edited).
@@ -51,7 +53,7 @@ Reasons for two: they are separate coherent pieces with no shared file (scripts 
 
 ### Out of scope
 
-The #821 measurement and the tool loading probe (points 1 to 5 and 8); every prose cut; the deferred items of the decision (the lowered `AGENTS.md` ceiling, which files to cut first, extractor or split); gate scripts not named in proposed change 2 (Open question Q1); the Codex hosted review, which does not apply `repo-review` (AGENTS.md "Skills").
+The #821 measurement and the tool loading probe (points 1 to 5 and 8); every prose cut; the deferred items of the decision (the lowered `AGENTS.md` ceiling, which files to cut first, extractor or split); gate scripts not named in proposed change 2 (`scripts/docs-skip-gate.py`, `scripts/check-dotnet-matrix.py`, `scripts/codex-mention-guard.py`, the hooks under `.claude/hooks/`), because the decision adopts proposed change 2, which names exactly the seven scripts this plan covers; the Codex hosted review, which does not apply `repo-review` (AGENTS.md "Skills").
 
 ## 3. External contracts
 
@@ -108,7 +110,7 @@ Shared fix text, called OPS below: `not caused by the change; rerun the check, a
 | `changed-test-discovery` | `restore the class headers, directives, assembly attributes or module-level code that decide which tests run` |
 | `shadowed-assert` | `remove the name that shadows Assert or an assertion method` |
 | `unsupported-entry` | `make the entry a regular file of mode 100644 or 100755 whose path has no control character or backslash` |
-| `unchecked-file` | `under tests/Parchwell.Verifier*/ change only .cs, .py, .csproj and packages.lock.json files, stryker-config.json and files under Mutation/` |
+| `unchecked-file` | `under tests/Parchwell.Verifier*/ change only .cs, .py, .csproj and packages.lock.json files, tests/Parchwell.Verifier.Tests/stryker-config.json and files under tests/Parchwell.Verifier.Tests/Mutation/` |
 | `unparsable-file` | `make the file parse as C# or Python` |
 | `git-failed` | OPS |
 | `missing-base` | `fetch origin/main, or pass --base and --head as commits that resolve` |
@@ -164,10 +166,10 @@ Shared fix text, called OPS below: `not caused by the change; rerun the check, a
 | `security-review-not-on-head` | same | `request a Codex security review of the head with a comment that is exactly @codex security review, and wait until it completes on this head` |
 | `finding-missing` | same | OPS |
 | `finding-unclassified` | same | OPS |
-| `blocking-finding-raised` | `docs/agents/pull-requests.md`, `Rules`, `rule 10` | `fix the finding, reply in its thread starting with Fixed in and the fixing commit, resolve the thread, and request @codex review of the new head` |
-| `blocking-finding-repeated` | same | `fix the repeated finding; a further pushback cannot clear it` |
+| `blocking-finding-raised` | `docs/agents/pull-requests.md`, `Rules`, `rule 10` | `fix the finding, or answer it starting with Not valid: and the evidence; reply in its thread (a fix reply starts with Fixed in and the fixing commit), resolve the thread, and request @codex review of the new head` |
+| `blocking-finding-repeated` | same | `this pull request cannot clear Codex review while the pushback reply stands; hand off to Hari as the last paragraph of rule 10 sets` |
 | `fix-rounds-exceeded` | same | `this pull request cannot clear Codex review; hand off to Hari as the last paragraph of rule 10 sets` |
-| `codex-reports-unresolved` | same | `resolve each finding Codex still reports, then request @codex review of the head` |
+| `codex-reports-unresolved` | same | `this pull request cannot clear Codex review; hand off to Hari as the last paragraph of rule 10 sets` |
 | `unresolved-blocking-finding` | `docs/agents/factory-implementation.md`, `Escalation`, `item 2` | `fix the security finding, resolve its thread, and push a later commit` |
 | `usage` | same | `run the script only on pull_request or merge_group events with GITHUB_EVENT_PATH, GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN set` |
 
@@ -188,7 +190,7 @@ The words `@codex review` and `@codex security review` appear only in log output
 
 | Code | Fix |
 |---|---|
-| `forbidden-trigger` | `remove the pull_request, pull_request_target or merge_group trigger from that workflow, or remove what makes it reach Azure, which the markers after "with" name` |
+| `forbidden-trigger` | `undo this pull request's change to that workflow: remove the trigger or the Azure marker it added, which the markers after "with" name; an agent never changes an existing workflow's triggers (rule 8)` |
 | `unreadable` | `make the workflow plain YAML the gate can read: no duplicate keys, no << merge keys, and on, jobs, steps, environment, permissions, uses and runs-on of the types it accepts` |
 | `error` | `run from the repository root, or pass --root, with PyYAML installed as the workflow step installs it` |
 
@@ -211,7 +213,7 @@ A message whose `ruleId` is not in the table gets no pointer block (the checker 
 PR B adds this rubric row to `.agents/skills/repo-review/SKILL.md` "Rubric", after the `charts/`, `infra/scripts/`, `scripts/` row:
 
 ```
-| a deterministic check: a script under `scripts/` that a workflow runs, a test under `scripts/tests/`, a hook under `.claude/hooks/`, an analyzer setting or rule, or a test under `tests/Parchwell.ArchitectureTests/` | "Prose retirement" below |
+| a deterministic check: a `scripts/*.py` or `scripts/*.mjs` script that a workflow runs, a .NET analyzer setting or rule, or a test under `tests/Parchwell.ArchitectureTests/` | "Prose retirement" below |
 ```
 
 and this section, after "Governance read set" and before "Report":
@@ -222,13 +224,13 @@ and this section, after "Governance read set" and before "Report":
 Apply this section when the review scope adds or widens a deterministic check: a new check, or a change after which a check rejects an input that it accepted at the comparison revision. A change that only edits a check's messages, or narrows what it rejects, does not widen it. Basis: [#826 decision 7580792334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7580792334) point 6.
 
 1. Owning rule. For each such check, the owning rule is the section that its failure output names in a `rule` line, at the reviewed revision. Where its output names none, it is the section that the diff, the check's docstring or the supplied plan cites as the rule the check enforces. Read that section.
-2. Search. Run `git grep -n -F -e <key> <revision> -- AGENTS.md CLAUDE.md docs/agents .agents/skills .claude .codex` at the reviewed revision, using `--cached` when the reviewed revision is the staged index, once for each key: the check's script or test path from the repository root, and each failure code that the change adds or widens. Read each matching paragraph, and the owning rule's section.
+2. Search. Run `git grep -n -F -e <key> <revision> -- AGENTS.md CLAUDE.md docs/agents .agents/skills .claude .codex` at the reviewed revision, using `--cached` when the reviewed revision is the staged index, once for each key: the check's script or test path from the repository root, and each failure code that the change adds or widens, except a generic code (`error`, `usage`) that names no rule. Read each matching paragraph, and the owning rule's section.
 3. Copies. A prose copy is a passage outside the owning rule's own statement that tells an agent to do or avoid what the check now rejects. A passage that only names the check or cites the owning rule, without restating what it rejects, is not a copy.
 4. Finding. Report each prose copy that the reviewed revision leaves in place as one finding. Locate it on the changed line of the check that adds or widens it, because the copy may sit in an unchanged file, and give the copy's `path:line` as evidence. Severity follows "Report" below.
 5. Report. List each check this section applied to, each `git grep` command with the number of lines it matched, and each copy found.
 ```
 
-The severity is not set by this text: "Report" already says "Anything else that breaks a binding rule is P1", so a finding under this section is P1 (Open question Q3 covers its cost).
+The severity is not set by this text: "Report" already says "Anything else that breaks a binding rule is P1", so a finding under this section is P1 (Open question Q2 covers its cost).
 
 ## 4. Requirements
 
@@ -241,15 +243,15 @@ The severity is not set by this text: "Report" already says "Anything else that 
 - **R-A5.** WHEN `check-docs.mjs` reports findings, THEN it prints one block per distinct known `ruleId` (3.3), in order of first appearance across the scanned files in scan order and each file's messages in report order, its exit status stays 0 for findings only, and no pointer line contains the words `warning` or `error`, the text `Use ASCII punctuation in prose`, or the text `Undefined identifier:` (each is matched by an existing test, `scripts/tests/docs-check.test.mjs` lines 97, 161, 172, 228, 280).
 - **R-A6.** WHEN a script fails with a code that its `RULE_POINTERS` (or `rulePointers`) does not hold, THEN it still prints its original output and exit status (a missing entry never turns a failure into a crash or a pass). R-A9 makes this unreachable for every code the script defines.
 - **R-A7.** WHEN a pointer names a path and heading, THEN that file exists at the repository root of the checkout and contains a line that is exactly `## <heading>` or `### <heading>`.
-- **R-A8.** The four docstrings that cite `docs/agents/factory-implementation.md "Merge autonomy"` (`scripts/check-verifier-tests.py:2` and `:13-14`, `scripts/gate-route.py:4-5`, `scripts/build-file-gate.py:2`, and `scripts/mutation-gate-inputs.py:57-58`) cite `docs/agents/factory-merge-autonomy.md "Merge autonomy"` instead, where the section now lives (`docs/agents/factory-implementation.md:47-49` is a one-line pointer to it).
-- **R-A9.** WHEN the test suite runs on any event, docs-only changes included, THEN it fails if a pointer of any of the seven tables names a file or heading that R-A7 does not find, or if a code that a script defines has no pointer.
+- **R-A8.** WHEN PR A merges, THEN the four docstrings that cite `docs/agents/factory-implementation.md "Merge autonomy"` (`scripts/check-verifier-tests.py:2` and `:13-14`, `scripts/gate-route.py:4-5`, `scripts/build-file-gate.py:2`, and `scripts/mutation-gate-inputs.py:57-58`) cite `docs/agents/factory-merge-autonomy.md "Merge autonomy"` instead, where the section now lives (`docs/agents/factory-implementation.md:47-49` is a one-line pointer to it).
+- **R-A9.** WHEN the test suite runs on any event, docs-only changes included, THEN it fails if a pointer of any of the six Python `RULE_POINTERS` tables names a file or heading that R-A7 does not find, or if the docs checker's one target pair, held as a literal in the test, does not resolve; and it fails if a key set differs from its expected codes. The expected codes come from the script's own constant where it defines one (`FAILURE_ORDER` in `codex-review-gate.py`, the finding names in `build-file-gate.py`) and from a literal copy of the 3.3 list otherwise, so for `check-verifier-tests.py`, `mutation-gate-inputs.py`, `gate-route.py` and `azure-trigger-gate.py` a new code added later without a pointer is caught by the exact-output tests of that code, not by this test.
 
 ### PR B
 
 - **R-B1.** WHEN the cold review's scope adds or widens a deterministic check, THEN the reviewer applies "Prose retirement" (3.4) and reports each prose copy left in place as a finding located on the check's changed line.
 - **R-B2.** WHEN the scope only edits a check's messages or narrows what it rejects, THEN "Prose retirement" does not apply.
 - **R-B3.** WHEN the check's output names no owning section, THEN the reviewer uses the section the diff, the check's docstring or the supplied plan cites.
-- **R-B4.** No other rubric row, step or report rule changes.
+- **R-B4.** WHEN PR B merges, THEN no other rubric row, step or report rule of the skill has changed.
 
 ## 5. Invariants and safety rules
 
@@ -285,12 +287,13 @@ New tests. Each asserts exact output (`assertEqual` on the full line list of the
 | `test_pointer_block_before_rejected_summary` (`test_mutation_gate_inputs.py`) | the T2c fixture (two `threshold_lowered`) | both `FAIL` lines, one `threshold_lowered` block, `mutation-gate-inputs: rejected (2 failures)` last | R-A1, R-A4 |
 | `test_error_pointer_on_stderr` (`test_mutation_gate_inputs.py`) | both `--base` and `--merge-group` | stderr: the error line, then the `error` pair; stdout empty; exit 2 | R-A1 |
 | `test_pointer_block_after_details` (`test_codex_review_gate.py`) | a head with a P0 finding (existing `blocking-finding-raised` fixture) | line 1 and detail lines unchanged; then the `blocking-finding-raised` pair; summary file holds only line 1 | R-A1, R-A3 |
+| `test_report_mode_fail_has_pointer` (`test_codex_review_gate.py`) | `pull_request` event with the existing `blocking-finding-raised` fixture | line 1 `codex-review-gate: REPORT FAIL ...` and detail lines unchanged, then the `blocking-finding-raised` pair; exit 0 | R-A1, R-A3 |
 | `test_usage_has_pointer` (`test_codex_review_gate.py`) | unsupported event | three lines: the usage line, the `usage` pair; exit 2 | R-A1 |
 | `test_pointer_precedes_route_line` (`test_gate_route.py`) | enforce mode, failing child, Hari not approved | `gate-route: rule not-approved: docs/agents/factory-merge-autonomy.md "Merge autonomy" Gate routing`, the fix line, then `gate-route: G3 FAIL pr=7 head=<H> reason=not-approved` last; summary file ends with the route line only | R-A1, R-A3 |
 | `test_report_route_has_pointer` (`test_gate_route.py`) | report mode, not approved | the `not-approved` pair, then `... G3 REPORT ROUTED-TO-HARI pr=7 head=<H> reason=not-approved`; exit 0 | R-A1 |
 | `test_pointer_block_after_findings` (`test_azure_trigger_gate.py`) | the T22 fixture (two forbidden events in one file) | stderr: both finding lines, then one `forbidden-trigger` block; stdout empty; exit 1 | R-A1, R-A4 |
 | `test_error_has_pointer` (`test_azure_trigger_gate.py`) | the T27 fixture (no workflow directory) | stderr exactly the error line then the `error` pair; exit 2 | R-A1 |
-| `pointer blocks follow findings` (`docs-check.test.mjs`) | a fixture with one punctuation finding and one undefined identifier | stdout holds `check-docs: rule punctuation: docs/engineering/documentation-checks.md "Contract"` and its fix line, then the `undefined-id` pair, each once, before `Documentation scan completed.`; status 0 | R-A1, R-A5 |
+| `pointer blocks follow findings` (`docs-check.test.mjs`) | a fixture whose text has one punctuation finding before one undefined identifier | stdout holds `check-docs: rule punctuation: docs/engineering/documentation-checks.md "Contract"` and its fix line, then the `undefined-id` pair, each once, before `Documentation scan completed.`; status 0 | R-A1, R-A5 |
 | `no pointer on a clean scan` (`docs-check.test.mjs`) | an existing clean fixture | no line starting `check-docs: rule ` | R-A2 |
 | `rulePointers covers the known rule ids` (`docs-check.test.mjs`) | `rulePointers` export | its keys are exactly the seven ids of 3.3 | R-A9 |
 | `RulePointerTests.test_every_pointer_names_an_existing_section` (`test_gate_route.py`) | `RULE_POINTERS` of the six Python scripts, loaded with `importlib.util.spec_from_file_location`, and the literal pair `("docs/engineering/documentation-checks.md", "Contract")` for the docs checker | for each entry, the file exists under the repository root and has a line exactly `## <heading>` or `### <heading>`; a subtest per entry | R-A7, R-A9 |
@@ -347,10 +350,12 @@ No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour is relied on
 ## 11. Plan-check questions (docs/agents/factory-planning.md step 1)
 
 - **(a) Effort that scales with a number unknown at planning time.** The number of existing tests whose expected output changes. Counted by `grep -c` at the base commit, 2026-12-10: 79 `self.expect(` calls in `test_check_verifier_tests.py`, 26 `self.assert_rejected(` in `test_build_file_gate.py`, 19 `self.assertRejected(` in `test_mutation_gate_inputs.py`, 19 `self.expect_findings(` in `test_azure_trigger_gate.py`, 16 `self.assertRoute(` in `test_gate_route.py`, and 174 lines containing `expect(` across 177 test methods in `test_codex_review_gate.py`. Not every one fails (pass-path calls are unaffected). Most change through their shared helper. Cap: no new cap is needed, because the work is bounded by those files; if the implementer finds an existing test that section 6 cannot update without loosening it, exhaustion action: `push -wip and hand off to the next session`, naming the test.
-- **(b) Stricter than the parent plan.** No item plan exists; the authority is the decision. Stricter points: R-A7 and R-A9 add a test that fails when a named section disappears. The decision asks for pointers and tests that pin messages; the resolve test is added because a pointer to a deleted section would silently defeat point 7's purpose ("before any prose cut", so cut prose stays reachable). R-A8 corrects stale docstring citations in files the pull request already changes. PR B adds a search procedure and a report list so that a reviewer can apply point 6 the same way twice.
+- **(b) Stricter than the parent plan.** No item plan exists; the authority is the decision. Stricter points: R-A7 and R-A9 add a test that fails when a named section disappears. The decision asks for pointers and tests that pin messages; the resolve test is added because a pointer to a deleted section would silently defeat point 7's purpose ("before any prose cut", so cut prose stays reachable). R-A8 corrects stale docstring citations in files the pull request already changes. PR B adds a search procedure and a report list so that a reviewer can apply point 6 the same way twice. PR B's rubric row matches proposed change 1's list of deterministic gates (`scripts/*.py`, `scripts/*.mjs`, .NET analyzers, architecture tests) and adds nothing to it.
 - **(c) Tests or checks that depend on code, data or behaviour not on `main` or in the pull request.** The `docs-check.test.mjs` tests depend on the `remark-validate-links` 13.1.0 rule ids, read from its source (section 10) and already exercised by existing tests that assert `missing-file` and `missing-heading`. `test_azure_trigger_gate.py` depends on PyYAML 6.0.3, which the workflow installs from a pinned wheel. Nothing else.
 - **(d) Routes.** At `09b5d7165bcbb5699136f8b710ab6f6bb29bc365`:
   - Required check `.NET verification` (`dotnet-verification` job, `.github/workflows/dotnet-verification.yml:234-330`): runs the unittest steps for check-verifier-tests, mutation inputs, gate routing and docs skip gate on every event (`:298-309`), and the Codex gate tests when not docs-only (`:315-317`); this plan updates those tests, so they accept the change by its own requirements. It also runs the three routed gates on this pull request's own diff: G2 (`:265`) sees no change under `tests/Parchwell.Verifier*/`, G3 (`:251-261`) sees no mutation input change, so both pass; the aggregate step (`:273-280`) is unaffected.
+  - `mutation-qualification` job (`:187-233`): its step `Reject weakened mutation gate inputs` (`:203-213`) runs G3 through `gate-route.py` on this diff; no mutation input changes, so it passes, and the updated scripts change no decision (I1).
+  - PR B: `.agents/skills/repo-review/SKILL.md` is not a docs-only path (`scripts/docs-skip-gate.py:136-138` counts only the root documents and `docs/**/*.md`), so PR B runs the full `.NET verification` check; it changes no file any job reads, so every job passes as on `main`.
   - `Build-file gate` job (`:147-186`): no build file changes, so the gate prints `no build files changed`; its test step runs the updated `test_build_file_gate.py`.
   - `Check Azure workflow triggers` (`:281-297`): no workflow changes; the updated script must still pass on the unchanged workflows (R-A2) and its updated tests run in the same environment.
   - `Codex review gate` job (`:411-429`): judges Codex's review, not the diff; its `test_workflow_job_contract` (`scripts/tests/test_codex_review_gate.py:1211-1235`) pins the job's text, which this plan does not change.
@@ -368,9 +373,8 @@ Estimate, 2026-12-10, basis: the counts in 11(a) and one table of 6 to 17 entrie
 
 ## 13. Open questions for Hari
 
-- **Q1. Which scripts count as "the gate scripts".** This plan covers the seven that proposed change 2 names. Other scripts also fail CI or block a session: `scripts/docs-skip-gate.py` and `scripts/check-dotnet-matrix.py` (both in the required `.NET verification` check), `scripts/codex-mention-guard.py` and the hooks under `.claude/hooks/` (`require-handoff.sh`). Recommendation: keep this pull request to the seven, and treat the others as a later pull request under this issue if you want them, because the decision adopted proposed change 2's list and widening it now enlarges a pull request that point 7 wants first.
-- **Q2. What "the prose copy of that rule" means.** The plan reads it as: every passage that restates what the check rejects, except the owning rule's own statement in the section the check's message names (3.4 step 3). The alternative reading counts the owning statement too, which would leave a pointer naming a section that no longer states the rule. Recommendation: the plan's reading, because point 7 has each message name the rule's file and section, which requires that the section still states it.
-- **Q3. Severity and cost of a prose-retirement finding.** Under the existing "Report" text it is P1, so the implementer must remove the copy or answer `Not valid:`. When the copy sits in a file the approved plan does not let the pull request change, removing it is a scope change, and the stop rule then makes the implementer hand off. Options: (1) P1 as written, accepting those handoffs, and planners list prose copies in scope up front; (2) P2, so the implementer may give a one-line reason and the copy waits for a prose cut. Recommendation: option 1, because point 6 exists to stop prose copies from surviving, and a P2 can be waived in one line.
+- **Q1. What "the prose copy of that rule" means.** The plan reads it as: every passage that restates what the check rejects, except the owning rule's own statement in the section the check's message names (3.4 step 3). The alternative reading counts the owning statement too, which would leave a pointer naming a section that no longer states the rule. Recommendation: the plan's reading, because point 7 has each message name the rule's file and section, which requires that the section still states it.
+- **Q2. Severity and cost of a prose-retirement finding.** Under the existing "Report" text it is P1, so the implementer must remove the copy or answer `Not valid:`. When the copy sits in a file the approved plan does not let the pull request change, removing it is a scope change, and the stop rule then makes the implementer hand off. Options: (1) P1 as written, accepting those handoffs, and planners list prose copies in scope up front; (2) P2, so the implementer may give a one-line reason and the copy waits for a prose cut. Recommendation: option 1, because point 6 exists to stop prose copies from surviving, and a P2 can be waived in one line.
 
 ## 14. Stop rule
 
