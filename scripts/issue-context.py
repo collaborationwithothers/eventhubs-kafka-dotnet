@@ -810,12 +810,89 @@ def publish(path, data, previous_identity):
         Path(temporary).unlink(missing_ok=True)
 
 
+def shown(value):
+    return "none" if value is None else str(value)
+
+
+def author_text(account):
+    account = account or {}
+    return f"{shown(account.get('login'))} ({shown(account.get('id'))} {shown(account.get('type'))})"
+
+
+def listed(values):
+    return ",".join(values) or "none"
+
+
+def render_compact(report):
+    """Render the report as a plain-text brief, so a caller reads less than the JSON form."""
+    flag = {True: "true", False: "false"}
+    lines = [
+        "issue-context compact v1",
+        f"issue: {report['issue']}",
+        f"role: {report['role']}",
+        f"complete: {flag[report['complete']]}",
+        f"snapshot: {report['snapshot']}",
+        f"reread_authority: {flag[report['reread_authority']]}",
+        f"notice: {report['notice']}",
+    ]
+
+    def section(name, rows):
+        lines.append(f"{name}:")
+        lines.extend(rows or ["  none"])
+
+    section("issues", [
+        f"  #{row['number']} updated {row['updated_at']} by {author_text(row['user'])} "
+        f"{shown(row['author_association'])} {row['trust']}"
+        for row in report["issues"]
+    ])
+    section("comments", [
+        f"  {row['id']} #{row['issue']} created {row['created_at']} updated {row['updated_at']} "
+        f"by {author_text(row['user'])} {shown(row['author_association'])} {row['trust']}"
+        for row in report["comments"]
+    ])
+    section("events", [
+        f"  #{row['issue']} {row['id']} {row['event']} {row['label']} {row['created_at']} "
+        f"by {shown((row['actor'] or {}).get('login'))}"
+        for row in report["events"]
+    ])
+    candidates = []
+    for row in report["candidates"]:
+        candidates.append(f"  {row['id']} #{row['issue']} {row['kind']} heading={row['heading']}")
+        candidates.append("      " + " ".join(
+            f"{key}={listed(row[key])}"
+            for key in ("plan_links", "revisions", "commit_shas", "comment_links")
+        ))
+        candidates.extend(f"      tool_line: {line}" for line in row["tool_lines"] or ["none"])
+    section("candidates", candidates)
+    section("confirmations", [
+        f"  {row['id']} required={flag[row['required']]} status={row['status']} "
+        f"reaction={shown(row['reaction_id'])} at={shown(row['reaction_created_at'])}"
+        for row in report["confirmations"]
+    ])
+    section("changes", [f"  {row['kind']} #{row['issue']} {shown(row['id'])}" for row in report["changes"]])
+
+    lines.append("reads:")
+    if not report["reads"]:
+        lines.append("  none")
+    for row in report["reads"]:
+        name = f"#{row['issue']} {'issue' if row['id'] is None else row['id']}"
+        body = row["body"]
+        # The byte length lets a reader find the true end when a body contains the end line.
+        size = "null" if body is None else len(body.encode("utf-8"))
+        lines.append(f"=== read {name} {row['reason']} bytes={size} ===")
+        if body is not None:
+            lines.append(body)
+        lines.append(f"=== end read {name} ===")
+    return "\n".join(lines) + "\n"
+
+
 def arguments(argv):
     parser = Parser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     bounds = (
         f"Read named REST routes in {REPOSITORY}. "
-        "Emit a JSON evidence report on standard output and save a matching external snapshot. "
+        "Emit an evidence report on standard output (JSON unless --format compact) and save a matching "
+        "external JSON snapshot. "
         "Exit 0 means a complete read and snapshot write. Evidence still needs session judgment. "
         "Exit 2 means invalid input. Exit 3 means an incomplete read or write. "
         "Read at most 20 parents, 100 unique links and 100 pages of 100 rows per collection."
@@ -829,6 +906,9 @@ def arguments(argv):
     for command in (catchup, refresh):
         command.add_argument("--snapshot", required=command is refresh, metavar="ABS",
                              help="Snapshot path outside all worktrees. Catchup defaults to a temporary file.")
+        command.add_argument("--format", choices=("json", "compact"), default="json",
+                             help="Standard output form. compact is a plain-text brief of the same report. "
+                                  "Default: json.")
         command.add_argument("--read-comment", action="extend", nargs="+", type=cli_id, metavar="ID",
                              help="Read selected trusted comments.")
         command.add_argument("--authority-comment", action="extend", nargs="+", type=cli_id, metavar="ID",
@@ -859,7 +939,8 @@ def main(argv=None):
             "linked_decision_ids": set(args.linked_decision or []),
         }
         snapshot = collect(issue, role, parents, requested, old, path)
-        report = json.dumps(snapshot["report"], ensure_ascii=False) + "\n"
+        report = (render_compact(snapshot["report"]) if args.format == "compact"
+                  else json.dumps(snapshot["report"], ensure_ascii=False) + "\n")
         publish(path, (json.dumps(snapshot, ensure_ascii=False) + "\n").encode("utf-8"), identity)
     except InvalidInput:
         print("issue-context: invalid input", file=sys.stderr)
