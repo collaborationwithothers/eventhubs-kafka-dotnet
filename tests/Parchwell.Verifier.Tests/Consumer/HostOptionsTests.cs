@@ -304,7 +304,7 @@ public sealed class HostOptionsTests
         options.Phase = configuration; options.ConfigurationId = configuration;
         options.RepeatPrefix = $"run-1/{configuration}/r1/"; options.PhasePrefix = $"run-1/{configuration}/"; options.ArtifactPrefix = $"run-1/{configuration}/r1/producer/";
         options.StartLineInputName = $"run-1/{configuration}/r1/start-line.json"; options.ResultOutputName = $"run-1/{configuration}/r1/result.json";
-        options.JobName = $"run-1-{configuration.ToLowerInvariant()}-r1-verify";
+        options.JobName = $"run-1-{configuration.ToLowerInvariant()}-r1-verify"; options.ExpectedInstanceId = $"run-1-{configuration.ToLowerInvariant()}-r1-loadgen";
         options.ConsumerOverlapConfirmed = confirmed; options.ConsumerOverlapStartedUtc = started;
         return options;
     }
@@ -361,22 +361,16 @@ public sealed class HostOptionsTests
     [Theory]
     [InlineData("C0")]
     [InlineData("C1")]
-    public void Given_C14JudgeAndStartLineForAPhase_When_Validated_Then_Valid(string phase)
+    public void Given_C14JudgeForAPhase_When_Validated_Then_Valid(string phase)
     {
-        foreach (string mode in new[] { "judge", "start-line" })
-        {
-            VerifierHostOptions options = mode == "judge" ? VerifierHostTestOptions.ValidOptions("judge") : C14Options("start-line", phase);
-            if (mode == "judge")
-            {
-                options.ScenarioId = "C14"; options.RunId = "synthetic-c5"; options.Phase = phase; options.ConfigurationId = phase;
-                options.Repeat = null; options.RepeatPrefix = null; options.ExpectedInstanceId = null;
-                options.CandidateOutputName = $"synthetic-c5/{phase}/candidate.json";
-                options.LoadGenImage = "loadgen:tag@sha256:" + new string('b', 64); options.VerifierImage = "verifier:tag@sha256:" + new string('c', 64);
-                options.JobName = PhaseIdentity.JudgeJobName("synthetic-c5", phase);
-            }
-            var result = new VerifierHostOptionsValidator().Validate(null, options);
-            Assert.True(result.Succeeded, mode + ": " + string.Join("; ", result.Failures ?? []));
-        }
+        VerifierHostOptions options = VerifierHostTestOptions.ValidOptions("judge");
+        options.ScenarioId = "C14"; options.RunId = "synthetic-c5"; options.Phase = phase; options.ConfigurationId = phase;
+        options.Repeat = null; options.RepeatPrefix = null; options.ExpectedInstanceId = null;
+        options.CandidateOutputName = $"synthetic-c5/{phase}/candidate.json";
+        options.LoadGenImage = "loadgen:tag@sha256:" + new string('b', 64); options.VerifierImage = "verifier:tag@sha256:" + new string('c', 64);
+        options.JobName = PhaseIdentity.JudgeJobName("synthetic-c5", phase);
+        var result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.True(result.Succeeded, string.Join("; ", result.Failures ?? []));
     }
 
     [Fact]
