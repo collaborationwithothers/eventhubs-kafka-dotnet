@@ -1,6 +1,6 @@
 # Startup read budget: contract-grade plan for issue 821
 
-Revision: r5. Base commit: `09b5d7165bcbb5699136f8b710ab6f6bb29bc365` (`main`, read 2026-12-10).
+Revision: r6. Base commit: `09b5d7165bcbb5699136f8b710ab6f6bb29bc365` (`main`, read 2026-12-10).
 
 This plan adds one script that counts, for each of the five session roles and each of the three tools, the UTF-8 bytes of the files a session loads or is told to read before it starts work. A required CI check fails when any role-and-tool total differs from its budget, so a cut must lower the budget and growth must raise it in the same pull request, which Hari merges. Before the budgets are locked, a one-off probe per tool checks which loading assumptions hold, and the pull request records the results.
 
@@ -215,7 +215,7 @@ No `if:` and no `env:`, so both run for documentation-only changes like the neig
 - Every number in the pull request description and the new documentation comes from `measure` output or a cited source (rule 11). The planning-time values in "Sources" are illustrations, not the baseline.
 - The budgets in docs/engineering/startup-budgets.md are measured values that [#826 decision 7580792334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7580792334) point 5 requires to be committed ("Each role-and-tool budget starts at the measured baseline. Each cut lowers it to the new measured value."). The pull request description cites that point as the authority for committing them, against docs/agents/pull-requests.md rule 8 "Agents commit no program output", and the cold review checks each budget against the final head's measure output.
 - The Codex probe is limited to one session (decision 7583855694 point 2). An Antigravity CLI probe runs only after Hari's chat agreement; otherwise the Antigravity probe is Hari's.
-- All touched paths are Hari-only (`scripts/`, `docs/`, `.github/workflows/`), so Hari merges (AGENTS.md GOVERNANCE "Merge rule").
+- Every touched path except `infra/scripts/phase/tests/test_workflow.py` is Hari-only (`scripts/`, `docs/`, `.github/workflows/`); `infra/scripts/` is unprotected (docs/agents/factory.md "Modes of work"). Because the pull request touches Hari-only paths, Hari merges (AGENTS.md GOVERNANCE "Merge rule").
 
 ## Standing fixture rule
 
