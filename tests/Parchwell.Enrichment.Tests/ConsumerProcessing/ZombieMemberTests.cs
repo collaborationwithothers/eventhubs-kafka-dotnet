@@ -42,8 +42,9 @@ public sealed class ZombieMemberTests
         Assert.Equal(0, completion.GetProperty("messages_processed").GetInt64());
         Assert.Equal("zombie", completion.GetProperty("role").GetString());
         Assert.Equal(harness.Store.Rows.Count, completion.GetProperty("rows").GetInt64());
-        // No processing delay is taken on the fake clock: the window is 1000 ms and each poll advances 100 ms.
-        Assert.Equal(0, harness.Calls.Count(call => call == "signal:0"));
+        // No processing delay is taken: the plan's 200 ms delay would space the polls 300 ms apart, not the 100 ms a poll advances.
+        Assert.All(harness.Recorded.PollTimes.Zip(harness.Recorded.PollTimes.Skip(1), (first, second) => harness.Clock.GetElapsedTime(first, second)),
+            gap => Assert.Equal(TimeSpan.FromMilliseconds(100), gap));
     }
 
     [Fact]

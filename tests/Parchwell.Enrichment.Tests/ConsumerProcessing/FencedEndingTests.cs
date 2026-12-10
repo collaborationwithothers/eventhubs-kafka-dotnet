@@ -120,4 +120,91 @@ public sealed class FencedEndingTests
         Assert.Equal(1, await harness.RunAsync());
         Assert.StartsWith("consumer_processing_failed reason=consumer_plan_invalid ", harness.Error.ToString(), StringComparison.Ordinal);
     }
+
+    // c14-run T1-7: the plan source gives each C14 member its role, instance id and settings.
+    private static ConsumerProcessingPlan Plan(string phase, string role) =>
+        new ScenarioConsumerProcessingPlanSource(Microsoft.Extensions.Options.Options.Create(ScenarioPlanSourceTests.Options("C14", phase, role)), AppContext.BaseDirectory)
+            .GetPlan("C14", phase)!;
+
+    [Fact]
+    public void Given_C0_zombie_When_planned_Then_a_zombie_with_no_instance_id_and_the_baseline()
+    {
+        ConsumerProcessingPlan plan = Plan("C0", "zombie");
+        Assert.True(plan.Zombie);
+        Assert.False(plan.FencedEnding);
+        Assert.Null(plan.GroupInstanceId);
+        Assert.Empty(plan.ConsumerSettings);
+        Assert.True(plan.RecordsConsumerErrors);
+        Assert.False(plan.StopConfigured);
+        Assert.Null(plan.SlowMessage);
+        Assert.Null(plan.KillCount);
+        Assert.Equal(360000, plan.WindowMs);
+    }
+
+    [Theory]
+    [InlineData("subject")]
+    [InlineData("witness")]
+    public void Given_C0_application_member_When_planned_Then_no_zombie_no_fence_no_instance_id(string role)
+    {
+        ConsumerProcessingPlan plan = Plan("C0", role);
+        Assert.False(plan.Zombie);
+        Assert.False(plan.FencedEnding);
+        Assert.Null(plan.GroupInstanceId);
+        Assert.Empty(plan.ConsumerSettings);
+    }
+
+    [Fact]
+    public void Given_C1_subject_When_planned_Then_static_member_with_the_120000_timeout_and_the_fenced_ending()
+    {
+        ConsumerProcessingPlan plan = Plan("C1", "subject");
+        Assert.Equal("c14-subject", plan.GroupInstanceId);
+        Assert.Equal("120000", Assert.Single(plan.ConsumerSettings).Value);
+        Assert.True(plan.FencedEnding);
+        Assert.False(plan.Zombie);
+        Assert.False(plan.StopConfigured);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.DebugContexts);
+    }
+
+    [Fact]
+    public void Given_C1_witness_When_planned_Then_static_member_at_the_baseline_without_a_fenced_ending()
+    {
+        ConsumerProcessingPlan plan = Plan("C1", "witness");
+        Assert.Equal("c14-witness", plan.GroupInstanceId);
+        Assert.Empty(plan.ConsumerSettings);
+        Assert.False(plan.FencedEnding);
+        Assert.False(plan.Zombie);
+    }
+
+    [Theory]
+    [InlineData("C06", "C1", "subject")]
+    [InlineData("C07", "C1", "subject")]
+    public void Given_another_item_When_planned_Then_no_zombie_and_no_fenced_ending(string scenario, string phase, string role)
+    {
+        ConsumerProcessingPlan plan = new ScenarioConsumerProcessingPlanSource(
+            Microsoft.Extensions.Options.Options.Create(ScenarioPlanSourceTests.Options(scenario, phase, role)), AppContext.BaseDirectory).GetPlan(scenario, phase)!;
+        Assert.False(plan.Zombie);
+        Assert.False(plan.FencedEnding);
+    }
+
+    // c14-run T1-10: the rehearsal store writes fenced-receipt.json once, create-only, as it writes completion.json.
+    [Fact]
+    public async Task Given_a_fenced_receipt_When_written_twice_Then_the_first_is_kept_and_the_second_fails()
+    {
+        CancellationToken cancel = TestContext.Current.CancellationToken;
+        string root = Path.Combine(Path.GetTempPath(), "rehearsal-fenced-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var files = new Rehearsal.RehearsalFileStore(root);
+            var store = new Rehearsal.FileConsumerRecordStore(files, "run1/C1/r2/consumer/pod/");
+            byte[] first = System.Text.Encoding.UTF8.GetBytes("{\"kind\":\"consumer_fenced_receipt\"}");
+            await store.WriteFencedReceiptAsync(first, cancel);
+            const string Name = "run1/C1/r2/consumer/pod/fenced-receipt.json";
+            Assert.Equal(first, files.ReadAll(Rehearsal.FileConsumerRecordStore.Container, Name));
+            await Assert.ThrowsAsync<Rehearsal.RehearsalStoreConditionException>(() => store.WriteFencedReceiptAsync("{}"u8.ToArray(), cancel));
+            Assert.Equal(first, files.ReadAll(Rehearsal.FileConsumerRecordStore.Container, Name));
+            Assert.Empty(files.List(Rehearsal.FileConsumerRecordStore.Container, "run1/C1/r2/consumer/pod/completion.json"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

@@ -26,7 +26,7 @@ internal sealed record ConsumerProcessingPlan
     public bool Zombie { get; init; }
     // The subject ends on a fatal error as a fenced instance: it records the error, disposes its consumer without Close and writes a fenced receipt (ADR-022 Amendment 2, "Fenced ending").
     public bool FencedEnding { get; init; }
-    // The static group member ID of C06's C1 configuration; null for a dynamic member.
+    // The static group member ID of C06's and C14's C1 configurations; null for a dynamic member and for the zombie.
     public string? GroupInstanceId { get; init; }
     // The librdkafka debug contexts a scenario declares for its members (C06 and C04), which make each member's log show its group role; null when none is declared.
     public string? DebugContexts { get; init; }

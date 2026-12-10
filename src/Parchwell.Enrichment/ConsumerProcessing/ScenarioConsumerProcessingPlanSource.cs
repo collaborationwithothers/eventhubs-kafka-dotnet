@@ -9,7 +9,7 @@ namespace Parchwell.Enrichment.ConsumerProcessing;
 /// <summary>
 /// Builds the worker's plan for C03, C10, C01, C18, C02, C07, C06, C04 or C14 from the packaged scenario files. The subject gets C03's slow message, the kill count
 /// of C10, C01 and C04 (C0), or the stop and shutdown mode of C18, C02, C07 and C06, and the configuration's replaced settings; the witness gets the same window and delay
-/// and runs the baseline, except in C02 and C07, where the witness runs the configuration's replaced settings too (ADR-022 Amendment 2, "Group settings"). In C18, C02, C07, C06 and C04 both members record consumer errors. In a C06 configuration that declares static membership, the subject
+/// and runs the baseline, except in C02 and C07, where the witness runs the configuration's replaced settings too (ADR-022 Amendment 2, "Group settings"). In C18, C02, C07, C06 and C04 both members record consumer errors, and in C14 every member does. In a C06 configuration that declares static membership, the subject
 /// and the witness each get their own group.instance.id, as in C14's C1; there the subject also ends as a fenced instance on a fatal error. C14's C0 adds a zombie member, which runs the baseline with no group.instance.id.
 /// C06 and C04 also give every member the debug contexts of their declarations.
 /// </summary>
