@@ -392,6 +392,35 @@ class StartupBytesTest(unittest.TestCase):
                 "startup-bytes: FAIL undeclared-read role=planning path=docs/agents/c.md "
             )
         )
+        # With AGENTS.md dropped from one planning cell, the extracted set shows in
+        # full: exactly AGENTS.md and docs/agents/c.md, in path order.
+        with self.subTest("extracted set"):
+            self.repo = Repo(self)
+            manifest = base_manifest()
+            cell = manifest["cells"]["planning"]["codex"]
+            cell["reads"] = [r for r in cell["reads"] if r["path"] != "AGENTS.md"]
+            self.build(self.matching_budgets(manifest, files), files)
+            result = self.check()
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(
+                [line.split(" ")[4] for line in self.fail_lines(result)[:-1]],
+                ["path=AGENTS.md", "path=docs/agents/c.md"],
+            )
+        # Real skill read lines wrap paths in backticks; both root files and a
+        # backtick-wrapped docs/agents path must be extracted.
+        with self.subTest("backticks"):
+            self.repo = Repo(self)
+            files = self.skill_files(
+                "planning", b"Read `CLAUDE.md`, `AGENTS.md` and `docs/agents/d.md` first."
+            )
+            manifest = self.matching_budgets(base_manifest(), files)
+            self.build(manifest, files)
+            result = self.check()
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(
+                [line.split(" ")[4] for line in self.fail_lines(result)[:-1]],
+                ["path=CLAUDE.md", "path=docs/agents/d.md"],
+            )
 
     def test_cold_review_rubric_row(self):
         text = (

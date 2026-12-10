@@ -46,7 +46,7 @@ The startup read budget check measures how many bytes each session role reads be
 
 What it counts:
 - A cell is one session role (planning, plan check, implementation, cold review, control session) under one tool (Claude Code, Codex, Antigravity): 15 cells in all.
-- Each cell lists the repository files that role loads at startup or is told to read before work: the instruction files a tool loads, the role's skill file, its subagent definition where it has one, and the files the skill's read sentence names. A file is counted whole, even where a role is pointed at one section of it.
+- Each cell lists the repository files that role loads at startup or is told to read before work: the instruction files a tool loads, the role's skill file, its subagent definition where it has one, and the files the skill's read sentence names (for the cold review, also the rubric's `anything` row in `.agents/skills/repo-review/SKILL.md`). A file is counted whole, even where a role is pointed at one section of it.
 - Task-dependent reads are not counted: the issue catch-up, comments, the files a plan changes, blueprint sections, ADRs, review diffs, and files that the "On-demand documentation map" of AGENTS.md loads only when triggered.
 - It does not count the skill and subagent descriptions that a tool lists at startup for every skill and agent in the repository; it counts the whole files that a role loads or is told to read.
 
@@ -54,7 +54,7 @@ Where the data lives: the declared reads and the budgets are in the one JSON blo
 
 How it runs:
 - `python3 -I scripts/startup-bytes.py measure --rev HEAD` prints the measured value of each cell (`--details` adds one row per file).
-- `python3 -I scripts/startup-bytes.py check --rev HEAD` fails when a cell's measured value differs from its budget, in either direction, when a declared file is missing, not a regular file or not UTF-8, or when a skill's read sentence names a file that the role's cells do not count. Each failure line says how to fix it.
+- `python3 -I scripts/startup-bytes.py check --rev HEAD` fails when a cell's measured value differs from its budget, in either direction, when a declared file is missing, not a regular file or not UTF-8, or when a skill's read sentence, or the cold-review rubric's `anything` row, names a file that the role's cells do not count. Each failure line says how to fix it.
 - The check runs in the required `.NET verification` job, documentation-only changes included, so a failure blocks the merge.
 
 Changing a counted file: a pull request that changes a counted file sets the affected budgets to the new measured values that `measure` reports. A raise is made in the same pull request as the growth, and a cut lowers the budget in the same pull request as the cut ([#826 decision 7580792334](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7580792334) point 5). The first measured values, the tool loading probe and the before-and-after table for the earlier `AGENTS.md` cut are recorded in the pull request that added this check.
