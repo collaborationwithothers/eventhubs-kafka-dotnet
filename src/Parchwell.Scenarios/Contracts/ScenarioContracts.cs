@@ -152,13 +152,14 @@ public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, s
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);
 
 /// <summary>
-/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06 or C04, with its fixed literals; owning checks are in
+/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04 or C14, with its fixed literals; owning checks are in
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
 /// for C10, C01, C18, C02, C07, C06 and C04; <c>KillCounts</c> holds the subject's kill count of each configuration of C10, C01 and C04 (C0 only) and is empty
 /// for C03, C18, C02, C07 and C06; <c>Stops</c> holds the stop of each configuration of C18, C02, C07 and C06 and is empty for C03, C10, C01 and C04;
-/// <c>SubjectInstances</c> holds the count of C06, C07 and C04 for each configuration; <c>Overlaps</c> holds the overlap of each configuration of C07 only; <c>StaticMemberships</c> holds C06's C1 entry only;
+/// <c>SubjectInstances</c> holds the count of C06, C07, C04 and C14 (C1 only) for each configuration; <c>Overlaps</c> holds the overlap of each configuration of C07 and of C14's C1; <c>StaticMemberships</c> holds C06's C1 entry and C14's C1 entry;
+/// <c>Zombies</c> holds the configuration IDs that name a zombie member, C14's C0 only;
 /// <c>DebugContexts</c> holds the librdkafka debug contexts of C06 and C04 for each configuration, applied to every member. <c>StaticMemberships</c> is empty for C04 as well. <c>StaticMemberships</c>, <c>DebugContexts</c> and <c>Overlaps</c>
-/// are empty for C03, C10, C01, C18 and C02, and <c>StaticMemberships</c> and <c>DebugContexts</c> are empty for C07.
+/// are empty for C03, C10, C01, C18 and C02, <c>StaticMemberships</c> and <c>DebugContexts</c> are empty for C07, and <c>DebugContexts</c> is empty for C14.
 /// </summary>
 public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDeadlineMs, ImmutableDictionary<string, ConsumerSlowMessageDeclaration> Configurations,
     ImmutableDictionary<string, int> KillCounts)
@@ -169,6 +170,9 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     public ImmutableDictionary<string, string> DebugContexts { get; init; } = ImmutableDictionary<string, string>.Empty;
     public ImmutableDictionary<string, ConsumerPauseDeclaration> Pauses { get; init; } = ImmutableDictionary<string, ConsumerPauseDeclaration>.Empty;
 
+    /// <summary>The IDs of the configurations that name a zombie member: one that joins the group and consumes but never hands work to the application (ADR-022 Amendment 2, "Zombie"). Holds C14's C0 and is empty for every other item.</summary>
+    public ImmutableHashSet<string> Zombies { get; init; } = ImmutableHashSet<string>.Empty;
+
     /// <summary>True for C02 and C07: the configuration's <c>EnrichmentConsumer</c> settings apply to every member, the witness included (ADR-022 Amendment 2, "Group settings"). False for every other item, whose witness keeps the baseline settings.</summary>
     public bool EveryMemberSettings { get; init; }
 
@@ -176,7 +180,7 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     public ImmutableDictionary<string, ConsumerOverlapDeclaration> Overlaps { get; init; } = ImmutableDictionary<string, ConsumerOverlapDeclaration>.Empty;
 }
 
-/// <summary>The overlap of a configuration of C07: how long after the start line the workflow starts the second subject instance as a new Job while the first still runs.</summary>
+/// <summary>The overlap of a configuration of C07 or C14's C1: how long after the start line the workflow starts the second subject instance as a new Job while the first still runs.</summary>
 public sealed record ConsumerOverlapDeclaration(int AfterStartLineMs);
 
 /// <summary>The pauses of C04's C1: how long after the start line the workflow stops the subject's process with SIGSTOP, one entry per pause, and how long each stop lasts before SIGCONT (ADR-022 Amendment 1, "Pause").</summary>

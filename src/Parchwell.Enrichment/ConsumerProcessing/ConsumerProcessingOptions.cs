@@ -24,11 +24,13 @@ internal sealed class ConsumerProcessingOptions
     public void Validate()
     {
         string expectedJob = $"{RunId}-{Phase.ToLowerInvariant()}-r{RepeatNumber.ToString(CultureInfo.InvariantCulture)}-consumer-{Role}";
-        // C07's second subject instance, and in C06 C1 the C14 fencing smoke's second subject instance, runs as its own Job, so its Job name ends in "overlap", not in its role (ADR-022 Amendment 2, "Overlap"; plan c14-fencing-smoke 3A.1).
+        // The second subject instance of C07, of C14 C1 and, in C06 C1, of the C14 fencing smoke runs as its own Job, so its Job name ends in "overlap", not in its role (ADR-022 Amendment 2, "Overlap"; plans c14-fencing-smoke 3A.1 and c14-run 3A.4).
         string overlapJob = $"{RunId}-{Phase.ToLowerInvariant()}-r{RepeatNumber.ToString(CultureInfo.InvariantCulture)}-consumer-overlap";
-        bool overlapInstance = (ScenarioId == "C07" || ScenarioId == "C06" && Phase == "C1") && Role == "subject" && StringComparer.Ordinal.Equals(JobName, overlapJob);
-        if (!DnsLabel(RunId, 29) || ScenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04") ||
-            Phase is not ("C0" or "C1") || RepeatNumber is < 1 or > 5 || Role is not ("subject" or "witness") ||
+        bool overlapInstance = (ScenarioId == "C07" || (ScenarioId is "C14" or "C06") && Phase == "C1") && Role == "subject" && StringComparer.Ordinal.Equals(JobName, overlapJob);
+        if (!DnsLabel(RunId, 29) || ScenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04" or "C14") ||
+            Phase is not ("C0" or "C1") || RepeatNumber is < 1 or > 5 || Role is not ("subject" or "witness" or "zombie") ||
+            // The zombie exists only in C14 C0 (ADR-022 Amendment 2, "Zombie").
+            Role == "zombie" && !(ScenarioId == "C14" && Phase == "C0") ||
             !(overlapInstance || StringComparer.Ordinal.Equals(JobName, expectedJob)) || !DnsLabel(PodName, 63) ||
             !PodName.StartsWith(JobName + "-", StringComparison.Ordinal) || !Guid.TryParseExact(PodUid, "D", out _) ||
             string.IsNullOrEmpty(NodeName) || NodeName.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)) ||

@@ -46,6 +46,25 @@ internal static class ConsumerRecordCodec
             shutdown_outcome = shutdownOutcome, receipt_written_utc = Time(written)
         });
 
+    // The receipt of a fenced subject instance: the completion receipt's keys with its own kind and without closed_utc, then the first fatal row's error and the write time (ADR-022 Amendment 2, "Fenced ending").
+    public static byte[] FencedReceipt(ConsumerProcessingOptions options, ConsumerProcessingPlan plan, long rows,
+        long messagesProcessed, Error error, DateTimeOffset fatal, DateTimeOffset written) => Json(new
+        {
+            schema_version = 1, kind = "consumer_fenced_receipt", run_id = options.RunId,
+            scenario_id = options.ScenarioId, configuration_id = plan.ConfigurationId, phase = options.Phase,
+            repeat_number = options.RepeatNumber, role = options.Role, instance_id = options.PodName,
+            job_name = options.JobName, pod_uid = options.PodUid, source_commit = options.SourceCommit,
+            rows, record_blobs = (rows + 39999) / 40000, messages_processed = messagesProcessed,
+            error_code = (int)error.Code, error_reason = CutReason(error.Reason), fatal_utc = Time(fatal), receipt_written_utc = Time(written)
+        });
+
+    // A message that a zombie member consumed and did not process (ADR-022 Amendment 2, "Zombie").
+    public static byte[] ZombieConsumed(string instanceId, long rowSequence, ConsumeResult<byte[], byte[]> message, DateTimeOffset time) => Line(new
+    {
+        schema_version = 1, kind = "zombie_consumed", instance_id = instanceId, row_sequence = rowSequence,
+        partition = message.Partition.Value, offset = message.Offset.Value, event_utc = Time(time)
+    });
+
     public static byte[] StopObserved(string instanceId, long rowSequence, DateTimeOffset time) => Line(new
     {
         schema_version = 1, kind = "stop_observed", instance_id = instanceId, row_sequence = rowSequence, event_utc = Time(time)

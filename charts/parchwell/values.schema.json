@@ -34,6 +34,7 @@
         "C06",
         "C07",
         "C10",
+        "C14",
         "C18"
       ]
     },
@@ -120,6 +121,7 @@
             "idle-observation-judge",
             "consumer-subject",
             "consumer-witness",
+            "consumer-zombie",
             "consumer-overlap",
             "consumer-storage-check"
           ]
@@ -840,7 +842,7 @@
                 }
               },
               {
-                "if": { "properties": { "mode": { "enum": ["consumer-subject", "consumer-witness", "consumer-overlap", "consumer-storage-check"] } }, "required": ["mode"] },
+                "if": { "properties": { "mode": { "enum": ["consumer-subject", "consumer-witness", "consumer-zombie", "consumer-overlap", "consumer-storage-check"] } }, "required": ["mode"] },
                 "then": { "required": ["repeat"] }
               },
               {
@@ -1202,6 +1204,7 @@
                       "C06",
                       "C07",
                       "C10",
+                      "C14",
                       "C18"
                     ]
                   },
@@ -1238,27 +1241,40 @@
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_subject_process_end_utc"] }, { "required": ["consumer_subject_pod_uid"] }] } } } }
     },
     {
-      "$comment": "The two overlap values belong to the C07 verify Job only; consumer-overlap is the second subject instance of C07, and of C06 C1 for the C14 fencing smoke.",
-      "if": { "properties": { "scenario_id": { "const": "C07" }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
+      "$comment": "The two overlap values belong to the verify Jobs of C07 and of C14 configuration C1 only; consumer-overlap is the second subject instance of C07, of C14 C1, and of C06 C1 for the C14 fencing smoke.",
+      "if": {
+        "properties": { "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } },
+        "required": ["runtime"],
+        "anyOf": [
+          { "properties": { "scenario_id": { "const": "C07" } }, "required": ["scenario_id"] },
+          { "properties": { "scenario_id": { "const": "C14" }, "configuration_id": { "const": "C1" } }, "required": ["scenario_id", "configuration_id"] }
+        ]
+      },
       "then": { "properties": { "runtime": { "required": ["consumer_overlap_confirmed", "consumer_overlap_started_utc"] } } },
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_overlap_confirmed"] }, { "required": ["consumer_overlap_started_utc"] }] } } } }
     },
     {
-      "$comment": "consumer-overlap is the second subject instance of C07, and of C06 configuration C1 for the C14 fencing smoke only (plan c14-fencing-smoke 3A.2).",
+      "$comment": "consumer-overlap is the second subject instance of C07, of C14 configuration C1, and of C06 configuration C1 for the C14 fencing smoke only (plan c14-fencing-smoke 3A.2; plan c14-run 3A.5).",
       "if": { "anyOf": [
         { "properties": { "scenario_id": { "const": "C07" } }, "required": ["scenario_id"] },
+        { "properties": { "scenario_id": { "const": "C14" }, "configuration_id": { "const": "C1" } }, "required": ["scenario_id", "configuration_id"] },
         { "properties": { "scenario_id": { "const": "C06" }, "configuration_id": { "const": "C1" } }, "required": ["scenario_id", "configuration_id"] }
       ] },
       "else": { "properties": { "runtime": { "properties": { "mode": { "not": { "const": "consumer-overlap" } } } } } }
     },
     {
-      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C18"] } }, "required": ["scenario_id"] },
+      "$comment": "consumer-zombie is the zombie member of C14 configuration C0 only (plan c14-run 3A.5).",
+      "if": { "properties": { "scenario_id": { "const": "C14" }, "configuration_id": { "const": "C0" } }, "required": ["scenario_id", "configuration_id"] },
+      "else": { "properties": { "runtime": { "properties": { "mode": { "not": { "const": "consumer-zombie" } } } } } }
+    },
+    {
+      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18"] } }, "required": ["scenario_id"] },
       "then": {
         "properties": {
           "runtime": {
             "required": ["enrichment_image", "service_accounts"],
             "properties": {
-              "mode": { "enum": ["start-line", "loadgen", "verify", "judge", "consumer-subject", "consumer-witness", "consumer-overlap", "consumer-storage-check"] },
+              "mode": { "enum": ["start-line", "loadgen", "verify", "judge", "consumer-subject", "consumer-witness", "consumer-zombie", "consumer-overlap", "consumer-storage-check"] },
               "service_accounts": { "required": ["loadgen", "verifier", "enrichment-consumer"], "not": { "required": ["probe"] } }
             }
           }
@@ -1269,7 +1285,7 @@
         ]
       },
       "else": {
-        "properties": { "runtime": { "properties": { "mode": { "not": { "enum": ["consumer-subject", "consumer-witness", "consumer-overlap", "consumer-storage-check"] } } } } },
+        "properties": { "runtime": { "properties": { "mode": { "not": { "enum": ["consumer-subject", "consumer-witness", "consumer-zombie", "consumer-overlap", "consumer-storage-check"] } } } } },
         "if": { "properties": { "runtime": { "properties": { "mode": { "enum": ["single-action", "single-action-judge", "single-action-seed", "single-action-v2", "single-action-v2-judge"] } }, "required": ["mode"] } }, "required": ["runtime"] },
         "else": { "properties": { "runtime": { "properties": { "service_accounts": { "not": { "required": ["enrichment-consumer"] } } } } } }
       }
