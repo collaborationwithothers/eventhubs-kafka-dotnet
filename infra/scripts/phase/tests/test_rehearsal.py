@@ -327,7 +327,7 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(['C1'], runner.phases('C14'))
         self.assertEqual(['C0', 'C1'], runner.phases('C01'))
         self.assertIn('C14', rehearsal.SUPPORTED)
-        self.assertNotIn('C14', phase.SCENARIOS)  # C14 has no scenario of its own yet; the rehearsal borrows C06
+        self.assertIn('C14', phase.SCENARIOS)  # pull request 3 of plan c14-run adds C14 to phase.SCENARIOS; the rehearsal still runs the smoke until pull request 5
 
     def test_the_real_smoke_module_issues_only_commands_the_emulator_handles(self):
         """R2-14: the real module, against the real emulator with scripted hosts, for the three trials with short bounds."""

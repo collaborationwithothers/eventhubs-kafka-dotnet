@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C18) with a subject and a witness member Job per repeat.
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -34,6 +34,10 @@ Watch, LogStream, terminated_state, utc = _pod_watch.Watch, _pod_watch.LogStream
 SLOTS = (1, 2, 3, 4, 5)
 BAD_OUTCOMES = frozenset(("render_failed", "apply_failed", "unknown", "collect_error", "not_attempted"))  # equals phase.py BAD_OUTCOMES
 MEMBERS = (("subject", "consumer-subject"), ("witness", "consumer-witness"))
+# C14 phase C0 only (plan c14-run 3C.2 Z1): a third member joins the group and consumes but never processes. Its Job is applied after the witness's.
+ZOMBIE_SCENARIOS = ("C14",)
+ZOMBIE_PHASE = "C0"
+ZOMBIE_MEMBERS = MEMBERS + (("zombie", "consumer-zombie"),)
 READINESS_MODE = "consumer-readiness"
 CONTAINER = "consumer-record"
 # Policy values set by Hari (decision 6925863575 and the readiness answer of decision 6915070211), not measurements.
@@ -60,10 +64,13 @@ RECORD_BLOB = r"[^/]+/record/[0-9]{6}\.jsonl"
 # C18, C06, C02 and C07 (docs/operations/consumer-workflow.md "Order of one repeat", S3a and S4a). The 60 s is the policy value of decision 7239828212, point 2;
 # the 180 s of C07 is scenarios/C07/scenario.yaml, consumer_processing.configurations.C0.stop.after_start_line_ms, a test compares the two (plan c07-run 3C.2 O0).
 STOP_SCENARIOS = ("C18", "C06", "C02", "C07")
-# C07 only (S3a to S6o): 60 s after the start line returned, a second subject instance, the overlap Job, is applied while the first runs.
-OVERLAP_SCENARIOS = ("C07",)
+# C07, and C14 in phase C1 only (S3a to S6o): 60 s after the start line returned, a second subject instance, the overlap Job, is applied while the first
+# runs. C07 stops the first instance by a pod delete; C14 does not stop it: a fenced first instance ends by itself (plan c14-run 3C.2 V1).
+OVERLAP_SCENARIOS = ("C07", "C14")
+OVERLAP_PHASES = {"C07": ("C0", "C1"), "C14": ("C1",)}
 OVERLAP_MODE = "consumer-overlap"
 OVERLAP_DIALECT = "c07_overlap_start"
+OVERLAP_DIALECTS = {"C07": OVERLAP_DIALECT, "C14": "c14_overlap_start"}
 OVERLAP_AFTER_START_LINE_SECONDS = 60  # scenarios/C07/scenario.yaml, overlap.after_start_line_ms divided by 1000; a test compares
 OVERLAP_RENDER_FAILED = "consumer_overlap_render_failed"
 OVERLAP_APPLY_FAILED = "consumer_overlap_apply_failed"
@@ -169,6 +176,26 @@ def worst_case_seconds(scenario, phase="C0"):
     stop = scenario in STOP_SCENARIOS
     subject_applied = RENDER_SECONDS + APPLY_SECONDS
     witness_applied = subject_applied + RENDER_SECONDS + APPLY_SECONDS
+    if scenario in ZOMBIE_SCENARIOS and phase == "C1":
+        # C14 phase C1 (plan c14-run 3C.2 Z5): C01's steps, the pod read before the start line, the overlap's render, and the overlap thread (the 60 s
+        # delay, the pod read and the apply) beside S5, without a stream stop, a pod delete or a stop delay. S6o follows S6 and precedes S7.
+        now = witness_applied + READINESS_CAP_SECONDS + POD_READ_SECONDS + RENDER_SECONDS
+        start_line_returns = now + job(START_LINE_DEADLINE_SECONDS)
+        loadgen_ends = start_line_returns + job(LOADGEN_DEADLINE_SECONDS)
+        overlap_applied = start_line_returns + OVERLAP_AFTER_START_LINE_SECONDS + POD_READ_SECONDS + APPLY_SECONDS
+        now = max(loadgen_ends, overlap_applied)
+        for applied in (subject_applied, overlap_applied, witness_applied):
+            now = wait_end(now, applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+        return now + job(VERIFY_DEADLINE_SECONDS)
+    if scenario in ZOMBIE_SCENARIOS:
+        # C14 phase C0: C01's steps with a third member's render, apply, wait, collection and delete after the witness's.
+        zombie_applied = witness_applied + RENDER_SECONDS + APPLY_SECONDS
+        now = zombie_applied + READINESS_CAP_SECONDS
+        start_line_returns = now + job(START_LINE_DEADLINE_SECONDS)
+        now = start_line_returns + job(LOADGEN_DEADLINE_SECONDS)
+        for applied in (subject_applied, witness_applied, zombie_applied):
+            now = wait_end(now, applied) + COLLECT_SECONDS + DELETE_CONFIRM_SECONDS
+        return now + job(VERIFY_DEADLINE_SECONDS)
     now = witness_applied + READINESS_CAP_SECONDS + (POD_READ_SECONDS if stop else 0)
     if scenario in OVERLAP_SCENARIOS:
         now += RENDER_SECONDS  # O1: the overlap Job is rendered on the main thread before the start line
@@ -233,12 +260,17 @@ C04_PHASE_SECONDS = C04_REPEAT_RESERVE_SECONDS + 2800
 # worst_case_seconds("C07"), which is below it; the phase budget is the reserve plus four repeats of 1300 s.
 C07_REPEAT_RESERVE_SECONDS = 6600
 C07_PHASE_SECONDS = 11800
+# C14, both phases (plan c14-run Q3, decision 7580778876 point 7), policy values, not measurements: the values C07 has, as a decided choice of its own.
+C14_REPEAT_RESERVE_SECONDS = 6600
+C14_PHASE_SECONDS = 11800
 
 
 def budget(scenario, phase="C0"):
     """(phase budget, repeat reserve) in seconds."""
     if scenario == "C06":
         return C06_PHASE_SECONDS, C06_REPEAT_RESERVE_SECONDS
+    if scenario in ZOMBIE_SCENARIOS:  # before the OVERLAP_SCENARIOS branch below, which would return C07's pair for C14
+        return C14_PHASE_SECONDS, C14_REPEAT_RESERVE_SECONDS
     if scenario in OVERLAP_SCENARIOS:
         return C07_PHASE_SECONDS, C07_REPEAT_RESERVE_SECONDS
     if scenario in INSTANCE_SCENARIOS and phase == INSTANCE_PHASE:
@@ -290,6 +322,16 @@ class ConsumerRepeats:
     def scenario(self):
         return self.p.read("phase.json")["scenario"]
 
+    def repeat_members(self):
+        """The member Jobs of a repeat, in the order they are applied: subject and witness, and C14 in phase C0 adds the zombie."""
+        phase = self.p.read("phase.json")
+        return ZOMBIE_MEMBERS if phase["scenario"] in ZOMBIE_SCENARIOS and phase["phase"] == ZOMBIE_PHASE else MEMBERS
+
+    def overlap_repeat(self):
+        """True for a repeat that applies the overlap Job: C07 in both phases, C14 in phase C1."""
+        phase = self.p.read("phase.json")
+        return phase["scenario"] in OVERLAP_SCENARIOS and phase["phase"] in OVERLAP_PHASES[phase["scenario"]]
+
     def instance_repeat(self):
         """True for a repeat that runs the subject as sequential instances: C04 in phase C0."""
         phase = self.p.read("phase.json")
@@ -302,7 +344,7 @@ class ConsumerRepeats:
         return record
 
     def overlap_record(self, repeat, **fields):
-        """The state record of the C07 overlap Job: its own Job, mode consumer-overlap."""
+        """The state record of the C07 or C14 overlap Job: its own Job, mode consumer-overlap."""
         record = self.blank(OVERLAP_MODE, repeat, self.job(OVERLAP_MODE, repeat))
         record.update(fields)
         return record
@@ -428,8 +470,9 @@ class ConsumerRepeats:
             print(f"safety_stop: pods of {job} may still run", flush=True)
 
     def skip_repeat(self, repeat, reason):
-        """Append the records of a repeat that runs no command: six, seven for C06 and C07, and eight for C04 in phase C0."""
-        for _, mode in MEMBERS:
+        """Append the records of a repeat that runs no command: six, seven for C06, C07 and C14 in phase C1, and eight for C04 in phase C0
+        and for C14 in phase C0 (the zombie's record)."""
+        for _, mode in self.repeat_members():
             record = self.blank(mode, repeat, self.job(mode, repeat))
             record["reason"] = reason
             self.append(record)
@@ -443,7 +486,7 @@ class ConsumerRepeats:
             self.p.run_mode(mode, repeat, skip_reason=reason)
         if self.scenario() in SUCCESSOR_SCENARIOS:
             self.append(self.successor_record(repeat, outcome="not_attempted", reason=reason))
-        if self.scenario() in OVERLAP_SCENARIOS:
+        if self.overlap_repeat():
             self.append(self.overlap_record(repeat, outcome="not_attempted", reason=reason))
         if self.instance_repeat():
             for instance in range(2, SUBJECT_INSTANCES + 1):
@@ -459,15 +502,16 @@ class ConsumerRepeats:
     def repeat(self, repeat):
         members = {}
         applied_at = {}
-        for role, mode in MEMBERS:
+        roster = self.repeat_members()
+        for role, mode in roster:
             members[role] = self.start_member(role, mode, repeat, applied_at)
             if members[role]["record"]["outcome"] in ("render_failed", "apply_failed"):
                 break
-        if len(members) < len(MEMBERS) or any(member["record"]["outcome"] in ("render_failed", "apply_failed")
+        if len(members) < len(roster) or any(member["record"]["outcome"] in ("render_failed", "apply_failed")
                                              for member in members.values()):
             self.not_started(repeat, members, "consumer_apply_failed")
             return
-        readiness = self.readiness(repeat, applied_at["witness"])
+        readiness = self.readiness(repeat, applied_at[roster[-1][0]])  # the anchor is the last member's apply (plan c14-run 3C.2 Z2)
         if readiness != "ready":
             self.skip_modes(repeat, "consumer_assignment_not_observed")
             self.stop_members(members, "consumer_assignment_not_observed")
@@ -489,11 +533,16 @@ class ConsumerRepeats:
                 self.stop_members(members, STOP_POD_UNAVAILABLE)
                 return
         overlap = None
-        if self.scenario() in OVERLAP_SCENARIOS:
-            overlap = self.overlap_prepare(repeat, stop)
+        if self.overlap_repeat():
+            first = stop
+            if first is None:  # C14: no stop state; the first instance's running pod is read for the overlap's own record (plan c14-run 3C.2 V1)
+                found = self.running_pod(members["subject"]["record"]["job"], "first")
+                first = {"job": members["subject"]["record"]["job"], "pod": found[0] if found else None, "pod_uid": found[1] if found else None}
+            overlap = self.overlap_prepare(repeat, first)
             if overlap is None:  # O1: no overlap Job could be rendered; nothing has started that the stop below does not undo
-                self.stop_observe(stop)
-                self.stop_write(stop)
+                if stop is not None:
+                    self.stop_observe(stop)
+                    self.stop_write(stop)
                 self.skip_modes(repeat, OVERLAP_RENDER_FAILED)
                 self.stop_members(members, OVERLAP_RENDER_FAILED)
                 return
@@ -520,7 +569,7 @@ class ConsumerRepeats:
                 exhausted, reason = self.finish_successor_repeat(repeat, members, applied_at, stop)
             else:
                 exhausted, reason = False, None
-                for role, _ in MEMBERS:
+                for role, _ in roster:
                     after_wait = (lambda: self.stop_s6_ended(stop)) if stop is not None and role == "subject" else None
                     exhausted |= self.finish_member(members[role], applied_at[role], after_wait)
                     if overlap is not None and role == "subject":  # S6o, between S6 and S7
@@ -549,7 +598,7 @@ class ConsumerRepeats:
 
     def not_started(self, repeat, members, reason):
         """Rule 2: a member did not start. Missing member records, the later records (four, five for C06 and C07, six for C04 in phase C0), then stop the members."""
-        for role, mode in MEMBERS:
+        for role, mode in self.repeat_members():
             if role not in members:
                 record = self.blank(mode, repeat, self.job(mode, repeat))
                 record["reason"] = reason
@@ -770,8 +819,11 @@ class ConsumerRepeats:
 
     def overlap_schedule(self, overlap, stop, start_line_complete):
         """O2: one anchor. The overlap thread schedules from the value stop_schedule set, so the stop and the overlap share one start line time."""
-        overlap["start_line_returned_at"] = stop["start_line_returned_at"]
-        overlap["scheduled_at"] = stop["start_line_returned_at"] + timedelta(seconds=OVERLAP_AFTER_START_LINE_SECONDS)
+        if stop is None:  # C14: no stop state; the anchor is the time the start line step returned, as pause_schedule sets its own
+            overlap["start_line_returned_at"] = utc()
+        else:
+            overlap["start_line_returned_at"] = stop["start_line_returned_at"]
+        overlap["scheduled_at"] = overlap["start_line_returned_at"] + timedelta(seconds=OVERLAP_AFTER_START_LINE_SECONDS)
         if not start_line_complete:
             return  # nothing is applied; the evidence below records confirmed false
         overlap["thread"] = threading.Thread(target=self.overlap_run, args=(overlap,))
@@ -819,7 +871,7 @@ class ConsumerRepeats:
         if overlap["written"]:
             return
         applied = overlap["apply_started_at"] is not None
-        document = {"schema_version": 1, "dialect": OVERLAP_DIALECT, "first_pod": overlap["first_pod"], "first_pod_uid": overlap["first_pod_uid"],
+        document = {"schema_version": 1, "dialect": OVERLAP_DIALECTS[self.scenario()], "first_pod": overlap["first_pod"], "first_pod_uid": overlap["first_pod_uid"],
                     "overlap_job": overlap["job"], "start_line_returned_at": self.overlap_stamp(overlap["start_line_returned_at"]),
                     "scheduled_at": self.overlap_stamp(overlap["scheduled_at"]), "read_started_at": self.overlap_stamp(overlap["read_started_at"]),
                     "read_exit_code": overlap["read_exit_code"], "first_running": overlap["first_running"],
@@ -1350,8 +1402,8 @@ class ConsumerRepeats:
         return record["outcome"] == "unknown"
 
     def stop_members(self, members, reason):
-        """Rules 2a: stop both members without a wait, collecting each applied member before its delete."""
-        for role, _ in MEMBERS:
+        """Rules 2a: stop every member without a wait, collecting each applied member before its delete."""
+        for role, _ in self.repeat_members():
             member = members[role]
             record = member["record"]
             if record["apply"] == 0:
@@ -1454,7 +1506,7 @@ class ConsumerRepeats:
             records[member] = rows
         phase = self.p.read("phase.json")
         # O7: C07 phase C1 only. The members' holdings are incremental there, so a holding is the replay of every partition_event row.
-        incremental = phase["scenario"] in OVERLAP_SCENARIOS and phase["phase"] == "C1"
+        incremental = phase["scenario"] == "C07" and phase["phase"] == "C1"
         events = {}
         holdings = {}
         for member, contents in records.items():
@@ -1483,17 +1535,18 @@ class ConsumerRepeats:
             events[member] = last
             holdings[member] = held
         registered = [member for member, blobs in members.items() if f"{prefix}{member}/registration.json" in blobs]
-        if len(members) != 2 or len(registered) != 2:
+        expected = len(self.repeat_members())  # N members: 2, and 3 for C14 phase C0 (plan c14-run 3C.2 Z2)
+        if len(members) != expected or len(registered) != expected:
             return "member_count"
         if any(row is None or row["event"] != "assigned" for row in events.values()):
             return "not_assigned"
         if incremental:
-            first, second = (holdings[member] for member in events)
+            held = [holdings[member] for member in events]
         else:
-            first, second = (set(row["partitions"]) for row in events.values())
-        if first & second:
+            held = [set(row["partitions"]) for row in events.values()]
+        if sum(len(item) for item in held) != len(set().union(*held)):  # pairwise disjoint
             return "overlap"
-        if first | second != set(range(PARTITIONS)):
+        if set().union(*held) != set(range(PARTITIONS)):
             return "coverage"
         return "ready"
 
@@ -1501,4 +1554,6 @@ class ConsumerRepeats:
 if __name__ == "__main__":
     for name in ("C01", "C18", "C06", "C04", "C02", "C07"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
+    for phase_name in ("C0", "C1"):
+        print(f"C14 {phase_name} worst_case_seconds={worst_case_seconds('C14', phase=phase_name)}")
     print(f"C04 C1 worst_case_seconds={worst_case_seconds('C04', phase='C1')}")

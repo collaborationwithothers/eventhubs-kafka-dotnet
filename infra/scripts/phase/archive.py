@@ -309,14 +309,19 @@ class Transfer:
             source.unlink(missing_ok=True)
             back.unlink(missing_ok=True)
 
-CONSUMER_SCENARIOS = ('C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C18')
+CONSUMER_SCENARIOS = ('C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18')
 # C18 and C06 stop their subject by deleting its pod. C06 then replaces it by a successor Job with the same name (plan c06-run 3B.6): the successor
 # has its own `consumer-successor` record, whose Job is the subject Job, and its evidence is collected into "<subject job>.successor".
 STOP_SCENARIOS = ('C02', 'C06', 'C07', 'C18')
 SUCCESSOR_SCENARIOS = ('C06',)
 # C07 applies a second subject instance, the `consumer-overlap` Job, while its first instance runs (plan c07-run 3C.2, 3C.4). The overlap Job has
 # its own name, so its evidence is collected under that name, and the first instance's directory also holds `overlap-start.json`.
-OVERLAP_SCENARIOS = ('C07',)
+# C14 applies the same overlap Job in phase C1 only, and does not stop its first instance (plan c14-run 3C.4): its `overlap-start.json` has the dialect
+# `c14_overlap_start`, and it has no `pod-stop.json`.
+OVERLAP_SCENARIOS = ('C07', 'C14')
+OVERLAP_DIALECTS = {'C07': 'c07_overlap_start', 'C14': 'c14_overlap_start'}
+# C14 in phase C0 runs a third member, the `consumer-zombie` Job, whose evidence is collected under its own name (plan c14-run 3C.4).
+ZOMBIE_SCENARIOS = ('C14',)
 # C04 in phase C0 runs its subject as three sequential instances that each kill themselves (plan c04-run 3C.6). Instance 1 is the `consumer-subject`
 # record. Instances 2 and 3 have their own `consumer-instance-<k>` records, whose Job is the subject Job, and their evidence is collected into
 # "<subject job>.i<k>". Phase C1 of C04 is an ordinary consumer repeat.
@@ -330,6 +335,11 @@ def instance_phase(scenario, phase):
 PAUSE_SCENARIOS = ('C04',)
 def pause_phase(scenario, phase):
     return scenario in PAUSE_SCENARIOS and phase == 'C1'
+def overlap_phase(scenario, phase):
+    """True for a repeat that applies the overlap Job: C07 in both phases, C14 in phase C1."""
+    return scenario in OVERLAP_SCENARIOS and (scenario != 'C14' or phase == 'C1')
+def zombie_phase(scenario, phase):
+    return scenario in ZOMBIE_SCENARIOS and phase == 'C0'
 # The last line of a record blob is read for the self-kill check from at most this many bytes.
 ConsumerTailMaxBytes = 65536
 READINESS_OUTCOMES = ('ready', 'not_observed', 'not_attempted')
@@ -758,7 +768,7 @@ def successor_job(run, phase, repeat):
     return f'{run}-{phase.lower()}-r{repeat}-consumer-subject'
 
 
-def ordinary_units(run, phase, records, consumer=False, successor=False, instances=False, overlap=False):
+def ordinary_units(run, phase, records, consumer=False, successor=False, instances=False, overlap=False, zombie=False):
     """Derive all ordinary scheduled units, including jobs never reached."""
     if not safe_name(run) or '/' in run or not safe_name(phase) or '/' in phase or not isinstance(records, list):
         raise InvalidArchiveConfig()
@@ -769,6 +779,8 @@ def ordinary_units(run, phase, records, consumer=False, successor=False, instanc
         modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', *INSTANCE_MODES, 'verify')
     if consumer and overlap:
         modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'consumer-overlap', 'verify')
+    if consumer and zombie:
+        modes = ('consumer-subject', 'consumer-witness', 'consumer-zombie', 'start-line', 'loadgen', 'verify')
     planned = [(repeat, mode) for repeat in range(1, 6) for mode in modes]
     planned.append((None, 'judge'))
     readiness = {(repeat, 'consumer-readiness') for repeat in range(1, 6)} if consumer else set()
@@ -1260,7 +1272,8 @@ class Collector:
         container = 'consumer-record'
         root = f"{phase['run_id']}/{phase['phase']}/r{repeat}/consumer/{pod}/"
         identity = {'run_id': phase['run_id'], 'phase': phase['phase'], 'scenario_id': phase['scenario'],
-                    'configuration_id': phase['configuration'], 'role': 'subject' if mode in ('consumer-subject', 'consumer-successor', 'consumer-overlap', *INSTANCE_MODES) else 'witness',
+                    'configuration_id': phase['configuration'], 'role': ('subject' if mode in ('consumer-subject', 'consumer-successor', 'consumer-overlap', *INSTANCE_MODES)
+                                                                         else 'zombie' if mode == 'consumer-zombie' else 'witness'),
                     'instance_id': pod, 'job_name': job, 'pod_uid': uid, 'source_commit': phase['source_commit']}
         def document(path, size, kind, expected):
             if size > 65536: raise InvalidArchiveConfig()
@@ -1764,8 +1777,8 @@ OVERLAP_START_KEYS = frozenset({'schema_version', 'dialect', 'first_pod', 'first
                                 'read_started_at', 'read_exit_code', 'first_running', 'apply_started_at', 'apply_exit_code', 'confirmed'})
 
 
-def read_overlap_start(path):
-    """Read a C07 first instance's `overlap-start.json`: None when absent, the document when its dialect and closed keys are right, else InvalidArchiveConfig.
+def read_overlap_start(path, dialect='c07_overlap_start'):
+    """Read a C07 or C14 first instance's `overlap-start.json`: None when absent, the document when its dialect and closed keys are right, else InvalidArchiveConfig.
 
     Only the shape is checked: whether the overlap was confirmed is the workflow's `confirmed`, which the verifier reads as a Job value.
     """
@@ -1777,7 +1790,7 @@ def read_overlap_start(path):
         value = strict_control(stream.read(65537), 65536)
     def text(item): return item is None or isinstance(item, str)
     def integer(item): return item is None or type(item) is int
-    if (not isinstance(value, dict) or value.get('dialect') != 'c07_overlap_start' or set(value) != OVERLAP_START_KEYS
+    if (not isinstance(value, dict) or value.get('dialect') != dialect or set(value) != OVERLAP_START_KEYS
             or type(value['schema_version']) is not int or value['schema_version'] != 1
             or not all(text(value[key]) for key in ('first_pod', 'first_pod_uid', 'overlap_job', 'start_line_returned_at', 'scheduled_at',
                                                     'read_started_at', 'apply_started_at'))
@@ -1903,7 +1916,7 @@ def read_pod_inventory(path, job, record, v2):
 
 
 def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, stop_subject=False, folder_name=None, stop_dialect=None, pause_subject=False,
-                  overlap_subject=False):
+                  overlap_subject=False, overlap_dialect='c07_overlap_start'):
     """Archive bounded diagnostics and require the collector's declared inventory.
 
     A C18 subject that its own stop deleted has no pod when the collector runs. With `stop_subject`, the pod
@@ -1924,7 +1937,7 @@ def read_job_pods(collector, artifacts, job, record, skip_logs=False, v2=False, 
             collector.gap('monitoring_incomplete', 'consumer pause contract', unit=job)
     if overlap_subject:
         try:
-            if read_overlap_start(folder / 'overlap-start.json') is not None:
+            if read_overlap_start(folder / 'overlap-start.json', overlap_dialect) is not None:
                 collector.runner(f'{directory}/overlap-start.json', folder / 'overlap-start.json', 'consumer_overlap_start')
         except (OSError, InvalidArchiveConfig):
             collector.gap('monitoring_incomplete', 'consumer overlap start contract', unit=job)
@@ -2139,8 +2152,11 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
     elif instance_phase(scenario, selected):
         repeat_modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', *INSTANCE_MODES, 'verify')
         phase_modes = ('judge',)
-    elif scenario in OVERLAP_SCENARIOS:
+    elif overlap_phase(scenario, selected):
         repeat_modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'consumer-overlap', 'verify')
+        phase_modes = ('judge',)
+    elif zombie_phase(scenario, selected):
+        repeat_modes = ('consumer-subject', 'consumer-witness', 'consumer-zombie', 'start-line', 'loadgen', 'verify')
         phase_modes = ('judge',)
     elif scenario in CONSUMER_SCENARIOS:
         repeat_modes = ('consumer-subject', 'consumer-witness', 'start-line', 'loadgen', 'verify')
@@ -2173,13 +2189,14 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
         started = record is not None and record.get('apply') is not None
         optional_no_kill = repeat in no_kill_repeats and mode in ('loadgen-successor', 'b10-abrupt-verify')
         if record is None and not optional_no_kill: collector.gap('monitoring_incomplete', 'missing job status', unit=job)
-        elif record is not None and not started and not optional_no_kill and not diagnostic and mode in ('consumer-subject', 'consumer-witness', 'start-line', 'verify', 'b10-abrupt-verify', 'b10-final-sweep', 'judge'):
+        elif record is not None and not started and not optional_no_kill and not diagnostic and mode in ('consumer-subject', 'consumer-witness', 'consumer-zombie', 'start-line', 'verify', 'b10-abrupt-verify', 'b10-final-sweep', 'judge'):
             collector.gap('monitoring_incomplete', 'required job not started', unit=job)
         pods = read_job_pods(collector, artifacts, job, record, stop_subject=scenario in STOP_SCENARIOS and mode == 'consumer-subject',
                              folder_name=(job + '.successor' if mode == 'consumer-successor'
                                           else job + '.i' + mode.rsplit('-', 1)[1] if mode in INSTANCE_MODES else None),
                              stop_dialect=POD_STOP_DIALECTS.get(scenario),
-                             overlap_subject=scenario in OVERLAP_SCENARIOS and mode == 'consumer-subject',
+                             overlap_subject=overlap_phase(scenario, selected) and mode == 'consumer-subject',
+                             overlap_dialect=OVERLAP_DIALECTS.get(scenario, 'c07_overlap_start'),
                              pause_subject=pause_phase(scenario, selected) and mode == 'consumer-subject') if started else []
         if started and not pods: collector.gap('monitoring_incomplete', 'missing job pod', unit=job)
         unit = {'repeat': repeat, 'item': None, 'mode': mode, 'job_name': job,
@@ -2234,7 +2251,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
                 collector.producer(containers['ledger'], run, selected, repeat, job, name, uid, phase['source_commit'])
                 for leaf in ('ledger.jsonl', 'manifest.json', 'statistics.jsonl', 'request-lifecycle.jsonl', 'capabilities.json'):
                     collector.optional_source(containers['ledger'], f'{root}producer/{name}/diagnostics/{leaf}', 'producer_diagnostic', repeat)
-            elif mode in ('consumer-subject', 'consumer-witness', 'consumer-successor', 'consumer-overlap', *INSTANCE_MODES):
+            elif mode in ('consumer-subject', 'consumer-witness', 'consumer-zombie', 'consumer-successor', 'consumer-overlap', *INSTANCE_MODES):
                 collector.consumer_member(phase, repeat, mode, job, name, uid)
             elif mode in ('verify', 'b10-abrupt-verify', 'b10-sweep', 'b10-final-sweep') and not (consumer and mode == 'verify'):
                 # Consumer verification publishes no consumed-metadata capture (decision 6943512296 point 1).
@@ -2252,7 +2269,7 @@ def collect_ordinary(collector, phase, status, containers, artifacts, job_name):
 NATIVE_MONITORING_MODES = frozenset((
     'loadgen', 'loadgen2', 'loadgen-restart', 'loadgen-successor',
     'single-action', 'single-action-seed', 'single-action-v2', 'idle-observation',
-    'consumer-subject', 'consumer-witness', 'consumer-successor', 'consumer-overlap', *INSTANCE_MODES,
+    'consumer-subject', 'consumer-witness', 'consumer-zombie', 'consumer-successor', 'consumer-overlap', *INSTANCE_MODES,
     'consumer-verify', 'start-line', 'verify', 'b10-sweep-line', 'b10-sweep',
     'b10-final-sweep', 'b10-abrupt-verify',
 ))
@@ -2367,7 +2384,7 @@ def manifest_run(phase, identity):
     """Use the frozen phase identifier for batch-wide configuration identity."""
     scenario = phase.get('scenario')
     allowed = {'A01': ('probe', 'C0', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
-               'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C18': ('C0', 'C1'),
+               'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'C18': ('C0', 'C1'),
                'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',),
                'idle-observation': ('idle-observation',), 'ledger-batch': ('ledger-batch',)}
     if scenario not in allowed or phase.get('phase') not in allowed[scenario] or phase['phase'] != identity['phase']:
@@ -2376,7 +2393,7 @@ def manifest_run(phase, identity):
     if diagnostic and (scenario != 'B10' or phase['phase'] != 'C1' or phase.get('purpose') != 'diagnostic_trial' or phase.get('run_kind') != 'smoke'):
         raise InvalidArchiveConfig()
     prefix = ('b10d' if diagnostic else {'A01': 'a01', 'B04': 'b04', 'B10': 'b10',
-              'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C07': 'c07', 'C10': 'c10', 'C18': 'c18', 'probe-batch': 'probe',
+              'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C07': 'c07', 'C10': 'c10', 'C14': 'c14', 'C18': 'c18', 'probe-batch': 'probe',
               'probe-batch-2': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
     if identity['run_id'] != f"{prefix}-{identity['github_run_id']}-{identity['github_run_attempt']}":
         raise InvalidArchiveConfig()
@@ -2513,7 +2530,8 @@ def execute(phase_instance, environ, deadline=None):
                                                    consumer=phase['scenario'] in CONSUMER_SCENARIOS,
                                                    successor=phase['scenario'] in SUCCESSOR_SCENARIOS,
                                                    instances=instance_phase(phase['scenario'], phase['phase']),
-                                                   overlap=phase['scenario'] in OVERLAP_SCENARIOS)
+                                                   overlap=overlap_phase(phase['scenario'], phase['phase']),
+                                                   zombie=zombie_phase(phase['scenario'], phase['phase']))
                 if {(u['job_name'], u['state']) for u in expected_units} != {(u['job_name'], u['state']) for u in units}:
                     collector.gap('monitoring_incomplete', 'expected unit inventory')
             else:

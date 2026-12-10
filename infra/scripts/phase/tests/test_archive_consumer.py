@@ -1059,6 +1059,125 @@ class OverlapArchiveTests(unittest.TestCase):
         self.assertEqual([], self.names(manifest, 'consumer_overlap_start'))
 
 
+class C14ZombiePhase(Phase):
+    """A C14 phase C0: every repeat has a third member, the zombie, with its own Job, pod and role."""
+
+    def __init__(self, phase='C0', **kwargs):
+        super().__init__('C14', phase, **kwargs)
+        for repeat in range(1, 6):
+            job = self.job(repeat, 'consumer-zombie')
+            self.pods[(repeat, 'consumer-zombie')] = self.h.job('consumer-zombie', job, repeat=repeat)
+            self.member(repeat, 'consumer-zombie')
+
+    def identity(self, repeat, mode):
+        value = super().identity(repeat, 'consumer-witness' if mode == 'consumer-zombie' else mode)
+        return {**value, 'role': 'zombie', 'instance_id': self.pods[(repeat, mode)], 'job_name': self.job(repeat, mode)} if mode == 'consumer-zombie' else value
+
+
+class C14OverlapPhase(Phase):
+    """A C14 phase C1: every repeat has an overlap Job, as C07's, and the first instance is not stopped, so it has no stop files."""
+
+    def __init__(self, phase='C1', **kwargs):
+        super().__init__('C14', phase, **kwargs)
+        for repeat in range(1, 6):
+            job = self.job(repeat, 'consumer-overlap')
+            self.pods[(repeat, 'consumer-overlap')] = self.h.job('consumer-overlap', job, repeat=repeat)
+            self.member(repeat, 'consumer-overlap')
+
+    def identity(self, repeat, mode):
+        value = super().identity(repeat, 'consumer-subject' if mode == 'consumer-overlap' else mode)
+        return {**value, 'instance_id': self.pods[(repeat, mode)], 'job_name': self.job(repeat, mode)} if mode == 'consumer-overlap' else value
+
+
+class C14ArchiveTests(unittest.TestCase):
+    """Plan c14-run 3C.4 and test T3-8: C14 is admitted with its zombie member in phase C0 and the no-stop overlap in phase C1."""
+    names = StopArchiveTests.names
+
+    def test_constants(self):
+        self.assertIn('C14', archive.CONSUMER_SCENARIOS)
+        self.assertIn('C14', archive.OVERLAP_SCENARIOS)
+        self.assertNotIn('C14', archive.STOP_SCENARIOS)
+        self.assertNotIn('C14', archive.POD_STOP_DIALECTS)
+        self.assertEqual('c14_overlap_start', archive.OVERLAP_DIALECTS['C14'])
+        self.assertEqual({'C0': False, 'C1': True}, {phase: archive.overlap_phase('C14', phase) for phase in ('C0', 'C1')})
+        self.assertEqual({'C0': True, 'C1': False}, {phase: archive.zombie_phase('C14', phase) for phase in ('C0', 'C1')})
+        self.assertTrue(archive.overlap_phase('C07', 'C0') and archive.overlap_phase('C07', 'C1'))
+
+    def test_c0_archives_the_zombie_with_its_role(self):
+        fixture = C14ZombiePhase()
+        self.addCleanup(fixture.close)
+        with mock.patch.object(archive.Collector, 'consumer_member', autospec=True, side_effect=archive.Collector.consumer_member) as member:
+            code, manifest, _ = fixture.run_archive()
+        self.assertEqual([], manifest['gaps'])
+        self.assertEqual(0, code)
+        repeat_one = {call.args[3:6] for call in member.call_args_list if call.args[2] == 1}
+        self.assertEqual({(mode, fixture.job(1, mode), fixture.pods[(1, mode)]) for mode in ('consumer-subject', 'consumer-witness', 'consumer-zombie')}, repeat_one)
+        zombie = fixture.pods[(1, 'consumer-zombie')]
+        self.assertTrue(any(n.endswith(f'{zombie}/registration.json') for n in self.names(manifest, 'consumer_registration')))
+        self.assertTrue(any(n.endswith(f'{zombie}/completion.json') for n in self.names(manifest, 'consumer_completion')))
+        units = [u for u in manifest['expected_units'] if u['repeat'] == 1 and u['mode'] == 'consumer-zombie']
+        self.assertEqual([(fixture.job(1, 'consumer-zombie'), zombie)], [(u['job_name'], u['pod_name']) for u in units])
+        self.assertEqual([], [u for u in manifest['expected_units'] if u['mode'] == 'consumer-overlap'])
+        self.assertEqual(('C14', 'c14-42-1'), (manifest['run']['scenario_id'], manifest['run']['run_id']))
+        self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
+
+    def test_c0_a_zombie_registration_with_another_role_is_a_gap(self):
+        fixture = C14ZombiePhase()
+        self.addCleanup(fixture.close)
+        zombie = fixture.pods[(1, 'consumer-zombie')]
+        fixture.h.cli.put('consumer-record', fixture.root(1, 'consumer-zombie') + 'registration.json',
+                          {'schema_version': 1, 'kind': 'consumer_registration', **{**fixture.identity(1, 'consumer-zombie'), 'role': 'witness'}, 'pod_name': zombie,
+                           'node_name': 'node', 'group_id': 'group', 'effective_settings': {}, 'registered_utc': '2026-11-17T00:00:00Z'})
+        _, manifest, _ = fixture.run_archive()
+        self.assertIn('consumer registration identity', [g['boundary'] for g in manifest['gaps']])
+
+    def overlap_start(self, fixture, job, **changes):
+        document = {**OVERLAP_START, 'dialect': 'c14_overlap_start', 'first_pod': fixture.pods[(1, 'consumer-subject')],
+                    'overlap_job': fixture.job(1, 'consumer-overlap'), **changes}
+        (fixture.h.artifacts / job / 'overlap-start.json').write_bytes(encoded(document))
+
+    def test_c1_archives_the_overlap_start_with_its_dialect_and_no_pod_stop(self):
+        fixture = C14OverlapPhase()
+        self.addCleanup(fixture.close)
+        job = fixture.job(1, 'consumer-subject')
+        self.overlap_start(fixture, job)
+        with mock.patch.object(archive.Collector, 'consumer_member', autospec=True, side_effect=archive.Collector.consumer_member) as member:
+            code, manifest, _ = fixture.run_archive()
+        self.assertEqual([], manifest['gaps'])
+        self.assertEqual(0, code)
+        repeat_one = {call.args[3] for call in member.call_args_list if call.args[2] == 1}
+        self.assertEqual({'consumer-subject', 'consumer-witness', 'consumer-overlap'}, repeat_one)
+        self.assertEqual([f'{job}/overlap-start.json'], self.names(manifest, 'consumer_overlap_start'))
+        self.assertEqual([], self.names(manifest, 'consumer_pod_stop'))
+        self.assertEqual([], [u for u in manifest['expected_units'] if u['mode'] == 'consumer-zombie'])
+
+    def test_c1_the_c07_dialect_is_not_accepted_and_the_c14_dialect_is_not_accepted_for_c07(self):
+        fixture = C14OverlapPhase()
+        self.addCleanup(fixture.close)
+        job = fixture.job(1, 'consumer-subject')
+        self.overlap_start(fixture, job, dialect='c07_overlap_start')
+        _, manifest, _ = fixture.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_overlap_start'))
+        self.assertIn(('monitoring_incomplete', 'consumer overlap start contract', job),
+                      [(g['code'], g['boundary'], g['expected_unit']) for g in manifest['gaps']])
+        other = C07Phase('C1')
+        self.addCleanup(other.close)
+        job, _ = StopArchiveTests.stop(self, other)
+        (other.h.artifacts / job / 'overlap-start.json').write_bytes(encoded({**OVERLAP_START, 'dialect': 'c14_overlap_start'}))
+        _, manifest, _ = other.run_archive()
+        self.assertEqual([], self.names(manifest, 'consumer_overlap_start'))
+
+    def test_c1_the_overlap_start_keys_are_closed(self):
+        for label, changes in (('extra key', {'extra': 1}), ('confirmed not boolean', {'confirmed': 'yes'})):
+            with self.subTest(label):
+                fixture = C14OverlapPhase()
+                self.addCleanup(fixture.close)
+                job = fixture.job(1, 'consumer-subject')
+                self.overlap_start(fixture, job, **changes)
+                _, manifest, _ = fixture.run_archive()
+                self.assertEqual([], self.names(manifest, 'consumer_overlap_start'))
+
+
 class C06Phase(Phase):
     """A C06 phase: every repeat has a successor Job. It has the subject Job's name, its own pod, and its files in "<job>.successor"."""
 
