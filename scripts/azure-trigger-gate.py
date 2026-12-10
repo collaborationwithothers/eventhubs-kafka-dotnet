@@ -6,6 +6,11 @@ merge_group triggers on any workflow that reaches Azure. A workflow "reaches
 Azure" when it carries at least one marker defined in markers() below.
 The script reads only files under <root>/.github/workflows. It never imports,
 runs or builds them, and it makes no network call.
+
+Rule pointers. After the findings, and after an error line, the script writes
+two lines to standard error for each distinct code: "rule <code>:" names the
+file, the section and the rule, and "fix <code>:" says what to do next.
+RULE_POINTERS holds them.
 """
 
 import argparse
@@ -59,13 +64,40 @@ RUNNER_MARKERS = (
 AZURE_SECRET = re.compile(r"secrets\s*(\.\s*|\[\s*['\"])(azure|arm)_", re.IGNORECASE)
 
 
+_RULE_9 = ("AGENTS.md", "Hard safety rules", "rule 9")
+# code -> (path, heading, qualifier, fix)
+RULE_POINTERS = {
+    "forbidden-trigger": _RULE_9 + (
+        "undo this pull request's change to that workflow: remove the trigger or the Azure marker it added, "
+        'which the markers after "with" name; an agent never changes an existing workflow\'s triggers (rule 8)',),
+    "unreadable": _RULE_9 + (
+        "make the workflow plain YAML the gate can read: no duplicate keys, no << merge keys, and on, jobs, "
+        "steps, environment, permissions, uses and runs-on of the types it accepts",),
+    "error": _RULE_9 + ("run from the repository root, or pass --root, with PyYAML installed as the workflow "
+                        "step installs it",),
+}
+
+
+def pointer_text(codes):
+    """Return the rule and fix lines of each distinct code, each ending in a newline; unknown codes get none."""
+    lines = []
+    for code in dict.fromkeys(codes):
+        entry = RULE_POINTERS.get(code)
+        if entry is None:
+            continue
+        path, heading, qualifier, fix = entry
+        where = f'{path} "{heading}"' + (f" {qualifier}" if qualifier else "")
+        lines += [f"{PREFIX}rule {code}: {where}\n", f"{PREFIX}fix {code}: {fix}\n"]
+    return "".join(lines)
+
+
 class Unreadable(Exception):
     """A workflow file cannot be ruled out as safe, so the check fails closed."""
 
 
 class GateParser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"{PREFIX}error: {message}\n")
+        self.exit(2, f"{PREFIX}error: {message}\n" + pointer_text(["error"]))
 
 
 def make_loader(yaml):
@@ -273,12 +305,12 @@ def main(argv):
     arguments = parse_arguments(argv)
     root = arguments.root
     if not os.path.isdir(os.path.join(root, ".github", "workflows")):
-        sys.stderr.write(f"{PREFIX}error: no workflow directory\n")
+        sys.stderr.write(f"{PREFIX}error: no workflow directory\n" + pointer_text(["error"]))
         return 2
     try:
         import yaml
     except ImportError:
-        sys.stderr.write(f"{PREFIX}error: PyYAML is not importable\n")
+        sys.stderr.write(f"{PREFIX}error: PyYAML is not importable\n" + pointer_text(["error"]))
         return 2
     context = (yaml, make_loader(yaml))
     files = workflow_files(root)
@@ -295,7 +327,8 @@ def main(argv):
             if event in events:
                 findings.append(f"{PREFIX}forbidden-trigger: {relative}: {event} with {','.join(found)}")
     if findings:
-        sys.stderr.write("\n".join(findings) + "\n")
+        codes = [finding[len(PREFIX):].split(":", 1)[0] for finding in findings]
+        sys.stderr.write("\n".join(findings) + "\n" + pointer_text(codes))
         return 1
     sys.stdout.write(f"{PREFIX}pass: {len(files)} workflow files checked\n")
     return 0

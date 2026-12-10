@@ -26,6 +26,39 @@ EXCEPTIONS_TEXT = (
 )
 PASS = "mutation-gate-inputs: pass"
 
+# The rule pointer of each failure name, as the approved plan for issue 826 (section 3.3) pins it.
+G3_RULE = 'docs/agents/factory-merge-autonomy.md "Merge autonomy" G3'
+FIXES = {
+    "deleted_input": "restore the deleted mutation gate input file",
+    "invalid_json": "make the file strict JSON",
+    "config_shape": "restore the shape that stryker-c5-config.json has on main",
+    "threshold_lowered": "set each threshold to at least its value on main",
+    "mutate_removed": "restore the removed mutate entry",
+    "mutate_exclusion_added": "remove the added mutate entry that starts with !",
+    "config_setting_changed": "restore the setting to its value on main",
+    "qualification_shape": "make c5-runtime-qualification.json a JSON object",
+    "budget_raised": "set budget_seconds to an integer no higher than its value on main",
+    "excluded_shape": "make c5-fast-suite-excluded.json a JSON array of strings",
+    "excluded_entry_removed": "restore the removed entry of c5-fast-suite-excluded.json",
+    "mutation_removed_test_added": "do not move an existing .cs file into a path the mutation-only build removes; "
+                                   "add a new file there instead",
+    "error": "fix the command line, fetch the comparison commit, or repair the input the error names, then rerun",
+}
+
+
+def pointers(names):
+    """The two pointer lines of each distinct name, in order of first appearance."""
+    lines = []
+    for name in dict.fromkeys(names):
+        lines += [f"mutation-gate-inputs: rule {name}: {G3_RULE}", f"mutation-gate-inputs: fix {name}: {FIXES[name]}"]
+    return lines
+
+
+def rejected(fails):
+    """The whole standard output of a rejected run with these FAIL lines."""
+    return fails + pointers(line.split()[1] for line in fails) + [
+        f"mutation-gate-inputs: rejected ({len(fails)} failures)"]
+
 BASE_CONFIG = {
     "stryker-config": {
         "project": "Parchwell.Verifier.csproj",
@@ -134,7 +167,7 @@ class GateTest(unittest.TestCase):
     def assertRejected(self, change, fails):
         code, out, err = self.check(change)
         self.assertEqual(code, 1, err)
-        self.assertEqual(out, fails + [f"mutation-gate-inputs: rejected ({len(fails)} failures)"])
+        self.assertEqual(out, rejected(fails))
 
     def assertFirstFail(self, change, prefix):
         code, out, err = self.check(change)
@@ -146,6 +179,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(out, [])
         self.assertTrue(err.startswith("mutation-gate-inputs: error: "), err)
+        self.assertEqual(err.splitlines()[1:], pointers(["error"]), err)
 
 
 def put_config(config):
@@ -178,6 +212,29 @@ class ThresholdTests(GateTest):
                 f"FAIL threshold_lowered {CONFIG}: low 60 -> 59",
             ],
         )
+
+    def test_pointer_block_before_rejected_summary(self):
+        """Issue 826: one rule and fix block per failure name, before the last line."""
+        code, out, err = self.check(put_thresholds(high=79, low=59))
+        self.assertEqual(code, 1, err)
+        self.assertEqual(out, [
+            f"FAIL threshold_lowered {CONFIG}: high 80 -> 79",
+            f"FAIL threshold_lowered {CONFIG}: low 60 -> 59",
+            'mutation-gate-inputs: rule threshold_lowered: docs/agents/factory-merge-autonomy.md "Merge autonomy" G3',
+            "mutation-gate-inputs: fix threshold_lowered: set each threshold to at least its value on main",
+            "mutation-gate-inputs: rejected (2 failures)",
+        ])
+
+    def test_error_pointer_on_stderr(self):
+        """Issue 826: an error names its rule and fix on standard error, after the error line."""
+        code, out, err = self.repo().run("check", "--base", "main", "--merge-group", "--head", "head")
+        self.assertEqual((code, out), (2, []))
+        self.assertEqual(err.splitlines(), [
+            "mutation-gate-inputs: error: give exactly one of --base and --merge-group",
+            'mutation-gate-inputs: rule error: docs/agents/factory-merge-autonomy.md "Merge autonomy" G3',
+            "mutation-gate-inputs: fix error: fix the command line, fetch the comparison commit, or repair the "
+            "input the error names, then rerun",
+        ])
 
     def test_t2d_missing_or_wrong_type(self):
         def without(repo):
@@ -318,9 +375,10 @@ class FileStateTests(GateTest):
             with self.subTest(text=text[:30]):
                 code, out, err = self.check(lambda repo, t=text: repo.write(CONFIG, t))
                 self.assertEqual(code, 1, err)
-                self.assertEqual(len(out), 2, out)
+                self.assertEqual(len(out), 4, out)
                 self.assertTrue(out[0].startswith(f"FAIL invalid_json {CONFIG}: "), out)
-                self.assertEqual(out[1], "mutation-gate-inputs: rejected (1 failures)")
+                self.assertEqual(out[1:], pointers(["invalid_json"])
+                                 + ["mutation-gate-inputs: rejected (1 failures)"])
 
 
 class MoveTests(GateTest):
@@ -396,7 +454,7 @@ class ExceptionTests(GateTest):
         code, out, err = repo.run("check", "--base", "main", "--head", "head")
         self.assertEqual(
             (code, out),
-            (1, [f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (1 failures)"]),
+            (1, rejected([f"FAIL threshold_lowered {CONFIG}: break 60 -> 59"])),
             err,
         )
 
@@ -483,12 +541,11 @@ class AttributeTests(GateTest):
         self.assertEqual(code, 1, err)
         self.assertEqual(
             out,
-            [
+            rejected([
                 f"FAIL mutation_removed_test_added {T}Component/MovedTests.cs: "
                 f"Component/**/*.cs from {T}Judge/JudgeTests.cs",
                 f"FAIL threshold_lowered {CONFIG}: break 60 -> 59",
-                "mutation-gate-inputs: rejected (2 failures)",
-            ],
+            ]),
         )
 
     def test_t19b_attributes_cannot_hide_threshold(self):
@@ -500,7 +557,7 @@ class AttributeTests(GateTest):
         self.assertEqual(code, 1, err)
         self.assertEqual(
             out,
-            [f"FAIL threshold_lowered {CONFIG}: break 60 -> 59", "mutation-gate-inputs: rejected (1 failures)"],
+            rejected([f"FAIL threshold_lowered {CONFIG}: break 60 -> 59"]),
         )
 
 
@@ -517,11 +574,10 @@ class OrderAndIsolationTests(GateTest):
         self.assertEqual(code, 1, err)
         self.assertEqual(
             out,
-            [
+            rejected([
                 f"FAIL excluded_entry_removed {EXCL}: T.Two",
                 f"FAIL threshold_lowered {CONFIG}: break 60 -> 59",
-                "mutation-gate-inputs: rejected (2 failures)",
-            ],
+            ]),
         )
 
     def test_t15_failures_sorted_by_path_then_name(self):

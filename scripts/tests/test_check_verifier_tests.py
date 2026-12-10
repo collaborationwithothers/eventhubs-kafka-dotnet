@@ -104,6 +104,46 @@ def finding(code, path, subject):
     return "%s: %s: %s: %s" % (PREFIX, code, path, subject)
 
 
+# The rule pointer of each code, as the approved plan for issue 826 (section 3.3) pins it.
+G2_RULE = 'docs/agents/factory-merge-autonomy.md "Merge autonomy" G2'
+OPS_FIX = ('not caused by the change; rerun the check, and if it fails again hand off to Hari '
+           'under AGENTS.md GOVERNANCE "Handoffs" with this output')
+FIXES = {
+    "deleted-test-method": "restore the deleted test method; a renamed method counts as deleted",
+    "deleted-test-case": "restore the removed InlineData, MemberData or ClassData case",
+    "changed-test-body": "restore the body of the existing test; add new behaviour as a new test method",
+    "changed-test-attribute": "restore the attributes the test has on main",
+    "changed-test-dependency": "restore the helpers, setup members and decorators the test uses as they are on "
+                               "main, and add no setup member",
+    "removed-assertion": "restore the removed or loosened assertion",
+    "added-skip": "remove the added skip",
+    "changed-test-discovery": "restore the class headers, directives, assembly attributes or module-level code "
+                              "that decide which tests run",
+    "shadowed-assert": "remove the name that shadows Assert or an assertion method",
+    "unsupported-entry": "make the entry a regular file of mode 100644 or 100755 whose path has no control "
+                         "character or backslash",
+    "unchecked-file": "under tests/Parchwell.Verifier*/ change only .cs, .py, .csproj and packages.lock.json "
+                      "files, tests/Parchwell.Verifier.Tests/stryker-config.json and files under "
+                      "tests/Parchwell.Verifier.Tests/Mutation/",
+    "unparsable-file": "make the file parse as C# or Python",
+    "git-failed": OPS_FIX,
+    "missing-base": "fetch origin/main, or pass --base and --head as commits that resolve",
+    "usage": "run as check-verifier-tests.py [--base REV] [--head REV]",
+}
+
+
+def pointers(codes):
+    """The two pointer lines of each distinct code, in order of first appearance."""
+    lines = []
+    for code in dict.fromkeys(codes):
+        lines += ["%s: rule %s: %s" % (PREFIX, code, G2_RULE), "%s: fix %s: %s" % (PREFIX, code, FIXES[code])]
+    return lines
+
+
+def finding_code(line):
+    return line.split(": ", 2)[1]
+
+
 class Repo:
     def __init__(self, directory):
         self.path = Path(directory)
@@ -166,12 +206,14 @@ class GateCase(unittest.TestCase):
         done = self.run_pair(head, base)
         lines = done.stdout.splitlines()
         self.assertEqual(done.returncode, status, done.stdout + done.stderr)
-        self.assertEqual(lines, list(findings) + ["%s: %d findings" % (PREFIX, len(findings))], done.stdout)
+        expected = list(findings) + pointers(finding_code(line) for line in findings)
+        self.assertEqual(lines, expected + ["%s: %d findings" % (PREFIX, len(findings))], done.stdout)
         self.assertEqual(done.stderr, "")
 
     def expect_error(self, done, code):
         self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
         self.assertTrue(done.stderr.startswith("%s: error: %s:" % (PREFIX, code)), done.stderr)
+        self.assertEqual(done.stderr.splitlines()[1:], pointers([code]), done.stderr)
         self.assertEqual(done.stdout, "")
 
 
@@ -658,6 +700,53 @@ class ErrorAndWiringTests(GateCase):
 
     def test_t60_usage(self):
         self.expect_error(self.run_gate("--bogus"), "usage")
+
+
+class RulePointerOutputTests(GateCase):
+    """Issue 826: each failure names its rule and fix, after the findings and before the count line."""
+
+    def test_pointer_block_follows_findings(self):
+        head = self.head({P: sub(sub(P_BASE, A_BLOCK, ""), "    [InlineData(2, 3)]\n",
+                                 '    [InlineData(2, 3)]\n    [InlineData(3, 4, Skip = "later")]\n')})
+        done = self.run_pair(head)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [
+            finding("added-skip", P, "-"),
+            finding("deleted-test-method", P, A_KEY),
+            'check-verifier-tests: rule added-skip: docs/agents/factory-merge-autonomy.md "Merge autonomy" G2',
+            "check-verifier-tests: fix added-skip: remove the added skip",
+            'check-verifier-tests: rule deleted-test-method: docs/agents/factory-merge-autonomy.md "Merge autonomy" G2',
+            "check-verifier-tests: fix deleted-test-method: restore the deleted test method; a renamed method "
+            "counts as deleted",
+            "check-verifier-tests: 2 findings",
+        ])
+        self.assertEqual(done.stderr, "")
+
+    def test_repeated_code_has_one_block(self):
+        head = self.head({P: sub(P_BASE, A_BLOCK, "")}, parent=self.new_base(
+            {P: sub(P_BASE, "    private static int Add",
+                    "    [Fact]\n    public void Given_Two_When_Added_Then_Three()\n    {\n"
+                    "        Assert.Equal(3, Add(2));\n    }\n\n    private static int Add")}))
+        done = self.run_pair(head)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [
+            finding("deleted-test-method", P, A_KEY),
+            finding("deleted-test-method", P, "SampleTests.Given_Two_When_Added_Then_Three"),
+            'check-verifier-tests: rule deleted-test-method: docs/agents/factory-merge-autonomy.md "Merge autonomy" G2',
+            "check-verifier-tests: fix deleted-test-method: restore the deleted test method; a renamed method "
+            "counts as deleted",
+            "check-verifier-tests: 2 findings",
+        ])
+
+    def test_error_has_pointer(self):
+        done = self.run_gate("--base")
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertEqual(done.stderr.splitlines(), [
+            "check-verifier-tests: error: usage: --base needs a value",
+            'check-verifier-tests: rule usage: docs/agents/factory-merge-autonomy.md "Merge autonomy" G2',
+            "check-verifier-tests: fix usage: run as check-verifier-tests.py [--base REV] [--head REV]",
+        ])
+        self.assertEqual(done.stdout, "")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {remark} from 'remark';
 import {engine} from 'unified-engine';
 import {VFile} from 'vfile';
+import {rulePointers} from './docs-rules.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const lock = JSON.parse(readFileSync(resolve(root, 'skills-lock.json'), 'utf8'));
@@ -23,8 +24,16 @@ engine({
   rcPath: resolve(root, '.remarkrc.mjs'),
   detectConfig: false, detectIgnore: false,
   out: false, output: false, frail: false,
-}, (error, code) => {
+}, (error, code, context) => {
   if (error) throw error;
   process.exitCode = code;
+  // One rule and fix pair per distinct rule id, in the order the findings were reported.
+  const ids = new Set(context.files.flatMap(file => file.messages.map(message => message.ruleId)));
+  for (const id of ids) {
+    if (!Object.hasOwn(rulePointers, id)) continue;
+    const [path, heading, qualifier, fix] = rulePointers[id];
+    console.log(`check-docs: rule ${id}: ${path} "${heading}"${qualifier ? ` ${qualifier}` : ''}`);
+    console.log(`check-docs: fix ${id}: ${fix}`);
+  }
   if (code === 0) console.log('Documentation scan completed. Warnings are advisory; external URLs were not checked.');
 });

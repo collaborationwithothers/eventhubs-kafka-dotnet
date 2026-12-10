@@ -55,13 +55,18 @@ R13. These end with exit 2 and never pass: a merge base that git cannot find, a
     compared value of the type R4, R5, R7, R8 or R9 needs, and no removed
     pattern at M or none at H.
 R14. The workflow step runs this script through scripts/gate-route.py, which
-    decides the step's exit (docs/agents/factory-implementation.md "Merge autonomy").
+    decides the step's exit (docs/agents/factory-merge-autonomy.md "Merge autonomy").
 R15. Every git diff runs with no attribute or configuration file from the work
     tree, the user or the system, and with --text, so a committed
     .gitattributes cannot change a rename. Raw blob reads apply no
     attribute.
 
 Exit codes: 0 pass, 1 rejected, 2 error.
+
+A rejected run names, before its last line, the rule each failure name breaks
+and its fix: two lines per distinct name, "rule <name>: <file> "<section>" G3"
+and "fix <name>: <text>". An error does the same after its line on standard
+error, with the name "error" (issue 826, plan section 3).
 """
 
 import argparse
@@ -72,6 +77,38 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+
+# Where each failure name's rule lives, and what fixes it. The rule pointer test in
+# scripts/tests/test_gate_route.py checks that every named section exists.
+_G3 = ("docs/agents/factory-merge-autonomy.md", "Merge autonomy", "G3")
+RULE_POINTERS = {
+    "deleted_input": _G3 + ("restore the deleted mutation gate input file",),
+    "invalid_json": _G3 + ("make the file strict JSON",),
+    "config_shape": _G3 + ("restore the shape that stryker-c5-config.json has on main",),
+    "threshold_lowered": _G3 + ("set each threshold to at least its value on main",),
+    "mutate_removed": _G3 + ("restore the removed mutate entry",),
+    "mutate_exclusion_added": _G3 + ("remove the added mutate entry that starts with !",),
+    "config_setting_changed": _G3 + ("restore the setting to its value on main",),
+    "qualification_shape": _G3 + ("make c5-runtime-qualification.json a JSON object",),
+    "budget_raised": _G3 + ("set budget_seconds to an integer no higher than its value on main",),
+    "excluded_shape": _G3 + ("make c5-fast-suite-excluded.json a JSON array of strings",),
+    "excluded_entry_removed": _G3 + ("restore the removed entry of c5-fast-suite-excluded.json",),
+    "mutation_removed_test_added": _G3 + ("do not move an existing .cs file into a path the mutation-only build "
+                                          "removes; add a new file there instead",),
+    "error": _G3 + ("fix the command line, fetch the comparison commit, or repair the input the error names, "
+                    "then rerun",),
+}
+
+
+def pointer_lines(names):
+    """Two lines per distinct name, in order of first appearance; none for an unknown name."""
+    lines = []
+    for name in dict.fromkeys(names):
+        if name in RULE_POINTERS:
+            path, heading, qualifier, fix = RULE_POINTERS[name]
+            lines.append(f'mutation-gate-inputs: rule {name}: {path} "{heading}"' + (f" {qualifier}" if qualifier else ""))
+            lines.append(f"mutation-gate-inputs: fix {name}: {fix}")
+    return lines
 
 CONFIG = "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json"
 QUALIFICATION = "tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json"
@@ -408,9 +445,12 @@ def command_check(args, ctx):
     check_qualification(base, head, fails)
     check_excluded(base, head, fails)
     check_moves(ctx, base, head, fails)
-    lines = [f"FAIL {name} {path}: {detail}" for name, path, detail in sorted(fails, key=lambda f: (f[1], f[0], f[2]))]
+    ordered = sorted(fails, key=lambda f: (f[1], f[0], f[2]))
+    lines = [f"FAIL {name} {path}: {detail}" for name, path, detail in ordered]
     if lines:
-        lines.append(f"mutation-gate-inputs: rejected ({len(lines)} failures)")
+        count = len(lines)
+        lines += pointer_lines(name for name, _, _ in ordered)
+        lines.append(f"mutation-gate-inputs: rejected ({count} failures)")
     else:
         lines.append("mutation-gate-inputs: pass")
     print("\n".join(lines))
@@ -440,6 +480,8 @@ def main(argv):
             return command_check(args, ctx)
     except GateError as exc:
         print(f"mutation-gate-inputs: error: {exc}", file=sys.stderr)
+        for line in pointer_lines(["error"]):
+            print(line, file=sys.stderr)
         return 2
 
 

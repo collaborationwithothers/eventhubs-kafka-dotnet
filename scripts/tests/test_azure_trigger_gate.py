@@ -22,6 +22,25 @@ def workflow(on, top="", job_extra="", steps="      - run: 'true'\n", more_jobs=
     )
 
 
+RULE_9 = 'AGENTS.md "Hard safety rules" rule 9'
+FIXES = {
+    "forbidden-trigger": "undo this pull request's change to that workflow: remove the trigger or the Azure marker "
+                         'it added, which the markers after "with" name; an agent never changes an existing '
+                         "workflow's triggers (rule 8)",
+    "unreadable": "make the workflow plain YAML the gate can read: no duplicate keys, no << merge keys, and on, jobs, "
+                  "steps, environment, permissions, uses and runs-on of the types it accepts",
+    "error": "run from the repository root, or pass --root, with PyYAML installed as the workflow step installs it",
+}
+
+
+def pointers(codes):
+    """The rule pointer lines of each distinct code, in order of first appearance."""
+    lines = []
+    for code in dict.fromkeys(codes):
+        lines += [f"{PREFIX}rule {code}: {RULE_9}", f"{PREFIX}fix {code}: {FIXES[code]}"]
+    return lines
+
+
 def finding(path, event, markers):
     return f"{PREFIX}forbidden-trigger: .github/workflows/{path}: {event} with {markers}"
 
@@ -52,7 +71,8 @@ class Case(unittest.TestCase):
         self.put(name, text)
         code, out, err = self.run_gate()
         self.assertEqual((code, out), (1, ""), err)
-        self.assertEqual(err, "".join(line + "\n" for line in lines))
+        codes = [line[len(PREFIX):].split(":", 1)[0] for line in lines]
+        self.assertEqual(err, "".join(line + "\n" for line in list(lines) + pointers(codes)))
 
     def expect_pass(self, text, count=1, name="a.yml"):
         self.put(name, text)
@@ -185,9 +205,10 @@ class ReusableTests(Case):
         code, out, err = self.run_gate()
         self.assertEqual((code, out), (1, ""))
         lines = err.splitlines()
-        self.assertEqual(len(lines), 2, err)
+        self.assertEqual(len(lines), 6, err)
         self.assertEqual(lines[0], self.CALL_LINE)
         self.assertTrue(lines[1].startswith(f"{PREFIX}unreadable: .github/workflows/b.yml: "), lines[1])
+        self.assertEqual(lines[2:], pointers(["forbidden-trigger", "unreadable"]))
 
 
 class TriggerAndOrderTests(Case):
@@ -243,6 +264,18 @@ class TriggerAndOrderTests(Case):
             finding("a.yml", "merge_group", markers),
         )
 
+    def test_pointer_block_after_findings(self):
+        self.put("a.yml", "on: [merge_group, pull_request]\njobs:\n  y:\n    runs-on: ubuntu-24.04\n"
+                          "    steps:\n      - uses: azure/login@v2\n")
+        code, out, err = self.run_gate()
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err.splitlines(), [
+            finding("a.yml", "pull_request", "azure/login"),
+            finding("a.yml", "merge_group", "azure/login"),
+            f'{PREFIX}rule forbidden-trigger: AGENTS.md "Hard safety rules" rule 9',
+            f"{PREFIX}fix forbidden-trigger: {FIXES['forbidden-trigger']}",
+        ])
+
     def test_t23_file_order_and_extensions(self):
         text = workflow("pull_request", steps=LOGIN)
         for name in ("b.yaml", "A.YML", "sub/c.yml", "d.txt"):
@@ -254,7 +287,8 @@ class TriggerAndOrderTests(Case):
             "".join(
                 finding(name, "pull_request", "azure/login") + "\n"
                 for name in ("A.YML", "b.yaml", "sub/c.yml")
-            ),
+            )
+            + "".join(line + "\n" for line in pointers(["forbidden-trigger"])),
         )
 
     def test_t24_ignored_files_pass(self):
@@ -289,8 +323,9 @@ class UnreadableTests(Case):
                 self.assertEqual((code, out), (1, ""), err)
                 prefix = f"{PREFIX}unreadable: .github/workflows/a.yml: "
                 lines = err.splitlines()
-                self.assertEqual(len(lines), 1, err)
+                self.assertEqual(len(lines), 3, err)
                 self.assertTrue(lines[0].startswith(prefix), lines[0])
+                self.assertEqual(lines[1:], pointers(["unreadable"]))
                 self.assertTrue(lines[0][len(prefix):].strip(), lines[0])
 
 
@@ -299,11 +334,19 @@ class CommandLineTests(Case):
         with tempfile.TemporaryDirectory() as empty:
             code, out, err = self.run_gate(root=empty)
         self.assertEqual((code, out), (2, ""))
-        self.assertEqual(err, f"{PREFIX}error: no workflow directory\n")
+        self.assertEqual(err, f"{PREFIX}error: no workflow directory\n" + "".join(l + "\n" for l in pointers(["error"])))
+
+    def test_error_has_pointer(self):
+        with tempfile.TemporaryDirectory() as empty:
+            code, out, err = self.run_gate(root=empty)
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err.splitlines(), [f"{PREFIX}error: no workflow directory"] + pointers(["error"]))
+        self.assertEqual(err.splitlines()[1], f'{PREFIX}rule error: AGENTS.md "Hard safety rules" rule 9')
 
     def test_t28_usage_error(self):
-        code, out, _ = self.run_gate("--unknown")
+        code, out, err = self.run_gate("--unknown")
         self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err.splitlines()[1:], pointers(["error"]))
 
 
 HOSTED = (
@@ -394,7 +437,8 @@ class RunnerTests(Case):
                 code, out, err = self.run_gate()
                 self.assertEqual((code, out), (1, ""), err)
                 prefix = f"{PREFIX}unreadable: .github/workflows/a.yml: "
-                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertEqual(len(err.splitlines()), 3, err)
+                self.assertEqual(err.splitlines()[1:], pointers(["unreadable"]))
                 self.assertTrue(err.startswith(prefix) and err[len(prefix):].strip(), err)
 
 
@@ -437,7 +481,8 @@ class ExtraContractTests(Case):
         code, out, err = self.run_gate()
         self.assertEqual((code, out), (1, ""))
         self.assertTrue(err.startswith(f"{PREFIX}unreadable: .github/workflows/a.yml: "), err)
-        self.assertEqual(len(err.splitlines()), 1)
+        self.assertEqual(len(err.splitlines()), 3)
+        self.assertEqual(err.splitlines()[1:], pointers(["unreadable"]))
 
 
 class WiringTests(unittest.TestCase):

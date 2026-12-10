@@ -1,8 +1,11 @@
 """Exercise scripts/gate-route.py against an in-memory fake of GitHub.
 
 No test makes a network call. The gate command is a Python child process that
-exits with a chosen status. The expected output is the route line only; the gate
-command's own output is not asserted. This file imports only the Python standard
+exits with a chosen status. The expected output is the route line, preceded by
+the rule pointer lines of a FAIL or ROUTED-TO-HARI route; the gate command's
+own output is not asserted. RulePointerTests also checks that every rule
+pointer of the gate scripts names a section that exists, and lives here because
+this file runs on every pull request, documentation-only ones included. This file imports only the Python standard
 library, because its workflow step runs before the pinned tools are installed.
 """
 import importlib.util
@@ -28,6 +31,25 @@ NUMBER = 7
 HARI = {"login": "haripraghash", "id": 32069184, "type": "User"}
 BOT = {"login": "haripraghash-bot", "id": 303996504, "type": "User"}
 REVIEWS_PATH = f"/repos/{REPOSITORY}/pulls/{NUMBER}/reviews"
+
+
+ROUTING = 'docs/agents/factory-merge-autonomy.md "Merge autonomy" Gate routing'
+OPS_FIX = ("not caused by the change; rerun the check, and if it fails again hand off to Hari under "
+           'AGENTS.md GOVERNANCE "Handoffs" with this output')
+FIXES = {
+    "not-approved": "fix each failure the gate printed above, or ask Hari to approve this head commit; "
+                    "a later push cancels his approval",
+    "gate-failed": "fix each failure the gate printed above",
+    "binding-parents": OPS_FIX,
+    "binding-pull-request": OPS_FIX,
+    "api-error": OPS_FIX,
+    "usage": "run as gate-route.py --gate <G2, G3 or G4> -- <gate command> on a merge_group, pull_request, "
+             "push or workflow_dispatch event",
+}
+
+
+def pointers(code):
+    return [f"gate-route: rule {code}: {ROUTING}", f"gate-route: fix {code}: {FIXES[code]}"]
 
 
 def review(user, state, commit=H, review_id=11):
@@ -93,7 +115,11 @@ class GateRouteTest(unittest.TestCase):
         return handle.name
 
     def assertRoute(self, result, status, line):
-        self.assertEqual((result[0], result[1]), (status, ["gate-route: " + line]))
+        """A FAIL or ROUTED-TO-HARI route line follows the rule pointers of its reason; others stand alone."""
+        expected = ["gate-route: " + line]
+        if " FAIL " in line or " ROUTED-TO-HARI " in line:
+            expected = pointers(line.rsplit("reason=", 1)[1]) + expected
+        self.assertEqual((result[0], result[1]), (status, expected))
 
 
 class EnforceTests(GateRouteTest):
@@ -219,14 +245,125 @@ class UsageTests(GateRouteTest):
                     event = case.pop("event")
                     result = self.route(event, 0, **case)
                     self.assertEqual(result[0], 2)
-                    self.assertEqual(len(result[1]), 1)
+                    self.assertEqual(len(result[1]), 3)
                     self.assertTrue(result[1][0].startswith("gate-route: usage "), result[1])
+                    self.assertEqual(result[1][1:], pointers("usage"))
                     self.assertFalse(marker.exists())
 
     def test_unstartable_gate_command_is_usage_error(self):
         result = self.route("push", 0, argv=["--gate", "G3", "--", "/nonexistent/gate-command"])
         self.assertEqual(result[0], 2)
         self.assertTrue(result[1][0].startswith("gate-route: usage "), result[1])
+        self.assertEqual(result[1][1:], pointers("usage"))
+
+
+class PointerOutputTests(GateRouteTest):
+    def test_pointer_precedes_route_line(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            summary = Path(scratch) / "summary.md"
+            result = self.route("merge_group", 1, FakeGitHub(reviews=[]),
+                                extra_env={"GITHUB_STEP_SUMMARY": str(summary)})
+            route = f"gate-route: G3 FAIL pr=7 head={H} reason=not-approved"
+            self.assertEqual(result[0], 1)
+            self.assertEqual(result[1], [
+                'gate-route: rule not-approved: docs/agents/factory-merge-autonomy.md "Merge autonomy" Gate routing',
+                "gate-route: fix not-approved: fix each failure the gate printed above, or ask Hari to approve "
+                "this head commit; a later push cancels his approval",
+                route,
+            ])
+            self.assertEqual(summary.read_text(), route + "\n")
+
+    def test_report_route_has_pointer(self):
+        result = self.route("pull_request", 1, FakeGitHub(reviews=[]))
+        self.assertEqual(result[0], 0)
+        self.assertEqual(result[1], pointers("not-approved") + [
+            f"gate-route: G3 REPORT ROUTED-TO-HARI pr=7 head={H} reason=not-approved"])
+
+    def test_unknown_reason_has_no_pointer(self):
+        original = dict(gate_route.RULE_POINTERS)
+        self.addCleanup(lambda: (gate_route.RULE_POINTERS.clear(), gate_route.RULE_POINTERS.update(original)))
+        del gate_route.RULE_POINTERS["not-approved"]
+        result = self.route("merge_group", 1, FakeGitHub(reviews=[]))
+        self.assertEqual(result, (1, [f"gate-route: G3 FAIL pr=7 head={H} reason=not-approved"], result[2]))
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), REPO_ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def section_exists(root, path, heading):
+    """True when root/path exists and has a line that is exactly "## <heading>" or "### <heading>"."""
+    target = Path(root) / path
+    if not target.is_file():
+        return False
+    lines = target.read_text(encoding="utf-8").splitlines()
+    return f"## {heading}" in lines or f"### {heading}" in lines
+
+
+class RulePointerTests(unittest.TestCase):
+    """Every rule pointer of the gate scripts names a file and a section heading that exist."""
+
+    SCRIPTS = ("check-verifier-tests", "build-file-gate", "mutation-gate-inputs", "codex-review-gate",
+               "gate-route", "azure-trigger-gate")
+    # The docs checker's one target pair, held here as a literal (scripts/docs-rules.mjs rulePointers).
+    DOCS_CHECKER = ("docs/engineering/documentation-checks.md", "Contract")
+    # Literal copies of the code lists of plan section 3.3 for the scripts that define no code list.
+    CODES = {
+        "check-verifier-tests": {
+            "deleted-test-method", "deleted-test-case", "changed-test-body", "changed-test-attribute",
+            "changed-test-dependency", "removed-assertion", "added-skip", "changed-test-discovery",
+            "shadowed-assert", "unsupported-entry", "unchecked-file", "unparsable-file", "git-failed",
+            "missing-base", "usage"},
+        "mutation-gate-inputs": {
+            "deleted_input", "invalid_json", "config_shape", "threshold_lowered", "mutate_removed",
+            "mutate_exclusion_added", "config_setting_changed", "qualification_shape", "budget_raised",
+            "excluded_shape", "excluded_entry_removed", "mutation_removed_test_added", "error"},
+        "gate-route": {"not-approved", "gate-failed", "binding-parents", "binding-pull-request", "api-error",
+                       "usage"},
+        "azure-trigger-gate": {"forbidden-trigger", "unreadable", "error"},
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.modules = {name: load_script(name) for name in cls.SCRIPTS}
+
+    def entries(self):
+        for name, module in self.modules.items():
+            for code, entry in module.RULE_POINTERS.items():
+                yield name, code, entry
+
+    def test_every_pointer_names_an_existing_section(self):
+        for name, code, (path, heading, _, _) in self.entries():
+            with self.subTest(script=name, code=code):
+                self.assertTrue(section_exists(REPO_ROOT, path, heading), f'{path} "{heading}"')
+        with self.subTest(script="check-docs"):
+            self.assertTrue(section_exists(REPO_ROOT, *self.DOCS_CHECKER))
+
+    def test_every_code_has_a_pointer(self):
+        expected = dict(self.CODES)
+        expected["codex-review-gate"] = set(self.modules["codex-review-gate"].FAILURE_ORDER) | {"usage"}
+        expected["build-file-gate"] = set(self.modules["build-file-gate"].FINDING_NAMES) | {"error"}
+        for name, module in self.modules.items():
+            with self.subTest(script=name):
+                self.assertEqual(expected[name], set(module.RULE_POINTERS))
+
+    def test_missing_section_fails(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            (Path(scratch) / "docs").mkdir()
+            (Path(scratch) / "docs" / "x.md").write_text("# Title\n\n## Kept\n\nText.\n", encoding="utf-8")
+            self.assertTrue(section_exists(scratch, "docs/x.md", "Kept"))
+            self.assertFalse(section_exists(scratch, "docs/x.md", "Gone"))
+            self.assertFalse(section_exists(scratch, "docs/missing.md", "Kept"))
+
+    def test_pointer_lines_are_ascii(self):
+        for name, code, entry in self.entries():
+            with self.subTest(script=name, code=code):
+                for field in (code,) + tuple(entry):
+                    field.encode("ascii")
+                    self.assertNotIn("\n", field)
 
 
 class TransportTests(GateRouteTest):

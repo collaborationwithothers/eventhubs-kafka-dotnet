@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject weakened verifier tests before merge (gate G2 of docs/agents/factory-implementation.md "Merge autonomy").
+"""Reject weakened verifier tests before merge (gate G2 of docs/agents/factory-merge-autonomy.md "Merge autonomy").
 
 The gate compares tests/Parchwell.Verifier*/ at the pull request head (H) with
 the merge base (M) and fails on a deleted test or test case, a removed or
@@ -11,9 +11,14 @@ It reads both commits through git only: `git rev-parse`, `git merge-base`,
 reads the working tree and never imports, compiles or executes a file it
 judges. It has no exception file: scripts/gate-route.py decides, from Hari's
 review of the pull request head, whether a failing run can still merge
-(docs/agents/factory-implementation.md "Merge autonomy", "Gate routing").
+(docs/agents/factory-merge-autonomy.md "Merge autonomy", "Gate routing").
 
 Exit status: 0 no finding, 1 findings, 2 error.
+
+After the findings, or after an error line, the script names the rule each
+failure code breaks and its fix: two lines per distinct code, "rule <code>:
+<file> "<section>" G2" and "fix <code>: <text>" (issue 826, plan section 3).
+The findings count line stays last.
 """
 
 import ast
@@ -27,6 +32,35 @@ from collections import Counter
 PREFIX = "check-verifier-tests"
 ORIGIN_MAIN = "refs/remotes/origin/main"
 OK_MODES = ("100644", "100755")
+
+# Where each failure code's rule lives, and what fixes it. The rule pointer test
+# in scripts/tests/test_gate_route.py checks that every named section exists, so a
+# later edit of the governance text cannot leave a pointer to nothing.
+OPS_FIX = ('not caused by the change; rerun the check, and if it fails again hand off to Hari '
+           'under AGENTS.md GOVERNANCE "Handoffs" with this output')
+_G2 = ("docs/agents/factory-merge-autonomy.md", "Merge autonomy", "G2")
+RULE_POINTERS = {
+    "deleted-test-method": _G2 + ("restore the deleted test method; a renamed method counts as deleted",),
+    "deleted-test-case": _G2 + ("restore the removed InlineData, MemberData or ClassData case",),
+    "changed-test-body": _G2 + ("restore the body of the existing test; add new behaviour as a new test method",),
+    "changed-test-attribute": _G2 + ("restore the attributes the test has on main",),
+    "changed-test-dependency": _G2 + ("restore the helpers, setup members and decorators the test uses as they "
+                                      "are on main, and add no setup member",),
+    "removed-assertion": _G2 + ("restore the removed or loosened assertion",),
+    "added-skip": _G2 + ("remove the added skip",),
+    "changed-test-discovery": _G2 + ("restore the class headers, directives, assembly attributes or module-level "
+                                     "code that decide which tests run",),
+    "shadowed-assert": _G2 + ("remove the name that shadows Assert or an assertion method",),
+    "unsupported-entry": _G2 + ("make the entry a regular file of mode 100644 or 100755 whose path has no "
+                                "control character or backslash",),
+    "unchecked-file": _G2 + ("under tests/Parchwell.Verifier*/ change only .cs, .py, .csproj and "
+                             "packages.lock.json files, tests/Parchwell.Verifier.Tests/stryker-config.json and "
+                             "files under tests/Parchwell.Verifier.Tests/Mutation/",),
+    "unparsable-file": _G2 + ("make the file parse as C# or Python",),
+    "git-failed": _G2 + (OPS_FIX,),
+    "missing-base": _G2 + ("fetch origin/main, or pass --base and --head as commits that resolve",),
+    "usage": _G2 + ("run as check-verifier-tests.py [--base REV] [--head REV]",),
+}
 
 CS_TYPE_KEYWORDS = ("class", "struct", "interface", "record", "enum")
 CS_DATA_ATTRIBUTES = ("InlineData", "MemberData", "ClassData")
@@ -1327,8 +1361,22 @@ def run(argv):
     lines = sorted(findings.items)
     for path, code, subject in lines:
         print("%s: %s: %s: %s" % (PREFIX, code, path, subject))
+    for line in pointer_lines(code for _, code, _ in lines):
+        print(line)
     print("%s: %d findings" % (PREFIX, len(lines)))
     return 1 if lines else 0
+
+
+def pointer_lines(codes):
+    """Two lines per distinct code, in order of first appearance; none for an unknown code."""
+    lines = []
+    for code in dict.fromkeys(codes):
+        if code not in RULE_POINTERS:
+            continue
+        path, heading, qualifier, fix = RULE_POINTERS[code]
+        lines.append('%s: rule %s: %s "%s"%s' % (PREFIX, code, path, heading, " " + qualifier if qualifier else ""))
+        lines.append("%s: fix %s: %s" % (PREFIX, code, fix))
+    return lines
 
 
 def main(argv):
@@ -1337,6 +1385,8 @@ def main(argv):
         return run(argv)
     except GateError as error:
         print("%s: error: %s: %s" % (PREFIX, error.code, error.detail), file=sys.stderr)
+        for line in pointer_lines([error.code]):
+            print(line, file=sys.stderr)
         return 2
 
 

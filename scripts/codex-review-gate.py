@@ -18,6 +18,11 @@ until its thread is resolved on a later commit. In report mode (event
 
 It writes nothing to GitHub and uses only the Python standard library. Every
 unreadable, missing, ambiguous or unexpected input is a failure, never a pass.
+
+After the detail lines of a failure, or after a usage line, it names the rule
+each failure name breaks and its fix: two lines per distinct name, "rule <name>:
+<file> "<section>" <item>" and "fix <name>: <text>" (issue 826, plan section 3).
+The step summary still gets only the first line.
 """
 import json
 import os
@@ -44,6 +49,55 @@ BADGE = re.compile(r"!\[P([0-3]) Badge\]")
 SHA = re.compile(r"[0-9a-f]{40}")
 PAGE_SIZE = 100
 MAX_PAGES = 50
+
+# Where each failure name's rule lives, and what fixes it. The rule pointer test in
+# scripts/tests/test_gate_route.py checks that every named section exists.
+OPS_FIX = ('not caused by the change; rerun the check, and if it fails again hand off to Hari '
+           'under AGENTS.md GOVERNANCE "Handoffs" with this output')
+_ESCALATION = ("docs/agents/factory-implementation.md", "Escalation", "item 2")
+_RULE_10 = ("docs/agents/pull-requests.md", "Rules", "rule 10")
+_HAND_OFF = "hand off to Hari as the last paragraph of rule 10 sets"
+RULE_POINTERS = {
+    "binding-parents": _ESCALATION + (OPS_FIX,),
+    "binding-pull-request": _ESCALATION + ("make sure exactly one open pull request into main has this head commit, "
+                                           "then rerun",),
+    "api-error": _ESCALATION + (OPS_FIX,),
+    "summary-missing": _ESCALATION + ("request a Codex review of the head with a comment that is exactly @codex "
+                                      "review, and rerun after Codex posts its summary",),
+    "summary-ambiguous": _ESCALATION + (OPS_FIX,),
+    "summary-malformed": _ESCALATION + (OPS_FIX,),
+    "comment-edited-by-other": _ESCALATION + (OPS_FIX,),
+    "code-review-not-on-head": _ESCALATION + ("request a Codex review of the head with a comment that is exactly "
+                                              "@codex review, and wait until it completes on this head",),
+    "security-review-not-on-head": _ESCALATION + ("request a Codex security review of the head with a comment that "
+                                                  "is exactly @codex security review, and wait until it completes "
+                                                  "on this head",),
+    "finding-missing": _ESCALATION + (OPS_FIX,),
+    "finding-unclassified": _ESCALATION + (OPS_FIX,),
+    "blocking-finding-raised": _RULE_10 + ("fix the finding, or answer it starting with Not valid: and the evidence; "
+                                           "reply in its thread (a fix reply starts with Fixed in and the fixing "
+                                           "commit), resolve the thread, and request @codex review of the head",),
+    "blocking-finding-repeated": _RULE_10 + ("this pull request cannot clear Codex review while the pushback reply "
+                                             "stands; " + _HAND_OFF,),
+    "fix-rounds-exceeded": _RULE_10 + ("this pull request cannot clear Codex review; " + _HAND_OFF,),
+    "codex-reports-unresolved": _RULE_10 + ("this pull request cannot clear Codex review; " + _HAND_OFF,),
+    "unresolved-blocking-finding": _ESCALATION + ("fix the security finding, resolve its thread, and push a later "
+                                                  "commit",),
+    "usage": _ESCALATION + ("run the script only on pull_request or merge_group events with GITHUB_EVENT_PATH, "
+                            "GITHUB_REPOSITORY, GITHUB_SHA and GH_TOKEN set",),
+}
+
+
+def pointer_lines(names):
+    """Two lines per distinct name, in order of first appearance; none for an unknown name."""
+    lines = []
+    for name in dict.fromkeys(names):
+        if name in RULE_POINTERS:
+            path, heading, qualifier, fix = RULE_POINTERS[name]
+            lines.append(f'{PREFIX}rule {name}: {path} "{heading}"' + (f" {qualifier}" if qualifier else ""))
+            lines.append(f"{PREFIX}fix {name}: {fix}")
+    return lines
+
 
 # The order in which failure names appear in the result line.
 FAILURE_ORDER = (
@@ -630,6 +684,8 @@ def run(env, get, post, out):
         event = read_event(env, mode)
     except UsageError as error:
         out(f"{PREFIX}usage {error}")
+        for line in pointer_lines(["usage"]):
+            out(line)
         return 2
 
     result = Result()
@@ -646,6 +702,7 @@ def run(env, get, post, out):
     if result.failures:
         lines = [f"{PREFIX}{label}FAIL pr={number} head={head} failures={','.join(result.names())}"]
         lines += [f"{PREFIX}detail {n}: {'; '.join(result.failures[n])}" for n in result.names()]
+        lines += pointer_lines(result.names())
     else:
         lines = [f"{PREFIX}{label}PASS pr={number} head={head}"]
     for line in lines:
