@@ -22,6 +22,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         bool watchdogFired = false;
         bool killFailed = false;
         bool recordOpen = true;
+        var fatal = new FatalObservation();
+        bool fenced = false;
         long rows = 0;
         long processed = 0;
         long ordinal = 0;
@@ -59,9 +61,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 (_, partitions) => PartitionEvent("revoked", partitions),
                 (_, partitions) => PartitionEvent("lost", partitions),
                 (_, committed) => Append(() => ConsumerRecordCodec.Commit(identity.PodName, rows, committed, clock.GetUtcNow())),
-                plan.RecordsConsumerErrors
-                    ? (_, error) => Append(() => ConsumerRecordCodec.ConsumerError(identity.PodName, rows, "error_handler", error, clock.GetUtcNow()))
-                    : null);
+                plan.RecordsConsumerErrors ? (_, error) => RecordConsumerError("error_handler", error) : null);
             consumer = consumerFactory(configuration, handlers);
             consumer.Subscribe("document-events");
             // A stop counts only if it arrives after Subscribe has returned. An earlier one takes the existing failure path.
@@ -85,8 +85,15 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 else cancellationToken.ThrowIfCancellationRequested();
                 ConsumeResult<byte[], byte[]>? message = Poll();
                 ThrowIfAppendFailed();
+                // A fenced instance stops at once and does not process the message Poll returned, if any (ADR-022 Amendment 2, "Fenced ending").
+                if (plan.FencedEnding && fatal.Observed is not null)
+                {
+                    fenced = true;
+                    break;
+                }
                 if (message is null) continue;
-                await ProcessAsync(message, ++ordinal).ConfigureAwait(false);
+                if (plan.Zombie) ZombieConsume(message);
+                else await ProcessAsync(message, ++ordinal).ConfigureAwait(false);
             }
             if (stopArmed && stop.Observed is { } observed)
             {
@@ -105,7 +112,19 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         }
         finally
         {
-            if (consumer is not null && !killFailed && stopShutdown)
+            if (consumer is not null && !killFailed && fenced)
+            {
+                // The consumer is destroyed without Close (S57): the group already replaced this instance. The record closes first, so no later callback appends.
+                lock (gate) recordOpen = false;
+                try { consumer.Dispose(); }
+                catch (Exception exception)
+                {
+                    cause ??= exception;
+                    failure = appendFailed ? "consumer_record_append_failed" : failure ?? "consumer_close_failed";
+                }
+                monitoring?.Complete(failure is null);
+            }
+            else if (consumer is not null && !killFailed && stopShutdown)
             {
                 shutdownStarted = clock.GetUtcNow();
                 try
@@ -164,6 +183,21 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 {
                     cause ??= exception;
                     failure = "consumer_stop_receipt_failed";
+                }
+            }
+            else if (failure is null && !watchdogFired && fenced)
+            {
+                try
+                {
+                    // Not a completion: the fenced receipt replaces completion.json. The token cannot fail the upload.
+                    FatalObservation.Record first = fatal.Observed!;
+                    await store!.WriteFencedReceiptAsync(ConsumerRecordCodec.FencedReceipt(identity!, plan!, rows, processed,
+                        first.Error, first.Time, clock.GetUtcNow()), CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    cause ??= exception;
+                    failure = "consumer_fenced_receipt_failed";
                 }
             }
             else if (failure is null && !watchdogFired)
@@ -234,14 +268,36 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 partitions.Select(partition => partition.Partition.Value), clock.GetUtcNow()));
         }
 
+        // Appends one consumer_error row. A fenced-ending subject keeps the first fatal one for its receipt, noted under the append lock so it is the first by row sequence.
+        void RecordConsumerError(string source, Error error) =>
+            Append(() =>
+            {
+                DateTimeOffset time = clock.GetUtcNow();
+                if (plan!.FencedEnding && error.IsFatal) fatal.Observe(error, time);
+                return ConsumerRecordCodec.ConsumerError(identity!.PodName, rows, source, error, time);
+            });
+
+        // A zombie consumes and records the message and stores its offset, and does no processing (ADR-022 Amendment 2, "Zombie").
+        void ZombieConsume(ConsumeResult<byte[], byte[]> message)
+        {
+            Append(() => ConsumerRecordCodec.ZombieConsumed(identity!.PodName, rows, message, clock.GetUtcNow()));
+            ThrowIfAppendFailed();
+            if (configuration!.EnableAutoOffsetStore == false)
+            {
+                try { consumer!.StoreOffset(message); }
+                catch (KafkaException exception) when (exception.Error.Code == ErrorCode.Local_State) { }
+            }
+        }
+
         ConsumeResult<byte[], byte[]>? Poll()
         {
             try { return consumer!.Consume(TimeSpan.FromMilliseconds(100)); }
             catch (ConsumeException exception) when (!appendFailed && (plan!.RecordsConsumerErrors || !exception.Error.IsFatal))
             {
                 if (plan!.RecordsConsumerErrors)
-                    Append(() => ConsumerRecordCodec.ConsumerError(identity!.PodName, rows, "consume", exception.Error, clock.GetUtcNow()));
-                if (exception.Error.IsFatal) throw;
+                    RecordConsumerError("consume", exception.Error);
+                // A fenced-ending subject ends through its loop instead of rethrowing (F1).
+                if (exception.Error.IsFatal && !plan.FencedEnding) throw;
                 return null;
             }
         }
@@ -298,6 +354,15 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 if (held.Contains(item.Message.TopicPartition))
                     await ProcessAsync(item.Message, item.Ordinal).ConfigureAwait(false);
         }
+    }
+
+    // The first fatal consumer error a fenced-ending subject recorded, written under the append lock and read by the worker loop.
+    private sealed class FatalObservation
+    {
+        internal sealed record Record(Error Error, DateTimeOffset Time);
+        private Record? first;
+        internal void Observe(Error error, DateTimeOffset time) => Interlocked.CompareExchange(ref first, new Record(error, time), null);
+        internal Record? Observed => Volatile.Read(ref first);
     }
 
     // The stop request's time, read by the worker loop while the token's callback may write it from another thread.

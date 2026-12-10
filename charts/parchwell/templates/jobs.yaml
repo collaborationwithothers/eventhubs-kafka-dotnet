@@ -4,7 +4,7 @@
 {{- include "parchwell.idleObservationJudgeJob" . -}}
 {{- else if has .Values.runtime.mode (list "single-action-v2" "single-action-v2-judge") -}}
 {{- include "parchwell.probeV2Job" . -}}
-{{- else if has .Values.runtime.mode (list "consumer-subject" "consumer-witness" "consumer-overlap") -}}
+{{- else if has .Values.runtime.mode (list "consumer-subject" "consumer-witness" "consumer-zombie" "consumer-overlap") -}}
 {{- include "parchwell.consumerJob" . -}}
 {{- else if eq .Values.runtime.mode "consumer-storage-check" -}}
 {{- include "parchwell.consumerStorageCheckJob" . -}}
@@ -196,7 +196,7 @@ spec:
             - name: Verifier__ConsumerSubjectPodUid
               value: {{ $r.consumer_subject_pod_uid | quote }}
             {{- end }}
-            {{- if and $consumer (eq $mode "verify") (eq $.Values.scenario_id "C07") }}
+            {{- if and $consumer (eq $mode "verify") (or (eq $.Values.scenario_id "C07") (and (eq $.Values.scenario_id "C14") (eq $.Values.configuration_id "C1"))) }}
             - name: Verifier__ConsumerOverlapConfirmed
               value: {{ $r.consumer_overlap_confirmed | quote }}
             - name: Verifier__ConsumerOverlapStartedUtc

@@ -128,6 +128,8 @@ internal sealed class RecordingRecordStore(List<string> calls) : IConsumerRecord
     internal JsonElement? Completion { get; private set; }
     internal JsonElement? StopReceipt { get; private set; }
     internal bool FailStopReceipt { get; set; }
+    internal JsonElement? FencedReceipt { get; private set; }
+    internal bool FailFencedReceipt { get; set; }
     // Whether each token passed to AppendAsync could be cancelled, in call order.
     internal List<bool> AppendTokensCanBeCanceled { get; } = [];
     internal bool? StopReceiptTokenCanBeCanceled { get; private set; }
@@ -170,6 +172,13 @@ internal sealed class RecordingRecordStore(List<string> calls) : IConsumerRecord
         StopReceiptTokenCanBeCanceled = cancellationToken.CanBeCanceled;
         if (FailStopReceipt) throw new InvalidOperationException("synthetic_stop_receipt_failure");
         StopReceipt = Parse(json);
+        return Task.CompletedTask;
+    }
+    public Task WriteFencedReceiptAsync(byte[] json, CancellationToken cancellationToken)
+    {
+        calls.Add("fenced-receipt");
+        if (FailFencedReceipt) throw new InvalidOperationException("synthetic_fenced_receipt_failure");
+        FencedReceipt = Parse(json);
         return Task.CompletedTask;
     }
     private static JsonElement Parse(byte[] json) { using JsonDocument document = JsonDocument.Parse(json); return document.RootElement.Clone(); }

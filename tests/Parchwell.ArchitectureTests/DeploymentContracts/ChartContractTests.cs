@@ -40,6 +40,7 @@ public sealed class ChartContractTests
             value => Assert.Equal("C06", value.GetString()),
             value => Assert.Equal("C07", value.GetString()),
             value => Assert.Equal("C10", value.GetString()),
+            value => Assert.Equal("C14", value.GetString()),
             value => Assert.Equal("C18", value.GetString()));
         Assert.False(schema.RootElement.GetProperty("additionalProperties").GetBoolean());
         JsonElement runtime = properties.GetProperty("runtime");

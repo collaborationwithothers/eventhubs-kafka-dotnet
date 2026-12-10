@@ -51,6 +51,9 @@ internal sealed class FileConsumerRecordStore(RehearsalFileStore files, string p
     public Task WriteStopReceiptAsync(byte[] json, CancellationToken cancellationToken) =>
         UploadAsync("stop-receipt.json", json, cancellationToken);
 
+    public Task WriteFencedReceiptAsync(byte[] json, CancellationToken cancellationToken) =>
+        UploadAsync("fenced-receipt.json", json, cancellationToken);
+
     private async Task UploadAsync(string name, byte[] json, CancellationToken cancellationToken)
     {
         if (json.Length > 65536) throw new InvalidDataException("consumer_record_too_large");

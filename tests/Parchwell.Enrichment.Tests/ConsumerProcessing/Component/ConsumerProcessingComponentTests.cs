@@ -422,6 +422,8 @@ public sealed class ConsumerProcessingComponentTests
         }
         public Task WriteStopReceiptAsync(byte[] json, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("stop_receipt_not_expected");
+        public Task WriteFencedReceiptAsync(byte[] json, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("fenced_receipt_not_expected");
         public Task AppendAsync(byte[] jsonLine, CancellationToken cancellationToken)
         {
             lock (gate)

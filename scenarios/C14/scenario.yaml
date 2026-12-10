@@ -1,0 +1,43 @@
+schema_version: 1
+id: C14
+baseline: Parchwell.Kafka
+roles:
+  - LoadGenProducer
+  - EnrichmentConsumer
+  - VerifierConsumer
+profile: profiles/c01-consumer.yaml
+
+configurations:
+  C0: {}
+  C1:
+    EnrichmentConsumer:
+      session.timeout.ms: 120000
+
+fault:
+  live: {kind: none}
+  component: {kind: none}
+
+repeats: 5
+
+gate: {kind: none}
+
+measures:
+  - {id: ledger.delivery_error_code, role: LoadGenProducer}
+  - {id: client.fatal_error, role: LoadGenProducer}
+  - {id: verifier.ok, role: VerifierConsumer}
+  - {id: verifier.loss, role: VerifierConsumer}
+  - {id: verifier.phantom, role: VerifierConsumer}
+  - {id: verifier.reported_failure, role: VerifierConsumer}
+  - {id: verifier.duplicate, role: VerifierConsumer}
+  - {id: verifier.reorder, role: VerifierConsumer}
+
+consumer_processing:
+  window_ms: 360000
+  completion_deadline_ms: 30000
+  configurations:
+    C0:
+      zombie: true
+    C1:
+      overlap: {after_start_line_ms: 60000}
+      subject_instances: 2
+      static_membership: {subject: c14-subject, witness: c14-witness}

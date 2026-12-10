@@ -22,6 +22,10 @@ internal sealed record ConsumerProcessingPlan
     // "close" or "dispose"; null when no stop time is configured.
     public string? ShutdownMode { get; init; }
     public bool RecordsConsumerErrors { get; init; }
+    // The member is C14's zombie: it consumes and records each message but processes none (ADR-022 Amendment 2, "Zombie").
+    public bool Zombie { get; init; }
+    // The subject ends on a fatal error as a fenced instance: it records the error, disposes its consumer without Close and writes a fenced receipt (ADR-022 Amendment 2, "Fenced ending").
+    public bool FencedEnding { get; init; }
     // The static group member ID of C06's C1 configuration; null for a dynamic member.
     public string? GroupInstanceId { get; init; }
     // The librdkafka debug contexts a scenario declares for its members (C06 and C04), which make each member's log show its group role; null when none is declared.
@@ -37,7 +41,9 @@ internal sealed record ConsumerProcessingPlan
             KillCount is { } kill && (options.Role != "subject" || kill is < 1 or > 1000000 || SlowMessage is not null) ||
             StopConfigured && (options.Role != "subject" || KillCount is not null || SlowMessage is not null ||
                 ShutdownMode is not ("close" or "dispose")) ||
-            !StopConfigured && ShutdownMode is not null)
+            !StopConfigured && ShutdownMode is not null ||
+            Zombie != (options.Role == "zombie") || FencedEnding && options.Role != "subject" ||
+            Zombie && (!RecordsConsumerErrors || GroupInstanceId is not null || DebugContexts is not null || KillCount is not null || SlowMessage is not null || StopConfigured || FencedEnding))
             throw new InvalidOperationException("consumer_plan_invalid");
         foreach ((string key, string value) in ConsumerSettings)
         {

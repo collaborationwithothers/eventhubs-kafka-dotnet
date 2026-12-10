@@ -12,7 +12,7 @@ from test_chart import (CHART, ROOT, FIXTURE, DEFAULTS, run, with_case, expected
                         option_properties, worker_setting_errors)
 
 PAIRS = (('C03', 'C0'), ('C10', 'C1'), ('C01', 'C0'), ('C18', 'C0'), ('C18', 'C1'), ('C06', 'C0'), ('C06', 'C1'), ('C04', 'C0'), ('C04', 'C1'),
-         ('C02', 'C0'), ('C02', 'C1'), ('C07', 'C0'), ('C07', 'C1'))
+         ('C02', 'C0'), ('C02', 'C1'), ('C07', 'C0'), ('C07', 'C1'), ('C14', 'C0'), ('C14', 'C1'))
 MEMBERS = ('subject', 'witness')
 ENRICHMENT_IMAGE = 'synthetic.azurecr.io/parchwell/enrichment@sha256:' + 'd' * 64
 # Runtime values of the C18, C06, C02 and C07 verify Jobs only (plan 5.1; C06: plan c06-run 3C.1; C02: plan c02-run 3A.5; C07: plan c07-run 3A.5): the subject's process end and pod uid, from pod-stop.json.
@@ -21,7 +21,7 @@ SUBJECT_POD_UID = '00000000-0000-0000-0000-000000000018'
 SUBJECT_VALUES = {'consumer_subject_process_end_utc': SUBJECT_END_UTC, 'consumer_subject_pod_uid': SUBJECT_POD_UID}
 SUBJECT_ENV = {'Verifier__ConsumerSubjectProcessEndUtc': ('value', SUBJECT_END_UTC),
                'Verifier__ConsumerSubjectPodUid': ('value', SUBJECT_POD_UID)}
-# Runtime values of the C07 verify Job only (plan c07-run 3A.5), from overlap-start.json.
+# Runtime values of the C07 verify Job and the C14 C1 verify Job only (plan c07-run 3A.5; plan c14-run 3A.5), from overlap-start.json.
 OVERLAP_STARTED_UTC = '2026-12-07T10:01:00Z'
 OVERLAP_VALUES = {'consumer_overlap_confirmed': 'true', 'consumer_overlap_started_utc': OVERLAP_STARTED_UTC}
 OVERLAP_ENV = {'Verifier__ConsumerOverlapConfirmed': ('value', 'true'),
@@ -64,7 +64,7 @@ def case(item, configuration, mode, repeat=1):
         runtime.pop('loadgen_job_name')
     if item in ('C18', 'C06', 'C02', 'C07') and mode == 'verify':
         runtime.update(SUBJECT_VALUES)
-    if item == 'C07' and mode == 'verify':
+    if (item == 'C07' or (item, configuration) == ('C14', 'C1')) and mode == 'verify':
         runtime.update(OVERLAP_VALUES)
     return values
 
@@ -76,6 +76,14 @@ def member_cases():
                 yield case(item, configuration, f'consumer-{member}', repeat)
         if item == 'C07':
             # The second subject instance of C07 is a member of its own mode (plan c07-run 3A.5).
+            for repeat in (1, 5):
+                yield case(item, configuration, 'consumer-overlap', repeat)
+        if (item, configuration) == ('C14', 'C0'):
+            # The zombie of C14 C0 is a member of its own mode (plan c14-run 3A.5).
+            for repeat in (1, 5):
+                yield case(item, configuration, 'consumer-zombie', repeat)
+        if (item, configuration) == ('C14', 'C1'):
+            # The second subject instance of C14 C1 is a member of its own mode (plan c14-run 3A.5).
             for repeat in (1, 5):
                 yield case(item, configuration, 'consumer-overlap', repeat)
         if (item, configuration) == ('C06', 'C1'):
@@ -219,7 +227,7 @@ def verify_verifier(document, values):
             expected['Verifier__Mode'] = ('value', 'consumer-verify')
             if values['scenario_id'] in ('C18', 'C06', 'C02', 'C07'):
                 expected.update(SUBJECT_ENV)
-            if values['scenario_id'] == 'C07':
+            if values['scenario_id'] == 'C07' or (values['scenario_id'], values['configuration_id']) == ('C14', 'C1'):
                 expected.update(OVERLAP_ENV)
     assert set(env) == set(expected), set(env) ^ set(expected)
     for name, entry in env.items():
@@ -378,6 +386,20 @@ def negatives():
             bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
     for item in ('C01', 'C02', 'C03', 'C04', 'C06', 'C10', 'C18'):
         bad_cases.append(mutate(case(item, 'C0', 'consumer-overlap'), lambda d: None))
+    # c14-run T1-8: consumer-zombie exists for C14 C0 only, consumer-overlap for C14 C1 only, and the overlap values belong to the C14 C1 verify Job only.
+    bad_cases.append(mutate(case('C14', 'C1', 'consumer-zombie'), lambda d: None))
+    bad_cases.append(mutate(case('C07', 'C0', 'consumer-zombie'), lambda d: None))
+    bad_cases.append(mutate(case('C06', 'C0', 'consumer-zombie'), lambda d: None))
+    bad_cases.append(mutate(case('C14', 'C0', 'consumer-overlap'), lambda d: None))
+    c14_verify = case('C14', 'C1', 'verify')
+    for key in OVERLAP_VALUES:
+        bad_cases.append(mutate(c14_verify, lambda d, key=key: d['runtime'].pop(key)))
+    bad_cases.append(mutate(c14_verify, lambda d: d['runtime'].update(consumer_overlap_confirmed='maybe')))
+    for item, configuration, mode in (('C14', 'C0', 'verify'), ('C14', 'C0', 'start-line'), ('C14', 'C1', 'start-line'), ('C14', 'C0', 'consumer-zombie'),
+                                      ('C14', 'C1', 'consumer-overlap'), ('C14', 'C1', 'consumer-witness')):
+        bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(OVERLAP_VALUES)))
+    for item, configuration, mode in (('C14', 'C0', 'verify'), ('C14', 'C1', 'verify'), ('C14', 'C0', 'consumer-subject'), ('C14', 'C1', 'consumer-overlap')):
+        bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(SUBJECT_VALUES)))
     # c14-fencing-smoke T1-3: consumer-overlap is admitted for C06 C1 only, and the overlap values stay rejected on its Job.
     bad_cases.append(mutate(case('C06', 'C1', 'consumer-overlap'), lambda d: d['runtime'].update(OVERLAP_VALUES)))
     bad_cases.append(mutate(case('C04', 'C1', 'consumer-overlap'), lambda d: None))
@@ -443,6 +465,34 @@ def c06_overlap_render(directory):
     assert env['ConsumerProcessing__Role'] == 'subject' and env['ConsumerProcessing__JobName'].endswith('-consumer-overlap')
 
 
+def c14_zombie_render(directory):
+    # c14-run R1-8: the zombie member is the witness member of the same values with only its Job name and role changed.
+    renders = {}
+    for mode in ('consumer-witness', 'consumer-zombie'):
+        rendered = render(directory, f'equal-C14-C0-{mode}', case('C14', 'C0', mode))
+        assert rendered.returncode == 0, rendered.stderr
+        renders[mode] = rendered.stdout
+    assert renders['consumer-witness'] != renders['consumer-zombie']
+    assert renders['consumer-witness'].replace('consumer-witness', 'consumer-zombie').replace('"witness"', '"zombie"') == renders['consumer-zombie']
+    zombie = jobs_of(renders['consumer-zombie'])[0]
+    env = {e['name']: e.get('value') for e in zombie['spec']['template']['spec']['containers'][0]['env']}
+    assert env['ConsumerProcessing__Role'] == 'zombie' and env['ConsumerProcessing__JobName'].endswith('-c0-r1-consumer-zombie')
+
+
+def c14_overlap_render(directory):
+    # c14-run R1-8: the overlap member of C14 C1 is the subject member of the same configuration with only its Job name changed; its Role stays subject.
+    renders = {}
+    for mode in ('consumer-subject', 'consumer-overlap'):
+        rendered = render(directory, f'equal-C14-C1-{mode}', case('C14', 'C1', mode))
+        assert rendered.returncode == 0, rendered.stderr
+        renders[mode] = rendered.stdout
+    assert renders['consumer-subject'] != renders['consumer-overlap']
+    assert renders['consumer-subject'].replace('consumer-subject', 'consumer-overlap') == renders['consumer-overlap']
+    overlap = jobs_of(renders['consumer-overlap'])[0]
+    env = {e['name']: e.get('value') for e in overlap['spec']['template']['spec']['containers'][0]['env']}
+    assert env['ConsumerProcessing__Role'] == 'subject' and env['ConsumerProcessing__JobName'].endswith('-consumer-overlap')
+
+
 def assert_c18_equals_c01(directory, configuration, mode):
     # R8: a C18 member Job is the C01 Job of the same configuration with the scenario identifiers replaced.
     renders = {}
@@ -464,12 +514,12 @@ def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18'} <= set(schema['properties']['scenario_id']['enum'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
     verifiers = list(verifier_cases())
-    assert len(members) == 58 and len(verifiers) == 28
+    assert len(members) == 70 and len(verifiers) == 32
     with tempfile.TemporaryDirectory(prefix='consumer-chart-') as name:
         directory = Path(name)
         for index, values in enumerate(members + verifiers):
@@ -498,6 +548,8 @@ def main():
             c02_stop_render(directory, configuration, 'verify')
             c07_overlap_render(directory, configuration)
         c06_overlap_render(directory)
+        c14_zombie_render(directory)
+        c14_overlap_render(directory)
         for index, values in enumerate(storage_check_cases()):
             rendered = render(directory, f'storage-check-{index}', values)
             assert rendered.returncode == 0, (index, rendered.stderr)

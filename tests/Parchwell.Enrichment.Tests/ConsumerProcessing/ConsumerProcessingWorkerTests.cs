@@ -77,6 +77,26 @@ public sealed class ConsumerProcessingWorkerTests
         else Assert.Equal(failure, Assert.Throws<InvalidOperationException>(options.Validate).Message);
     }
 
+    // c14-run T1-3: role zombie exists only in C14 C0, and C14 C1's second subject instance carries the overlap Job name.
+    [Theory]
+    [InlineData("C14", "C0", "zombie", "c14-1-1-c0-r2-consumer-zombie", "c14-1-1-c0-r2-consumer-zombie-abcde", null)]
+    [InlineData("C14", "C1", "zombie", "c14-1-1-c1-r2-consumer-zombie", "c14-1-1-c1-r2-consumer-zombie-abcde", "consumer_identity_invalid")]
+    [InlineData("C07", "C0", "zombie", "c14-1-1-c0-r2-consumer-zombie", "c14-1-1-c0-r2-consumer-zombie-abcde", "consumer_identity_invalid")]
+    [InlineData("C14", "C1", "subject", "c14-1-1-c1-r2-consumer-overlap", "c14-1-1-c1-r2-consumer-overlap-abcde", null)]
+    [InlineData("C14", "C0", "subject", "c14-1-1-c0-r2-consumer-overlap", "c14-1-1-c0-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C14", "C1", "witness", "c14-1-1-c1-r2-consumer-overlap", "c14-1-1-c1-r2-consumer-overlap-abcde", "consumer_identity_invalid")]
+    [InlineData("C14", "C1", "subject", "c14-1-1-c1-r2-consumer-overlap", "c14-1-1-c1-r2-consumer-subject-abcde", "consumer_identity_invalid")]
+    [InlineData("C14", "C1", "witness", "c14-1-1-c1-r2-consumer-witness", "c14-1-1-c1-r2-consumer-witness-abcde", null)]
+    public void Given_C14_job_name_When_options_validated_Then_the_zombie_and_the_overlap_instance_are_admitted_only_where_C14_defines_them(
+        string scenario, string phase, string role, string job, string pod, string? failure)
+    {
+        ConsumerProcessingOptions options = OverlapOptions(scenario, role, job, pod);
+        options.RunId = "c14-1-1";
+        options.Phase = phase;
+        if (failure is null) options.Validate();
+        else Assert.Equal(failure, Assert.Throws<InvalidOperationException>(options.Validate).Message);
+    }
+
     [Theory]
     [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-overlap", "c07-1-1-c1-r2-consumer-overlap-abcde", null)]
     [InlineData("C07", "subject", "c07-1-1-c1-r2-consumer-subject", "c07-1-1-c1-r2-consumer-subject-abcde", null)]
@@ -111,6 +131,7 @@ public sealed class ConsumerProcessingWorkerTests
     [InlineData("C07", null)]
     [InlineData("C06", null)]
     [InlineData("C04", null)]
+    [InlineData("C14", null)]
     [InlineData("C19", "consumer_identity_invalid")]
     public void Given_scenario_id_When_options_validated_Then_C18_is_admitted_and_C19_is_rejected(string scenario, string? failure)
     {
