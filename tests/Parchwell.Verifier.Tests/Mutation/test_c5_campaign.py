@@ -20,6 +20,8 @@ from test_c5_workflow import ATTEMPT, COMMIT, RUN_ID, AggregateFixture, legacy_l
 
 class CampaignTests(unittest.TestCase):
     def setUp(self):
+        # The legacy layout has two roles; the committed tree has a second companion workflow since issue 846.
+        self.enterContext(patch.object(campaign, 'COMPANION2_PATH', '.github/workflows/absent-second-companion.yml'))
         self.commit = 'a' * 40
         self.repo = 'owner/repo'
         self.layout = {'coordinator': {'a': 'A.cs'}, 'companion': {'b': 'B.cs'}}
@@ -361,6 +363,8 @@ class RecoveryTests(unittest.TestCase):
     """Recovered campaigns: origin attempts, schema 2 manifests and the paired limit."""
 
     def setUp(self):
+        # The legacy layout has two roles; the committed tree has a second companion workflow since issue 846.
+        self.enterContext(patch.object(campaign, 'COMPANION2_PATH', '.github/workflows/absent-second-companion.yml'))
         self.commit = 'a' * 40
         self.repo = 'owner/repo'
         self.layout = {'coordinator': {'a': 'A.cs', 'b': 'B.cs', 'c': 'C.cs'}, 'companion': {'d': 'D.cs'}}
