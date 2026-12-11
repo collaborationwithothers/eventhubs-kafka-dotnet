@@ -2034,6 +2034,24 @@ def committed_effective_config(context, owner, shard, head):
         return False
 
 
+@functools.lru_cache(maxsize=8)
+def c14_companion2_digest(head):
+    """The hash input_maps records for the second companion workflow at C14_S, or None when `head` is not under the C14 rule."""
+    if not c14_descends(head):
+        return None
+    try:
+        return input_maps(C14_S)[0].get(COMPANION2_WORKFLOW)
+    except BRIDGE_ERRORS:
+        return None
+
+
+def c14_companion2_appearance(head, path, measured, current):
+    """3D.7 K7: a context recorded before C14_S has no second companion; at a head under the C14 rule its appearance, with the
+    value input_maps computes at C14_S, is the one shared-input change admitted for every such context. No other change is."""
+    return (path == COMPANION2_WORKFLOW and measured is None and current is not None
+            and c14_companion2_digest(head) == current)
+
+
 def provenance_errors(context, shared, targets, owner, shard=None, head=None, proof_context=None, additive=None):
     """Check current assessments, using the original context for anchored selector proofs."""
     errors = set()
@@ -2063,7 +2081,8 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                 if equivalent:
                     continue
             if (key == 'shared_inputs' and path in NON_RENEWABLE
-                    and (measured.get(path), current.get(path)) not in exact_timing_pairs(path)):
+                    and (measured.get(path), current.get(path)) not in exact_timing_pairs(path)
+                    and not c14_companion2_appearance(head, path, measured.get(path), current.get(path))):
                 errors.add('invalid_renewal')
             if key == 'target_sources' and path == owner:
                 errors.add('invalid_renewal')
@@ -3085,27 +3104,44 @@ def c14_descends(head):
     return True
 
 
-def c14_companion_admitted(head, added, changed):
-    """True when the companion workflow and its campaign limit differ from those at C07_S only as 3D.7 K4 admits.
+def c14_support_bytes_admitted(path, head):
+    """True when `path` carries the pre-875 bytes at C07_S and the bytes that issue 875 reviewed at C14_S and at the head (K4).
 
-    At C14_S and at the head the companion workflow is byte-equal to each other and differs from the one at C07_S only
-    by one matrix row per name in `added` (the shard names at C14_S that are not at C07_S), each row naming the target
-    that owns the shard; everything outside the matrix is unchanged, and the matrix has at most C14_COMPANION_ROW_LIMIT
-    rows. The companion limit of CAMPAIGN_LIMITS at C14_S and at the head is the limit at C07_S plus the number of added
-    names, and the coordinator limit does not change.
+    The coordinator workflow and the campaign validator are the two files the second companion's support changed. A tree whose
+    C07_S already carries the reviewed bytes, or whose C14_S or head carries other bytes, is not admitted.
     """
-    old, at_s, current = (blob(ref, COMPANION_WORKFLOW) for ref in (C07_S, C14_S, head))
-    if len({outside_matrix(data) for data in (old, at_s, current)}) != 1 or at_s != current:
+    pin = COMPANION2_SUPPORT_PINS.get(path)
+    if pin is None or not raw_unchanged(path, C07_S, C14_S):
         return False
-    before, after = workflow_matrix(old), workflow_matrix(at_s)
-    rows = set(added)
-    if (set(after) - set(before) != rows or not set(before) <= set(after) or len(after) > C14_COMPANION_ROW_LIMIT
-            or any(after[name] not in changed or after[name] != workflow.SHARDS.get(name) for name in rows)
-            or {name: target for name, target in after.items() if name not in rows} != before):
+    return (digest(blob(C07_S, path)) == pin[0] and digest(blob(C14_S, path)) == pin[1]
+            and blob(C14_S, path) == blob(head, path))
+
+
+def c14_second_companion_admitted(head, added, changed):
+    """True when the workflows and limits differ from those at C07_S only as 3D.7 K4 of revision 5 admits.
+
+    The coordinator workflow, the first companion workflow and CAMPAIGN_LIMITS do not change in the matrix or the limits:
+    the first companion and the limits are byte-equal at C07_S, C14_S and the head. The second companion is absent at C07_S,
+    byte-equal at C14_S and the head, and has the template of companion2_template_matches; its rows are exactly the names in
+    `added` (the shard names at C14_S that are not at C07_S), in SHARDS order, each naming the target that SHARDS gives it,
+    and `added` has at most C14_ADDED_NAME_LIMIT names, all of the three targets in `changed`.
+    """
+    if has_companion2(C07_S) or not has_companion2(C14_S) or not has_companion2(head):
         return False
+    first = {blob(ref, COMPANION_WORKFLOW) for ref in (C07_S, C14_S, head)}
     limits = [campaign_limits_at(ref) for ref in (C07_S, C14_S, head)]
-    expected = {WORKFLOW: limits[0][WORKFLOW], COMPANION_WORKFLOW: limits[0][COMPANION_WORKFLOW] + len(rows)}
-    return limits[1] == limits[2] == expected
+    if len(first) != 1 or limits[0] != limits[1] or limits[1] != limits[2]:
+        return False
+    if not all(c14_support_bytes_admitted(path, head) for path in (WORKFLOW, CAMPAIGN_VALIDATOR)):
+        return False
+    second = blob(C14_S, COMPANION2_WORKFLOW)
+    if second != blob(head, COMPANION2_WORKFLOW) or not companion2_template_matches(next(iter(first)), second):
+        return False
+    names = set(added)
+    expected = {name: workflow.SHARDS[name] for name in workflow.SHARDS if name in names}
+    rows = workflow_matrix(second)
+    return (len(names) <= C14_ADDED_NAME_LIMIT and set(expected) == names and list(rows.items()) == list(expected.items())
+            and all(target in changed for target in rows.values()))
 
 
 @functools.lru_cache(maxsize=8)
@@ -3116,8 +3152,8 @@ def c14_measurement_layout(head):
     input other than the runner is byte-equal at C07_S, C14_S and the head; the runner is byte-equal at C14_S and the
     head and is the one transition c14_runner_transition admits; the head's target sources and matrices equal those
     at C14_S; the coordinator workflow, the campaign validator and the runtime launcher are byte-equal at C07_S, C14_S
-    and the head. The companion workflow and its campaign limit differ from those at C07_S only as c14_companion_admitted
-    admits (3D.7 K4). Every physical shard outside the three targets keeps its name and descriptor. The three targets
+    and the head, except the coordinator workflow and the campaign validator, which c14_support_bytes_admitted governs.
+    The second companion workflow is absent at C07_S and the one new file c14_second_companion_admitted admits (3D.7 K4). Every physical shard outside the three targets keeps its name and descriptor. The three targets
     keep every shard name they have at C07_S, each descriptor following its source, and may add the shard names that the
     runner at C14_S generates from the cuts and the new target c14_runner_transition admits, at most C14_ADDED_NAME_LIMIT
     of them (3D.6 M2). No other name, cut, companion row or campaign limit change is admitted.
@@ -3131,7 +3167,11 @@ def c14_measurement_layout(head):
             return None
         # The Stryker configuration is the one non-renewable input besides the runner that differs at C14_S: its mutate list
         # gains exactly the new target, after every entry it has at C07_S (3D.7 K3.3).
-        if any(len({tree[2][0].get(path) for tree in (at_c07, at_s, current)}) != 1 for path in NON_RENEWABLE - {RUNNER, CONFIG_PATH}):
+        if any(len({tree[2][0].get(path) for tree in (at_c07, at_s, current)}) != 1
+               for path in NON_RENEWABLE - {RUNNER, CONFIG_PATH, COMPANION2_WORKFLOW}):
+            return None
+        if (COMPANION2_WORKFLOW in at_c07[2][0] or at_s[2][0].get(COMPANION2_WORKFLOW) is None
+                or at_s[2][0].get(COMPANION2_WORKFLOW) != current[2][0].get(COMPANION2_WORKFLOW)):
             return None
         grown = copy.deepcopy(at_c07[3])
         grown['stryker-config']['mutate'].append(C14_TARGET_PATH)
@@ -3140,6 +3180,8 @@ def c14_measurement_layout(head):
         if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
             return None
         for path in C04_UNCHANGED_FILES:
+            if path in (WORKFLOW, CAMPAIGN_VALIDATOR):
+                continue
             if len({blob(ref, path) for ref in (C07_S, C14_S, head)}) != 1:
                 return None
         if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C07_S, C14_S, head)}) != 1:
@@ -3147,7 +3189,7 @@ def c14_measurement_layout(head):
         before, after = consumer_sizing_descriptors(C07_S), consumer_sizing_descriptors(C14_S)
         changed = {*C06_TARGET_PATHS, C14_TARGET_PATH}
         added = after.keys() - before.keys()
-        if len(added) > C14_ADDED_NAME_LIMIT or not c14_companion_admitted(head, added, changed):
+        if len(added) > C14_ADDED_NAME_LIMIT or not c14_second_companion_admitted(head, added, changed):
             return None
         live = consumer_descriptors_at(head, workflow)
         kept = {name for name, path in at_c07[4].items() if path not in changed}
@@ -3751,7 +3793,7 @@ C07_COMPANION_ROW_LIMIT = 256
 # the runner at C14_S, which differs from it only as 3D.7 K3 admits (c14_runner_transition): the new TARGETS and
 # PRIMARY_CUTS key `consumer-c14`, the two consumer targets' entries under the rules of c07_tables_admitted, and the six
 # cohort hash values. The companion workflow gains one matrix row per added shard name and its limit grows by their
-# number (c14_companion_admitted, K4).
+# number (c14_second_companion_admitted, K4).
 C14_S = None
 C14_RECEIPTS = None
 C14_PROVIDER_INVENTORY_SHA256 = None
@@ -3762,10 +3804,9 @@ C14_RUNNER_CITATIONS = ('items/846/plan-c14-run.md', 'issues/846#issuecomment-75
 C14_TARGET_KEY = 'consumer-c14'
 C14_TARGET_PATH = 'VerifyRun/Consumer/Judgement/C14Judgement.cs'
 C14_JUDGEMENT_PATH = 'src/Parchwell.Verifier/' + C14_TARGET_PATH
-# 3D.6 M2: the C14 layout adds at most this many shard names to those at C07_S, so that the companion workflow, which
-# has 247 matrix rows at C07_S, stays within 256 (GitHub, https://docs.github.com/en/actions/reference/limits: "A job matrix can generate a maximum of 256 jobs per workflow run.").
-C14_COMPANION_ROW_LIMIT = 256
-C14_ADDED_NAME_LIMIT = 9
+# 3D.6 M2: the C14 layout adds at most this many shard names to the 100 of the two consumer targets at C07_S, all as rows of the
+# second companion workflow, because one sizing run measures at most 256 rows (c5_sizing_rows.MAX_ROWS).
+C14_ADDED_NAME_LIMIT = 156
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
