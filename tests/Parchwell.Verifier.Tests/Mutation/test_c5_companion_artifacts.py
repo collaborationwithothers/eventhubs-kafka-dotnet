@@ -455,5 +455,101 @@ class RecoveryDownloadTests(unittest.TestCase):
         self.assertIn('duplicate', message)
 
 
+class SecondCompanionDownloadTests(unittest.TestCase):
+    """Issue 875: with the second companion present the downloader catalogues both companion runs."""
+    commit = 'a' * 40
+    layout = {'coordinator': {'a': 'A.cs'}, 'companion': {'b': 'B.cs'}, 'companion2': {'c': 'C.cs'}}
+    ids = {'coordinator': 10, 'companion': 11, 'companion2': 12}
+
+    def manifest(self, schema):
+        attempt = 2 if schema == 2 else 1
+        runs = {}
+        for role, rid in self.ids.items():
+            runs[role] = {'id': rid, 'attempt': attempt if role == 'companion2' else 1,
+                          'path': companion.c5_campaign.ALL_PATHS[role], 'created_at': '2026-11-20T00:10:00Z'}
+            if schema == 2:
+                runs[role]['first_created_at'] = '2026-11-20T00:00:00Z'
+        targets = {'a': 'A.cs', 'b': 'B.cs', 'c': 'C.cs'}
+        roles = {'a': 'coordinator', 'b': 'companion', 'c': 'companion2'}
+        # Schema 2: the second companion's run is at attempt 2 but its shard c keeps its attempt 1 evidence.
+        return {'schema': schema, 'repository': 'owner/repo', 'commit': self.commit, 'runs': runs,
+                'shards': {s: {'target': targets[s], 'run_id': str(self.ids[roles[s]]), 'run_attempt': '1'}
+                           for s in targets},
+                'incomplete_reasons': []}
+
+    def drive(self, manifest, names, sources=None):
+        data = archive([('receipt.json', '{}')])
+        rows = {rid: [] for rid in self.ids.values()}
+        for number, (rid, name) in enumerate(names, 1):
+            rows[rid].append({**artifact(name, number, data), 'workflow_run': {'id': rid, 'head_sha': self.commit}})
+        runs = {manifest['runs'][role]['id']: {
+            'id': manifest['runs'][role]['id'], 'run_attempt': manifest['runs'][role]['attempt'],
+            'path': companion.c5_campaign.ALL_PATHS[role], 'event': 'workflow_dispatch', 'head_branch': 'main',
+            'head_sha': self.commit, 'repository': {'full_name': 'owner/repo'},
+            'head_repository': {'full_name': 'owner/repo'}, 'created_at': manifest['runs'][role]['created_at']}
+            for role in manifest['runs']}
+        requests = []
+
+        class Fake:
+            def request(self, path, consume):
+                requests.append(path)
+                rid = int(path.split('/runs/')[1].split('/')[0]) if '/runs/' in path else None
+                if '/artifacts?' in path:
+                    return json.dumps({'total_count': len(rows[rid]), 'artifacts': rows[rid]}).encode()
+                if path.endswith('/zip'):
+                    return consume(Response(data), float('inf'))
+                return json.dumps(runs[rid]).encode()
+
+        with tempfile.TemporaryDirectory() as root:
+            command = ['downloader', '--repository', 'owner/repo', '--commit', self.commit,
+                       '--manifest', 'unused.json', '--output-dir', root]
+            stderr, stdout = io.StringIO(), io.StringIO()
+            with patch.object(companion.sys, 'argv', command), patch.dict(companion.os.environ, {'GH_TOKEN': 'synthetic'}), \
+                    patch.object(companion.Path, 'read_bytes', return_value=json.dumps(manifest).encode()), \
+                    patch.object(companion.c5_campaign, 'matrices', return_value=self.layout), \
+                    patch.object(companion.c5_campaign, 'workflow_sources', return_value=sources or (b'x', b'y')), \
+                    patch.object(companion.c5_campaign.c5_runtime, 'companion2_template_matches',
+                                 return_value=sources is None), \
+                    patch.object(companion.c5_campaign.c5_workflow, 'SHARDS',
+                                 {name: target for matrix in self.layout.values() for name, target in matrix.items()}), \
+                    patch.object(companion, 'Transport', return_value=Fake()) as transport, \
+                    patch.object(companion.sys, 'stderr', stderr), patch.object(companion.sys, 'stdout', stdout):
+                code = companion.main()
+            downloaded = sorted(path.name for path in Path(root).iterdir())
+        return code, downloaded, stderr.getvalue(), requests, transport.called
+
+    def test_schema_one_downloads_both_companions(self):
+        code, downloaded, _, _, _ = self.drive(self.manifest(1), [
+            (10, 'c5-mutation-10-1-a'), (11, 'c5-mutation-11-1-b'), (12, 'c5-mutation-12-1-c')])
+        self.assertEqual((0, ['c5-mutation-11-1-b', 'c5-mutation-12-1-c']), (code, downloaded))
+
+    def test_schema_one_missing_second_companion_archive_after_the_available_one_is_saved(self):
+        code, downloaded, message, _, _ = self.drive(self.manifest(1), [(11, 'c5-mutation-11-1-b')])
+        self.assertEqual((1, ['c5-mutation-11-1-b']), (code, downloaded))
+        self.assertIn('missing companion artifacts: c5-mutation-12-1-c', message)
+
+    def test_schema_two_fetches_the_second_companion_shard_at_its_origin_attempt(self):
+        code, downloaded, _, _, _ = self.drive(self.manifest(2), [
+            (10, 'c5-mutation-10-1-a'), (11, 'c5-mutation-11-1-b'), (12, 'c5-mutation-12-1-c'),
+            (12, 'c5-mutation-12-2-c')])
+        self.assertEqual((0, ['c5-mutation-11-1-b', 'c5-mutation-12-1-c']), (code, downloaded))
+
+    def test_a_second_companion_that_fails_its_template_fails_before_any_download(self):
+        code, downloaded, message, requests, transport_created = self.drive(
+            self.manifest(1), [(11, 'c5-mutation-11-1-b'), (12, 'c5-mutation-12-1-c')], sources=(b'x', b'y'))
+        self.assertEqual((1, [], [], False), (code, downloaded, requests, transport_created))
+        self.assertIn('overlapping or oversized matrices', message)
+
+    def test_without_the_second_companion_the_requests_are_the_two_run_requests(self):
+        self.layout = {'coordinator': self.layout['coordinator'], 'companion': self.layout['companion']}
+        manifest = self.manifest(1)
+        del manifest['runs']['companion2'], manifest['shards']['c']
+        code, downloaded, _, requests, _ = self.drive(manifest, [(11, 'c5-mutation-11-1-b')])
+        self.assertEqual((0, ['c5-mutation-11-1-b']), (code, downloaded))
+        self.assertEqual(['/repos/owner/repo/actions/runs/11/attempts/1',
+                          '/repos/owner/repo/actions/runs/11/artifacts?per_page=100&page=1',
+                          '/repos/owner/repo/actions/artifacts/1/zip'], requests)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -228,6 +228,159 @@ def fixture(wall=20):
     return run, {'jobs': jobs}, {'a': 'a.cs', 'b': 'b.cs'}
 
 
+class SecondCompanionSupportTests(unittest.TestCase):
+    """Issue 875: the second companion workflow, its template and the raw-byte pins."""
+    BASE = 'fc5a74902935d1436a9358438c3c587b4bf4981b'
+
+    def companion(self, rows=('c',)):
+        text = (ROOT / profile_module.COMPANION_WORKFLOW).read_bytes().decode()
+        start = text.index('        include:\n') + len('        include:\n')
+        end = text.index('    env:\n', start)
+        body = ''.join(f'          - shard: {name}\n            target: {name.upper()}.cs\n' for name in rows)
+        return text[:start] + body + text[end:]
+
+    def second(self, rows=('c',)):
+        text = self.companion(rows)
+        return text.replace('name: C5 verifier mutation companion\n', 'name: C5 verifier mutation companion 2\n', 1).encode()
+
+    def test_template_accepts_the_companion_with_its_own_name_and_rows_only(self):
+        companion = self.companion(('b',)).encode()
+        self.assertTrue(profile_module.companion2_template_matches(companion, self.second()))
+        text = self.second().decode()
+        for changed in (text.replace('name: C5 verifier mutation companion 2', 'name: C5 verifier mutation companion'),
+                        text.replace('permissions:', 'permissions: ', 1),
+                        text.replace('timeout-minutes: 300', 'timeout-minutes: 301', 1),
+                        self.second(()).decode()):
+            with self.subTest(changed=changed[:60]):
+                self.assertFalse(profile_module.companion2_template_matches(companion, changed.encode()))
+        self.assertFalse(profile_module.companion2_template_matches(companion, b'not a workflow'))
+
+    def test_the_second_companion_is_a_non_renewable_input_and_never_a_historical_single_run(self):
+        self.assertIn(profile_module.COMPANION2_WORKFLOW, profile_module.NON_RENEWABLE)
+        self.assertEqual(256, profile_module.COMPANION2_LIMIT)
+        self.assertEqual({profile_module.WORKFLOW, profile_module.COMPANION_WORKFLOW}, set(profile_module.CAMPAIGN_LIMITS))
+        from unittest.mock import patch
+        def listing(argv, **_):
+            # Only a listing that asks about the second companion path reports it.
+            return profile_module.COMPANION2_WORKFLOW + '\n' if profile_module.COMPANION2_WORKFLOW in argv else ''
+        with patch.object(profile_module.subprocess, 'check_output', side_effect=listing):
+            with self.assertRaisesRegex(ValueError, 'c5_campaign.py terminal'):
+                profile_module.expected_layout_at_head('a' * 40, ROOT)
+
+    def test_execution_workflow_maps_the_reviewed_coordinator_text_to_the_base_text(self):
+        base = profile_module.blob(self.BASE, profile_module.WORKFLOW)
+        head = (ROOT / profile_module.WORKFLOW).read_bytes()
+        self.assertEqual(profile_module.execution_workflow(base), profile_module.execution_workflow(head))
+        text = head.decode()
+        for old, new in (('required: false\n        type: string\n        default: \'\'\n      companion2_run_attempt',
+                          'required: true\n        type: string\n        default: \'\'\n      companion2_run_attempt'),
+                         ('C5_COMPANION2_ID: ${{ inputs.companion2_run_id }}', 'C5_COMPANION2_ID: ${{ inputs.other }}'),
+                         ('if [ -n "$C5_COMPANION2_ID" ]', 'if [ -z "$C5_COMPANION2_ID" ]'),
+                         ('"${companion2[@]}" \\', '"${companion2[@]}" --extra \\')):
+            with self.subTest(old=old):
+                self.assertEqual(1, text.count(old))
+                self.assertNotEqual(profile_module.execution_workflow(base),
+                                    profile_module.execution_workflow(text.replace(old, new, 1).encode()))
+        # Only one of the two reviewed changes is not mapped back to the base text.
+        only_inputs = base.decode().replace('      suite:\n', profile_module.COMPANION2_INPUTS + '      suite:\n', 1)
+        only_step = text.replace(profile_module.COMPANION2_INPUTS, '', 1)
+        self.assertNotEqual(profile_module.execution_workflow(base), profile_module.execution_workflow(only_inputs.encode()))
+        self.assertNotEqual(profile_module.execution_workflow(base), profile_module.execution_workflow(only_step.encode()))
+
+    def test_pinned_raw_bytes_are_admitted_only_in_the_reviewed_direction(self):
+        pins = profile_module.COMPANION2_SUPPORT_PINS
+        for path in (profile_module.WORKFLOW, profile_module.CAMPAIGN_VALIDATOR):
+            base_raw = profile_module.blob(self.BASE, path)
+            head_raw = (ROOT / path).read_bytes()
+            self.assertEqual((profile_module.digest(base_raw), profile_module.digest(head_raw)), pins[path])
+            blobs = {'base': base_raw, 'head': head_raw, 'changed': head_raw + b'#'}
+            from unittest.mock import patch
+            with patch.object(profile_module, 'blob', side_effect=lambda ref, _path: blobs[ref]):
+                self.assertTrue(profile_module.raw_unchanged(path, 'base', 'base', 'head'))
+                self.assertTrue(profile_module.raw_unchanged(path, 'head', 'head'))
+                self.assertFalse(profile_module.raw_unchanged(path, 'head', 'base'))
+                self.assertFalse(profile_module.raw_unchanged(path, 'base', 'changed'))
+                self.assertFalse(profile_module.raw_unchanged(path, 'changed', 'head'))
+        with patch_blob({'x': b'1', 'y': b'2'}):
+            self.assertFalse(profile_module.raw_unchanged('unpinned', 'x', 'y'))
+            self.assertTrue(profile_module.raw_unchanged('unpinned', 'x', 'x'))
+
+    def test_input_maps_of_the_head_equal_the_base_maps_while_the_second_companion_is_absent(self):
+        head, base = (profile_module.input_maps(ref) for ref in ('HEAD', self.BASE))
+        self.assertEqual(base, head)
+        qualification = 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
+        self.assertEqual(profile_module.blob(self.BASE, qualification), (ROOT / qualification).read_bytes())
+
+    def head_with_second_companion(self, data):
+        return synthetic_commit('HEAD', 'HEAD', {profile_module.COMPANION2_WORKFLOW: data})
+
+    def test_input_maps_record_the_second_companion_through_execution_workflow(self):
+        data = self.second(('zz',))
+        head = self.head_with_second_companion(data)
+        shared = profile_module.input_maps(head)[0]
+        self.assertEqual(profile_module.digest(profile_module.execution_workflow(data)),
+                         shared[profile_module.COMPANION2_WORKFLOW])
+        self.assertEqual({key: value for key, value in shared.items() if key != profile_module.COMPANION2_WORKFLOW},
+                         profile_module.input_maps('HEAD')[0])
+
+    def test_workflow_layout_boundary_of_the_second_companion_limit(self):
+        for count, valid in ((255, True), (256, True), (257, False)):
+            with self.subTest(count=count):
+                head = self.head_with_second_companion(self.second(tuple(f'zz{i}' for i in range(count))))
+                if valid:
+                    self.assertEqual(count, len(profile_module.workflow_layout(head, True)) - len(profile_module.workflow_layout('HEAD', True)))
+                else:
+                    with self.assertRaisesRegex(ValueError, 'overlapping or oversized C5 campaign matrices'):
+                        profile_module.workflow_layout(head, True)
+        # A shard name that another matrix owns, and no rows, are rejected too.
+        owned = next(iter(profile_module.workflow_layout('HEAD', True)))
+        for rows in ((owned,), ()):
+            with self.subTest(rows=rows):
+                head = self.head_with_second_companion(self.second(rows))
+                with self.assertRaisesRegex(ValueError, 'overlapping or oversized C5 campaign matrices'):
+                    profile_module.workflow_layout(head, True)
+
+    def test_matrix_limit_adds_the_second_companion_limit_only_when_it_is_a_shared_input(self):
+        paired = {profile_module.COMPANION_WORKFLOW: 'x'}
+        self.assertEqual(256, profile_module.matrix_limit({}, False))
+        self.assertEqual(178 + 247, profile_module.matrix_limit(paired, True))
+        self.assertEqual(178 + 247 + 256, profile_module.matrix_limit({**paired, profile_module.COMPANION2_WORKFLOW: 'y'}, True))
+
+    def test_check_rejects_a_second_companion_that_fails_its_template_as_invalid_input(self):
+        qualification = ROOT / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
+        head = self.head_with_second_companion(self.companion(('zz',)).encode())  # the name line is unchanged
+        self.assertEqual({'status': 'rejected', 'reasons': ['invalid_input']},
+                         profile_module.check('HEAD', head, qualification))
+
+    def test_a_validator_is_reviewed_only_with_a_reviewed_pin_and_a_second_companion_that_ignores_it(self):
+        from unittest.mock import patch
+        runner = profile_module.RUNNER_EXECUTION_PIN
+        pin = profile_module.CAMPAIGN_VALIDATOR_COMPANION2_PIN
+        other = pin[:-1] + ('1' if pin[-1] == '0' else '0')
+        self.assertNotEqual(other, profile_module.CAMPAIGN_VALIDATOR_COMPANION2_PIN)
+        for pin, expected in ((profile_module.CAMPAIGN_VALIDATOR_PIN, True),
+                              (profile_module.CAMPAIGN_VALIDATOR_COMPANION2_PIN, True), (other, False)):
+            with self.subTest(pin=pin):
+                result = {profile_module.CAMPAIGN_VALIDATOR: pin, profile_module.RUNNER: runner}
+                self.assertEqual(expected, profile_module.campaign_validator_is_reviewed('HEAD', result))
+        result = {profile_module.CAMPAIGN_VALIDATOR: profile_module.CAMPAIGN_VALIDATOR_COMPANION2_PIN,
+                  profile_module.RUNNER: runner, profile_module.COMPANION2_WORKFLOW: 'hash'}
+        real = profile_module.blob
+        for second, expected in ((b'no mention', True), (b'python3 c5_campaign.py', False)):
+            with self.subTest(second=second), patch.object(profile_module, 'blob', side_effect=lambda ref, path: (
+                    second if path == profile_module.COMPANION2_WORKFLOW else real(ref, path))):
+                self.assertEqual(expected, profile_module.campaign_validator_is_reviewed('HEAD', result))
+
+    def test_a_second_companion_that_passes_its_template_is_laid_out(self):
+        head = self.head_with_second_companion(self.second(('zz',)))
+        self.assertEqual('ZZ.cs', profile_module.workflow_layout(head, True)['zz'])
+
+
+def patch_blob(blobs):
+    from unittest.mock import patch
+    return patch.object(profile_module, 'blob', side_effect=lambda ref, path: blobs[ref])
+
+
 class PerformanceTests(unittest.TestCase):
     def test_historical_performance_reader_rejects_paired_campaigns(self):
         from unittest.mock import patch
@@ -2478,7 +2631,7 @@ def synthetic_commit(source, parent, replacements):
         env = {**os.environ, **identity, 'GIT_INDEX_FILE': str(Path(directory) / 'index')}
         git('read-tree', source, env=env)
         for path, data in replacements.items():
-            git('update-index', '--cacheinfo', f"100644,{git('hash-object', '-w', '--stdin', data=data)},{path}", env=env)
+            git('update-index', '--add', '--cacheinfo', f"100644,{git('hash-object', '-w', '--stdin', data=data)},{path}", env=env)
         tree = git('write-tree', env=env)
     return git('-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', parent, '-m', 'synthetic head for a checker test',
                env={**os.environ, **identity})
@@ -2554,7 +2707,9 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
             self.assertEqual(runtime.C06_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         committed = json.loads((ROOT / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json').read_text())
         self.assertEqual(runtime.CAMPAIGN_VALIDATOR_BASE, committed['shared_inputs'][runtime.CAMPAIGN_VALIDATOR])
-        self.assertEqual(runtime.CAMPAIGN_VALIDATOR_PIN, runtime.digest((ROOT / runtime.CAMPAIGN_VALIDATOR).read_bytes()))
+        # Issue 875: the committed validator is the second reviewed one; the first stays pinned to its pre-875 bytes.
+        self.assertEqual(runtime.CAMPAIGN_VALIDATOR_COMPANION2_PIN, runtime.digest((ROOT / runtime.CAMPAIGN_VALIDATOR).read_bytes()))
+        self.assertEqual(runtime.CAMPAIGN_VALIDATOR_PIN, runtime.digest(runtime.blob('fc5a74902935d1436a9358438c3c587b4bf4981b', runtime.CAMPAIGN_VALIDATOR)))
 
     def recorded(self, **changes):
         self.environment(**changes)
