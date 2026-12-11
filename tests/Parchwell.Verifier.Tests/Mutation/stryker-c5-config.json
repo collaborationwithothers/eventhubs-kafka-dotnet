@@ -48,7 +48,8 @@
       "VerifyRun/VerifyRunHandler.cs",
       "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
       "Judge/ConsumerPhaseEvidence.cs",
-      "VerifyRun/Consumer/ConsumerRepeatExtension.cs"
+      "VerifyRun/Consumer/ConsumerRepeatExtension.cs",
+      "VerifyRun/Consumer/Judgement/C14Judgement.cs"
     ],
     "coverage-analysis": "off"
   }

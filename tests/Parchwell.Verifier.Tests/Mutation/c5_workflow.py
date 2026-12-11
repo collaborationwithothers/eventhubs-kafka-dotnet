@@ -56,9 +56,10 @@ TARGETS = {'phase': ('Judge/PhaseJudge.cs', 6),
  'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
  'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
  'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
- 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 53),
- 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 40),
- 'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
+ 'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 56),
+ 'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 45),
+ 'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1),
+ 'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 12)}
 PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
  'publication': (887, 2532, 3857, 5506, 7129, 8239),
  'a01': (3859,),
@@ -268,8 +269,9 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2570, 3280, 3697, 4842, 6017, 6507, 7101, 7595, 7951, 8754, 9897, 10344, 10859, 11541, 12070, 12998, 13454, 14064, 14957, 16440, 17544, 18024, 19124, 19858, 20409, 20907, 21368, 22272, 23150, 24080, 25335, 26923, 27244, 28742, 30408, 30938, 32876, 34597, 35501, 36818, 38672, 39872, 41351, 42676, 43621, 44315, 44929, 45682, 46954, 47652, 48664, 49165),
- 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5584, 7780, 8625, 9100, 9519, 9956, 10784, 11790, 12970, 13621, 14558, 15265, 15642, 16222, 16901, 17684, 18800, 19399, 20319, 21365, 22094, 22512, 23686, 24284, 25300, 26183, 26643, 27209, 27621, 28173, 30366, 30983)}
+ 'consumer-judgement': (2984, 3413, 3800, 4217, 5362, 6681, 7171, 7896, 8390, 8746, 9654, 10797, 11244, 11759, 11965, 12441, 12970, 13999, 14530, 15260, 16228, 17711, 19034, 19514, 20614, 21348, 21899, 22397, 22858, 23762, 24640, 25570, 26825, 28413, 28734, 30232, 31898, 32428, 34366, 36087, 36992, 38310, 39266, 40164, 41364, 42843, 44168, 45113, 45807, 46421, 47174, 48446, 49144, 50156, 50657),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592, 7148, 9344, 10189, 10664, 11083, 11520, 12425, 12979, 13491, 14817, 15468, 16405, 17112, 17489, 18069, 18748, 19531, 20647, 21246, 21652, 22166, 23212, 23941, 24359, 25533, 26131, 27149, 28033, 28493, 29059, 29471, 30023, 31230, 32494, 33111, 33601),
+ 'consumer-c14': (1061, 2260, 3454, 4619, 5775, 6970, 8050, 9233, 10433, 11602, 12799)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""
@@ -1248,7 +1250,7 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
-    "source_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20",
+    "source_sha256": "23b2ff211b858fd1a0c76ec5b24960b0be66beb49952fceb055392546830a6de",
     "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "7991": ((1511, 1542), ()),
@@ -1309,7 +1311,7 @@ CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
-    "source_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20",
+    "source_sha256": "23b2ff211b858fd1a0c76ec5b24960b0be66beb49952fceb055392546830a6de",
     "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "8007": ((2137, 2145), ()),
@@ -1367,7 +1369,7 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
-    "source_sha256": "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20",
+    "source_sha256": "23b2ff211b858fd1a0c76ec5b24960b0be66beb49952fceb055392546830a6de",
     "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "8022": ((2482, 2498), ()),

@@ -1,0 +1,105 @@
+name: C5 verifier mutation companion 2
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Test suite the campaign runs, fast or full
+        required: true
+        type: choice
+        options:
+          - fast
+          - full
+        default: fast
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: consumer-judgement-p54
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p55
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-judgement-p56
+            target: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
+          - shard: consumer-phase-evidence-p41
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p42
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p43
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p44
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p45
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-c14-p1
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p2
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p3
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p4
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p5
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p6
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p7
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p8
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p9
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p10
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p11
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p12
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-crossing
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+    env:
+      C5_OUTPUT: ${{ github.workspace }}/.artifacts/c5-mutation/${{ matrix.shard }}
+    steps:
+      - name: Check out measured commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up pinned .NET SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - name: Restore pinned mutation tool
+        run: dotnet tool restore
+      - name: Measure one C5 target
+        env:
+          C5_SHARD: ${{ matrix.shard }}
+          C5_SUITE: ${{ inputs.suite }}
+        run: python3 tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py run-shard --shard "$C5_SHARD" --output-dir "$C5_OUTPUT" --suite "$C5_SUITE"
+      - name: Retain shard evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c5-mutation-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: |
+            ${{ env.C5_OUTPUT }}
+            !${{ env.C5_OUTPUT }}/stryker/logs/**
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain shard Stryker logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c5-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ env.C5_OUTPUT }}/stryker/logs
+          if-no-files-found: ignore
+          retention-days: 90
