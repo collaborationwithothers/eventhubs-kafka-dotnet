@@ -273,8 +273,9 @@ EXPECTED_PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            47533,
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2570, 3280, 3697, 4842, 6017, 6507, 7101, 7595, 7951, 8754, 9897, 10344, 10859, 11541, 12070, 12998, 13454, 14064, 14957, 16440, 17544, 18024, 19124, 19858, 20409, 20907, 21368, 22272, 23150, 24080, 25335, 26923, 27244, 28742, 30408, 30938, 32876, 34597, 35501, 36818, 38672, 39872, 41351, 42676, 43621, 44315, 44929, 45682, 46954, 47652, 48664, 49165),
- 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5584, 7780, 8625, 9100, 9519, 9956, 10784, 11790, 12970, 13621, 14558, 15265, 15642, 16222, 16901, 17684, 18800, 19399, 20319, 21365, 22094, 22512, 23686, 24284, 25300, 26183, 26643, 27209, 27621, 28173, 30366, 30983)}
+ 'consumer-judgement': (2984, 3413, 3800, 4217, 5362, 6681, 7171, 7896, 8390, 8746, 9654, 10797, 11244, 11759, 11965, 12441, 12970, 13999, 14530, 15260, 16228, 17711, 19034, 19514, 20614, 21348, 21899, 22397, 22858, 23762, 24640, 25570, 26825, 28413, 28734, 30232, 31898, 32428, 34366, 36087, 36992, 38310, 39266, 40164, 41364, 42843, 44168, 45113, 45807, 46421, 47174, 48446, 49144, 50156, 50657),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592, 7148, 9344, 10189, 10664, 11083, 11520, 12425, 12979, 13491, 14817, 15468, 16405, 17112, 17489, 18069, 18748, 19531, 20647, 21246, 21652, 22166, 23212, 23941, 24359, 25533, 26131, 27149, 28033, 28493, 29059, 29471, 30023, 31230, 32494, 33111, 33601),
+ 'consumer-c14': (1061, 2260, 3454, 4619, 5775, 6970, 8050, 9233, 10433, 11602, 12799)}
 NEW_CONSUMER_SHARDS = [
     'consumer-judgement-p1',
     'consumer-judgement-p2',
@@ -329,6 +330,9 @@ NEW_CONSUMER_SHARDS = [
     'consumer-judgement-p51',
     'consumer-judgement-p52',
     'consumer-judgement-p53',
+    'consumer-judgement-p54',
+    'consumer-judgement-p55',
+    'consumer-judgement-p56',
     'consumer-judgement-crossing',
     'consumer-phase-evidence-p1-a',
     'consumer-phase-evidence-p1-b',
@@ -375,12 +379,35 @@ NEW_CONSUMER_SHARDS = [
     'consumer-phase-evidence-p38',
     'consumer-phase-evidence-p39',
     'consumer-phase-evidence-p40',
+    'consumer-phase-evidence-p41',
+    'consumer-phase-evidence-p42',
+    'consumer-phase-evidence-p43',
+    'consumer-phase-evidence-p44',
+    'consumer-phase-evidence-p45',
     'consumer-phase-evidence-crossing',
-    'consumer-repeat-extension']
+    'consumer-repeat-extension',
+    'consumer-c14-p1',
+    'consumer-c14-p2',
+    'consumer-c14-p3',
+    'consumer-c14-p4',
+    'consumer-c14-p5',
+    'consumer-c14-p6',
+    'consumer-c14-p7',
+    'consumer-c14-p8',
+    'consumer-c14-p9',
+    'consumer-c14-p10',
+    'consumer-c14-p11',
+    'consumer-c14-p12',
+    'consumer-c14-crossing']
+C14_ADDED_NAMES = frozenset([
+    'consumer-judgement-p54', 'consumer-judgement-p55', 'consumer-judgement-p56',
+    *(f'consumer-phase-evidence-p{index}' for index in range(41, 46)),
+    *(f'consumer-c14-p{index}' for index in range(1, 13)), 'consumer-c14-crossing'])
 NEW_CONSUMER_MUTATE = [
     'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
     'Judge/ConsumerPhaseEvidence.cs',
-    'VerifyRun/Consumer/ConsumerRepeatExtension.cs']
+    'VerifyRun/Consumer/ConsumerRepeatExtension.cs',
+    'VerifyRun/Consumer/Judgement/C14Judgement.cs']
 EXPECTED_JOB_NAMES = ('phase-p1',
  'phase-p2',
  'phase-p3',
@@ -758,6 +785,9 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'consumer-judgement-p51',
  'consumer-judgement-p52',
  'consumer-judgement-p53',
+ 'consumer-judgement-p54',
+ 'consumer-judgement-p55',
+ 'consumer-judgement-p56',
  'consumer-judgement-crossing',
  'consumer-phase-evidence-p1-a',
  'consumer-phase-evidence-p1-b',
@@ -804,8 +834,26 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'consumer-phase-evidence-p38',
  'consumer-phase-evidence-p39',
  'consumer-phase-evidence-p40',
+ 'consumer-phase-evidence-p41',
+ 'consumer-phase-evidence-p42',
+ 'consumer-phase-evidence-p43',
+ 'consumer-phase-evidence-p44',
+ 'consumer-phase-evidence-p45',
  'consumer-phase-evidence-crossing',
- 'consumer-repeat-extension')
+ 'consumer-repeat-extension',
+ 'consumer-c14-p1',
+ 'consumer-c14-p2',
+ 'consumer-c14-p3',
+ 'consumer-c14-p4',
+ 'consumer-c14-p5',
+ 'consumer-c14-p6',
+ 'consumer-c14-p7',
+ 'consumer-c14-p8',
+ 'consumer-c14-p9',
+ 'consumer-c14-p10',
+ 'consumer-c14-p11',
+ 'consumer-c14-p12',
+ 'consumer-c14-crossing')
 
 def legacy_layout(test_case):
     counts = (1, 1, 1, 1, 3, 8, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
@@ -816,6 +864,10 @@ def legacy_layout(test_case):
     shards = {shard: targets[key][0] for shard, (key, _, _) in parts.items()}
     for name, value in (("TARGETS", targets), ("PARTS", parts), ("SHARDS", shards), ("PRIMARY_CUTS", {}), ("COHORTS", {})):
         test_case.enterContext(patch.object(workflow, name, value))
+    # The legacy layout has two workflows. The committed tree has a second companion workflow since issue 846, which a campaign
+    # takes as a third role, so these fixtures name a path that does not exist.
+    import c5_campaign
+    test_case.enterContext(patch.object(c5_campaign, "COMPANION2_PATH", ".github/workflows/absent-second-companion.yml"))
 
 
 def digest(path):
@@ -1002,9 +1054,10 @@ class CommittedContractTests(unittest.TestCase):
          'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
          'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
          'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
-         'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 53),
-         'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 40),
-         'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1)}
+         'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 56),
+         'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 45),
+         'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1),
+         'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 12)}
         shards = {'phase-p1': 'Judge/PhaseJudge.cs',
          'phase-p2': 'Judge/PhaseJudge.cs',
          'phase-p3': 'Judge/PhaseJudge.cs',
@@ -1382,6 +1435,9 @@ class CommittedContractTests(unittest.TestCase):
         'consumer-judgement-p51': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
         'consumer-judgement-p52': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
         'consumer-judgement-p53': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p54': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p55': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+        'consumer-judgement-p56': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
          'consumer-judgement-crossing': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
          'consumer-phase-evidence-p1-a': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p1-b': 'Judge/ConsumerPhaseEvidence.cs',
@@ -1428,8 +1484,26 @@ class CommittedContractTests(unittest.TestCase):
          'consumer-phase-evidence-p38': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p39': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p40': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p41': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p42': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p43': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p44': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p45': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-crossing': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-repeat-extension': 'VerifyRun/Consumer/ConsumerRepeatExtension.cs'}
+         'consumer-repeat-extension': 'VerifyRun/Consumer/ConsumerRepeatExtension.cs',
+         'consumer-c14-p1': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p2': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p3': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p4': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p5': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p6': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p7': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p8': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p9': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p10': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p11': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p12': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-crossing': 'VerifyRun/Consumer/Judgement/C14Judgement.cs'}
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(targets, workflow.TARGETS)
         self.assertEqual(shards, workflow.SHARDS)
@@ -1440,11 +1514,15 @@ class CommittedContractTests(unittest.TestCase):
         import yaml
         matrices = [yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
                     for path in (root / ".github/workflows/verifier-c5-mutation.yml",
-                                 root / ".github/workflows/verifier-c5-mutation-companion.yml")]
-        self.assertEqual([178, 146 + 101], list(map(len, matrices)))
-        for is_companion, matrix in enumerate(matrices):
+                                 root / ".github/workflows/verifier-c5-mutation-companion.yml",
+                                 root / ".github/workflows/verifier-c5-mutation-companion2.yml")]
+        self.assertEqual([178, 146 + 101, len(C14_ADDED_NAMES)], list(map(len, matrices)))
+        # The 21 names that C14 adds are the rows of the second companion and of no other workflow (plan c14-run 3D.6 M2).
+        self.assertEqual([(name, target) for name, target in shards.items() if name in C14_ADDED_NAMES],
+                         [(row["shard"], row["target"]) for row in matrices[2]])
+        for is_companion, matrix in enumerate(matrices[:2]):
             expected = [(name, target) for name, target in shards.items()
-                        if (target in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
+                        if name not in C14_ADDED_NAMES and (target in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
             self.assertEqual(expected, [(row["shard"], row["target"]) for row in matrix])
         self.assertEqual(('b10-restart-manifest', 1, 5), workflow.PARTS['b10-restart-manifest-p1'])
         self.assertEqual(('b10-intake', 1, 4), workflow.PARTS['b10-intake-p1'])
@@ -1706,7 +1784,7 @@ class ConsumerRecutSpanTests(unittest.TestCase):
 
     def test_both_re_cut_targets_have_their_planned_spans(self):
         root = Path(__file__).resolve().parents[3] / "src/Parchwell.Verifier"
-        for key, spans in (("consumer-judgement", 53), ("consumer-phase-evidence", 40)):
+        for key, spans in (("consumer-judgement", 56), ("consumer-phase-evidence", 45), ("consumer-c14", 12)):
             with self.subTest(target=key):
                 source = (root / workflow.TARGETS[key][0]).read_bytes()
                 self.assertEqual(spans, len(workflow.primary_spans(key, source)))
@@ -4093,7 +4171,7 @@ class ProductionLayoutTests(unittest.TestCase):
     def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
         root = Path(__file__).resolve().parents[3]
         source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
-        source_hash = "048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20"
+        source_hash = "23b2ff211b858fd1a0c76ec5b24960b0be66beb49952fceb055392546830a6de"
         inventory_hash = "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b"
         self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
         for owner, bounds, spans, subset_hash in (
@@ -4134,16 +4212,19 @@ class ProductionLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(EXPECTED_PRIMARY_CUTS, workflow.PRIMARY_CUTS)
         self.assertEqual(EXPECTED_JOB_NAMES, tuple(workflow.SHARDS))
-        self.assertEqual(324 + 101, len(set(EXPECTED_JOB_NAMES)))
+        self.assertEqual(324 + 101 + len(C14_ADDED_NAMES), len(set(EXPECTED_JOB_NAMES)))
         original_paths = workflow.BASE_CONFIG["stryker-config"]["mutate"]
-        self.assertEqual(34, len(set(original_paths)))
+        self.assertEqual(35, len(set(original_paths)))
         self.assertEqual(original_paths, [target for target, _ in workflow.TARGETS.values()])
-        coordinator, companion = (yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
-                                  for path in (root / ".github/workflows/verifier-c5-mutation.yml",
-                                               root / ".github/workflows/verifier-c5-mutation-companion.yml"))
+        coordinator, companion, companion2 = (yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
+                                              for path in (root / ".github/workflows/verifier-c5-mutation.yml",
+                                                           root / ".github/workflows/verifier-c5-mutation-companion.yml",
+                                                           root / ".github/workflows/verifier-c5-mutation-companion2.yml"))
+        self.assertEqual([(name, workflow.SHARDS[name]) for name in EXPECTED_JOB_NAMES if name in C14_ADDED_NAMES],
+                         [(row["shard"], row["target"]) for row in companion2])
         for is_companion, matrix in enumerate((coordinator, companion)):
             expected = [(name, workflow.SHARDS[name]) for name in EXPECTED_JOB_NAMES
-                        if (workflow.SHARDS[name] in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
+                        if name not in C14_ADDED_NAMES and (workflow.SHARDS[name] in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
             self.assertEqual(expected, [(row["shard"], row["target"]) for row in matrix])
         for key, (target, count) in workflow.TARGETS.items():
             with self.subTest(target=key):
