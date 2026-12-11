@@ -260,7 +260,7 @@ Tests run with `python3 -I -m unittest discover -s .claude/hooks/tests -p <file>
 | R8 | `test_private_paths` | relative `--planted`; `--raw-dir` inside the repository | `invalid_input`, exit 2, no request |
 | R9 | `test_response_cap` | a stub page of 8 MiB plus 1 byte | `source_error`, exit 4 |
 | R10 | `test_dotted_key_lookup` | `session.id` stored flat; stored nested; absent | found; found; `session_ids_intact` false |
-| R-split | `test_split_and_rank` | a raw directory of three request bodies and matching events whose parts are startup 50, file_reads 30, tool_output 15, assistant 4, user 1 (raw shares); then raw shares 40, 38.5, 15 with events ranking the first two swapped | `rank_check` `passed`, `settled_by_raw` `[]`; then `passed` with `settled_by_raw` `[["startup","file_reads"]]`; with events ranking `tool_output` first, `failed`, exit 5; raw shares 40, 37, 12, 11 with events ranking the fourth part third, `passed` with `settled_by_raw` `[["tool_output","assistant"]]` when those are ranks 3 and 4; raw shares 40, 37.0 and events swapped at a difference of exactly 3.0, `failed`; at 2.9, `passed`; a title-generation request in the fixture changes neither split |
+| R-split | `test_split_and_rank` | a raw directory of three request bodies and matching events whose parts are startup 50, file_reads 30, tool_output 15, assistant 4, user 1 (raw shares); then raw shares 40, 38.5, 15 with events ranking the first two swapped | `rank_check` `passed`, `settled_by_raw` `[]`; then `passed` with `settled_by_raw` `[["startup","file_reads"]]`; with events ranking `tool_output` first, `failed`, exit 5; raw shares 40, 37, 12, 11 with events ranking the fourth part third, `passed` with `settled_by_raw` `[["tool_output","assistant"]]` when those are ranks 3 and 4; raw shares 40 and 37.0 for ranks 1 and 2 (a difference of exactly 3.0) with the event ranking swapping them, `failed`; raw shares 40 and 37.1 (2.9) with the same swap, `passed`; a title-generation request in the fixture changes neither split |
 
 ## Deployment assumptions
 
@@ -330,7 +330,7 @@ section scripts/publish-session-usage.py symbol connection
 section scripts/docs-skip-gate.py lines 130-140
 section scripts/build-file-allowlist.txt lines 1-4
 section scripts/build-file-gate.py lines 1-30
-section .github/workflows/docs-advisory.yml lines 1-40
+section .github/workflows/docs-advisory.yml lines 1-23
 section scripts/publish-session-usage.py symbol private_path
 section .github/CODEOWNERS lines 1-13
 section .github/workflows/dotnet-verification.yml lines 296-335
