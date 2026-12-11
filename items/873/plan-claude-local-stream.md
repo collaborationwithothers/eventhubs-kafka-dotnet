@@ -17,7 +17,7 @@ This plan streams local Claude Code sessions of this repository to Braintrust wi
   2. [Decision 7596614339](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7596614339): full content by default (point 1), masking not omission (point 2), retention and readers stated (point 3), the runbook's content exclusions replaced for the routes this issue builds (point 4), AGENTS.md hard safety rule 7 and aggregate-only public comments unchanged (point 5).
   3. [Research 7596853057](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7596853057) and [research correction 7616271912](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7616271912): evidence, not authority. Their facts used here are re-read at the cited sources below.
   4. [Decision 7617694530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7617694530), the latest and binding. Point 1 limits this delivery to Claude Code local; Codex local, Antigravity local and Claude Code cloud full content are #879, and the cloud route stays metadata-only. Point 2 sets gitleaks-only masking on the machine with default rules plus repository config rules, content fields only. Point 3 sets home-folder replacement with `~`. Point 4 sets Starter, 14-day retention, Owner group only. Point 5 sets the repository evidence file of aggregates. Point 6 sets events by default and one raw-body session. Point 7 lists the five done checks, which are this plan's acceptance criteria (Requirements A1 to A5). Point 8 keeps decision 7596614339 except its masking location.
-- **Merge authority.** Pull requests 1 and 2 change `.claude/` and `docs/operations/factory-braintrust.md`; pull request 3 changes `scripts/` and the same runbook. `.claude/` and `scripts/` are Hari-only paths (`.github/CODEOWNERS` lines 6 to 10; docs/agents/factory.md line 43), and the ruleset leaves no path agent-mergeable (docs/agents/factory.md line 45). Hari merges all three. Implementer: Claude Code (no tool-naming comment on #873).
+- **Merge authority.** Pull requests 1 and 2 change `.claude/` and `docs/operations/factory-braintrust.md`; pull request 3 changes `scripts/` and the same runbook. `.claude/` and `scripts/` are Hari-only paths (`.github/CODEOWNERS` lines 5 to 13; docs/agents/factory.md line 43), and the ruleset leaves no path agent-mergeable (docs/agents/factory.md line 45). Hari merges all three. Implementer: Claude Code (no tool-naming comment on #873).
 
 ## Scope
 
@@ -303,7 +303,10 @@ section scripts/analyze-claude-cloud-usage.py lines 17-30
 section scripts/publish-session-usage.py symbol connection
 section scripts/docs-skip-gate.py lines 130-140
 section scripts/build-file-allowlist.txt lines 1-4
-section .github/CODEOWNERS lines 1-12
+section .github/CODEOWNERS lines 1-13
+section .github/workflows/dotnet-verification.yml lines 296-335
+section docs/agents/factory-planning.md heading Item lifecycle step 1: Plan and plan check
+section AGENTS.md heading Hard safety rules
 section docs/agents/factory.md lines 43-45
 ```
 
