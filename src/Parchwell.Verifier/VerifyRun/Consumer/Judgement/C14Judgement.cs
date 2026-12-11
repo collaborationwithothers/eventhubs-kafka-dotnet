@@ -139,12 +139,14 @@ internal static class C14Judgement
     /// The five keys of C14 (plan c14-run 3D.3). A block is C0 when <c>zombie</c> is an object, and then <c>fenced</c>, <c>fence_takeover</c> and <c>witness_revoked</c> are null and <c>member_errors</c> names the
     /// subject, the witness and the zombie; otherwise it is C1, <c>zombie</c> is null, those three keys are objects and <c>member_errors</c> names the subject, the witness and the overlap instance.
     /// </summary>
-    internal static bool ValidKeys(JsonElement e, string[] names)
+    internal static bool ValidKeys(JsonElement e, string[] names, string? configurationId = null)
     {
         // The five keys follow each other in the order of `names`, whatever else the block holds between them (R4-5).
         if (!e.EnumerateObject().Select(property => property.Name).Where(names.Contains).SequenceEqual(names)) return false;
         JsonElement zombie = e.GetProperty("zombie"), errors = e.GetProperty("member_errors"), fenced = e.GetProperty("fenced"), takeover = e.GetProperty("fence_takeover"), revoked = e.GetProperty("witness_revoked");
         bool zombieBlock = zombie.ValueKind != JsonValueKind.Null;
+        // A block has the shape of its run's configuration: the zombie shape in C0, the other in C1.
+        if (configurationId is not null && zombieBlock != (configurationId == "C0")) return false;
         if (!ConsumerEvidenceRules.HasExactly(errors, ["subject", "witness", zombieBlock ? "zombie" : "overlap"]) || !errors.EnumerateObject().All(member => ValidMemberErrors(member.Value))) return false;
         if (zombieBlock)
         {

@@ -109,8 +109,8 @@ internal static partial class ConsumerEvidenceRules
     /// <summary>The group ID of one consumer pair repeat.</summary>
     internal static string GroupId(string runId, string phase, int repeat) => $"{runId}-{phase.ToLowerInvariant()}-r{repeat}-consumers";
 
-    /// <summary>Checks a full result block and builds its candidate projection.</summary>
-    internal static ConsumerProjection? ReadBlock(JsonElement block, string groupId, string? scenarioId) => Read(block, groupId, scenarioId, fullBlock: true);
+    /// <summary>Checks a full result block and builds its candidate projection. <paramref name="configurationId"/>, when given, must match the shape of a C14 block (plan c14-run 3D.3).</summary>
+    internal static ConsumerProjection? ReadBlock(JsonElement block, string groupId, string? scenarioId, string? configurationId = null) => Read(block, groupId, scenarioId, fullBlock: true, configurationId);
 
     /// <summary>Checks a candidate's per-repeat projection.</summary>
     internal static ConsumerProjection? ReadProjection(JsonElement projection, string groupId, string? scenarioId) => Read(projection, groupId, scenarioId, fullBlock: false);
@@ -129,7 +129,7 @@ internal static partial class ConsumerEvidenceRules
         return values[2] >= values[1] ? new(values[0], values[1], values[2], values[3]) : null;
     }
 
-    private static ConsumerProjection? Read(JsonElement e, string groupId, string? scenarioId, bool fullBlock)
+    private static ConsumerProjection? Read(JsonElement e, string groupId, string? scenarioId, bool fullBlock, string? configurationId = null)
     {
         if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("status", out JsonElement statusElement) ||
             statusElement.ValueKind != JsonValueKind.String) return null;
@@ -177,7 +177,7 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesRebalance(scenarioId) && !ValidRebalanceKeys(e, hasKill)) return null;
             if (CarriesHeartbeat(scenarioId) && !ValidHeartbeatKeys(e)) return null;
             if (CarriesOverlap(scenarioId) && !ValidOverlapKeys(e)) return null;
-            if (CarriesC14(scenarioId) && !VerifyRun.Consumer.Judgement.C14Judgement.ValidKeys(e, C14Names)) return null;
+            if (CarriesC14(scenarioId) && !VerifyRun.Consumer.Judgement.C14Judgement.ValidKeys(e, C14Names, configurationId)) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e, CarriesC14(scenarioId)));

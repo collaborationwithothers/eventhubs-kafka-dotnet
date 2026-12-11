@@ -373,11 +373,20 @@ public sealed class ConsumerFencedJudgementTests
     // Review finding: what the judgement writes is what J3 reads.
     [Fact]
     public void Given_JudgedC1Block_When_ReadByJ3_Then_ItPasses() =>
-        Assert.NotNull(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(Judge(Build()), F.Group, "C14"));
+        Assert.NotNull(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(Judge(Build()), F.Group, "C14", "C1"));
 
     [Fact]
     public void Given_JudgedC0Block_When_ReadByJ3_Then_ItPasses() =>
-        Assert.NotNull(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(ConsumerZombieJudgementTests.Judge(ConsumerZombieJudgementTests.Build()), F.Group, "C14"));
+        Assert.NotNull(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(ConsumerZombieJudgementTests.Judge(ConsumerZombieJudgementTests.Build()), F.Group, "C14", "C0"));
+
+    // Plan c14-run 3D.3 and V5: a whole block of one shape in the other configuration's slot passes no other check, so only the shape check rejects it.
+    [Fact]
+    public void Given_CompleteC0ShapedBlock_When_ReadAsC1_Then_ItFails() =>
+        Assert.Null(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(ConsumerZombieJudgementTests.Judge(ConsumerZombieJudgementTests.Build()), F.Group, "C14", "C1"));
+
+    [Fact]
+    public void Given_CompleteC1ShapedBlock_When_ReadAsC0_Then_ItFails() =>
+        Assert.Null(Parchwell.Verifier.Judge.ConsumerEvidenceRules.ReadBlock(Judge(Build()), F.Group, "C14", "C0"));
 
     [Fact]
     public void Given_JudgedC1BlockWithTheFiveKeysOutOfOrder_When_ReadByJ3_Then_ItFails()

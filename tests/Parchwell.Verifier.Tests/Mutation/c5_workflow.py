@@ -270,8 +270,8 @@ PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
                            48862),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
  'consumer-judgement': (2984, 3413, 3800, 4217, 5362, 6681, 7171, 7896, 8390, 8746, 9654, 10797, 11244, 11759, 11965, 12441, 12970, 13999, 14530, 15260, 16228, 17711, 19034, 19514, 20614, 21348, 21899, 22397, 22858, 23762, 24640, 25570, 26825, 28413, 28734, 30232, 31898, 32428, 34366, 36087, 36992, 38310, 39266, 40164, 41364, 42843, 44168, 45113, 45807, 46421, 47174, 48446, 49144, 50156, 50657),
- 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592, 7148, 9344, 10189, 10664, 11083, 11520, 12425, 12979, 13491, 14817, 15468, 16405, 17112, 17489, 18069, 18748, 19531, 20647, 21246, 21652, 22166, 23212, 23941, 24359, 25533, 26131, 27149, 28033, 28493, 29059, 29471, 30023, 31230, 32494, 33111, 33601),
- 'consumer-c14': (1061, 2260, 3454, 4619, 5775, 6970, 8050, 9233, 10433, 11602, 12799)}
+ 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592, 7148, 9498, 10375, 10850, 11269, 11706, 12611, 13165, 13677, 15020, 15671, 16608, 17315, 17692, 18272, 18951, 19734, 20850, 21449, 21855, 22369, 23415, 24144, 24562, 25736, 26334, 27352, 28236, 28696, 29262, 29674, 30226, 31433, 32697, 33314, 33804),
+ 'consumer-c14': (1170, 2380, 3596, 4806, 6030, 7235, 8384, 9535, 10682, 11835, 13032)}
 def build_parts(targets: dict[str, tuple[str, int]],
                 primary_cuts: dict[str, tuple[int, ...]]) -> dict[str, tuple[str, int, int]]:
     """Reject singleton splits before their crossing entry can overwrite the primary."""
@@ -1250,7 +1250,7 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
-    "source_sha256": "23b2ff211b858fd1a0c76ec5b24960b0be66beb49952fceb055392546830a6de",
+    "source_sha256": "d20a9daf24d6f65515824c69931d90821d1dfe7dfe723e5ad3df540a83d70baf",
     "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "7991": ((1511, 1542), ()),
@@ -1311,7 +1311,7 @@ CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
-    "source_sha256": "23b2ff211b858fd1a0c76ec5b24960b0be66beb49952fceb055392546830a6de",
+    "source_sha256": "d20a9daf24d6f65515824c69931d90821d1dfe7dfe723e5ad3df540a83d70baf",
     "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "8007": ((2137, 2145), ()),
@@ -1369,7 +1369,7 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 
 
 CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
-    "source_sha256": "23b2ff211b858fd1a0c76ec5b24960b0be66beb49952fceb055392546830a6de",
+    "source_sha256": "d20a9daf24d6f65515824c69931d90821d1dfe7dfe723e5ad3df540a83d70baf",
     "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
     "bootstrap": {
         "8022": ((2482, 2498), ()),
