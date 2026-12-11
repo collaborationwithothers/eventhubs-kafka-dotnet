@@ -450,6 +450,7 @@ def raw_split(raw_root, session_id, split_ids, all_ids, roots):
     sections = {"system_and_tools": 0, "repository_documents": 0}
     files = unmatched = main = 0
     repl = False
+    seen = set()
     for row in index:
         if row.get("session_id") != session_id:
             continue
@@ -457,6 +458,9 @@ def raw_split(raw_root, session_id, split_ids, all_ids, roots):
         if not isinstance(request_id, str):
             raise Failure("raw_invalid")
         if request_id in split_ids:
+            if request_id in seen:
+                raise Failure("raw_invalid")
+            seen.add(request_id)
             if files >= MAX_RAW_FILES:
                 raise RawCap
             if not isinstance(row.get("request_file"), str):
@@ -480,7 +484,7 @@ def raw_split(raw_root, session_id, split_ids, all_ids, roots):
         startup_split = {"system_and_tools": percent(Fraction(sections["system_and_tools"] * 100, startup)),
                          "repository_documents": percent(Fraction(sections["repository_documents"] * 100, startup)),
                          "other": percent(Fraction(other * 100, startup))}
-    return totals, startup_split, unmatched, main, repl
+    return totals, startup_split, unmatched, main, repl, len(seen) == len(split_ids)
 
 
 def analyze(rows, args, raw_root, roots):
@@ -509,7 +513,7 @@ def analyze(rows, args, raw_root, roots):
                if event_of(row) == "api_request" and isinstance(meta(row, "request_id"), str)}
     rank = report["rank_check"]
     try:
-        raw_totals, startup_split, unmatched, main, repl = raw_split(
+        raw_totals, startup_split, unmatched, main, repl, covered = raw_split(
             raw_root, args.session_id, split_ids, all_ids, roots)
     except RawCap:
         report["reason"] = "raw_cap"
@@ -520,7 +524,7 @@ def analyze(rows, args, raw_root, roots):
                 raw_top3=None if raw_shares is None else ranking(raw_shares)[:3])
     if repl:
         report["reason"] = "code_mode"
-    elif raw_shares is None or event_totals is None:
+    elif raw_shares is None or event_totals is None or not covered:
         rank["status"] = "failed"
     else:
         passed, settled, _, _ = compare(event_totals, raw_shares)

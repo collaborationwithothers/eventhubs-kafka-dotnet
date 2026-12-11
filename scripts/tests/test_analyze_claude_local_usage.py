@@ -471,20 +471,47 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual("not_run", packet["rank_check"]["status"])
         self.assertIsNone(packet["rank_check"]["main_raw_requests"])
 
+    def paged(self, rows):
+        chunks = [rows[start:start + 50] for start in range(0, len(rows), 50)]
+        return [page(chunk, cursor=f"c{number}" if number + 1 < len(chunks) else None)
+                for number, chunk in enumerate(chunks)]
+
     def test_raw_cap(self):
-        file = self.request_file("r1", {})
-        for _ in range(4001):
-            self.index_row("r1", file=file)
-        packet = self.invoke(0, [page(self.base_rows() + [api("r1")])], raw=True)
+        file = self.request_file("r0", {})
+        ids = [f"r{number}" for number in range(4001)]
+        for request_id in ids:
+            self.index_row(request_id, file=file)
+        packet = self.invoke(0, self.paged(self.base_rows() + [api(request_id) for request_id in ids]), raw=True)
         self.assertEqual("not_run", packet["rank_check"]["status"])
         self.assertEqual("raw_cap", packet["reason"])
         self.assertIsNone(packet["rank_check"]["main_raw_requests"])
         self.assertIsNone(packet["split_raw"])
         self.index.clear()
-        for _ in range(4000):
-            self.index_row("r1", file=file)
-        packet = self.invoke(5, [page(self.base_rows() + [api("r1")])], raw=True)
+        for request_id in ids[:4000]:
+            self.index_row(request_id, file=file)
+        packet = self.invoke(5, self.paged(self.base_rows() + [api(request_id) for request_id in ids[:4000]]),
+                             raw=True)
         self.assertIsNone(packet["reason"])
+
+    def test_raw_coverage(self):
+        ranked = dict(startup=50, file_reads=30, tool_output=15, assistant=4, user=1)
+        events = (2000, 8000, 4000, (400, 0, 0), 400)
+        self.assertEqual("passed", self.run_split(ranked, events, 0)["rank_check"]["status"])
+        self.index.clear()
+        self.index_row("r1", make_body(100000, 200, 200, 200, 200))
+        packet = self.invoke(5, [page(self.main_events(*events))], raw=True)
+        self.assertEqual("failed", packet["rank_check"]["status"])
+        self.assertIsNone(packet["reason"])
+        self.assertEqual(1, packet["rank_check"]["main_raw_requests"])
+
+    def test_duplicate_index_row(self):
+        ranked = dict(startup=50, file_reads=30, tool_output=15, assistant=4, user=1)
+        self.index.clear()
+        self.main_bodies(ranked)
+        self.index.append(dict(self.index[0]))
+        packet = self.invoke(4, [page(self.main_events(2000, 8000, 4000, (400, 0, 0), 400))], raw=True)
+        self.assertEqual("source_error", packet["status"])
+        self.assertEqual("raw_invalid", packet["reason"])
 
     def test_main_thread_count(self):
         ranked = dict(startup=50, file_reads=30, tool_output=15, assistant=4, user=1)
