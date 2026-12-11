@@ -11,6 +11,16 @@ on:
         description: Companion workflow attempt number
         required: true
         type: string
+      companion2_run_id:
+        description: Second companion workflow run ID on the same main commit
+        required: false
+        type: string
+        default: ''
+      companion2_run_attempt:
+        description: Second companion workflow attempt number
+        required: false
+        type: string
+        default: ''
       suite:
         description: Test suite the campaign runs, fast or full
         required: true
@@ -446,12 +456,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           C5_COMPANION_ID: ${{ inputs.companion_run_id }}
           C5_COMPANION_ATTEMPT: ${{ inputs.companion_run_attempt }}
+          C5_COMPANION2_ID: ${{ inputs.companion2_run_id }}
+          C5_COMPANION2_ATTEMPT: ${{ inputs.companion2_run_attempt }}
           C5_CAMPAIGN: ${{ runner.temp }}/c5-campaign.json
         run: |
+          companion2=()
+          if [ -n "$C5_COMPANION2_ID" ]; then
+            companion2=(--companion2-run-id "$C5_COMPANION2_ID" --companion2-attempt "$C5_COMPANION2_ATTEMPT")
+          fi
           python3 tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py prepare \
             --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" \
             --coordinator-run-id "$GITHUB_RUN_ID" --coordinator-attempt "$GITHUB_RUN_ATTEMPT" \
             --companion-run-id "$C5_COMPANION_ID" --companion-attempt "$C5_COMPANION_ATTEMPT" \
+            "${companion2[@]}" \
             --output "$C5_CAMPAIGN"
           python3 - "$C5_CAMPAIGN" >> "$GITHUB_OUTPUT" <<'PYTHON'
           import json
