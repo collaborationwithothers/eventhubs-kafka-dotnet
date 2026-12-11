@@ -227,6 +227,7 @@ section scripts/analyze-claude-cloud-usage.py symbol read_rows
 section scripts/analyze-claude-cloud-usage.py lines 17-30
 section scripts/publish-session-usage.py symbol connection
 section scripts/publish-session-usage.py symbol private_path
+section .claude/settings.json lines 5-38
 section scripts/docs-skip-gate.py lines 130-140
 section scripts/build-file-allowlist.txt lines 1-4
 section scripts/build-file-gate.py lines 1-30
