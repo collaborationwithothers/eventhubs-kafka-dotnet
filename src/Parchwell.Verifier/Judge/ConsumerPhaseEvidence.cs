@@ -177,7 +177,7 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesRebalance(scenarioId) && !ValidRebalanceKeys(e, hasKill)) return null;
             if (CarriesHeartbeat(scenarioId) && !ValidHeartbeatKeys(e)) return null;
             if (CarriesOverlap(scenarioId) && !ValidOverlapKeys(e)) return null;
-            if (CarriesC14(scenarioId) && !VerifyRun.Consumer.Judgement.C14Judgement.ValidKeys(e, C14Names, configurationId)) return null;
+            if (CarriesC14(scenarioId) && !ValidC14Keys(e, configurationId)) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e, CarriesC14(scenarioId)));
@@ -343,7 +343,55 @@ internal static partial class ConsumerEvidenceRules
         return (join.ValueKind == JsonValueKind.Null || NonnegativeCount(join)) && (leaveGap.ValueKind == JsonValueKind.Null || takeover && NonnegativeCount(leaveGap));
     }
 
-    internal static bool ValidRevokedCounts(JsonElement e) => HasExactly(e, RevokedCountNames) && RevokedCountNames.All(name => NonnegativeCount(e.GetProperty(name)));
+    /// <summary>
+    /// The five keys of C14 (plan c14-run 3D.3). A block is C0 when <c>zombie</c> is an object, and then <c>fenced</c>, <c>fence_takeover</c> and <c>witness_revoked</c> are null and <c>member_errors</c> names the
+    /// subject, the witness and the zombie; otherwise it is C1, <c>zombie</c> is null, those three keys are objects and <c>member_errors</c> names the subject, the witness and the overlap instance.
+    /// </summary>
+    private static bool ValidC14Keys(JsonElement e, string? configurationId)
+    {
+        // The five keys follow each other in the order of `C14Names`, whatever else the block holds between them (R4-5).
+        if (!e.EnumerateObject().Select(property => property.Name).Where(C14Names.Contains).SequenceEqual(C14Names)) return false;
+        JsonElement zombie = e.GetProperty("zombie"), errors = e.GetProperty("member_errors"), fenced = e.GetProperty("fenced"), takeover = e.GetProperty("fence_takeover"), revoked = e.GetProperty("witness_revoked");
+        bool zombieBlock = zombie.ValueKind != JsonValueKind.Null;
+        // A block has the shape of its run's configuration: the zombie shape in C0, the other in C1.
+        if (configurationId is not null && zombieBlock != (configurationId == "C0")) return false;
+        if (!HasExactly(errors, ["subject", "witness", zombieBlock ? "zombie" : "overlap"]) || !errors.EnumerateObject().All(member => ValidMemberErrors(member.Value))) return false;
+        if (zombieBlock)
+        {
+            if (!HasExactly(zombie, ["held_at_start", "partitions", "consumed_rows", "consumed_messages"]) || !NonnegativeCount(zombie.GetProperty("held_at_start")) ||
+                !TryReadPartitions(zombie.GetProperty("partitions"), out _) || !NonnegativeCount(zombie.GetProperty("consumed_rows")) || !NonnegativeCount(zombie.GetProperty("consumed_messages"))) return false;
+            return fenced.ValueKind == JsonValueKind.Null && takeover.ValueKind == JsonValueKind.Null && revoked.ValueKind == JsonValueKind.Null;
+        }
+        if (!HasExactly(fenced, ["first", "overlap"]) || !ValidFencedInstance(fenced.GetProperty("first")) || !ValidFencedInstance(fenced.GetProperty("overlap"))) return false;
+        if (!HasExactly(takeover, ["microseconds", "unavailable_reason"])) return false;
+        JsonElement microseconds = takeover.GetProperty("microseconds"), reason = takeover.GetProperty("unavailable_reason");
+        if ((microseconds.ValueKind != JsonValueKind.Null) == (reason.ValueKind != JsonValueKind.Null)) return false;
+        if (microseconds.ValueKind != JsonValueKind.Null ? microseconds.ValueKind != JsonValueKind.Number || !microseconds.TryGetInt64(out _) :
+            reason.ValueKind != JsonValueKind.String || reason.GetString() is not ("not_fenced" or "different_nodes" or "no_reassignment")) return false;
+        // The time is unavailable as "not_fenced" exactly when the first instance has no fenced receipt.
+        if ((fenced.GetProperty("first").ValueKind == JsonValueKind.Null) != (reason.ValueKind == JsonValueKind.String && reason.GetString() == "not_fenced")) return false;
+        return ValidRevokedCounts(revoked);
+    }
+
+    private static bool ValidMemberErrors(JsonElement e)
+    {
+        if (!HasExactly(e, ["rows", "fatal_rows", "codes"]) || !NonnegativeCount(e.GetProperty("rows")) || !NonnegativeCount(e.GetProperty("fatal_rows"))) return false;
+        JsonElement codes = e.GetProperty("codes");
+        if (codes.ValueKind != JsonValueKind.Array) return false;
+        long? previous = null;
+        foreach (JsonElement code in codes.EnumerateArray())
+        {
+            if (code.ValueKind != JsonValueKind.Number || !code.TryGetInt64(out long value) || previous.HasValue && value <= previous) return false;
+            previous = value;
+        }
+        return true;
+    }
+
+    private static bool ValidFencedInstance(JsonElement e) =>
+        e.ValueKind == JsonValueKind.Null || HasExactly(e, ["error_code", "fatal_utc"]) && e.GetProperty("error_code").ValueKind == JsonValueKind.Number &&
+        e.GetProperty("error_code").TryGetInt64(out _) && e.GetProperty("fatal_utc").ValueKind == JsonValueKind.String && NullOrTimestamp(e.GetProperty("fatal_utc"));
+
+    private static bool ValidRevokedCounts(JsonElement e) => HasExactly(e, RevokedCountNames) && RevokedCountNames.All(name => NonnegativeCount(e.GetProperty(name)));
 
     private static bool ValidErrorCodes(JsonElement e)
     {
@@ -357,7 +405,7 @@ internal static partial class ConsumerEvidenceRules
         return true;
     }
 
-    internal static bool NonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long value) && value >= 0;
+    private static bool NonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out long value) && value >= 0;
 
     private static bool ValidCommitCoverage(JsonElement e)
     {
@@ -367,7 +415,7 @@ internal static partial class ConsumerEvidenceRules
         return uncovered!.All(partition => qualifying!.Contains(partition));
     }
 
-    internal static bool TryReadPartitions(JsonElement element, out int[]? partitions)
+    private static bool TryReadPartitions(JsonElement element, out int[]? partitions)
     {
         partitions = null;
         if (element.ValueKind != JsonValueKind.Array) return false;
@@ -415,7 +463,7 @@ internal static partial class ConsumerEvidenceRules
         return true;
     }
 
-    internal static bool NullOrTimestamp(JsonElement e) =>
+    private static bool NullOrTimestamp(JsonElement e) =>
         e.ValueKind == JsonValueKind.Null || e.ValueKind == JsonValueKind.String && TimestampRegex().IsMatch(e.GetString()!);
 
     /// <summary>True when the object has exactly the named properties, once each.</summary>
