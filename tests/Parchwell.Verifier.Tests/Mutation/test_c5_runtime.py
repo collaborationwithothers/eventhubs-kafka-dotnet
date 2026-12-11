@@ -5467,7 +5467,11 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
         for path, changed in variants.items():
             with self.subTest(path=path):
                 self.assertNotEqual(changed, runtime.blob(self.head, path))
-                head = self.changed_head({path: changed})
+                edits = {path: changed}
+                if path == runtime.COMPANION_WORKFLOW:
+                    # The second companion must equal the first except its name and rows (issue 875), so it takes the same edit.
+                    edits[runtime.COMPANION2_WORKFLOW] = runtime.blob(self.head, runtime.COMPANION2_WORKFLOW) + b'# c5_campaign\n'
+                head = self.changed_head(edits)
                 with runner_at(head) if path == runner else contextlib.nullcontext():
                     inputs, _ = runtime.input_maps(head)
                     self.assertEqual(runtime.digest(runtime.blob(head, validator)), inputs[validator])
