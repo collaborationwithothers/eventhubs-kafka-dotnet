@@ -305,9 +305,19 @@ class SecondCompanionSupportTests(unittest.TestCase):
             self.assertFalse(profile_module.raw_unchanged('unpinned', 'x', 'y'))
             self.assertTrue(profile_module.raw_unchanged('unpinned', 'x', 'x'))
 
-    def test_input_maps_of_the_head_equal_the_base_maps_while_the_second_companion_is_absent(self):
-        head, base = (profile_module.input_maps(ref) for ref in ('HEAD', self.BASE))
-        self.assertEqual(base, head)
+    def head_without_second_companion(self):
+        """The committed tree has a second companion workflow since issue 846; this head is that tree without it."""
+        return synthetic_commit('HEAD', 'HEAD', {profile_module.COMPANION2_WORKFLOW: None})
+
+    def test_input_maps_record_the_second_companion_only_while_it_is_present(self):
+        head, without = (profile_module.input_maps(ref) for ref in ('HEAD', self.head_without_second_companion()))
+        self.assertIn(profile_module.COMPANION2_WORKFLOW, head[0])
+        self.assertNotIn(profile_module.COMPANION2_WORKFLOW, without[0])
+        self.assertEqual(without, ({key: value for key, value in head[0].items() if key != profile_module.COMPANION2_WORKFLOW}, head[1]))
+        # The base of issue 875 has no second companion: its maps are read with its own runner.
+        with runner_at(self.BASE):
+            base = profile_module.input_maps(self.BASE)
+        self.assertNotIn(profile_module.COMPANION2_WORKFLOW, base[0])
         qualification = 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
         self.assertEqual(profile_module.blob(self.BASE, qualification), (ROOT / qualification).read_bytes())
 
@@ -321,14 +331,15 @@ class SecondCompanionSupportTests(unittest.TestCase):
         self.assertEqual(profile_module.digest(profile_module.execution_workflow(data)),
                          shared[profile_module.COMPANION2_WORKFLOW])
         self.assertEqual({key: value for key, value in shared.items() if key != profile_module.COMPANION2_WORKFLOW},
-                         profile_module.input_maps('HEAD')[0])
+                         profile_module.input_maps(self.head_without_second_companion())[0])
 
     def test_workflow_layout_boundary_of_the_second_companion_limit(self):
         for count, valid in ((255, True), (256, True), (257, False)):
             with self.subTest(count=count):
                 head = self.head_with_second_companion(self.second(tuple(f'zz{i}' for i in range(count))))
                 if valid:
-                    self.assertEqual(count, len(profile_module.workflow_layout(head, True)) - len(profile_module.workflow_layout('HEAD', True)))
+                    self.assertEqual(count, len(profile_module.workflow_layout(head, True))
+                                     - len(profile_module.workflow_layout(self.head_without_second_companion(), True)))
                 else:
                     with self.assertRaisesRegex(ValueError, 'overlapping or oversized C5 campaign matrices'):
                         profile_module.workflow_layout(head, True)
@@ -2621,7 +2632,7 @@ class FullSuiteQualificationTests(unittest.TestCase):
 
 
 def synthetic_commit(source, parent, replacements):
-    """Create an unreferenced commit with the supplied tree edits and parent."""
+    """Create an unreferenced commit with the supplied tree edits and parent. A value of None removes the path."""
     def git(*args, env=None, data=None):
         return subprocess.run(['git', *args], cwd=ROOT, check=True, capture_output=True, env=env,
                               input=data).stdout.decode().strip()
@@ -2631,6 +2642,9 @@ def synthetic_commit(source, parent, replacements):
         env = {**os.environ, **identity, 'GIT_INDEX_FILE': str(Path(directory) / 'index')}
         git('read-tree', source, env=env)
         for path, data in replacements.items():
+            if data is None:
+                git('update-index', '--force-remove', path, env=env)
+                continue
             git('update-index', '--add', '--cacheinfo', f"100644,{git('hash-object', '-w', '--stdin', data=data)},{path}", env=env)
         tree = git('write-tree', env=env)
     return git('-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', parent, '-m', 'synthetic head for a checker test',
@@ -2644,7 +2658,9 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
     def environment(self, validator=None, runner=None, companion=lambda text: text, coordinator=lambda text: text):
         validator = self.VALIDATOR if validator is None else validator
         names = runtime.files('HEAD') | {runtime.COMPANION_WORKFLOW, runtime.CAMPAIGN_VALIDATOR}
-        real_runner = Path(runtime.workflow.__file__).read_bytes()
+        # The reviewed runner of the validator rules is the one at C07_S; the committed runner is the C14 one, which is
+        # not a reviewed runner until its pin is set (3D.7 K3).
+        real_runner = runtime.blob(runtime.C07_S, runtime.RUNNER)
         cache = {}
 
         def blob(ref, path):
@@ -2698,7 +2714,12 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
             self.assertEqual(runtime.C04_RUNNER_EXECUTION_SHA256,
                              runtime.digest(runtime.execution_runner(runtime.blob(runtime.C04_S, runtime.RUNNER))))
         if runtime.C07_RUNNER_EXECUTION_SHA256:
-            self.assertEqual(runtime.C07_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
+            self.assertEqual(runtime.C07_RUNNER_EXECUTION_SHA256,
+                             runtime.digest(runtime.execution_runner(runtime.blob(runtime.C07_S, runtime.RUNNER))))
+        if runtime.C14_RUNNER_EXECUTION_SHA256:
+            self.assertEqual(runtime.C14_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
+        elif runtime.C07_RUNNER_EXECUTION_SHA256:
+            pass
         elif runtime.C02_RUNNER_EXECUTION_SHA256:
             self.assertEqual(runtime.C02_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         elif runtime.C04_RUNNER_EXECUTION_SHA256:
@@ -2741,6 +2762,7 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
         self.assertEqual(('qualified', []), (result['status'], result['reasons']))
 
     def test_check_rejects_a_validator_that_is_not_the_reviewed_one(self):
+        self.enterContext(runner_at(self.BASE))
         real = (ROOT / runtime.CAMPAIGN_VALIDATOR).read_bytes()
         companion = runtime.blob(self.BASE, runtime.COMPANION_WORKFLOW) + b'# c5_campaign\n'
         cases = {'one byte off the pin': {runtime.CAMPAIGN_VALIDATOR: real + b'#'},
@@ -2765,7 +2787,7 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
         off = self.VALIDATOR + b'#'
         cases = {
             'validator one byte off the pin': {'validator': off},
-            'runner changed by one line': {'runner': Path(runtime.workflow.__file__).read_bytes() + b'\n#\n'},
+            'runner changed by one line': {'runner': runtime.blob(runtime.C07_S, runtime.RUNNER) + b'\n#\n'},
             'companion workflow mentions the validator': {'companion': lambda text: text + '# c5_campaign\n'},
             'coordinator job mentions the validator': {'coordinator': lambda text: text.replace(
                 '\n  aggregate:\n', '\n    # c5_campaign\n\n  aggregate:\n', 1)},
@@ -4534,10 +4556,12 @@ class ObservedTailLedgerTests(unittest.TestCase):
         cls.head = '64075129a9885956b4ae097f923c2990fd4d3907'
         cls.ledger = runtime.strict_json(runtime.blob(cls.head, runtime.HISTORICAL_QUALIFICATION_PATH))
         cls.prior = runtime.strict_json(runtime.blob(runtime.OBSERVED_TAIL_PRIOR, runtime.HISTORICAL_QUALIFICATION_PATH))
-        cls.shared, cls.targets = runtime.input_maps(cls.head)
-        cls.source = {path: runtime.blob(cls.head, 'src/Parchwell.Verifier/' + path) for path in cls.targets}
-        cls.matrix = runtime.workflow_layout(cls.head, paired=True)
-        cls.changed = runtime.observed_tail_changes(cls.head)
+        # The snapshot predates the C14 target, so its maps are read with the runner of the snapshot.
+        with runner_at(cls.head):
+            cls.shared, cls.targets = runtime.input_maps(cls.head)
+            cls.source = {path: runtime.blob(cls.head, 'src/Parchwell.Verifier/' + path) for path in cls.targets}
+            cls.matrix = runtime.workflow_layout(cls.head, paired=True)
+            cls.changed = runtime.observed_tail_changes(cls.head)
         cls.target = 'Judge/PhaseCandidateCodec.cs'
         cls.retained = 'phase-candidate-codec-p10'
         cls.fresh = 'phase-candidate-codec-p3'
@@ -5143,7 +5167,7 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
             _, actual = runtime.runner_literals(runtime.blob(runtime.C04_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
             self.assertEqual(runtime.historical_c04_runner(), actual)
         if runtime.C07_RUNNER_EXECUTION_SHA256:
-            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
+            _, actual = runtime.runner_literals(runtime.blob(runtime.C07_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
             self.assertEqual(runtime.historical_c07_runner(), actual)
         elif runtime.C02_RUNNER_EXECUTION_SHA256:
             _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
@@ -5172,7 +5196,7 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
                     runtime.runner_literals(changed)
 
     def test_consumer_runner_preserves_reviewed_validator_mapping(self):
-        for ref in (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, 'HEAD'):
+        for ref in (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, runtime.C07_S):
             with self.subTest(ref=ref):
                 tables, _ = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER), c07=True)
                 inputs, _ = runtime.input_maps(ref, tables['TARGETS'])
@@ -7614,17 +7638,17 @@ class SyntheticC07SourceTests(unittest.TestCase):
                     self.assertIsNone(runtime.c07_measurement_layout(source))
 
     def test_the_committed_layout_adds_41_names_to_the_names_at_c02_s(self):
-        """The real runner at HEAD against the real runner at C02_S: names, rows, limit and tables."""
+        """The real runner at C07_S against the real runner at C02_S: names, rows, limit and tables."""
         old, new = (runtime.runner_literals(runtime.blob(ref, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[0]
-                    for ref in (runtime.C02_S, 'HEAD'))
+                    for ref in (runtime.C02_S, runtime.C07_S))
         module = runtime.workflow
         before = module.build_parts(old['TARGETS'], old['PRIMARY_CUTS'])
         after = module.build_parts(new['TARGETS'], new['PRIMARY_CUTS'])
         self.assertTrue(set(before) <= set(after) or True)
         old_names = set(runtime.workflow_matrix(runtime.blob(runtime.C02_S, runtime.COMPANION_WORKFLOW))) | set(
             runtime.workflow_matrix(runtime.blob(runtime.C02_S, runtime.WORKFLOW)))
-        new_names = set(runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))) | set(
-            runtime.workflow_matrix(runtime.blob('HEAD', runtime.WORKFLOW)))
+        new_names = set(runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.COMPANION_WORKFLOW))) | set(
+            runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.WORKFLOW)))
         added = new_names - old_names
         self.assertTrue(old_names <= new_names)
         self.assertEqual(41, len(added))
@@ -7632,12 +7656,12 @@ class SyntheticC07SourceTests(unittest.TestCase):
         self.assertEqual({*(f'consumer-judgement-p{n}' for n in range(32, 54)), *(f'consumer-phase-evidence-p{n}' for n in range(24, 41)),
                           'consumer-phase-evidence-p1-c', 'consumer-phase-evidence-p2-c'}, added)
         self.assertEqual(206 + len(added), runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
-        self.assertEqual(len(runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))),
+        self.assertEqual(len(runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.COMPANION_WORKFLOW))),
                          runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
         self.assertEqual(178, runtime.CAMPAIGN_LIMITS[runtime.WORKFLOW])
         self.assertEqual((53, 40), (new['TARGETS']['consumer-judgement'][1], new['TARGETS']['consumer-phase-evidence'][1]))
         self.assertTrue(runtime.c07_tables_admitted(
-            old, new, runtime.blob('HEAD', runtime.C04_PHASE_EVIDENCE_PATH), runtime.blob('HEAD', runtime.C02_JUDGEMENT_PATH)))
+            old, new, runtime.blob(runtime.C07_S, runtime.C04_PHASE_EVIDENCE_PATH), runtime.blob(runtime.C07_S, runtime.C02_JUDGEMENT_PATH)))
 
     # V20
     def test_a_missing_receipt_is_rejected(self):
@@ -7707,8 +7731,8 @@ class C07CutAndCohortRuleTests(unittest.TestCase):
         cls.prior = runtime.blob(runtime.C02_S, runtime.RUNNER)
         cls.prior_target = runtime.blob(runtime.C02_S, cls.PE)
         cls.old = runtime.runner_literals(cls.prior, mask_names=masks)[0]
-        cls.target = runtime.blob('HEAD', cls.PE)
-        cls.judgement = runtime.blob('HEAD', cls.JUDGEMENT)
+        cls.target = runtime.blob(runtime.C07_S, cls.PE)
+        cls.judgement = runtime.blob(runtime.C07_S, cls.JUDGEMENT)
         cls.base = c02_with_cohorts(cls.prior, runtime.digest(cls.target), cls.INVENTORY)
 
     # V23 (K3.3)
@@ -7889,9 +7913,9 @@ class C07CutAndCohortRuleTests(unittest.TestCase):
                 runtime.runner_literals(runner)
             self.assertEqual(['7991', '7998', '8003'], list(runtime.runner_literals(runner, c07=True)[0][self.L1]['bootstrap']))
         # The committed runner owns three physical cohorts for -p1 and -p2 and two for -p3, and only while the pins are set.
-        head = runtime.blob('HEAD', runtime.RUNNER)
-        matrix = {**runtime.workflow_matrix(runtime.blob('HEAD', runtime.WORKFLOW)),
-                  **runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))}
+        head = runtime.blob(runtime.C07_S, runtime.RUNNER)
+        matrix = {**runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.WORKFLOW)),
+                  **runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.COMPANION_WORKFLOW))}
         declarations = runtime.runner_literals(head, c07=True)[0]
         owners = runtime.committed_physical_owners(declarations, matrix)
         self.assertEqual({f'{o}-{s}' for o in (self.P1, self.P2) for s in 'abc'},
@@ -7910,7 +7934,7 @@ class C07CutAndCohortRuleTests(unittest.TestCase):
                 self.assertIn(f'{self.P1}-b', owners)
 
     def test_the_committed_pins_name_the_committed_cohorts(self):
-        head = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), c07=True)[0]
+        head = runtime.runner_literals(runtime.blob(runtime.C07_S, runtime.RUNNER), c07=True)[0]
         for literal, owner in runtime.C07_COHORT_LITERAL_OWNERS.items():
             low, high = runtime.C07_COHORT_RANGES[owner]
             middle, last = runtime.C07_COHORT_PINS[owner]
