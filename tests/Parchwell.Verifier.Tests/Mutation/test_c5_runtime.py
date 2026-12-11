@@ -8387,7 +8387,7 @@ class SyntheticC14SourceTests(SyntheticC07SourceTests):
     def test_a_second_companion_outside_the_c14_rule_is_not_a_c14_layout(self):
         with self.running(constants=False):
             self.assertIsNone(runtime.c14_measurement_layout(self.c14))
-            # R4-8: under the C07 rule the second companion, a non-renewable input, is no layout either.
+            # The C07 layout check already ends at its runner check for this head, so this line does not isolate the second companion.
             self.assertIsNone(runtime.c07_measurement_layout(self.c14))
 
     # 3D.7 K3.3: the mutate list gains exactly the new target

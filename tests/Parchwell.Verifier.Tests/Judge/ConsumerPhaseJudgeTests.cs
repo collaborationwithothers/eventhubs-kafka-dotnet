@@ -1232,6 +1232,20 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.Equal(errors, Text(second["consumer"]!["member_errors"]));
     }
 
+    // Decision 7627134722 point 1: a whole, valid block of the other configuration's shape fails only the handler's shape check against its ConfigurationId.
+    [Theory]
+    [InlineData("C0", "C1")]
+    [InlineData("C1", "C0")]
+    public async Task Given_WholeValidC14BlockOfTheOtherConfigurationsShape_When_Judged_Then_J3FailsForThatSlot(string phase, string shape)
+    {
+        bool passes = await C14SlotPasses(phase, block =>
+        {
+            JsonObject other = C14Block(2, shape);
+            foreach (string name in C14KeyNames) block[name] = other[name]?.DeepClone();
+        });
+        Assert.False(passes);
+    }
+
     [Theory]
     [InlineData("C0", "missing_zombie")]
     [InlineData("C0", "missing_member_errors")]
