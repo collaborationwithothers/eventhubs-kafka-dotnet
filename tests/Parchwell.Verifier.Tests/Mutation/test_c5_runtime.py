@@ -2667,7 +2667,9 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
     def setUpClass(cls):
         # The reviewed runner of the validator rules is the one at C07_S; the committed runner is the C14 one, which is
         # not a reviewed runner until its pin is set (3D.7 K3). Read once, before any case patches `blob`.
-        cls.REVIEWED_RUNNER = runtime.blob(runtime.C07_S, runtime.RUNNER)
+        # Once the C14 runner pin is set (M6) the committed runner is the reviewed one again, as at the base commit.
+        cls.REVIEWED_RUNNER = (Path(runtime.workflow.__file__).read_bytes() if runtime.C14_RUNNER_EXECUTION_SHA256
+                               else runtime.blob(runtime.C07_S, runtime.RUNNER))
 
     def environment(self, validator=None, runner=None, companion=lambda text: text, coordinator=lambda text: text):
         validator = self.VALIDATOR if validator is None else validator
@@ -2731,7 +2733,11 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
         if runtime.C14_RUNNER_EXECUTION_SHA256:
             self.assertEqual(runtime.C14_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         elif runtime.C07_RUNNER_EXECUTION_SHA256:
-            pass
+            # Until the C14 pin is set (M6) the committed runner is the C14 runner, which no pin names yet. Its admission after the
+            # C07 runner is asserted by test_the_runner_of_the_commit_under_test_is_admitted_after_the_c07_runner; the equality
+            # above takes over once C14_RUNNER_EXECUTION_SHA256 is set.
+            self.assertIn('consumer-c14', runtime.workflow.TARGETS)
+            self.assertNotEqual(runtime.C07_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         elif runtime.C02_RUNNER_EXECUTION_SHA256:
             self.assertEqual(runtime.C02_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         elif runtime.C04_RUNNER_EXECUTION_SHA256:
@@ -5208,7 +5214,9 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
                     runtime.runner_literals(changed)
 
     def test_consumer_runner_preserves_reviewed_validator_mapping(self):
-        for ref in (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, runtime.C07_S):
+        # The committed runner is a reviewed runner of the validator rules once the C14 pin is set (M6), so HEAD joins then.
+        refs = (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, runtime.C07_S, *(('HEAD',) if runtime.C14_RUNNER_EXECUTION_SHA256 else ()))
+        for ref in refs:
             with self.subTest(ref=ref):
                 tables, _ = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER), c07=True)
                 inputs, _ = runtime.input_maps(ref, tables['TARGETS'])

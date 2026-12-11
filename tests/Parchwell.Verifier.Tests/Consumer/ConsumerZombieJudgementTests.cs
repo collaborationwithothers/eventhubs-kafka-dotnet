@@ -145,6 +145,15 @@ public sealed class ConsumerZombieJudgementTests
         Assert.False(C14Judgement.ZombieClass([F.Member("witness", Baseline(), [], [])], F.Read())(0, 100));
 
     [Fact]
+    public void Given_ZombieConsumedRowsOnANonZombieMember_When_Classified_Then_NothingIsInTheClass()
+    {
+        // The class is the zombie's alone: rows of the same kind, partition and offset on the witness or a subject are not in it, whatever the observed group offset is.
+        ConsumerMember witness = F.WithRows(F.Member("witness", Baseline(), [], []), [F.Assigned("witness", 0, []), Consumed("witness", 4, 3)]);
+        var read = new ConsumerOffsetRead("success", [3], F.Time, F.Time, 0, [new ConsumerObservedOffset(3, 12, 0)]);
+        Assert.False(C14Judgement.ZombieClass([witness], read)(3, 4));
+    }
+
+    [Fact]
     public void Given_MessageWithNoZombieRowAndNoProcessedRow_When_Judged_Then_ItIsNeverProcessed()
     {
         JsonElement block = Judge(Build(zombie: [F.Assigned("zombie", 0, [0]), .. Enumerable.Range(100, 9).Select(o => Consumed("zombie", o)), F.Commit("zombie", 110)]));

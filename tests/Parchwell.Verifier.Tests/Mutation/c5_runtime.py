@@ -3799,7 +3799,7 @@ C14_RECEIPTS = None
 C14_PROVIDER_INVENTORY_SHA256 = None
 C14_RUNNER_EXECUTION_SHA256 = None
 C14_COHORT_INVENTORY_SHA256 = None
-C14_RUNNER_CITATIONS = ('items/846/plan-c14-run.md', 'issues/846#issuecomment-7580778876')
+C14_RUNNER_CITATIONS = ('items/846/plan-c14-run.md', 'issues/846#issuecomment-7599444627')
 # The target that c14-verifier adds (plan 3D.6 M1), its runner key and its path at a source.
 C14_TARGET_KEY = 'consumer-c14'
 C14_TARGET_PATH = 'VerifyRun/Consumer/Judgement/C14Judgement.cs'
