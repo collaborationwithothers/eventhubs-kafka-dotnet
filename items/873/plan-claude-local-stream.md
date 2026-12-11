@@ -1,6 +1,12 @@
 # Contract-grade plan: claude-local-stream (issue #873)
 
-Revision 1.
+Revision 2. Changes since Revision 1, from [plan check 7618177410](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7618177410):
+- Finding 1: the analyzer reads a dotted key as flat or nested (C5 "Key lookup"), so it no longer depends on Braintrust's storage of dotted keys; the collector also copies `prompt.id` to `factory_prompt_id`. Deployment assumptions 3 to 5 are added (undotted metadata storage; `agent_id` and real agent names; `index.jsonl` fields), and open question 2 now names all five.
+- Finding 2: requirements and tests L12 to L18 (request and spool limits, idle exit, health nonce, `ensure` reasons, `drain` exit) and R7 to R9 (session ID format, paths, response cap) are added; `project_unverified` is a `status` reason, not an `ensure` reason.
+- Finding 3: merging the system prompt and start-up documents into one part is now open question 3; the tie rule covers raw ranks 1 to 4, is strict below the margin, and has boundary tests.
+- Finding 4: C4 also rewrites the first sentence of "Routine factory use" paragraph 1 and states the status rule for a streamed session.
+- Finding 5: Scope names the evidence file of the deferred evidence pull request.
+- Non-blocking and P2: the reading list adds `scripts/build-file-gate.py` and `.github/workflows/docs-advisory.yml`; the cloud hook test row covers PRs 2 and 3 (the `apply in implementation` P2, applied here); the hook timeout is 30 seconds; M10 is reworded; both splits use only main-thread and subagent requests; `--raw-dir` reading is capped; assumption 1 names the log record; question (d) adds `Lifecycle verification` and the `Codex review gate`.
 
 This plan streams local Claude Code sessions of this repository to Braintrust with full content, masked on the machine by gitleaks before anything leaves it. Pull request 1 adds the masking step and its rules. Pull request 2 adds a loopback collector that receives Claude Code's own OpenTelemetry (OTel) events, keeps only this repository's sessions, masks them and forwards them, plus the setup runbook. Pull request 3 adds a read-back analyzer that separates subagents, checks field drift, rebuilds the context split and writes an aggregate evidence file. One measured session after merge shows the five done checks of decision 7617694530 point 7.
 
@@ -36,6 +42,8 @@ Files allowed to change:
 | 3 | `scripts/tests/test_analyze_claude_local_usage.py` | new: analyzer tests |
 | 3 | `docs/operations/factory-braintrust.md` | one paragraph appended to the section pull request 2 adds (C4) |
 
+The deferred evidence pull request (`Deferred work` item 1) may add exactly one file, `docs/operations/usage/claude-local/<recorded_on>-<first 12 hex of session_sha256>.json`, and nothing else.
+
 Paths that must not change: `.claude/hooks/factory-telemetry.py` and its test (the cloud route stays metadata-only until #879, decision 7617694530 point 1); `scripts/publish-session-usage.py`, `scripts/session-usage.py`, `scripts/analyze-claude-cloud-usage.py` (reused read-only by `runpy`, as `scripts/analyze-claude-cloud-usage.py` line 19 already reuses the publisher); `.github/workflows/`; `results/`; `AGENTS.md`; `CLAUDE.md`; every other file.
 
 Out of scope: Codex CLI, Antigravity and Claude Code cloud full content (#879); traces (decision 7617694530 point 6 sets events); retiring the manual publisher; a CI step for the new tests (see `Deferred work`).
@@ -63,12 +71,12 @@ Out of scope: Codex CLI, Antigravity and Claude Code cloud full content (#879); 
 ### C2. Collector wire contract (pull request 2)
 
 - **Listener.** `127.0.0.1:4318`, OTLP over HTTP with JSON (`/v1/logs` only). `/v1/traces` and `/v1/metrics` answer 404. `GET /health` with header `X-Factory-Local-Capture: <nonce>` answers the collector's PID and nonce, as the cloud receiver does (`.claude/hooks/factory-telemetry.py` `Receiver.do_GET`).
-- **Repository filter.** A log record is kept only when its attribute `vcs.repository.url.full` equals `https://github.com/collaborationwithothers/eventhubs-kafka-dotnet`. Every other record is dropped before masking and counted in `dropped_foreign_records`. This keeps other repositories' sessions, which the same user settings also export, off the network.
+- **Repository filter.** A log record is kept only when its own record attribute (not a resource attribute) `vcs.repository.url.full` equals `https://github.com/collaborationwithothers/eventhubs-kafka-dotnet`. Every other record is dropped before masking and counted in `dropped_foreign_records`. This keeps other repositories' sessions, which the same user settings also export, off the network.
 - **Masked fields.** Every string value in a kept record is masked under C1: attribute `stringValue`s, strings inside `arrayValue` and `kvlistValue`, the record `body`, and resource attributes. Only these attribute keys are never masked: `session.id`, `ccr.session.id`, `prompt.id`, `agent_id`, `parent_agent_id`, `request_id`, `client_request_id`, `tool_use_id`, `message.uuid`, `message.id`, `request_body_id`, `user.id`, `organization.id`, `workflow.run_id`, `event.name`, `event.timestamp`. Numeric, boolean, `traceId` and `spanId` values are never touched.
-- **Added attributes.** On every forwarded record the collector appends string attributes with undotted keys, copying values already present: `factory_route` = `claude-code-local`; `factory_session_id` = `session.id`; `factory_event` = `event.name`; `factory_agent_id` = `agent_id` when present; `factory_agent_name` = `agent.name` when present (after masking). Braintrust stores log record attributes under `metadata` (Braintrust "OpenTelemetry attributes and events", "Log records"), so the analyzer reads `metadata.factory_session_id` and never depends on how a dotted key is stored.
+- **Added attributes.** On every forwarded record the collector appends string attributes with undotted keys, copying values already present: `factory_route` = `claude-code-local`; `factory_session_id` = `session.id`; `factory_event` = `event.name`; `factory_agent_id` = `agent_id` when present; `factory_agent_name` = `agent.name` when present (after masking); `factory_prompt_id` = `prompt.id` when present. Braintrust stores log record attributes under `metadata` (Braintrust "OpenTelemetry attributes and events", "Log records"), so the analyzer selects rows by `metadata.factory_session_id`. Where the analyzer also reads a dotted key, it uses C5 "Key lookup".
 - **Forward.** Masked batches are spooled owner-only under `~/.cache/factory-claude-local-capture/` and posted to `https://api-eu.braintrust.dev/otel/v1/logs` with `Content-Type: application/json`, `Authorization: Bearer <api_key>` and `x-bt-parent: project_id:<project_id>`, with redirects refused, as the cloud forwarder does (`.claude/hooks/factory-telemetry.py` `forward`). Before the first post the collector checks the project's ID, the name `factory-telemetry-pilot` and no deletion timestamp, as the publisher does.
 - **Credentials.** The connection file is the existing publisher connection file (`docs/operations/factory-braintrust.md` line 35: owner-only JSON with exactly `api_url`, `project_id`, `api_key`, outside the repository and every worktree), read through `scripts/publish-session-usage.py` `connection()`. Its absolute path comes from `FACTORY_TELEMETRY_CONNECTION_FILE`. The key is never placed in an environment variable or a header that Claude Code sends.
-- **Limits.** Request body at most 8 MiB after gzip expansion; spool at most 200 MiB; the collector exits after 3600 seconds with no request and no pending batch.
+- **Limits.** A request body over 8 MiB, before or after gzip expansion, gets HTTP 413 and nothing is spooled. When the spool holds 200 MiB, a request gets HTTP 507, nothing is spooled, and `status` becomes `incomplete`. The collector exits after 3600 seconds with no request and no pending batch. `GET /health` without the nonce, or with a wrong one, gets 404.
 
 ### C3. Collector CLI and hook (pull request 2)
 
@@ -76,16 +84,16 @@ Out of scope: Codex CLI, Antigravity and Claude Code cloud full content (#879); 
 
 | Command | Behaviour | Output and exit |
 |---|---|---|
-| `ensure` | Does nothing unless `FACTORY_TELEMETRY_LOCAL=1` and `CLAUDE_CODE_REMOTE` is not `true`. Runs the masker `self-test`, then starts the detached server and forwarder when no healthy collector of its own answers. | Silent, exit 0; on failure one stderr line `Factory local capture: <reason>`, exit 1 |
+| `ensure` | Does nothing unless `FACTORY_TELEMETRY_LOCAL=1` and `CLAUDE_CODE_REMOTE` is not `true`. Checks `FACTORY_TELEMETRY_CONNECTION_FILE` through the publisher's `connection()`, runs the masker `self-test`, then starts the detached server and forwarder when no healthy collector of its own answers, and waits at most 4 seconds for its health answer. It does not wait for the project check. | Silent, exit 0; on failure one stderr line `Factory local capture: <reason>`, exit 1 |
 | `serve` | Internal: the listener and forwarder. | none |
 | `status` | Reports local state. | JSON with exactly `status` (`ready`, `stopped` or `incomplete`), `listener_ready`, `project_verified`, `masking_ready`, `gitleaks_version`, `pending_batches`, `forwarded_batches`, `dropped_foreign_records`, `mask_failed_batches`, `rejected_batches`; exit 0 only for `ready` |
 | `sessions` | Lists sessions seen, for the operator's private use. | JSON list of `session_id`, `first_seen`, `last_seen`, `records`; exit 0 |
 | `drain` | Stops accepting, forwards every pending batch, stops. | `status` JSON; exit 0 only with `pending_batches` 0 and `mask_failed_batches` 0 |
 | `plant --out ABSOLUTE` | Writes an owner-only JSON file of five freshly generated fakes (A1) and prints the prompt text that carries them. | exit 0; exit 2 if the path is relative or inside a worktree |
 
-Reasons: `not_opted_in`, `invalid_config`, `masking_unavailable`, `listener_unavailable`, `project_unverified`, `foreign_listener`.
+`ensure` reasons: `invalid_config` (the connection file variable is unset, relative, or fails `connection()`), `masking_unavailable`, `listener_unavailable` (no health answer within 4 seconds), `foreign_listener` (port 4318 answers without this collector's nonce). `status` is `incomplete` when `project_verified` is false, the spool is full, or `mask_failed_batches` or `rejected_batches` is above 0; `stopped` when no collector answers.
 
-`.claude/settings.json` gains, under `SessionStart` with matcher `startup|resume`, the command `python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/factory-telemetry-local.py" ensure` with timeout 15. The hook only starts the collector. Switching Claude Code's export on is per machine, because Claude Code ignores OTel exporter variables in a repository's `.claude/settings.json` and `.claude/settings.local.json` (Claude Code "Monitoring", "Administrator configuration").
+`.claude/settings.json` gains, under `SessionStart` with matcher `startup|resume`, the command `python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/factory-telemetry-local.py" ensure` with timeout 30, above the masker's 20-second gitleaks timeout. The hook only starts the collector. Switching Claude Code's export on is per machine, because Claude Code ignores OTel exporter variables in a repository's `.claude/settings.json` and `.claude/settings.local.json` (Claude Code "Monitoring", "Administrator configuration").
 
 ### C4. Runbook text (pull requests 2 and 3)
 
@@ -117,7 +125,9 @@ Pull request 2 adds the section `## Stream a local Claude Code session` after `#
 6. The raw-body measurement: start one session from a terminal with `OTEL_LOG_RAW_API_BODIES=file:<absolute owner-only directory outside every worktree>`, never in `~/.claude/settings.json`; the bodies stay on disk unmasked and are never uploaded; delete the directory after the evidence file is written.
 7. `status`, `sessions` and `drain` usage.
 
-Pull request 2 also edits "Routine factory use": in paragraph 1 (line 9) the sentence "Do not publish native identifiers, private paths, credentials, prompt text or personal data." becomes "For the Claude Cloud route and the closed-session publisher, do not publish native identifiers, private paths, credentials, prompt text or personal data. The local Claude Code stream carries full content, masked on the machine as [Stream a local Claude Code session](#stream-a-local-claude-code-session) states." In paragraph 5 (line 23) "For a closed local Claude Code, Codex or Antigravity task" becomes "For a closed local Codex or Antigravity task, or a local Claude Code task that was not streamed".
+The section also states the status rule for a streamed session: `verified` needs `drain` exit 0 and an analyzer packet with `status` `observed` and `field_check` `passed`; `incomplete` is any other result after `ensure` succeeded; `unavailable` is `ensure` failing or the machine not set up.
+
+Pull request 2 also edits "Routine factory use". In paragraph 1 (line 9) the first sentence becomes "For a real factory task, select the existing capture route before work on Claude Cloud, stream a local Claude Code session as [Stream a local Claude Code session](#stream-a-local-claude-code-session) states, or publish the closed native record after work on local Codex or Antigravity, or on a local Claude Code session that was not streamed." The sentence "Do not publish native identifiers, private paths, credentials, prompt text or personal data." becomes "For the Claude Cloud route and the closed-session publisher, do not publish native identifiers, private paths, credentials, prompt text or personal data. The local Claude Code stream carries full content, masked on the machine as [Stream a local Claude Code session](#stream-a-local-claude-code-session) states." In paragraph 5 (line 23) "For a closed local Claude Code, Codex or Antigravity task" becomes "For a closed local Codex or Antigravity task, or a local Claude Code task that was not streamed".
 
 Pull request 3 appends one paragraph to that section: the analyzer command of C5, its exit codes, and that the evidence file goes under `docs/operations/usage/claude-local/` through a pull request.
 
@@ -125,19 +135,21 @@ Pull request 3 appends one paragraph to that section: the analyzer command of C5
 
 `python3 scripts/analyze-claude-local-usage.py --session-id ID --connection-file ABSOLUTE [--planted ABSOLUTE] [--raw-dir ABSOLUTE]`
 
-- **Read.** Checks the project through `scripts/analyze-claude-cloud-usage.py` `check_project` (reused by `runpy`), then reads `SELECT id,span_attributes,input,output,metadata,metrics FROM project_logs('<project_id>') WHERE metadata.factory_session_id='<ID>'` through `POST /btql`, 20 rows per page, at most 100 pages, each response at most 8 MiB, cursors handled by the reused `next_cursor`. Only rows with `metadata.factory_route` = `claude-code-local` count.
+- **Input checks.** `--session-id` must match `[A-Za-z0-9-]{1,128}`; it then needs no escaping in the query. `--connection-file`, `--planted` and `--raw-dir` must be absolute and outside the repository and every worktree, checked by the publisher's `connection()` and `private_path()`. Any failure is `invalid_input`, exit 2, before any request.
+- **Key lookup.** A dotted key such as `session.id` is read from `metadata` first as the flat key `"session.id"`, then as the nested path `session` then `id`; a value found by neither is missing.
+- **Read.** Checks the project through `scripts/analyze-claude-cloud-usage.py` `check_project` (reused by `runpy`), then reads `SELECT id,span_attributes,input,output,metadata,metrics FROM project_logs('<project_id>') WHERE metadata.factory_session_id='<ID>'` through `POST /btql`, 20 rows per page, at most 100 pages, each response at most 8 MiB (a larger one is `source_error`, exit 4), cursors handled by the reused `next_cursor`. Only rows with `metadata.factory_route` = `claude-code-local` count.
 - **Packet**, printed to stdout as one JSON object with exactly these keys and nothing else: `schema` (`factory-claude-local-usage-v1`), `status` (`observed`, `invalid_input`, `insufficient_evidence`, `source_error`), `reason`, `recorded_on` (UTC date), `claude_code_version` (from `app.version`, or null), `session_sha256` (SHA-256 of the session ID), `calls` (count of `api_request` rows), `tokens` (`input`, `output`, `cache_read`, `cache_creation`), `agents` (list of `label`, `agent_sha256`, `calls`, `tokens`; `label` is `main` for rows without `factory_agent_id`, else `factory_agent_name` or `unnamed`; `agent_sha256` is null for `main`), `split_events` and `split_raw` (each a map of the five parts of R-split to a percentage with one decimal, or null), `rank_check`, `field_check`, `planted_check`. No prompt, response, tool input, path, raw identifier or credential appears in it.
 - **`field_check`**: `status` (`passed` or `failed`) and `missing` (sorted list of `<event>:<field>`). Expected fields, read from `metadata` or, for Braintrust's mapped prompt and response, from `input` or `output`:
 
   | Event (`factory_event`) | Fields every such row must carry |
   |---|---|
   | `api_request` | `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `request_id`, `query_source` |
-  | `user_prompt` | `prompt_length`, `prompt.id` |
+  | `user_prompt` | `prompt_length`, `factory_prompt_id` |
   | `tool_result` | `tool_name`, `tool_use_id`, `tool_result_size_bytes`, `success` |
   | `assistant_response` | `response_length`, `model` |
 
   `api_request`, `user_prompt` and `tool_result` must each appear at least once; an absent event is reported as `<event>:*`. `factory_agent_name` is not checked, because Claude Code omits `agent.name` when a request was not issued by a named subagent type (Claude Code "Monitoring", "Cost counter").
-- **`planted_check`**: `status` (`passed`, `failed`, `not_run`), `planted`, `masked`, `leaked`, `session_ids_intact`. With `--planted`, `leaked` counts planted values found anywhere in any returned row; `masked` counts planted values whose expected replacement (A1) appears; `session_ids_intact` is true when every row's `factory_session_id` and stored `session.id` equal the given ID. `passed` needs `leaked` 0, `masked` 5 and `session_ids_intact` true.
+- **`planted_check`**: `status` (`passed`, `failed`, `not_run`), `planted`, `masked`, `leaked`, `session_ids_intact`. With `--planted`, `leaked` counts planted values found anywhere in any returned row; `masked` counts planted values whose expected replacement (A1) appears; `session_ids_intact` is true when every row's `factory_session_id` and its `session.id`, read by "Key lookup", equal the given ID. `passed` needs `leaked` 0, `masked` 5 and `session_ids_intact` true.
 - **`rank_check`**: `status` (`passed`, `failed`, `not_run`), `events_top3`, `raw_top3`, `settled_by_raw` (list of part pairs). With `--raw-dir`, see R-split.
 - **Exit codes:** 0 observed and no check failed; 2 invalid input; 3 insufficient evidence (no rows, or pagination cap reached); 4 source error; 5 observed but a check failed. The packet prints in every case.
 
@@ -154,7 +166,7 @@ Pull request 1 (masking):
 - **M7.** WHEN it gets a well-formed fake JWT (base64url header `{"alg":"HS256","typ":"JWT"}`, a payload and a 43-character signature) THEN it becomes `[MASKED:jwt]`. This re-tests the benchmark's JWT miss that decision 7617694530 point 2 attributes to malformed fakes; a planning probe on 2026-12-11 found gitleaks 8.30.1 reports `jwt` for such a fake.
 - **M8.** WHEN gitleaks is absent, exits nonzero, times out or prints an unparsable report THEN the result is `masking_failed` and no input string is returned.
 - **M9.** WHEN the input contains `gitleaks:allow` next to a fake token THEN the token is still masked.
-- **M10.** WHEN a list of strings is masked THEN gitleaks runs once for the list, and each string is masked as it would be alone.
+- **M10.** WHEN a list of strings that share no secret is masked THEN gitleaks runs once for the list, and each string's output equals its output when masked alone. A secret found in one string is replaced in every string of the list.
 
 Pull request 2 (collector):
 
@@ -179,10 +191,11 @@ Pull request 3 (analyzer):
 - **R5.** WHEN token fields arrive as integers or decimal strings THEN both count; any other form is `source_error`, exit 4.
 - **R6.** WHEN the packet is printed THEN it holds only the C5 keys; a test asserts no row content, path or raw ID reaches it.
 - **R-split.** The five parts are `startup`, `file_reads`, `tool_output`, `assistant`, `user`.
-  - Raw split, from `--raw-dir` (`index.jsonl` rows whose `session_id` is the given ID, and their `request_file`): for each request body, `startup` is the characters of `system`, `tools` and the first message; `file_reads` the `tool_result` blocks answering a `tool_use` named `Read`; `tool_output` every other `tool_result` block; `assistant` assistant messages; `user` every other user block. Each part is the length of its JSON serialization, summed over all requests.
-  - Event split: per agent, in event order, `startup` is the first `api_request`'s `input_tokens + cache_read_tokens + cache_creation_tokens`; each later request adds the running totals of `tool_result_size_bytes / 4` for `Read` (`file_reads`) and for other tools (`tool_output`), earlier `output_tokens` (`assistant`) and later `prompt_length / 4` (`user`); each part is summed over all requests. The divisor 4 is an estimate of characters per token, used only to rank.
-  - `rank_check` passes when the three largest parts of both splits are the same parts in the same order, except that two adjacent parts whose raw shares differ by less than 3 percentage points may appear in either order; each such pair is listed in `settled_by_raw`, and the raw order stands (decision 7617694530 point 7.3). The 3-point value is open question 1.
-  - Merging the system prompt and start-up documents into `startup` is a choice of this plan: events carry no system prompt text or size, so only the raw split could separate them (Claude Code "Monitoring": the system prompt is only on spans under detailed beta tracing).
+  - Requests counted, in both splits: the main thread's requests (`query_source` `repl_main_thread`) and every request that carries an `agent_id`. Other main-session requests, such as title generation or compaction, are left out of both.
+  - Raw split, from `--raw-dir` (`index.jsonl` rows whose `session_id` is the given ID and whose `query_source` qualifies, and their `request_file`; at most 4,000 files and 2 GiB read, beyond which `rank_check` is `not_run` and the reason is `raw_cap`): for each request body, `startup` is the characters of `system`, `tools` and the first message; `file_reads` the `tool_result` blocks answering a `tool_use` named `Read`; `tool_output` every other `tool_result` block; `assistant` assistant messages; `user` every other user block. Each part is the length of its JSON serialization, summed over all requests.
+  - Event split: per agent (main thread, or one `agent_id`), in event order, `startup` is that agent's first counted `api_request`'s `input_tokens + cache_read_tokens + cache_creation_tokens`; each later request adds the running totals of `tool_result_size_bytes / 4` for `Read` (`file_reads`) and for other tools (`tool_output`), earlier `output_tokens` (`assistant`) and later `prompt_length / 4` (`user`); each part is summed over all requests. The divisor 4 is an estimate of characters per token, used only to rank.
+  - `rank_check` passes when the three largest parts of both splits are the same parts in the same order, with one exception: two parts adjacent in the raw ranking, at raw ranks 1 to 4, whose raw shares differ by strictly less than 3 percentage points may appear in either order in the event ranking, so a raw rank 3 and 4 pair within the margin may swap into and out of the top three. Each such pair is listed in `settled_by_raw`, and the raw order stands (decision 7617694530 point 7.3). The 3-point value is open question 1.
+  - Events carry no system prompt text or size, so only the raw split could separate the system prompt from start-up documents (Claude Code "Monitoring": the system prompt is only on spans under detailed beta tracing). This plan merges them into `startup`; that choice is open question 3.
 
 Acceptance criteria, shown by the measured session in `Deferred work` (decision 7617694530 point 7):
 
@@ -236,22 +249,35 @@ Tests run with `python3 -I -m unittest discover -s .claude/hooks/tests -p <file>
 | R4 | `test_pagination_cap` | a stub that always returns a cursor | `insufficient_evidence`, exit 3, 100 requests |
 | R5 | `test_token_forms` | `input_tokens` `12` and `"12"`; then `12.5` | counted twice; then `source_error`, exit 4 |
 | R6 | `test_packet_privacy` | fixture rows with content strings and a home path | packet keys equal the C5 list; no fixture content string, path or raw ID in stdout |
-| R-split | `test_split_and_rank` | a raw directory of three request bodies and matching events whose parts are startup 50, file_reads 30, tool_output 15, assistant 4, user 1 (raw shares); then raw shares 40, 38.5, 15 with events ranking the first two swapped | `rank_check` `passed`, `settled_by_raw` `[]`; then `passed` with `settled_by_raw` `[["startup","file_reads"]]`; with events ranking `tool_output` first, `failed`, exit 5 |
+| L12 | `test_request_limit` | a 9 MiB body; a gzip body expanding past 8 MiB | 413, spool empty |
+| L13 | `test_spool_full` | spool preset to 200 MiB | 507, spool unchanged, `status` `incomplete` |
+| L14 | `test_idle_exit` | idle limit patched to 1 second, no batches | server exits; `status` `stopped` |
+| L15 | `test_health_nonce` | `GET /health` with no header and with a wrong nonce | 404 both |
+| L16 | `test_ensure_reasons` | connection variable unset; relative; file failing `connection()`; server stub never healthy | exit 1 with `invalid_config`, `invalid_config`, `invalid_config`, `listener_unavailable` |
+| L17 | `test_drain_exit` | one pending batch with a stub that accepts; then one with a stub that rejects | exit 0 with `pending_batches` 0; then exit 1 with `pending_batches` 1 |
+| L18 | `test_status_incomplete` | `project_verified` false; `rejected_batches` 1 | `status` `incomplete`, exit 1 |
+| R7 | `test_session_id_format` | `abc'--`, 129 characters, empty | `invalid_input`, exit 2, no request |
+| R8 | `test_private_paths` | relative `--planted`; `--raw-dir` inside the repository | `invalid_input`, exit 2, no request |
+| R9 | `test_response_cap` | a stub page of 8 MiB plus 1 byte | `source_error`, exit 4 |
+| R10 | `test_dotted_key_lookup` | `session.id` stored flat; stored nested; absent | found; found; `session_ids_intact` false |
+| R-split | `test_split_and_rank` | a raw directory of three request bodies and matching events whose parts are startup 50, file_reads 30, tool_output 15, assistant 4, user 1 (raw shares); then raw shares 40, 38.5, 15 with events ranking the first two swapped | `rank_check` `passed`, `settled_by_raw` `[]`; then `passed` with `settled_by_raw` `[["startup","file_reads"]]`; with events ranking `tool_output` first, `failed`, exit 5; raw shares 40, 37, 12, 11 with events ranking the fourth part third, `passed` with `settled_by_raw` `[["tool_output","assistant"]]` when those are ranks 3 and 4; raw shares 40, 37.0 and events swapped at a difference of exactly 3.0, `failed`; at 2.9, `passed`; a title-generation request in the fixture changes neither split |
 
 ## Deployment assumptions
 
-1. **Claude Code local exports `vcs.repository.url.full` with the pinned value.** Documented (Claude Code "Monitoring", "Repository attributes": lowercased browser URL without `.git`, from the `origin` remote; v2.1.269 or later). The local origin is `https://github.com/collaborationwithothers/eventhubs-kafka-dotnet.git` (`git remote get-url origin`, 2026-12-11), and the installed version is 2.1.341 (`claude --version`, 2026-12-11). No offline test can show the live value; if it differs, every record is dropped and `dropped_foreign_records` shows it at the measured session's `status` check, which is that session's first step. Listed for Hari under open question 2.
+1. **Claude Code local puts `vcs.repository.url.full` with the pinned value on each event's log record attributes.** Documented (Claude Code "Monitoring", "Standard attributes": on every metric datapoint and event) (Claude Code "Monitoring", "Repository attributes": lowercased browser URL without `.git`, from the `origin` remote; v2.1.269 or later). The local origin is `https://github.com/collaborationwithothers/eventhubs-kafka-dotnet.git` (`git remote get-url origin`, 2026-12-11), and the installed version is 2.1.341 (`claude --version`, 2026-12-11). No offline test can show the live value; if it differs, every record is dropped and `dropped_foreign_records` shows it at the measured session's `status` check, which is that session's first step. Listed for Hari under open question 2.
 2. **Claude Code sends `http/json` OTLP logs to the loopback endpoint from user settings `env`.** Documented (Claude Code "Monitoring", "Administrator configuration" and "Common configuration variables"); not shown on this machine. Same disposition: open question 2.
-3. **Braintrust stores undotted log attributes at `metadata.<key>`.** Documented (Braintrust "OpenTelemetry attributes and events", "Log records"). The cloud analyzer already filters `metadata.pilot_run_id` on log rows (`scripts/analyze-claude-cloud-usage.py` `read_rows`, lines 138 to 141). Not a live fact under docs/agents/factory-planning.md "Live facts"; behaviour of a service.
+3. **Braintrust stores undotted log attributes at `metadata.<key>`, with integer values as numbers or decimal strings.** Documented for the location (Braintrust "OpenTelemetry attributes and events", "Log records"); the value form is not documented, so R5 accepts both. The cloud analyzer reads undotted keys from log rows the same way (`scripts/analyze-claude-cloud-usage.py` `read_rows`, lines 138 to 141), which is source, not proof. If storage differs, the analyzer reports `insufficient_evidence` or `field_drift` and nothing unmasked is exposed. Open question 2.
+4. **A subagent's events carry `agent_id`, and with `OTEL_LOG_TOOL_DETAILS=1` its `api_request` events carry the real `agent.name` `plan-checker`.** Documented (Claude Code "Monitoring", "Standard attributes", v2.1.310 or later; "Cost counter", real names from v2.1.273). Installed 2.1.341. Shown only by A2. Open question 2.
+5. **File-mode raw bodies write `index.jsonl` with `session_id`, `query_source` and `request_file`.** Documented (Claude Code "Monitoring", "API response body event", v2.1.274 or later). Installed 2.1.341. Shown only by A3. Open question 2.
 
-None of these was taken on an open connection or under load; all are documentation reads.
+None of these was taken on an open connection or under load; all are documentation reads, plus the local `git remote` and `claude --version` reads.
 
 ## Plan-check questions
 
 - **(a) Effort that scales with an unknown number.** Read-back pages: capped at 100 pages of 20 rows; exhaustion `insufficient_evidence`, `record the gap and continue`. The measured session: capped at two attempts (`Deferred work`). Spool size: capped at 200 MiB; beyond it the collector refuses requests and `status` is `incomplete`. No other step scales.
 - **(b) Stricter than the authorities.** The repository filter (L1) and the never-masked ID list are stricter than decision 7617694530 point 2, which masks content only; they keep other repositories' content off the network and keep IDs intact. The `--max-decode-depth 0` and `--ignore-gitleaks-allow` flags make masking predictable; the first one costs encoded-secret detection, stated as an accepted gap in C4 item 3.
 - **(c) Dependencies outside `main` and the pull requests.** gitleaks 8.x on the operator's machine (installed: 8.30.1); Claude Code 2.1.310 or later for `agent_id` and 2.1.273 or later for real agent names (installed: 2.1.341); the Braintrust project and key (existing, used by the publisher). Deployment assumptions 1 to 3.
-- **(d) Routes.** The required status check `.NET verification` in `.github/workflows/dotnet-verification.yml`: no step reads `.claude/hooks/` or the new scripts, and `scripts/docs-skip-gate.py` line 137 classifies the pull requests as not docs-only, so the full test job runs and is unaffected by Python and TOML files. `scripts/build-file-gate.py` checks project and package references only (`scripts/build-file-allowlist.txt` lines 1 to 4); none are added. The advisory `docs-advisory.yml` runs `npm run check:docs` on the runbook edits. No later verifier, mutation checker or scenario workflow depends on these files.
+- **(d) Routes.** The required status check `.NET verification` in `.github/workflows/dotnet-verification.yml`: no step reads `.claude/hooks/` or the new scripts, and `scripts/docs-skip-gate.py` line 137 classifies the pull requests as not docs-only, so the full test job runs and is unaffected by Python and TOML files. `scripts/build-file-gate.py` checks project and package references only (`scripts/build-file-allowlist.txt` lines 1 to 4); none are added. The advisory `docs-advisory.yml` runs `npm run check:docs` on the runbook edits. `Lifecycle verification` (`.github/workflows/dotnet-verification.yml`) runs no new file type these pull requests add. The `Codex review gate` waits on Codex's review, a judgement, not a route. No later verifier, mutation checker or scenario workflow depends on these files.
 
 ## Acceptance commands
 
@@ -259,7 +285,7 @@ None of these was taken on an open connection or under load; all are documentati
 |---|---|
 | `python3 -I -m unittest discover -s .claude/hooks/tests -p test_factory_telemetry_mask.py -v` | PR 1: every M test passes with gitleaks 8.30.1 |
 | `python3 -I -m unittest discover -s .claude/hooks/tests -p test_factory_telemetry_local.py -v` | PR 2: every L test passes |
-| `python3 -I -m unittest discover -s .claude/hooks/tests -p test_factory_telemetry.py -v` | PR 2: the cloud hook tests still pass unchanged |
+| `python3 -I -m unittest discover -s .claude/hooks/tests -p test_factory_telemetry.py -v` | PRs 2 and 3: the cloud hook tests still pass unchanged; they read the runbook |
 | `python3 -I -m unittest discover -s scripts/tests -p test_analyze_claude_local_usage.py -v` | PR 3: every R test passes |
 | `python3 -I -m unittest discover -s scripts/tests -p test_analyze_claude_cloud_usage.py -v` | PR 3: the cloud analyzer tests still pass unchanged |
 | `python3 -c "import json;json.load(open('.claude/settings.json'))"` | PR 2: settings parse |
@@ -303,6 +329,9 @@ section scripts/analyze-claude-cloud-usage.py lines 17-30
 section scripts/publish-session-usage.py symbol connection
 section scripts/docs-skip-gate.py lines 130-140
 section scripts/build-file-allowlist.txt lines 1-4
+section scripts/build-file-gate.py lines 1-30
+section .github/workflows/docs-advisory.yml lines 1-40
+section scripts/publish-session-usage.py symbol private_path
 section .github/CODEOWNERS lines 1-13
 section .github/workflows/dotnet-verification.yml lines 296-335
 section docs/agents/factory-planning.md heading Item lifecycle step 1: Plan and plan check
@@ -321,7 +350,8 @@ section docs/agents/factory.md lines 43-45
 ## Open questions for Hari
 
 1. **Tie margin for the rank check.** Decision 7617694530 point 7.3 says "within a few points". This plan uses 3 percentage points of the raw split. Recommendation: 3, because the event split's 4-characters-per-token divisor is an estimate and a smaller margin would fail on that alone. Options: 3; 2; 5.
-2. **Accept the two documented-only deployment assumptions by name.** Assumptions 1 and 2 (the live `vcs.repository.url.full` value and the loopback export from user settings) are documented but cannot be shown before the measured session, and per-machine setup cannot ship in a pull request. Recommendation: accept both; the measured session's first step, `status`, shows either failure as `dropped_foreign_records` above 0 or `forwarded_batches` 0, and nothing unmasked can leave in either case.
+2. **Accept the five documented-only deployment assumptions by name.** Assumptions 1 to 5 (the record-level `vcs.repository.url.full` value; the loopback export from user settings; Braintrust's undotted `metadata` storage; `agent_id` and real agent names; the `index.jsonl` fields) are documented but cannot be shown before the measured session, and per-machine setup cannot ship in a pull request. Recommendation: accept all five. Each failure shows in the measured session as `dropped_foreign_records` above 0, `forwarded_batches` 0, an analyzer `insufficient_evidence` or `field_drift`, a missing `plan-checker` entry, or `rank_check` `not_run`; none lets unmasked content leave.
+3. **One `startup` part, or two.** Decision 7617694530 point 7.3 lists "system prompt, start-up docs" as example parts. Events cannot separate them, so this plan merges them into `startup` in both splits. Options: (a) merge, as planned; (b) keep them apart in the raw split only and compare the merged event part against their sum, which reports the raw sub-split as recorded only. Recommendation: (a), because a rank comparison needs the same parts on both sides, and (b) adds output without changing the check.
 
 ## Stop rule
 
