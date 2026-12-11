@@ -305,6 +305,16 @@ class SecondCompanionSupportTests(unittest.TestCase):
             self.assertFalse(profile_module.raw_unchanged('unpinned', 'x', 'y'))
             self.assertTrue(profile_module.raw_unchanged('unpinned', 'x', 'x'))
 
+    def test_input_maps_of_the_head_equal_the_base_maps_while_the_second_companion_is_absent(self):
+        # Plan c14-run section 5, fixture instance (5): `c14-verifier` changes HEAD by design, so the merge of pull request 876
+        # stands for it, and the maps are read without the target that does not exist at those commits.
+        merge = '5cc7a17f02a50da936a1ca416fbbe65095011779'
+        targets = {key: value for key, value in profile_module.workflow.TARGETS.items() if key != 'consumer-c14'}
+        head, base = (profile_module.input_maps(ref, targets) for ref in (merge, self.BASE))
+        self.assertEqual(base, head)
+        qualification = 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
+        self.assertEqual(profile_module.blob(self.BASE, qualification), profile_module.blob(merge, qualification))
+
     def head_without_second_companion(self):
         """The committed tree has a second companion workflow since issue 846; this head is that tree without it."""
         return synthetic_commit('HEAD', 'HEAD', {profile_module.COMPANION2_WORKFLOW: None})
@@ -318,8 +328,6 @@ class SecondCompanionSupportTests(unittest.TestCase):
         with runner_at(self.BASE):
             base = profile_module.input_maps(self.BASE)
         self.assertNotIn(profile_module.COMPANION2_WORKFLOW, base[0])
-        qualification = 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
-        self.assertEqual(profile_module.blob(self.BASE, qualification), (ROOT / qualification).read_bytes())
 
     def head_with_second_companion(self, data):
         return synthetic_commit('HEAD', 'HEAD', {profile_module.COMPANION2_WORKFLOW: data})
@@ -8379,6 +8387,8 @@ class SyntheticC14SourceTests(SyntheticC07SourceTests):
     def test_a_second_companion_outside_the_c14_rule_is_not_a_c14_layout(self):
         with self.running(constants=False):
             self.assertIsNone(runtime.c14_measurement_layout(self.c14))
+            # R4-8: under the C07 rule the second companion, a non-renewable input, is no layout either.
+            self.assertIsNone(runtime.c07_measurement_layout(self.c14))
 
     # 3D.7 K3.3: the mutate list gains exactly the new target
     def test_the_stryker_configuration_gains_exactly_the_new_target(self):

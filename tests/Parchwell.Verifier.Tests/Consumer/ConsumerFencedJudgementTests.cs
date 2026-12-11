@@ -149,6 +149,15 @@ public sealed class ConsumerFencedJudgementTests
         Assert.Equal(JsonValueKind.Null, block.GetProperty("fenced").GetProperty("first").ValueKind);
     }
 
+    [Fact]
+    public void Given_FirstInstanceNotFencedAndAMemberOnAnotherNode_When_Judged_Then_NotFencedTakesPrecedence()
+    {
+        JsonElement block = Judge(Build(firstFenced: false, firstCompletion: true, first: [F.Assigned("subject", 0, All), F.Commit("subject", 110)], overlapNode: "n2", witnessNode: "n2"));
+        Assert.Equal("complete_valid", block.GetProperty("status").GetString());
+        Assert.Null(Microseconds(block));
+        Assert.Equal("not_fenced", Why(block));
+    }
+
     [Theory]
     [InlineData("first")]
     [InlineData("overlap")]

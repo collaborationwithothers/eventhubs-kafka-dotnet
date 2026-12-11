@@ -351,7 +351,6 @@ class RecoveryDownloadTests(unittest.TestCase):
     layout = {'coordinator': {'a': 'A.cs', 'b': 'B.cs'}, 'companion': {'d': 'D.cs', 'e': 'E.cs'}}
 
     def setUp(self):
-        # The legacy layout has two roles; the committed tree has a second companion workflow since issue 846.
         self.enterContext(patch.object(companion.c5_campaign, 'COMPANION2_PATH', '.github/workflows/absent-second-companion.yml'))
 
     def manifest(self, schema):

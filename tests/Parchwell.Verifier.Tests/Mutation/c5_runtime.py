@@ -3792,8 +3792,8 @@ C07_COMPANION_ROW_LIMIT = 256
 # applies and every head is judged as before (K1, K8). The one runner transition it admits is from the runner at C07_S to
 # the runner at C14_S, which differs from it only as 3D.7 K3 admits (c14_runner_transition): the new TARGETS and
 # PRIMARY_CUTS key `consumer-c14`, the two consumer targets' entries under the rules of c07_tables_admitted, and the six
-# cohort hash values. The companion workflow gains one matrix row per added shard name and its limit grows by their
-# number (c14_second_companion_admitted, K4).
+# cohort hash values. The added shard names are the rows of the second companion workflow; the coordinator and first
+# companion workflows and CAMPAIGN_LIMITS stay as they are (c14_second_companion_admitted, K4).
 C14_S = None
 C14_RECEIPTS = None
 C14_PROVIDER_INVENTORY_SHA256 = None
