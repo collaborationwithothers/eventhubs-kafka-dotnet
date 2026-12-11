@@ -125,6 +125,39 @@ class PlanReadingTests(unittest.TestCase):
         self.assertIn("plan line 9\tsection docs/a.md heading Alpha\tduplicate entry", rows)
         self.assertEqual(rows.count("3\t## Alpha"), 1)
 
+    # The next three tests pin choices the test map leaves open (issue 827 decision comment
+    # 7611497156), so that a later change to the script cannot reverse them unnoticed.
+    def test_malformed_entry_names_no_path(self):
+        # "chapter" is not a selector, so the line is malformed although it holds a real path.
+        lines = self.lines[:12] + ["section docs/other.md chapter Top"] + self.lines[12:]
+        plan = self.commit_plan(lines)
+        later = self.commit({"docs/other.md": "other, edited\n"})
+        rows = self.output("--rev", later, plan_rev=plan)
+        self.assertIn(
+            "plan line 13\tsection docs/other.md chapter Top\tmalformed entry", rows
+        )
+        self.assertEqual(self.part(rows, "unlisted"), ["docs/other.md\tplan line 2"])
+        self.assertEqual(self.part(rows, "changed since base"), [])
+
+    def test_duplicate_section_entry_is_counted(self):
+        lines = self.lines[:8] + [self.lines[7]] + self.lines[8:]
+        rows = self.output(plan_rev=self.commit_plan(lines))
+        self.assertEqual(
+            rows[-1],
+            "sections 2 of 4\tchanged since base 0\tchanged files 1\tunlisted 1\tunresolved 3",
+        )
+
+    def test_repeated_malformed_entry_stays_malformed(self):
+        lines = self.lines[:12] + [self.lines[11]] + self.lines[12:]
+        rows = self.output(plan_rev=self.commit_plan(lines))
+        self.assertEqual(
+            [row for row in self.part(rows, "unresolved") if "bogus line" in row],
+            [
+                "plan line 12\tbogus line\tmalformed entry",
+                "plan line 13\tbogus line\tmalformed entry",
+            ],
+        )
+
     def test_unlisted_boundaries(self):
         lines = list(self.lines)
         lines[1] = "See xdocs/other.md, docs/other.mdx and docs/other.md."
