@@ -2655,12 +2655,16 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
     """The one reviewed c5_campaign.py is recorded at its measured hash; anything else is compared as it is."""
     VALIDATOR = b'# synthetic reviewed validator\n'
 
+    @classmethod
+    def setUpClass(cls):
+        # The reviewed runner of the validator rules is the one at C07_S; the committed runner is the C14 one, which is
+        # not a reviewed runner until its pin is set (3D.7 K3). Read once, before any case patches `blob`.
+        cls.REVIEWED_RUNNER = runtime.blob(runtime.C07_S, runtime.RUNNER)
+
     def environment(self, validator=None, runner=None, companion=lambda text: text, coordinator=lambda text: text):
         validator = self.VALIDATOR if validator is None else validator
         names = runtime.files('HEAD') | {runtime.COMPANION_WORKFLOW, runtime.CAMPAIGN_VALIDATOR}
-        # The reviewed runner of the validator rules is the one at C07_S; the committed runner is the C14 one, which is
-        # not a reviewed runner until its pin is set (3D.7 K3).
-        real_runner = runtime.blob(runtime.C07_S, runtime.RUNNER)
+        real_runner = self.REVIEWED_RUNNER
         cache = {}
 
         def blob(ref, path):
@@ -2787,7 +2791,7 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
         off = self.VALIDATOR + b'#'
         cases = {
             'validator one byte off the pin': {'validator': off},
-            'runner changed by one line': {'runner': runtime.blob(runtime.C07_S, runtime.RUNNER) + b'\n#\n'},
+            'runner changed by one line': {'runner': self.REVIEWED_RUNNER + b'\n#\n'},
             'companion workflow mentions the validator': {'companion': lambda text: text + '# c5_campaign\n'},
             'coordinator job mentions the validator': {'coordinator': lambda text: text.replace(
                 '\n  aggregate:\n', '\n    # c5_campaign\n\n  aggregate:\n', 1)},
@@ -7957,7 +7961,7 @@ class C07RunnerTransitionTests(unittest.TestCase):
     PE = runtime.C04_PHASE_EVIDENCE_PATH
 
     def test_the_runner_of_the_commit_under_test_is_admitted_after_the_c02_runner(self):
-        head = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+        head = runtime.C07_S
         prior, measured = runtime.blob(runtime.C02_S, runtime.RUNNER), runtime.blob(head, runtime.RUNNER)
         masks = {'TARGETS', 'PRIMARY_CUTS'}
         inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks, c07=True)[1])[1][1][2]
