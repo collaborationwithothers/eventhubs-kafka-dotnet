@@ -319,6 +319,14 @@ public sealed class ConsumerFencedJudgementTests
     }
 
     [Fact]
+    public void Given_FatalRowAndOnlyACompletionReceipt_When_Judged_Then_InvalidWithTheFencedReceiptReasonOnly() =>
+        Assert.Equal(["consumer_fenced_receipt_invalid"], Reasons(Judge(Build(firstFenced: false, firstCompletion: true))));
+
+    [Fact]
+    public void Given_FatalRowAndNoReceiptAtAll_When_Judged_Then_InvalidWithTheFencedReceiptAndTheStopReasons() =>
+        Assert.Equal(["consumer_fenced_receipt_invalid", "consumer_stop_invalid"], Reasons(Judge(Build(firstFenced: false))));
+
+    [Fact]
     public void Given_ProcessedRowAfterTheFatalRow_When_Judged_Then_InvalidWithTheFencedReceiptReasonOnly() =>
         Assert.Equal(["consumer_fenced_receipt_invalid"], Reasons(Judge(Build(first: [F.Assigned("subject", 0, All), Fatal("subject"), F.Processed("subject", 100), F.Commit("subject", 110)]))));
 
@@ -339,7 +347,7 @@ public sealed class ConsumerFencedJudgementTests
 
     [Fact]
     public void Given_SubjectInstanceWithNeitherReceipt_When_Judged_Then_InvalidWithTheStopReasonOnly() =>
-        Assert.Equal(["consumer_stop_invalid"], Reasons(Judge(Build(firstFenced: false))));
+        Assert.Equal(["consumer_stop_invalid"], Reasons(Judge(Build(first: [F.Assigned("subject", 0, All), F.Commit("subject", 110)], firstFenced: false))));
 
     [Fact]
     public void Given_WitnessWithoutACompletionReceipt_When_Judged_Then_InvalidWithTheStopReasonOnly() =>

@@ -11,7 +11,8 @@ internal static class C14Judgement
 {
     /// <summary>
     /// The reasons one member's records add to a C14 block. A zombie that processed a message, or another member that consumed one as a zombie, is invalid; so is a fenced receipt that the member may not write,
-    /// that disagrees with the member's first fatal consumer-error row, or that precedes a processed or zombie-consumed row (a fenced instance holds no partition afterwards).
+    /// that disagrees with the member's first fatal consumer-error row, or that precedes a processed or zombie-consumed row (a fenced instance holds no partition afterwards). So is a subject instance of a
+    /// fenced configuration that has a fatal consumer-error row and no fenced receipt: "Fenced ending" has it write one as its last action.
     /// </summary>
     internal static IEnumerable<string> MemberReasons(ConsumerMember member, bool fencedConfiguration)
     {
@@ -22,7 +23,7 @@ internal static class C14Judgement
     private static bool FencedReceiptInvalid(ConsumerMember member, bool fencedConfiguration)
     {
         ConsumerFencedReceipt? receipt = member.FencedReceipt;
-        if (receipt is null) return false;
+        if (receipt is null) return fencedConfiguration && member.Registration!.Role == "subject" && FirstFatal(member) is not null;
         if (!fencedConfiguration || member.Registration!.Role != "subject") return true;
         ConsumerRow? fatal = FirstFatal(member);
         return fatal is null || fatal.ErrorCode != receipt.ErrorCode || fatal.Time != receipt.FatalUtc ||
