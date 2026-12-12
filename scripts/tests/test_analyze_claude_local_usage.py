@@ -556,6 +556,41 @@ class AnalyzerTests(unittest.TestCase):
             packet = self.invoke(0, [page(self.base_rows() + [api("rA"), api("rB")])], raw=True)
         self.assertEqual("raw_cap", packet["reason"])
 
+    def test_chain_charges_counted_files(self):
+        """A counted file reached first through a thread takes a file slot and its bytes before it is read."""
+        def linked(previous):
+            return {"previous_message_id": previous, "messages": [first_message("next")]}
+
+        with self.subTest("file_cap"), patch.object(self.analyzer, "MAX_RAW_FILES", 1):
+            self.index.clear()
+            self.index_row("rA", linked("msg_B"), message_id="msg_A")
+            self.index_row("rB", None, file=str(self.raw / "bad.request.json"), message_id="msg_B",
+                           response={"id": "msg_B", "content": []})
+            (self.raw / "bad.request.json").write_text("{bad", encoding="utf-8")
+            packet = self.invoke(0, [page(self.base_rows() + [api("rA"), api("rB")])], raw=True)
+            self.assertEqual("raw_cap", packet["reason"])
+        with self.subTest("byte_budget"):
+            self.index.clear()
+            self.index_row("rA", linked("msg_B"), message_id="msg_A")
+            self.index_row("rB", linked("msg_C"), message_id="msg_B", response={"id": "msg_B", "content": []})
+            self.index_row("rC", None, file=str(self.raw / "bad.request.json"), message_id="msg_C",
+                           response={"id": "msg_C", "content": []})
+            (self.raw / "bad.request.json").write_text("{" + "x" * 499, encoding="utf-8")
+            self.write_index()
+            paid = sum((self.raw / name).stat().st_size
+                       for name in ("index.jsonl", "rA.request.json", "rB.request.json", "rB.response.json"))
+            # One byte short of rC's 500: enough only if rB's file were read without taking its bytes.
+            with patch.object(self.analyzer, "MAX_RAW_BYTES", paid + 499):
+                packet = self.invoke(0, [page(self.base_rows() + [api("rA"), api("rB"), api("rC")])], raw=True)
+            self.assertEqual("raw_cap", packet["reason"])
+        with self.subTest("chain_name_after_cap"), patch.object(self.analyzer, "MAX_RAW_FILES", 1):
+            self.index.clear()
+            self.index_row("rA", linked("msg_B"), message_id="msg_A")
+            self.index.append({"session_id": SESSION, "request_id": "rB", "request_file": 5, "message_id": "msg_B",
+                               "response_file": 5})
+            packet = self.invoke(0, [page(self.base_rows() + [api("rA")])], raw=True)
+            self.assertEqual("raw_cap", packet["reason"])
+
     def test_raw_cap(self):
         file = self.request_file("r0", {})
         ids = [f"r{number}" for number in range(4001)]

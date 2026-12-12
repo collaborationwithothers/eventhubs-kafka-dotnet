@@ -505,21 +505,42 @@ def raw_file(raw_root, name):
 
 
 class RawReader:
-    """Reads each raw file once and charges it against the file and byte caps before reading it.
+    """Reads each raw file once, and only after charging it against the file and byte caps.
 
-    A counted request is charged once per index row, as before message threads. A file read only to
-    rebuild a thread is charged once, and not at all when the index names it as a counted request's file.
+    Every counted index row is charged once, as before message threads. A file read only to rebuild a
+    thread is charged once. A counted request's file that a thread reaches before its own row is charged
+    then, and that row uses the charge instead of paying again. The file cap is checked before a name's
+    type or path, so a run past the cap ends as raw_cap whatever the remaining rows name.
     """
 
     def __init__(self, raw_root, used, counted_names):
         self.raw_root, self.used, self.files = raw_root, used, 0
-        self.counted_names, self.charged, self.sizes, self.bodies = counted_names, set(), {}, {}
+        self.counted_names = counted_names
+        self.row_charged, self.prepaid, self.chain_charged = set(), {}, set()
+        self.sizes, self.bodies = {}, {}
 
-    def charge(self, path):
-        if self.files >= MAX_RAW_FILES or self.size(path) > MAX_RAW_BYTES - self.used:
+    def gate(self):
+        if self.files >= MAX_RAW_FILES:
+            raise RawCap
+
+    def size(self, path):
+        if path not in self.sizes:
+            try:
+                self.sizes[path] = path.stat().st_size
+            except OSError:
+                raise Failure("raw_invalid") from None
+        return self.sizes[path]
+
+    def charge(self, name):
+        self.gate()
+        if not isinstance(name, str):
+            raise Failure("raw_invalid")
+        path = raw_file(self.raw_root, name)
+        if self.size(path) > MAX_RAW_BYTES - self.used:
             raise RawCap
         self.files += 1
         self.used += self.size(path)
+        return path
 
     def body(self, path):
         if path not in self.bodies:
@@ -532,34 +553,27 @@ class RawReader:
             self.bodies[path] = body
         return self.bodies[path]
 
-    def size(self, path):
-        if path not in self.sizes:
-            try:
-                self.sizes[path] = path.stat().st_size
-            except OSError:
-                raise Failure("raw_invalid") from None
-        return self.sizes[path]
-
     def counted(self, name):
-        # The file cap is checked before the path, as before message threads, so a run past the cap
-        # ends as raw_cap whatever the remaining rows name.
-        if self.files >= MAX_RAW_FILES:
-            raise RawCap
-        if not isinstance(name, str):
-            raise Failure("raw_invalid")
-        path = raw_file(self.raw_root, name)
-        self.charge(path)
+        if isinstance(name, str) and self.prepaid.get(name):
+            self.prepaid[name] -= 1
+            path = raw_file(self.raw_root, name)
+        else:
+            path = self.charge(name)
+        self.row_charged.add(name)
         return self.body(path)
 
     def chained(self, name):
-        path = raw_file(self.raw_root, name)
-        if name not in self.counted_names and path not in self.charged:
-            self.charge(path)
-            self.charged.add(path)
-        elif path not in self.bodies and self.size(path) > MAX_RAW_BYTES - self.used:
-            # A counted request's file met first through a chain: its row charges it later, but it
-            # still may not be read past the byte budget.
-            raise RawCap
+        if not isinstance(name, str):
+            self.gate()
+            raise Failure("raw_invalid")
+        if name in self.counted_names:
+            paid = name in self.row_charged or name in self.prepaid
+            if not paid:
+                self.prepaid[name] = 1
+        else:
+            paid = name in self.chain_charged
+            self.chain_charged.add(name)
+        path = raw_file(self.raw_root, name) if paid else self.charge(name)
         return self.body(path)
 
 
@@ -591,42 +605,40 @@ class Threads:
 
     def __init__(self, reader, rows):
         self.reader, self.rows = reader, rows
-        # message_id -> (root request, every message up to and including that response)
-        self.built = {}
+        # message_id -> (root request, previous message_id or None, its request's messages, its response content)
+        self.nodes = {}
 
     def step(self, message_id):
         row = self.rows[message_id]
-        if not isinstance(row.get("request_file"), str) or not isinstance(row.get("response_file"), str):
-            raise Failure("raw_invalid")
-        request = self.reader.chained(row["request_file"])
-        response = self.reader.chained(row["response_file"])
+        request = self.reader.chained(row.get("request_file"))
+        response = self.reader.chained(row.get("response_file"))
         if not isinstance(response.get("content"), list):
             raise Failure("raw_invalid")
         return request, response
 
     def full(self, body):
-        current = link_of(body)
-        if current is None:
+        link = link_of(body)
+        if link is None:
             return body
-        pending, chain = [], set()
-        while current not in self.built:
+        current, pending, chain = link, [], set()
+        while current is not None and current not in self.nodes:
             if current not in self.rows or current in chain:
                 raise Failure("raw_invalid")
             chain.add(current)
             request, response = self.step(current)
             pending.append((current, request, response))
             current = link_of(request)
-            if current is None:
-                break
-        if current is None:
-            root, earlier = pending[-1][1], []
-        else:
-            root, earlier = self.built[current]
+        root = pending[-1][1] if current is None else self.nodes[current][0]
         for message_id, request, response in reversed(pending):
-            earlier = earlier + messages_of(request) + [{"role": "assistant", "content": response["content"]}]
-            self.built[message_id] = (root, earlier)
+            self.nodes[message_id] = (root, link_of(request), messages_of(request), response["content"])
+        segments, current = [messages_of(body)], link
+        while current is not None:
+            _, previous, messages, content = self.nodes[current]
+            segments.append([{"role": "assistant", "content": content}])
+            segments.append(messages)
+            current = previous
         rebuilt = {key: root[key] for key in ("system", "tools") if key in root}
-        rebuilt["messages"] = earlier + messages_of(body)
+        rebuilt["messages"] = [message for segment in reversed(segments) for message in segment]
         return rebuilt
 
 
