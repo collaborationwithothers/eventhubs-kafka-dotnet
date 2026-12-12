@@ -2,13 +2,22 @@
 
 The local Claude Code analyzer counts a session only when its events carry `factory_route = claude-code-local`, which Claude desktop Code tab sessions never get from user settings. This plan makes the analyzer count a session by its session ID and this repository's URL alone, and report which surface it ran on (`terminal` or `desktop`) from the `service.name` that Claude Code documents for each surface. A session whose events carry an unknown surface, or both surfaces, fails the field check instead of being mixed silently.
 
-Revision: 1. Base commit: `a7b7741576eda5dc40ef992b3c50db3b6323481f` (`main`). One pull request, no split.
+Revision: 2. Base commit: `a7b7741576eda5dc40ef992b3c50db3b6323481f` (`main`). One pull request, no split.
+
+## Changes in revision 2
+
+From [plan check 7649804100](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/887#issuecomment-7649804100):
+- Blocking 1: new contract C10 and requirement R11 with a test row: a row that is not an object, or has non-object `metadata`, is skipped, not `invalid_rows`. This changes an existing check, so the revision needs a new check.
+- Blocking 2: D1 states the connection (already open, not fresh) and load (idle); adds a second read of the saved-environment rows.
+- Blocking 3: R9 in WHEN/THEN form.
+- P2-a, P2-b and P2-c applied as the check states them (R9 placement, missing `context` key subtest, `process.owner` privacy marker).
+- Non-blocking: `docs/agents/pull-requests.md` and the hook test added to the reading list; routes list the other required checks and the hook test (acceptance command 4); decision 7649604650 point 2 quoted in full.
 
 ## Goal and authority
 
-- Authority: the body of [issue 887](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/887) (author `haripraghash-bot`, `MEMBER`, `updated_at` 2026-12-12T10:02:38Z). The issue has no comments, no decision and no approval at the time of writing (`scripts/decision-log.py --issue 887`, exit 0, "No decision or approval comments").
+- Authority: the body of [issue 887](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/887) (author `haripraghash-bot`, `MEMBER`; body unchanged since 2026-12-12T10:02:38Z, the issue's `updated_at` later moved only with new comments). The issue holds only this plan's pointer comment and its plan check, and no decision or approval (`scripts/decision-log.py --issue 887`, exit 0, "No decision or approval comments").
 - No item plan or parent plan exists; the issue body's "Proposed scope" items 1 to 4 are the scope, and the issue asks this plan to decide whether `factory_route` stays as an optional filter or is dropped.
-- Cited, not adopted on this issue: [decision 7649604650 on issue 873](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7649604650). Its point 2 says the runbook is corrected to match its point 1 "in the pull request that resolves #887". Its point 1 adds a `factory_route` line to the measured session's saved environment. With this plan that line has no reader. Open question 1 asks Hari which applies.
+- Cited, not adopted on this issue: [decision 7649604650 on issue 873](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7649604650). Its point 2 reads: "The runbook is corrected to match point 1, and to state that item 4's `OTEL_RESOURCE_ATTRIBUTES` line does not reach Code tab sessions, in the pull request that resolves #887, or in the evidence pull request for the measured session if that comes first." Its point 1 adds a `factory_route` line to the measured session's saved environment. With this plan that line has no reader. Open question 1 asks Hari which applies.
 - Goal: every local Claude Code session of this repository, terminal or Code tab, is counted by the analyzer, and the packet states its surface.
 
 Decision taken by this plan (the issue delegates it): `factory_route` is dropped. It is neither a server-side filter nor a client-side filter. Reasons: Code tab sessions cannot carry it from user settings (issue body, "What was observed"); terminal sessions are identified by `service.name` anyway; keeping it optional would leave two counting rules for one packet.
@@ -29,7 +38,7 @@ C1. **Packet schema.** `schema` becomes `factory-claude-local-usage-v2`. The pac
 
 C2. **`surface` values.** Exactly `"terminal"`, `"desktop"` or JSON `null`.
 
-C3. **Surface source.** For each counted row, the surface comes from `row["context"]` -> `"otel"` -> `"resource"` -> `"attributes"`, each step a JSON object, then the key `service.name` read flat first and then as the nested path `service` -> `name` (the existing `lookup` rule). Mapping:
+C3. **Surface source.** For each counted row, the surface comes from the row's `context` (an absent `context` key counts as not an object) -> `"otel"` -> `"resource"` -> `"attributes"`, each step a JSON object, then the key `service.name` read flat first and then as the nested path `service` -> `name` (the existing `lookup` rule). Mapping:
    - `"claude-code"` -> `terminal`
    - `"claude-code-desktop"` -> `desktop`
    - anything else, including an absent key, JSON `null`, a non-string value, an empty or other string, or any step that is not a JSON object -> unknown.
@@ -46,6 +55,8 @@ C6. **Query text.** The BTQL query loses its route predicate and becomes exactly
    The `ROUTE` constant and every read of `factory_route` are removed.
 
 C7. **Counting rule, unchanged.** A row is counted when its metadata `session.id` equals `--session-id` and its metadata `vcs.repository.url.full` equals `https://github.com/collaborationwithothers/eventhubs-kafka-dotnet`. Surface never decides whether a row is counted.
+
+C10. **Rows that cannot be identified.** A returned row that is not a JSON object, or whose `metadata` is not a JSON object, is not counted and does not fail the run. The page-level checks stay: a response body that is not an object, or whose `data` is not an array, is still `invalid_rows` (exit 4), and a page longer than 50 rows is still `pagination_unverified` (exit 3).
 
 C8. **CLI, exit codes, failure names, caps.** Unchanged: same flags, exit 0/2/3/4/5, same `reason` vocabulary, `PAGE_ROWS` 50, `MAX_PAGES` 200, `MAX_WINDOW` 24 hours.
 
@@ -69,17 +80,19 @@ R7. WHEN a row is not counted (other session, other repository, or no repository
 
 R8. WHEN the analyzer exits 2, 3 or 4 THEN the packet carries `surface` `null` and `schema` `factory-claude-local-usage-v2`.
 
-R9. **Runbook.** In `docs/operations/factory-braintrust.md`, "Stream a local Claude Code session":
+R9. **Runbook.** WHEN the pull request merges THEN `docs/operations/factory-braintrust.md`, "Stream a local Claude Code session", reads as follows, and no other text in the file changes:
    - Item 4: delete the line `OTEL_RESOURCE_ATTRIBUTES=factory_route=claude-code-local` from the `env` block. Nothing else in item 4 changes.
    - Item 5: after the sentence that ends "and the analyzer counts only those.", add: "It counts them by session and repository alone, and reports where the session ran from the `service.name` that Claude Code sets: `terminal` for `claude-code`, `desktop` for `claude-code-desktop`, a Code tab session of the Claude desktop app ([Claude Code monitoring: service information](https://code.claude.com/docs/en/monitoring-usage#service-information))."
    - Item 7: as open question 1 decides. Option A (recommended): item 7 keeps its one-line saved environment and gains, after the sentence "Never put that variable in `~/.claude/settings.json`.", the sentence "The measured session needs no route label." Option B: item 7's saved environment holds exactly the two lines of decision 7649604650 point 1.
-   - After the paragraph that ends "and 5 observed with a failed field check or rank check.", inside that same paragraph, add: "The packet's `surface` is `terminal` or `desktop`. It is null, and the field check fails, when a counted event carries neither `service.name` value or the session's events carry both."
+   - In the paragraph after the analyzer command, immediately after the sentence that ends "and 5 observed with a failed field check or rank check." and before "The evidence file goes under", add: "The packet's `surface` is `terminal` or `desktop`. It is null, and the field check fails, when a counted event carries neither `service.name` value or the session's events carry both."
 
-R10. WHEN the analyzer's existing behaviour is not named in R1 to R8 THEN it is unchanged; every existing test keeps its assertions, under the fixture rule below.
+R11. WHEN a returned page holds a row that is not a JSON object, or a row whose `metadata` is not a JSON object THEN that row is not counted, the run continues, and the packet equals the packet for the same page without that row (C10).
+
+R10. WHEN the analyzer's existing behaviour is not named in R1 to R8 or R11 THEN it is unchanged; every existing test keeps its assertions, under the fixture rule below.
 
 ## Invariants and safety
 
-- The packet still carries aggregates only. `service.name` values are not private, but no other resource attribute (for example `process.owner`, which the stored rows carry for Code tab sessions) enters the packet. The existing privacy test keeps its markers.
+- The packet still carries aggregates only. `service.name` values are not private, but no other resource attribute (for example `process.owner`, which the stored rows carry for Code tab sessions) enters the packet. The existing privacy test keeps its markers and gains one (test map row R-priv).
 - The analyzer stays read-only against Braintrust and makes the same number of requests for the same pages.
 - No secret, path, session ID or row content enters stdout or stderr (existing `invoke` helper assertion).
 - AGENTS.md hard safety rules 3 and 7: no credential, project ID or Azure identifier enters the repository. Test fixtures keep their synthetic values.
@@ -108,9 +121,12 @@ All tests are in `scripts/tests/test_analyze_claude_local_usage.py`, offline, wi
 | R4, C3 | nested attribute form | base rows + `api("m0")`, attributes `{"service": {"name": "claude-code"}}` on every row | exit 0; `surface` `"terminal"` |
 | R5 | mixed surface | base rows desktop + `api("m0")` desktop + `api("m1")` with `"claude-code"` | exit 5; `status` `"observed"`; `surface` `null`; `field_check` `{"status": "failed", "missing": ["resource:service.name:mixed"]}`; `calls` 2 |
 | R6, C3 | unknown surface, one subtest per value | base rows desktop + `api("m0")` desktop + `api("m1")` whose context is each of: `None`; `"not-an-object"`; `{"otel": {"resource": {}}}`; attributes with `service.name` `None`, `""`, `"claude-code-web"`, `7` | exit 5; `surface` `null`; `field_check` `{"status": "failed", "missing": ["resource:service.name"]}` |
+| R6, C3 | row without a `context` key | base rows desktop + `api("m0")` desktop + `api("m1")` with `del row["context"]` | exit 5; `surface` `null`; `field_check` `{"status": "failed", "missing": ["resource:service.name"]}` |
 | R6 | unknown and mixed together | base rows desktop + `api("m0")` `"claude-code"` + `api("m1")` with context `None` | exit 5; `field_check.missing` `["resource:service.name", "resource:service.name:mixed"]` |
 | R6, C4 | sort with other entries | base rows desktop + `api("m0")` desktop with `cache_read_tokens` deleted + `api("m1")` with context `None` | exit 5; `field_check.missing` `["api_request:cache_read_tokens", "resource:service.name"]` |
 | R7 | foreign rows | rows of the Code tab case, plus `api("x1", session="other-session")`, `api("x2", repo="https://github.com/example-org/other")`, `api("x3", repo=None)`, each with `"claude-code"` | packet equal to the Code tab case's packet (exit 0, `surface` `"desktop"`) |
+| R11, C10 | unidentifiable foreign rows | rows of the Code tab case plus, on the same page, the string `"not-a-row"`, `{"id": "z1", "metadata": None}` and `{"id": "z2", "metadata": "text"}` | exit 0; packet equal to the Code tab case's packet |
+| Invariant | R-priv: `process.owner` stays out | `test_packet_privacy` with every row's context `{"otel": {"resource": {"attributes": {"service.name": "claude-code-desktop", "process.owner": "synthetic-owner"}}}}` and `"synthetic-owner"` added to its `private` tuple | exit 0; packet keys as in C1 |
 | R8 | failure packets | `invoke(2, since=SINCE, until=SINCE)`; `invoke(3, [page([])])`; `invoke(4, [], project=Response({**PROJECT, "name": "different"}))` | each packet: `surface` `null`, `schema` `"factory-claude-local-usage-v2"` |
 | R10 | every existing test | existing inputs under the fixture rule | existing assertions unchanged |
 
@@ -118,7 +134,7 @@ Boundaries: the surface check is exercised below (one unknown row among known ro
 
 ## Deployment assumptions
 
-D1. **Where `service.name` is stored.** Braintrust stores an OTLP log record's resource in `context.otel.resource` ([Braintrust OTel attributes: log records](https://docs.braintrust.dev/integrations/sdk-integrations/opentelemetry/attributes#log-records), read 2026-12-12). The documentation does not state the shape of that object. A read of the pilot project on 2026-12-12 (Braintrust MCP `sql_query`, project `factory-telemetry-pilot`, `user_prompt` rows created 2026-12-12T09:41:16Z to 2026-12-12T10:06:03Z, rows already stored from sessions that had ended or were idle, no load) showed `context.otel.resource` as `{"attributes": {...}}` with a flat `service.name` key: `claude-code` on 2 terminal rows and `claude-code-desktop` on the Code tab rows. The same read showed metadata `service.name` absent on the terminal rows and present on the Code tab rows, so metadata cannot carry the surface for terminal sessions. Each count in this paragraph is as returned by that query. This is service behaviour, not a live fact under docs/agents/factory-planning.md "Live facts", so it waits for Hari's acceptance by name (open question 2). If the shape changes, every counted row maps to unknown, the field check fails and the session is `incomplete`; no count is published wrongly.
+D1. **Where `service.name` is stored.** Braintrust stores an OTLP log record's resource in `context.otel.resource` ([Braintrust OTel attributes: log records](https://docs.braintrust.dev/integrations/sdk-integrations/opentelemetry/attributes#log-records), read 2026-12-12). The documentation does not state the shape of that object. A read of the pilot project on 2026-12-12 (Braintrust MCP `sql_query` over the connector's already-open connection in this planning session, not a fresh connection; project `factory-telemetry-pilot`, `user_prompt` rows created 2026-12-12T09:41:16Z to 2026-12-12T10:06:03Z, rows already stored from sessions that had ended or were idle, no load) showed `context.otel.resource` as `{"attributes": {...}}` with a flat `service.name` key: `claude-code` on 2 terminal rows and `claude-code-desktop` on the Code tab rows. A second read the same way showed the two Code tab rows from a saved environment that set `OTEL_RESOURCE_ATTRIBUTES=factory_route=claude-code-local` (created 2026-12-12T10:00:57Z and 10:05:56Z) still carrying `service.name` `claude-code-desktop` under `context.otel.resource.attributes`, so a saved environment that sets that variable does not remove the surface. The first read showed metadata `service.name` absent on the terminal rows and present on the Code tab rows, so metadata cannot carry the surface for terminal sessions. Each count in this paragraph is as returned by that query. This is service behaviour, not a live fact under docs/agents/factory-planning.md "Live facts", so it waits for Hari's acceptance by name (open question 2). If the shape changes, every counted row maps to unknown, the field check fails and the session is `incomplete`; no count is published wrongly.
 
 D2. **Unchanged from issue 873.** The record-level `vcs.repository.url.full` value and the metadata value forms, accepted in [decision 7618689353 on issue 873](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7618689353) point 6. The 873 assumption that "the `factory_route` resource attribute" reaches each event ([decision 7627227897](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7627227897) point 3) is no longer relied on.
 
@@ -131,6 +147,7 @@ Run from the repository root.
 1. `python3 -I -m unittest discover -s scripts/tests -p test_analyze_claude_local_usage.py -v`. Evidence: every test passes, including each test-map row; the PR implementation notes name the test that covers each row.
 2. `git grep -n "factory_route" -- scripts docs/operations`. Evidence: no match in `scripts/`; in `docs/operations/factory-braintrust.md` only Option B's line, if open question 1 picks B.
 3. `npm run check:docs`. Evidence: no new warning in `docs/operations/factory-braintrust.md`, or each warning explained in the PR (pull-requests.md rule 8).
+4. `python3 -I -m unittest discover -s .claude/hooks/tests -p test_factory_telemetry.py -v`. Evidence: every test passes.
 
 This test file is not run by any required workflow (`git grep -n "test_analyze_claude_local_usage" .github/workflows` returns nothing at the base commit), so command 1 is the only run of it; the PR records its output summary and head SHA.
 
@@ -144,8 +161,10 @@ This test file is not run by any required workflow (`git grep -n "test_analyze_c
 
 (d) **Routes.**
    1. Required check `.NET verification` (`.github/workflows/dotnet-verification.yml` lines 3 to 9: triggers `pull_request` and `merge_group`; lines 15 to 34: `scope-gate` runs `scripts/docs-skip-gate.py`, and the test jobs run when `docs_only` is not `true`). This PR changes no .NET file. Evidence the route accepts a change to exactly these three files: [pull request 882](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/882) changed `docs/operations/factory-braintrust.md`, `scripts/analyze-claude-local-usage.py` and `scripts/tests/test_analyze_claude_local_usage.py` only, and merged on 2026-12-12T07:58:32Z as `a7b7741576eda5dc40ef992b3c50db3b6323481f`.
-   2. `scripts/analyze-claude-cloud-usage.py`, loaded by `runpy` at `scripts/analyze-claude-local-usage.py` line 21, supplies `PUBLISHER`, `check_project` and `next_cursor`. The plan changes no call to it.
-   3. The later step the goal depends on: a measured or routine local session read back with exit 0 under the runbook's "verified" rule. Its acceptance depends on D1, which is listed as a deployment assumption.
+   2. Required checks `Lifecycle verification` and `Codex review gate`. Both succeeded on pull request 882's head `8d7c1b70`, which changed the same three files (check runs 150540468819 and 150540405645; `.NET verification` 150543435385, `Docs skip gate` 150540405298). `Codex review gate` also depends on Codex's review of the pull request, which is judgement, not a route.
+   3. `.claude/hooks/tests/test_factory_telemetry.py` reads the runbook. The plan check of revision 1 found that the R9 text breaks none of its assertions; no workflow at the base commit runs that file. The implementer runs it once (acceptance command 4).
+   4. `scripts/analyze-claude-cloud-usage.py`, loaded by `runpy` at `scripts/analyze-claude-local-usage.py` line 21, supplies `PUBLISHER`, `check_project` and `next_cursor`. The plan changes no call to it.
+   5. The later step the goal depends on: a measured or routine local session read back with exit 0 under the runbook's "verified" rule. Its acceptance depends on D1, which is listed as a deployment assumption.
    Merge is Hari's under AGENTS.md GOVERNANCE "Merge rule": `scripts/` and `docs/` are Hari-only paths.
 
 ## Size estimate
@@ -189,6 +208,8 @@ section scripts/analyze-claude-cloud-usage.py symbol next_cursor
 section scripts/docs-skip-gate.py lines 1-20
 section scripts/decision-log.py lines 1-20
 section AGENTS.md heading Merge rule
+section docs/agents/pull-requests.md heading Rules
+section .claude/hooks/tests/test_factory_telemetry.py lines 1-40
 section docs/agents/factory-planning.md heading Item lifecycle step 1: Plan and plan check
 ```
 
@@ -196,7 +217,7 @@ section docs/agents/factory-planning.md heading Item lifecycle step 1: Plan and 
 
 1. **Item 7 of the runbook and decision 7649604650 on issue 873.** That decision (points 1 and 2) puts `OTEL_RESOURCE_ATTRIBUTES=factory_route=claude-code-local` in the measured session's saved environment, corrected in this pull request. After this plan nothing reads `factory_route`.
    - Option A (recommended): this pull request supersedes points 1 and 2 of that decision; item 7 keeps one line and gains "The measured session needs no route label." Reason: one fewer setup step, and no label that misleads a reader into thinking it is checked.
-   - Option B: implement point 1 as written; the line is harmless and unused.
+   - Option B: implement point 1 as written; the line is harmless and unused, and D1's second read shows such a session still reports `service.name` `claude-code-desktop` where the analyzer reads it.
 2. **Accept deployment assumption D1 by name**: Braintrust stores Claude Code's resource `service.name` as a flat key under `context.otel.resource.attributes` on each log row. Recommended: accept; its failure is a failed field check (`incomplete`), never a wrong count.
 
 ## Stop rule
