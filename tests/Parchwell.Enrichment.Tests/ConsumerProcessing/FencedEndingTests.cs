@@ -121,6 +121,104 @@ public sealed class FencedEndingTests
         Assert.StartsWith("consumer_processing_failed reason=consumer_plan_invalid ", harness.Error.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Given_a_fatal_error_handler_event_during_close_When_subject_runs_Then_it_writes_a_fenced_receipt_instead_of_completion()
+    {
+        using ConsumerTestHarness harness = Harness();
+        harness.Recorded.Polls.Enqueue(() => ConsumerTestHarness.Message(0));
+        harness.Recorded.OnClose = () => harness.RaiseError(Fatal);
+        Assert.Equal(0, await harness.RunAsync());
+        JsonElement row = Assert.Single(ErrorRows(harness));
+        Assert.Equal(("error_handler", 82, true), (row.GetProperty("source").GetString(), row.GetProperty("error_code").GetInt32(), row.GetProperty("is_fatal").GetBoolean()));
+        JsonElement receipt = harness.Store.FencedReceipt!.Value;
+        Assert.Equal("consumer_fenced_receipt", receipt.GetProperty("kind").GetString());
+        Assert.Equal(82, receipt.GetProperty("error_code").GetInt32());
+        Assert.Equal("synthetic fenced", receipt.GetProperty("error_reason").GetString());
+        Assert.Equal(row.GetProperty("event_utc").GetString(), receipt.GetProperty("fatal_utc").GetString());
+        Assert.Equal(1, receipt.GetProperty("messages_processed").GetInt64());
+        Assert.Equal(harness.Store.Rows.Count, receipt.GetProperty("rows").GetInt64());
+        Assert.False(receipt.TryGetProperty("closed_utc", out _));
+        Assert.Null(harness.Store.Completion);
+        Assert.Equal("fenced-receipt", harness.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task Given_a_fatal_error_handler_event_and_fatal_close_exception_When_subject_runs_Then_it_disposes_and_writes_a_fenced_receipt()
+    {
+        using ConsumerTestHarness harness = Harness();
+        harness.Recorded.Polls.Enqueue(() => ConsumerTestHarness.Message(0));
+        harness.Recorded.OnClose = () => { harness.RaiseError(Fatal); throw new KafkaException(Fatal); };
+        Assert.Equal(0, await harness.RunAsync());
+        Assert.Equal(1, harness.Calls.Count(call => call == "dispose"));
+        JsonElement row = Assert.Single(ErrorRows(harness));
+        Assert.Equal(("error_handler", 82, true), (row.GetProperty("source").GetString(), row.GetProperty("error_code").GetInt32(), row.GetProperty("is_fatal").GetBoolean()));
+        JsonElement receipt = harness.Store.FencedReceipt!.Value;
+        Assert.Equal(82, receipt.GetProperty("error_code").GetInt32());
+        Assert.Equal("synthetic fenced", receipt.GetProperty("error_reason").GetString());
+        Assert.Equal(row.GetProperty("event_utc").GetString(), receipt.GetProperty("fatal_utc").GetString());
+        Assert.Equal(1, receipt.GetProperty("messages_processed").GetInt64());
+        Assert.Equal(harness.Store.Rows.Count, receipt.GetProperty("rows").GetInt64());
+        Assert.False(receipt.TryGetProperty("closed_utc", out _));
+        Assert.Null(harness.Store.Completion);
+        Assert.Empty(harness.Error.ToString());
+    }
+
+    [Fact]
+    public async Task Given_a_fatal_error_observed_after_last_poll_before_finally_When_subject_runs_Then_it_disposes_without_close_and_writes_fenced_receipt()
+    {
+        using ConsumerTestHarness harness = Harness();
+        harness.Recorded.Polls.Enqueue(() => ConsumerTestHarness.Message(0));
+        harness.Recorded.OnStore = _ => { harness.RaiseError(Fatal); harness.Clock.Advance(900); };
+        Assert.Equal(0, await harness.RunAsync());
+        Assert.Equal(0, harness.Recorded.CloseCalls);
+        Assert.Equal(1, harness.Calls.Count(call => call == "dispose"));
+        JsonElement row = Assert.Single(ErrorRows(harness));
+        Assert.Equal(("error_handler", 82, true), (row.GetProperty("source").GetString(), row.GetProperty("error_code").GetInt32(), row.GetProperty("is_fatal").GetBoolean()));
+        JsonElement receipt = harness.Store.FencedReceipt!.Value;
+        Assert.Equal(82, receipt.GetProperty("error_code").GetInt32());
+        Assert.Equal(row.GetProperty("event_utc").GetString(), receipt.GetProperty("fatal_utc").GetString());
+        Assert.Equal(1, receipt.GetProperty("messages_processed").GetInt64());
+        Assert.Equal(harness.Store.Rows.Count, receipt.GetProperty("rows").GetInt64());
+        Assert.False(receipt.TryGetProperty("closed_utc", out _));
+        Assert.Null(harness.Store.Completion);
+    }
+
+    [Fact]
+    public async Task Given_a_non_fatal_error_during_close_When_fenced_subject_runs_Then_it_writes_completion_receipt()
+    {
+        using ConsumerTestHarness harness = Harness();
+        harness.Recorded.OnClose = () => harness.RaiseError(new Error(ErrorCode.Local_Transport, "transient", false));
+        Assert.Equal(0, await harness.RunAsync());
+        JsonElement row = Assert.Single(ErrorRows(harness));
+        Assert.False(row.GetProperty("is_fatal").GetBoolean());
+        Assert.NotNull(harness.Store.Completion);
+        Assert.Null(harness.Store.FencedReceipt);
+    }
+
+    [Fact]
+    public async Task Given_an_append_failure_on_fatal_error_during_close_When_fenced_subject_runs_Then_it_fails_without_receipt()
+    {
+        using ConsumerTestHarness harness = Harness();
+        harness.Store.FailAppend = row => row.GetProperty("kind").GetString() == "consumer_error";
+        harness.Recorded.OnClose = () => harness.RaiseError(Fatal);
+        Assert.Equal(1, await harness.RunAsync());
+        Assert.StartsWith("consumer_processing_failed reason=consumer_record_append_failed ", harness.Error.ToString(), StringComparison.Ordinal);
+        Assert.Null(harness.Store.Completion);
+        Assert.Null(harness.Store.FencedReceipt);
+    }
+
+    [Fact]
+    public async Task Given_a_member_without_fenced_ending_When_fatal_error_during_close_Then_no_fenced_receipt_is_written()
+    {
+        using ConsumerTestHarness harness = Harness("C14", "witness", fenced: false);
+        harness.Recorded.OnClose = () => harness.RaiseError(Fatal);
+        Assert.Equal(0, await harness.RunAsync());
+        JsonElement row = Assert.Single(ErrorRows(harness));
+        Assert.True(row.GetProperty("is_fatal").GetBoolean());
+        Assert.Null(harness.Store.FencedReceipt);
+        Assert.NotNull(harness.Store.Completion);
+    }
+
     // c14-run T1-7: the plan source gives each C14 member its role, instance id and settings.
     private static ConsumerProcessingPlan Plan(string phase, string role) =>
         new ScenarioConsumerProcessingPlanSource(Microsoft.Extensions.Options.Options.Create(ScenarioPlanSourceTests.Options("C14", phase, role)), AppContext.BaseDirectory)

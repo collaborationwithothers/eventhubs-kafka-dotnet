@@ -112,6 +112,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         }
         finally
         {
+            if (consumer is not null && !killFailed && !fenced && plan?.FencedEnding == true && fatal.Observed is not null)
+                fenced = true;
             if (consumer is not null && !killFailed && fenced)
             {
                 // The consumer is destroyed without Close (S57): the group already replaced this instance. The record closes first, so no later callback appends.
@@ -155,9 +157,18 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
             {
                 try
                 {
-                    await Task.Run(consumer.Close, CancellationToken.None)
-                        .WaitAsync(TimeSpan.FromSeconds(30), clock, CancellationToken.None).ConfigureAwait(false);
+                    try
+                    {
+                        await Task.Run(consumer.Close, CancellationToken.None)
+                            .WaitAsync(TimeSpan.FromSeconds(30), clock, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (KafkaException exception) when (plan!.FencedEnding && exception.Error.IsFatal && fatal.Observed is not null && !appendFailed && failure is null)
+                    {
+                        // Close threw a fatal error after error_handler already recorded the fatal row; still dispose without marking close failed.
+                    }
                     ThrowIfAppendFailed();
+                    if (plan!.FencedEnding && !appendFailed && failure is null && fatal.Observed is not null)
+                        lock (gate) recordOpen = false;
                     consumer.Dispose();
                 }
                 catch (Exception exception)
@@ -165,8 +176,11 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                     cause ??= exception;
                     failure = appendFailed ? "consumer_record_append_failed" : failure ?? "consumer_close_failed";
                 }
+                lock (gate) recordOpen = false;
+                if (appendFailed) failure = "consumer_record_append_failed";
+                if (plan!.FencedEnding && !appendFailed && failure is null && fatal.Observed is not null)
+                    fenced = true;
                 monitoring?.Complete(failure is null);
-                recordOpen = false;
             }
         }
         try
