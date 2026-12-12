@@ -201,9 +201,19 @@ class AnalyzerTests(unittest.TestCase):
         path.write_text(json.dumps(body), encoding="utf-8")
         return str(path)
 
-    def index_row(self, request_id, body=None, *, session=SESSION, file=None):
+    def index_row(self, request_id, body=None, *, session=SESSION, file=None, message_id=None, response=None):
         path = file or self.request_file(request_id, body if body is not None else {})
-        self.index.append({"session_id": session, "request_id": request_id, "request_file": path})
+        item = {"session_id": session, "request_id": request_id, "request_file": path}
+        if message_id is not None:
+            item["message_id"] = message_id
+        if response is not None:
+            item["response_file"] = self.response_file(request_id, response)
+        self.index.append(item)
+
+    def response_file(self, request_id, body):
+        path = self.raw / f"{request_id}.response.json"
+        path.write_text(json.dumps(body), encoding="utf-8")
+        return str(path)
 
     def write_index(self):
         (self.raw / "index.jsonl").write_text("".join(json.dumps(item) + "\n" for item in self.index),
@@ -676,6 +686,200 @@ class AnalyzerTests(unittest.TestCase):
     def test_project_mismatch(self):
         packet = self.invoke(4, [], project=Response({**PROJECT, "name": "different"}))
         self.assertEqual("project_mismatch", packet["reason"])
+
+    # -- main thread, field check and message threads ----------------------------------------------
+
+    def test_main_thread_sources(self):
+        with self.subTest("mixed"):
+            self.index.clear()
+            for request_id in ("m1", "m2"):
+                self.index_row(request_id, make_body(3000, 600, 300, 300, 100))
+            rows = self.base_rows() + [api("m1", source="sdk", tokens=(250, 0, 500, 250)),
+                                       api("m2", tokens=(250, 0, 500, 250))]
+            packet = self.invoke(0, [page(rows)], raw=True)
+            self.assertEqual("passed", packet["rank_check"]["status"])
+            self.assertEqual(2, packet["rank_check"]["main_raw_requests"])
+        with self.subTest("sdk_events"):
+            self.index.clear()
+            self.main_bodies(dict(startup=50, file_reads=30, tool_output=15, assistant=4, user=1))
+            rows = self.main_events(2000, 8000, 4000, (400, 0, 0), 400, source="sdk")
+            packet = self.invoke(0, [page(rows)], raw=True)
+            self.assertEqual({"startup": 46.2, "file_reads": 30.8, "tool_output": 15.4, "assistant": 6.2,
+                              "user": 1.5}, packet["split_events"])
+            self.assertEqual({"startup": 50.0, "file_reads": 30.0, "tool_output": 15.0, "assistant": 4.0,
+                              "user": 1.0}, packet["split_raw"])
+            self.assertEqual("passed", packet["rank_check"]["status"])
+            self.assertEqual(3, packet["rank_check"]["main_raw_requests"])
+
+    def test_side_request_not_main(self):
+        self.index.clear()
+        for request_id in ("m1", "m2"):
+            self.index_row(request_id, make_body(3000, 600, 300, 300, 100))
+        self.index_row("p1", {})
+        rows = self.base_rows() + [api("m1", source="sdk", tokens=(250, 0, 500, 250)),
+                                   api("m2", tokens=(250, 0, 500, 250)), api("p1", source="prompt_suggestion")]
+        packet = self.invoke(0, [page(rows)], raw=True)
+        self.assertEqual(2, packet["rank_check"]["main_raw_requests"])
+        self.assertEqual(3, packet["calls"])
+
+    def tool_result_without_size(self, success):
+        failed = row("tool_result", tool_name="Bash", tool_use_id="tool-synthetic", success=success)
+        return [prompt(), failed, api("m1")]
+
+    def test_failed_tool_result_size(self):
+        for success in (False, "false"):
+            with self.subTest(success=success):
+                packet = self.invoke(0, [page(self.tool_result_without_size(success))])
+                self.assertEqual({"status": "passed", "missing": []}, packet["field_check"])
+
+    def test_successful_tool_result_size(self):
+        for success in (True, "true"):
+            with self.subTest(success=success):
+                packet = self.invoke(5, [page(self.tool_result_without_size(success))])
+                self.assertEqual({"status": "failed", "missing": ["tool_result:tool_result_size_bytes"]},
+                                 packet["field_check"])
+
+    def test_success_boundary(self):
+        for success in (1, "True"):
+            with self.subTest(success=success):
+                packet = self.invoke(0, [page(self.tool_result_without_size(success))])
+                self.assertEqual("passed", packet["field_check"]["status"])
+
+    def chain(self, *, form="top", continue_extra=None, repl=False):
+        """Three requests of one thread: c1 creates it, c2 answers c1's Read, c3 adds a user turn."""
+        uses = [{"type": "tool_use", "id": "t1", "name": "Read", "input": {}}]
+        if repl:
+            uses.append({"type": "tool_use", "id": "t9", "name": "REPL", "input": {}})
+        c1 = {"system": "s" * 3000, "tools": [{"name": "Read"}], "messages": [first_message("first prompt")]}
+        r1 = {"id": "msg_1", "content": uses + [text_block("a" * 700)]}
+        c2 = {"messages": [{"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": "f" * 2000}]}]}
+        r2 = {"id": "msg_2", "content": [text_block("b" * 500)]}
+        c3 = {"messages": [{"role": "user", "content": [text_block("u" * 200)]}]}
+        r3 = {"id": "msg_3", "content": [text_block("c" * 100)]}
+        for body, previous in ((c2, "msg_1"), (c3, "msg_2")):
+            if form == "top":
+                body["previous_message_id"] = previous
+            else:
+                body["thread"] = {"type": "continue", "previous_message_id": previous}
+            body.update(continue_extra or {})
+        return [("c1", c1, "msg_1", r1), ("c2", c2, "msg_2", r2), ("c3", c3, "msg_3", r3)]
+
+    def full_chain(self, repl=False):
+        (_, c1, _, r1), (_, c2, _, r2), (_, c3, _, r3) = self.chain(repl=repl)
+        def full(*parts):
+            return {"system": c1["system"], "tools": c1["tools"], "messages": [m for part in parts for m in part]}
+        assistant = lambda response: [{"role": "assistant", "content": response["content"]}]
+        return [("c1", c1), ("c2", full(c1["messages"], assistant(r1), c2["messages"])),
+                ("c3", full(c1["messages"], assistant(r1), c2["messages"], assistant(r2), c3["messages"]))]
+
+    def chain_events(self, counted=("c1", "c2", "c3")):
+        return self.base_rows() + [api(request_id, tokens=(250, 0, 500, 250)) for request_id in counted]
+
+    def run_chain(self, expected_exit, requests, counted=("c1", "c2", "c3")):
+        self.index.clear()
+        for request_id, body, message_id, response in requests:
+            self.index_row(request_id, body, message_id=message_id, response=response)
+        return self.invoke(expected_exit, [page(self.chain_events(counted))], raw=True)
+
+    def raw_view(self, packet):
+        return packet["split_raw"], packet["startup_split_raw"], packet["rank_check"]
+
+    def test_chain_equals_full_body(self):
+        chained = self.run_chain(5, self.chain())
+        self.index.clear()
+        for request_id, body in self.full_chain():
+            self.index_row(request_id, body)
+        unlinked = self.invoke(5, [page(self.chain_events())], raw=True)
+        self.assertEqual(self.raw_view(unlinked), self.raw_view(chained))
+        self.assertGreater(chained["split_raw"]["file_reads"], 0)
+        self.assertGreater(chained["split_raw"]["assistant"], 0)
+        self.assertEqual(3, chained["rank_check"]["main_raw_requests"])
+
+    def test_chain_thread_form(self):
+        expected = self.raw_view(self.run_chain(5, self.chain()))
+        self.assertEqual(expected, self.raw_view(self.run_chain(5, self.chain(form="thread"))))
+
+    def test_chain_ignores_continue_system(self):
+        expected = self.raw_view(self.run_chain(5, self.chain()))
+        extra = {"system": "y" * 10000, "tools": [{"name": "Other"}]}
+        self.assertEqual(expected, self.raw_view(self.run_chain(5, self.chain(continue_extra=extra))))
+
+    def test_chain_failures(self):
+        def absent(requests):
+            requests[1][1]["previous_message_id"] = "msg_absent"
+
+        def loop(requests):
+            requests[0][1]["previous_message_id"] = "msg_3"
+
+        def text_content(requests):
+            requests[0][3]["content"] = "not a list"
+
+        def duplicate(requests):
+            requests[2] = (requests[2][0], requests[2][1], "msg_2", requests[2][3])
+
+        for name, change in (("absent", absent), ("loop", loop), ("text_content", text_content),
+                             ("duplicate", duplicate)):
+            with self.subTest(name):
+                requests = self.chain()
+                change(requests)
+                packet = self.run_chain(4, requests)
+                self.assertEqual(("source_error", "raw_invalid"), (packet["status"], packet["reason"]))
+        with self.subTest("response_deleted"):
+            self.index.clear()
+            for request_id, body, message_id, response in self.chain():
+                self.index_row(request_id, body, message_id=message_id, response=response)
+            Path(self.index[0]["response_file"]).unlink()
+            packet = self.invoke(4, [page(self.chain_events())], raw=True)
+            self.assertEqual(("source_error", "raw_invalid"), (packet["status"], packet["reason"]))
+
+    def test_chain_malformed_thread_link(self):
+        requests = self.chain()
+        del requests[1][1]["previous_message_id"]
+        requests[1][1]["thread"] = {"type": "continue"}
+        packet = self.run_chain(4, requests)
+        self.assertEqual(("source_error", "raw_invalid"), (packet["status"], packet["reason"]))
+
+    def test_diagnostics_link_not_followed(self):
+        bodies = dict(self.full_chain())
+        expected = self.raw_view(self.run_chain(5, [(k, bodies[k], None, None) for k in ("c1", "c2", "c3")]))
+        bodies["c2"] = {**bodies["c2"], "diagnostics": {"previous_message_id": "msg_1"}}
+        actual = self.raw_view(self.run_chain(5, [(k, bodies[k], None, None) for k in ("c1", "c2", "c3")]))
+        self.assertEqual(expected, actual)
+
+    def test_chain_repl(self):
+        packet = self.run_chain(0, self.chain(repl=True))
+        self.assertEqual("code_mode", packet["reason"])
+        self.assertEqual("not_run", packet["rank_check"]["status"])
+        self.assertIsNotNone(packet["split_raw"])
+
+    def test_long_chain(self):
+        """A thread longer than Python's recursion limit is rebuilt by a loop."""
+        self.index.clear()
+        links = 1200
+        for number in range(links):
+            body = {"messages": [{"role": "user", "content": [text_block("u")]}]}
+            if number == 0:
+                body.update(system="s" * 100, tools=[])
+            else:
+                body["previous_message_id"] = f"msg_{number - 1}"
+            self.index_row(f"l{number}", body, message_id=f"msg_{number}",
+                           response={"id": f"msg_{number}", "content": [text_block("a")]})
+        packet = self.invoke(5, [page(self.base_rows() + [api(f"l{links - 1}")])], raw=True)
+        self.assertIsNone(packet["reason"])
+        self.assertEqual(1, packet["rank_check"]["main_raw_requests"])
+        self.assertGreater(packet["split_raw"]["assistant"], packet["split_raw"]["startup"])
+
+    def test_chain_raw_cap(self):
+        for cap in (4, 5):
+            with self.subTest(cap=cap), patch.object(self.analyzer, "MAX_RAW_FILES", cap):
+                packet = self.run_chain(0 if cap == 4 else 5, self.chain(), counted=("c3",))
+                if cap == 4:
+                    self.assertEqual("not_run", packet["rank_check"]["status"])
+                    self.assertEqual("raw_cap", packet["reason"])
+                else:
+                    self.assertIsNone(packet["reason"])
+                    self.assertEqual(1, packet["rank_check"]["main_raw_requests"])
 
 
 if __name__ == "__main__":
