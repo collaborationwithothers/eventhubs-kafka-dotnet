@@ -1,6 +1,12 @@
 # Contract-grade plan: btql-pacing (issue #873)
 
-Revision 1.
+Revision 2. Applies [decision 7650445846](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650445846), which answers handoff 7650422143 on [plan check 7650410322](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650410322) of Revision 1:
+- Point 1: deployment assumptions 1 to 5 are accepted by name (check findings 2 and 3).
+- Point 2: the failed 2026-12-12 read-back does not count against the two-session cap (check finding 4); `Deferred work` item 1 says so.
+- Point 3: the pace stays at 15 (check finding 5); C1 is unchanged.
+- Check finding 1 (`apply in revision`): question (d) carries the check's replacement text.
+- The check's two non-blocking findings: the reading list adds `.claude/hooks/tests/test_factory_telemetry.py` and `.github/workflows/dotnet-verification.yml` lines 187 to 440.
+- P2-1 to P2-3 of that check stay `apply in implementation`, as the check states them.
 
 The local usage analyzer cannot read back the measured session of this issue. Braintrust allows an organization 20 SQL queries a minute, and the analyzer sends its 50-row pages back to back with no wait, so a 30-page session always fails with exit 4 `query_failed`. This plan adds one pull request, `btql-pacing`, that paces the analyzer's queries under the limit, retries a refused query within fixed caps, and names a refusal `rate_limited`. Nothing else in the analyzer's contract changes.
 
@@ -19,7 +25,8 @@ The local usage analyzer cannot read back the measured session of this issue. Br
   3. Approval [7629162798](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7629162798) of `claude-local-stream` Revision 6.
   4. Decisions [7632140326](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7632140326), [7645373120](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7645373120), [7645914354](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7645914354), [7646977043](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7646977043): review dispositions of #882, which merged the analyzer. None touches paging or HTTP handling.
   5. Decision [7649604650](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7649604650), the latest: the measured session's saved environment and the #887 follow-up. Unchanged by this plan.
-  6. [Decision 7650312407](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650312407), the newest: a pacing fix rather than a higher Braintrust limit (point 1); this pull request on its own, before the #887 `local-surface` plan (point 2); this plan pushed, posted and checked once, with approval left to Hari (point 3).
+  6. [Decision 7650312407](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650312407): a pacing fix rather than a higher Braintrust limit (point 1); this pull request on its own, before the #887 `local-surface` plan (point 2); this plan pushed, posted and checked once, with approval left to Hari (point 3).
+  7. [Decision 7650445846](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650445846), the newest: deployment assumptions 1 to 5 accepted by name (point 1); the failed read-back does not count against the two-session cap (point 2); the pace stays at 15 (point 3).
 - **Merge authority.** The pull request changes `scripts/`, a Hari-only path (`.github/CODEOWNERS` line 13). Hari merges it. Implementer: Claude Code (no tool-naming comment on #873).
 
 ## Scope
@@ -101,14 +108,14 @@ The `invoke` harness of `scripts/tests/test_analyze_claude_local_usage.py` patch
 4. **The project check does not count against the `/btql` limit.** Inferred from Braintrust "Rate limits are applied per endpoint" (API reference, same section) and the source name `checkBtqlOrgRateLimit`; not documented for `/v1/project`. If it does count, a run sends one more counted request than C1 allows for, which at 15 of 20 stays under the limit.
 5. **Other clients of the organization share the limit.** Documented ("Queries from the API, SDKs, and MCP server count toward these limits"). The analyzer cannot see them; C1 leaves 5 a minute for them, and C2 absorbs short overlaps. Who else queried at 2026-12-12T10:5x is unknown.
 
-Assumptions 2 to 5 rest on Braintrust's behaviour, not on a read of this repository's records, and wait for Hari's acceptance by name (open question 1).
+Assumptions 1 to 5 rest on Braintrust's behaviour, not on a read of this repository's records. Hari accepted all five by name in [decision 7650445846](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650445846) point 1.
 
 ## Plan-check questions
 
 - **(a) Effort that scales with an unknown number.** Pages: capped at 200, exhaustion `page_cap`, exit 3 (`record the gap and continue`), unchanged. Refusals: capped at 3 in a row and 10 a run, exhaustion `rate_limited`, exit 4 (`record the gap and continue`). Run time: bounded by the invariant above. No other step scales.
 - **(b) Stricter than the authorities.** Pacing at 15, not 20, leaves room for other organization clients. The refusal caps bound run time. Neither authority sets a number.
 - **(c) Dependencies outside `main` and the pull request.** Braintrust's limit behaviour (deployment assumptions 1 to 5). No new package: `time` is in Python's standard library.
-- **(d) Routes.** The required check `.NET verification` (`.github/workflows/dotnet-verification.yml` at the base commit) runs no `scripts/tests` analyzer file: its only `scripts/tests` step is `test_build_file_gate.py` (line 186). `scripts/docs-skip-gate.py` (line 34 of that workflow) classifies the pull request; with a `.py` change it is not docs-only, so the .NET jobs run, unaffected by Python files. `Build-file gate` (lines 148 to 186) checks project and package references only; none change. The advisory `npm run check:docs` (`package.json` line 7) reads the runbook edit. The `Codex review gate` is a judgement, not a route. Later step: the measured session's read-back under `Deferred work` item 1 of `claude-local-stream`, run with this analyzer; this plan's goal is that it completes.
+- **(d) Routes.** The required check `.NET verification` (`.github/workflows/dotnet-verification.yml` at the base commit) runs no `scripts/tests` analyzer file: each of its `scripts/tests` steps (lines 186, 297 to 333 and 412) names one test file, none of them `test_analyze_claude_local_usage.py`, and its only wildcard discovery (line 408) is over `infra/scripts/tests`. The required check `Lifecycle verification` (lines 346 to 420) reads none of the three Scope paths. `scripts/docs-skip-gate.py` (line 34 of that workflow) classifies the pull request; with a `.py` change it is not docs-only, so the .NET jobs run, unaffected by Python files. `Build-file gate` (lines 148 to 186) checks project and package references only; none change. The advisory `npm run check:docs` (`package.json` line 7) reads the runbook edit. The `Codex review gate` is a judgement, not a route. Later step: the measured session's read-back under `Deferred work` item 1 of `claude-local-stream`, run with this analyzer; this plan's goal is that it completes.
 
 ## Acceptance commands
 
@@ -128,7 +135,7 @@ Assumptions 2 to 5 rest on Braintrust's behaviour, not on a read of this reposit
    - Responsible: a later local session on the operator's machine runs the command of `claude-local-stream` `Deferred work` item 1 with the same arguments as the failed run, then continues that item.
    - Prerequisites: this pull request merged; the session's events still retained. Braintrust Starter keeps logs 14 days (decision 7617694530 point 4), so events created 2026-12-12 expire from about 2026-12-26 (estimate: 2026-12-12 plus 14 days, computed; the exact expiry time is not documented to the hour). The raw-body directory stays in place until then.
    - Completion evidence and gate: as `claude-local-stream` `Deferred work` item 1 states.
-   - Whether the failed read-back counts against that item's cap of two measured sessions is open question 2.
+   - The failed 2026-12-12 read-back does not count against that item's cap of two measured sessions ([decision 7650445846](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650445846) point 2).
 2. **Revise the #887 `local-surface` plan after this merges.** Its C8 pins the caps, and its invariant says the analyzer "makes the same number of requests for the same pages". Both stay true for the request text, but its planning session cites this pull request's pacing and `rate_limited` in its next revision. Its drop of the route filter adds rows from other sources to each page, so more pages are paced. Responsible: the #887 planning session. Not on this plan's path; blocks nothing here.
 
 ## Reading list
@@ -153,6 +160,9 @@ section scripts/tests/test_analyze_claude_local_usage.py symbol AnalyzerTests.te
 section docs/operations/factory-braintrust.md heading Stream a local Claude Code session
 section .github/workflows/dotnet-verification.yml lines 1-40
 section .github/workflows/dotnet-verification.yml lines 148-186
+section .github/workflows/dotnet-verification.yml lines 187-440
+section .claude/hooks/tests/test_factory_telemetry.py lines 1465-1474
+section .claude/hooks/tests/test_factory_telemetry.py lines 1974-1987
 section .github/CODEOWNERS lines 1-15
 section package.json lines 1-12
 section scripts/docs-skip-gate.py lines 1-40
@@ -170,11 +180,7 @@ Documentation tool: `curl` of the Markdown form of each Braintrust page, and the
 
 ## Open questions for Hari
 
-1. **Accept deployment assumptions 2 to 5 by name**: the 60-second wait, `Retry-After` on `/btql` not relied on, the project check outside the `/btql` limit, and other organization clients sharing it. Recommended: accept; each failure ends a run with `rate_limited`, exit 4, never a wrong count.
-2. **Does the failed 2026-12-12 read-back count as one of the two measured sessions in `claude-local-stream` `Deferred work` item 1?** That item's non-completion list names `main_raw_requests` 0, `repository_documents` 0.0 and `rank_check` `not_run`; it does not name a source error in the read-back.
-   - Option A (recommended): no; the session itself is intact and is read back once this merges, within its retention.
-   - Option B: yes; one measured session remains.
-3. **Pace value.** 15 a minute (recommended: leaves 5 for connectors and other analyzers; about 25% slower than 20). Alternative: 19, faster, more refusals when anything else queries.
+None. Revision 1's three questions are answered by [decision 7650445846](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/873#issuecomment-7650445846).
 
 ## Stop rule
 
