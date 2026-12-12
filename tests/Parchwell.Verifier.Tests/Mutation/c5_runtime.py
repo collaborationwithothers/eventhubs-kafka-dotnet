@@ -2034,15 +2034,20 @@ def committed_effective_config(context, owner, shard, head):
         return False
 
 
+def c14_companion2_pin():
+    """The hash input_maps records for the second companion workflow at C14_S, or None when it cannot be computed."""
+    try:
+        return input_maps(C14_S)[0].get(COMPANION2_WORKFLOW)
+    except BRIDGE_ERRORS:
+        return None
+
+
 @functools.lru_cache(maxsize=8)
 def c14_companion2_digest(head):
     """The hash input_maps records for the second companion workflow at C14_S, or None when `head` is not under the C14 rule."""
     if not c14_descends(head):
         return None
-    try:
-        return input_maps(C14_S)[0].get(COMPANION2_WORKFLOW)
-    except BRIDGE_ERRORS:
-        return None
+    return c14_companion2_pin()
 
 
 def c14_companion2_appearance(head, path, measured, current):
@@ -2050,6 +2055,22 @@ def c14_companion2_appearance(head, path, measured, current):
     value input_maps computes at C14_S, is the one shared-input change admitted for every such context. No other change is."""
     return (path == COMPANION2_WORKFLOW and measured is None and current is not None
             and c14_companion2_digest(head) == current)
+
+
+def c14_config_change_admitted(head, measured, current):
+    """3D.7 K11: the one stryker configuration change C14_S makes (the mutate list gains the C14 target) is a renewable change
+    when the old value is the configuration at C07_S, the new one is the configuration at C14_S, and the head proves the layout."""
+    try:
+        # proof_tree reads each ref's own runner declarations: the C14 target does not exist at C07_S.
+        return (c14_descends(head) and measured is not None and measured == proof_tree(C07_S)[2][0].get(CONFIG_PATH)
+                and current == proof_tree(C14_S)[2][0].get(CONFIG_PATH) and c14_measurement_layout(head) is not None)
+    except BRIDGE_ERRORS:
+        return False
+
+
+def c14_renewable_change(head, path, old, new):
+    """3D.7 K12.1: the non-renewable changes `renew` may write an assessment for at a head under the C14 rule."""
+    return c14_companion2_appearance(head, path, old, new) or (path == CONFIG_PATH and c14_config_change_admitted(head, old, new))
 
 
 def provenance_errors(context, shared, targets, owner, shard=None, head=None, proof_context=None, additive=None):
@@ -2082,7 +2103,10 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                     continue
             if (key == 'shared_inputs' and path in NON_RENEWABLE
                     and (measured.get(path), current.get(path)) not in exact_timing_pairs(path)
-                    and not c14_companion2_appearance(head, path, measured.get(path), current.get(path))):
+                    and not c14_companion2_appearance(head, path, measured.get(path), current.get(path))
+                    and not (path == CONFIG_PATH and shard == 'consumer-repeat-extension'
+                             and context.get('source_commit') == CONSUMER_S4
+                             and c14_config_change_admitted(head, measured.get(path), current.get(path)))):
                 errors.add('invalid_renewal')
             if key == 'target_sources' and path == owner:
                 errors.add('invalid_renewal')
@@ -4528,15 +4552,30 @@ def additive_bridge(head, entry):
             old_limits = campaign_limits_at(prior)
             added = [(name, path) for name, path in workflow.SHARDS.items() if path in paths]
             old_companion, companion = (blob(ref, COMPANION_WORKFLOW) for ref in (prior, head))
+            if c14:
+                # Plan c14-run 3D.7 K9: the first companion keeps only the added shards whose names it already holds at
+                # C07_S; the second companion holds the rest, so the first companion's limit stays at its C07_S value.
+                first_names = workflow_matrix(blob(C07_S, COMPANION_WORKFLOW)).keys()
+                kept = [(name, path) for name, path in added if name in first_names]
+                moved = [(name, path) for name, path in added if name not in first_names]
+                matrices_match = (
+                    list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *kept]
+                    and list(workflow_matrix(blob(head, COMPANION2_WORKFLOW)).items()) == moved
+                    and c14_measurement_layout(head) is not None)
+                limits_match = CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
+                                                   COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(kept)}
+            else:
+                matrices_match = list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *added]
+                limits_match = CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
+                                                   COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(added)}
             layout_matches = (
                 list(new['TARGETS']) == [*old.TARGETS, *keys]
                 and all(new['TARGETS'][k] == value for k, value in old.TARGETS.items())
                 and {k: v for k, v in new['PRIMARY_CUTS'].items() if k not in keys} == old.PRIMARY_CUTS
                 and config_matches
                 and raw_unchanged(WORKFLOW, prior, head)
-                and list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *added]
-                and CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
-                                       COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(added)}
+                and matrices_match
+                and limits_match
                 and runner_matches
                 and raw_unchanged(CAMPAIGN_VALIDATOR, prior, head)
                 and outside_matrix(companion) == outside_matrix(old_companion))
@@ -4657,6 +4696,13 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
                     return {'unaccounted_inputs'}
             elif kind == 'shared_inputs' and path in moved and path not in context[kind]:
                 if item is not None:
+                    return {'unaccounted_inputs'}
+            elif bridge.c14 and kind == 'shared_inputs' and path == COMPANION2_WORKFLOW and path not in old_shared and path not in old:
+                # Plan c14-run 3D.7 K10: the second companion's appearance is admitted with the value input_maps computes at
+                # C14_S and an assessment that cites the C14 runner plan and decision; any other state keeps the default error.
+                value = c14_companion2_pin()
+                if (value is None or current.get(path) != value or item is None or item['current_sha256'] != value
+                        or not all(any(c in line for line in item['basis']) for c in C14_RUNNER_CITATIONS)):
                     return {'unaccounted_inputs'}
             elif ((kind == 'shared_inputs' and (path in moved or path == CONFIG_PATH))
                   or (kind == 'target_sources' and path in bridge.paths)):
@@ -5125,8 +5171,10 @@ def c06_target_assessment_changes(head, config, targets):
     if not c06_descends(head) or targets is None:
         return []
     pending = []
+    # Plan c14-run 3D.7 K12.2: under the C14 rule the new C14 target is stale in the same way.
+    stale_paths = (*C06_TARGET_PATHS, C14_TARGET_PATH) if c14_descends(head) else C06_TARGET_PATHS
     for binding, context in config['timing_inputs'].items():
-        for rel in C06_TARGET_PATHS:
+        for rel in stale_paths:
             measured, current = context['target_sources'].get(rel), targets.get(rel)
             item = context['assessments']['target_sources'].get(rel)
             if (item is not None) if measured == current else (item is None or item['current_sha256'] != current):
@@ -5142,7 +5190,8 @@ def renew_v2(head, path, config, shared, changed, basis, targets=None):
     """
     old = config['shared_inputs']
     blocked = sorted(p for p in set(changed) & NON_RENEWABLE
-                     if (old.get(p), shared.get(p)) not in exact_timing_pairs(p))
+                     if (old.get(p), shared.get(p)) not in exact_timing_pairs(p)
+                     and not c14_renewable_change(head, p, old.get(p), shared.get(p)))
     if blocked:
         raise ValueError('not renewable: ' + ', '.join(blocked))
 

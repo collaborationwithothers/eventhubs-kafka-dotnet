@@ -5349,9 +5349,17 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
                 self.assertFalse({'workflow', 'CAMPAIGN_LIMITS'} & set(node.names))
         self.assertEqual('qualified', self.baseline['status'], self.baseline)
         self.assertIs(self.runner, runtime.workflow)
-        count = sum(path in self.paths for path in self.runner.SHARDS.values())
+        # Under the C14 rule the first companion keeps only the shards whose names it holds at C07_S (K9.1).
+        first_at_c07 = runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.COMPANION_WORKFLOW))
+        count = sum(name in first_at_c07 for name, path in self.runner.SHARDS.items() if path in self.paths)
+        self.assertEqual(101, count)
         self.assertEqual({runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: 146 + count},
                          runtime.CAMPAIGN_LIMITS)
+        c14_paths = [*self.paths, runtime.C14_TARGET_PATH]
+        second = runtime.workflow_matrix(runtime.blob(self.head, runtime.COMPANION2_WORKFLOW))
+        self.assertEqual([(name, path) for name, path in self.runner.SHARDS.items()
+                          if path in c14_paths and name not in first_at_c07], list(second.items()))
+        self.assertEqual(25, len(second))
         self.assertFalse(hasattr(runtime, 'CONSUMER_PRIOR_LIMITS'))
 
     def test_consumer_bridge_rejects_non_ancestor_prior(self):
@@ -8510,7 +8518,8 @@ class C06LedgerTests(unittest.TestCase):
         @contextlib.contextmanager
         def unset():
             with (mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', None),
-                  mock.patch.object(runtime, 'C07_RUNNER_EXECUTION_SHA256', None)):
+                  mock.patch.object(runtime, 'C07_RUNNER_EXECUTION_SHA256', None),
+                  mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', None)):
                 yield
         with unset(), mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', None), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', None):
             self.assertEqual(runtime.EXACT_TIMING_PAIRS[runtime.RUNNER], runtime.exact_timing_pairs(runtime.RUNNER))
@@ -8533,6 +8542,190 @@ class C06LedgerTests(unittest.TestCase):
             pairs = runtime.exact_timing_pairs(runtime.RUNNER)
             for earlier in (runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64, 'b' * 64, 'c' * 64):
                 self.assertIn((earlier, 'd' * 64), pairs)
+        # The C14 pin adds the S4-to-C14, C06-to-C14, C04-to-C14, C02-to-C14 and C07-to-C14 runner pairs, and only with the pin.
+        with (mock.patch.object(runtime, 'C06_RUNNER_EXECUTION_SHA256', 'a' * 64), mock.patch.object(runtime, 'C04_RUNNER_EXECUTION_SHA256', 'b' * 64),
+              mock.patch.object(runtime, 'C02_RUNNER_EXECUTION_SHA256', 'c' * 64), mock.patch.object(runtime, 'C07_RUNNER_EXECUTION_SHA256', 'd' * 64),
+              mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', 'e' * 64)):
+            pairs = runtime.exact_timing_pairs(runtime.RUNNER)
+            for earlier in (runtime.CONSUMER_RUNNER_EXECUTION_SHA256, 'a' * 64, 'b' * 64, 'c' * 64, 'd' * 64):
+                self.assertIn((earlier, 'e' * 64), pairs)
+
+
+class C14AdditiveRuleTests(unittest.TestCase):
+    """Plan c14-run revision 8, 3D.7 K9 to K12: the additive bridge, the second companion's assessment, the extension's
+    configuration change and the renewal of both, each at the real C14 head or at a synthetic commit that descends from it."""
+    RETAINED = 'b10-final-projection-codec-crossing'
+    EXTENSION = 'consumer-repeat-extension'
+    CITATIONS = ('items/846/plan-c14-run.md', 'issues/846#issuecomment-7599444627')
+
+    @classmethod
+    def setUpClass(cls):
+        cls.head = runtime.git('rev-parse', 'HEAD').decode().strip()
+        cls.path = ROOT / runtime.HISTORICAL_QUALIFICATION_PATH
+        cls.ledger = runtime.strict_json(cls.path.read_bytes())
+        runtime.prior_qualification.cache_clear()
+        cls.bridge = runtime.additive_bridge(cls.head, runtime.CONSUMER_BRIDGE)
+        cls.shared, cls.targets = runtime.input_maps(cls.head)
+
+    @staticmethod
+    def rows(text):
+        return re.findall(r'          - shard: [^\s]+\n            target: [^\s]+\n', text)
+
+    def second_companion(self):
+        return runtime.blob(self.head, runtime.COMPANION2_WORKFLOW).decode()
+
+    def synthetic(self, replacements):
+        return synthetic_commit(self.head, self.head, {path: text.encode() for path, text in replacements.items()})
+
+    def layout(self, head, limits=None):
+        with mock.patch.object(runtime, 'CAMPAIGN_LIMITS', limits or runtime.CAMPAIGN_LIMITS):
+            return runtime.additive_bridge(head, runtime.CONSUMER_BRIDGE).layout_matches
+
+    # K9
+    def test_k9_the_second_companion_holds_the_added_shards_and_the_first_keeps_its_limit(self):
+        self.assertTrue(self.bridge.c14)
+        self.assertTrue(self.bridge.layout_matches)
+        self.assertEqual({runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: 247}, runtime.CAMPAIGN_LIMITS)
+
+    def test_k9_rejects_a_second_companion_that_lacks_one_added_name(self):
+        second = self.second_companion()
+        row = self.rows(second)[-1]
+        self.assertFalse(self.layout(self.synthetic({runtime.COMPANION2_WORKFLOW: second.replace(row, '')})))
+
+    def test_k9_rejects_an_added_name_moved_into_the_first_companion_with_its_limit_raised(self):
+        second, first = self.second_companion(), runtime.blob(self.head, runtime.COMPANION_WORKFLOW).decode()
+        row = self.rows(second)[-1]
+        end = first.index('    env:\n', first.index('        include:\n'))
+        head = self.synthetic({runtime.COMPANION2_WORKFLOW: second.replace(row, ''),
+                               runtime.COMPANION_WORKFLOW: first[:end] + row + first[end:]})
+        self.assertFalse(self.layout(head, {runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: 248}))
+
+    def test_k9_rejects_a_first_companion_limit_of_248_with_the_rows_unchanged(self):
+        self.assertFalse(self.layout(self.head, {runtime.WORKFLOW: 178, runtime.COMPANION_WORKFLOW: 248}))
+
+    def test_k9_rejects_second_companion_rows_out_of_shards_order(self):
+        second = self.second_companion()
+        first_row, last_row = self.rows(second)[0], self.rows(second)[-1]
+        swapped = second.replace(first_row, '@@').replace(last_row, first_row).replace('@@', last_row)
+        self.assertNotEqual(second, swapped)
+        self.assertFalse(self.layout(self.synthetic({runtime.COMPANION2_WORKFLOW: swapped})))
+
+    def test_k9_the_rule_of_main_applies_when_the_head_is_not_under_the_c14_rule(self):
+        with mock.patch.object(runtime, 'c14_descends', return_value=False):
+            self.assertFalse(runtime.additive_bridge(self.head, runtime.CONSUMER_BRIDGE).layout_matches)
+
+    # K10
+    def retained(self):
+        path = runtime.workflow.SHARDS[self.RETAINED]
+        binding = self.ledger['targets'][path]['shards'][self.RETAINED]['timing_inputs_sha256']
+        return binding, copy.deepcopy(self.ledger['timing_inputs'][binding]), self.bridge.prior.ledger['timing_inputs'][binding]
+
+    def k10(self, edit=None, bridge=None):
+        binding, context, previous = self.retained()
+        if edit:
+            edit(context)
+        return runtime.additive_assessment_errors(bridge or self.bridge, context, previous, self.shared, self.targets, binding)
+
+    def test_k10_admits_the_second_companions_appearance_with_its_assessment(self):
+        item = self.retained()[1]['assessments']['shared_inputs'][runtime.COMPANION2_WORKFLOW]
+        self.assertEqual(runtime.c14_companion2_digest(self.head), item['current_sha256'])
+        self.assertTrue(all(any(c in line for line in item['basis']) for c in runtime.C14_RUNNER_CITATIONS))
+        self.assertEqual(set(), self.k10())
+
+    def test_k10_keeps_the_default_error_in_every_other_state(self):
+        key = runtime.COMPANION2_WORKFLOW
+
+        def wrong_digest(context):
+            item = context['assessments']['shared_inputs'][key]
+            item['current_sha256'] = item['current_sha256'][:-1] + ('0' if item['current_sha256'][-1] != '0' else '1')
+
+        def without_decision(context):
+            item = context['assessments']['shared_inputs'][key]
+            item['basis'] = [line.replace('issues/846#issuecomment-7599444627', '') for line in item['basis']]
+
+
+        prior_with_key = self.bridge.prior._replace(ledger={**self.bridge.prior.ledger, 'shared_inputs': {
+            **self.bridge.prior.ledger['shared_inputs'], key: '0' * 64}})
+        for label, edit, bridge in (('digest', wrong_digest, None), ('decision', without_decision, None),
+                                    ('not c14', None, self.bridge._replace(c14=False)),
+                                    ('prior value', None, self.bridge._replace(prior=prior_with_key))):
+            with self.subTest(label):
+                self.assertEqual({'unaccounted_inputs'}, self.k10(edit, bridge))
+
+    def test_k10_without_an_assessment_item_provenance_reports_the_unaccounted_input(self):
+        binding, context, previous = self.retained()
+        del context['assessments']['shared_inputs'][runtime.COMPANION2_WORKFLOW]
+        self.assertEqual(set(), runtime.additive_assessment_errors(self.bridge, context, previous, self.shared, self.targets, binding))
+        owner = runtime.workflow.SHARDS[self.RETAINED]
+        errors = runtime.provenance_errors(context, self.shared, self.targets, owner, additive=(self.bridge, previous, binding))
+        self.assertIn('unaccounted_inputs', errors)
+
+    # K11
+    def extension(self):
+        shard = next(name for name in runtime.workflow.SHARDS if name.startswith(self.EXTENSION))
+        binding = self.ledger['targets'][runtime.workflow.SHARDS[shard]]['shards'][shard]['timing_inputs_sha256']
+        context = copy.deepcopy(self.ledger['timing_inputs'][binding])
+        return shard, context
+
+    def test_k11_admits_the_configuration_change_for_the_extension_context_only(self):
+        shard, context = self.extension()
+        path = runtime.CONFIG_PATH
+        self.assertEqual(runtime.CONSUMER_S4, context['source_commit'])
+        owner = runtime.workflow.SHARDS[shard]
+        errors = runtime.provenance_errors(context, self.shared, self.targets, owner, shard, self.head)
+        self.assertNotIn('invalid_renewal', errors)
+        other = runtime.provenance_errors(context, self.shared, self.targets, owner, 'consumer-judgement-p1', self.head)
+        self.assertIn('invalid_renewal', other)
+        measured = copy.deepcopy(context)
+        measured['shared_inputs'][path] = 'f' * 64
+        self.assertIn('invalid_renewal', runtime.provenance_errors(measured, self.shared, self.targets, owner, shard, self.head))
+        with mock.patch.object(runtime, 'c14_measurement_layout', return_value=None):
+            self.assertIn('invalid_renewal', runtime.provenance_errors(context, self.shared, self.targets, owner, shard, self.head))
+
+    # K12
+    def renew_copy(self, directory, edit=None):
+        config = copy.deepcopy(self.ledger)
+        old = runtime.strict_json(runtime.blob(runtime.C14_S, runtime.HISTORICAL_QUALIFICATION_PATH))
+        config['shared_inputs'] = old['shared_inputs']
+        for context in config['timing_inputs'].values():
+            for key in (runtime.COMPANION2_WORKFLOW, runtime.CONFIG_PATH):
+                context['assessments']['shared_inputs'].pop(key, None)
+        if edit:
+            edit(config)
+        file = Path(directory) / 'qualification.json'
+        file.write_bytes(runtime.canonical(config))
+        return file
+
+    def basis(self):
+        found = runtime.renewal_citations(self.head)
+        citations = [*found['bridge_target_and_config_citations'], *found['runner_citations'],
+                     *(c for group in found['renewable_shared_input_citation_sets'] for c in group)]
+        return ' '.join(dict.fromkeys(citations))
+
+    def test_k12_renew_writes_both_assessments_and_check_qualifies_the_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = self.renew_copy(directory)
+            result = runtime.renew(self.head, file, self.basis())
+            self.assertEqual('renewed', result['status'])
+            self.assertIn(runtime.COMPANION2_WORKFLOW, result['renewed'])
+            self.assertIn(runtime.CONFIG_PATH, result['renewed'])
+            self.assertEqual('qualified', runtime.check(None, self.head, file)['status'])
+
+    def test_k12_renew_still_refuses_every_other_non_renewable_change(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = self.renew_copy(directory, lambda config: config['shared_inputs'].update({'.config/dotnet-tools.json': '0' * 64}))
+            with self.assertRaisesRegex(ValueError, r'not renewable: \.config/dotnet-tools\.json'):
+                runtime.renew(self.head, file, self.basis())
+
+    def test_k12_renew_refuses_the_second_companion_when_the_c14_rule_does_not_apply(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = self.renew_copy(directory)
+            # The digest is cached per head, so the cache is cleared around the patched rule.
+            runtime.c14_companion2_digest.cache_clear()
+            self.addCleanup(runtime.c14_companion2_digest.cache_clear)
+            with mock.patch.object(runtime, 'c14_descends', return_value=False):
+                with self.assertRaisesRegex(ValueError, 'not renewable: .*' + re.escape(runtime.COMPANION2_WORKFLOW)):
+                    runtime.renew(self.head, file, self.basis())
 
 
 class RenewalCitationsTests(unittest.TestCase):
@@ -8586,7 +8779,8 @@ class RenewalCitationsTests(unittest.TestCase):
                 'head': head_sha,
                 'renewable_shared_input_citation_sets': [bridge_citations, c06_assessment_citations],
                 'runner_citations': [*all_runner_citations, 'items/806/plan-c02-run.md', 'issues/806#issuecomment-7463503844',
-                                     'items/810/plan-c07-run.md', 'issues/810#issuecomment-7466001297'],
+                                     'items/810/plan-c07-run.md', 'issues/810#issuecomment-7466001297',
+                                     'items/846/plan-c14-run.md', 'issues/846#issuecomment-7599444627'],
             }),
             (runtime.C06_S, {
                 'active_bridge': consumer_bridge,
