@@ -125,4 +125,162 @@ public sealed class KafkaStatisticsLateCaptureTests
         Assert.Empty(completion.MissingBrokers);
         Assert.Empty(sink.WrittenTimestamps);
     }
+
+    [Fact]
+    public async Task Given_FirstWriteHeld_When_SecondReportFailsPredicate_Then_SecondWriteStillHoldsAndTracksSeenCount()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var sink = new HoldingStatisticsSink(report => report.Snapshot?.TimestampMicroseconds == 10_000_002);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => sink.SeenCountAtHold(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sink.SeenCountAtHold(3));
+
+        Task? write2 = null;
+        Task? write3 = null;
+        try
+        {
+            await sink.WriteAsync(ReportWithTimestamp(10_000_001), token);
+
+            write2 = sink.WriteAsync(ReportWithTimestamp(10_000_002), token).AsTask();
+            await sink.EnteredAsync(1, token);
+            Assert.Equal(2, sink.SeenCountAtHold(1));
+            Assert.Throws<InvalidOperationException>(() => sink.SeenCountAtHold(2));
+
+            write3 = sink.WriteAsync(ReportWithTimestamp(10_000_003), token).AsTask();
+            await sink.EnteredAsync(2, token);
+            Assert.Equal(3, sink.SeenCountAtHold(2));
+
+            await sink.WriteAsync(ReportWithTimestamp(10_000_004), token);
+
+            sink.Release(1);
+            await write2.WaitAsync(LateCaptureTestSupport.Watchdog, token);
+            sink.Release(2);
+            await write3.WaitAsync(LateCaptureTestSupport.Watchdog, token);
+        }
+        finally
+        {
+            sink.ReleaseAll();
+            if (write2 is not null)
+            {
+                await write2.WaitAsync(LateCaptureTestSupport.Watchdog, token);
+            }
+
+            if (write3 is not null)
+            {
+                await write3.WaitAsync(LateCaptureTestSupport.Watchdog, token);
+            }
+        }
+
+        Assert.Equal([10_000_001, 10_000_004, 10_000_002, 10_000_003], sink.WrittenTimestamps);
+    }
+
+    [Fact]
+    public async Task Given_SinkEvaluationPaused_When_CompleteAsyncSetsBoundary_Then_ProbeReadsExactBoundaryAndWriteEvaluatesAfterResume()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var clock = new PausingClock();
+        var sink = new HoldingStatisticsSink(_ => false);
+        using var metrics = new KafkaStatisticsMetrics();
+        await using KafkaStatisticsSession session = LateCaptureTestSupport.NewSession(clock, sink, metrics);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Throws<InvalidOperationException>(() => SessionProbe.GetCompletionBoundaryMicroseconds(session));
+
+        Task<KafkaStatisticsCompletion>? completionTask = null;
+        try
+        {
+            sink.PauseEvaluation();
+            completionTask = session.CompleteAsync(token);
+            Assert.Equal(10_000_000, SessionProbe.GetCompletionBoundaryMicroseconds(session));
+
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+            session.Capture(LateCaptureTestSupport.Report(10_000_001));
+            await Task.Delay(25, token);
+            Assert.Empty(sink.WrittenTimestamps);
+            Assert.False(completionTask.IsCompleted);
+
+            sink.ResumeEvaluation();
+            KafkaStatisticsCompletion completion = await completionTask.WaitAsync(LateCaptureTestSupport.Watchdog, token);
+            Assert.Equal([10_000_001], sink.WrittenTimestamps);
+            Assert.True(completion.IsComplete);
+        }
+        finally
+        {
+            sink.ResumeEvaluation();
+            sink.ReleaseAll();
+        }
+    }
+
+    [Fact]
+    public async Task Given_HoldingSinkWatchdogExpires_When_EntryReleaseOrResumeTimesOut_Then_TimeoutMessageNamesWait()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HoldingStatisticsSink(_ => true, TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new HoldingStatisticsSink(_ => true, TimeSpan.FromMilliseconds(-1)));
+
+        var watchdog = TimeSpan.FromMilliseconds(50);
+
+        var entry1Sink = new HoldingStatisticsSink(_ => true, watchdog);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => entry1Sink.EnteredAsync(0, token));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => entry1Sink.EnteredAsync(3, token));
+        TimeoutException entry1Timeout = await Assert.ThrowsAsync<TimeoutException>(() => entry1Sink.EnteredAsync(1, token));
+        Assert.Equal("Did not observe within 0.05 seconds: held write 1 entry.", entry1Timeout.Message);
+
+        var entry2Sink = new HoldingStatisticsSink(_ => true, watchdog);
+        Task? heldWrite1 = null;
+        try
+        {
+            heldWrite1 = entry2Sink.WriteAsync(ReportWithTimestamp(10_000_001), token).AsTask();
+            await entry2Sink.EnteredAsync(1, token);
+            TimeoutException entry2Timeout = await Assert.ThrowsAsync<TimeoutException>(() => entry2Sink.EnteredAsync(2, token));
+            Assert.Equal("Did not observe within 0.05 seconds: held write 2 entry.", entry2Timeout.Message);
+        }
+        finally
+        {
+            entry2Sink.ReleaseAll();
+            if (heldWrite1 is not null)
+            {
+                try
+                {
+                    await heldWrite1;
+                }
+                catch (TimeoutException)
+                {
+                }
+            }
+        }
+
+        var releaseSink = new HoldingStatisticsSink(_ => true, watchdog);
+        TimeoutException releaseTimeout = await Assert.ThrowsAsync<TimeoutException>(
+            () => releaseSink.WriteAsync(ReportWithTimestamp(10_000_001), token).AsTask());
+        Assert.Equal("Did not observe within 0.05 seconds: held write 1 release.", releaseTimeout.Message);
+
+        var resumeSink = new HoldingStatisticsSink(_ => true, watchdog);
+        try
+        {
+            resumeSink.PauseEvaluation();
+            TimeoutException resumeTimeout = await Assert.ThrowsAsync<TimeoutException>(
+                () => resumeSink.WriteAsync(ReportWithTimestamp(10_000_001), token).AsTask());
+            Assert.Equal("Did not observe within 0.05 seconds: sink evaluation resume.", resumeTimeout.Message);
+        }
+        finally
+        {
+            resumeSink.ResumeEvaluation();
+        }
+    }
+
+    private static KafkaStatisticsReport ReportWithTimestamp(long timestampMicroseconds) => new(
+        StatisticsTestSupport.ProducerIdentity(),
+        "session-1",
+        DateTimeOffset.UnixEpoch.AddSeconds(10),
+        "{}",
+        new KafkaStatisticsSnapshot(
+            "test-client-native",
+            "test-client",
+            "producer",
+            timestampMicroseconds,
+            1_791_999_600,
+            timestampMicroseconds - 9_000_000,
+            []),
+        []);
 }

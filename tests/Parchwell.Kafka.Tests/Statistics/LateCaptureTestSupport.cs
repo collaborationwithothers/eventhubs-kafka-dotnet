@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Parchwell.Kafka.Statistics;
 
@@ -5,7 +6,7 @@ namespace Parchwell.Kafka.Tests.Statistics;
 
 // Test doubles for the late-capture tests. Sessions come from the public Create of the factory, built
 // through its internal constructor so a test can supply a clock. The session is driven through its public
-// surface; SessionProbe additionally reads two private fields and takes the session's gate once.
+// surface; SessionProbe additionally reads three private fields and takes the session's gate once.
 internal static class LateCaptureTestSupport
 {
     internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(5);
@@ -54,6 +55,25 @@ internal static class SessionProbe
     private static readonly FieldInfo Gate = typeof(KafkaStatisticsSession).GetField("_gate", Private)
         ?? throw new InvalidOperationException("KafkaStatisticsSession has no _gate field to observe.");
 
+    private static readonly FieldInfo? CompletionBoundaryMicroseconds =
+        typeof(KafkaStatisticsSession).GetField("_completionBoundaryMicroseconds", Private);
+
+    internal static long GetCompletionBoundaryMicroseconds(KafkaStatisticsSession session)
+    {
+        if (CompletionBoundaryMicroseconds is null)
+        {
+            throw new InvalidOperationException("KafkaStatisticsSession has no _completionBoundaryMicroseconds field to observe.");
+        }
+
+        object? boundary = CompletionBoundaryMicroseconds.GetValue(session);
+        if (boundary is null)
+        {
+            throw new InvalidOperationException("The session completion boundary is not set yet.");
+        }
+
+        return (long)boundary;
+    }
+
     internal static Task WaitUntilCaptureClosedAsync(KafkaStatisticsSession session, CancellationToken cancellationToken) =>
         LateCaptureTestSupport.WaitUntilAsync(
             () => !(bool)CaptureOpen.GetValue(session)!, "capture closed by completion", cancellationToken);
@@ -72,20 +92,31 @@ internal static class SessionProbe
     }
 }
 
-// Blocks the first two writes that qualify until the test releases each, then records the report.
-// A held write waits at most 5 seconds and then throws, so a failed test's disposal completes.
+// Blocks the first qualifying write and the following write unconditionally until the test releases each,
+// then records every report. A held or paused write waits at most the configured watchdog and then throws,
+// so a failed test's disposal completes with a message naming the expired wait.
 internal sealed class HoldingStatisticsSink : IKafkaStatisticsEvidenceSink
 {
     private readonly object _gate = new();
     private readonly Func<KafkaStatisticsReport, bool> _qualifies;
+    private readonly TimeSpan _watchdog;
     private readonly List<long> _written = [];
     private readonly TaskCompletionSource[] _entered =
         [new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously)];
     private readonly TaskCompletionSource[] _released =
         [new(TaskCreationOptions.RunContinuationsAsynchronously), new(TaskCreationOptions.RunContinuationsAsynchronously)];
+    private readonly int[] _seenCountAtHold = new int[2];
+    private TaskCompletionSource? _evaluationResumed;
     private int _held;
+    private int _seenWrites;
 
-    internal HoldingStatisticsSink(Func<KafkaStatisticsReport, bool> qualifies) => _qualifies = qualifies;
+    internal HoldingStatisticsSink(Func<KafkaStatisticsReport, bool> qualifies, TimeSpan? watchdog = null)
+    {
+        TimeSpan resolvedWatchdog = watchdog ?? LateCaptureTestSupport.Watchdog;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(resolvedWatchdog, TimeSpan.Zero, nameof(watchdog));
+        _qualifies = qualifies;
+        _watchdog = resolvedWatchdog;
+    }
 
     internal long[] WrittenTimestamps
     {
@@ -98,10 +129,55 @@ internal sealed class HoldingStatisticsSink : IKafkaStatisticsEvidenceSink
         }
     }
 
-    internal Task EnteredAsync(int writeNumber, CancellationToken cancellationToken) =>
-        _entered[writeNumber - 1].Task.WaitAsync(LateCaptureTestSupport.Watchdog, cancellationToken);
+    internal void PauseEvaluation()
+    {
+        lock (_gate)
+        {
+            _evaluationResumed ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
 
-    internal void Release(int writeNumber) => _released[writeNumber - 1].TrySetResult();
+    internal void ResumeEvaluation()
+    {
+        TaskCompletionSource? resumed;
+        lock (_gate)
+        {
+            resumed = _evaluationResumed;
+            _evaluationResumed = null;
+        }
+
+        resumed?.TrySetResult();
+    }
+
+    internal int SeenCountAtHold(int writeNumber)
+    {
+        ValidateWriteNumber(writeNumber);
+        lock (_gate)
+        {
+            int seenCount = _seenCountAtHold[writeNumber - 1];
+            if (seenCount == 0)
+            {
+                throw new InvalidOperationException($"Held write {writeNumber} has not entered its hold yet.");
+            }
+
+            return seenCount;
+        }
+    }
+
+    internal Task EnteredAsync(int writeNumber, CancellationToken cancellationToken)
+    {
+        ValidateWriteNumber(writeNumber);
+        return WaitWithWatchdogAsync(
+            _entered[writeNumber - 1].Task,
+            $"held write {writeNumber} entry",
+            cancellationToken);
+    }
+
+    internal void Release(int writeNumber)
+    {
+        ValidateWriteNumber(writeNumber);
+        _released[writeNumber - 1].TrySetResult();
+    }
 
     internal void ReleaseAll()
     {
@@ -111,27 +187,75 @@ internal sealed class HoldingStatisticsSink : IKafkaStatisticsEvidenceSink
 
     public async ValueTask WriteAsync(KafkaStatisticsReport report, CancellationToken cancellationToken)
     {
-        int index = -1;
-        if (_qualifies(report))
+        while (true)
         {
+            Task? waitResume;
             lock (_gate)
             {
-                if (_held < 2)
+                waitResume = _evaluationResumed?.Task;
+            }
+
+            if (waitResume is null)
+            {
+                break;
+            }
+
+            await WaitWithWatchdogAsync(waitResume, "sink evaluation resume", cancellationToken).ConfigureAwait(false);
+        }
+
+        int index = -1;
+        lock (_gate)
+        {
+            int seen = ++_seenWrites;
+            if (_held == 0)
+            {
+                if (_qualifies(report))
                 {
-                    index = _held++;
+                    index = 0;
+                    _held = 1;
+                    _seenCountAtHold[0] = seen;
                 }
+            }
+            else if (_held == 1)
+            {
+                index = 1;
+                _held = 2;
+                _seenCountAtHold[1] = seen;
             }
         }
 
         if (index >= 0)
         {
             _entered[index].TrySetResult();
-            await _released[index].Task.WaitAsync(LateCaptureTestSupport.Watchdog, cancellationToken).ConfigureAwait(false);
+            await WaitWithWatchdogAsync(_released[index].Task, $"held write {index + 1} release", cancellationToken)
+                .ConfigureAwait(false);
         }
 
         lock (_gate)
         {
             _written.Add(report.Snapshot?.TimestampMicroseconds ?? -1);
+        }
+    }
+
+    private static void ValidateWriteNumber(int writeNumber)
+    {
+        if (writeNumber is < 1 or > 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(writeNumber), writeNumber, "Hold write number must be 1 or 2.");
+        }
+    }
+
+    private async Task WaitWithWatchdogAsync(Task task, string what, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await task.WaitAsync(_watchdog, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new TimeoutException(
+                $"Did not observe within {_watchdog.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} seconds: {what}.",
+                ex);
         }
     }
 }
