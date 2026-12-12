@@ -1,6 +1,6 @@
 # Contract-grade plan: thread-chain (issue #873)
 
-Revision 1.
+Revision 2. It applies plan check 7651909136: blocking finding 1 (two more raw-log counts, in deployment assumption 3) and blocking finding 2 (the `--workdir` prerequisite), and the non-blocking reading-list finding. It also records a third count taken for finding 1: messages with role `system` inside `messages` (deployment assumption 5, open question 2). The check's P2 findings are adopted into the test map.
 
 The local usage analyzer could not read the 2026-12-12 measured session correctly: it exited 5 with both its field check and its rank check failed (gap comment 7651733771). The cause is the analyzer, not the session. This plan adds one pull request, `thread-chain`, with the three fixes Hari named in decision 7651735669: count the Code tab main thread (`query_source` `sdk`), require the tool result size only on a successful tool call, and rebuild each request's full context by following its message-thread chain. After it merges, the same session is read back again.
 
@@ -41,6 +41,7 @@ C3. **Raw chain.** In the raw split, a request file continues an earlier respons
 - The rebuilt `messages` are the root's `messages`, then, for each later request in the chain in order: one message `{"role": "assistant", "content": <the previous response file's "content">}`, then that request's own `messages`.
 - The rebuilt `system` and `tools` are the root's. A continuing request's own `system` or `tools`, if present, are not used.
 - The rebuilt body is then measured as today (`startup`, `file_reads`, `tool_output`, `assistant`, `user`, the `startup` sub-split, the `REPL` check). A request with no link is measured exactly as on the base commit.
+- As on the base commit, a message after the first whose `role` is neither `user` nor `assistant` (for example `system`) adds to no part.
 
 C4. **Chain failures and caps.** Each of these ends the run with `status` `source_error`, `reason` `raw_invalid`, exit 4: a link to a `message_id` that no row of this session's index holds; two index rows of this session with the same `message_id`; a chain that returns to a request already in it; a linked row whose `response_file` is missing, not a string or not a readable JSON object whose `content` is a list; a link that is neither form of C3 (for example a `thread` object with type `"continue"` and no string `previous_message_id`). Every request file and response file read for chains counts toward the existing caps of 4,000 files and 2 GiB, and each file is read at most once per run. Reaching a cap stays `rank_check` `not_run` with reason `raw_cap`, as today.
 
@@ -72,14 +73,18 @@ New helpers in the test file, internal names left to the implementer: one writes
 | Requirement | Test | Input | Expected |
 |---|---|---|---|
 | R1, R2 | `test_main_thread_sources` | two counted main requests, one `api(..., source="sdk")` and one with `source=MAIN`, each with a raw body of the same `make_body` shares and an index row | exit 0; `rank_check.main_raw_requests` 2 |
-| R3 | `test_side_request_not_main` | the R1 input plus `api("p1", source="prompt_suggestion")` with an index row | exit 0; `main_raw_requests` 2; `calls` as `summarize_agents` counts it today |
+| R3 | `test_side_request_not_main` | the R1 input plus `api("p1", source="prompt_suggestion")` with an index row | exit 0; `main_raw_requests` 2; `calls` 3 |
 | R4 | `test_failed_tool_result_size` | subtests: `result()` replaced by a `tool_result` with `success` `False`, and with `"false"`, and no size | each: `field_check.status` `passed` |
 | R5 | `test_successful_tool_result_size` | subtests: `success` `True`, and `"true"`, with no size | each: `field_check.status` `failed`, `missing` `["tool_result:tool_result_size_bytes"]`, exit 5 |
 | R6 | `test_chain_equals_full_body` | three requests of one main thread: root `c1` (system, tools, one user message), `c2` linking to `c1`'s response (a `tool_result` for a `Read` `tool_use` in that response), `c3` linking to `c2`'s response (one user message); a second run on one unlinked file holding the rebuilt body of `c3` with `c1` and `c2` also full | the two packets' `split_raw`, `startup_split_raw` and `rank_check` are equal |
 | R7 | `test_chain_thread_form` | the R6 chain with each link written as `"thread": {"type": "continue", "previous_message_id": ...}` | packet equal to R6's chained packet |
 | R8 | `test_chain_ignores_continue_system` | the R6 chain where `c2` and `c3` also carry a different `system` of 10,000 characters and `tools` | packet equal to R6's chained packet |
 | R9 | `test_chain_failures` | subtests: link to an absent `message_id`; `c1` linking to `c3` (loop); `c1`'s response file deleted; `c1`'s response `content` a string; two rows with one `message_id` | each: exit 4, `reason` `raw_invalid` |
-| R10 | `test_chain_raw_cap` | patch the file cap to 2 and give the R6 chain (3 request files and 2 response files) | `rank_check.status` `not_run`, reason `raw_cap` |
+| R10 | `test_chain_raw_cap` | the R6 chain (3 request files and 2 response files) with only `c3` counted; subtests: file cap patched to 4, and to 5 | cap 4: `rank_check.status` `not_run`, reason `raw_cap`; cap 5: no `rank_check` reason and `main_raw_requests` 1 |
+| R7, C4 | `test_chain_malformed_thread_link` | `c2` carries `"thread": {"type": "continue"}` with no `previous_message_id` | exit 4, `reason` `raw_invalid` |
+| C3 | `test_diagnostics_link_not_followed` | `c2` as a full body (system, tools, all messages) carrying only `diagnostics.previous_message_id` naming `c1`'s response | packet equal to the same input without the `diagnostics` key |
+| R6 | `test_chain_repl` | the R6 chain where `c1`'s response holds a `tool_use` named `REPL` | the same `REPL` result as the unlinked rebuilt body |
+| C2 | `test_success_boundary` | subtests: `success` `1` and `"True"`, no size | each: `field_check.status` `passed` |
 | R11 | every existing test | unchanged fixtures | unchanged results |
 
 **Existing tests.** When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it. The cold review and Codex review check each listed change. Expected: none, because C2 only relaxes a check and C3 applies only to linked files, which no existing fixture has.
@@ -91,10 +96,11 @@ Each was read on 2026-12-12 from the measured session's data: Braintrust EU `POS
 1. **The Code tab main thread reports `query_source` `sdk`.** Events: 53 `api_request` rows with no `agent_id` and `query_source` `sdk`; raw index: 53 rows with `sdk`. Claude Code's monitoring page gives `repl_main_thread` as the example value and does not list `sdk` ([Claude Code monitoring](https://code.claude.com/docs/en/monitoring-usage), `api_request` event, read 2026-12-12). If a later version uses another value, `main_raw_requests` is 0 again, which is not completion; no count is published wrongly.
 2. **A failed tool call carries no size.** Of 131 `tool_result` events, the 130 with `success` `"true"` carry `tool_result_size_bytes`; the one with `success` `"false"` (`error_type` `ShellError`) does not. The monitoring page defines the field as "Size of the tool result in bytes" with no condition. If a successful call ever lacks it, R5 still fails the check.
 3. **The raw request files of a thread link to the previous response, and the thread keeps the root's `system` and `tools`.**
-   - Read: of 136 request files, 121 carry a top-level `previous_message_id` and a `diagnostics.previous_message_id` with the same value, and no `tools`; 5 carry `"thread": {"type": "create"}` with `tools`; 3 `prompt_suggestion` files carry only `diagnostics.previous_message_id`, with `tools` and no top-level link; every link names a `message_id` in the same index, every index `message_id` equals its response file's `id`, and each link stays within one `query_source`.
+   - Read: of 136 request files, 121 carry a top-level `previous_message_id` and a `diagnostics.previous_message_id` with the same value, and no `tools`; 5 carry `"thread": {"type": "create"}` with `tools`; 3 `prompt_suggestion` files carry only `diagnostics.previous_message_id`, with `tools` and no top-level link; every link names a `message_id` in the same index, every index `message_id` equals its response file's `id`, and each link stays within one `query_source`. The 136 index rows have 136 distinct `message_id` values. In all 121 continue files the first message has role `user`, none holds an `assistant` message and none starts with the previous response's `content`; so the rebuild adds each response once. If a later version repeats the previous response, `assistant` is counted twice and nothing flags it; open question 1 asks Hari to accept this.
    - Documented: Anthropic's [Message threads](https://platform.claude.com/docs/en/build-with-claude/message-threads) (read 2026-12-12): a create request sends the full conversation, `system` and `tools`; a continue request sends "only the messages since the previous response" with `"thread": {"type": "continue", "previous_message_id": ...}`; "The thread keeps the values from the create request"; the thread "holds the conversation that the API sends to the model", including Claude's reply. A continue request that sends `system` or `tools` gets a 400 error.
    - Not documented, and in tension with that page: the logged continue files carry `previous_message_id` at the top level, not inside `thread`, and all 121 carry a `system` that differs from the previous request's. Inference: Claude Code's file log records its own form of the request, not the wire body. C3 therefore takes `system` and `tools` from the root and accepts both link forms. If the logged `system` is what the model receives, `startup` is undercounted by the difference; the analyzer cannot tell.
 4. **A response file is a JSON object with a `content` list.** All 136 response files parse as JSON objects with `content`. If a later version streams them, C4 makes the run `raw_invalid`, exit 4, never a wrong split.
+5. **Mid-conversation `system` messages.** 12 continue files hold a second message with role `system`. Across all 136 request files these messages are 714,075 of 4,057,834 serialized message characters (17.6%; computed, compact JSON). The Messages API documents `SystemMessageParam` (`role: "system"`) as a `messages` entry ([Messages API](https://platform.claude.com/docs/en/api/messages), read 2026-12-12). The analyzer adds them to no part, as on the base commit (C3). The event split cannot see them either, so leaving them out keeps the two splits comparable; the raw split's parts then describe 82.4% of message characters (estimate of the effect: the share above, 2026-12-12). Open question 2.
 
 ## Plan-check questions
 
@@ -117,7 +123,7 @@ Each was read on 2026-12-12 from the measured session's data: Braintrust EU `POS
    - Evidence: only the live data and the raw directory show the session's split.
    - On the verdict path: no; factory measurement. Deferred because it runs only after this pull request merges.
    - Responsible: a later local session on the operator's machine runs the analyzer from `main` with the arguments of gap comment 7651733771, then continues `claude-local-stream` `Deferred work` item 1 (evidence file, packet on #873).
-   - Prerequisites: this pull request merged; the session's events retained (Braintrust Starter keeps logs 14 days, decision 7617694530 point 4; events created 2026-12-12 expire from about 2026-12-26, an estimate: 2026-12-12 plus 14 days, computed); the raw directory `~/.factory-private/raw-bodies` kept until then.
+   - Prerequisites: this pull request merged; the session's events retained (Braintrust Starter keeps logs 14 days, decision 7617694530 point 4; events created 2026-12-12 expire from about 2026-12-26, an estimate: 2026-12-12 plus 14 days, computed); the raw directory `~/.factory-private/raw-bodies` kept until then; the measured session's worktree path, as passed to `--workdir` in gap comment 7651733771, exists as a directory when the analyzer runs (the analyzer exits 2 with `invalid_workdir` otherwise); if that worktree was removed, recreate the same absolute path as an empty directory, because the analyzer uses only the path to match start-up document headers (`repository_document_chars`).
    - This session does not count against the two-session cap (decision 7651735669 point 3).
    - Completion evidence and gate: as `claude-local-stream` `Deferred work` item 1 states. If the re-read still fails a check, its packet and reason go on #873 as a gap for Hari, with no further analyzer change in this plan.
 2. **Revise the #887 `local-surface` plan after this merges** (decision 7651735669 point 4). Its C8 and invariant cite #889's pacing and this pull request's C1 and C3. Responsible: the #887 planning session. Not on this plan's path.
@@ -146,6 +152,7 @@ section scripts/tests/test_analyze_claude_local_usage.py symbol AnalyzerTests.te
 section scripts/tests/test_analyze_claude_local_usage.py symbol AnalyzerTests.test_raw_coverage
 section scripts/tests/test_analyze_claude_local_usage.py symbol AnalyzerTests.test_main_thread_count
 section docs/operations/factory-braintrust.md heading Stream a local Claude Code session
+section docs/operations/factory-braintrust.md lines 283-290
 section .github/workflows/dotnet-verification.yml lines 1-507
 section .github/CODEOWNERS lines 1-15
 section scripts/docs-skip-gate.py lines 1-40
@@ -163,7 +170,8 @@ Documentation tool: `curl` of the Markdown form of each page, 2026-12-12.
 
 ## Open questions for Hari
 
-1. **Accept deployment assumptions 1 to 4 by name**: the `sdk` main thread, no size on a failed tool call, the logged thread link with `system` and `tools` taken from the root, and JSON response files. Recommended: accept; each failure gives a gap (exit 3, 4 or 5) or an undercounted `startup` that assumption 3 names, never a silent wrong `main` count.
+1. **Accept deployment assumptions 1 to 4 by name**: the `sdk` main thread, no size on a failed tool call, the logged thread link with `system` and `tools` taken from the root, distinct `message_id` values and continue files that do not repeat the previous response, and JSON response files. Recommended: accept; each failure gives a gap (exit 3, 4 or 5), an undercounted `startup` or a doubled `assistant` that assumption 3 names, never a silent wrong `main` count.
+2. **Mid-conversation `system` messages (assumption 5).** Options: (a) leave them out of every part, as on the base commit; (b) count them in `startup`; (c) count them in `user`. Recommended: (a). The event split, which the rank check compares against, has no field for them, so (b) or (c) would make the raw split disagree with the events by design. The packet then says nothing about 17.6% of this session's message characters; a later plan can add a part for them if Hari wants it measured.
 
 ## Stop rule
 
