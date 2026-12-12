@@ -8563,6 +8563,21 @@ class C14AdditiveRuleTests(unittest.TestCase):
         cls.head = runtime.git('rev-parse', 'HEAD').decode().strip()
         cls.path = ROOT / runtime.HISTORICAL_QUALIFICATION_PATH
         cls.ledger = runtime.strict_json(cls.path.read_bytes())
+        # Every ref in this class is immutable, so, as in ConsumerTargetBridgeTests, repeated reads of one ref are cached;
+        # the renewal case runs the full check twice and is otherwise the slowest case of the folder.
+        cls.enterClassContext(mock.patch.object(runtime, 'blob', cache(runtime.blob)))
+        cls.enterClassContext(mock.patch.object(runtime.workflow, 'shard_config', cache(runtime.workflow.shard_config)))
+        original_maps = runtime.input_maps
+
+        @cache
+        def committed_maps(ref, declarations):
+            return original_maps(ref, dict(declarations))
+
+        def maps(ref, declared_targets=None):
+            targets = runtime.workflow.TARGETS if declared_targets is None else declared_targets
+            return committed_maps(ref, tuple(targets.items()))
+
+        cls.enterClassContext(mock.patch.object(runtime, 'input_maps', maps))
         runtime.prior_qualification.cache_clear()
         cls.bridge = runtime.additive_bridge(cls.head, runtime.CONSUMER_BRIDGE)
         cls.shared, cls.targets = runtime.input_maps(cls.head)
