@@ -58,7 +58,7 @@ internal static class C14Judgement
     }
 
     /// <summary>
-    /// Adds the five C14 keys after counts, in the order the judge's projection expects. In C0 (<paramref name="first"/> and <paramref name="overlap"/> null) <c>zombie</c> is an object and the three
+    /// Adds <c>partition_events</c> and the five C14 keys after counts, in the order the judge's projection expects. In C0 (<paramref name="first"/> and <paramref name="overlap"/> null) <c>zombie</c> is an object and the three
     /// C1 keys are null; in C1 it is the other way round. <paramref name="first"/> is the subject instance in the start snapshot, <paramref name="overlap"/> the other.
     /// </summary>
     internal static void Block(Dictionary<string, object?> block, ConsumerJudgementRequest request, IReadOnlyList<ConsumerMember> members, long zombieMessages, ConsumerMember? first, ConsumerMember? overlap)
@@ -74,6 +74,7 @@ internal static class C14Judgement
             errors["zombie"] = MemberErrors(zombie);
             long snapshotRow = request.Snapshot!.Members.Single(s => s.InstanceId == zombie.Registration!.InstanceId).FirstReadLastRowSequence;
             ConsumerRow[] consumed = zombie.Rows.Where(r => r.Kind == "zombie_consumed").ToArray();
+            block["partition_events"] = new Dictionary<string, object?> { ["subject"] = ConsumerJudgement.PartitionEvents(subject), ["witness"] = ConsumerJudgement.PartitionEvents(witness), ["zombie"] = ConsumerJudgement.PartitionEvents(zombie) };
             block["zombie"] = new
             {
                 HeldAtStart = (long)ConsumerJudgement.Held(zombie, snapshotRow, cooperative).Count,
@@ -90,6 +91,7 @@ internal static class C14Judgement
         errors["subject"] = MemberErrors(first);
         errors["witness"] = MemberErrors(witness);
         errors["overlap"] = MemberErrors(overlap!);
+        block["partition_events"] = new Dictionary<string, object?> { ["subject"] = ConsumerJudgement.PartitionEvents(first), ["witness"] = ConsumerJudgement.PartitionEvents(witness), ["overlap"] = ConsumerJudgement.PartitionEvents(overlap!) };
         block["zombie"] = null;
         block["member_errors"] = errors;
         block["fenced"] = new { First = Fenced(first), Overlap = Fenced(overlap!) };

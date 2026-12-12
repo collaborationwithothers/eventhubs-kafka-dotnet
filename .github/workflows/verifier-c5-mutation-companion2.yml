@@ -48,6 +48,10 @@ jobs:
             target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-phase-evidence-p49
             target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p50
+            target: Judge/ConsumerPhaseEvidence.cs
+          - shard: consumer-phase-evidence-p51
+            target: Judge/ConsumerPhaseEvidence.cs
           - shard: consumer-c14-p1
             target: VerifyRun/Consumer/Judgement/C14Judgement.cs
           - shard: consumer-c14-p2
@@ -65,6 +69,8 @@ jobs:
           - shard: consumer-c14-p8
             target: VerifyRun/Consumer/Judgement/C14Judgement.cs
           - shard: consumer-c14-p9
+            target: VerifyRun/Consumer/Judgement/C14Judgement.cs
+          - shard: consumer-c14-p10
             target: VerifyRun/Consumer/Judgement/C14Judgement.cs
           - shard: consumer-c14-crossing
             target: VerifyRun/Consumer/Judgement/C14Judgement.cs

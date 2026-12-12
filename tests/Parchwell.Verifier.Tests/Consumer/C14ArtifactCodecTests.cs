@@ -131,6 +131,49 @@ public sealed class C14ArtifactCodecTests
     public async Task Given_ZombieConsumedRowOfAnotherInstance_When_Loaded_Then_TheRecordIsInvalid() =>
         Assert.True((await Member(Fixture("C0", f => f.SetRows("zombie", [ConsumerWireFixture.Assignment("zombie", []), ZombieRow(1, "witness")])), "zombie")).RecordInvalid);
 
+    // V9 (a) to (c) (R4-10; 3D.8 B3): C14 names no stop, so a shutdown mode, a stop receipt and a stop-observed row are each a wrong record. Each case changes one thing of a valid fixture.
+    [Fact]
+    public async Task Given_C14C1SubjectRegistrationWithAShutdownMode_When_Loaded_Then_TheRegistrationIsInvalid()
+    {
+        ConsumerWireFixture fixture = Fixture("C1", f =>
+        {
+            JsonObject registration = Tag(ConsumerWireFixture.Registration("subject"), "C14", "C1");
+            registration["shutdown_mode"] = "close";
+            f.Set("subject", "registration.json", registration);
+        });
+        ConsumerMember subject = await Member(fixture, "subject");
+        Assert.True(subject.RegistrationInvalid);
+        Assert.Null(subject.Registration);
+    }
+
+    [Fact]
+    public async Task Given_C14C0WitnessWithAStopReceiptBesideItsCompletionReceipt_When_Loaded_Then_TheRecordIsInvalid()
+    {
+        ConsumerWireFixture fixture = Fixture("C0", f =>
+        {
+            JsonObject receipt = Tag(ConsumerWireFixture.Completion("witness", 1, 1, 0), "C14", "C0");
+            receipt.Remove("closed_utc");
+            receipt["kind"] = "consumer_stop_receipt";
+            receipt["stop_observed_utc"] = ConsumerWireFixture.Stamp; receipt["shutdown_mode"] = "close";
+            receipt["shutdown_started_utc"] = ConsumerWireFixture.Stamp; receipt["shutdown_ended_utc"] = Later;
+            receipt["shutdown_outcome"] = "ok"; receipt["receipt_written_utc"] = Later;
+            f.Set("witness", "stop-receipt.json", receipt);
+        });
+        Assert.True((await Member(fixture, "witness")).RecordInvalid);
+    }
+
+    [Fact]
+    public async Task Given_C14C1SubjectRecordWithAStopObservedRow_When_Loaded_Then_TheRecordIsInvalid()
+    {
+        JsonObject stop = new() { ["schema_version"] = 1, ["kind"] = "stop_observed", ["instance_id"] = "subject", ["row_sequence"] = 2, ["event_utc"] = ConsumerWireFixture.Stamp };
+        ConsumerWireFixture fixture = Fixture("C1", f =>
+        {
+            f.SetRows("subject", [ConsumerWireFixture.Assignment("subject", [0]), ErrorRow(1), stop]);
+            f.Set("subject", "fenced-receipt.json", Fenced("subject", 3, 1, 0));
+        });
+        Assert.True((await Member(fixture, "subject")).RecordInvalid);
+    }
+
     [Fact]
     public async Task Given_ConsumerErrorRowInAC14Record_When_Loaded_Then_ItIsRead()
     {

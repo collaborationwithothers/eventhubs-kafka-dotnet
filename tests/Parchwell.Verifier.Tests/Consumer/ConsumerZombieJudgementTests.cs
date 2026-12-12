@@ -15,7 +15,7 @@ namespace Parchwell.Verifier.Tests.Consumer;
 public sealed class ConsumerZombieJudgementTests
 {
     private static readonly string[] CompleteKeys = ["schema_version", "status", "reasons", "group_id", "kill_count", "members", "offset_read", "partitions", "diagnostics",
-        "counts", "zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
+        "counts", "partition_events", "zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
 
     internal static Dictionary<string, string> Baseline() => new(StringComparer.Ordinal)
     {
@@ -68,6 +68,29 @@ public sealed class ConsumerZombieJudgementTests
         Assert.Equal(JsonValueKind.Null, block.GetProperty("fenced").ValueKind);
         Assert.Equal(JsonValueKind.Null, block.GetProperty("fence_takeover").ValueKind);
         Assert.Equal(JsonValueKind.Null, block.GetProperty("witness_revoked").ValueKind);
+    }
+
+    // V8 (R4-9, Q14 (A)): each member's partition events after its first assigned row, in the keys of member_errors.
+    [Fact]
+    public void Given_ValidC0WithLaterPartitionEvents_When_Judged_Then_PartitionEventsCountsThemPerMemberAfterCounts()
+    {
+        DateTimeOffset at = F.Time.AddSeconds(2);
+        JsonElement block = Judge(Build(
+            subject: [F.Assigned("subject", 0, [1]), ConsumerFencedJudgementTests.Part("subject", "revoked", [1], at), F.Assigned("subject", 0, [1], at.AddSeconds(1)), F.Commit("subject", 110)],
+            witness: [F.Assigned("witness", 0, [2]), ConsumerFencedJudgementTests.Part("witness", "lost", [2], at), F.Commit("witness", 110)]));
+        Assert.Equal("complete_valid", block.GetProperty("status").GetString());
+        Assert.Equal(CompleteKeys, block.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("""{"subject":{"assigned":1,"revoked":1,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":1},"zombie":{"assigned":0,"revoked":0,"lost":0}}""", block.GetProperty("partition_events").GetRawText());
+    }
+
+    // 3D.8 U3 (V9 (d)): "Everywhere else a fatal error keeps its present effect", with the explicit C0 case: a fatal consumer-error row and a completion receipt do not invalidate a C0 member.
+    [Fact]
+    public void Given_ValidC0WhoseSubjectHasAFatalErrorRowAndItsCompletionReceipt_When_Judged_Then_CompleteValidAndTheFatalRowIsCounted()
+    {
+        JsonElement block = Judge(Build(subject: [F.Assigned("subject", 0, []), ConsumerFencedJudgementTests.Fatal("subject", -168, F.Time.AddSeconds(2)), F.Commit("subject", 110)]));
+        Assert.Equal("complete_valid", block.GetProperty("status").GetString());
+        Assert.Empty(block.GetProperty("reasons").EnumerateArray());
+        Assert.Equal(1, block.GetProperty("member_errors").GetProperty("subject").GetProperty("fatal_rows").GetInt64());
     }
 
     [Fact]

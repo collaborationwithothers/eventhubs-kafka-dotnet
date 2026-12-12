@@ -150,7 +150,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesRebalance(scenarioId)) expected.AddRange(hasKill ? ["member_consumer_errors", "rebalance_events", "restart_rebalance"] : ["member_consumer_errors", "rebalance_events"]);
         if (complete && CarriesHeartbeat(scenarioId)) expected.AddRange(HeartbeatNames);
         if (complete && CarriesOverlap(scenarioId)) expected.AddRange(OverlapNames);
-        if (complete && CarriesC14(scenarioId)) expected.AddRange(C14Names);
+        if (complete && CarriesC14(scenarioId)) expected.AddRange(C14Names.Prepend("partition_events"));
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -356,6 +356,9 @@ internal static partial class ConsumerEvidenceRules
         // A block has the shape of its run's configuration: the zombie shape in C0, the other in C1.
         if (configurationId is not null && zombieBlock != (configurationId == "C0")) return false;
         if (!HasExactly(errors, ["subject", "witness", zombieBlock ? "zombie" : "overlap"]) || !errors.EnumerateObject().All(member => ValidMemberErrors(member.Value))) return false;
+        // Every member counts its partition events as C18, C06 and C07 blocks do (ADR-022 Amendment 1 "Rebalance count"; plan c14-run 3D.3, Q14 (A)).
+        JsonElement events = e.GetProperty("partition_events");
+        if (!HasExactly(events, errors.EnumerateObject().Select(member => member.Name).ToArray()) || !events.EnumerateObject().All(member => ValidPartitionEventCounts(member.Value))) return false;
         if (zombieBlock)
         {
             if (!HasExactly(zombie, ["held_at_start", "partitions", "consumed_rows", "consumed_messages"]) || !NonnegativeCount(zombie.GetProperty("held_at_start")) ||
@@ -372,6 +375,9 @@ internal static partial class ConsumerEvidenceRules
         if ((fenced.GetProperty("first").ValueKind == JsonValueKind.Null) != (reason.ValueKind == JsonValueKind.String && reason.GetString() == "not_fenced")) return false;
         return ValidRevokedCounts(revoked);
     }
+
+    private static bool ValidPartitionEventCounts(JsonElement e) =>
+        HasExactly(e, ["assigned", "revoked", "lost"]) && NonnegativeCount(e.GetProperty("assigned")) && NonnegativeCount(e.GetProperty("revoked")) && NonnegativeCount(e.GetProperty("lost"));
 
     private static bool ValidMemberErrors(JsonElement e)
     {

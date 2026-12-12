@@ -481,7 +481,7 @@ internal static class ConsumerJudgement
     }
     private static long FloorMicroseconds(TimeSpan span){long ticks=span.Ticks,whole=ticks/10;return ticks%10<0?whole-1:whole;}
     /// <summary>The member's partition events of each kind after its first assigned row, which is the start assignment and is not counted.</summary>
-    private static object PartitionEvents(ConsumerMember member)
+    internal static object PartitionEvents(ConsumerMember member)
     {
         ConsumerRow? first=member.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned").MinBy(r=>r.RowSequence);
         ConsumerRow[] later=first is null?[]:member.Rows.Where(r=>r.Kind=="partition_event"&&r.RowSequence>first.RowSequence).ToArray();

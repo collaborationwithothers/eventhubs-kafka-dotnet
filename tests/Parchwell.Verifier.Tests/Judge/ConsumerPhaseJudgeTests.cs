@@ -1182,6 +1182,8 @@ public sealed class ConsumerPhaseJudgeTests
     private const string C14ZombieObject = """{"held_at_start":1,"partitions":[0,3],"consumed_rows":5,"consumed_messages":4}""";
     private const string C14ZombieErrors = """{"subject":{"rows":0,"fatal_rows":0,"codes":[]},"witness":{"rows":0,"fatal_rows":0,"codes":[]},"zombie":{"rows":1,"fatal_rows":0,"codes":[-185]}}""";
     private const string C14OverlapErrors = """{"subject":{"rows":2,"fatal_rows":1,"codes":[-168,82]},"witness":{"rows":0,"fatal_rows":0,"codes":[]},"overlap":{"rows":0,"fatal_rows":0,"codes":[]}}""";
+    private const string C14PartitionEventsC0 = """{"subject":{"assigned":1,"revoked":1,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":1},"zombie":{"assigned":0,"revoked":0,"lost":0}}""";
+    private const string C14PartitionEventsC1 = """{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":1,"lost":0},"overlap":{"assigned":1,"revoked":0,"lost":0}}""";
     private const string C14Fenced = """{"first":{"error_code":82,"fatal_utc":"2026-12-10T10:00:04.1234567Z"},"overlap":null}""";
     private const string C14Takeover = """{"microseconds":-2058000,"unavailable_reason":null}""";
     private const string C14WitnessRevoked = """{"revoked_rows":1,"revoked_partitions":6,"lost_rows":1,"lost_partitions":1}""";
@@ -1189,6 +1191,7 @@ public sealed class ConsumerPhaseJudgeTests
     private static JsonObject C14Block(int repeat, string phase)
     {
         JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+        block["partition_events"] = JsonNode.Parse(phase == "C0" ? C14PartitionEventsC0 : C14PartitionEventsC1);
         block["zombie"] = phase == "C0" ? JsonNode.Parse(C14ZombieObject) : null;
         block["member_errors"] = JsonNode.Parse(phase == "C0" ? C14ZombieErrors : C14OverlapErrors);
         block["fenced"] = phase == "C0" ? null : JsonNode.Parse(C14Fenced);
@@ -1220,13 +1223,13 @@ public sealed class ConsumerPhaseJudgeTests
     [Theory]
     [InlineData("C0", C14ZombieObject, C14ZombieErrors)]
     [InlineData("C1", null, C14OverlapErrors)]
-    public async Task Given_ValidC14Blocks_When_Judged_Then_J3PassesAndTheProjectionPlacesTheFiveKeysAfterCounts(string phase, string? zombie, string errors)
+    public async Task Given_ValidC14Blocks_When_Judged_Then_J3PassesAndTheProjectionPlacesPartitionEventsAndTheFiveKeysAfterCounts(string phase, string? zombie, string errors)
     {
         (int exit, byte[] bytes) = await JudgeAsync(await BuildC14(phase), "C14", phase);
         Assert.Equal(0, exit);
         JsonNode second = RepeatOf(Parse(bytes), 2);
         Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
-        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", .. C14KeyNames], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "partition_events", .. C14KeyNames], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
         // A JSON null reads as no node, so the key list above shows that the null is there.
         Assert.Equal(zombie is null ? "<absent>" : zombie, Text(second["consumer"]!["zombie"]));
         Assert.Equal(errors, Text(second["consumer"]!["member_errors"]));
@@ -1241,7 +1244,7 @@ public sealed class ConsumerPhaseJudgeTests
         bool passes = await C14SlotPasses(phase, block =>
         {
             JsonObject other = C14Block(2, shape);
-            foreach (string name in C14KeyNames) block[name] = other[name]?.DeepClone();
+            foreach (string name in (string[])["partition_events", .. C14KeyNames]) block[name] = other[name]?.DeepClone();
         });
         Assert.False(passes);
     }
@@ -1397,6 +1400,50 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.False(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // V5, revision 6 (R4-9, Q14 (A)): the member counts of partition_events.
+    [Theory]
+    [InlineData("C0", "missing")]
+    [InlineData("C1", "missing")]
+    [InlineData("C0", "overlap_key_in_place_of_zombie")]
+    [InlineData("C1", "zombie_key_in_place_of_overlap")]
+    [InlineData("C0", "missing_member")]
+    [InlineData("C0", "extra_member")]
+    [InlineData("C0", "lost_negative")]
+    [InlineData("C1", "assigned_not_integer")]
+    [InlineData("C1", "fourth_count_key")]
+    [InlineData("C1", "missing_count_key")]
+    [InlineData("C1", "not_an_object")]
+    public async Task Given_C14BlockWithBadPartitionEvents_When_Judged_Then_J3FailsForThatSlot(string phase, string change)
+    {
+        bool passes = await C14SlotPasses(phase, block =>
+        {
+            switch (change)
+            {
+                case "missing": block.Remove("partition_events"); break;
+                case "overlap_key_in_place_of_zombie": block["partition_events"]!["overlap"] = block["partition_events"]!["zombie"]!.DeepClone(); block["partition_events"]!.AsObject().Remove("zombie"); break;
+                case "zombie_key_in_place_of_overlap": block["partition_events"]!["zombie"] = block["partition_events"]!["overlap"]!.DeepClone(); block["partition_events"]!.AsObject().Remove("overlap"); break;
+                case "missing_member": block["partition_events"]!.AsObject().Remove("witness"); break;
+                case "extra_member": block["partition_events"]!["other"] = block["partition_events"]!["witness"]!.DeepClone(); break;
+                case "lost_negative": block["partition_events"]!["witness"]!["lost"] = -1; break;
+                case "assigned_not_integer": block["partition_events"]!["overlap"]!["assigned"] = "1"; break;
+                case "fourth_count_key": block["partition_events"]!["witness"]!["x"] = 0; break;
+                case "missing_count_key": block["partition_events"]!["witness"]!.AsObject().Remove("revoked"); break;
+                default: block["partition_events"] = 0; break;
+            }
+        });
+        Assert.False(passes);
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_InvalidC14BlockCarryingPartitionEvents_When_Judged_Then_J3FailsForThatSlot(string phase) =>
+        Assert.False(await C14SlotPasses(phase, block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_record_invalid"); block.Remove("counts");
+            foreach (string name in C14KeyNames) block.Remove(name);
+        }));
+
     [Theory]
     [InlineData("zombie")]
     [InlineData("member_errors")]
@@ -1408,6 +1455,7 @@ public sealed class ConsumerPhaseJudgeTests
         bool passes = await C14SlotPasses("C1", block =>
         {
             block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_record_invalid"); block.Remove("counts");
+            block.Remove("partition_events");
             foreach (string name in C14KeyNames)
                 if (name != key) block.Remove(name);
         });
@@ -1421,7 +1469,7 @@ public sealed class ConsumerPhaseJudgeTests
     {
         Stores stores = await BuildC14("C0", block =>
         {
-            block["status"] = "invalid"; block["reasons"] = new JsonArray(reason); block.Remove("counts");
+            block["status"] = "invalid"; block["reasons"] = new JsonArray(reason); block.Remove("counts"); block.Remove("partition_events");
             foreach (string name in C14KeyNames) block.Remove(name);
         }, exitOfRepeat2: 1);
         (_, byte[] bytes) = await JudgeAsync(stores, "C14", "C0");
@@ -1435,7 +1483,7 @@ public sealed class ConsumerPhaseJudgeTests
     public async Task Given_C14BlockWithAnUnknownReason_When_Judged_Then_J3FailsForThatSlot() =>
         Assert.False(await C14SlotPasses("C0", block =>
         {
-            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_zombie"); block.Remove("counts");
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_zombie"); block.Remove("counts"); block.Remove("partition_events");
             foreach (string name in C14KeyNames) block.Remove(name);
         }));
 

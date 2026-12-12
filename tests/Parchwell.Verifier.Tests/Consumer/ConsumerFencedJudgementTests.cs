@@ -20,7 +20,7 @@ public sealed class ConsumerFencedJudgementTests
     private static DateTimeOffset At(double milliseconds) => T.AddTicks((long)(milliseconds * TimeSpan.TicksPerMillisecond));
     private static readonly int[] All = [.. Enumerable.Range(0, 16)];
     private static readonly string[] CompleteKeys = ["schema_version", "status", "reasons", "group_id", "kill_count", "members", "offset_read", "partitions", "diagnostics",
-        "counts", "zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
+        "counts", "partition_events", "zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
 
     internal static Dictionary<string, string> Settings() => new(ConsumerZombieJudgementTests.Baseline(), StringComparer.Ordinal) { ["group.instance.id"] = "c14-subject" };
     internal static ConsumerRow Part(string member, string kind, int[] partitions, DateTimeOffset time) => new("partition_event", member, 0, time, Event: kind, Partitions: partitions);
@@ -96,6 +96,27 @@ public sealed class ConsumerFencedJudgementTests
         Assert.Equal(["none", "completion_receipt", "completion_receipt"], block.GetProperty("members").EnumerateArray().Select(m => m.GetProperty("ending").GetString()));
         Assert.Equal(["revoked_rows", "revoked_partitions", "lost_rows", "lost_partitions"], block.GetProperty("witness_revoked").EnumerateObject().Select(p => p.Name));
         Assert.Equal(["microseconds", "unavailable_reason"], Takeover(block).EnumerateObject().Select(p => p.Name));
+    }
+
+    // V8 (R4-9, Q14 (A)): the valid C1 of V4 (i), with the overlap instance's second assigned row (0 to 14) and the witness's close-time revoked row.
+    [Fact]
+    public void Given_ValidC1WithLaterPartitionEvents_When_Judged_Then_PartitionEventsCountsThemPerMember()
+    {
+        JsonElement block = Judge(Build(
+            overlap: [F.Assigned("overlap", 0, All, At(-2058)), F.Assigned("overlap", 0, [.. Enumerable.Range(0, 15)], At(-2000)), .. Enumerable.Range(105, 5).Select(o => F.Processed("overlap", o)), F.Commit("overlap", 110)],
+            witness: [F.Assigned("witness", 0, []), Part("witness", "revoked", All, At(-1000)), F.Commit("witness", 110)]));
+        Assert.Equal("complete_valid", block.GetProperty("status").GetString());
+        Assert.Equal(CompleteKeys, block.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("""{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":1,"lost":0},"overlap":{"assigned":1,"revoked":0,"lost":0}}""", block.GetProperty("partition_events").GetRawText());
+    }
+
+    // V9 (e), 3D.8 U2: the overlap instance of a fenced configuration with a fatal row and only its completion receipt is invalid, as the first instance is.
+    [Fact]
+    public void Given_ValidC1WhoseOverlapInstanceHasAFatalRowAndOnlyItsCompletionReceipt_When_Judged_Then_TheFencedReceiptIsInvalid()
+    {
+        JsonElement block = Judge(Build(overlap: [F.Assigned("overlap", 0, All, At(-2058)), .. Enumerable.Range(105, 5).Select(o => F.Processed("overlap", o)), F.Commit("overlap", 110), Fatal("overlap")]));
+        Assert.Equal("invalid", block.GetProperty("status").GetString());
+        Assert.Equal(["consumer_fenced_receipt_invalid"], Reasons(block));
     }
 
     // V4 (i) to (ix)
