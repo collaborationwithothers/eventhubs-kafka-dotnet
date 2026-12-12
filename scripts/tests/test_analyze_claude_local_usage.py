@@ -519,6 +519,21 @@ class AnalyzerTests(unittest.TestCase):
         return [page(chunk, cursor=f"c{number}" if number + 1 < len(chunks) else None)
                 for number, chunk in enumerate(chunks)]
 
+    def test_raw_index_errors_without_links(self):
+        """Inputs with no thread link keep the base commit's answers (R11)."""
+        with self.subTest("unhashable_request_id"):
+            self.index.clear()
+            self.index_row("m1", make_body(3000, 600, 300, 300, 100))
+            self.index[0]["request_id"] = ["m1"]
+            packet = self.invoke(4, [page(self.base_rows() + [api("m1")])], raw=True, private=("Traceback",))
+            self.assertEqual(("source_error", "raw_invalid"), (packet["status"], packet["reason"]))
+        with self.subTest("cap_before_path"), patch.object(self.analyzer, "MAX_RAW_FILES", 0):
+            self.index.clear()
+            self.index.append({"session_id": SESSION, "request_id": "m1", "request_file": str(self.raw / "absent")})
+            packet = self.invoke(0, [page(self.base_rows() + [api("m1")])], raw=True)
+            self.assertEqual("raw_cap", packet["reason"])
+            self.assertEqual("not_run", packet["rank_check"]["status"])
+
     def test_raw_cap(self):
         file = self.request_file("r0", {})
         ids = [f"r{number}" for number in range(4001)]
@@ -824,6 +839,34 @@ class AnalyzerTests(unittest.TestCase):
                 requests = self.chain()
                 change(requests)
                 packet = self.run_chain(4, requests)
+                self.assertEqual(("source_error", "raw_invalid"), (packet["status"], packet["reason"]))
+        def top_not_string(requests):
+            requests[1][1]["previous_message_id"] = ["msg_1"]
+
+        def links_disagree(requests):
+            requests[1][1]["thread"] = {"type": "continue", "previous_message_id": "msg_absent"}
+
+        for name, change in (("top_not_string", top_not_string), ("links_disagree", links_disagree)):
+            with self.subTest(name):
+                requests = self.chain()
+                change(requests)
+                packet = self.run_chain(4, requests)
+                self.assertEqual(("source_error", "raw_invalid"), (packet["status"], packet["reason"]))
+        for name, value in (("response_missing", None), ("response_not_string", ["list"]),
+                            ("response_outside", "outside")):
+            with self.subTest(name):
+                self.index.clear()
+                for request_id, body, message_id, response in self.chain():
+                    self.index_row(request_id, body, message_id=message_id, response=response)
+                if value is None:
+                    del self.index[0]["response_file"]
+                elif value == "outside":
+                    outside = self.root / "outside.response.json"
+                    outside.write_text(json.dumps(self.chain()[0][3]), encoding="utf-8")
+                    self.index[0]["response_file"] = str(outside)
+                else:
+                    self.index[0]["response_file"] = value
+                packet = self.invoke(4, [page(self.chain_events())], raw=True, private=(str(self.root),))
                 self.assertEqual(("source_error", "raw_invalid"), (packet["status"], packet["reason"]))
         with self.subTest("response_deleted"):
             self.index.clear()

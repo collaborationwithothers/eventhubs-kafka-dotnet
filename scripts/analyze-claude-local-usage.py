@@ -508,12 +508,12 @@ class RawReader:
     """Reads each raw file once and charges it against the file and byte caps before reading it.
 
     A counted request is charged once per index row, as before message threads. A file read only to
-    rebuild a thread is charged once, and not at all when it is also a counted request's file.
+    rebuild a thread is charged once, and not at all when the index names it as a counted request's file.
     """
 
-    def __init__(self, raw_root, used, counted_paths):
+    def __init__(self, raw_root, used, counted_names):
         self.raw_root, self.used, self.files = raw_root, used, 0
-        self.counted_paths, self.charged, self.sizes, self.bodies = counted_paths, set(), {}, {}
+        self.counted_names, self.charged, self.sizes, self.bodies = counted_names, set(), {}, {}
 
     def charge(self, path):
         if path not in self.sizes:
@@ -537,12 +537,18 @@ class RawReader:
             self.bodies[path] = body
         return self.bodies[path]
 
-    def counted(self, path):
+    def counted(self, name):
+        # The file cap is checked before the path, as before message threads, so a run past the cap
+        # ends as raw_cap whatever the remaining rows name.
+        if self.files >= MAX_RAW_FILES:
+            raise RawCap
+        path = raw_file(self.raw_root, name)
         self.charge(path)
         return self.body(path)
 
-    def chained(self, path):
-        if path not in self.counted_paths and path not in self.charged:
+    def chained(self, name):
+        path = raw_file(self.raw_root, name)
+        if name not in self.counted_names and path not in self.charged:
             self.charge(path)
             self.charged.add(path)
         return self.body(path)
@@ -583,8 +589,8 @@ class Threads:
         row = self.rows[message_id]
         if not isinstance(row.get("request_file"), str) or not isinstance(row.get("response_file"), str):
             raise Failure("raw_invalid")
-        request = self.reader.chained(raw_file(self.reader.raw_root, row["request_file"]))
-        response = self.reader.chained(raw_file(self.reader.raw_root, row["response_file"]))
+        request = self.reader.chained(row["request_file"])
+        response = self.reader.chained(row["response_file"])
         if not isinstance(response.get("content"), list):
             raise Failure("raw_invalid")
         return request, response
@@ -625,9 +631,10 @@ def raw_split(raw_root, session_id, split_ids, all_ids, roots):
             if message_id in by_message:
                 raise Failure("raw_invalid")
             by_message[message_id] = row
-    counted_paths = {raw_file(raw_root, row["request_file"]) for row in rows
-                     if row.get("request_id") in split_ids and isinstance(row.get("request_file"), str)}
-    reader = RawReader(raw_root, used, counted_paths)
+    counted_names = {row["request_file"] for row in rows
+                     if isinstance(row.get("request_id"), str) and row["request_id"] in split_ids
+                     and isinstance(row.get("request_file"), str)}
+    reader = RawReader(raw_root, used, counted_names)
     threads = Threads(reader, by_message)
     totals = {part: 0 for part in PARTS}
     sections = {"system_and_tools": 0, "repository_documents": 0}
@@ -644,7 +651,7 @@ def raw_split(raw_root, session_id, split_ids, all_ids, roots):
             seen.add(request_id)
             if not isinstance(row.get("request_file"), str):
                 raise Failure("raw_invalid")
-            body = threads.full(reader.counted(raw_file(raw_root, row["request_file"])))
+            body = threads.full(reader.counted(row["request_file"]))
             parts, system_tools, documents, has_repl = measure(body, roots)
             for part in PARTS:
                 totals[part] += parts[part]
