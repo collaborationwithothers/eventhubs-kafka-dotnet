@@ -4,7 +4,8 @@
 Reads local git history and GitHub REST metadata (via `gh api` without `--paginate`
 or GraphQL) to report timing, Hari touches, protected-path classes, linked-item
 plan weight, an estimate of the required reading of each plan check, Codex P0/P1
-findings and dispositions, and repo-wide `escape` label status. Uses only the Python 3.12 standard library and writes nothing to disk,
+findings and dispositions, per-layer catch rates, and repo-wide `escape` label
+status. Uses only the Python 3.12 standard library and writes nothing to disk,
 git, or GitHub.
 """
 
@@ -34,6 +35,8 @@ CODEX_TYPE = "Bot"
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
 SECURITY_MARKER = "<!-- codex-security-review-finding:v1 -->"
+COLD_REVIEW_MARKER = "<!-- cold-review-record:v1 -->"
+COLD_REVIEW_SCHEMA = "cold-review-record-v1"
 VENDOR_SPLIT_KEYS = ("hari_only", "cross_vendor", "same_vendor_or_untrailed")
 
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -49,6 +52,10 @@ PLAN_REVISION_RE = re.compile(
 CO_AUTHORED_BY_RE = re.compile(r"(?im)^co-authored-by:\s*(.+)$")
 P0_P1_BADGE_RE = re.compile(r"!\[P[01] Badge\]")
 FIX_REPLY_RE = re.compile(r"^Fixed in `([0-9a-f]{7,40})`")
+COLD_REVIEW_JSON_RE = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
+COLD_REVIEW_SHA_RE = re.compile(r"[0-9a-f]{40}")
+PLAN_CHECK_CLEAN_RE = re.compile(r"^[\s#*_`-]*Blocking findings:\s*none[\s*_`.]*$", re.IGNORECASE)
+PLAN_CHECK_BLOCKING_RE = re.compile(r"^[\s#*_`-]*Blocking findings:\s*$", re.IGNORECASE)
 PLAN_FILE_PATH_RE = re.compile(r"items/[0-9]+/[A-Za-z0-9._/-]+\.md")
 FULL_SHA_RE = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{40}(?![0-9A-Fa-f])")
 PATH_RUN_RE = re.compile(r"[A-Za-z0-9._/-]+")
@@ -57,6 +64,41 @@ READING_LABEL = (
     "every repository file it names by full path, at the checked commit; excludes directories, "
     "issue comments and external sources"
 )
+LAYER_REASONS = {
+    "plan_check": (
+        "rounds_only_no_p0_p1_schema: plan_check_rounds counts clean vs blocking-findings Plan check "
+        "comments on linked issues, but Blocking findings lists mix open questions and defects without "
+        "P0/P1 severity, Fixed-in/Not-valid disposition threads, or PR-revision finding IDs"
+    ),
+    "control_session_check": (
+        "no_machine_readable_record: control-session check comments define no P0/P1 finding schema, "
+        "Fixed-in/Not-valid disposition markers, or cross-layer finding IDs"
+    ),
+    "cold_review_partial": (
+        "dispositions_and_cross_layer_unmeasured: cold-review-record-v1 records P0/P1 findings per "
+        "round on instrumented PRs but carries no Fixed/Not-valid disposition or cross-layer finding ID"
+    ),
+    "cold_review_unmeasured": (
+        "no_instrumented_pull_requests_in_window: no PR in the window has a trusted "
+        "cold-review-record-v1 comment"
+    ),
+    "codex_review": (
+        "unique_valid_findings_unmeasured: peer PR layers either leave no machine-readable finding "
+        "records (ci, merge_gate) or lack dispositions and cross-layer finding IDs (cold_review, "
+        "including staged index reviews)"
+    ),
+    "ci": (
+        "no_machine_readable_record: GitHub check runs report job conclusions and workflow-line exit "
+        "codes without P0/P1 finding counts, valid-vs-flaky or Not-valid dispositions, or source finding IDs"
+    ),
+    "merge_gate": (
+        "no_machine_readable_record: G1-G4 gates are report-only on pull_request events, enforce on "
+        "ephemeral merge_group commits absent from PR commit lists, and emit no P0/P1 finding or "
+        "Not-valid thread records"
+    ),
+}
+COLD_REVIEW_CROSS_LAYER_REASON = "cold_review_record_has_no_disposition_or_cross_layer_id"
+CODEX_CROSS_LAYER_REASON = "no_machine_readable_peer_finding_records_with_cross_layer_id"
 
 GOVERNANCE_EXACT_PATHS = frozenset({"AGENTS.md", "CLAUDE.md"})
 GOVERNANCE_PREFIXES = (
@@ -239,6 +281,7 @@ def select_merged_prs(resolved_rev, limit):
     stdout_text = log.stdout.decode("utf-8", errors="replace")
     selected = []
     scanned_merges = 0
+    older_pr_merge_seen_after_limit = False
     for raw_line in stdout_text.splitlines():
         if not raw_line:
             continue
@@ -250,14 +293,18 @@ def select_merged_prs(resolved_rev, limit):
         match = PR_MERGE_RE.match(subject)
         if not match:
             continue
+        if len(selected) >= limit:
+            older_pr_merge_seen_after_limit = True
+            continue
         parents = parents_str.split()
         if len(parents) < 2:
             raise RuntimeFailure(f"merge commit {merge_sha} has fewer than 2 parents")
         selected.append((int(match.group(1)), merge_sha, parents[0]))
-        if len(selected) >= limit:
-            break
     capped = len(selected) < limit and scanned_merges >= scan_cap
-    return selected, capped
+    has_older_merges_beyond_limit = len(selected) == limit and (
+        older_pr_merge_seen_after_limit or scanned_merges >= scan_cap
+    )
+    return selected, capped, has_older_merges_beyond_limit
 
 
 def changed_files_for_merge(parent1, merge_sha):
@@ -416,6 +463,15 @@ def require_int(obj, field, ctx):
     return val
 
 
+def optional_int(obj, field, ctx):
+    val = obj.get(field)
+    if val is None:
+        return None
+    if type(val) is not int:
+        raise RuntimeFailure(f"{ctx} field {field!r} must be integer or null, got {type(val).__name__}")
+    return val
+
+
 def user_login(item):
     user = item.get("user")
     if isinstance(user, dict) and isinstance(user.get("login"), str):
@@ -521,27 +577,187 @@ def classify_vendor_split(commits):
     return "cross_vendor"
 
 
-def analyze_codex_findings(pr_review_comments):
+def make_finding_record(
+    *,
+    pull_request,
+    issue,
+    comment_id,
+    layer,
+    severity,
+    round_num=None,
+    mode=None,
+    staged=None,
+    revision=None,
+    path=None,
+    line=None,
+    removed_line=None,
+    disposition=None,
+    valid=None,
+    cross_layer_reason,
+):
+    return {
+        "pull_request": pull_request,
+        "issue": issue,
+        "comment_id": comment_id,
+        "layer": layer,
+        "severity": severity,
+        "round": round_num,
+        "mode": mode,
+        "staged": staged,
+        "revision": revision,
+        "path": path,
+        "line": line,
+        "removed_line": removed_line,
+        "disposition": disposition,
+        "valid": valid,
+        "also_raised_by_other_layer": None,
+        "cross_layer_reason": cross_layer_reason,
+    }
+
+
+def extract_cold_review_records(pr_number, linked_issue, pr_issue_comments):
+    """Parse and validate trusted cold-review-record-v1 comments for one PR."""
+    parsed_rounds = []
+    seen_rounds = set()
+    for comment in pr_issue_comments:
+        if is_codex_user(comment):
+            continue
+        body = require_optional_str(comment, "body", f"PR #{pr_number} comment")
+        if not body.startswith(COLD_REVIEW_MARKER):
+            continue
+        comment_id = require_int(comment, "id", f"PR #{pr_number} cold-review comment")
+        ctx = f"PR #{pr_number} cold-review comment {comment_id}"
+        match = COLD_REVIEW_JSON_RE.search(body)
+        if not match:
+            raise RuntimeFailure(f"{ctx} missing fenced JSON block")
+        try:
+            record = json.loads(match.group(1))
+        except ValueError as exc:
+            raise RuntimeFailure(f"{ctx} invalid JSON: {exc}") from exc
+        if not isinstance(record, dict):
+            raise RuntimeFailure(f"{ctx} JSON payload must be an object")
+
+        if record.get("schema") != COLD_REVIEW_SCHEMA:
+            raise RuntimeFailure(f"{ctx} invalid schema {record.get('schema')!r}")
+        if type(record.get("pull_request")) is not int or record["pull_request"] != pr_number:
+            raise RuntimeFailure(f"{ctx} pull_request mismatch: {record.get('pull_request')!r}")
+        round_num = record.get("round")
+        if type(round_num) is not int or round_num < 1:
+            raise RuntimeFailure(f"{ctx} invalid round {round_num!r}")
+        if round_num in seen_rounds:
+            raise RuntimeFailure(f"{ctx} duplicate round {round_num}")
+        seen_rounds.add(round_num)
+        if record.get("mode") not in ("comprehensive", "focused"):
+            raise RuntimeFailure(f"{ctx} invalid mode {record.get('mode')!r}")
+        reviewed_revision = record.get("reviewed_revision")
+        if not isinstance(reviewed_revision, str) or not COLD_REVIEW_SHA_RE.fullmatch(reviewed_revision):
+            raise RuntimeFailure(f"{ctx} invalid reviewed_revision {reviewed_revision!r}")
+        if type(record.get("staged")) is not bool:
+            raise RuntimeFailure(f"{ctx} staged must be bool")
+        p0_p1_count = record.get("p0_p1_count")
+        if type(p0_p1_count) is not int or p0_p1_count < 0:
+            raise RuntimeFailure(f"{ctx} invalid p0_p1_count {p0_p1_count!r}")
+        findings_raw = record.get("findings")
+        if not isinstance(findings_raw, list):
+            raise RuntimeFailure(f"{ctx} findings must be a list")
+
+        actual_p0_p1 = 0
+        for idx, item in enumerate(findings_raw):
+            f_ctx = f"{ctx} finding[{idx}]"
+            if not isinstance(item, dict):
+                raise RuntimeFailure(f"{f_ctx} must be an object")
+            sev = item.get("severity")
+            if sev not in ("P0", "P1", "P2"):
+                raise RuntimeFailure(f"{f_ctx} invalid severity {sev!r}")
+            path = item.get("path")
+            if not isinstance(path, str) or not path:
+                raise RuntimeFailure(f"{f_ctx} path must be non-empty string")
+            line = item.get("line")
+            if type(line) is not int or line < 1:
+                raise RuntimeFailure(f"{f_ctx} line must be integer >= 1")
+            if type(item.get("removed_line")) is not bool:
+                raise RuntimeFailure(f"{f_ctx} removed_line must be bool")
+            if sev in ("P0", "P1"):
+                actual_p0_p1 += 1
+        if actual_p0_p1 != p0_p1_count:
+            raise RuntimeFailure(f"{ctx} p0_p1_count {p0_p1_count} != actual {actual_p0_p1}")
+
+        parsed_rounds.append((round_num, comment_id, record))
+
+    parsed_rounds.sort(key=lambda entry: (entry[0], entry[1]))
+    findings = []
+    rounds_with_p0_p1 = 0
+    rounds_clean = 0
+    p0_p1_recorded = 0
+    for round_num, comment_id, record in parsed_rounds:
+        if record["p0_p1_count"] > 0:
+            rounds_with_p0_p1 += 1
+        else:
+            rounds_clean += 1
+        p0_p1_recorded += record["p0_p1_count"]
+        for item in record["findings"]:
+            if item["severity"] not in ("P0", "P1"):
+                continue
+            findings.append(
+                make_finding_record(
+                    pull_request=pr_number,
+                    issue=linked_issue,
+                    comment_id=comment_id,
+                    layer="cold_review",
+                    severity=item["severity"],
+                    round_num=round_num,
+                    mode=record["mode"],
+                    staged=record["staged"],
+                    revision=record["reviewed_revision"],
+                    path=item["path"],
+                    line=item["line"],
+                    removed_line=item["removed_line"],
+                    cross_layer_reason=COLD_REVIEW_CROSS_LAYER_REASON,
+                )
+            )
+    instrumentation = {
+        "instrumented": 1 if parsed_rounds else 0,
+        "rounds_recorded": len(parsed_rounds),
+        "rounds_with_p0_p1": rounds_with_p0_p1,
+        "rounds_clean": rounds_clean,
+        "p0_p1_findings_recorded": p0_p1_recorded,
+    }
+    return instrumentation, findings
+
+
+def analyze_codex_findings(pr_review_comments, *, pr_number=None, linked_issue=None):
     codex_comments = [c for c in pr_review_comments if is_codex_user(c)]
     security_count = sum(
         1 for c in codex_comments if SECURITY_MARKER in require_optional_str(c, "body", "Codex review comment")
     )
-    roots = [
-        c
-        for c in codex_comments
-        if c.get("in_reply_to_id") is None and P0_P1_BADGE_RE.search(require_optional_str(c, "body", "Codex review comment"))
-    ]
+    validated_roots = []
+    for c in codex_comments:
+        if c.get("in_reply_to_id") is not None:
+            continue
+        body = require_optional_str(c, "body", "Codex review comment")
+        if not P0_P1_BADGE_RE.search(body):
+            continue
+        root_id = require_int(c, "id", "Codex review comment")
+        ctx = f"Codex review comment {root_id}"
+        created_dt = parse_utc(c.get("created_at"))
+        orig_commit = require_optional_str(c, "original_commit_id", ctx)
+        commit_id = require_optional_str(c, "commit_id", ctx)
+        path_val = require_optional_str(c, "path", ctx)
+        orig_line = optional_int(c, "original_line", ctx)
+        line_val = optional_int(c, "line", ctx)
+        validated_roots.append((created_dt, root_id, body, orig_commit, commit_id, path_val, orig_line, line_val))
 
+    validated_roots.sort(key=lambda item: (item[0], item[1]))
     counts = {
-        "p0_p1_total": len(roots),
+        "p0_p1_total": len(validated_roots),
         "fixed": 0,
         "disputed_hari_replied": 0,
         "disputed_unconfirmed": 0,
         "other_or_no_reply": 0,
         "codex_security_findings_count": security_count,
     }
-    for root in roots:
-        root_id = require_int(root, "id", "Codex review comment")
+    findings = []
+    for _, root_id, body, orig_commit, commit_id, path_val, orig_line, line_val in validated_roots:
         replies = [
             r
             for r in pr_review_comments
@@ -554,6 +770,8 @@ def analyze_codex_findings(pr_review_comments):
         ]
         if any(FIX_REPLY_RE.match(line) for line in first_lines):
             counts["fixed"] += 1
+            disposition = "fixed"
+            valid = True
         else:
             dispute_idx = next((idx for idx, line in enumerate(first_lines) if line.startswith("Not valid:")), None)
             if dispute_idx is not None:
@@ -565,9 +783,29 @@ def analyze_codex_findings(pr_review_comments):
                     counts["disputed_hari_replied"] += 1
                 else:
                     counts["disputed_unconfirmed"] += 1
+                disposition = "not_valid"
+                valid = False
             else:
                 counts["other_or_no_reply"] += 1
-    return counts
+                disposition = "other_or_no_reply"
+                valid = None
+
+        findings.append(
+            make_finding_record(
+                pull_request=pr_number,
+                issue=linked_issue,
+                comment_id=root_id,
+                layer="codex_review",
+                severity="P0" if "![P0 Badge]" in body else "P1",
+                revision=orig_commit or commit_id or None,
+                path=path_val or None,
+                line=orig_line if orig_line is not None else line_val,
+                disposition=disposition,
+                valid=valid,
+                cross_layer_reason=CODEX_CROSS_LAYER_REASON,
+            )
+        )
+    return counts, findings
 
 
 def parse_plan_comment(repo, comment, contents_cache):
@@ -757,6 +995,9 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
     plan_files = []
     plan_checks_count = 0
     plan_checks = []
+    rounds_with_blocking_findings = 0
+    rounds_clean = 0
+    rounds_unclassified = 0
 
     for comment in trusted_comments:
         login = user_login(comment).lower()
@@ -789,6 +1030,15 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
         if heading.startswith("## Plan check"):
             plan_checks_count += 1
             plan_checks.append(estimate_check_reading(repo, comment, body, reading_cache))
+            lines = body.splitlines()
+            has_clean = any(PLAN_CHECK_CLEAN_RE.match(line) for line in lines)
+            has_blocking = any(PLAN_CHECK_BLOCKING_RE.match(line) for line in lines)
+            if has_clean and not has_blocking:
+                rounds_clean += 1
+            elif has_blocking and not has_clean:
+                rounds_with_blocking_findings += 1
+            else:
+                rounds_unclassified += 1
 
     hari_ready_labels = sum(
         1
@@ -831,7 +1081,7 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
     else:
         required_reading_total = None
 
-    return {
+    issue_record = {
         "number": issue_number,
         "prs": pr_numbers,
         "prs_in_window_count": len(pr_numbers),
@@ -863,6 +1113,12 @@ def analyze_issue(repo, issue_number, issue_obj, linked_prs, max_pages, contents
             "required_reading_bytes_total": required_reading_total,
         },
     }
+    round_counts = {
+        "rounds_with_blocking_findings": rounds_with_blocking_findings,
+        "rounds_clean": rounds_clean,
+        "rounds_unclassified": rounds_unclassified,
+    }
+    return issue_record, round_counts
 
 
 def summarize_plan_check_reading(issues):
@@ -894,13 +1150,112 @@ def check_escape_label(repo, max_pages):
     return {"post_merge_escape_status": "measured", "post_merge_escape_issues": count}
 
 
+def build_per_layer_catch_rate(
+    *,
+    requested_limit,
+    pull_requests_read,
+    linked_issues_read,
+    capped,
+    has_older_merges_beyond_limit,
+    cold_review_instrumentation,
+    plan_check_rounds,
+    codex_totals,
+    findings,
+):
+    if capped:
+        window_exhausted = True
+        window_gap_reason = "selection_scan_capped"
+    elif pull_requests_read < requested_limit:
+        window_exhausted = True
+        window_gap_reason = "history_shorter_than_limit"
+    elif has_older_merges_beyond_limit:
+        window_exhausted = True
+        window_gap_reason = "limit_cap_reached"
+    else:
+        window_exhausted = False
+        window_gap_reason = None
+
+    def unmeasured_row(layer_name):
+        return {
+            "layer": layer_name,
+            "measurement_status": "unmeasured",
+            "p0_p1_total": None,
+            "valid_findings_raised": None,
+            "unique_valid_findings": None,
+            "not_valid_answers": None,
+            "other_or_no_reply": None,
+            "reason": LAYER_REASONS[layer_name],
+        }
+
+    if cold_review_instrumentation["instrumented_pull_requests"] > 0:
+        cold_review_row = {
+            "layer": "cold_review",
+            "measurement_status": "partial",
+            "p0_p1_total": cold_review_instrumentation["p0_p1_findings_recorded"],
+            "valid_findings_raised": None,
+            "unique_valid_findings": None,
+            "not_valid_answers": None,
+            "other_or_no_reply": None,
+            "reason": LAYER_REASONS["cold_review_partial"],
+        }
+    else:
+        cold_review_row = {
+            "layer": "cold_review",
+            "measurement_status": "unmeasured",
+            "p0_p1_total": None,
+            "valid_findings_raised": None,
+            "unique_valid_findings": None,
+            "not_valid_answers": None,
+            "other_or_no_reply": None,
+            "reason": LAYER_REASONS["cold_review_unmeasured"],
+        }
+
+    layers = [
+        {**unmeasured_row("plan_check"), "measurement_status": "partial"},
+        unmeasured_row("control_session_check"),
+        cold_review_row,
+        {
+            "layer": "codex_review",
+            "measurement_status": "partial",
+            "p0_p1_total": codex_totals["p0_p1_total"],
+            "valid_findings_raised": codex_totals["fixed"],
+            "unique_valid_findings": None,
+            "not_valid_answers": codex_totals["disputed_hari_replied"] + codex_totals["disputed_unconfirmed"],
+            "other_or_no_reply": codex_totals["other_or_no_reply"],
+            "reason": LAYER_REASONS["codex_review"],
+        },
+        unmeasured_row("ci"),
+        unmeasured_row("merge_gate"),
+    ]
+    return {
+        "requested_limit": requested_limit,
+        "pull_requests_read": pull_requests_read,
+        "linked_issues_read": linked_issues_read,
+        "window_exhausted": window_exhausted,
+        "window_gap_reason": window_gap_reason,
+        "cold_review_instrumentation": cold_review_instrumentation,
+        "plan_check_rounds": plan_check_rounds,
+        "layers": layers,
+        "findings": findings,
+    }
+
+
 def build_report(args, resolved_rev):
-    selected_merges, capped = select_merged_prs(resolved_rev, args.limit)
+    selected_merges, capped, has_older_merges_beyond_limit = select_merged_prs(resolved_rev, args.limit)
     issue_cache = {}
     contents_cache = {}
     reading_cache = {"trees": {}, "texts": {}}
     pull_requests = []
     linked_issue_prs = {}
+    per_layer_findings = []
+    cold_inst = {
+        "instrumented_pull_requests": 0,
+        "uninstrumented_pull_requests": 0,
+        "rounds_recorded": 0,
+        "rounds_with_p0_p1": 0,
+        "rounds_clean": 0,
+        "p0_p1_findings_recorded": 0,
+    }
 
     for pr_number, merge_sha, parent1 in selected_merges:
         pr_data = gh_api_object(f"repos/{args.repo}/pulls/{pr_number}")
@@ -938,7 +1293,19 @@ def build_report(args, resolved_rev):
         hari_pr_touch_total = hari_pr_reviews + hari_pr_comments + (1 if hari_merged else 0)
 
         vendor_split = classify_vendor_split(pr_commits)
-        codex_findings = analyze_codex_findings(pr_review_comments)
+        pr_cold_inst, pr_cold_findings = extract_cold_review_records(pr_number, linked_issue_num, pr_issue_comments)
+        codex_findings, pr_codex_findings = analyze_codex_findings(
+            pr_review_comments,
+            pr_number=pr_number,
+            linked_issue=linked_issue_num,
+        )
+        cold_inst["instrumented_pull_requests"] += pr_cold_inst["instrumented"]
+        cold_inst["rounds_recorded"] += pr_cold_inst["rounds_recorded"]
+        cold_inst["rounds_with_p0_p1"] += pr_cold_inst["rounds_with_p0_p1"]
+        cold_inst["rounds_clean"] += pr_cold_inst["rounds_clean"]
+        cold_inst["p0_p1_findings_recorded"] += pr_cold_inst["p0_p1_findings_recorded"]
+        per_layer_findings.extend(pr_cold_findings)
+        per_layer_findings.extend(pr_codex_findings)
 
         pr_record = {
             "number": pr_number,
@@ -964,7 +1331,9 @@ def build_report(args, resolved_rev):
         if linked_issue_num is not None:
             linked_issue_prs.setdefault(linked_issue_num, []).append(pr_record)
 
-    issues = [
+    cold_inst["uninstrumented_pull_requests"] = len(pull_requests) - cold_inst["instrumented_pull_requests"]
+
+    issue_results = [
         analyze_issue(
             args.repo,
             issue_num,
@@ -976,6 +1345,14 @@ def build_report(args, resolved_rev):
         )
         for issue_num in sorted(linked_issue_prs)
     ]
+    issues = [item for item, _ in issue_results]
+    plan_check_rounds = {
+        "linked_issues_with_plan_checks": sum(1 for item in issues if item["plan_checks_count"] > 0),
+        "rounds_total": sum(item["plan_checks_count"] for item in issues),
+        "rounds_with_blocking_findings": sum(rc["rounds_with_blocking_findings"] for _, rc in issue_results),
+        "rounds_clean": sum(rc["rounds_clean"] for _, rc in issue_results),
+        "rounds_unclassified": sum(rc["rounds_unclassified"] for _, rc in issue_results),
+    }
 
     merged_timestamps = [pr["merged_at"] for pr in pull_requests]
     window = {
@@ -1072,6 +1449,17 @@ def build_report(args, resolved_rev):
             codex_totals[field] += findings[field]
 
     codex_summary = {**codex_totals, "by_vendor_split": by_vendor}
+    per_layer_summary = build_per_layer_catch_rate(
+        requested_limit=args.limit,
+        pull_requests_read=len(pull_requests),
+        linked_issues_read=len(issues),
+        capped=capped,
+        has_older_merges_beyond_limit=has_older_merges_beyond_limit,
+        cold_review_instrumentation=cold_inst,
+        plan_check_rounds=plan_check_rounds,
+        codex_totals=codex_totals,
+        findings=per_layer_findings,
+    )
     escapes_summary = check_escape_label(args.repo, args.max_pages)
 
     return {
@@ -1089,6 +1477,7 @@ def build_report(args, resolved_rev):
             "plan_weight": plan_weight_summary,
             "plan_check_reading": summarize_plan_check_reading(issues),
             "codex_p0_p1_findings": codex_summary,
+            "per_layer_catch_rate": per_layer_summary,
             "post_merge_escapes": escapes_summary,
         },
         "pull_requests": pull_requests,
@@ -1237,6 +1626,29 @@ def render_markdown(report):
         f"| total | {codex['pull_requests']} | {codex['p0_p1_total']} | {codex['fixed']} | "
         f"{codex['disputed_hari_replied']} | {codex['disputed_unconfirmed']} | {codex['other_or_no_reply']} | {codex['codex_security_findings_count']} |"
     )
+
+    per_layer = summary["per_layer_catch_rate"]
+    cold_inst = per_layer["cold_review_instrumentation"]
+    pc_rounds = per_layer["plan_check_rounds"]
+    gap_text = "none" if per_layer["window_gap_reason"] is None else per_layer["window_gap_reason"]
+    lines.extend([
+        "",
+        "## Per-layer catch rate",
+        "",
+        f"- Pull requests read: `{per_layer['pull_requests_read']}` (requested `{per_layer['requested_limit']}`, linked issues `{per_layer['linked_issues_read']}`, window exhausted `{str(per_layer['window_exhausted']).lower()}`, gap `{gap_text}`)",
+        f"- Cold-review instrumentation: `{cold_inst['instrumented_pull_requests']}` instrumented PRs (`{cold_inst['uninstrumented_pull_requests']}` uninstrumented), `{cold_inst['rounds_recorded']}` rounds (`{cold_inst['rounds_with_p0_p1']}` with P0/P1, `{cold_inst['rounds_clean']}` clean), `{cold_inst['p0_p1_findings_recorded']}` P0/P1 findings",
+        f"- Plan-check rounds (linked issues): `{pc_rounds['rounds_total']}` rounds across `{pc_rounds['linked_issues_with_plan_checks']}` issues (`{pc_rounds['rounds_with_blocking_findings']}` with blocking findings, `{pc_rounds['rounds_clean']}` clean, `{pc_rounds['rounds_unclassified']}` unclassified)",
+        "",
+        "| Layer | Status | P0/P1 total | Valid (fixed) | Unique valid | Not valid | Other/no reply | Reason |",
+        "|---|---|---:|---:|---:|---:|---:|---|",
+    ])
+    for layer_row in per_layer["layers"]:
+        lines.append(
+            f"| {layer_row['layer']} | {layer_row['measurement_status']} | {fmt_val(layer_row['p0_p1_total'])} | "
+            f"{fmt_val(layer_row['valid_findings_raised'])} | {fmt_val(layer_row['unique_valid_findings'])} | "
+            f"{fmt_val(layer_row['not_valid_answers'])} | {fmt_val(layer_row['other_or_no_reply'])} | "
+            f"{layer_row['reason']} |"
+        )
 
     lines.extend([
         "",
