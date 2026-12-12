@@ -133,14 +133,9 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
       "claude-code": {
         "reads": [
           {
-            "path": "CLAUDE.md",
-            "loading": "verified",
-            "basis": "Subagents receive CLAUDE.md and its import unless omitClaudeMd is set (code.claude.com/docs/en/sub-agents, read 2026-12-10)"
-          },
-          {
             "path": "AGENTS.md",
             "loading": "verified",
-            "basis": "Subagents receive CLAUDE.md and its import unless omitClaudeMd is set (code.claude.com/docs/en/sub-agents, read 2026-12-10)"
+            "basis": "Read whole with git show by the instruction in .claude/agents/plan-checker.md; Bash output reaches the subagent inline up to roughly 30,000 characters (code.claude.com/docs/en/tools-reference, Output limits, read 2026-12-12); omitClaudeMd stops the launch load (code.claude.com/docs/en/sub-agents, read 2026-12-12)"
           },
           {
             "path": ".claude/agents/plan-checker.md",
@@ -168,7 +163,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           }
         ],
-        "budget": 114366
+        "budget": 106189
       },
       "codex": {
         "reads": [
