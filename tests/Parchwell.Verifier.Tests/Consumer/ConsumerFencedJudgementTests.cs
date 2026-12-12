@@ -327,6 +327,10 @@ public sealed class ConsumerFencedJudgementTests
         Assert.Equal(["consumer_fenced_receipt_invalid", "consumer_stop_invalid"], Reasons(Judge(Build(firstFenced: false))));
 
     [Fact]
+    public void Given_WitnessWithAFatalRowAndItsCompletionReceipt_When_Judged_Then_TheBlockIsCompleteValid() =>
+        Assert.Equal("complete_valid", Judge(Build(witness: [F.Assigned("witness", 0, []), Fatal("witness"), F.Commit("witness", 110)])).GetProperty("status").GetString());
+
+    [Fact]
     public void Given_ProcessedRowAfterTheFatalRow_When_Judged_Then_InvalidWithTheFencedReceiptReasonOnly() =>
         Assert.Equal(["consumer_fenced_receipt_invalid"], Reasons(Judge(Build(first: [F.Assigned("subject", 0, All), Fatal("subject"), F.Processed("subject", 100), F.Commit("subject", 110)]))));
 
