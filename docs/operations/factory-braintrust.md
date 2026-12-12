@@ -88,7 +88,7 @@ Run the analyzer read-only from the repository root, with absolute paths and UTC
 python3 scripts/analyze-claude-local-usage.py --session-id SESSION --since 2026-12-11T10:00:00Z --until 2026-12-11T11:00:00Z --connection-file ABSOLUTE_JSON [--raw-dir ABSOLUTE_DIR --workdir ABSOLUTE_DIR]
 ```
 
-It prints one aggregate JSON packet and never row content. Exit 0 means observed with no failed check, 2 invalid input, 3 insufficient evidence, 4 source error, and 5 observed with a failed field check or rank check. The evidence file goes under `docs/operations/usage/claude-local/` through a pull request.
+It prints one aggregate JSON packet and never row content. Exit 0 means observed with no failed check, 2 invalid input, 3 insufficient evidence, 4 source error, and 5 observed with a failed field check or rank check. The analyzer sends at most 15 queries a minute, because Braintrust allows an organization 20 SQL queries a minute through the API, SDKs and MCP server together ([Braintrust: BTQL rate limits](https://docs.braintrust.dev/kb/btql-rate-limits)). A 30-page session therefore takes about one minute and the 200-page cap about thirteen; avoid other Braintrust queries from the same organization while it runs. When Braintrust refuses a query, the analyzer waits and retries it, at most 3 times in a row and 10 times in a run; past either cap it exits 4 with reason `rate_limited`. The evidence file goes under `docs/operations/usage/claude-local/` through a pull request.
 
 ## Review a Braintrust lesson candidate
 

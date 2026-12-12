@@ -2,6 +2,7 @@
 """Read back one streamed local Claude Code session from Braintrust and report aggregates only."""
 
 import argparse
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from fractions import Fraction
 import hashlib
@@ -13,6 +14,7 @@ import re
 import runpy
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 import urllib.error
 import urllib.request
@@ -27,6 +29,14 @@ ROUTE = "claude-code-local"
 SELECT = "id,created,span_attributes,input,output,error,context,metadata,metrics"
 PAGE_ROWS = 50
 MAX_PAGES = 200
+# Braintrust refuses an organization's 21st SQL query in a minute; stay below that so other clients fit too.
+# https://docs.braintrust.dev/kb/btql-rate-limits
+PACE_QUERIES = 15
+PACE_SECONDS = 60
+MAX_PAGE_REFUSALS = 3
+MAX_RUN_REFUSALS = 10
+REFUSAL_WAIT = 60
+RETRY_AFTER = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_WINDOW = timedelta(hours=24)
 MAX_RAW_FILES = 4000
@@ -62,6 +72,14 @@ class Failure(Exception):
 
 class RawCap(Exception):
     pass
+
+
+class Refused(Exception):
+    """Braintrust answered a query with HTTP 429; `wait` is the pause before the same query is sent again."""
+
+    def __init__(self, wait):
+        super().__init__()
+        self.wait = wait
 
 
 class PrivateParser(argparse.ArgumentParser):
@@ -111,6 +129,14 @@ def lenient_number(value):
         return 0
 
 
+def refusal_wait(retry_after):
+    # HTTP does not count surrounding spaces or tabs as part of a header value; Python keeps the trailing ones.
+    value = (retry_after or "").strip(" \t")
+    if RETRY_AFTER.fullmatch(value) and 0 < float(value) <= REFUSAL_WAIT:
+        return float(value)
+    return REFUSAL_WAIT
+
+
 def request_json(method, path, api_key, failure, payload=None):
     headers = {"Authorization": f"Bearer {api_key}"}
     data = None
@@ -129,6 +155,8 @@ def request_json(method, path, api_key, failure, payload=None):
             return PUBLISHER.decode(body), response.headers.get_all("x-bt-cursor", [])
     except urllib.error.HTTPError as error:
         error.close()
+        if error.code == 429:
+            raise Refused(refusal_wait(error.headers.get("Retry-After"))) from None
         raise Failure(failure) from None
     except (http.client.HTTPException, OSError, ValueError, RecursionError):
         raise Failure(failure) from None
@@ -174,6 +202,37 @@ def event_key(row, index):
     return (0 if moment is not None else 1, moment or EPOCH, sequence, index)
 
 
+class QueryPacer:
+    """Send one run's queries no faster than the limit, resending a refused one within both refusal caps."""
+
+    def __init__(self, api_key):
+        self.api_key = api_key
+        self.starts = deque()
+        self.refusals = 0
+
+    def wait_for_slot(self):
+        while len(self.starts) >= PACE_QUERIES:
+            delay = self.starts[0] + PACE_SECONDS - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            else:
+                self.starts.popleft()
+        self.starts.append(time.monotonic())
+
+    def query(self, text):
+        refused_in_a_row = 0
+        while True:
+            self.wait_for_slot()
+            try:
+                return request_json("POST", "/btql", self.api_key, "query_failed", {"query": text, "fmt": "json"})
+            except Refused as refused:
+                refused_in_a_row += 1
+                self.refusals += 1
+                if refused_in_a_row > MAX_PAGE_REFUSALS or self.refusals > MAX_RUN_REFUSALS:
+                    raise Failure("rate_limited") from None
+                time.sleep(refused.wait)
+
+
 def read_rows(settings, session_id, since, until):
     query = (f"SELECT {SELECT} FROM project_logs('{settings['project_id']}') "
              f"WHERE created >= '{since}' AND created < '{until}' "
@@ -181,10 +240,10 @@ def read_rows(settings, session_id, since, until):
              f"ORDER BY _pagination_key DESC LIMIT {PAGE_ROWS}")
     counted = []
     cursor, seen = None, set()
+    pacer = QueryPacer(settings["api_key"])
     for _ in range(MAX_PAGES):
         text = query if cursor is None else query + " OFFSET '" + cursor.replace("'", "''") + "'"
-        body, headers = request_json("POST", "/btql", settings["api_key"], "query_failed",
-                                     {"query": text, "fmt": "json"})
+        body, headers = pacer.query(text)
         if not isinstance(body, dict) or not isinstance(body.get("data"), list):
             raise Failure("invalid_rows")
         page = body["data"]
