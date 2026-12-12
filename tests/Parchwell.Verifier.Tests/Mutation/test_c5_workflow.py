@@ -275,7 +275,7 @@ EXPECTED_PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
  'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
  'consumer-judgement': (2984, 3413, 3800, 4217, 5362, 6681, 7171, 7896, 8390, 8746, 9654, 10797, 11244, 11759, 11965, 12441, 12970, 13999, 14530, 15260, 16228, 17711, 19034, 19514, 20614, 21348, 21899, 22397, 22858, 23762, 24640, 25570, 26825, 28413, 28734, 30232, 31898, 32428, 34366, 36087, 36992, 38310, 39266, 40164, 41364, 42843, 44168, 45113, 45807, 46421, 47174, 48446, 49144, 50156, 50657),
  'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592, 7148, 9498, 10375, 10850, 11269, 11706, 12611, 13165, 13677, 14971, 15622, 16559, 17266, 17643, 18223, 18902, 19685, 20801, 21400, 21806, 22320, 23366, 24095, 24513, 25687, 26285, 27289, 28310, 29397, 30502, 31518, 32401, 32861, 33427, 33839, 34391, 35597, 36861, 37478, 37968),
- 'consumer-c14': (1114, 2324, 3540, 4750, 5974, 7179, 8403)}
+ 'consumer-c14': (1108, 2204, 3398, 4563, 5755, 6914, 8033, 9145)}
 NEW_CONSUMER_SHARDS = [
     'consumer-judgement-p1',
     'consumer-judgement-p2',
@@ -403,7 +403,7 @@ NEW_CONSUMER_SHARDS = [
 C14_ADDED_NAMES = frozenset([
     'consumer-judgement-p54', 'consumer-judgement-p55', 'consumer-judgement-p56',
     *(f'consumer-phase-evidence-p{index}' for index in range(41, 50)),
-    *(f'consumer-c14-p{index}' for index in range(1, 9)), 'consumer-c14-crossing'])
+    *(f'consumer-c14-p{index}' for index in range(1, 10)), 'consumer-c14-crossing'])
 NEW_CONSUMER_MUTATE = [
     'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
     'Judge/ConsumerPhaseEvidence.cs',
@@ -1059,7 +1059,7 @@ class CommittedContractTests(unittest.TestCase):
          'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 56),
          'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 49),
          'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1),
-         'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 8)}
+         'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 9)}
         shards = {'phase-p1': 'Judge/PhaseJudge.cs',
          'phase-p2': 'Judge/PhaseJudge.cs',
          'phase-p3': 'Judge/PhaseJudge.cs',
@@ -1787,7 +1787,7 @@ class ConsumerRecutSpanTests(unittest.TestCase):
 
     def test_both_re_cut_targets_have_their_planned_spans(self):
         root = Path(__file__).resolve().parents[3] / "src/Parchwell.Verifier"
-        for key, spans in (("consumer-judgement", 56), ("consumer-phase-evidence", 49), ("consumer-c14", 8)):
+        for key, spans in (("consumer-judgement", 56), ("consumer-phase-evidence", 49), ("consumer-c14", 9)):
             with self.subTest(target=key):
                 source = (root / workflow.TARGETS[key][0]).read_bytes()
                 self.assertEqual(spans, len(workflow.primary_spans(key, source)))
