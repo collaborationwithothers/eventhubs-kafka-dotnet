@@ -2061,8 +2061,9 @@ def c14_config_change_admitted(head, measured, current):
     """3D.7 K11: the one stryker configuration change C14_S makes (the mutate list gains the C14 target) is a renewable change
     when the old value is the configuration at C07_S, the new one is the configuration at C14_S, and the head proves the layout."""
     try:
-        return (c14_descends(head) and measured is not None and measured == input_maps(C07_S)[0].get(CONFIG_PATH)
-                and current == input_maps(C14_S)[0].get(CONFIG_PATH) and c14_measurement_layout(head) is not None)
+        # proof_tree reads each ref's own runner declarations: the C14 target does not exist at C07_S.
+        return (c14_descends(head) and measured is not None and measured == proof_tree(C07_S)[2][0].get(CONFIG_PATH)
+                and current == proof_tree(C14_S)[2][0].get(CONFIG_PATH) and c14_measurement_layout(head) is not None)
     except BRIDGE_ERRORS:
         return False
 
