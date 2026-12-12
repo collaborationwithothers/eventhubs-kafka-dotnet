@@ -148,9 +148,13 @@ public sealed class ConsumerZombieJudgementTests
     public void Given_ZombieConsumedRowsOnANonZombieMember_When_Classified_Then_NothingIsInTheClass()
     {
         // The class is the zombie's alone: rows of the same kind, partition and offset on the witness or a subject are not in it, whatever the observed group offset is.
+        // A zombie member is present, with a row at another offset, so the lookup reaches the row filter: the witness's row at offset 4 is not in the class and the zombie's row at offset 9 is.
         ConsumerMember witness = F.WithRows(F.Member("witness", Baseline(), [], []), [F.Assigned("witness", 0, []), Consumed("witness", 4, 3)]);
+        ConsumerMember zombie = F.WithRows(Tag(F.Member("zombie", Baseline(), [], []), "C0"), [F.Assigned("zombie", 0, []), Consumed("zombie", 9, 3)]);
         var read = new ConsumerOffsetRead("success", [3], F.Time, F.Time, 0, [new ConsumerObservedOffset(3, 12, 0)]);
-        Assert.False(C14Judgement.ZombieClass([witness], read)(3, 4));
+        Func<int, long, bool> inClass = C14Judgement.ZombieClass([witness, zombie], read);
+        Assert.False(inClass(3, 4));
+        Assert.True(inClass(3, 9));
     }
 
     [Fact]

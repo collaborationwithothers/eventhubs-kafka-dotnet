@@ -203,6 +203,23 @@ public sealed class ConsumerFencedJudgementTests
             overlap: [F.Assigned("overlap", 0, [.. Enumerable.Range(0, 8)], At(-2058)), F.Commit("overlap", 110), Fatal("overlap", 82, T)],
             witness: [F.Assigned("witness", 0, []), Part("witness", "assigned", [.. Enumerable.Range(8, 8)], At(50)), F.Commit("witness", 110)]))));
 
+    // The overlap instance's receipt is written at At(100); its holding is empty from that time (ADR-022 Amendment 2, "Fenced ending"), so a witness row exactly at it is not completed by the overlap's holding.
+    [Fact]
+    public void Given_WitnessReceivesTheRestAtTheOverlapsReceiptTime_When_Judged_Then_TheOverlapsHoldingIsNotCounted()
+    {
+        JsonElement block = Judge(Build(overlapFenced: true, overlapCompletion: false,
+            overlap: [F.Assigned("overlap", 0, [.. Enumerable.Range(0, 8)], At(-2058)), F.Commit("overlap", 110), Fatal("overlap", 82, T)],
+            witness: [F.Assigned("witness", 0, []), Part("witness", "assigned", [.. Enumerable.Range(8, 8)], At(100)), F.Commit("witness", 110)]));
+        Assert.Null(Microseconds(block));
+        Assert.Equal("no_reassignment", Why(block));
+    }
+
+    [Fact]
+    public void Given_WitnessReceivesTheRestOneTickBeforeTheOverlapsReceiptTime_When_Judged_Then_TheOverlapsHoldingIsCounted() =>
+        Assert.Equal(99999, Microseconds(Judge(Build(overlapFenced: true, overlapCompletion: false,
+            overlap: [F.Assigned("overlap", 0, [.. Enumerable.Range(0, 8)], At(-2058)), F.Commit("overlap", 110), Fatal("overlap", 82, T)],
+            witness: [F.Assigned("witness", 0, []), Part("witness", "assigned", [.. Enumerable.Range(8, 8)], At(100) - TimeSpan.FromTicks(1)), F.Commit("witness", 110)]))));
+
     [Fact]
     public void Given_NeitherInstanceFenced_When_Judged_Then_TheBlockIsCompleteAndBothFencedObjectsAreNull()
     {
