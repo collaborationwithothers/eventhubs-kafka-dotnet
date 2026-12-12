@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 
@@ -50,6 +51,28 @@ def page(rows, cursor=None):
     response = Response({"data": rows, "cursor": cursor})
     response.cursor = cursor
     return response
+
+
+def http_error(code, retry_after=None):
+    headers = Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError(HOST + "/btql", code, "synthetic", headers, io.BytesIO())
+
+
+class FakeClock:
+    """Stands in for the analyzer's `time`: it starts at 0 and moves only when the analyzer sleeps."""
+
+    def __init__(self):
+        self.now = 0
+        self.sleeps = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
 
 
 _clock = [0]
@@ -189,9 +212,14 @@ class AnalyzerTests(unittest.TestCase):
     def invoke(self, expected_exit, pages=(), *, raw=False, extra=(), project=None, session=SESSION,
                since=SINCE, until=UNTIL, connection=None, private=()):
         expected_requests = 0 if expected_exit == 2 else 1 + len(pages)
-        offsets = [None] + [item.cursor for item in pages[:-1]]
+        offsets, cursor = [], None
+        for item in pages:
+            offsets.append(cursor)
+            if not isinstance(item, urllib.error.HTTPError):
+                cursor = item.cursor
         responses = [project if project is not None else Response(PROJECT)] + list(pages)
         requests = []
+        self.clock, self.starts, self.queries = FakeClock(), [], []
 
         def fetch(request, timeout):
             index = len(requests)
@@ -206,6 +234,10 @@ class AnalyzerTests(unittest.TestCase):
                 payload = json.loads(request.data)
                 self.assertEqual({"query", "fmt"}, set(payload))
                 self.assertEqual(query_text(offsets[index - 1], since, until), " ".join(payload["query"].split()))
+                self.starts.append(self.clock.now)
+                self.queries.append(payload["query"])
+            if isinstance(responses[index], urllib.error.HTTPError):
+                raise responses[index]
             return responses[index]
 
         argv = ["--session-id", session, "--since", since, "--until", until,
@@ -215,7 +247,8 @@ class AnalyzerTests(unittest.TestCase):
             argv += ["--raw-dir", str(self.raw), "--workdir", str(self.work)]
         argv += list(extra)
         stdout, stderr = io.StringIO(), io.StringIO()
-        with patch("urllib.request.build_opener") as opener, redirect_stdout(stdout), redirect_stderr(stderr):
+        with patch("urllib.request.build_opener") as opener, patch.object(self.analyzer, "time", self.clock), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
             opener.return_value.open.side_effect = fetch
             code = self.analyzer.main(argv)
         self.assertEqual(expected_requests, len(requests))
@@ -570,6 +603,75 @@ class AnalyzerTests(unittest.TestCase):
         rows = self.base_rows() + [api("m0")]
         packet = self.invoke(0, [page(rows, cursor="a'b"), page([])])
         self.assertEqual(1, packet["calls"])
+
+    # -- pacing and refusals ---------------------------------------------------------------------
+
+    def one_call_pages(self):
+        return [page(self.base_rows() + [api("m0")], cursor="a'b"), page([])]
+
+    def test_pacing(self):
+        rows = self.base_rows() + [api("m0")] + [prompt() for _ in range(1500)]
+        self.assertEqual(1, self.invoke(0, self.paged(rows))["calls"])
+        self.assertEqual([0] * 15 + [60] * 15 + [120], self.starts)
+        self.assertEqual(120, sum(self.clock.sleeps))
+
+    def test_resend_is_paced(self):
+        empty = [page([], cursor=f"c{number}") for number in range(14)]
+        self.invoke(0, empty + [http_error(429, "2")] + self.one_call_pages())
+        self.assertEqual([2, 58], self.clock.sleeps)
+        self.assertEqual([0] * 15 + [60] * 2, self.starts)
+
+    def test_refusal_retry_after(self):
+        packet = self.invoke(0, [http_error(429, "2")] + self.one_call_pages())
+        self.assertEqual([2], self.clock.sleeps)
+        self.assertEqual(self.queries[0], self.queries[1])
+        self.assertEqual(1, packet["calls"])
+
+    def test_refusal_default_wait(self):
+        for value in (None, "", "abc", "0", "-1", "61", "Wed, 21 Oct 2026 07:28:00 GMT"):
+            with self.subTest(retry_after=value):
+                packet = self.invoke(0, [http_error(429, value)] + self.one_call_pages())
+                self.assertEqual([60], self.clock.sleeps)
+                self.assertEqual(1, packet["calls"])
+
+    def test_refusal_header_bounds(self):
+        for value, wait in (("0.255", 0.255), ("0.255 ", 0.255), ("60", 60)):
+            with self.subTest(retry_after=value):
+                packet = self.invoke(0, [http_error(429, value)] + self.one_call_pages())
+                self.assertEqual([wait], self.clock.sleeps)
+                self.assertEqual(1, packet["calls"])
+
+    def test_refusals_at_the_caps(self):
+        pages = [http_error(429)] * 3 + self.one_call_pages()
+        self.assertEqual(1, self.invoke(0, pages)["calls"])
+        pages = []
+        for number in range(10):
+            pages += [http_error(429), page([], cursor=f"c{number}")]
+        self.assertEqual(1, self.invoke(0, pages + self.one_call_pages())["calls"])
+        self.assertEqual([60] * 10, self.clock.sleeps)
+
+    def test_refusal_cap_per_page(self):
+        packet = self.invoke(4, [http_error(429)] * 4)
+        self.assertEqual(("source_error", "rate_limited"), (packet["status"], packet["reason"]))
+        self.assertEqual([60] * 3, self.clock.sleeps)
+
+    def test_refusal_cap_per_run(self):
+        pages = []
+        for number in range(10):
+            pages += [http_error(429), page([], cursor=f"c{number}")]
+        packet = self.invoke(4, pages + [http_error(429)])
+        self.assertEqual(("source_error", "rate_limited"), (packet["status"], packet["reason"]))
+        self.assertEqual([60] * 10, self.clock.sleeps)
+
+    def test_server_error_no_retry(self):
+        packet = self.invoke(4, [http_error(500)])
+        self.assertEqual(("source_error", "query_failed"), (packet["status"], packet["reason"]))
+        self.assertEqual([], self.clock.sleeps)
+
+    def test_project_refusal(self):
+        packet = self.invoke(4, [], project=http_error(429, "1"))
+        self.assertEqual("project_mismatch", packet["reason"])
+        self.assertEqual([], self.clock.sleeps)
 
     def test_project_mismatch(self):
         packet = self.invoke(4, [], project=Response({**PROJECT, "name": "different"}))
