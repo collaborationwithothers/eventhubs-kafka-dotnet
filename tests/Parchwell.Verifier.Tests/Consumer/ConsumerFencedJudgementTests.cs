@@ -104,8 +104,10 @@ public sealed class ConsumerFencedJudgementTests
     {
         JsonElement block = Judge(Build(
             overlap: [F.Assigned("overlap", 0, All, At(-2058)), F.Assigned("overlap", 0, [.. Enumerable.Range(0, 15)], At(-2000)), .. Enumerable.Range(105, 5).Select(o => F.Processed("overlap", o)), F.Commit("overlap", 110)],
-            witness: [F.Assigned("witness", 0, []), Part("witness", "revoked", All, At(-1000)), F.Commit("witness", 110)]));
+            witness: [F.Assigned("witness", 0, []), Part("witness", "revoked", All, B.AddSeconds(0.5)), F.Commit("witness", 110)]));
         Assert.Equal("complete_valid", block.GetProperty("status").GetString());
+        // The close-time row is after the end bound B, so witness_revoked leaves it out while partition_events counts it.
+        Assert.Equal((0L, 0L, 0L, 0L), Revoked(block));
         Assert.Equal(CompleteKeys, block.EnumerateObject().Select(p => p.Name));
         Assert.Equal("""{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":1,"lost":0},"overlap":{"assigned":1,"revoked":0,"lost":0}}""", block.GetProperty("partition_events").GetRawText());
     }
