@@ -1251,7 +1251,7 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
     "source_sha256": "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019",
-    "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
+    "inventory_sha256": "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b",
     "bootstrap": {
         "7991": ((1511, 1542), ()),
         "7997": ((1717, 1750), ()),
@@ -1312,7 +1312,7 @@ CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
     "source_sha256": "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019",
-    "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
+    "inventory_sha256": "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b",
     "bootstrap": {
         "8007": ((2137, 2145), ()),
         "8012": ((2199, 2207), ()),
@@ -1370,7 +1370,7 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 
 CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
     "source_sha256": "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019",
-    "inventory_sha256": "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b",
+    "inventory_sha256": "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b",
     "bootstrap": {
         "8022": ((2482, 2498), ()),
         "8027": ((2583, 2606), ()),

@@ -4184,7 +4184,7 @@ class ProductionLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
         source_hash = "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019"
-        inventory_hash = "a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b"
+        inventory_hash = "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b"
         self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
         for owner, bounds, spans, subset_hash in (
                 ("consumer-phase-evidence-p1", (7991, 7997, 8002, 8007), ((1511, 1542), (1717, 1750), (1902, 1934)),
