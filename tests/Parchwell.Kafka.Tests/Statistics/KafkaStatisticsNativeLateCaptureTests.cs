@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Confluent.Kafka;
 using Microsoft.Extensions.DependencyInjection;
 using Parchwell.Kafka.Configuration;
@@ -22,7 +21,9 @@ public sealed class KafkaStatisticsNativeLateCaptureTests
         CancellationToken token = TestContext.Current.CancellationToken;
         long threshold = long.MaxValue;
         var sink = new HoldingStatisticsSink(report =>
-            report.Snapshot is { } snapshot && snapshot.TimestampMicroseconds > Volatile.Read(ref threshold));
+            report.Snapshot is { } snapshot
+            && !snapshot.Brokers.IsEmpty
+            && snapshot.TimestampMicroseconds > Volatile.Read(ref threshold));
         var services = new ServiceCollection();
         services.AddSingleton<IKafkaStatisticsEvidenceSink>(sink);
         services.AddParchwellKafkaStatistics(options =>
@@ -37,6 +38,7 @@ public sealed class KafkaStatisticsNativeLateCaptureTests
         await using KafkaStatisticsSession session = factory.Create(StatisticsTestSupport.ProducerIdentity("client"));
 
         int started = 0;
+        int queued = 0;
         int ended = 0;
         var config = new ProducerConfig
         {
@@ -50,7 +52,11 @@ public sealed class KafkaStatisticsNativeLateCaptureTests
             .SetStatisticsHandler((_, json) =>
             {
                 Interlocked.Increment(ref started);
-                session.Capture(json);
+                if (session.TryCapture(json))
+                {
+                    Interlocked.Increment(ref queued);
+                }
+
                 Interlocked.Increment(ref ended);
             })
             .Build();
@@ -59,11 +65,16 @@ public sealed class KafkaStatisticsNativeLateCaptureTests
         try
         {
             await LateCaptureTestSupport.WaitUntilAsync(() => sink.WrittenTimestamps.Length >= 1, "one written report", token);
+            sink.PauseEvaluation();
             Task<KafkaStatisticsCompletion> completionTask = session.CompleteAsync(token);
-            Volatile.Write(ref threshold, (long)((Int128)Stopwatch.GetTimestamp() * 1_000_000 / Stopwatch.Frequency));
+            Volatile.Write(ref threshold, SessionProbe.GetCompletionBoundaryMicroseconds(session));
+            sink.ResumeEvaluation();
             await sink.EnteredAsync(1, token);
-            int endedAtHold = Volatile.Read(ref ended);
-            await LateCaptureTestSupport.WaitUntilAsync(() => Volatile.Read(ref ended) > endedAtHold, "a callback queued before close", token);
+            int seenAtFirstHold = sink.SeenCountAtHold(1);
+            await LateCaptureTestSupport.WaitUntilAsync(
+                () => Volatile.Read(ref queued) > seenAtFirstHold,
+                "a callback queued after the first held write",
+                token);
             sink.Release(1);
             await sink.EnteredAsync(2, token);
             await SessionProbe.WaitUntilCaptureClosedAsync(session, token);
@@ -75,6 +86,7 @@ public sealed class KafkaStatisticsNativeLateCaptureTests
         }
         finally
         {
+            sink.ResumeEvaluation();
             sink.ReleaseAll();
         }
 
