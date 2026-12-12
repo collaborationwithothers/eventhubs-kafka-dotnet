@@ -2034,12 +2034,18 @@ def committed_effective_config(context, owner, shard, head):
         return False
 
 
-def c14_companion2_pin():
-    """The hash input_maps records for the second companion workflow at C14_S, or None when it cannot be computed."""
+@functools.lru_cache(maxsize=8)
+def c14_companion2_pin_at(ref):
+    """The hash input_maps records for the second companion workflow at `ref`, or None when it cannot be computed."""
     try:
-        return input_maps(C14_S)[0].get(COMPANION2_WORKFLOW)
+        return input_maps(ref)[0].get(COMPANION2_WORKFLOW)
     except BRIDGE_ERRORS:
         return None
+
+
+def c14_companion2_pin():
+    """The pin at C14_S. Read once per ref: the additive check asks for it once per retained timing context."""
+    return c14_companion2_pin_at(C14_S)
 
 
 @functools.lru_cache(maxsize=8)
