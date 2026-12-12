@@ -1053,7 +1053,7 @@ class FactoryBaselineTests(unittest.TestCase):
             set(rep["summary"]),
             {
                 "timing", "hari_touches", "path_classes", "plan_weight", "codex_p0_p1_findings",
-                "post_merge_escapes", "plan_check_reading",
+                "post_merge_escapes", "plan_check_reading", "per_layer_catch_rate",
             },
         )
         for item in rep["issues"]:
@@ -1076,6 +1076,665 @@ class FactoryBaselineTests(unittest.TestCase):
         reading = {item["number"]: item for item in rep["issues"]}[10]["plan_check_reading"]
         self.assertEqual(len(reading["plan_checks"]), 1)
         self.assertEqual(reading["plan_checks"][0]["status"], "unresolved")
+
+    @staticmethod
+    def _cold_review_comment(comment_id, record, *, user=BOT_USER, association="MEMBER"):
+        return {
+            "id": comment_id,
+            "user": user,
+            "author_association": association,
+            "created_at": "2026-12-01T11:00:00Z",
+            "updated_at": "2026-12-01T11:00:00Z",
+            "body": f"<!-- cold-review-record:v1 -->\n\n```json\n{json.dumps(record)}\n```",
+        }
+
+    # R1: protect window exhaustion states across limit, history length, and merge scan cap.
+    def test_per_layer_window_exhaustion_states(self):
+        routes = {}
+        routes[f"repos/{REPO}/labels?per_page=100&page=1"] = []
+        self.write_routes(routes)
+
+        # (e) 0 PR merges, --limit 1.
+        code, out, err = self.run_cli("--limit", "1")
+        self.assertEqual(code, 0, err)
+        per_e = json.loads(out)["summary"]["per_layer_catch_rate"]
+        self.assertEqual(
+            (per_e["pull_requests_read"], per_e["requested_limit"], per_e["window_exhausted"], per_e["window_gap_reason"]),
+            (0, 1, True, "history_shorter_than_limit"),
+        )
+        layers_e = {row["layer"]: row for row in per_e["layers"]}
+        self.assertEqual(layers_e["cold_review"]["measurement_status"], "unmeasured")
+        self.assertIsNone(layers_e["cold_review"]["p0_p1_total"])
+        self.assertEqual(
+            (
+                layers_e["codex_review"]["measurement_status"],
+                layers_e["codex_review"]["p0_p1_total"],
+                layers_e["codex_review"]["valid_findings_raised"],
+                layers_e["codex_review"]["unique_valid_findings"],
+                layers_e["codex_review"]["not_valid_answers"],
+                layers_e["codex_review"]["other_or_no_reply"],
+            ),
+            ("partial", 0, 0, None, 0, 0),
+        )
+
+        # (a) 1 PR merge, --limit 1; (c) 1 PR merge, --limit 5.
+        self.add_pr_merge(1)
+        self.setup_minimal_pr_routes(routes, 1, pr_overrides={"head_ref": "other"})
+        self.write_routes(routes)
+        for limit, expected in (
+            (1, (1, 1, False, None)),
+            (5, (1, 5, True, "history_shorter_than_limit")),
+        ):
+            code, out, err = self.run_cli("--limit", str(limit))
+            self.assertEqual(code, 0, err)
+            per = json.loads(out)["summary"]["per_layer_catch_rate"]
+            self.assertEqual(
+                (per["pull_requests_read"], per["requested_limit"], per["window_exhausted"], per["window_gap_reason"]),
+                expected,
+            )
+
+        # (b) 2 PR merges, --limit 1.
+        self.add_pr_merge(2)
+        self.setup_minimal_pr_routes(routes, 2, pr_overrides={"head_ref": "other"})
+        self.write_routes(routes)
+        code, out, err = self.run_cli("--limit", "1")
+        self.assertEqual(code, 0, err)
+        per_b = json.loads(out)["summary"]["per_layer_catch_rate"]
+        self.assertEqual(
+            (per_b["pull_requests_read"], per_b["requested_limit"], per_b["window_exhausted"], per_b["window_gap_reason"]),
+            (1, 1, True, "limit_cap_reached"),
+        )
+
+        # (d) and (f): 1 PR merge + 199 non-PR merges in a dedicated repo.
+        scan_repo = self.root / "scan_cap_repo"
+        scan_repo.mkdir()
+
+        def git_scan(*args):
+            return subprocess.run(["git", *args], cwd=scan_repo, capture_output=True, text=True, check=True)
+
+        git_scan("init", "--initial-branch=main")
+        git_scan("config", "user.name", "haripraghash-bot")
+        git_scan("config", "user.email", "303996504+haripraghash-bot@users.noreply.github.com")
+        (scan_repo / "README.md").write_text("init\n", encoding="utf-8")
+        git_scan("add", "README.md")
+        git_scan("commit", "-m", "Initial")
+
+        git_scan("checkout", "-b", "pr-1", "main")
+        (scan_repo / "a.txt").write_text("pr1\n", encoding="utf-8")
+        git_scan("add", "a.txt")
+        git_scan("commit", "-m", "PR 1")
+        git_scan("checkout", "main")
+        git_scan("merge", "--no-ff", "pr-1", "-m", "Merge pull request #1 from collaborationwithothers/pr-1")
+        git_scan("branch", "-d", "pr-1")
+
+        # Create 199 non-PR merges efficiently using commit-tree on main.
+        head_sha = git_scan("rev-parse", "HEAD").stdout.strip()
+        tree_sha = git_scan("rev-parse", "HEAD^{tree}").stdout.strip()
+        for idx in range(199):
+            side = git_scan("commit-tree", tree_sha, "-p", head_sha, "-m", f"Side {idx}").stdout.strip()
+            head_sha = git_scan(
+                "commit-tree", tree_sha, "-p", head_sha, "-p", side, "-m", f"Merge branch 'nonpr-{idx}'"
+            ).stdout.strip()
+        git_scan("update-ref", "refs/heads/main", head_sha)
+
+        routes_scan = {}
+        self.setup_minimal_pr_routes(routes_scan, 1, pr_overrides={"head_ref": "other"})
+        self.write_routes(routes_scan)
+        for limit, expected in (
+            (2, (1, 2, True, "selection_scan_capped")),
+            (1, (1, 1, True, "limit_cap_reached")),
+        ):
+            code, out, err = self.run_cli("--limit", str(limit), cwd=scan_repo)
+            self.assertEqual(code, 0, err)
+            per = json.loads(out)["summary"]["per_layer_catch_rate"]
+            self.assertEqual(
+                (per["pull_requests_read"], per["requested_limit"], per["window_exhausted"], per["window_gap_reason"]),
+                expected,
+            )
+
+    # R2: protect Codex per-finding extraction, ordering, reply precedence, and fail-closed validation.
+    def test_per_layer_codex_finding_records_and_validation(self):
+        self.add_pr_merge(1)
+        routes = {}
+        review_comments = [
+            {
+                "id": 20, "in_reply_to_id": None, "user": CODEX_USER,
+                "author_association": "NONE", "created_at": "2026-12-01T02:00:00Z",
+                "commit_id": "bbb2222", "line": 42, "path": "scripts/b.py",
+                "body": "![P1 Badge] Finding 20",
+            },
+            {
+                "id": 21, "in_reply_to_id": 20, "user": BOT_USER,
+                "author_association": "MEMBER", "created_at": "2026-12-01T02:05:00Z",
+                "body": "Not valid: ok",
+            },
+            {
+                "id": 10, "in_reply_to_id": None, "user": CODEX_USER,
+                "author_association": "NONE", "created_at": "2026-12-01T01:00:00Z",
+                "original_commit_id": "aaa1111", "commit_id": "zzz9999",
+                "original_line": 15, "line": 99, "path": "scripts/a.py",
+                "body": "![P0 Badge] ![P1 Badge] Finding 10",
+            },
+            {
+                "id": 11, "in_reply_to_id": 10, "user": BOT_USER,
+                "author_association": "MEMBER", "created_at": "2026-12-01T01:05:00Z",
+                "body": "Not valid: no",
+            },
+            {
+                "id": 12, "in_reply_to_id": 10, "user": BOT_USER,
+                "author_association": "MEMBER", "created_at": "2026-12-01T01:10:00Z",
+                "body": "Fixed in `abcdef1`.",
+            },
+            {
+                "id": 30, "in_reply_to_id": None, "user": CODEX_USER,
+                "author_association": "NONE", "created_at": "2026-12-01T03:00:00Z",
+                "body": "![P1 Badge] Finding 30",
+            },
+            {
+                "id": 31, "in_reply_to_id": 30, "user": UNTRUSTED_USER,
+                "author_association": "NONE", "created_at": "2026-12-01T03:05:00Z",
+                "body": "Fixed in `9999999`.",
+            },
+            {
+                "id": 32, "in_reply_to_id": 30, "user": BOT_USER,
+                "author_association": "MEMBER", "created_at": "2026-12-01T03:10:00Z",
+                "body": "Fixed in abcdef1",
+            },
+            {
+                "id": 40, "in_reply_to_id": None, "user": CODEX_USER,
+                "author_association": "NONE", "created_at": "2026-12-01T04:00:00Z",
+                "original_commit_id": "ccc3333", "original_line": 8, "path": "scripts/c.py",
+                "body": "<!-- codex-security-review-finding:v1 -->\n![P1 Badge] Finding 40",
+            },
+            {
+                "id": 41, "in_reply_to_id": 40, "user": BOT_USER,
+                "author_association": "MEMBER", "created_at": "2026-12-01T04:05:00Z",
+                "body": "Fixed in `1234567`.",
+            },
+            {
+                "id": 50, "in_reply_to_id": None, "user": CODEX_USER,
+                "author_association": "NONE", "created_at": "2026-12-01T05:00:00Z",
+                "body": "<!-- codex-security-review-finding:v1 -->\n![P2 Badge] Finding 50",
+            },
+        ]
+        self.setup_minimal_pr_routes(
+            routes,
+            1,
+            pr_overrides={"head_ref": "claude/10-work"},
+            review_comments=review_comments,
+        )
+        routes[f"repos/{REPO}/issues/10"] = issue_payload(10)
+        routes[f"repos/{REPO}/issues/10/comments?per_page=100&page=1"] = []
+        routes[f"repos/{REPO}/issues/10/events?per_page=100&page=1"] = []
+        self.write_routes(routes)
+
+        code, out, err = self.run_cli("--limit", "1")
+        self.assertEqual(code, 0, err)
+        findings = json.loads(out)["summary"]["per_layer_catch_rate"]["findings"]
+        self.assertEqual(len(findings), 4)
+        self.assertEqual([f["comment_id"] for f in findings], [10, 20, 30, 40])
+        for f in findings:
+            self.assertEqual((f["pull_request"], f["issue"], f["layer"]), (1, 10, "codex_review"))
+
+        reason = "no_machine_readable_peer_finding_records_with_cross_layer_id"
+        expected_tuples = {
+            10: ("P0", None, None, None, "aaa1111", "scripts/a.py", 15, None, "fixed", True, None, reason),
+            20: ("P1", None, None, None, "bbb2222", "scripts/b.py", 42, None, "not_valid", False, None, reason),
+            30: ("P1", None, None, None, None, None, None, None, "other_or_no_reply", None, None, reason),
+            40: ("P1", None, None, None, "ccc3333", "scripts/c.py", 8, None, "fixed", True, None, reason),
+        }
+        for f in findings:
+            actual = (
+                f["severity"], f["round"], f["mode"], f["staged"], f["revision"], f["path"],
+                f["line"], f["removed_line"], f["disposition"], f["valid"],
+                f["also_raised_by_other_layer"], f["cross_layer_reason"],
+            )
+            self.assertEqual(actual, expected_tuples[f["comment_id"]], f["comment_id"])
+
+        # (b) 5 malformed-root cases.
+        valid_root = {
+            "id": 99, "in_reply_to_id": None, "user": CODEX_USER,
+            "author_association": "NONE", "created_at": "2026-12-01T01:00:00Z",
+            "body": "![P1 Badge] Bad root",
+        }
+        malformed_cases = {
+            "missing created_at": {k: v for k, v in valid_root.items() if k != "created_at"},
+            "original_commit_id=123": {**valid_root, "original_commit_id": 123},
+            "path=123": {**valid_root, "path": 123},
+            "original_line=True": {**valid_root, "original_line": True},
+            "line='42'": {**valid_root, "line": "42"},
+        }
+        comments_route = f"repos/{REPO}/pulls/1/comments?per_page=100&page=1"
+        for name, bad_root in malformed_cases.items():
+            with self.subTest(name):
+                self.write_routes({**routes, comments_route: [bad_root]})
+                code, out, err = self.run_cli("--limit", "1")
+                self.assertEqual(code, 3, (name, err))
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+                self.assertEqual(out, "")
+
+    # R3: protect cold-review-record-v1 parsing, instrumentation counts, and fail-closed validation.
+    def test_per_layer_cold_review_records_and_validation(self):
+        self.add_pr_merge(1)
+        self.add_pr_merge(2)
+        sha1 = "a" * 40
+        sha2 = "b" * 40
+        routes = {}
+        r1_record = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 1,
+            "round": 1,
+            "mode": "comprehensive",
+            "reviewed_revision": sha1,
+            "staged": True,
+            "p0_p1_count": 2,
+            "findings": [
+                {"severity": "P0", "path": "scripts/x.py", "line": 10, "removed_line": False, "text": "p0"},
+                {"severity": "P2", "path": "scripts/z.py", "line": 20, "removed_line": True, "text": "p2"},
+                {"severity": "P1", "path": "scripts/y.py", "line": 30, "removed_line": True, "text": "p1"},
+            ],
+        }
+        r2_record = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 1,
+            "round": 2,
+            "mode": "focused",
+            "reviewed_revision": sha2,
+            "staged": False,
+            "p0_p1_count": 0,
+            "findings": [],
+        }
+        untrusted_record = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 2,
+            "round": 1,
+            "mode": "comprehensive",
+            "reviewed_revision": sha2,
+            "staged": False,
+            "p0_p1_count": 1,
+            "findings": [{"severity": "P0", "path": "scripts/u.py", "line": 1, "removed_line": False}],
+        }
+        self.setup_minimal_pr_routes(
+            routes,
+            1,
+            pr_overrides={"head_ref": "claude/10-work"},
+            issue_comments=[
+                self._cold_review_comment(302, r2_record),
+                self._cold_review_comment(301, r1_record),
+            ],
+        )
+        self.setup_minimal_pr_routes(
+            routes,
+            2,
+            pr_overrides={"head_ref": "other"},
+            issue_comments=[
+                self._cold_review_comment(401, untrusted_record, user=UNTRUSTED_USER, association="NONE"),
+            ],
+        )
+        routes[f"repos/{REPO}/issues/10"] = issue_payload(10)
+        routes[f"repos/{REPO}/issues/10/comments?per_page=100&page=1"] = []
+        routes[f"repos/{REPO}/issues/10/events?per_page=100&page=1"] = []
+        self.write_routes(routes)
+
+        code, out, err = self.run_cli("--limit", "2")
+        self.assertEqual(code, 0, err)
+        per = json.loads(out)["summary"]["per_layer_catch_rate"]
+        self.assertEqual(
+            per["cold_review_instrumentation"],
+            {
+                "instrumented_pull_requests": 1,
+                "uninstrumented_pull_requests": 1,
+                "rounds_recorded": 2,
+                "rounds_with_p0_p1": 1,
+                "rounds_clean": 1,
+                "p0_p1_findings_recorded": 2,
+            },
+        )
+        self.assertEqual(len(per["findings"]), 2)
+        self.assertEqual([f["severity"] for f in per["findings"]], ["P0", "P1"])
+        for f in per["findings"]:
+            self.assertEqual(
+                (
+                    f["pull_request"], f["issue"], f["comment_id"], f["layer"], f["round"],
+                    f["mode"], f["staged"], f["revision"], f["disposition"], f["valid"],
+                    f["also_raised_by_other_layer"], f["cross_layer_reason"],
+                ),
+                (
+                    1, 10, 301, "cold_review", 1, "comprehensive", True, sha1,
+                    None, None, None, "cold_review_record_has_no_disposition_or_cross_layer_id",
+                ),
+            )
+        cold_row = {row["layer"]: row for row in per["layers"]}["cold_review"]
+        self.assertEqual(cold_row["measurement_status"], "partial")
+        self.assertEqual(cold_row["p0_p1_total"], 2)
+        for key in ("valid_findings_raised", "unique_valid_findings", "not_valid_answers", "other_or_no_reply"):
+            self.assertIsNone(cold_row[key], key)
+
+        # (b) 6 malformed cold-review-record-v1 cases.
+        pr1_comments_route = f"repos/{REPO}/issues/1/comments?per_page=100&page=1"
+        base_good = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 1,
+            "round": 1,
+            "mode": "comprehensive",
+            "reviewed_revision": sha1,
+            "staged": False,
+            "p0_p1_count": 1,
+            "findings": [{"severity": "P0", "path": "scripts/x.py", "line": 1, "removed_line": False}],
+        }
+        bad_json_comment = {
+            "id": 901,
+            "user": BOT_USER,
+            "author_association": "MEMBER",
+            "created_at": "2026-12-01T11:00:00Z",
+            "updated_at": "2026-12-01T11:00:00Z",
+            "body": "<!-- cold-review-record:v1 -->\n```json\n{not-json\n```",
+        }
+        malformed_cases = {
+            "bad json": [bad_json_comment],
+            "pull_request mismatch": [self._cold_review_comment(902, {**base_good, "pull_request": 99})],
+            "duplicate round": [
+                self._cold_review_comment(903, base_good),
+                self._cold_review_comment(904, base_good),
+            ],
+            "p0_p1_count mismatch": [self._cold_review_comment(905, {**base_good, "p0_p1_count": 0})],
+            "line=True": [
+                self._cold_review_comment(
+                    906,
+                    {
+                        **base_good,
+                        "findings": [{"severity": "P0", "path": "scripts/x.py", "line": True, "removed_line": False}],
+                    },
+                )
+            ],
+            "non-40-hex reviewed_revision": [
+                self._cold_review_comment(907, {**base_good, "reviewed_revision": "abc123"})
+            ],
+        }
+        for name, bad_comments in malformed_cases.items():
+            with self.subTest(name):
+                self.write_routes({**routes, pr1_comments_route: bad_comments})
+                code, out, err = self.run_cli("--limit", "2")
+                self.assertEqual(code, 3, (name, err))
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+                self.assertEqual(out, "")
+
+    # R4: protect plan_check_rounds classification and reconciliation with plan_check_reading.
+    def test_per_layer_plan_check_rounds_classification(self):
+        self.write_check_fixture(
+            {
+                10: [
+                    "## Plan check\n\nBlocking findings:\n\n- Something",
+                    "## Plan check\n\nBlocking findings: none",
+                ],
+                11: [
+                    "## Plan check\n\n### Blocking findings:\n\n- Another",
+                    "## Plan check\n\nNo findings header here",
+                ],
+            },
+            {},
+        )
+        # Append an untrusted NONE ## Plan check comment on issue #11.
+        routes = json.loads((self.bin_dir / "routes.json").read_text(encoding="utf-8"))
+        c_route = f"repos/{REPO}/issues/11/comments?per_page=100&page=1"
+        routes[c_route].append({
+            "id": 9999,
+            "user": UNTRUSTED_USER,
+            "author_association": "NONE",
+            "created_at": "2026-12-01T12:00:00Z",
+            "updated_at": "2026-12-01T12:00:00Z",
+            "body": "## Plan check\n\nBlocking findings: none",
+        })
+        self.write_routes(routes)
+
+        rep = self.run_report(2)
+        per = rep["summary"]["per_layer_catch_rate"]
+        self.assertEqual(
+            per["plan_check_rounds"],
+            {
+                "linked_issues_with_plan_checks": 2,
+                "rounds_total": 4,
+                "rounds_with_blocking_findings": 2,
+                "rounds_clean": 1,
+                "rounds_unclassified": 1,
+            },
+        )
+        self.assertEqual(rep["summary"]["plan_check_reading"]["plan_checks_total"], 4)
+        self.assertEqual(rep["summary"]["plan_check_reading"]["items_with_plan_checks"], 2)
+        plan_row = {row["layer"]: row for row in per["layers"]}["plan_check"]
+        self.assertEqual(plan_row["measurement_status"], "partial")
+        for key in ("p0_p1_total", "valid_findings_raised", "unique_valid_findings", "not_valid_answers", "other_or_no_reply"):
+            self.assertIsNone(plan_row[key], key)
+        self.assertEqual(
+            plan_row["reason"],
+            "rounds_only_no_p0_p1_schema: plan_check_rounds counts clean vs blocking-findings Plan check "
+            "comments on linked issues, but Blocking findings lists mix open questions and defects without "
+            "P0/P1 severity, Fixed-in/Not-valid disposition threads, or PR-revision finding IDs",
+        )
+
+    # R5, R6: protect layer ordering, null conventions, reconciliation invariants, and zero new REST routes.
+    def test_per_layer_summary_nulls_invariants_and_no_extra_routes(self):
+        # Run A: 2 PRs (PR #1 linked to #10 with 1 cold_review P1 + 1 fixed Codex P0 + 1 Not valid Codex P1;
+        # PR #2 unlinked with 1 other_or_no_reply Codex P1).
+        self.add_pr_merge(1)
+        self.add_pr_merge(2)
+        sha1 = "c" * 40
+        routes_a = {}
+        self.setup_minimal_pr_routes(
+            routes_a,
+            1,
+            pr_overrides={"head_ref": "claude/10-a"},
+            issue_comments=[
+                self._cold_review_comment(
+                    1001,
+                    {
+                        "schema": "cold-review-record-v1",
+                        "pull_request": 1,
+                        "round": 1,
+                        "mode": "comprehensive",
+                        "reviewed_revision": sha1,
+                        "staged": False,
+                        "p0_p1_count": 1,
+                        "findings": [{"severity": "P1", "path": "scripts/f.py", "line": 5, "removed_line": False}],
+                    },
+                )
+            ],
+            review_comments=[
+                {
+                    "id": 1101, "in_reply_to_id": None, "user": CODEX_USER,
+                    "author_association": "NONE", "created_at": "2026-12-01T01:00:00Z",
+                    "body": "![P0 Badge] Bug A",
+                },
+                {
+                    "id": 1102, "in_reply_to_id": 1101, "user": BOT_USER,
+                    "author_association": "MEMBER", "created_at": "2026-12-01T01:05:00Z",
+                    "body": "Fixed in `1111111`.",
+                },
+                {
+                    "id": 1103, "in_reply_to_id": None, "user": CODEX_USER,
+                    "author_association": "NONE", "created_at": "2026-12-01T02:00:00Z",
+                    "body": "![P1 Badge] Bug B",
+                },
+                {
+                    "id": 1104, "in_reply_to_id": 1103, "user": BOT_USER,
+                    "author_association": "MEMBER", "created_at": "2026-12-01T02:05:00Z",
+                    "body": "Not valid: intentional.",
+                },
+            ],
+        )
+        self.setup_minimal_pr_routes(
+            routes_a,
+            2,
+            pr_overrides={"head_ref": "other"},
+            review_comments=[
+                {
+                    "id": 2101, "in_reply_to_id": None, "user": CODEX_USER,
+                    "author_association": "NONE", "created_at": "2026-12-01T03:00:00Z",
+                    "body": "![P1 Badge] Bug C",
+                },
+            ],
+        )
+        routes_a[f"repos/{REPO}/issues/10"] = issue_payload(10)
+        routes_a[f"repos/{REPO}/issues/10/comments?per_page=100&page=1"] = []
+        routes_a[f"repos/{REPO}/issues/10/events?per_page=100&page=1"] = []
+        self.write_routes(routes_a)
+
+        rep_a = self.run_report(2)
+        self.assertEqual(rep_a["schema"], "factory-baseline-v1")
+        per_a = rep_a["summary"]["per_layer_catch_rate"]
+        self.assertEqual(per_a["linked_issues_read"], 1)
+        self.assertEqual(
+            [row["layer"] for row in per_a["layers"]],
+            ["plan_check", "control_session_check", "cold_review", "codex_review", "ci", "merge_gate"],
+        )
+        layers_a = {row["layer"]: row for row in per_a["layers"]}
+        self.assertEqual(layers_a["cold_review"]["measurement_status"], "partial")
+        self.assertEqual(layers_a["cold_review"]["p0_p1_total"], 1)
+        for k in ("valid_findings_raised", "unique_valid_findings", "not_valid_answers", "other_or_no_reply"):
+            self.assertIsNone(layers_a["cold_review"][k])
+        self.assertEqual(layers_a["codex_review"]["measurement_status"], "partial")
+        self.assertEqual(layers_a["codex_review"]["p0_p1_total"], 3)
+        self.assertEqual(layers_a["codex_review"]["valid_findings_raised"], 1)
+        self.assertIsNone(layers_a["codex_review"]["unique_valid_findings"])
+        self.assertEqual(layers_a["codex_review"]["not_valid_answers"], 1)
+        self.assertEqual(layers_a["codex_review"]["other_or_no_reply"], 1)
+        for name in ("control_session_check", "ci", "merge_gate"):
+            self.assertEqual(layers_a[name]["measurement_status"], "unmeasured")
+            for k in ("p0_p1_total", "valid_findings_raised", "unique_valid_findings", "not_valid_answers", "other_or_no_reply"):
+                self.assertIsNone(layers_a[name][k])
+
+        # Verify PR #1 findings come after PR #2 findings (newest-merge-first), and cold_review precedes codex_review within PR #1.
+        self.assertEqual(
+            [(f["pull_request"], f["layer"], f["comment_id"]) for f in per_a["findings"]],
+            [(2, "codex_review", 2101), (1, "cold_review", 1001), (1, "codex_review", 1101), (1, "codex_review", 1103)],
+        )
+
+        # Verify no extra REST routes, graphql, or --paginate.
+        flat_args = [arg for call in self.calls() for arg in call]
+        for forbidden in ("check-runs", "actions/runs", "graphql", "--paginate"):
+            self.assertFalse(any(forbidden in arg for arg in flat_args), forbidden)
+
+        # Run B: 1 PR with 0 cold-review-record-v1 comments and 0 Codex findings.
+        routes_b = {}
+        self.setup_minimal_pr_routes(routes_b, 2, pr_overrides={"head_ref": "other"})
+        self.write_routes(routes_b)
+        rep_b = self.run_report(1)
+        layers_b = {row["layer"]: row for row in rep_b["summary"]["per_layer_catch_rate"]["layers"]}
+        self.assertEqual(layers_b["cold_review"]["measurement_status"], "unmeasured")
+        self.assertIsNone(layers_b["cold_review"]["p0_p1_total"])
+        self.assertEqual(layers_b["codex_review"]["valid_findings_raised"], 0)
+        self.assertIsNone(layers_b["codex_review"]["unique_valid_findings"])
+
+    # R7: protect ASCII-only markdown section ordering, summary bullets, and table rows.
+    def test_per_layer_markdown_output(self):
+        # Run 1: 2 PR merges, --limit 1 --format markdown, newest PR unlinked with 1 cold_review P0 + 1 fixed Codex P1 + 1 Not valid Codex P1.
+        self.add_pr_merge(1)
+        self.add_pr_merge(2)
+        sha2 = "d" * 40
+        routes_1 = {}
+        self.setup_minimal_pr_routes(
+            routes_1,
+            2,
+            pr_overrides={"head_ref": "other"},
+            issue_comments=[
+                self._cold_review_comment(
+                    2001,
+                    {
+                        "schema": "cold-review-record-v1",
+                        "pull_request": 2,
+                        "round": 1,
+                        "mode": "comprehensive",
+                        "reviewed_revision": sha2,
+                        "staged": False,
+                        "p0_p1_count": 1,
+                        "findings": [{"severity": "P0", "path": "scripts/g.py", "line": 12, "removed_line": False}],
+                    },
+                )
+            ],
+            review_comments=[
+                {
+                    "id": 2201, "in_reply_to_id": None, "user": CODEX_USER,
+                    "author_association": "NONE", "created_at": "2026-12-01T01:00:00Z",
+                    "body": "![P1 Badge] Fixable",
+                },
+                {
+                    "id": 2202, "in_reply_to_id": 2201, "user": BOT_USER,
+                    "author_association": "MEMBER", "created_at": "2026-12-01T01:05:00Z",
+                    "body": "Fixed in `2222222`.",
+                },
+                {
+                    "id": 2203, "in_reply_to_id": None, "user": CODEX_USER,
+                    "author_association": "NONE", "created_at": "2026-12-01T02:00:00Z",
+                    "body": "![P1 Badge] Disputed",
+                },
+                {
+                    "id": 2204, "in_reply_to_id": 2203, "user": BOT_USER,
+                    "author_association": "MEMBER", "created_at": "2026-12-01T02:05:00Z",
+                    "body": "Not valid: false positive.",
+                },
+            ],
+        )
+        self.write_routes(routes_1)
+        code, out1, err1 = self.run_cli("--limit", "1", "--format", "markdown")
+        self.assertEqual(code, 0, err1)
+        self.assertTrue(out1.isascii())
+        idx_per_layer = out1.index("## Per-layer catch rate")
+        self.assertGreater(idx_per_layer, out1.index("## Codex P0/P1 findings and dispositions"))
+        self.assertLess(idx_per_layer, out1.index("## Repo-wide post_merge_escapes"))
+        self.assertIn(
+            "- Pull requests read: `1` (requested `1`, linked issues `0`, window exhausted `true`, gap `limit_cap_reached`)",
+            out1,
+        )
+        self.assertIn(
+            "- Cold-review instrumentation: `1` instrumented PRs (`0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings",
+            out1,
+        )
+        self.assertIn(
+            "- Plan-check rounds (linked issues): `0` rounds across `0` issues (`0` with blocking findings, `0` clean, `0` unclassified)",
+            out1,
+        )
+        self.assertIn("| cold_review | partial | 1 | null | null | null | null |", out1)
+        self.assertIn("| codex_review | partial | 2 | 1 | null | 1 | 0 |", out1)
+        self.assertIn("| control_session_check | unmeasured | null | null | null | null | null |", out1)
+
+        # Run 2: fresh repo with 1 PR linked to #10 having 1 clean ## Plan check, window_gap_reason=None, 0 instrumented PRs.
+        repo2 = self.root / "md_repo2"
+        repo2.mkdir()
+
+        def git2(*args):
+            return subprocess.run(["git", *args], cwd=repo2, capture_output=True, text=True, check=True)
+
+        git2("init", "--initial-branch=main")
+        git2("config", "user.name", "haripraghash-bot")
+        git2("config", "user.email", "303996504+haripraghash-bot@users.noreply.github.com")
+        (repo2 / "README.md").write_text("init\n", encoding="utf-8")
+        git2("add", "README.md")
+        git2("commit", "-m", "Initial")
+        git2("checkout", "-b", "claude/10-a", "main")
+        (repo2 / "a.txt").write_text("a\n", encoding="utf-8")
+        git2("add", "a.txt")
+        git2("commit", "-m", "Work")
+        git2("checkout", "main")
+        git2("merge", "--no-ff", "claude/10-a", "-m", "Merge pull request #1 from collaborationwithothers/claude/10-a")
+
+        routes_2 = {}
+        self.setup_minimal_pr_routes(routes_2, 1, pr_overrides={"head_ref": "claude/10-a"})
+        routes_2[f"repos/{REPO}/issues/10"] = issue_payload(10)
+        routes_2[f"repos/{REPO}/issues/10/comments?per_page=100&page=1"] = [
+            plan_check_comment(6001, "## Plan check\n\nBlocking findings: none"),
+        ]
+        routes_2[f"repos/{REPO}/issues/10/events?per_page=100&page=1"] = []
+        self.write_routes(routes_2)
+
+        code, out2, err2 = self.run_cli("--limit", "1", "--format", "markdown", cwd=repo2)
+        self.assertEqual(code, 0, err2)
+        self.assertTrue(out2.isascii())
+        self.assertIn("window exhausted `false`, gap `none`", out2)
+        self.assertIn("| cold_review | unmeasured | null |", out2)
+        self.assertIn(
+            "- Plan-check rounds (linked issues): `1` rounds across `1` issues (`0` with blocking findings, `1` clean, `0` unclassified)",
+            out2,
+        )
 
 
 if __name__ == "__main__":
