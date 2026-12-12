@@ -105,11 +105,15 @@ D1. **`omitClaudeMd` takes effect for `plan-checker` in the Claude desktop Code 
 base 3d7c1a1bd7e9634c3f28fa9bc6122571f42810f7
 change .claude/agents/plan-checker.md
 change docs/engineering/startup-budgets.md
-section .claude/agents/repo-reviewer.md lines 1-13
+section .claude/agents/repo-reviewer.md lines 1-11
 section .agents/skills/plan-check/SKILL.md heading Steps
 section docs/engineering/documentation-checks.md heading Startup read budgets
 section .github/workflows/dotnet-verification.yml lines 328-334
-section .github/CODEOWNERS lines 1-20
+section .github/CODEOWNERS lines 1-19
+section AGENTS.md heading Hard safety rules
+section .agents/skills/plan-pr/SKILL.md heading Steps
+section .codex/agents/plan-checker.toml lines 1-5
+section scripts/startup-bytes.py lines 1-40
 section docs/agents/history.md line 42
 section CLAUDE.md heading Before opening a pull request
 section docs/agents/factory-planning.md heading Contract-grade plans and plan-check subagents
