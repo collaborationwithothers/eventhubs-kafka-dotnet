@@ -516,15 +516,10 @@ class RawReader:
         self.counted_names, self.charged, self.sizes, self.bodies = counted_names, set(), {}, {}
 
     def charge(self, path):
-        if path not in self.sizes:
-            try:
-                self.sizes[path] = path.stat().st_size
-            except OSError:
-                raise Failure("raw_invalid") from None
-        if self.files >= MAX_RAW_FILES or self.sizes[path] > MAX_RAW_BYTES - self.used:
+        if self.files >= MAX_RAW_FILES or self.size(path) > MAX_RAW_BYTES - self.used:
             raise RawCap
         self.files += 1
-        self.used += self.sizes[path]
+        self.used += self.size(path)
 
     def body(self, path):
         if path not in self.bodies:
@@ -537,11 +532,21 @@ class RawReader:
             self.bodies[path] = body
         return self.bodies[path]
 
+    def size(self, path):
+        if path not in self.sizes:
+            try:
+                self.sizes[path] = path.stat().st_size
+            except OSError:
+                raise Failure("raw_invalid") from None
+        return self.sizes[path]
+
     def counted(self, name):
         # The file cap is checked before the path, as before message threads, so a run past the cap
         # ends as raw_cap whatever the remaining rows name.
         if self.files >= MAX_RAW_FILES:
             raise RawCap
+        if not isinstance(name, str):
+            raise Failure("raw_invalid")
         path = raw_file(self.raw_root, name)
         self.charge(path)
         return self.body(path)
@@ -551,6 +556,10 @@ class RawReader:
         if name not in self.counted_names and path not in self.charged:
             self.charge(path)
             self.charged.add(path)
+        elif path not in self.bodies and self.size(path) > MAX_RAW_BYTES - self.used:
+            # A counted request's file met first through a chain: its row charges it later, but it
+            # still may not be read past the byte budget.
+            raise RawCap
         return self.body(path)
 
 
@@ -649,9 +658,7 @@ def raw_split(raw_root, session_id, split_ids, all_ids, roots):
             if request_id in seen:
                 raise Failure("raw_invalid")
             seen.add(request_id)
-            if not isinstance(row.get("request_file"), str):
-                raise Failure("raw_invalid")
-            body = threads.full(reader.counted(row["request_file"]))
+            body = threads.full(reader.counted(row.get("request_file")))
             parts, system_tools, documents, has_repl = measure(body, roots)
             for part in PARTS:
                 totals[part] += parts[part]

@@ -534,6 +534,28 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual("raw_cap", packet["reason"])
             self.assertEqual("not_run", packet["rank_check"]["status"])
 
+    def test_cap_before_request_file_type(self):
+        with patch.object(self.analyzer, "MAX_RAW_FILES", 1):
+            self.index.clear()
+            self.index_row("m1", make_body(3000, 600, 300, 300, 100))
+            self.index.append({"session_id": SESSION, "request_id": "m2", "request_file": 5})
+            packet = self.invoke(0, [page(self.base_rows() + [api("m1"), api("m2")])], raw=True)
+            self.assertEqual("raw_cap", packet["reason"])
+
+    def test_chain_reads_counted_file_within_budget(self):
+        """A chain that meets a counted request's file before its row still checks the byte budget."""
+        self.index.clear()
+        later = {"previous_message_id": "msg_0", "messages": [first_message("next")]}
+        self.index_row("rA", later, message_id="msg_1")
+        self.index_row("rB", None, file=str(self.raw / "big.request.json"), message_id="msg_0",
+                       response={"id": "msg_0", "content": []})
+        (self.raw / "big.request.json").write_text("{" + "x" * 5000, encoding="utf-8")
+        self.write_index()
+        budget = (self.raw / "index.jsonl").stat().st_size + (self.raw / "rA.request.json").stat().st_size + 1000
+        with patch.object(self.analyzer, "MAX_RAW_BYTES", budget):
+            packet = self.invoke(0, [page(self.base_rows() + [api("rA"), api("rB")])], raw=True)
+        self.assertEqual("raw_cap", packet["reason"])
+
     def test_raw_cap(self):
         file = self.request_file("r0", {})
         ids = [f"r{number}" for number in range(4001)]
