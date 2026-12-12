@@ -50,12 +50,13 @@ VERSION = re.compile(r"[0-9A-Za-z.+-]{1,32}")
 AGENT_LABEL = re.compile(r"[A-Za-z0-9._: -]{1,64}")
 
 PARTS = ("startup", "file_reads", "tool_output", "assistant", "user")
-MAIN_SOURCE = "repl_main_thread"
+# The terminal reports the main thread as `repl_main_thread`; the desktop Code tab reports it as `sdk`.
+MAIN_SOURCES = ("repl_main_thread", "sdk")
 EXPECTED_FIELDS = {
     "api_request": ("model", "input_tokens", "output_tokens", "cache_read_tokens",
                     "cache_creation_tokens", "request_id", "query_source"),
     "user_prompt": ("prompt_length", "prompt.id"),
-    "tool_result": ("tool_name", "tool_use_id", "tool_result_size_bytes", "success"),
+    "tool_result": ("tool_name", "tool_use_id", "success"),
     "assistant_response": ("response_length", "model"),
 }
 REQUIRED_EVENTS = ("api_request", "user_prompt", "tool_result")
@@ -325,12 +326,17 @@ def field_check(ordered):
         for key in EXPECTED_FIELDS.get(name, ()):
             if field(row, key) is MISSING:
                 missing.add(f"{name}:{key}")
+        # Claude Code leaves the size out when a tool call fails, so only a successful result must carry it.
+        succeeded = field(row, "success")
+        if name == "tool_result" and (succeeded is True or succeeded == "true") \
+                and field(row, "tool_result_size_bytes") is MISSING:
+            missing.add("tool_result:tool_result_size_bytes")
     missing.update(f"{name}:*" for name in REQUIRED_EVENTS if name not in seen)
     return {"status": "failed" if missing else "passed", "missing": sorted(missing)}
 
 
 def split_counted(row):
-    return meta(row, "query_source") == MAIN_SOURCE or agent_of(row) is not None
+    return meta(row, "query_source") in MAIN_SOURCES or agent_of(row) is not None
 
 
 def event_split(ordered):
@@ -486,33 +492,177 @@ def read_index(raw_root):
         raise Failure("raw_invalid") from None
 
 
-def read_request(raw_root, name, budget):
+def raw_file(raw_root, name):
+    """Resolve an index path inside the raw directory, or fail without naming it."""
     try:
         path = Path(name)
         path = (path if path.is_absolute() else raw_root / path).resolve(strict=True)
-        if not path.is_relative_to(raw_root) or not path.is_file():
-            raise Failure("raw_invalid")
-        size = path.stat().st_size
-        if size > budget:
-            raise RawCap
-        body = json.loads(path.read_bytes())
-    except (OSError, ValueError, RecursionError):
+    except (OSError, ValueError, RuntimeError):
         raise Failure("raw_invalid") from None
-    if not isinstance(body, dict):
+    if not path.is_relative_to(raw_root) or not path.is_file():
         raise Failure("raw_invalid")
-    return body, size
+    return path
+
+
+class RawReader:
+    """Reads each raw file once, and only after charging it against the file and byte caps.
+
+    Every counted index row is charged once, as before message threads. A file read only to rebuild a
+    thread is charged once. A counted request's file that a thread reaches before its own row is charged
+    then, and that row uses the charge instead of paying again. The file cap is checked before a name's
+    type or path, so a run past the cap ends as raw_cap whatever the remaining rows name.
+    """
+
+    def __init__(self, raw_root, used, counted_names):
+        self.raw_root, self.used, self.files = raw_root, used, 0
+        self.counted_names = counted_names
+        self.row_charged, self.prepaid, self.chain_charged = set(), {}, set()
+        self.sizes, self.bodies = {}, {}
+
+    def gate(self):
+        if self.files >= MAX_RAW_FILES:
+            raise RawCap
+
+    def size(self, path):
+        if path not in self.sizes:
+            try:
+                self.sizes[path] = path.stat().st_size
+            except OSError:
+                raise Failure("raw_invalid") from None
+        return self.sizes[path]
+
+    def charge(self, name):
+        self.gate()
+        if not isinstance(name, str):
+            raise Failure("raw_invalid")
+        path = raw_file(self.raw_root, name)
+        if self.size(path) > MAX_RAW_BYTES - self.used:
+            raise RawCap
+        self.files += 1
+        self.used += self.size(path)
+        return path
+
+    def body(self, path):
+        if path not in self.bodies:
+            try:
+                body = json.loads(path.read_bytes())
+            except (OSError, ValueError, RecursionError):
+                raise Failure("raw_invalid") from None
+            if not isinstance(body, dict):
+                raise Failure("raw_invalid")
+            self.bodies[path] = body
+        return self.bodies[path]
+
+    def counted(self, name):
+        if isinstance(name, str) and self.prepaid.get(name):
+            self.prepaid[name] -= 1
+            path = raw_file(self.raw_root, name)
+        else:
+            path = self.charge(name)
+        self.row_charged.add(name)
+        return self.body(path)
+
+    def chained(self, name):
+        if not isinstance(name, str):
+            self.gate()
+            raise Failure("raw_invalid")
+        if name in self.counted_names:
+            paid = name in self.row_charged or name in self.prepaid
+            if not paid:
+                self.prepaid[name] = 1
+        else:
+            paid = name in self.chain_charged
+            self.chain_charged.add(name)
+        path = raw_file(self.raw_root, name) if paid else self.charge(name)
+        return self.body(path)
+
+
+def link_of(body):
+    """The response a request file continues, from Claude Code's top-level field or the API's `thread` form."""
+    top = body.get("previous_message_id")
+    if top is not None and not isinstance(top, str):
+        raise Failure("raw_invalid")
+    thread = body.get("thread")
+    if isinstance(thread, dict) and thread.get("type") == "continue":
+        nested = thread.get("previous_message_id")
+        if not isinstance(nested, str) or (top is not None and top != nested):
+            raise Failure("raw_invalid")
+        return nested
+    return top
+
+
+def messages_of(body):
+    return list(body["messages"]) if isinstance(body.get("messages"), list) else []
+
+
+class Threads:
+    """Rebuilds the full request of a message-thread continue file.
+
+    https://platform.claude.com/docs/en/build-with-claude/message-threads: a continue request sends only
+    the messages since the previous response, and the thread keeps the create request's `system` and `tools`.
+    The walk is a loop, not recursion, because a thread can be longer than Python's recursion limit.
+    """
+
+    def __init__(self, reader, rows):
+        self.reader, self.rows = reader, rows
+        # message_id -> (root request, previous message_id or None, its request's messages, its response content)
+        self.nodes = {}
+
+    def step(self, message_id):
+        row = self.rows[message_id]
+        request = self.reader.chained(row.get("request_file"))
+        response = self.reader.chained(row.get("response_file"))
+        if not isinstance(response.get("content"), list):
+            raise Failure("raw_invalid")
+        return request, response
+
+    def full(self, body):
+        link = link_of(body)
+        if link is None:
+            return body
+        current, pending, chain = link, [], set()
+        while current is not None and current not in self.nodes:
+            if current not in self.rows or current in chain:
+                raise Failure("raw_invalid")
+            chain.add(current)
+            request, response = self.step(current)
+            pending.append((current, request, response))
+            current = link_of(request)
+        root = pending[-1][1] if current is None else self.nodes[current][0]
+        for message_id, request, response in reversed(pending):
+            self.nodes[message_id] = (root, link_of(request), messages_of(request), response["content"])
+        segments, current = [messages_of(body)], link
+        while current is not None:
+            _, previous, messages, content = self.nodes[current]
+            segments.append([{"role": "assistant", "content": content}])
+            segments.append(messages)
+            current = previous
+        rebuilt = {key: root[key] for key in ("system", "tools") if key in root}
+        rebuilt["messages"] = [message for segment in reversed(segments) for message in segment]
+        return rebuilt
 
 
 def raw_split(raw_root, session_id, split_ids, all_ids, roots):
     index, used = read_index(raw_root)
+    rows = [row for row in index if row.get("session_id") == session_id]
+    by_message = {}
+    for row in rows:
+        message_id = row.get("message_id")
+        if isinstance(message_id, str):
+            if message_id in by_message:
+                raise Failure("raw_invalid")
+            by_message[message_id] = row
+    counted_names = {row["request_file"] for row in rows
+                     if isinstance(row.get("request_id"), str) and row["request_id"] in split_ids
+                     and isinstance(row.get("request_file"), str)}
+    reader = RawReader(raw_root, used, counted_names)
+    threads = Threads(reader, by_message)
     totals = {part: 0 for part in PARTS}
     sections = {"system_and_tools": 0, "repository_documents": 0}
-    files = unmatched = main = 0
+    unmatched = main = 0
     repl = False
     seen = set()
-    for row in index:
-        if row.get("session_id") != session_id:
-            continue
+    for row in rows:
         request_id = row.get("request_id")
         if not isinstance(request_id, str):
             raise Failure("raw_invalid")
@@ -520,13 +670,7 @@ def raw_split(raw_root, session_id, split_ids, all_ids, roots):
             if request_id in seen:
                 raise Failure("raw_invalid")
             seen.add(request_id)
-            if files >= MAX_RAW_FILES:
-                raise RawCap
-            if not isinstance(row.get("request_file"), str):
-                raise Failure("raw_invalid")
-            body, size = read_request(raw_root, row["request_file"], MAX_RAW_BYTES - used)
-            files += 1
-            used += size
+            body = threads.full(reader.counted(row.get("request_file")))
             parts, system_tools, documents, has_repl = measure(body, roots)
             for part in PARTS:
                 totals[part] += parts[part]
