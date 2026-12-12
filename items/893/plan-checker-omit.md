@@ -1,6 +1,6 @@
 # Contract-grade plan: checker-omit (issue #893)
 
-Revision 1.
+Revision 2. It applies plan check 7656865867: blocking finding 1 (C3 `basis` now cites the Bash output limit), findings 3, 4 and 5 (`apply in revision`, applied as written), both non-blocking reading-list findings, and the note that C2's commit was ambiguous at first read. Finding 2 is open question 1, still for Hari.
 
 The Claude Code `plan-checker` subagent loads three instruction files at start: the operator's `~/.claude/CLAUDE.md`, this repository's `CLAUDE.md` and, through its import, `AGENTS.md`. In the 2026-12-12 measured session they were 33,411 of the 73,457 characters of its first request. This plan sets `omitClaudeMd: true` on `plan-checker`, as `repo-reviewer` already has, and tells the checker to read `AGENTS.md` in full itself, because the plan-check skill applies `AGENTS.md` rules. The checker then stops loading the two `CLAUDE.md` files, which it does not need, and keeps every `AGENTS.md` rule.
 
@@ -29,15 +29,15 @@ Out of scope: the `repo-reviewer` definition; the other roles; slimming `AGENTS.
 
 ## External contracts
 
-C1. **Subagent frontmatter.** `.claude/agents/plan-checker.md` frontmatter holds the line `omitClaudeMd: true`, in addition to its current `name`, `description`, `tools` and `model` lines, which stay byte for byte. Source: code.claude.com/docs/en/sub-agents, "Supported frontmatter fields" (`omitClaudeMd`: "start this subagent without the user, project, and local CLAUDE.md files in its initial context ... Requires Claude Code v2.1.271 or later") and "What loads at startup" ("A subagent whose definition sets `omitClaudeMd` loads only the managed policy files"); fetched with `curl` on 2026-12-12.
+C1. **Subagent frontmatter.** `.claude/agents/plan-checker.md` frontmatter holds the line `omitClaudeMd: true`, in addition to its current `name`, `description`, `tools` and `model` lines, which stay byte for byte. Sources: code.claude.com/docs/en/tools-reference, "Output limits" (a valid Bash result arrives "Inline up to roughly 30,000 characters by default"), fetched with `curl` on 2026-12-12; and code.claude.com/docs/en/sub-agents, "Supported frontmatter fields" (`omitClaudeMd`: "start this subagent without the user, project, and local CLAUDE.md files in its initial context ... Requires Claude Code v2.1.271 or later") and "What loads at startup" ("A subagent whose definition sets `omitClaudeMd` loads only the managed policy files"); fetched with `curl` on 2026-12-12.
 
 C2. **Checker instruction.** The body of `.claude/agents/plan-checker.md` keeps its current sentences and adds, before them, this sentence exactly:
 
-> Before anything else, read `AGENTS.md` in full with `git show <commit>:AGENTS.md`, where `<commit>` is the `main` commit your check reads; this definition sets `omitClaudeMd`, so `AGENTS.md` is not in your context until you read it.
+> Before anything else, read `AGENTS.md` in full with `git show <commit>:AGENTS.md`, where `<commit>` is the output of `git rev-parse origin/main` when you start; this definition sets `omitClaudeMd`, so `AGENTS.md` is not in your context until you read it.
 
 C3. **Start-up budget cell.** In the JSON block of `docs/engineering/startup-budgets.md`, the cell `cells["plan-check"]["claude-code"]`:
 - drops the read whose `path` is `CLAUDE.md`;
-- keeps the read whose `path` is `AGENTS.md`, with `loading` `verified` and `basis` exactly `Read whole at the main commit the check reads, by the instruction in .claude/agents/plan-checker.md; omitClaudeMd stops the launch load (code.claude.com/docs/en/sub-agents, read 2026-12-12)`;
+- keeps the read whose `path` is `AGENTS.md`, with `loading` `verified` and `basis` exactly `Read whole with git show by the instruction in .claude/agents/plan-checker.md; Bash output reaches the subagent inline up to roughly 30,000 characters (code.claude.com/docs/en/tools-reference, Output limits, read 2026-12-12); omitClaudeMd stops the launch load (code.claude.com/docs/en/sub-agents, read 2026-12-12)`. The whole-read basis holds while `AGENTS.md` stays under 30,000 characters (19,671 bytes at the base commit, ASCII);
 - keeps every other read unchanged, in the same order;
 - sets `budget` to the value `python3 -I scripts/startup-bytes.py measure --rev HEAD` prints for that cell on the pull request head.
 
@@ -66,7 +66,7 @@ There is no code. Each requirement maps to a scripted check that the implementer
 |---|---|---|
 | R1 | `git show HEAD:.claude/agents/plan-checker.md \| awk '/^---$/{n++; next} n==1' \| grep -cx 'omitClaudeMd: true'` (frontmatter lines only) | `1` |
 | R1 | `git diff origin/main...HEAD -- .claude/agents/plan-checker.md` shows the `name`, `description`, `tools` and `model` lines unchanged | no `-` line among them |
-| R2 | `grep -cF 'Before anything else, read \`AGENTS.md\` in full with \`git show <commit>:AGENTS.md\`' .claude/agents/plan-checker.md` | `1` |
+| R2 | `grep -cF 'Before anything else, read' .claude/agents/plan-checker.md` and `grep -cF 'git rev-parse origin/main' .claude/agents/plan-checker.md` | `1` and `1` |
 | R3 | `python3 -I scripts/startup-bytes.py check --rev HEAD` | exit 0 |
 | R3 | `python3 -I scripts/startup-bytes.py measure --rev HEAD --details` | the `plan-check` / `claude-code` row lists 6 files and no `CLAUDE.md`; every other cell equals its value at `origin/main` |
 | R3 | `python3 -I -m unittest discover -s scripts/tests -p test_startup_bytes.py -v` | all pass, no test changed |
@@ -86,7 +86,7 @@ D1. **`omitClaudeMd` takes effect for `plan-checker` in the Claude desktop Code 
 (c) **Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request:** the start-up saving depends on Claude Code honouring `omitClaudeMd` (D1). The R1 to R3 checks depend only on files on `main` and in the pull request.
 
 (d) **Routes:**
-1. The required `.NET verification` job: step "Check startup read budgets" runs `python3 -I scripts/startup-bytes.py check --rev HEAD` (`.github/workflows/dotnet-verification.yml` line 331 at the base commit), and "Test the startup read budget script" runs `test_startup_bytes.py` (line 334). R3 changes the cell so the check accepts the change; `docs/engineering/documentation-checks.md` "Startup read budgets" (lines 55 to 60) states that a pull request that changes a counted file sets the affected budget to the measured value. The job's "Docs skip gate" does not skip this step, which carries no `if:` (lines 330 to 331).
+1. The required `.NET verification` job: step "Check startup read budgets" runs `python3 -I scripts/startup-bytes.py check --rev HEAD` (`.github/workflows/dotnet-verification.yml` line 331 at the base commit), and "Test the startup read budget script" runs `test_startup_bytes.py` (line 333). R3 changes the cell so the check accepts the change; `docs/engineering/documentation-checks.md` "Startup read budgets" (lines 55 to 60) states that a pull request that changes a counted file sets the affected budget to the measured value. The job's "Docs skip gate" does not skip this step, which carries no `if:` (lines 330 to 331).
 2. The plan-check route itself: `.agents/skills/plan-pr/SKILL.md` step 5 spawns `plan-checker` with the issue number, plan path and commit SHA; `docs/agents/factory-planning.md` "Contract-grade plans and plan-check subagents" names `.claude/agents/` as its home. Neither reads the definition's frontmatter or depends on the instruction files, so both accept the change.
 
 ## Acceptance commands
@@ -97,7 +97,7 @@ D1. **`omitClaudeMd` takes effect for `plan-checker` in the Claude desktop Code 
 ## Deferred work
 
 1. **Measure cut 2.** Evidence: issue body "Cuts, in order" requires a measured session after each cut. Not on any verdict path; it is factory cost. Responsible: the next Claude Code planning session that spawns `plan-checker` with raw-body capture on, under the `claude-local-stream` runbook, after this pull request merges. Completion evidence: a comment on #893 giving the checker's first request size against the 73,457-character baseline, and whether `AGENTS.md` text arrives as a tool result rather than as launch context (sizes and names only). Workload bound: one session; if capture is off, record the gap on #893 and continue. Gate it blocks: none; it settles D1.
-2. **Verified wording.** `CLAUDE.md` ("not yet verified in this repository") and `docs/agents/history.md` line 42 say `omitClaudeMd` is not verified. After item 1 shows the effect, a separate Hari-only pull request may update both; deferring it changes no behaviour. Gate it blocks: none.
+2. **Verified wording.** `CLAUDE.md` ("not yet verified in this repository") and `docs/agents/history.md` line 42 say `omitClaudeMd` is not verified. After item 1 shows the effect, a separate Hari-only pull request may update both; deferring it changes no behaviour. Responsible: the session that posts item 1's completion comment on #893 states there whether item 1 shows the effect; Hari decides whether to open that pull request. Gate it blocks: none.
 
 ## Reading list
 
@@ -114,6 +114,8 @@ section AGENTS.md heading Hard safety rules
 section .agents/skills/plan-pr/SKILL.md heading Steps
 section .codex/agents/plan-checker.toml lines 1-5
 section scripts/startup-bytes.py lines 1-40
+section scripts/issue-context.py lines 1-30
+section scripts/tests/test_startup_bytes.py lines 1-30
 section docs/agents/history.md line 42
 section CLAUDE.md heading Before opening a pull request
 section docs/agents/factory-planning.md heading Contract-grade plans and plan-check subagents
@@ -121,6 +123,7 @@ section docs/agents/factory-planning.md heading Contract-grade plans and plan-ch
 
 ## Sources
 
+- https://code.claude.com/docs/en/tools-reference, "Output limits", fetched with `curl` on 2026-12-12.
 - https://code.claude.com/docs/en/sub-agents, "Supported frontmatter fields" and "What loads at startup", fetched with `curl` on 2026-12-12 (the tool this session had; no Kafka, librdkafka, Confluent.Kafka or Event Hubs behaviour is relied on).
 - Issue #893 body and comment 7656635973 for the measured sizes.
 - Raw-body folder `~/.factory-private/raw-bodies`, read by script on 2026-12-12 for `query_source` counts only.
