@@ -77,7 +77,7 @@ All new tests are added to `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/
    - Setup: `Harness()`, enqueue 1 `Message(0)`, set `Recorded.OnClose = () => { harness.RaiseError(Fatal); throw new KafkaException(Fatal); }`.
    - Expected: exit code `0`; `Calls.Count(c => c == "dispose") == 1`; `Store.FencedReceipt` non-null matching the fatal `consumer_error` row (`error_code = 82`, `messages_processed = 1`, `rows = Store.Rows.Count`); `Store.Completion` null; `Error` empty.
 3. `Given_a_fatal_error_observed_after_last_poll_before_finally_When_subject_runs_Then_it_disposes_without_close_and_writes_fenced_receipt` (covers R1):
-   - Setup: `Harness()` with `Plan.WindowMs = 100`, enqueue 1 `Message(0)`, set `Recorded.OnStore = _ => harness.RaiseError(Fatal)` (runs after `Append(Processed)` on the single iteration before the loop condition becomes false).
+   - Setup: `Harness()` (keeps `WindowMs = 1000`), enqueue 1 `Message(0)`, set `Recorded.OnStore = _ => { harness.RaiseError(Fatal); harness.Clock.Advance(900); }` (runs after `Append(Processed)` on the single iteration after `Consume` advanced the clock by 100 ms, so advancing 900 ms brings elapsed time to 1000 ms and ends the loop before `Poll()` runs again).
    - Expected: exit code `0`; `Recorded.CloseCalls == 0`; `Calls.Count(c => c == "dispose") == 1`; `Store.FencedReceipt` non-null matching the fatal row (`messages_processed = 1`); `Store.Completion` null.
 4. `Given_a_non_fatal_error_during_close_When_fenced_subject_runs_Then_it_writes_completion_receipt` (covers R6a):
    - Setup: `Harness()`, set `Recorded.OnClose = () => harness.RaiseError(new Error(ErrorCode.Local_Transport, "transient", false))`.
@@ -99,6 +99,8 @@ All new tests are added to `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/
   2. `scripts/verify-dotnet.sh` (lines 1-27): supports `--project Parchwell.Enrichment.Tests --tier fast` for focused pre-PR testing.
   3. Verifier consumer record codec (`src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs` lines 70-76): requires `consumer_error` `source` in `{"consume", "error_handler"}`; this plan emits only `"error_handler"`.
   4. `.github/CODEOWNERS` (lines 1-19): neither changed file is a Hari-only path.
+  5. `npm run check:docs` (`package.json` lines 6-9): runs the documentation checks required by Acceptance command 2 before cold review; introduces no warnings because no Markdown file changes.
+  6. Archive script for downstream C14 runs (`infra/scripts/phase/archive.py` lines 345-349 and 1307-1324): accepts `fenced-receipt.json` (`kind = "consumer_fenced_receipt"`) matching `ConsumerRecordCodec.FencedReceipt` for C14 `C1` `subject` instances.
 
 ## Deployment assumptions
 
@@ -119,12 +121,15 @@ All new tests are added to `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/
 
 - Repository at `e7cfa7ba3f466ae352645b396a01eaaf82642757`:
   - `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs`
+  - `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingPlan.cs`
   - `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs`
   - `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/FencedEndingTests.cs`
   - `tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ConsumerTestHarness.cs`
   - `docs/adr/ADR-022.md`
   - `docs/blueprint.md`
   - `src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs`
+  - `infra/scripts/phase/archive.py`
+  - `package.json`
   - `.github/CODEOWNERS`
   - `.github/workflows/dotnet-verification.yml`
   - `scripts/verify-dotnet.sh`
@@ -141,6 +146,7 @@ change tests/Parchwell.Enrichment.Tests/ConsumerProcessing/FencedEndingTests.cs
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 58-97
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 113-222
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 271-278
+section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingPlan.cs lines 35-48
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs lines 49-59
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs lines 84-92
 section tests/Parchwell.Enrichment.Tests/ConsumerProcessing/FencedEndingTests.cs lines 1-125
@@ -148,6 +154,9 @@ section tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ConsumerTestHarness.
 section docs/adr/ADR-022.md lines 122-146
 section docs/blueprint.md lines 901-906
 section src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs lines 70-76
+section infra/scripts/phase/archive.py lines 345-349
+section infra/scripts/phase/archive.py lines 1307-1324
+section package.json lines 6-9
 section .github/CODEOWNERS lines 1-19
 section .github/workflows/dotnet-verification.yml lines 36-52
 section .github/workflows/dotnet-verification.yml lines 235-285
@@ -161,6 +170,7 @@ section AGENTS.md heading Handoffs
    - **(a) [recommended]** Keep this pull request worker-only (`src/Parchwell.Enrichment/` and `tests/Parchwell.Enrichment.Tests/`), fixing the `error_handler`-during-`Close()` and post-loop-check paths and leaving a fatal `KafkaException` from `Close()` with no prior fatal `consumer_error` row on `consumer_close_failed`; or
    - **(b)** Also add `"close"` to `ConsumerArtifactCodec.ReadRow` (which touches a Hari-only verifier path and affects verifier mutation targets) and record a `source = "close"` fatal row plus `fenced-receipt.json` on that path?
 2. **Implementing tool confirmation:** `ready-for-agent` was applied at `2026-12-12T12:47:01Z` and `Tool: Antigravity` (comment `7651838997`) was posted 11 seconds later at `2026-12-12T12:47:12Z`. Please confirm Antigravity as the implementing tool in your `## Approval` / `## Decision` so the implementing session can claim #886.
+3. **Unverified Event Hubs `Close()` fencing assumption:** Whether Azure Event Hubs returns `FENCED_INSTANCE_ID` during `Close()`, or triggers the window between the final `Consume()` poll and `Close()`, is not verified from official Event Hubs documentation and is not covered by offline unit tests (`docs/adr/ADR-022.md` line 144 defers live Event Hubs fencing verification to the C14 smoke on #846). Please accept this unverified runtime assumption by name in your `## Approval`.
 
 ## Stop rule
 
