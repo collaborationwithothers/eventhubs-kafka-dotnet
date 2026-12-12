@@ -100,6 +100,13 @@ internal static class C14Judgement
         block["witness_revoked"] = ConsumerJudgement.WitnessRevokedIn(witness, start, end, false);
     }
 
+    /// <summary>
+    /// The member's holding at <paramref name="time"/>, empty from the time its fenced receipt was written: after that receipt an instance holds no partition (ADR-022 Amendment 2, "Fenced ending"),
+    /// whatever its last assignment row says. A member with no fenced receipt holds what its partition-event rows leave it.
+    /// </summary>
+    private static HashSet<int> HeldBeforeReceipt(ConsumerMember member, DateTimeOffset time, bool cooperative) =>
+        member.FencedReceipt is { } receipt && time >= receipt.ReceiptWrittenUtc ? [] : ConsumerJudgement.HeldAt(member, time, cooperative);
+
     private static object MemberErrors(ConsumerMember member)
     {
         ConsumerRow[] rows = member.Rows.Where(r => r.Kind == "consumer_error").ToArray();
@@ -111,7 +118,7 @@ internal static class C14Judgement
 
     /// <summary>
     /// The signed time in whole microseconds, truncated toward zero, from the first instance's first fatal consumer-error row to the earliest assigned row at or after the overlap instance's registration,
-    /// of the witness or the overlap instance, at which the two together hold every partition the first instance held at that fatal row. It is negative when they held those partitions before the fatal
+    /// of the witness or the overlap instance, at which the two together hold every partition the first instance held at that fatal row. An instance holds nothing from the time its fenced receipt was written. It is negative when they held those partitions before the fatal
     /// error. The three members must share a node and the first instance must have been fenced, or the time is not available. Hari chose this anchor (decision 7580778876 point 5).
     /// </summary>
     private static object FenceTakeover(ConsumerMember first, ConsumerMember overlap, ConsumerMember witness, bool cooperative)
@@ -125,8 +132,8 @@ internal static class C14Judgement
         DateTimeOffset joined = overlap.Registration.RegisteredUtc;
         foreach (ConsumerRow row in witness.Rows.Concat(overlap.Rows).Where(r => r.Kind == "partition_event" && r.Event == "assigned" && r.Time >= joined).OrderBy(r => r.Time))
         {
-            HashSet<int> together = new(ConsumerJudgement.HeldAt(witness, row.Time, cooperative));
-            together.UnionWith(ConsumerJudgement.HeldAt(overlap, row.Time, cooperative));
+            HashSet<int> together = new(HeldBeforeReceipt(witness, row.Time, cooperative));
+            together.UnionWith(HeldBeforeReceipt(overlap, row.Time, cooperative));
             if (held.All(together.Contains)) return new { Microseconds = (long?)((row.Time - fatal.Time).Ticks / 10), UnavailableReason = (string?)null };
         }
         return Unavailable("no_reassignment");

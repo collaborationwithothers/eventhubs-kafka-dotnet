@@ -398,6 +398,7 @@ NEW_CONSUMER_SHARDS = [
     'consumer-c14-p6',
     'consumer-c14-p7',
     'consumer-c14-p8',
+    'consumer-c14-p9',
     'consumer-c14-crossing']
 C14_ADDED_NAMES = frozenset([
     'consumer-judgement-p54', 'consumer-judgement-p55', 'consumer-judgement-p56',
@@ -853,6 +854,7 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'consumer-c14-p6',
  'consumer-c14-p7',
  'consumer-c14-p8',
+ 'consumer-c14-p9',
  'consumer-c14-crossing')
 
 def legacy_layout(test_case):
@@ -1503,6 +1505,7 @@ class CommittedContractTests(unittest.TestCase):
          'consumer-c14-p6': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
          'consumer-c14-p7': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
          'consumer-c14-p8': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-c14-p9': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
          'consumer-c14-crossing': 'VerifyRun/Consumer/Judgement/C14Judgement.cs'}
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(targets, workflow.TARGETS)
@@ -1517,7 +1520,7 @@ class CommittedContractTests(unittest.TestCase):
                                  root / ".github/workflows/verifier-c5-mutation-companion.yml",
                                  root / ".github/workflows/verifier-c5-mutation-companion2.yml")]
         self.assertEqual([178, 146 + 101, len(C14_ADDED_NAMES)], list(map(len, matrices)))
-        # The 21 names that C14 adds are the rows of the second companion and of no other workflow (plan c14-run 3D.6 M2).
+        # The 22 names that C14 adds are the rows of the second companion and of no other workflow (plan c14-run 3D.6 M2).
         self.assertEqual([(name, target) for name, target in shards.items() if name in C14_ADDED_NAMES],
                          [(row["shard"], row["target"]) for row in matrices[2]])
         for is_companion, matrix in enumerate(matrices[:2]):

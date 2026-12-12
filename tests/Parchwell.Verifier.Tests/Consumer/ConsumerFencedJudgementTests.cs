@@ -188,6 +188,22 @@ public sealed class ConsumerFencedJudgementTests
     }
 
     [Fact]
+    public void Given_BothInstancesFencedAndTheWitnessReceivesTheRestAfterTheOverlapsReceipt_When_Judged_Then_TheOverlapsHoldingIsNotCounted()
+    {
+        JsonElement block = Judge(Build(overlapFenced: true, overlapCompletion: false,
+            overlap: [F.Assigned("overlap", 0, [.. Enumerable.Range(0, 8)], At(-2058)), F.Commit("overlap", 110), Fatal("overlap", 82, T)],
+            witness: [F.Assigned("witness", 0, []), Part("witness", "assigned", [.. Enumerable.Range(8, 8)], T.AddSeconds(5)), F.Commit("witness", 110)]));
+        Assert.Null(Microseconds(block));
+        Assert.Equal("no_reassignment", Why(block));
+    }
+
+    [Fact]
+    public void Given_BothInstancesFencedAndTheWitnessReceivesTheRestBeforeTheOverlapsReceipt_When_Judged_Then_TheOverlapsHoldingIsCounted() =>
+        Assert.Equal(50000, Microseconds(Judge(Build(overlapFenced: true, overlapCompletion: false,
+            overlap: [F.Assigned("overlap", 0, [.. Enumerable.Range(0, 8)], At(-2058)), F.Commit("overlap", 110), Fatal("overlap", 82, T)],
+            witness: [F.Assigned("witness", 0, []), Part("witness", "assigned", [.. Enumerable.Range(8, 8)], At(50)), F.Commit("witness", 110)]))));
+
+    [Fact]
     public void Given_NeitherInstanceFenced_When_Judged_Then_TheBlockIsCompleteAndBothFencedObjectsAreNull()
     {
         JsonElement block = Judge(Build(firstFenced: false, firstCompletion: true, first: [F.Assigned("subject", 0, All), F.Commit("subject", 110)]));

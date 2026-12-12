@@ -8444,15 +8444,13 @@ class C14RunnerTransitionTests(unittest.TestCase):
 
     The C14 pins are patched to the values of the commit under test, as C07_S is patched in the C07 cases. The case passes
     only on a commit whose runner carries the three typed cohorts of its own ConsumerPhaseEvidence.cs and the new target's entries,
-    which is the source commit S. Before S exists the committed runner is the C07 one, so the case is skipped.
+    which is the source commit S.
     """
 
     PE = runtime.C04_PHASE_EVIDENCE_PATH
 
     def test_the_runner_of_the_commit_under_test_is_admitted_after_the_c07_runner(self):
         head = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
-        if runtime.C07_S is None or 'consumer-c14' not in runtime.workflow.TARGETS:
-            self.skipTest('the committed runner has no consumer-c14 target yet')
         prior, measured = runtime.blob(runtime.C07_S, runtime.RUNNER), runtime.blob(head, runtime.RUNNER)
         masks = {'TARGETS', 'PRIMARY_CUTS'}
         inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks, c07=True)[1])[1][1][2]
