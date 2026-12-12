@@ -306,10 +306,28 @@ class SecondCompanionSupportTests(unittest.TestCase):
             self.assertTrue(profile_module.raw_unchanged('unpinned', 'x', 'x'))
 
     def test_input_maps_of_the_head_equal_the_base_maps_while_the_second_companion_is_absent(self):
-        head, base = (profile_module.input_maps(ref) for ref in ('HEAD', self.BASE))
+        # Plan c14-run section 5, fixture instance (5): `c14-verifier` changes HEAD by design, so the merge of pull request 876
+        # stands for it, and the maps are read without the target that does not exist at those commits.
+        merge = '5cc7a17f02a50da936a1ca416fbbe65095011779'
+        targets = {key: value for key, value in profile_module.workflow.TARGETS.items() if key != 'consumer-c14'}
+        head, base = (profile_module.input_maps(ref, targets) for ref in (merge, self.BASE))
         self.assertEqual(base, head)
         qualification = 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
-        self.assertEqual(profile_module.blob(self.BASE, qualification), (ROOT / qualification).read_bytes())
+        self.assertEqual(profile_module.blob(self.BASE, qualification), profile_module.blob(merge, qualification))
+
+    def head_without_second_companion(self):
+        """The committed tree has a second companion workflow since issue 846; this head is that tree without it."""
+        return synthetic_commit('HEAD', 'HEAD', {profile_module.COMPANION2_WORKFLOW: None})
+
+    def test_input_maps_record_the_second_companion_only_while_it_is_present(self):
+        head, without = (profile_module.input_maps(ref) for ref in ('HEAD', self.head_without_second_companion()))
+        self.assertIn(profile_module.COMPANION2_WORKFLOW, head[0])
+        self.assertNotIn(profile_module.COMPANION2_WORKFLOW, without[0])
+        self.assertEqual(without, ({key: value for key, value in head[0].items() if key != profile_module.COMPANION2_WORKFLOW}, head[1]))
+        # The base of issue 875 has no second companion: its maps are read with its own runner.
+        with runner_at(self.BASE):
+            base = profile_module.input_maps(self.BASE)
+        self.assertNotIn(profile_module.COMPANION2_WORKFLOW, base[0])
 
     def head_with_second_companion(self, data):
         return synthetic_commit('HEAD', 'HEAD', {profile_module.COMPANION2_WORKFLOW: data})
@@ -321,14 +339,15 @@ class SecondCompanionSupportTests(unittest.TestCase):
         self.assertEqual(profile_module.digest(profile_module.execution_workflow(data)),
                          shared[profile_module.COMPANION2_WORKFLOW])
         self.assertEqual({key: value for key, value in shared.items() if key != profile_module.COMPANION2_WORKFLOW},
-                         profile_module.input_maps('HEAD')[0])
+                         profile_module.input_maps(self.head_without_second_companion())[0])
 
     def test_workflow_layout_boundary_of_the_second_companion_limit(self):
         for count, valid in ((255, True), (256, True), (257, False)):
             with self.subTest(count=count):
                 head = self.head_with_second_companion(self.second(tuple(f'zz{i}' for i in range(count))))
                 if valid:
-                    self.assertEqual(count, len(profile_module.workflow_layout(head, True)) - len(profile_module.workflow_layout('HEAD', True)))
+                    self.assertEqual(count, len(profile_module.workflow_layout(head, True))
+                                     - len(profile_module.workflow_layout(self.head_without_second_companion(), True)))
                 else:
                     with self.assertRaisesRegex(ValueError, 'overlapping or oversized C5 campaign matrices'):
                         profile_module.workflow_layout(head, True)
@@ -2621,7 +2640,7 @@ class FullSuiteQualificationTests(unittest.TestCase):
 
 
 def synthetic_commit(source, parent, replacements):
-    """Create an unreferenced commit with the supplied tree edits and parent."""
+    """Create an unreferenced commit with the supplied tree edits and parent. A value of None removes the path."""
     def git(*args, env=None, data=None):
         return subprocess.run(['git', *args], cwd=ROOT, check=True, capture_output=True, env=env,
                               input=data).stdout.decode().strip()
@@ -2631,6 +2650,9 @@ def synthetic_commit(source, parent, replacements):
         env = {**os.environ, **identity, 'GIT_INDEX_FILE': str(Path(directory) / 'index')}
         git('read-tree', source, env=env)
         for path, data in replacements.items():
+            if data is None:
+                git('update-index', '--force-remove', path, env=env)
+                continue
             git('update-index', '--add', '--cacheinfo', f"100644,{git('hash-object', '-w', '--stdin', data=data)},{path}", env=env)
         tree = git('write-tree', env=env)
     return git('-c', 'commit.gpgsign=false', 'commit-tree', tree, '-p', parent, '-m', 'synthetic head for a checker test',
@@ -2641,10 +2663,18 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
     """The one reviewed c5_campaign.py is recorded at its measured hash; anything else is compared as it is."""
     VALIDATOR = b'# synthetic reviewed validator\n'
 
+    @classmethod
+    def setUpClass(cls):
+        # The reviewed runner of the validator rules is the one at C07_S; the committed runner is the C14 one, which is
+        # not a reviewed runner until its pin is set (3D.7 K3). Read once, before any case patches `blob`.
+        # Once the C14 runner pin is set (M6) the committed runner is the reviewed one again, as at the base commit.
+        cls.REVIEWED_RUNNER = (Path(runtime.workflow.__file__).read_bytes() if runtime.C14_RUNNER_EXECUTION_SHA256
+                               else runtime.blob(runtime.C07_S, runtime.RUNNER))
+
     def environment(self, validator=None, runner=None, companion=lambda text: text, coordinator=lambda text: text):
         validator = self.VALIDATOR if validator is None else validator
         names = runtime.files('HEAD') | {runtime.COMPANION_WORKFLOW, runtime.CAMPAIGN_VALIDATOR}
-        real_runner = Path(runtime.workflow.__file__).read_bytes()
+        real_runner = self.REVIEWED_RUNNER
         cache = {}
 
         def blob(ref, path):
@@ -2698,7 +2728,16 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
             self.assertEqual(runtime.C04_RUNNER_EXECUTION_SHA256,
                              runtime.digest(runtime.execution_runner(runtime.blob(runtime.C04_S, runtime.RUNNER))))
         if runtime.C07_RUNNER_EXECUTION_SHA256:
-            self.assertEqual(runtime.C07_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
+            self.assertEqual(runtime.C07_RUNNER_EXECUTION_SHA256,
+                             runtime.digest(runtime.execution_runner(runtime.blob(runtime.C07_S, runtime.RUNNER))))
+        if runtime.C14_RUNNER_EXECUTION_SHA256:
+            self.assertEqual(runtime.C14_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
+        elif runtime.C07_RUNNER_EXECUTION_SHA256:
+            # Until the C14 pin is set (M6) the committed runner is the C14 runner, which no pin names yet. Its admission after the
+            # C07 runner is asserted by test_the_runner_of_the_commit_under_test_is_admitted_after_the_c07_runner; the equality
+            # above takes over once C14_RUNNER_EXECUTION_SHA256 is set.
+            self.assertIn('consumer-c14', runtime.workflow.TARGETS)
+            self.assertNotEqual(runtime.C07_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         elif runtime.C02_RUNNER_EXECUTION_SHA256:
             self.assertEqual(runtime.C02_RUNNER_EXECUTION_SHA256, runtime.digest(runtime.execution_runner(runner)))
         elif runtime.C04_RUNNER_EXECUTION_SHA256:
@@ -2741,6 +2780,7 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
         self.assertEqual(('qualified', []), (result['status'], result['reasons']))
 
     def test_check_rejects_a_validator_that_is_not_the_reviewed_one(self):
+        self.enterContext(runner_at(self.BASE))
         real = (ROOT / runtime.CAMPAIGN_VALIDATOR).read_bytes()
         companion = runtime.blob(self.BASE, runtime.COMPANION_WORKFLOW) + b'# c5_campaign\n'
         cases = {'one byte off the pin': {runtime.CAMPAIGN_VALIDATOR: real + b'#'},
@@ -2765,7 +2805,7 @@ class CampaignValidatorRecoveryTests(unittest.TestCase):
         off = self.VALIDATOR + b'#'
         cases = {
             'validator one byte off the pin': {'validator': off},
-            'runner changed by one line': {'runner': Path(runtime.workflow.__file__).read_bytes() + b'\n#\n'},
+            'runner changed by one line': {'runner': self.REVIEWED_RUNNER + b'\n#\n'},
             'companion workflow mentions the validator': {'companion': lambda text: text + '# c5_campaign\n'},
             'coordinator job mentions the validator': {'coordinator': lambda text: text.replace(
                 '\n  aggregate:\n', '\n    # c5_campaign\n\n  aggregate:\n', 1)},
@@ -4534,10 +4574,12 @@ class ObservedTailLedgerTests(unittest.TestCase):
         cls.head = '64075129a9885956b4ae097f923c2990fd4d3907'
         cls.ledger = runtime.strict_json(runtime.blob(cls.head, runtime.HISTORICAL_QUALIFICATION_PATH))
         cls.prior = runtime.strict_json(runtime.blob(runtime.OBSERVED_TAIL_PRIOR, runtime.HISTORICAL_QUALIFICATION_PATH))
-        cls.shared, cls.targets = runtime.input_maps(cls.head)
-        cls.source = {path: runtime.blob(cls.head, 'src/Parchwell.Verifier/' + path) for path in cls.targets}
-        cls.matrix = runtime.workflow_layout(cls.head, paired=True)
-        cls.changed = runtime.observed_tail_changes(cls.head)
+        # The snapshot predates the C14 target, so its maps are read with the runner of the snapshot.
+        with runner_at(cls.head):
+            cls.shared, cls.targets = runtime.input_maps(cls.head)
+            cls.source = {path: runtime.blob(cls.head, 'src/Parchwell.Verifier/' + path) for path in cls.targets}
+            cls.matrix = runtime.workflow_layout(cls.head, paired=True)
+            cls.changed = runtime.observed_tail_changes(cls.head)
         cls.target = 'Judge/PhaseCandidateCodec.cs'
         cls.retained = 'phase-candidate-codec-p10'
         cls.fresh = 'phase-candidate-codec-p3'
@@ -5143,7 +5185,7 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
             _, actual = runtime.runner_literals(runtime.blob(runtime.C04_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'})
             self.assertEqual(runtime.historical_c04_runner(), actual)
         if runtime.C07_RUNNER_EXECUTION_SHA256:
-            _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
+            _, actual = runtime.runner_literals(runtime.blob(runtime.C07_S, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
             self.assertEqual(runtime.historical_c07_runner(), actual)
         elif runtime.C02_RUNNER_EXECUTION_SHA256:
             _, actual = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)
@@ -5172,7 +5214,9 @@ class ConsumerRunnerTransitionTests(unittest.TestCase):
                     runtime.runner_literals(changed)
 
     def test_consumer_runner_preserves_reviewed_validator_mapping(self):
-        for ref in (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, 'HEAD'):
+        # The committed runner is a reviewed runner of the validator rules once the C14 pin is set (M6), so HEAD joins then.
+        refs = (runtime.CONSUMER_BRIDGE[0], runtime.CONSUMER_S2, runtime.C07_S, *(('HEAD',) if runtime.C14_RUNNER_EXECUTION_SHA256 else ()))
+        for ref in refs:
             with self.subTest(ref=ref):
                 tables, _ = runtime.runner_literals(runtime.blob(ref, runtime.RUNNER), c07=True)
                 inputs, _ = runtime.input_maps(ref, tables['TARGETS'])
@@ -5439,7 +5483,11 @@ class ConsumerTargetBridgeTests(unittest.TestCase):
         for path, changed in variants.items():
             with self.subTest(path=path):
                 self.assertNotEqual(changed, runtime.blob(self.head, path))
-                head = self.changed_head({path: changed})
+                edits = {path: changed}
+                if path == runtime.COMPANION_WORKFLOW:
+                    # The second companion must equal the first except its name and rows (issue 875), so it takes the same edit.
+                    edits[runtime.COMPANION2_WORKFLOW] = runtime.blob(self.head, runtime.COMPANION2_WORKFLOW) + b'# c5_campaign\n'
+                head = self.changed_head(edits)
                 with runner_at(head) if path == runner else contextlib.nullcontext():
                     inputs, _ = runtime.input_maps(head)
                     self.assertEqual(runtime.digest(runtime.blob(head, validator)), inputs[validator])
@@ -7614,17 +7662,17 @@ class SyntheticC07SourceTests(unittest.TestCase):
                     self.assertIsNone(runtime.c07_measurement_layout(source))
 
     def test_the_committed_layout_adds_41_names_to_the_names_at_c02_s(self):
-        """The real runner at HEAD against the real runner at C02_S: names, rows, limit and tables."""
+        """The real runner at C07_S against the real runner at C02_S: names, rows, limit and tables."""
         old, new = (runtime.runner_literals(runtime.blob(ref, runtime.RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[0]
-                    for ref in (runtime.C02_S, 'HEAD'))
+                    for ref in (runtime.C02_S, runtime.C07_S))
         module = runtime.workflow
         before = module.build_parts(old['TARGETS'], old['PRIMARY_CUTS'])
         after = module.build_parts(new['TARGETS'], new['PRIMARY_CUTS'])
         self.assertTrue(set(before) <= set(after) or True)
         old_names = set(runtime.workflow_matrix(runtime.blob(runtime.C02_S, runtime.COMPANION_WORKFLOW))) | set(
             runtime.workflow_matrix(runtime.blob(runtime.C02_S, runtime.WORKFLOW)))
-        new_names = set(runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))) | set(
-            runtime.workflow_matrix(runtime.blob('HEAD', runtime.WORKFLOW)))
+        new_names = set(runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.COMPANION_WORKFLOW))) | set(
+            runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.WORKFLOW)))
         added = new_names - old_names
         self.assertTrue(old_names <= new_names)
         self.assertEqual(41, len(added))
@@ -7632,12 +7680,12 @@ class SyntheticC07SourceTests(unittest.TestCase):
         self.assertEqual({*(f'consumer-judgement-p{n}' for n in range(32, 54)), *(f'consumer-phase-evidence-p{n}' for n in range(24, 41)),
                           'consumer-phase-evidence-p1-c', 'consumer-phase-evidence-p2-c'}, added)
         self.assertEqual(206 + len(added), runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
-        self.assertEqual(len(runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))),
+        self.assertEqual(len(runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.COMPANION_WORKFLOW))),
                          runtime.CAMPAIGN_LIMITS[runtime.COMPANION_WORKFLOW])
         self.assertEqual(178, runtime.CAMPAIGN_LIMITS[runtime.WORKFLOW])
         self.assertEqual((53, 40), (new['TARGETS']['consumer-judgement'][1], new['TARGETS']['consumer-phase-evidence'][1]))
         self.assertTrue(runtime.c07_tables_admitted(
-            old, new, runtime.blob('HEAD', runtime.C04_PHASE_EVIDENCE_PATH), runtime.blob('HEAD', runtime.C02_JUDGEMENT_PATH)))
+            old, new, runtime.blob(runtime.C07_S, runtime.C04_PHASE_EVIDENCE_PATH), runtime.blob(runtime.C07_S, runtime.C02_JUDGEMENT_PATH)))
 
     # V20
     def test_a_missing_receipt_is_rejected(self):
@@ -7707,8 +7755,8 @@ class C07CutAndCohortRuleTests(unittest.TestCase):
         cls.prior = runtime.blob(runtime.C02_S, runtime.RUNNER)
         cls.prior_target = runtime.blob(runtime.C02_S, cls.PE)
         cls.old = runtime.runner_literals(cls.prior, mask_names=masks)[0]
-        cls.target = runtime.blob('HEAD', cls.PE)
-        cls.judgement = runtime.blob('HEAD', cls.JUDGEMENT)
+        cls.target = runtime.blob(runtime.C07_S, cls.PE)
+        cls.judgement = runtime.blob(runtime.C07_S, cls.JUDGEMENT)
         cls.base = c02_with_cohorts(cls.prior, runtime.digest(cls.target), cls.INVENTORY)
 
     # V23 (K3.3)
@@ -7889,9 +7937,9 @@ class C07CutAndCohortRuleTests(unittest.TestCase):
                 runtime.runner_literals(runner)
             self.assertEqual(['7991', '7998', '8003'], list(runtime.runner_literals(runner, c07=True)[0][self.L1]['bootstrap']))
         # The committed runner owns three physical cohorts for -p1 and -p2 and two for -p3, and only while the pins are set.
-        head = runtime.blob('HEAD', runtime.RUNNER)
-        matrix = {**runtime.workflow_matrix(runtime.blob('HEAD', runtime.WORKFLOW)),
-                  **runtime.workflow_matrix(runtime.blob('HEAD', runtime.COMPANION_WORKFLOW))}
+        head = runtime.blob(runtime.C07_S, runtime.RUNNER)
+        matrix = {**runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.WORKFLOW)),
+                  **runtime.workflow_matrix(runtime.blob(runtime.C07_S, runtime.COMPANION_WORKFLOW))}
         declarations = runtime.runner_literals(head, c07=True)[0]
         owners = runtime.committed_physical_owners(declarations, matrix)
         self.assertEqual({f'{o}-{s}' for o in (self.P1, self.P2) for s in 'abc'},
@@ -7910,7 +7958,7 @@ class C07CutAndCohortRuleTests(unittest.TestCase):
                 self.assertIn(f'{self.P1}-b', owners)
 
     def test_the_committed_pins_name_the_committed_cohorts(self):
-        head = runtime.runner_literals(runtime.blob('HEAD', runtime.RUNNER), c07=True)[0]
+        head = runtime.runner_literals(runtime.blob(runtime.C07_S, runtime.RUNNER), c07=True)[0]
         for literal, owner in runtime.C07_COHORT_LITERAL_OWNERS.items():
             low, high = runtime.C07_COHORT_RANGES[owner]
             middle, last = runtime.C07_COHORT_PINS[owner]
@@ -7933,7 +7981,7 @@ class C07RunnerTransitionTests(unittest.TestCase):
     PE = runtime.C04_PHASE_EVIDENCE_PATH
 
     def test_the_runner_of_the_commit_under_test_is_admitted_after_the_c02_runner(self):
-        head = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+        head = runtime.C07_S
         prior, measured = runtime.blob(runtime.C02_S, runtime.RUNNER), runtime.blob(head, runtime.RUNNER)
         masks = {'TARGETS', 'PRIMARY_CUTS'}
         inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks, c07=True)[1])[1][1][2]
@@ -7950,6 +7998,476 @@ class C07RunnerTransitionTests(unittest.TestCase):
             # The runner at C02_S is not its own successor, and a different target admits no transition.
             self.assertFalse(runtime.c07_runner_transition(prior, prior, runtime.blob(runtime.C02_S, self.PE), runtime.blob(runtime.C02_S, self.PE), judgement))
             self.assertFalse(runtime.c07_runner_transition(prior, measured, runtime.blob(runtime.C02_S, self.PE), runtime.blob(runtime.C02_S, self.PE), judgement))
+
+
+class SyntheticC14SourceTests(SyntheticC07SourceTests):
+    """Plan c14-run 3D.7 (K1 to K8) and V7 on synthetic sources.
+
+    The harness is the one of SyntheticC07SourceTests, which this class extends without running its tests again: `c07` is the
+    synthetic C07 source. `c14` changes both consumer targets again, adds the target of C14Judgement.cs with its own TARGETS and
+    PRIMARY_CUTS entries, a second companion workflow whose rows are the added names, the bytes that issue 875 reviewed for the
+    coordinator workflow and the campaign validator, and the Stryker configuration entry, and carries a runner whose three typed
+    cohorts name ConsumerPhaseEvidence.cs at `c14`: the one runner transition K3 admits. The five C14 constants are patched for each
+    test; none of them is set in the committed checker.
+    """
+
+    C14_INVENTORY = 'd' * 64
+    TEXT = b''.join(b'    // c14 line %d\n' % number for number in range(400))
+    PATH = runtime.C14_JUDGEMENT_PATH
+
+    @classmethod
+    def prepare(cls):
+        super().prepare()
+        cls.c14, cls.c14_added = cls.build_c14(cls.c07, b'// c14\n')
+        cls.runner14 = runtime.blob(cls.c14, runtime.RUNNER)
+
+    @classmethod
+    def with_c14_target(cls, runner, spans, key=None):
+        """`runner` with the TARGETS entry of the new target (`spans` spans) and its PRIMARY_CUTS entry of `spans` - 1 line starts."""
+        key = key or runtime.C14_TARGET_KEY
+        starts = utf16_line_starts(cls.TEXT + b'// c14\n')
+        step = len(starts) // spans
+        cuts = tuple(starts[step * (index + 1)] for index in range(spans - 1))
+        text = runner.decode()
+        text, targets = re.subn(r"(\))\}(\nPRIMARY_CUTS = )", lambda match: f"{match.group(1)},\n '{key}': ('{runtime.C14_TARGET_PATH}', {spans})}}{match.group(2)}", text, count=1)
+        text, cut_table = re.subn(r"(\n 'consumer-[a-z0-9-]+': \([0-9, ]*\))\}\n", lambda match: f"{match.group(1)},\n '{key}': {cuts!r}}}\n", text, count=1)
+        assert targets == 1 and cut_table == 1
+        return text.encode()
+
+    @classmethod
+    def pinned(cls, path):
+        """The bytes of `path` that issue 875 reviewed: the working tree's, which the committed pin must name."""
+        data = (ROOT / path).read_bytes()
+        assert runtime.digest(data) == runtime.COMPANION2_SUPPORT_PINS[path][1], path
+        return data
+
+    @classmethod
+    def second_companion(cls, parent, runner, rows=None, name_line=True):
+        """The second companion workflow for the shards that `runner` adds to those at `parent`, in SHARDS order, and the added names.
+
+        `rows` replaces the names the rows list (to build rejected cases); `name_line` False keeps the first companion's name line.
+        """
+        def shards(data, name):
+            path = cls.tmp / name
+            path.write_bytes(data)
+            module = ModuleType('c5_workflow_' + name.removesuffix('.py'))
+            module.__file__ = str(path)
+            exec(compile(data, str(path), 'exec'), module.__dict__)
+            return module.SHARDS
+        old, new = shards(runtime.blob(parent, runtime.RUNNER), 'layout_old.py'), shards(runner, 'layout_new.py')
+        added = [name for name in new if name not in old]
+        text = runtime.blob(parent, runtime.COMPANION_WORKFLOW).decode()
+        start = text.index('        include:\n') + len('        include:\n')
+        end = text.index('    env:\n', start)
+        listed = added if rows is None else rows(added, new)
+        body = ''.join(f'          - shard: {name}\n            target: {new[name]}\n' for name in listed)
+        second = text[:start] + body + text[end:]
+        if name_line:
+            second = second.replace('name: C5 verifier mutation companion\n', 'name: C5 verifier mutation companion 2\n', 1)
+        return second.encode(), added
+
+    @classmethod
+    def build_c14(cls, parent, suffix, spans=3, companion2=None, companion=None, runtime_change=None, runner_change=None, config_change=None,
+                  support=True, rows=None, name_line=True, **changes):
+        """A synthetic C14 source with a new target of `spans` spans (spans + 1 shard names, with the crossing shard).
+
+        The added names are the rows of the second companion workflow; the first companion, the campaign limits, the coordinator
+        workflow and the validator keep their C07_S bytes except that `support` replaces the two last by the bytes of issue 875.
+        `rows` and `name_line` shape the second companion; `companion2`, `companion`, `runtime_change`, `runner_change` and
+        `config_change` rewrite the second companion, the first companion, the runtime, the runner and the Stryker configuration
+        afterwards, to build the rejected cases. Returns (source, added names).
+        """
+        suffixed = {path: runtime.blob(parent, path) + suffix for path in cls.sources.values()}
+        suffixed[cls.PATH] = cls.TEXT + suffix
+        target = suffixed[cls.sources['Judge/ConsumerPhaseEvidence.cs']]
+        runner = c02_with_cohorts(runtime.blob(parent, runtime.RUNNER), runtime.digest(target), cls.C14_INVENTORY)
+        runner = cls.with_c14_target(runner, spans)
+        if runner_change:
+            runner = runner_change(runner)
+        second, added = cls.second_companion(parent, runner, rows, name_line)
+        configuration = json.loads(runtime.blob(parent, runtime.CONFIG_PATH))
+        configuration['stryker-config']['mutate'].append(runtime.C14_TARGET_PATH)
+        edits = {runtime.COMPANION2_WORKFLOW: second, runtime.CONFIG_PATH: (json.dumps(configuration, indent=2) + '\n').encode()}
+        if support:
+            edits.update({path: cls.pinned(path) for path in (runtime.WORKFLOW, runtime.CAMPAIGN_VALIDATOR)})
+        for path_, change in ((runtime.COMPANION2_WORKFLOW, companion2), (runtime.COMPANION_WORKFLOW, companion),
+                              (runtime.RUNTIME, runtime_change), (runtime.CONFIG_PATH, config_change)):
+            if change:
+                edits[path_] = change(edits[path_] if path_ in edits else runtime.blob(parent, path_))
+        return cls.commit(parent, {**suffixed, runtime.RUNNER: runner, **edits, **changes}), added
+
+    @contextlib.contextmanager
+    def running(self, source=None, constants=True, head=None, follow=False):
+        """The checker at `head` (default `source`), with C07_S the synthetic C07 source and C14_S `source`.
+
+        With `follow` the C14 runner pin is that of `source`'s runner, not of `self.c14`'s.
+        """
+        source = source or self.c14
+        with SyntheticC07SourceTests.running(self, self.c07, True, head or source) as stack:
+            R = runtime
+            stack.enter_context(mock.patch.object(R, 'C14_S', source))
+            names = ('C14_RECEIPTS', 'C14_PROVIDER_INVENTORY_SHA256', 'C14_RUNNER_EXECUTION_SHA256', 'C14_COHORT_INVENTORY_SHA256')
+            if constants:
+                stack.enter_context(mock.patch.object(R, 'C14_RECEIPTS', {}))
+                stack.enter_context(mock.patch.object(R, 'C14_PROVIDER_INVENTORY_SHA256', '0' * 64))
+                stack.enter_context(mock.patch.object(R, 'C14_RUNNER_EXECUTION_SHA256', R.digest(R.execution_runner(
+                    R.blob(source, R.RUNNER) if follow else self.runner14))))
+                stack.enter_context(mock.patch.object(R, 'C14_COHORT_INVENTORY_SHA256', self.C14_INVENTORY))
+            else:
+                for name in names:
+                    stack.enter_context(mock.patch.object(R, name, None))
+            for function in (R.c14_measurement_layout, R.historical_c14_runner, R.consumer_sizing_descriptors, R.c14_companion2_digest):
+                function.cache_clear()
+            yield stack
+        for function in (runtime.c14_measurement_layout, runtime.historical_c14_runner, runtime.consumer_sizing_descriptors, runtime.c14_companion2_digest):
+            function.cache_clear()
+
+    # K1, K8, V7: with any of the five constants unset the rule never applies and the committed checker keeps today's result
+    def test_with_the_constants_unset_the_rule_never_applies(self):
+        with self.running(constants=False):
+            self.assertFalse(runtime.c14_active())
+            self.assertFalse(runtime.c14_descends(self.c14))
+            self.assertFalse(runtime.c14_runner_admitted())
+            self.assertIsNone(runtime.c14_measurement_layout(self.c14))
+            self.assertTrue(runtime.c07_descends(self.c14))
+        for name in ('C14_S', 'C14_RECEIPTS', 'C14_PROVIDER_INVENTORY_SHA256', 'C14_RUNNER_EXECUTION_SHA256', 'C14_COHORT_INVENTORY_SHA256'):
+            with self.subTest(unset=name), self.running():
+                with mock.patch.object(runtime, name, None):
+                    self.assertFalse(runtime.c14_active())
+                    self.assertFalse(runtime.c14_descends(self.c14))
+
+    def test_the_committed_checker_sets_the_five_constants_together_or_not_at_all(self):
+        names = ('C14_S', 'C14_RECEIPTS', 'C14_PROVIDER_INVENTORY_SHA256', 'C14_RUNNER_EXECUTION_SHA256', 'C14_COHORT_INVENTORY_SHA256')
+        values = [getattr(runtime, name) for name in names]
+        self.assertTrue(all(value is None for value in values) or all(value is not None for value in values))
+        self.assertEqual(runtime.c14_active(), values[0] is not None)
+
+    # K2: a head that descends from C07_S but not from C14_S keeps the C07 rule
+    def test_a_c07_head_keeps_the_c07_rule(self):
+        with self.running():
+            self.assertTrue(runtime.c14_descends(self.c14))
+            self.assertTrue(runtime.c14_descends(self.commit(self.c14, {})))
+            self.assertTrue(runtime.c07_descends(self.c14))
+            self.assertFalse(runtime.c14_descends(self.c07))
+            self.assertFalse(runtime.c14_descends(self.commit(self.c07, {})))
+            self.assertIsNone(runtime.c14_measurement_layout(self.c07))
+            self.assertFalse(runtime.c14_descends('not a commit'))
+
+    # K3, V7: the one runner transition
+    def test_runner_transition_admits_the_runner_at_c14_and_nothing_else(self):
+        old = self.runner07
+        target07, target14 = runtime.blob(self.c07, self.PE), runtime.blob(self.c14, self.PE)
+        judgement, c14_text = runtime.blob(self.c14, runtime.C02_JUDGEMENT_PATH), runtime.blob(self.c14, self.PATH)
+        with self.running():
+            transition = lambda measured, prior_target=target07, measured_target=target14, c14_target=c14_text: runtime.c14_runner_transition(
+                old, measured, prior_target, measured_target, judgement, c14_target)
+            self.assertTrue(transition(self.runner14))
+            self.assertTrue(runtime.c14_runner_admitted())
+            # The runner at C07_S is not its own successor, and the new target's text must be given.
+            self.assertFalse(transition(old))
+            self.assertFalse(transition(self.runner14, c14_target=None))
+            # The values name the target at C14_S and the prior values the target at C07_S.
+            self.assertFalse(transition(self.runner14, measured_target=target07))
+            self.assertFalse(transition(self.runner14, prior_target=target14))
+            # A runner that adds a key other than consumer-c14 is rejected.
+            other = self.with_c14_target(c02_with_cohorts(self.runner07, runtime.digest(target14), self.C14_INVENTORY), 3, key='consumer-c15')
+            with mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(other))):
+                self.assertFalse(transition(other))
+            # A runner that adds a second new key is rejected.
+            twice = self.with_c14_target(self.runner14, 3, key='consumer-c15')
+            with mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(twice))):
+                self.assertFalse(transition(twice))
+            # A runner without the new key is rejected.
+            same = c02_with_cohorts(self.runner07, runtime.digest(target14), self.C14_INVENTORY)
+            with mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(same))):
+                self.assertFalse(transition(same))
+            # A cohort source_sha256 that is not the target's hash at C14_S, or an inventory that is not the pinned one, is rejected.
+            for wrong in (c02_with_cohorts(self.runner14, '0' * 64, self.C14_INVENTORY), c02_with_cohorts(self.runner14, runtime.digest(target14), 'e' * 64)):
+                with mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(wrong))):
+                    self.assertFalse(transition(wrong))
+
+    # V7: a changed cohort loop is rejected (the loops are those at C07_S, K3.2)
+    def test_a_changed_cohort_loop_is_rejected(self):
+        target07, target14 = runtime.blob(self.c07, self.PE), runtime.blob(self.c14, self.PE)
+        judgement, c14_text = runtime.blob(self.c14, runtime.C02_JUDGEMENT_PATH), runtime.blob(self.c14, self.PATH)
+        low, middle = runtime.C07_COHORT_RANGES['consumer-phase-evidence-p1'][0], runtime.C07_COHORT_PINS['consumer-phase-evidence-p1'][0]
+        loop = f'range({low}, {middle})'
+        text = self.runner14.decode()
+        self.assertEqual(1, text.count(loop))
+        changed = text.replace(loop, f'range({low}, {middle + 1})').encode()
+        with self.running():
+            with mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(changed))):
+                self.assertFalse(runtime.c14_runner_transition(self.runner07, changed, target07, target14, judgement, c14_text))
+
+    def test_a_table_entry_outside_the_new_key_and_the_two_targets_is_rejected(self):
+        target07, target14 = runtime.blob(self.c07, self.PE), runtime.blob(self.c14, self.PE)
+        judgement, c14_text = runtime.blob(self.c14, runtime.C02_JUDGEMENT_PATH), runtime.blob(self.c14, self.PATH)
+        phase = runtime.runner_literals(self.runner14, mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[0]['PRIMARY_CUTS']['phase']
+        text = self.runner14.decode()
+        cut = f"'phase': ({phase[0]},"
+        self.assertEqual(1, text.count(cut))
+        changed = text.replace(cut, f"'phase': ({phase[0] + 1},").encode()
+        with self.running():
+            with mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(changed))):
+                self.assertFalse(runtime.c14_runner_transition(self.runner07, changed, target07, target14, judgement, c14_text))
+
+    # K3.3: the new target's entry
+    def test_the_new_targets_entry_must_be_well_formed(self):
+        target07, target14 = runtime.blob(self.c07, self.PE), runtime.blob(self.c14, self.PE)
+        judgement, c14_text = runtime.blob(self.c14, runtime.C02_JUDGEMENT_PATH), runtime.blob(self.c14, self.PATH)
+        old = runtime.runner_literals(self.runner07, mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[0]
+        new = runtime.runner_literals(self.runner14, mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[0]
+        key = runtime.C14_TARGET_KEY
+        admitted = lambda tables, text=c14_text: runtime.c14_tables_admitted(old, tables, target14, judgement, text)
+        self.assertTrue(admitted(new))
+        starts = utf16_line_starts(c14_text)
+
+        def with_entry(path=None, count=None, cuts=None):
+            tables = {name: dict(value) for name, value in new.items() if name in ('TARGETS', 'PRIMARY_CUTS')}
+            entry = tables['TARGETS'][key]
+            tables['TARGETS'][key] = (path or entry[0], entry[1] if count is None else count)
+            tables['PRIMARY_CUTS'][key] = tables['PRIMARY_CUTS'][key] if cuts is None else cuts
+            return tables
+
+        good = new['PRIMARY_CUTS'][key]
+        cases = {
+            'path': with_entry(path='Judge/ConsumerPhaseEvidence.cs'),
+            'count one': with_entry(count=1, cuts=()),
+            'count float': with_entry(count=2.0, cuts=good[:1]),
+            'cut count differs': with_entry(cuts=good[:-1]),
+            'cuts as a list': with_entry(cuts=list(good)),
+            'cut not an int': with_entry(cuts=(good[0], str(good[1]))),
+            'cuts not increasing': with_entry(cuts=tuple(reversed(good))),
+            'cuts repeat': with_entry(cuts=(good[0], good[0])),
+            'cut inside a line': with_entry(cuts=(good[0] + 1, good[1])),
+            'cut at zero': with_entry(cuts=(0, good[1])),
+            'cut at the end': with_entry(cuts=(good[0], runtime.workflow.utf16_length(runtime.workflow.target_text(c14_text)))),
+        }
+        for name, tables in cases.items():
+            with self.subTest(change=name):
+                self.assertFalse(admitted(tables))
+        self.assertFalse(admitted(new, text=None))
+        self.assertTrue(all(cut in starts for cut in good))
+        # The keys must be the old ones plus the new one, last.
+        reordered = {name: ({k: v for k, v in table.items() if k == key} | {k: v for k, v in table.items() if k != key}) if name in ('TARGETS', 'PRIMARY_CUTS') else table for name, table in new.items()}
+        self.assertFalse(admitted(reordered))
+        missing = {name: ({k: v for k, v in table.items() if k != key} if name in ('TARGETS', 'PRIMARY_CUTS') else table) for name, table in new.items()}
+        self.assertFalse(admitted(missing))
+
+    # K4, V7: the layout
+    def test_the_default_layout_adds_the_new_targets_names_as_second_companion_rows_and_nothing_else(self):
+        self.assertEqual([f'consumer-c14-p{index}' for index in (1, 2, 3)] + ['consumer-c14-crossing'], self.c14_added)
+        changed = {*runtime.C06_TARGET_PATHS, runtime.C14_TARGET_PATH}
+        with self.running():
+            self.assertIsNotNone(runtime.c14_measurement_layout(self.c14))
+            self.assertTrue(runtime.c14_second_companion_admitted(self.c14, set(self.c14_added), changed))
+            self.assertEqual(runtime.campaign_limits_at(self.c07), runtime.campaign_limits_at(self.c14))
+            self.assertEqual(runtime.blob(self.c07, runtime.COMPANION_WORKFLOW), runtime.blob(self.c14, runtime.COMPANION_WORKFLOW))
+            self.assertEqual(self.c14_added, list(runtime.workflow_matrix(runtime.blob(self.c14, runtime.COMPANION2_WORKFLOW))))
+            # A name is a row of the second companion and of no other workflow.
+            for path in (runtime.WORKFLOW, runtime.COMPANION_WORKFLOW):
+                self.assertFalse(set(self.c14_added) & set(runtime.workflow_matrix(runtime.blob(self.c14, path))))
+            # A later head may carry the same bytes and no others (K4).
+            self.assertIsNotNone(runtime.c14_measurement_layout(self.commit(self.c14, {})))
+
+    def test_the_layout_admits_at_most_156_added_names(self):
+        for spans, admitted in ((154, True), (155, True), (156, False)):
+            with self.subTest(spans=spans):
+                source, added = self.build_c14(self.c07, b'// c14\n', spans=spans)
+                self.assertEqual(spans + 1, len(added))
+                with self.running(source, follow=True):
+                    self.assertIs(admitted, runtime.c14_measurement_layout(source) is not None)
+
+    def test_the_layout_rejects_any_other_second_companion_or_change_to_the_first_workflows(self):
+        def drop_last(added, new):
+            return added[:-1]
+
+        def extra_row(added, new):
+            return [*added, 'consumer-judgement-p99'] if 'consumer-judgement-p99' in new else [*added, next(name for name in new if name not in added)]
+
+        def out_of_order(added, new):
+            return [added[1], added[0], *added[2:]]
+
+        def first_row_extra(data):
+            end = data.index(b'    env:\n', data.index(b'        include:\n'))
+            row = b'          - shard: consumer-judgement-p99\n            target: ' + runtime.C02_RECUT_TARGETS['consumer-judgement'].encode() + b'\n'
+            return data[:end] + row + data[end:]
+
+        def limit_plus_one(data):
+            match = re.search(rb'COMPANION_WORKFLOW: (\d+)', data)
+            return data.replace(match.group(0), b'COMPANION_WORKFLOW: ' + str(int(match.group(1)) + 1).encode(), 1)
+
+        def wrong_target(data):
+            first = f'          - shard: {self.c14_added[0]}\n            target: '.encode()
+            start = data.index(first)
+            line = data.index(b'target: ', start) + len(b'target: ')
+            return data[:line] + b'Judge/PhaseJudge.cs' + data[data.index(b'\n', line):]
+
+        cases = {'a missing added name': {'rows': drop_last}, 'an extra row': {'rows': extra_row}, 'rows out of SHARDS order': {'rows': out_of_order},
+                 'the first companion name line': {'name_line': False}, 'a row naming another target': {'companion2': wrong_target},
+                 'a first companion with one added row': {'companion': first_row_extra},
+                 'a campaign limit that is not the one at C07_S': {'runtime_change': limit_plus_one},
+                 'no second companion': {'companion2': lambda data: data[:0]}}
+        for name, arguments in cases.items():
+            with self.subTest(change=name):
+                try:
+                    source, _ = self.build_c14(self.c07, b'// c14\n', **arguments)
+                except (ValueError, AssertionError):
+                    continue
+                with self.running(source, follow=True):
+                    self.assertIsNone(runtime.c14_measurement_layout(source))
+
+    def test_a_missing_second_companion_is_not_a_layout(self):
+        source, _ = self.build_c14(self.c07, b'// c14\n')
+        with self.running(source, follow=True):
+            self.assertIsNotNone(runtime.c14_measurement_layout(source))
+            plain = self.commit(source, {})
+            self.assertIsNotNone(runtime.c14_measurement_layout(plain))
+
+    def test_a_head_may_not_change_the_second_companion_the_coordinator_or_the_validator(self):
+        with self.running():
+            for path, change in ((runtime.COMPANION2_WORKFLOW, lambda data: data.replace(b'timeout-minutes: 300', b'timeout-minutes: 301', 1)),
+                                 (runtime.WORKFLOW, lambda data: data + b'# x\n'), (runtime.CAMPAIGN_VALIDATOR, lambda data: data + b'# x\n'),
+                                 (runtime.COMPANION_WORKFLOW, lambda data: data + b'# x\n')):
+                with self.subTest(path=path):
+                    text = runtime.blob(self.c14, path)
+                    later = self.commit(self.c14, {path: change(text)})
+                    self.assertNotEqual(text, runtime.blob(later, path))
+                    self.assertIsNone(runtime.c14_measurement_layout(later))
+
+    def test_the_support_bytes_are_pre_875_at_c07_s_and_the_reviewed_ones_after(self):
+        with self.running():
+            for path in (runtime.WORKFLOW, runtime.CAMPAIGN_VALIDATOR):
+                with self.subTest(path=path):
+                    pin = runtime.COMPANION2_SUPPORT_PINS[path]
+                    self.assertEqual(pin[0], runtime.digest(runtime.blob(self.c07, path)))
+                    self.assertEqual(pin[1], runtime.digest(runtime.blob(self.c14, path)))
+                    self.assertTrue(runtime.c14_support_bytes_admitted(path, self.c14))
+        # C14_S that keeps the pre-875 bytes carries no support for the second companion.
+        source, _ = self.build_c14(self.c07, b'// c14\n', support=False)
+        with self.running(source, follow=True):
+            self.assertIsNone(runtime.c14_measurement_layout(source))
+            self.assertFalse(runtime.c14_support_bytes_admitted(runtime.WORKFLOW, source))
+        # A C07_S that already carries the reviewed bytes is not the tree this rule admits.
+        reviewed = self.commit(self.c07, {path: self.pinned(path) for path in (runtime.WORKFLOW, runtime.CAMPAIGN_VALIDATOR)})
+        source, _ = self.build_c14(reviewed, b'// c14\n')
+        with self.running(source, follow=True):
+            with mock.patch.object(runtime, 'C07_S', reviewed):
+                runtime.c14_measurement_layout.cache_clear()
+                self.assertIsNone(runtime.c14_measurement_layout(source))
+                self.assertFalse(runtime.c14_support_bytes_admitted(runtime.WORKFLOW, source))
+
+    # 3D.7 K7: the second companion's appearance in a context recorded before C14_S
+    def test_a_timing_context_before_c14_s_links_when_only_the_second_companion_appears(self):
+        owner = 'Judge/PhaseJudge.cs'
+        with self.running():
+            shared, targets = runtime.input_maps(self.c14)
+            appeared = shared[runtime.COMPANION2_WORKFLOW]
+            before = {path: value for path, value in shared.items() if path != runtime.COMPANION2_WORKFLOW}
+
+            def context(measured, changes):
+                return {'shared_inputs': measured, 'target_sources': targets,
+                        'assessments': {'shared_inputs': {path: {'current_sha256': shared.get(path)} for path in changes}, 'target_sources': {}}}
+
+            self.assertEqual(set(), runtime.provenance_errors(context(before, [runtime.COMPANION2_WORKFLOW]), shared, targets, owner, None, self.c14))
+            # One other non-renewable shared input that differs is not admitted by K7.
+            other = {**before, runtime.COMPANION_WORKFLOW: 'f' * 64}
+            self.assertIn('invalid_renewal', runtime.provenance_errors(
+                context(other, [runtime.COMPANION2_WORKFLOW, runtime.COMPANION_WORKFLOW]), shared, targets, owner, None, self.c14))
+            # Another value for the second companion is not the one input_maps computes at C14_S.
+            wrong = {**shared, runtime.COMPANION2_WORKFLOW: 'e' * 64}
+            self.assertIn('invalid_renewal', runtime.provenance_errors(
+                {**context(before, []), 'assessments': {'shared_inputs': {runtime.COMPANION2_WORKFLOW: {'current_sha256': 'e' * 64}}, 'target_sources': {}}},
+                wrong, targets, owner, None, self.c14))
+            self.assertTrue(runtime.c14_companion2_appearance(self.c14, runtime.COMPANION2_WORKFLOW, None, appeared))
+            for args in ((runtime.COMPANION_WORKFLOW, None, appeared), (runtime.COMPANION2_WORKFLOW, 'a' * 64, appeared),
+                         (runtime.COMPANION2_WORKFLOW, None, None), (runtime.COMPANION2_WORKFLOW, None, 'e' * 64)):
+                self.assertFalse(runtime.c14_companion2_appearance(self.c14, *args))
+        # At a head that is not under the C14 rule the appearance is not admitted.
+        with self.running(constants=False):
+            runtime.c14_companion2_digest.cache_clear()
+            self.assertFalse(runtime.c14_companion2_appearance(self.c14, runtime.COMPANION2_WORKFLOW, None, appeared))
+            self.assertIn('invalid_renewal', runtime.provenance_errors(
+                context(before, [runtime.COMPANION2_WORKFLOW]), shared, targets, owner, None, self.c14))
+        runtime.c14_companion2_digest.cache_clear()
+
+    # a head that carries a second companion without being under the C14 rule is not qualified
+    def test_a_second_companion_outside_the_c14_rule_is_not_a_c14_layout(self):
+        with self.running(constants=False):
+            self.assertIsNone(runtime.c14_measurement_layout(self.c14))
+            # The C07 layout check already ends at its runner check for this head, so this line does not isolate the second companion.
+            self.assertIsNone(runtime.c07_measurement_layout(self.c14))
+
+    # 3D.7 K3.3: the mutate list gains exactly the new target
+    def test_the_stryker_configuration_gains_exactly_the_new_target(self):
+        def extra_entry(data):
+            configuration = json.loads(data)
+            configuration['stryker-config']['mutate'].append('Judge/PhaseJudge.cs')
+            return (json.dumps(configuration, indent=2) + '\n').encode()
+
+        def without_entry(data):
+            configuration = json.loads(data)
+            configuration['stryker-config']['mutate'].remove(runtime.C14_TARGET_PATH)
+            return (json.dumps(configuration, indent=2) + '\n').encode()
+
+        for name, change in {'an extra entry': extra_entry, 'no new entry': without_entry}.items():
+            with self.subTest(change=name):
+                source, _ = self.build_c14(self.c07, b'// c14\n', config_change=change)
+                with self.running(source, follow=True):
+                    self.assertIsNone(runtime.c14_measurement_layout(source))
+        with self.running():
+            self.assertIsNotNone(runtime.c14_measurement_layout(self.c14))
+
+    def test_a_shard_outside_the_three_targets_may_not_change(self):
+        outside = 'src/Parchwell.Verifier/Judge/PhaseJudge.cs'
+        parent = self.commit(self.c07, {outside: runtime.blob(self.c07, outside) + b'// x\n'})
+        source, _ = self.build_c14(parent, b'// c14\n')
+        with self.running(source, follow=True):
+            self.assertIsNone(runtime.c14_measurement_layout(source))
+
+    def test_the_receipts_of_a_c14_head_are_those_of_the_extension_and_of_c14(self):
+        with self.running():
+            with mock.patch.object(runtime, 'C14_RECEIPTS', {'consumer-c14-p1': 'a' * 64}):
+                self.assertEqual({'consumer-repeat-extension', 'consumer-c14-p1'}, set(runtime.c14_receipts()))
+        with mock.patch.object(runtime, 'C14_RECEIPTS', None):
+            self.assertEqual({'consumer-repeat-extension'}, set(runtime.c14_receipts()))
+
+
+# The inherited tests of SyntheticC07SourceTests are those of the C07 rule and run in that class.
+for _name in [name for name in dir(SyntheticC07SourceTests) if name.startswith('test')]:
+    if _name not in SyntheticC14SourceTests.__dict__:
+        setattr(SyntheticC14SourceTests, _name, None)
+
+
+class C14RunnerTransitionTests(unittest.TestCase):
+    """Plan c14-run 3D.6 M4: the one reviewed runner transition from the runner at C07_S to the runner of the commit under test (the source commit S).
+
+    The C14 pins are patched to the values of the commit under test, as C07_S is patched in the C07 cases. The case passes
+    only on a commit whose runner carries the three typed cohorts of its own ConsumerPhaseEvidence.cs and the new target's entries,
+    which is the source commit S.
+    """
+
+    PE = runtime.C04_PHASE_EVIDENCE_PATH
+
+    def test_the_runner_of_the_commit_under_test_is_admitted_after_the_c07_runner(self):
+        head = runtime.git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+        prior, measured = runtime.blob(runtime.C07_S, runtime.RUNNER), runtime.blob(head, runtime.RUNNER)
+        masks = {'TARGETS', 'PRIMARY_CUTS'}
+        inventory = runtime.c04_cohort_masked(runtime.runner_literals(measured, mask_names=masks, c07=True)[1])[1][1][2]
+        with (mock.patch.object(runtime, 'C14_S', head),
+              mock.patch.object(runtime, 'C14_RUNNER_EXECUTION_SHA256', runtime.digest(runtime.execution_runner(measured))),
+              mock.patch.object(runtime, 'C14_COHORT_INVENTORY_SHA256', inventory)):
+            judgement = runtime.blob(head, runtime.C02_JUDGEMENT_PATH)
+            c14_text = runtime.blob(head, runtime.C14_JUDGEMENT_PATH)
+            self.assertTrue(runtime.c14_runner_transition(
+                prior, measured, runtime.blob(runtime.C07_S, self.PE), runtime.blob(head, self.PE), judgement, c14_text))
+            self.assertTrue(runtime.c14_runner_admitted())
+            # The cuts of the committed runner cannot be checked without the judgement target and the new target.
+            self.assertFalse(runtime.c14_runner_transition(
+                prior, measured, runtime.blob(runtime.C07_S, self.PE), runtime.blob(head, self.PE)))
+            # The runner at C07_S is not its own successor, and a different target admits no transition.
+            self.assertFalse(runtime.c14_runner_transition(prior, prior, runtime.blob(runtime.C07_S, self.PE), runtime.blob(runtime.C07_S, self.PE), judgement, c14_text))
+            self.assertFalse(runtime.c14_runner_transition(prior, measured, runtime.blob(runtime.C07_S, self.PE), runtime.blob(runtime.C07_S, self.PE), judgement, c14_text))
 
 
 class ConsumerTimingLimitTests(unittest.TestCase):

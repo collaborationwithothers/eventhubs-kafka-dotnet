@@ -12,6 +12,10 @@ internal sealed record ConsumerStopReceipt(string RunId, string ScenarioId, stri
     int RepeatNumber, string Role, string InstanceId, string JobName, string PodUid, string SourceCommit,
     long Rows, int RecordBlobs, long MessagesProcessed, DateTimeOffset StopObservedUtc, string ShutdownMode,
     DateTimeOffset ShutdownStartedUtc, DateTimeOffset ShutdownEndedUtc, string ShutdownOutcome, DateTimeOffset ReceiptWrittenUtc);
+/// <summary>The receipt a C14 C1 subject instance writes in place of the completion receipt after a fatal error ended it (ADR-022 Amendment 2, "Fenced ending").</summary>
+internal sealed record ConsumerFencedReceipt(string RunId, string ScenarioId, string ConfigurationId, string Phase,
+    int RepeatNumber, string Role, string InstanceId, string JobName, string PodUid, string SourceCommit,
+    long Rows, int RecordBlobs, long MessagesProcessed, int ErrorCode, string ErrorReason, DateTimeOffset FatalUtc, DateTimeOffset ReceiptWrittenUtc);
 internal sealed record ConsumerCommitOffset(string Topic, int Partition, long Offset, int ErrorCode = 0);
 internal sealed record ConsumerRow(string Kind, string InstanceId, long RowSequence, DateTimeOffset Time,
     int Partition = 0, long Offset = 0, string? ProducerInstanceId = null, string? AttemptId = null,
@@ -26,6 +30,6 @@ internal sealed record ConsumerDiagnostic(string Reason, string? Member = null, 
     long? RowSequence = null, string? Field = null, string? Detail = null);
 internal sealed record ConsumerMember(string Prefix, ConsumerRegistration? Registration, IReadOnlyList<ConsumerRow> Rows,
     ConsumerCompletion? Completion, int RecordBlobs, bool RegistrationInvalid, bool RecordInvalid,
-    ConsumerStopReceipt? StopReceipt = null);
+    ConsumerStopReceipt? StopReceipt = null, ConsumerFencedReceipt? FencedReceipt = null);
 internal sealed record ConsumerArtifacts(IReadOnlyList<ConsumerMember> Members, int RegistrationCount,
     bool Unavailable, IReadOnlyList<ConsumerDiagnostic> Diagnostics);
