@@ -567,7 +567,7 @@ Repeats and partitions concerned, from [control action 7673338822]({PARTITIONS_U
 
 {t_part}
 
-Hari measured these in Azure Cloud Shell with `double-processed-partitions.sh`, which reads the processed rows of the five C1 consumer record files in the run's archive and groups them by partition and offset; agent sessions did not read Azure (AGENTS.md hard safety rule 3), and this generator does not recompute them. The count of messages with more than one processed row equals `counts.processed_again` of the candidate in all five repeats (reported by the script as `matches_candidate`). The offsets of those messages and which instance processed each were not shared, so neither is stated here. The first instance and the second instance were both assigned partitions at once in every repeat (negative takeover), which is the setting in which a message can be processed by both.
+Hari measured these in Azure Cloud Shell with `double-processed-partitions.sh`, which reads the processed rows of the consumer record files of the five C1 repeats in the run's archive and groups them by partition and offset; agent sessions did not read Azure (AGENTS.md hard safety rule 3), and this generator does not recompute them. The count of messages with more than one processed row equals `counts.processed_again` of the candidate in all five repeats (reported by the script as `matches_candidate`). The offsets of those messages and which instance processed each were not shared, so neither is stated here. The first instance and the second instance were both assigned partitions at once in every repeat (negative takeover), which is the setting in which a message can be processed by both.
 
 ## Producer side, run timestamps and broker connections
 
@@ -620,7 +620,8 @@ C5 mutation run [{MUTATION_RUN}]({REPO}/actions/runs/{MUTATION_RUN}) on `{MUTATI
 ## Sources
 
 - Run [{RUN_NUM}]({RUN_URL}), its artifacts and job logs, as listed above and in the JSON `inputs`.
-- Provenance, not a source of any number: the control session's preliminary reading of the run, [control action 7672916477]({CONTROL_ACTION_URL}). This report recomputes every value from the pinned inputs, and the generator fails if its result differs from that reading.
+- Provenance, not a source of any number: the control session's preliminary reading of the run, [control action 7672916477]({CONTROL_ACTION_URL}). This report recomputes every value from the pinned inputs, except the partitions of the messages processed twice, and the generator fails if its result differs from that reading.
+- The partitions of the messages processed twice: [control action 7673338822]({PARTITIONS_URL}), the result of the script Hari ran in Azure Cloud Shell. They are not recomputed from the pinned inputs.
 - Scenario definition and expected outcome at the run head: [scenarios/C14/scenario.yaml]({REPO}/blob/{HEAD}/scenarios/C14/scenario.yaml) (SHA-256 `{SCENARIO_SHA}`) and [scenarios/C14/expected.yaml]({REPO}/blob/{HEAD}/scenarios/C14/expected.yaml) (SHA-256 `{EXPECTED_SHA}`).
 - The sources listed in `expected.yaml`, of which this report read the Microsoft Learn page, librdkafka v2.16.0 `INTRODUCTION.md` and Confluent.Kafka v2.16.0 `ErrorCode.cs`, as cited above.
 """
