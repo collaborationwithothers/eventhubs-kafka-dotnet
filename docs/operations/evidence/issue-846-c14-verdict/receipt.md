@@ -39,7 +39,7 @@ Run 49081554681 of the C5 mutation coordinator on `main` at `5976ae97117c9cb94ef
 
 ## Sources read for the report
 
-Read on 2026-12-13, with `curl` from `raw.githubusercontent.com` and `learn.microsoft.com`: librdkafka v2.16.0 `INTRODUCTION.md` (SHA-256 `109a00994a9c8eed91564b11af7b95251363dac6e514740563fb4f69b378de31`; lines 1693 to 1694 and 2396 to 2397 are cited), Confluent.Kafka v2.16.0 `ErrorCode.cs` (SHA-256 `99af8c1567302cf14d897c4d00129ba55cf211be7c60c74ec36bd45ea88490b8`; line 773) and the Microsoft Learn page `apache-kafka-configurations` (the troubleshooting row, read as page text).
+Read on 2026-12-13, with `curl` from `raw.githubusercontent.com` and `learn.microsoft.com`: librdkafka v2.16.0 `INTRODUCTION.md` (SHA-256 `109a00994a9c8eed91564b11af7b95251363dac6e514740563fb4f69b378de31`; lines 1693 to 1694 and 2395 to 2397 are cited), Confluent.Kafka v2.16.0 `ErrorCode.cs` (SHA-256 `99af8c1567302cf14d897c4d00129ba55cf211be7c60c74ec36bd45ea88490b8`; line 773) and the Microsoft Learn page `apache-kafka-configurations` (the troubleshooting row, read as page text).
 
 ## Unreachable cases
 

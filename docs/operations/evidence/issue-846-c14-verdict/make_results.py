@@ -316,7 +316,7 @@ def compute(raw):
     # Worker endings: every member container of every repeat exited 0 with no collection gap.
     for c in CONFIGS:
         names = sorted(n for n in pods[c] if "consumer" in n)
-        expect(len(names) == (15 if c == "C0" else 15), "G5", f"{c} consumer Job count {len(names)}")
+        expect(len(names) == 15, "G5", f"{c} consumer Job count {len(names)}")
         for n, (codes, gaps, complete, node) in pods[c].items():
             expect(gaps == [] and complete is True, "G5", f"{c} {n} collection gaps")
             expect(all(code == 0 for code, _ in codes) and codes, "G5", f"{c} {n} exit codes {codes}")
@@ -462,7 +462,7 @@ def render_md(raw, m, again, take):
           "/".join(str(r["consumer"]["partition_events"]["zombie"][k]) for k in ("assigned", "revoked", "lost"))] for r in c0])
     t_c1 = table(
         ["Repeat", "Status", "First instance error code", "First instance fatal (UTC)", "Second instance fenced", "Takeover (us)", "Processed once", "Processed again",
-         "Committed, never processed", "Error rows first/witness/second", "Witness given up (revoked + lost partitions)"],
+         "Committed, never processed", "Error rows first/witness/second", "Witness given up from the second instance's registration (revoked + lost partitions)"],
         [[r["repeat"], r["status"], r["consumer"]["fenced"]["first"]["error_code"], r["consumer"]["fenced"]["first"]["fatal_utc"],
           "no" if r["consumer"]["fenced"]["overlap"] is None else "yes", r["consumer"]["fence_takeover"]["microseconds"],
           r["consumer"]["counts"]["processed_once"], r["consumer"]["counts"]["processed_again"], r["consumer"]["counts"]["committed_never_processed"],
@@ -483,7 +483,7 @@ def render_md(raw, m, again, take):
     w_c0_repeat1 = pe0[0]["witness"]
     md = f"""# C14: a zombie member that shared the group's `group.id` consumed 175 of 600 messages in every repeat and the application never processed them, with no application error; when a second instance joined with the same `group.instance.id`, the existing instance was fenced with error 82 in all five repeats
 
-In run {RUN_NUM} on Event Hubs Premium, a member started by the workflow with the same `group.id` held 10 of the 32 partitions in each of five repeats and consumed 175 of the 600 messages in each, which the application never processed and which caused no application consumer error, so the proposed verdict is `confirmed`. When a second subject instance joined with the same `group.instance.id`, Event Hubs fenced the existing instance with error 82 in all five repeats and the witness gave up no partition (each on its own line), and in those five repeats {again_total} messages in total were processed twice, a finding reported on its own line with no partition recorded. The workload is synthetic, with 4 messages per second for 150 s, and the zombie and the double start are stand-ins made by the workflow.
+In run {RUN_NUM} on Event Hubs Premium, a member started by the workflow with the same `group.id` held 10 of the 32 partitions at the start of each of five repeats and consumed 175 of the 600 messages in each, which the application never processed and which caused no application consumer error, so the proposed verdict is `confirmed`. When a second subject instance joined with the same `group.instance.id`, Event Hubs fenced the existing instance with error 82 in all five repeats and the witness gave up no partition (each on its own line), and in those five repeats {again_total} messages in total were processed twice, a finding reported on its own line with no partition recorded. The workload is synthetic, with 4 messages per second for 150 s, and the zombie and the double start are stand-ins made by the workflow.
 
 Proposed verdict: `confirmed`.
 
@@ -493,7 +493,7 @@ Proposed verdict: `confirmed`.
 
 **What was measured.** In C0 the zombie held 10 partitions at the start of every repeat and consumed 175 messages in each, all from partitions 22 to 31 ({zsum} in all). Each repeat offered 600 messages: 425 were processed once by the application and 175 were consumed by the zombie and never processed. `committed_never_processed` was 0 in every repeat. The subject and witness recorded 0 consumer-error rows in every repeat. In C1 the first instance received error code 82 (a fatal error, `FENCED_INSTANCE_ID`) in all five repeats, and the second instance was never fenced. In the window from the second instance's registration (within the member window) the witness revoked and lost 0 partitions in every repeat; the partition-event table below counts the witness's events over the whole repeat. The first instance had 1 consumer-error row per repeat, which is that fatal error. The time from the first instance's fatal error to the earliest assignment that covered its partitions was negative in all five repeats, from {take_lo} to {take_hi} us.
 
-**What the verdict means and does not mean.** In this setup a zombie that shares the `group.id` took partitions, the messages it consumed were not processed by the application, and no application member saw an error, as Microsoft's troubleshooting row describes. That is a statement about a member the workflow wrote, which consumes and commits without processing; the application code that would make a real zombie is not modelled. The negative takeover time means both subject instances were assigned the same partitions at once. It does not mean both processed them: the evidence for processing is `counts.processed_again`, which was {again_str} in repeats 1 to 5, so {min(again)} to {max(again)} messages per repeat were processed twice. Which instance processed each is not recorded: `processed_again` counts rows per message over all members. Five repeats per configuration are a small sample.
+**What the verdict means and does not mean.** In this setup a zombie that shares the `group.id` took partitions, the messages it consumed were not processed by the application, and no application member saw an error, as Microsoft's troubleshooting row describes. That is a statement about a member the workflow wrote, which consumes and commits without processing; the application code that would make a real zombie is not modelled. The negative takeover time means both subject instances were assigned the same partitions at once. It does not mean both processed them: the evidence for processing is `counts.processed_again`, which was {again_str} in repeats 1 to 5, so {min(again)} to {max(again)} messages per repeat were processed twice. Which instance processed each is not in the candidate: `processed_again` counts rows per message over all members. The per-member rows are in the Azure archive. Five repeats per configuration are a small sample.
 
 ## What was tested
 
@@ -605,7 +605,7 @@ C5 mutation run [{MUTATION_RUN}]({REPO}/actions/runs/{MUTATION_RUN}) on `{MUTATI
 ## Sources
 
 - Run [{RUN_NUM}]({RUN_URL}), its artifacts and job logs, as listed above and in the JSON `inputs`.
-- Control session reading of the run: [control action 7672916477]({CONTROL_ACTION_URL}). It is preliminary; this report recomputes every value from the pinned inputs, and the generator fails if its result differs.
+- Provenance, not a source of any number: the control session's preliminary reading of the run, [control action 7672916477]({CONTROL_ACTION_URL}). This report recomputes every value from the pinned inputs, and the generator fails if its result differs from that reading.
 - Scenario definition and expected outcome at the run head: [scenarios/C14/scenario.yaml]({REPO}/blob/{HEAD}/scenarios/C14/scenario.yaml) (SHA-256 `{SCENARIO_SHA}`) and [scenarios/C14/expected.yaml]({REPO}/blob/{HEAD}/scenarios/C14/expected.yaml) (SHA-256 `{EXPECTED_SHA}`).
 - The sources listed in `expected.yaml`, of which this report read the Microsoft Learn page, librdkafka v2.16.0 `INTRODUCTION.md` and Confluent.Kafka v2.16.0 `ErrorCode.cs`, as cited above.
 """
