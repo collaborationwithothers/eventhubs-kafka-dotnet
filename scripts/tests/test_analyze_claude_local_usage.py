@@ -434,12 +434,23 @@ class AnalyzerTests(unittest.TestCase):
                  "context null": lambda: {**api("m1"), "context": None},
                  "no context key": no_context_key,
                  "attributes not an object": lambda: api("m1", context={"otel": {"resource": {"attributes": []}}}),
-                 "service name not a string": lambda: api("m1", context=resource(7))}
+                 "service name not a string": lambda: api("m1", context=resource(7)),
+                 "no service name key": lambda: api("m1", context={"otel": {"resource": {"attributes": {}}}}),
+                 "otel not an object": lambda: api("m1", context={"otel": "x"}),
+                 "resource not an object": lambda: api("m1", context={"otel": {"resource": None}})}
         for label, make in cases.items():
             with self.subTest(label):
                 packet = self.invoke(5, [page(self.base_rows() + [api("m0"), make()])])
                 self.assertIsNone(packet["surface"])
                 self.assertEqual({"status": "failed", "missing": ["resource:service.name"]}, packet["field_check"])
+
+    def test_mixed_and_unknown_surface(self):
+        rows = self.base_rows() + [api("m0"), api("m1", context=resource("claude-code")),
+                                   api("m2", context=resource("other-service"))]
+        packet = self.invoke(5, [page(rows)])
+        self.assertIsNone(packet["surface"])
+        self.assertEqual({"status": "failed", "missing": ["resource:service.name", "resource:service.name:mixed"]},
+                         packet["field_check"])
 
     def test_route_value_ignored(self):
         rows = self.base_rows() + [api("m0", tokens=(10, 20, 30, 40)), api("m1", tokens=(10, 20, 30, 40))]
