@@ -2,9 +2,22 @@
 
 Issue: [#912](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/912), child of [#911](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911), split entry 1. Plan name: `k-batch-docs`. This is the contract-grade plan for an ordered set of three pull requests under docs/agents/factory.md "Item lifecycle" step 3 ("Split by scope"): `k01-trace-inventory`, `adr022-amendment-3` and `k03-producer-adr`.
 
-Revision 1. Base: `main` at a808d5fdb06533b93767627b0f5cf7da6c8d7db6. Line numbers below are on that commit.
+Revision 2. Base: `main` at a808d5fdb06533b93767627b0f5cf7da6c8d7db6. Line numbers below are on that commit.
 
 The three pull requests write the design documents the Kubernetes worker batch needs before any harness work: K01's retype to traced with its write-up and the section 12 notes for K01 to K04; ADR-022 amendment 3 for K02, K03-consumer and K04; and a new ADR-024 for K03's producer subject, which K03-producer, K03-heap and K03-gcmode run on, with the ADR-019 and ADR-020 references each needs. They change only prose, pinned literally in section 3. The issue body makes the ADR text and every protocol sequence, failure name, invalid-run condition and verdict rule Hari's to decide; the decisions settle only part of them, so the literal text carries a recommended answer for each open point, each point is listed in section 11, and the plan is not approvable until Hari answers.
+
+## Changes since revision 1
+
+Revision 1 is at commit f029ddfda37aeaa5a14f5420413949b66f662418. Its [plan check](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/912#issuecomment-7681229233) reported eight blocking findings. This revision answers each; findings 1 and 4 add open questions, and the fixes to findings 2, 3, 4, 6 and 7 change pinned text, so this revision needs a fresh check.
+- Finding 1: question 2 now also names the "tested" sentences of the K02 and K04 notes.
+- Finding 2: pull request 3 writes ADR-024's exceptions where the rules live: ADR-019 line 22, ADR-020 lines 24, 25 and 27, and ADR-013 line 19 (3.3.5 to 3.3.9). ADR-019's check 2 is kept: the producer journals its statistics reports, so the broker count can be published. Question 27.
+- Finding 3: Amendment 3's K04 fidelity covers the subject's `broker.address.ttl` only; the witness keeps the baseline. Question 26.
+- Finding 4: the producer also handles `OutOfMemoryException` from other threads through `AppDomain.UnhandledException`, and ADR-024 states the cases it cannot catch as a consequence (new source S71). Questions 25 and 28.
+- Finding 5: section 5 and question 23 name the new Data Sender grant as a widening of the `loadgen` identity's scope.
+- Finding 6: section 10 (e) names each rule's inputs. DNS attribution takes pod IPs from the workflow's pod JSON, not from the members, and compares no times across clocks; the `after_warmup` condition compares no journal time with a workflow time.
+- Finding 7: ADR-024 cites `infra/cluster/aks.tf` line 30 for Cilium, describes the policy as an egress allow list that excepts the Event Hubs private endpoint and allows DNS by selector, and Amendment 3 cites the worker for the CPU-free wait.
+- Finding 8: section 7 records the reads made for the three live facts.
+- Non-blocking: the reading list adds the omitted files.
 
 ## 1. Goal and authority
 
@@ -54,11 +67,12 @@ Pull request 2, `adr022-amendment-3`, predecessor pull request 1 merged. Files i
 Pull request 3, `k03-producer-adr`, predecessor pull request 2 merged. Files it may change:
 - `docs/adr/ADR-024.md`: new file.
 - `docs/adr/ADR-003.md`: line 13 (the `loadgen` Data Sender grant).
-- `docs/adr/ADR-019.md`: lines 24 and 36.
-- `docs/adr/ADR-020.md`: lines 19 and 20.
+- `docs/adr/ADR-013.md`: line 19.
+- `docs/adr/ADR-019.md`: lines 22, 24 and 36.
+- `docs/adr/ADR-020.md`: lines 19, 20, 24, 25 and 27.
 - `docs/blueprint.md`: the ADR index in section 4 (after line 269), one approval record after pull request 2's, and sources S66 to S70 after the last sources row.
 
-Must not change, in every pull request: any other line of those files; every other file under `docs/`, including `docs/adr/ADR-003.md` in pull requests 1 and 2, `docs/adr/ADR-012.md`, `docs/adr/ADR-013.md`, `docs/adr/ADR-017.md`, `docs/adr/ADR-021.md` and `docs/research/`; `README.md` (K01's row stays "Unpublished." until a verdict pull request publishes a result, as C15's did); `AGENTS.md`, `CLAUDE.md`; `src/`, `tests/`, `scenarios/`, `results/`, `infra/`, `charts/`, `scripts/`, `.github/`, `items/`. No inventory row other than K01's changes, and the totals lines stay as they are: a T to D retype keeps an item in "Tested or traced with effort".
+Must not change, in every pull request: any other line of those files; every other file under `docs/`, including `docs/adr/ADR-003.md` and `docs/adr/ADR-013.md` in pull requests 1 and 2, `docs/adr/ADR-012.md`, `docs/adr/ADR-017.md`, `docs/adr/ADR-021.md` and `docs/research/`; `README.md` (K01's row stays "Unpublished." until a verdict pull request publishes a result, as C15's did); `AGENTS.md`, `CLAUDE.md`; `src/`, `tests/`, `scenarios/`, `results/`, `infra/`, `charts/`, `scripts/`, `.github/`, `items/`. No inventory row other than K01's changes, and the totals lines stay as they are: a T to D retype keeps an item in "Tested or traced with effort".
 
 Protected: `/docs/` is in `.github/CODEOWNERS` line 5, so Hari merges every pull request (AGENTS.md GOVERNANCE "Merge rule").
 
@@ -201,7 +215,7 @@ Append, after one empty line:
 ```
 **Amendment 3: K02, K03-consumer and K04.** Under [#911 decisions 7680251244](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680251244), [7680406943](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680406943) and [7680537128](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680537128), adopted on #912 by [decision 7680688569](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/912#issuecomment-7680688569), and the #912 decisions that approve the k-batch-docs plan. For repeats of K02, of K03's consumer dispatch (K03-consumer) and of K04, the decision above and "Amendment 1: C18, C06 and C04" apply with the changes below; where they differ, these bullets win for those items. "Amendment 2: C02, C07 and C14" does not apply to them. C03, C10, C01, C18, C06, C04, C02, C07 and C14 are unchanged. K03's producer, heap and GC mode dispatches run on K03's producer subject, not under this ADR.
 
-*Context.* K02 asks whether a consumer whose CPU demand exceeds its CPU limit misses heartbeats and loses its partitions with no error, and whether `Environment.ProcessorCount` follows the limit. K03-consumer asks whether a consumer with a backlog and slow processing is killed for memory before any client error, and how much of its memory is outside the GC heap. K04 asks how many DNS queries one resolution of the Event Hubs name costs under `ndots:5`, and whether a reconnect resolves the name again, with `broker.address.ttl` at 1000 and at 0. The decision and its amendments rule out four things these need: every member has the chart's fixed CPU and memory limits; processing is a wait that uses no CPU; a member that ends without its completion receipt makes its repeat invalid, so a subject the kernel kills for memory has no valid repeat; and no evidence records DNS queries.
+*Context.* K02 asks whether a consumer whose CPU demand exceeds its CPU limit misses heartbeats and loses its partitions with no error, and whether `Environment.ProcessorCount` follows the limit. K03-consumer asks whether a consumer with a backlog and slow processing is killed for memory before any client error, and how much of its memory is outside the GC heap. K04 asks how many DNS queries one resolution of the Event Hubs name costs under `ndots:5`, and whether a reconnect resolves the name again, with `broker.address.ttl` at 1000 and at 0. The decision, its amendments and the worker that implements them rule out four things these need: every member has the chart's fixed CPU and memory limits; processing is a wait that uses no CPU (`ConsumerProcessingWorker.cs`, `Task.Delay`); a member that ends without its completion receipt makes its repeat invalid, so a subject the kernel kills for memory has no valid repeat; and no evidence records DNS queries.
 
 Kubernetes enforces a `cpu` limit by CPU throttling, and a `memory` limit with out of memory (OOM) kills that "only happen when the kernel detects memory pressure"; the `OOMKilled` reason "shows that the container tried to use more memory than its limit" (Fact: S59). On Linux, `Environment.ProcessorCount` returns the minimum of the logical processors, the affinity count and, with "a CPU utilization limit, the CPU utilization limit rounded up to the next whole number", fixed at runtime startup (Fact: S60); that a Kubernetes CPU limit is such a limit is inference. The cgroup v2 file `cpu.stat` reports `nr_periods`, `nr_throttled` and `throttled_usec`, `memory.current` reports the memory the cgroup uses, and `memory.events` counts `oom_kill` (Fact: S61). In a container with a memory limit and no setting, the GC heap hard limit is the larger of 20 MB and 75% of the container limit (Fact: S62). The consumer's `queued.max.messages.kbytes` defaults to 65536 and "applies to the single consumer queue, regardless of the number of partitions" (Fact: S6). Kubernetes gives a pod `options ndots:5` in its `resolv.conf` (Fact: S63), and AKS documents DNS query logging through a `coredns-custom` ConfigMap in `kube-system` with the `log` plugin, followed by a rolling restart of the `coredns` deployment (Fact: S64). The `log` plugin writes the client's IP address in each entry of its default format (Fact: S65). `broker.address.ttl`, range 0 to 86400000, default 1000, sets "How long to cache the broker address resolving results (milliseconds)" (Fact: S6). No source read states when librdkafka resolves a broker name again on reconnect, and no primary source links CPU throttling to librdkafka heartbeats ([research catalogue](../research/kubernetes-kafka-clients.md), "Not found in a primary source").
 
@@ -216,14 +230,14 @@ Kubernetes enforces a `cpu` limit by CPU throttling, and a `memory` limit with o
 - Resource rows. In K02 and K03-consumer each member appends a resource row at the interval its item plan fixes, with its instance ID, row sequence number and time. In K02 the row holds `nr_periods`, `nr_throttled` and `throttled_usec` from its cgroup's `cpu.stat`. In K03-consumer it holds its cgroup's `memory.current` and the GC's heap size. In K02 the registration marker also records `Environment.ProcessorCount` and the thread pool's minimum and maximum worker threads. In K03-consumer it also records whether server GC is on and the GC's total available memory. Resource rows decide no validity on their own; each item plan's decision rules say how they are judged.
 - Load. K03-consumer's item plan sets the load and processing delay that build a backlog on the subject's partitions.
 - OOM ending. In K03-consumer, a subject whose container the workflow's pod evidence shows terminated with reason `OOMKilled` ends with an OOM ending. It has no completion receipt; its rows up to the kill are evidence, and the pod evidence stands where ADR-020 reads a completion receipt for worker success. The witness takes over its partitions as after C01's kill. The workflow confirms the subject's process has terminated before the verifier reads group offsets, as "Stop and observation boundary" sets.
-- DNS evidence. In K04 the workflow turns on CoreDNS query logging before the first member of the job starts: it applies a `coredns-custom` ConfigMap in `kube-system` whose override holds `log`, restarts the `coredns` deployment and confirms the restart has completed. It collects every CoreDNS pod's log for the job, and once the job ends, whether it passed or failed, it deletes the ConfigMap and restarts the `coredns` deployment again ([#911 decision 7680251244](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680251244), point 6). Each member's registration marker records its pod IP address. The verifier counts a query for a member when the query's client address is that member's pod IP and its time falls in the member's window.
+- DNS evidence. In K04 the workflow turns on CoreDNS query logging before the first member of the job starts: it applies a `coredns-custom` ConfigMap in `kube-system` whose override holds `log`, restarts the `coredns` deployment and confirms the restart has completed. It collects every CoreDNS pod's log for the job, and once the job ends, whether it passed or failed, it deletes the ConfigMap and restarts the `coredns` deployment again ([#911 decision 7680251244](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680251244), point 6). The workflow collects each member's pod IP address from its pod JSON. The verifier counts a query for a member when the query's client address in the CoreDNS log is that member's pod IP; it compares no CoreDNS log time with a member's own times.
 - Reconnects. K04 counts a reconnect when a member's librdkafka statistics show the `disconnects` counter of a broker rising. K04's item plan names what causes each reconnect. A cause that needs a signal, a process launch or another workflow action not in ADR-020 needs a further amendment.
-- Configuration fidelity. In K02 and K03-consumer the subject's limits must match the configuration's and the chart's, and the witness's the chart's. In K04 each member's effective `broker.address.ttl` must match the configuration's. Otherwise Amendment 1's "Configuration fidelity" applies.
+- Configuration fidelity. In K02 and K03-consumer the subject's limits must match the configuration's and the chart's, and the witness's the chart's. In K04 the subject's effective settings include `broker.address.ttl`, which must match the configuration's; the witness keeps the baseline 1000. Otherwise Amendment 1's "Configuration fidelity" applies.
 - Invalid run. These conditions add to Amendment 1's conditions for these items, except that in K03-consumer the OOM ending replaces "with neither configured, a subject instance ... ended without its completion receipt" for a subject that ended with it:
   - a member's limits recorded at start do not match "Configuration fidelity";
   - in K03-consumer, the subject ended without its completion receipt and its pod evidence does not show reason `OOMKilled`; or the witness's pod evidence shows `OOMKilled`;
   - any member's pod evidence shows the pod was evicted from its node;
-  - in K04, the workflow did not confirm that query logging was on before the first member started, a CoreDNS pod's log for the job is missing, or a member's registration marker has no pod IP address.
+  - in K04, the workflow did not confirm that query logging was on before the first member started, a CoreDNS pod's log for the job is missing, a member's pod JSON has no pod IP address, or two members of the job held the same pod IP address.
 
 *Consequences.*
 - K02's heartbeat hypothesis has no documented expectation: no primary source links CPU throttling to librdkafka heartbeats. The result reports what happened at two limits, under a synthetic CPU-bound load.
@@ -305,7 +319,7 @@ Source IDs, failure modes (`FM-` IDs), inventory IDs and section numbers in this
 
 **Context.** Three of K03's four dispatches ask about a producer. K03-producer asks whether a producer whose delivery to Event Hubs is stalled is killed for memory before `Produce` raises `Local_QueueFull` (catalogue row K-16). K03-heap and K03-gcmode ask, at K03-producer's lower memory limit, whether a lower GC heap hard limit percent, or server GC against workstation GC, changes that outcome (K-18, K-19). They run on the producer subject, in that order after K03-producer ([#911 decision 7680537128](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680537128), point 1). The load generator cannot be that producer: it keeps its ledger in a local file until the end of the run (ADR-012), so a load generator killed for memory loses its evidence. ADR-021's B10 parent and child keep evidence after the child's death, but only for B10, and both run in one container.
 
-The kubelet's `singleProcessOOMKill`, "if true, will prevent the `memory.oom.group` flag from being set for container cgroups in cgroups v2", and on cgroup v2 Linux its default is false (Fact: S66); that the kubelet then sets the flag is inference. With the flag set, the kernel kills all tasks of the cgroup "together or not at all" (Fact: S61). AKS made cgroup v2 the default from Kubernetes 1.25 (Fact: S67); that our nodes run cgroup v2 is inference. The producer queue holds at most `queue.buffering.max.kbytes`, default 1048576, of messages, and `message.timeout.ms`, default 300000, "limits the time a produced message waits for successful delivery" (Fact: S6); librdkafka's statistics report the current number and total size of messages in the producer queues (`msg_cnt`, `msg_size`; Fact: S68). Whether a change of NetworkPolicy affects an existing connection is "implementation defined" (Fact: S69). On AKS, Cilium enforces network policies, and a NetworkPolicy `ipBlock` cannot select pod or node IP addresses (Fact: S70). `DOTNET_GCHeapHardLimitPercent` sets the heap hard limit as a percent, 75% by default in a container with a memory limit, and `DOTNET_gcServer` selects workstation (0) or server (1) GC (Fact: S62). DATAS is enabled by default from .NET 9 (Fact: S62).
+The kubelet's `singleProcessOOMKill`, "if true, will prevent the `memory.oom.group` flag from being set for container cgroups in cgroups v2", and on cgroup v2 Linux its default is false (Fact: S66); that the kubelet then sets the flag is inference. With the flag set, the kernel kills all tasks of the cgroup "together or not at all" (Fact: S61). AKS made cgroup v2 the default from Kubernetes 1.25 (Fact: S67). B10's parent reads the cgroup v2 file `memory.events.local` and fails eligibility without it (ADR-021 rule 9), and four repeats of B10's run 43689822806 on the `loadgen` pool, on 2026-11-15, were eligible ([B10 result](../../results/B10/2026-11-15.md)); that the `loadgen` pool runs cgroup v2 is inference from those two facts. The producer queue holds at most `queue.buffering.max.kbytes`, default 1048576, of messages, and `message.timeout.ms`, default 300000, "limits the time a produced message waits for successful delivery" (Fact: S6); librdkafka's statistics report the current number and total size of messages in the producer queues (`msg_cnt`, `msg_size`; Fact: S68). Whether a change of NetworkPolicy affects an existing connection is "implementation defined" (Fact: S69). On AKS with Azure CNI Powered by Cilium, Cilium enforces network policies, and a NetworkPolicy `ipBlock` cannot select pod or node IP addresses (Fact: S70). This repository's cluster uses Cilium for its data plane and network policy (`infra/cluster/aks.tf` line 30). `DOTNET_GCHeapHardLimitPercent` sets the heap hard limit as a percent, 75% by default in a container with a memory limit, and `DOTNET_gcServer` selects workstation (0) or server (1) GC (Fact: S62). DATAS is enabled by default from .NET 9 (Fact: S62).
 
 **Options considered.**
 1. Amend ADR-021 to widen B10's parent and child to K03. Parent and child share one container, so a group OOM kill takes the parent with the child (inference from S61 and S66).
@@ -317,9 +331,9 @@ The kubelet's `singleProcessOOMKill`, "if true, will prevent the `memory.oom.gro
 - Pod. Each repeat runs one Job, with `backoffLimit: 0` and `restartPolicy: Never` (ADR-017), whose pod has two containers, `producer` and `publisher`, a shared `emptyDir` volume and `shareProcessNamespace: true`. The `producer` container has the configuration's memory limit and a CPU limit of 2 cores, above one core so that server GC is available (catalogue row K-19). The `publisher` container has fixed CPU and memory limits from the chart that every configuration shares. The pod runs on the `loadgen` node pool, under the `loadgen` workload identity, so both containers run as `loadgen`.
 - Topic and roles. The producer sends only to a dedicated topic that the ephemeral layer creates for these dispatches, so no message of these dispatches reaches `document-events` (decision 7680537128, point 2). ADR-003 gives `loadgen` Azure Event Hubs Data Sender on that topic. The publisher writes to the `ledger` container under the repeat's prefix, with the Storage Blob Data Contributor role that `loadgen` holds there (ADR-012); the verifier's and the workflow's existing Storage Blob Data Reader roles on `ledger` let them read it. No other role changes.
 - Producer. The producer subject is a .NET worker of this repository. It runs the baseline producer settings and those the configuration names, and the configuration's GC environment variables: in K03-heap `DOTNET_GCHeapHardLimitPercent`, in K03-gcmode `DOTNET_gcServer`. In K03-heap and K03-gcmode the memory limit is K03-producer's lower limit. It produces a synthetic payload of the size its item plan fixes, at the rate the plan fixes, to round-robin partitions, and keeps calling `Produce` on schedule whatever earlier calls returned, until the window ends.
-- Journal. The producer journals on the shared volume under ADR-021 protocol rule 3's discipline: the producing thread appends `prepared` before each `Produce` call, `accepted` after it returns and `synchronous_rejection` with the error code when it throws; delivery callbacks only enqueue to a bounded in-memory queue, and one writer thread appends their `terminal` records with the error code; after each record the producer calls `FileStream.Flush()` before the next record or action. Its first record is a registration record: its pod name, instance ID, effective producer settings, the memory limit it reads from its own cgroup, whether server GC is on, the GC's total available memory and the GC environment variables it read. At the interval its item plan fixes, it appends a memory record: its cgroup's `memory.current`, the GC's heap size, and `msg_cnt` and `msg_size` from its latest statistics report. At start it prepares the bytes of a `managed_out_of_memory` record. When `OutOfMemoryException` reaches its producing loop, it writes those prepared bytes through the journal stream it already holds, allocating nothing, and exits with exit code 70. At the end of the window it appends a `window_end` record, disposes its producer without flushing, appends a `producer_end` record and exits 0.
+- Journal. The producer journals on the shared volume under ADR-021 protocol rule 3's discipline: the producing thread appends `prepared` before each `Produce` call, `accepted` after it returns and `synchronous_rejection` with the error code when it throws; delivery callbacks only enqueue to a bounded in-memory queue, and one writer thread appends their `terminal` records with the error code; after each record the producer calls `FileStream.Flush()` before the next record or action. Its first record is a registration record: its pod name, instance ID, effective producer settings, the memory limit it reads from its own cgroup, whether server GC is on, the GC's total available memory and the GC environment variables it read. At the interval its item plan fixes, it appends a memory record: its cgroup's `memory.current`, the GC's heap size, and `msg_cnt` and `msg_size` from its latest statistics report. It also journals each statistics report, within the journal's size limits, as the captured evidence of ADR-019's check 2. At start it prepares the bytes of a `managed_out_of_memory` record and registers a handler for `AppDomain.UnhandledException`. When `OutOfMemoryException` reaches its producing loop, or reaches that handler from any other thread, it writes those prepared bytes through the journal stream it already holds, allocating nothing, and exits with exit code 70. At the end of the window it appends a `window_end` record, disposes its producer without flushing, appends a `producer_end` record and exits 0.
 - Publisher. The publisher writes a registration marker to Blob storage, then reads its own cgroup's `memory.events` `oom_kill` count. It finds the producer's process through the pod's shared process namespace by the producer's fixed executable name, and waits for it to end. It then reads its `oom_kill` count again, reads the journal from the shared volume within fixed size limits, hashes it, publishes it and its manifest create-only to Blob storage, and writes its completion receipt as its last action. It starts no process, sends no signal, holds no channel to the producer, and uses no Kubernetes API (ADR-020).
-- Stall. Each configuration's scenario names a stall mode. With `after_warmup`, the producer first produces one warm-up record and journals its delivery result; the workflow applies a NetworkPolicy that selects only this repeat's pod and denies its egress to the Event Hubs private endpoint, a fixed delay after the `producer` container started, and records the time it applied it; the producer starts its window a fixed delay after the warm-up's successful delivery. With `from_start`, the workflow applies the same NetworkPolicy before it creates the Job, and the producer sends no warm-up. In both modes the policy allows the pod's other egress, Entra, Blob storage and DNS, and the workflow deletes it once the pod has ended, whether the repeat passed or failed. The K03-producer plan chooses the mode from its smoke, and K03-heap and K03-gcmode use the same mode (decision 7680537128, point 5).
+- Stall. Each configuration's scenario names a stall mode. The policy is a NetworkPolicy that selects only this repeat's pod, with the `Egress` policy type and an allow list: DNS to the cluster's DNS pods by namespace and pod selector, and all other addresses by an `ipBlock` that excepts the Event Hubs private endpoint address. A NetworkPolicy can only allow traffic, and an `ipBlock` cannot select pod or node addresses on our cluster (S69, S70), so Entra and Blob storage stay reachable and Event Hubs does not. With `after_warmup`, the producer first produces one warm-up record and journals its delivery result; the workflow applies the policy a fixed delay after the `producer` container started and records that it did; the producer starts its window a fixed delay after the warm-up's successful delivery. With `from_start`, the workflow applies the policy before it creates the Job, and the producer sends no warm-up. In both modes the workflow deletes the policy once the pod has ended, whether the repeat passed or failed. The verifier compares no journal time with a workflow time, because they come from different clocks. The K03-producer plan chooses the mode from its smoke, and K03-heap and K03-gcmode use the same mode (decision 7680537128, point 5).
 - Endings. Each valid repeat has one ending, from the journal and the workflow's pod evidence:
   - `queuefull_before_oom`: the journal holds at least one `synchronous_rejection` whose error code is `Local_QueueFull`;
   - `oom_before_queuefull`: the `producer` container terminated with reason `OOMKilled`, and the journal holds no such rejection;
@@ -333,7 +347,7 @@ The kubelet's `singleProcessOOMKill`, "if true, will prevent the `memory.oom.gro
   - the publisher's own `oom_kill` count rose;
   - the `producer` container terminated with none of: reason `OOMKilled`, exit code 0 after `producer_end`, or exit code 70;
   - the pod was evicted from its node;
-  - with `after_warmup`, the warm-up was not delivered before the workflow applied the policy, or the producer's window started before the policy was applied;
+  - with `after_warmup`, the journal holds no successful warm-up delivery;
   - the workflow did not confirm that it applied the NetworkPolicy, or did not delete it;
   - the registration record fails configuration fidelity.
 
@@ -344,7 +358,8 @@ The kubelet's `singleProcessOOMKill`, "if true, will prevent the `memory.oom.gro
 - With `message.timeout.ms` at the baseline 300000, a stalled message expires 300 s after it was queued (inference from S6). The item plan sets the rate and payload so that the queue can reach the memory limit within that time; otherwise the queue levels off and the ending is `neither`.
 - The publisher's `oom_kill` count is group-level evidence for its own container, not victim identity, as ADR-021 rule 9 states for B10.
 - The workflow identity's Kubernetes permission to apply a NetworkPolicy rests on Hari's statement ([#911 decision 7680251244](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680251244), point 6). The K03-producer plan reads it from a run record before it relies on it.
-- These dispatches publish no claim about delivery to Event Hubs or duplicates; they publish endings and memory evidence only.
+- These dispatches publish no claim about delivery to Event Hubs or duplicates; they publish endings, memory evidence and the broker count of ADR-019's check 2.
+- The unhandled-exception handler runs before the default handler terminates the application, and may run once per thread (Fact: S71). Whether it writes the record and exits with code 70 before the runtime ends the process, after an `OutOfMemoryException` on a thread that runs librdkafka's callbacks, is not verified, and an allocation failure inside librdkafka's native code raises no managed exception (inference). Either case ends with another exit code, and the repeat is invalid. K03-heap's smoke shows how often.
 - The worker, publisher, chart, workflow, topic, verifier and scenario changes land in the #911 children. This ADR records the design before them; it does not claim they work.
 ```
 
@@ -393,7 +408,77 @@ with:
  restarting the `coredns` deployment and collecting its pod logs, and, for K03's producer-subject dispatches only, applying and deleting the egress NetworkPolicy of ADR-024, "Stall".
 ```
 
-#### 3.3.5 ADR-003 Data Sender grant (`docs/adr/ADR-003.md`)
+#### 3.3.5 ADR-019 invalid-run sources (`docs/adr/ADR-019.md`)
+
+Replace, once:
+
+```
+ADR-022's invalid-run conditions; the closed list still has four source categories.
+```
+
+with:
+
+```
+ADR-022's invalid-run conditions; the closed list still has four source categories. For K03-producer, K03-heap and K03-gcmode, which run no load generator, that source category is ADR-024's invalid-repeat conditions instead of ADR-012's and ADR-013's, and ADR-024's published journal, its manifest and the publisher's completion receipt replace the manifest, ledger and producer completion receipt; a missing one cannot authorize a complete repeat.
+```
+
+#### 3.3.6 ADR-020 repeat Jobs (`docs/adr/ADR-020.md`)
+
+Replace, once:
+
+```
+with bounded workflow waits and pod log/JSON collection.
+```
+
+with:
+
+```
+with bounded workflow waits and pod log/JSON collection. A K03 producer-subject repeat runs its producer-subject Job and then the verifier Job, with no start-line or load generator Job (ADR-024).
+```
+
+#### 3.3.7 ADR-020 registered instances (`docs/adr/ADR-020.md`)
+
+Replace, once:
+
+```
+and one ordinary C0 instance.
+```
+
+with:
+
+```
+and one ordinary C0 instance. A K03 producer-subject repeat registers no load generator instance; ADR-024's registration record and the publisher's registration marker take its place.
+```
+
+#### 3.3.8 ADR-020 worker success (`docs/adr/ADR-020.md`)
+
+Replace, once:
+
+```
+the parent completes transfers before its own receipt without asserting child cleanup.
+```
+
+with:
+
+```
+the parent completes transfers before its own receipt without asserting child cleanup. For K03's producer-subject dispatches, the publisher's completion receipt is the worker success, and the producer's ending comes from ADR-024.
+```
+
+#### 3.3.9 ADR-013 receipts (`docs/adr/ADR-013.md`)
+
+Replace, once:
+
+```
+missing substitutes invalidate the repeat.
+```
+
+with:
+
+```
+missing substitutes invalidate the repeat. For K03's producer-subject dispatches, which run no load generator, ADR-024's published journal, its manifest and the publisher's completion receipt replace them; missing ones invalidate the repeat.
+```
+
+#### 3.3.10 ADR-003 Data Sender grant (`docs/adr/ADR-003.md`)
 
 Replace, once:
 
@@ -407,7 +492,7 @@ with:
 `loadgen` gets Azure Event Hubs Data Sender on `document-events` and, for K03's producer-subject dispatches, on their dedicated topic (ADR-024), only;
 ```
 
-#### 3.3.6 ADR-019 check 1 (`docs/adr/ADR-019.md`)
+#### 3.3.11 ADR-019 check 1 (`docs/adr/ADR-019.md`)
 
 Replace, once:
 
@@ -421,7 +506,7 @@ with:
 it also covers the consumer members' effective settings (ADR-022). For K03-producer, K03-heap and K03-gcmode it covers the producer subject's settings, memory limit and GC settings instead (ADR-024).
 ```
 
-#### 3.3.7 ADR-019 fidelity consequence (`docs/adr/ADR-019.md`)
+#### 3.3.12 ADR-019 fidelity consequence (`docs/adr/ADR-019.md`)
 
 Replace, once:
 
@@ -435,7 +520,7 @@ with:
 also the consumer members' settings (ADR-022), and for K03-producer, K03-heap and K03-gcmode the producer subject's settings (ADR-024).
 ```
 
-#### 3.3.8 Approval record (`docs/blueprint.md`)
+#### 3.3.13 Approval record (`docs/blueprint.md`)
 
 Insert after the line starting:
 
@@ -447,10 +532,10 @@ this block:
 
 ```
 
-ADR-024, its entry in section 4, the ADR-003, ADR-019 and ADR-020 references to it, and sources S66 to S70 follow the #911 decisions [7680363449](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680363449), [7680390461](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680390461), [7680406943](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680406943) and [7680537128](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680537128), adopted on #912 by [decision 7680688569](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/912#issuecomment-7680688569), [#911 decision 7680779863](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680779863), adopted on #912 by [decision 7680782109](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/912#issuecomment-7680782109), and the #912 decisions that approve the k-batch-docs plan. Hari's merge of its pull request records approval of them.
+ADR-024, its entry in section 4, the ADR-003, ADR-013, ADR-019 and ADR-020 references to it, and sources S66 to S71 follow the #911 decisions [7680363449](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680363449), [7680390461](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680390461), [7680406943](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680406943) and [7680537128](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680537128), adopted on #912 by [decision 7680688569](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/912#issuecomment-7680688569), [#911 decision 7680779863](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680779863), adopted on #912 by [decision 7680782109](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/912#issuecomment-7680782109), and the #912 decisions that approve the k-batch-docs plan. Hari's merge of its pull request records approval of them.
 ```
 
-#### 3.3.9 Sources S66 to S70 (`docs/blueprint.md`)
+#### 3.3.14 Sources S66 to S71 (`docs/blueprint.md`)
 
 Append these rows after the last row of the sources table, the last lines of the file:
 
@@ -460,6 +545,7 @@ Append these rows after the last row of the sources table, the last lines of the
 | S68 | librdkafka v2.16.0 [STATISTICS.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md), top-level fields `msg_cnt` and `msg_size` (lines 59 and 60) | tag v2.16.0, read 2026-12-13 |
 | S69 | Kubernetes documentation: [Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/), kubernetes/website at commit 9ae9a382993e4ff3809b32d7882189455fd7ec24, `content/en/docs/concepts/services-networking/network-policies.md` lines 470 to 477 | read 2026-12-13 |
 | S70 | AKS documentation: [Azure CNI Powered by Cilium](https://learn.microsoft.com/en-us/azure/aks/azure-cni-powered-by-cilium), "Network policy enforcement with Cilium" and "Limitations" | read 2026-12-13 |
+| S71 | .NET API documentation: [AppDomain.UnhandledException](https://learn.microsoft.com/en-us/dotnet/api/system.appdomain.unhandledexception), "Remarks" | read 2026-12-13 |
 ```
 
 ## 4. Requirements
@@ -479,8 +565,8 @@ Pull request 2:
 Pull request 3:
 9. WHEN pull request 3 merges THEN `docs/adr/ADR-024.md` exists with the 3.3.1 text and section 4's ADR index has its entry after ADR-023's (3.3.2).
 10. WHEN a later K03-producer, K03-heap or K03-gcmode child cites the pod, topic, producer, journal, publisher, stall, endings, configuration fidelity or invalid-repeat conditions THEN ADR-024 is the source.
-11. WHEN ADR-020 is read THEN it names the publisher's role and the workflow's NetworkPolicy step (3.3.3, 3.3.4); ADR-003 grants `loadgen` Data Sender on the dedicated topic (3.3.5); and ADR-019 names the producer subject's fidelity (3.3.6, 3.3.7).
-12. WHEN the status header is read THEN it records what pull request 3 adds (3.3.8), and S66 to S70 are rows of the sources table (3.3.9).
+11. WHEN ADR-020 is read THEN it names the publisher's role, the workflow's NetworkPolicy step, the producer-subject repeat's Jobs, its registration and its worker success (3.3.3, 3.3.4, 3.3.6 to 3.3.8); ADR-013 and ADR-019 name ADR-024's substitutes for the ledger, manifest and producer receipt and its invalid-repeat conditions (3.3.5, 3.3.9); ADR-003 grants `loadgen` Data Sender on the dedicated topic (3.3.10); and ADR-019 names the producer subject's fidelity (3.3.11, 3.3.12).
+12. WHEN the status header is read THEN it records what pull request 3 adds (3.3.13), and S66 to S71 are rows of the sources table (3.3.14).
 
 Every pull request:
 13. WHEN any line outside section 2's list for that pull request differs from its base THEN the pull request is out of scope and check A2 fails.
@@ -492,7 +578,7 @@ Every pull request:
 - No verdict, expected outcome or `results/` file changes (AGENTS.md "Verdict integrity").
 - No new inventory item (AGENTS.md GOVERNANCE "Scope"). Only K01's row changes, by the retype authority 4 decides.
 - No configuration, workflow change, dispatch, smoke or expected outcome is approved by this text (authorities 5, 7, 8 and 9).
-- The text weakens no identity scope, network exposure or private endpoint configuration: ADR-024's NetworkPolicy narrows one pod's egress for one repeat and is deleted after it.
+- Identity scope widens in one place: pull request 3 (3.3.10) gives the `loadgen` identity Azure Event Hubs Data Sender on the dedicated K03 topic, beside `document-events`. AGENTS.md "Code Review Rules" flag a change that weakens identity scope as P0, so this needs Hari's acceptance by name (question 23). The text weakens no network exposure or private endpoint configuration: ADR-024's NetworkPolicy narrows one pod's egress for one repeat and is deleted after it.
 - ASCII punctuation only, no em or en dashes (AGENTS.md "Writing standards").
 
 ## 6. Test map
@@ -502,7 +588,7 @@ The change is prose; there is no code, so docs/agents/pull-requests.md's predica
 | Requirement | Check | Input | Literal expected value |
 |---|---|---|---|
 | 1 to 12 | A1 | the pull request's base files and head files | applying that pull request's section 3 edits to the base files by script, with each anchor's stated count asserted, gives the head files byte for byte |
-| 13 | A2 | `git diff --name-only origin/main...HEAD` | pull request 1: exactly `docs/blueprint.md`, `docs/traces/K01.md`; pull request 2: exactly `docs/adr/ADR-019.md`, `docs/adr/ADR-020.md`, `docs/adr/ADR-022.md`, `docs/blueprint.md`; pull request 3: exactly `docs/adr/ADR-003.md`, `docs/adr/ADR-019.md`, `docs/adr/ADR-020.md`, `docs/adr/ADR-024.md`, `docs/blueprint.md` |
+| 13 | A2 | `git diff --name-only origin/main...HEAD` | pull request 1: exactly `docs/blueprint.md`, `docs/traces/K01.md`; pull request 2: exactly `docs/adr/ADR-019.md`, `docs/adr/ADR-020.md`, `docs/adr/ADR-022.md`, `docs/blueprint.md`; pull request 3: exactly `docs/adr/ADR-003.md`, `docs/adr/ADR-013.md`, `docs/adr/ADR-019.md`, `docs/adr/ADR-020.md`, `docs/adr/ADR-024.md`, `docs/blueprint.md` |
 | 14 | A3 | `npm run check:docs` output | no warning in any changed file |
 | style | A4 | the changed files | no byte outside printable ASCII, tab and newline in any line the pull request adds |
 | 2 | A5 | `docs/traces/K01.md` | every quotation in it, with Markdown links reduced to their text and whitespace collapsed, occurs in the source it cites at the pinned commit |
@@ -513,11 +599,16 @@ Existing tests: no test asserts on the wording of these files. `scripts/docs-rul
 
 None for these pull requests: the change is prose, and no deployed component is involved. The ADR text names deployment questions for later children, such as OOM scope on our nodes, Cilium's effect on open connections and the workflow identity's Kubernetes grant; each is stated there as not verified, with the step that settles it, and section 12 lists them. No check here relies on any of them, so plan rule 3 has no case.
 
+Live facts the ADR text states, with the reads made under factory-planning.md "Live facts" on 2026-12-13:
+- cgroup v2 on the `loadgen` pool. Read: run 43689822806 (Scenario, 2026-11-15, conclusion success), artifact `b10-C1-candidate-43689822806-1` (`GET /repos/{owner}/{repo}/actions/artifacts/14155072618/zip`): `restart_rule.eligible_repeats` 4, repeats 2 to 5 `eligible` with `intended_self_kill`; artifact `b10-C1-pods-43689822806-1` (14154817943): each `loadgen-restart` pod ran on node `aks-loadgen-12846443-vmss000019`. ADR-021 rule 9 and `src/Parchwell.LoadGen/Run/Abrupt/B10AbruptCgroup.cs` line 50 make a readable `memory.events.local`, a cgroup v2 file, a condition of eligibility. ADR-024 states cgroup v2 on the `loadgen` pool as inference from these, as of that run. No record read shows the `workload` pool's cgroup version.
+- CoreDNS version on the cluster. Read: the newest completed scenario run, 49096081010 (2026-12-13, success), run logs (`GET .../actions/runs/49096081010/logs`): no line names CoreDNS. Its job log read for job 151050217482 (`GET .../actions/jobs/151050217482/logs`) failed with HTTP 404, `BlobNotFound`. The workflow collects pod JSON for the `parchwell` namespace only, so no record shows `kube-system` images. S65 therefore states that the version is not checked, and section 12 gives the step that reads it.
+- The workflow identity's Kubernetes permission. Read: the same run's logs, job `full-C3`: `namespace/parchwell created` at 2026-12-13T12:03:05Z, so the identity could create a namespace, a cluster-scoped object. No record read shows an action in `kube-system` or on a NetworkPolicy. Amendment 3 and ADR-024 therefore rest the grant on Hari's statement (authority 3 point 6), and section 12 gives the reads the K04 and K03-producer plans make.
+
 ## 8. Acceptance commands
 
 Run on each pull request's branch before its cold review.
 
-1. A1: a script outside the repository that applies the pull request's section 3 edits to `git show origin/main:<file>` for each file it changes, asserting each anchor count, and compares the result with the head file. Evidence: `identical` for each file. In this planning session the same application was run for all three pull requests in sequence in a scratch worktree of the base; `git diff --shortstat` printed `2 files changed, 64 insertions(+), 2 deletions(-)`, `4 files changed, 49 insertions(+), 5 deletions(-)` and `5 files changed, 63 insertions(+), 5 deletions(-)`.
+1. A1: a script outside the repository that applies the pull request's section 3 edits to `git show origin/main:<file>` for each file it changes, asserting each anchor count, and compares the result with the head file. Evidence: `identical` for each file. In this planning session the same application was run for all three pull requests in sequence in a scratch worktree of the base; `git diff --shortstat` printed `2 files changed, 64 insertions(+), 2 deletions(-)`, `4 files changed, 49 insertions(+), 5 deletions(-)` and `6 files changed, 70 insertions(+), 10 deletions(-)`.
 2. A2: `git fetch origin main && git diff --name-only origin/main...HEAD`. Evidence: the printed list.
 3. A3: `npm run check:docs`. Evidence: the summary line and no warning in a changed file. On the base, and on each of the three scratch heads of step 1, it reported the same 5 warnings, none in a changed file.
 4. A4: `git diff origin/main...HEAD | grep '^+' | LC_ALL=C grep -nP '[^\x09\x20-\x7E]'`. Evidence: no output.
@@ -533,21 +624,23 @@ External behaviour (plan rule 1). Tools: `curl` of raw GitHub files at the pinne
 3. .NET: dotnet/docs at 34066a7c5304546732da4e3b9214a35d72cd0389, `docs/core/runtime-config/garbage-collector.md` lines 100 (workstation default), 106 (`DOTNET_gcServer`), 303 and 343 (heap hard limit and its 75% default in a container), 350 (`DOTNET_GCHeapHardLimitPercent`), 781 (DATAS enabled by default from .NET 9); S62. [Environment.ProcessorCount](https://learn.microsoft.com/en-us/dotnet/api/system.environment.processorcount) "Remarks"; S60. [GCSettings.IsServerGC](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.gcsettings.isservergc) and [GCMemoryInfo.TotalAvailableMemoryBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalavailablememorybytes) (the latter is "an implementation-defined fraction of the container's size" in a container, which is why ADR-024 records it only).
 4. AKS: [Troubleshoot DNS resolution failures](https://learn.microsoft.com/en-us/azure/aks/coredns-troubleshoot), "Enable DNS query logging" (`coredns-custom`, `log.override`, rolling restart, "Kubernetes configures pod DNS settings with ndots: 5"), and [Customize CoreDNS](https://learn.microsoft.com/en-us/azure/aks/coredns-custom); S64. [Azure CNI Powered by Cilium](https://learn.microsoft.com/en-us/azure/aks/azure-cni-powered-by-cilium), "Cilium enforces network policies to allow or deny traffic between pods" and "Network policies can't use ipBlock to allow access to node or pod IPs"; S70. MicrosoftDocs/SupportArticles-docs at 023c03f599c73bfcf4c16da482d74b84c8e603fb, `support/azure/azure-kubernetes/create-upgrade-delete/aks-increased-memory-usage-cgroup-v2.md` line 30 (cgroup v2 default for Kubernetes 1.25 on AKS); S67.
 5. CoreDNS v1.12.1 `plugin/log/README.md` lines 21, 66 and 88 (`{remote}` is the client's IP address, in the default format); S65. The CoreDNS version on our cluster is not checked; S65 states it.
-6. librdkafka v2.16.0: `CONFIGURATION.md` lines 32 (`broker.address.ttl`), 142 (`queued.max.messages.kbytes`), 165 (`queue.buffering.max.kbytes`) and 192 (`message.timeout.ms`), already S6; `STATISTICS.md` lines 59 and 60 (`msg_cnt`, `msg_size`); S68.
+6. .NET [AppDomain.UnhandledException](https://learn.microsoft.com/en-us/dotnet/api/system.appdomain.unhandledexception) "Remarks": the event lets the application log the exception "before the system default handler reports the exception to the user and terminates the application", and "Handlers might be invoked multiple times if exceptions are thrown from different threads"; S71.
+7. librdkafka v2.16.0: `CONFIGURATION.md` lines 32 (`broker.address.ttl`), 142 (`queued.max.messages.kbytes`), 165 (`queue.buffering.max.kbytes`) and 192 (`message.timeout.ms`), already S6; `STATISTICS.md` lines 59 and 60 (`msg_cnt`, `msg_size`); S68.
 
 Repository, at a808d5fdb06533b93767627b0f5cf7da6c8d7db6:
 
-7. `docs/adr/ADR-022.md` lines 16, 49, 64 to 105 (Amendment 1) and 107 to 146 (Amendment 2); `docs/adr/ADR-019.md` lines 22, 24 and 36; `docs/adr/ADR-020.md` lines 19, 20 and 27; `docs/adr/ADR-021.md` protocol rules 3 and 9 (lines 51 and 57); `docs/adr/ADR-012.md` line 25; `docs/adr/ADR-017.md` lines 8 and 15; `docs/blueprint.md` lines 4, 16 to 20, 263 to 269, 725 to 738 and 905 to 907.
-8. `charts/parchwell/templates/_consumer.tpl` lines 33, 45, 47 and 73 to 74: `backoffLimit: 0`, `restartPolicy: Never`, `shareProcessNamespace: true`, CPU limit `1500m`, memory limit `4Gi`; `git grep -i -E 'livenessProbe|readinessProbe|startupProbe' -- charts` finds nothing, and `git grep -i -E 'healthcheck|MapHealth|AddHealthChecks' -- src` finds nothing.
-9. `docs/adr/ADR-003.md` line 13 (`loadgen` Data Sender on `document-events` only); `infra/ephemeral/identity.tf` lines 6, 7, 13 and 60 to 66 (`loadgen` Data Sender on `document-events`, `loadgen` Contributor and verifier Reader on `ledger`, workflow Reader on `ledger` among others); `infra/ephemeral/storage.tf` line 27 (`ledger`); `infra/cluster/aks.tf` lines 43 to 55 (`workload` and tainted `loadgen` pools, one `Standard_D4ds_v5` node each); `charts/parchwell/templates/jobs.yaml` lines 62 and 63 (the `loadgen` role's pods run on the `loadgen` pool); `docs/research/kubernetes-kafka-clients.md` line 44 (K-19: server GC is unavailable on one core). `src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 101 (`message.timeout.ms` 300000) and lines 121 to 124 (producer queue limits tagged K03).
-10. `results/C03/2026-11-19.md` line 3; `results/C04/2026-12-06.md` lines 11 and 15; `results/C07/2026-12-09.md` line 11; `docs/research/kubernetes-kafka-clients.md` lines 36 to 44, 64 and 85 to 96.
-11. `.github/CODEOWNERS` line 5; `scripts/docs-rules.mjs`; `scripts/docs-skip-gate.py` lines 136 to 138; `.github/workflows/dotnet-verification.yml` lines 15 to 38, 234 to 237 and 346 to 360, 421 and 422.
+8. `docs/adr/ADR-022.md` lines 16, 49, 64 to 105 (Amendment 1) and 107 to 146 (Amendment 2); `docs/adr/ADR-019.md` lines 22, 24 and 36; `docs/adr/ADR-020.md` lines 19, 20 and 27; `docs/adr/ADR-021.md` protocol rules 3 and 9 (lines 51 and 57); `docs/adr/ADR-012.md` line 25; `docs/adr/ADR-017.md` lines 8 and 15; `docs/blueprint.md` lines 4, 16 to 20, 263 to 269, 725 to 738 and 905 to 907.
+9. `charts/parchwell/templates/_consumer.tpl` lines 33, 45, 47 and 73 to 74: `backoffLimit: 0`, `restartPolicy: Never`, `shareProcessNamespace: true`, CPU limit `1500m`, memory limit `4Gi`; `git grep -i -E 'livenessProbe|readinessProbe|startupProbe' -- charts` finds nothing, and `git grep -i -E 'healthcheck|MapHealth|AddHealthChecks' -- src` finds nothing.
+10. `docs/adr/ADR-003.md` line 13 (`loadgen` Data Sender on `document-events` only); `infra/ephemeral/identity.tf` lines 6, 7, 13 and 60 to 66 (`loadgen` Data Sender on `document-events`, `loadgen` Contributor and verifier Reader on `ledger`, workflow Reader on `ledger` among others); `infra/ephemeral/storage.tf` line 27 (`ledger`); `infra/cluster/aks.tf` lines 43 to 55 (`workload` and tainted `loadgen` pools, one `Standard_D4ds_v5` node each); `charts/parchwell/templates/jobs.yaml` lines 62 and 63 (the `loadgen` role's pods run on the `loadgen` pool); `docs/research/kubernetes-kafka-clients.md` line 44 (K-19: server GC is unavailable on one core). `src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 101 (`message.timeout.ms` 300000) and lines 121 to 124 (producer queue limits tagged K03).
+11. `results/C03/2026-11-19.md` line 3; `results/C04/2026-12-06.md` lines 11 and 15; `results/C07/2026-12-09.md` line 11; `docs/research/kubernetes-kafka-clients.md` lines 36 to 44, 64 and 85 to 96.
+12. `.github/CODEOWNERS` line 5; `scripts/docs-rules.mjs`; `scripts/docs-skip-gate.py` lines 136 to 138; `.github/workflows/dotnet-verification.yml` lines 15 to 38, 234 to 237 and 346 to 360, 421 and 422.
+13. `docs/adr/ADR-013.md` line 19; `docs/adr/ADR-019.md` lines 22 and 25; `docs/adr/ADR-020.md` lines 24, 25 and 27; `infra/cluster/aks.tf` line 30 (`network_dataplane = "cilium"`, `network_policy = "cilium"`); `src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs` line 355 (`Task.Delay`); `src/Parchwell.LoadGen/Run/Abrupt/B10AbruptCgroup.cs` line 50 (`memory.events.local`); `results/B10/2026-11-15.md` lines 55 to 59 and 88 (4 eligible repeats).
 
 The "20 s" in the K01 write-up is arithmetic on the cited defaults, (3 - 1) x 10 s, computed by script; it is labelled inference in the write-up.
 
 ## 10. Plan-check questions (factory-planning.md "Item lifecycle step 1")
 
-(a) Steps whose effort scales with a number unknown at planning time: none. Each pull request changes pinned places in at most five files.
+(a) Steps whose effort scales with a number unknown at planning time: none. Each pull request changes pinned places in at most six files.
 
 (b) Where the plan is stricter than, or goes beyond, its authority. There is no parent plan. The decisions settle the K01 retype and its three untested parts, the K02, K03 and K04 untested lists, subject-only limits, the CoreDNS capture route, the producer subject's two-container shape, dedicated topic, stall route and ADR route, but no ADR or blueprint text. So every design point in 3.1.2, 3.1.4, 3.2 and 3.3 that the decisions do not settle is a proposal, carried in the literal text as the recommended answer and asked in section 11.
 
@@ -560,21 +653,30 @@ The "20 s" in the K01 write-up is arithmetic on the cited defaults, (3 - 1) x 10
 - `Codex review gate` (lines 421 and 422): judges Codex's review, which is a judgement, not a route.
 - `npm run check:docs`: `scripts/docs-rules.mjs` requires every `S<n>` and `ADR-<NNN>` in prose to be defined. Pull request 2 defines S59 to S65 before its text cites them; pull request 3 defines ADR-024 in the section 4 index and S66 to S70; Amendment 3 names no ADR-024, so pull request 2 needs no identifier from pull request 3. The scratch runs in section 8 showed no warning in a changed file.
 
-(e) Inputs of checks the plan defines. The plan adds or changes no validator, verifier predicate, schema check or gate that runs on data; the ADR text describes checks that later children's plans define, with their own answers to this question. Answer: none.
+(e) Inputs of checks the plan defines. These pull requests add no code. The ADR text does state rules that later verifiers implement; each later plan answers this question for its own checks. The inputs the text fixes, and their sources:
+- Amendment 3, subject-limit fidelity: the limits each member reads from its cgroup (from the data) against the configuration's limit (the scenario file, fixed independently) and the chart's (the chart). The expected value never comes from the member's own record.
+- Amendment 3, K04 TTL fidelity: the subject's effective settings (from the data) against the configuration and the baseline (independent).
+- Amendment 3, OOM ending and its invalid-run bullet: the termination reason in the workflow's pod JSON (independent of the member's record) and the absence of a completion receipt (from the record).
+- Amendment 3, DNS attribution: client addresses from the CoreDNS logs and pod IPs from the workflow's pod JSON, two sources independent of the members; no time is compared across clocks. A pod IP held by two members makes the run invalid, so one address cannot be counted for two members.
+- Amendment 3, eviction: pod JSON (independent).
+- ADR-024, endings: journal records (from the data) and the `producer` container's termination reason and exit code from pod JSON (independent). The exit code 70 is fixed by the ADR, not read from the data.
+- ADR-024, fidelity: the registration record (from the data) against the configuration and baseline (independent).
+- ADR-024, invalid repeat: the published hash and length against the manifest; the publisher's own `oom_kill` counts; pod JSON for termination and eviction; the workflow's own record that it applied and deleted the policy; and, for `after_warmup`, a successful warm-up terminal in the journal. No journal time is compared with a workflow time.
+None of these selects its rule or its expected values from the data it judges.
 
 ## 11. Open questions for Hari
 
 Each question names the recommended answer, which the literal text in section 3 already carries, and the main alternative. An answer other than the recommendation changes the named literal, and the revision gets a fresh check. "Yes to all" adopts every recommendation.
 
 1. K01 row reason (3.1.2). Recommended: "traced from the C03, C04 and C07 results and the Kubernetes probe documentation, because our members run as Jobs that are never restarted". Authority 4 retypes K01 but gives no reason; the reason is proposal revision 1's. Alternative: no reason beyond the decision link.
-2. K01 to K04 notes (3.1.3). Recommended: four notes after the K05 note, each linking its decisions, with reasons for K02's and K04's untested parts taken from proposal revision 1 ("because a dispatch runs two configurations", "because the load is synthetic", "because each would be a third configuration"). Authority 7 point 2 lists those parts without reasons. Alternative: the parts without reasons.
+2. K01 to K04 notes (3.1.3). Recommended: four notes after the K05 note, each linking its decisions. The K02 and K04 notes' "tested" sentences ("K02 tests CPU throttling, rebalances, consumer errors and heartbeat-related statistics ...", "K04 tests how many DNS queries ...") come from proposal revision 2's narrowing table, which authority 8 point 3 adopts for K03 only; the reasons for K02's and K04's untested parts come from proposal revision 1 ("because a dispatch runs two configurations", "because the load is synthetic", "because each would be a third configuration"). Authority 7 point 2 lists those parts without reasons or tested sentences. Alternative: the untested parts alone, without tested sentences or reasons.
 3. K01 write-up (3.1.4). Recommended: the text as pinned, whose main finding is that the C04 wait (33.336 to 47.791 s) and the C03 block (60.55 to 62.99 s) exceed the 20 s in which a default liveness probe can fail three times in a row, labelled inference. Alternative: no main finding beyond the decision's three untested parts.
 4. Amendment 3 scope (3.2.2 heading and first paragraph). Recommended: the decision and Amendment 1 apply to K02, K03-consumer and K04; Amendment 2 does not; the K03 consumer dispatch is named `K03-consumer`, and K03's other three dispatches are outside ADR-022. Alternative: the three K items each get their own amendment.
 5. Subject resources and fidelity (3.2.2 "Subject resources", "Configuration fidelity"). Recommended: the configuration names the subject's CPU or memory limit; the witness keeps the chart's; each member records the limits it reads from its own cgroup at start, and fidelity compares them. Alternative: fidelity reads the limits from the workflow's pod JSON instead.
 6. CPU-bound processing (3.2.2). Recommended: in K02 only the subject computes on the CPU for the profile's processing delay; the witness keeps the wait. Alternative: both members compute.
 7. Resource rows (3.2.2). Recommended: each member appends resource rows at an interval its item plan fixes: in K02 `nr_periods`, `nr_throttled` and `throttled_usec`; in K03-consumer `memory.current` and the GC heap size; the K02 marker records `Environment.ProcessorCount` and the thread pool's minimum and maximum worker threads, and the K03-consumer marker records server GC and the GC's total available memory; the rows decide no validity on their own. Alternative: the subject only writes them.
 8. OOM ending (3.2.2). Recommended: in K03-consumer, a subject whose pod evidence shows `OOMKilled` ends with an OOM ending, a valid ending with no completion receipt, and the pod evidence stands where ADR-020 reads a completion receipt; the witness takes over as after C01's kill. Alternative: an OOM-killed repeat is invalid and K03-consumer reports only how many repeats ended so.
-9. DNS evidence (3.2.2). Recommended: the workflow applies `coredns-custom` with `log`, restarts CoreDNS and confirms the restart before the first member starts, collects every CoreDNS pod's log, and removes the ConfigMap and restarts CoreDNS again when the job ends, whether it passed or failed; queries are joined to members by pod IP and window. Alternative: logging stays on for the whole dispatch, not per job.
+9. DNS evidence (3.2.2). Recommended: the workflow applies `coredns-custom` with `log`, restarts CoreDNS and confirms the restart before the first member starts, collects every CoreDNS pod's log, and removes the ConfigMap and restarts CoreDNS again when the job ends, whether it passed or failed; queries are joined to members by client address against pod IPs from the workflow's pod JSON, with no time comparison, and a pod IP held by two members makes the run invalid. Alternative: logging stays on for the whole dispatch, not per job.
 10. Reconnects (3.2.2). Recommended: a reconnect is counted when a broker's `disconnects` statistic rises; the K04 plan names the cause; a cause outside ADR-020's workflow actions needs a further amendment. Alternative: Amendment 3 names the cause now, for example Event Hubs' idle close.
 11. Amendment 3 invalid-run conditions (3.2.2 "Invalid run"). Recommended: the four added conditions as pinned, with the OOM ending replacing Amendment 1's no-receipt condition for a subject that ended with it; no new named reason. Alternative: a named incomplete reason for missing CoreDNS logs.
 12. ADR-019 and ADR-020 wording for pull request 2 (3.2.3, 3.2.4). Recommended: K02, K03-consumer and K04 join the three ADR-019 lists; ADR-020 line 20 gains the K04 CoreDNS steps. Alternative: ADR-019 lists unchanged, with each K plan's decision rules carrying fidelity.
@@ -582,15 +684,18 @@ Each question names the recommended answer, which the literal text in section 3 
 14. Pod and topic (3.3.1 "Pod", "Topic and roles"). Recommended: one Job per repeat, one pod with `producer` and `publisher` containers, a shared `emptyDir`, `shareProcessNamespace: true`, the configuration's limit on `producer` and a fixed chart limit on `publisher`; a dedicated topic created by the ephemeral layer. Alternative: the publisher as a native sidecar container.
 15. Producer and journal (3.3.1 "Producer", "Journal"). Recommended: synthetic payload at a plan-fixed size and rate to round-robin partitions, producing on schedule regardless of earlier results; ADR-021 rule 3's journal discipline with the record kinds `prepared`, `accepted`, `synchronous_rejection`, `terminal`, a registration record, memory records, `managed_out_of_memory`, `window_end` and `producer_end`; dispose without flush at the window's end. Alternative: flush at the end, which waits on the stalled queue.
 16. Publisher (3.3.1 "Publisher"). Recommended: it finds the producer's process through the shared process namespace by its fixed executable name, waits for it to end, records its own `oom_kill` count before and after, and publishes the journal create-only with its completion receipt last. ADR-021 rule 2 forbids PID discovery for B10's parent; this permits it for this publisher only. Alternative: the producer writes its process ID to the shared volume and the publisher reads it.
-17. Stall (3.3.1 "Stall"). Recommended: two named modes, `after_warmup` (the workflow applies the policy a fixed delay after the `producer` container starts; the producer starts its window a fixed delay after the warm-up is delivered) and `from_start` (applied before the Job is created; no warm-up); the policy allows Entra, Blob storage and DNS and is deleted after the pod ends; K03-producer's plan picks the mode from its smoke and K03-heap and K03-gcmode use the same one. Alternative: the producer signals warm-up completion through Blob storage and the workflow polls for it.
+17. Stall (3.3.1 "Stall"). Recommended: the policy is an egress allow list (DNS to the cluster's DNS pods by selector, everything else by an `ipBlock` that excepts the Event Hubs private endpoint address); two named modes, `after_warmup` (the workflow applies the policy a fixed delay after the `producer` container starts; the producer starts its window a fixed delay after the warm-up is delivered) and `from_start` (applied before the Job is created; no warm-up); the policy is deleted after the pod ends; the `after_warmup` validity check reads the journal's warm-up terminal and the workflow's own apply record, with no cross-clock time comparison; K03-producer's plan picks the mode from its smoke and K03-heap and K03-gcmode use the same one. Alternative: the producer signals warm-up completion through Blob storage and the workflow polls for it.
 18. Endings (3.3.1 "Endings"). Recommended: `queuefull_before_oom`, `oom_before_queuefull`, `managed_oom` and `neither`, with a journaled `Local_QueueFull` rejection taking precedence. Alternative: other names, or `managed_oom` counted under `neither`.
 19. ADR-024 fidelity and invalid-repeat conditions (3.3.1). Recommended: as pinned, with the GC's total available memory recorded only, because its documentation calls it "an implementation-defined fraction of the container's size" in a container. Alternative: fidelity also checks it against the configured percent.
-20. ADR-003, ADR-019 and ADR-020 wording for pull request 3 (3.3.3 to 3.3.7). Recommended: as pinned. Alternative: name the publisher only in ADR-024.
-21. New sources (3.2.6, 3.3.9). Recommended: S59 to S70 as pinned. Alternative: cite pages inline in the ADRs instead of the sources table.
+20. ADR-003, ADR-013, ADR-019 and ADR-020 wording for pull request 3 (3.3.3 to 3.3.12). Recommended: as pinned. Alternative: name the publisher only in ADR-024.
+21. New sources (3.2.6, 3.3.14). Recommended: S59 to S71 as pinned. Alternative: cite pages inline in the ADRs instead of the sources table.
 22. K01's published result. A traced item gets a `results/K01/` report and a README row through a verdict pull request, as C15 and C17 did ([#906](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/906)). The approved split's verdict entries 8 to 13 cover the six dispatches only. Recommended: add one verdict pull request for K01 after pull request 1 merges, under a child issue Hari or the control session creates. Alternative: K01 stays unpublished until the batch ends.
-23. Identity, storage and node pool (3.3.1 "Pod", "Topic and roles"; 3.3.5; authority 11 point 2). Recommended: the pod runs under the existing `loadgen` workload identity on the `loadgen` node pool; ADR-003 adds one grant, Azure Event Hubs Data Sender on the dedicated topic for `loadgen`; the publisher writes to the existing `ledger` container under the repeat's prefix with `loadgen`'s existing Contributor role, which the verifier and the workflow already read. No new identity, so no persistent-layer change. Alternative: a new `k03-producer` identity in infra/persistent, which Hari applies, with its own federated credential, Data Sender grant and Blob container.
+23. Identity, storage and node pool (3.3.1 "Pod", "Topic and roles"; 3.3.10; authority 11 point 2). Recommended: the pod runs under the existing `loadgen` workload identity on the `loadgen` node pool; ADR-003 adds one grant, Azure Event Hubs Data Sender on the dedicated topic for `loadgen`; the publisher writes to the existing `ledger` container under the repeat's prefix with `loadgen`'s existing Contributor role, which the verifier and the workflow already read. No new identity, so no persistent-layer change. The new grant widens the `loadgen` identity's scope, which AGENTS.md "Code Review Rules" flag as P0; the recommendation asks Hari to accept that widening by name. Alternative: a new `k03-producer` identity in infra/persistent, which Hari applies, with its own federated credential, Data Sender grant and Blob container.
 24. `producer` CPU limit (3.3.1 "Pod"; authority 11 point 3). Recommended: 2 cores. That `Environment.ProcessorCount` is then 2, so server GC is available, is inference from S60; the registration record's server GC flag shows it. Alternative: `1500m`, the consumer's limit.
-25. Managed out-of-memory ending (3.3.1 "Journal", "Endings"; authority 11 point 8). Recommended: both mechanisms: the producer writes a `managed_out_of_memory` record from bytes prepared at start and exits with code 70; the ending is decided by exit code 70 in the workflow's pod evidence, and the record is recorded when present. Alternative: the record alone, or another exit code.
+25. Managed out-of-memory ending (3.3.1 "Journal", "Endings"; authority 11 point 8). Recommended: both mechanisms: the producer writes a `managed_out_of_memory` record from bytes prepared at start and exits with code 70, from its producing loop or from an `AppDomain.UnhandledException` handler for any other thread; the ending is decided by exit code 70 in the workflow's pod evidence, and the record is recorded when present. Alternative: the record alone, or another exit code.
+26. K04 fidelity (3.2.2 "Configuration fidelity"; check finding 3). Recommended: only the subject runs the configuration's `broker.address.ttl`; the witness keeps the baseline 1000, as ADR-022's "Group" bullet sets, so each repeat has a baseline member to compare. Alternative: every K04 member runs the configuration's value, with a "Group settings" bullet like Amendment 2's.
+27. ADR-024's exceptions in other ADRs (3.3.5 to 3.3.9; check finding 2). Recommended: ADR-019 line 22 names ADR-024's invalid-repeat conditions and substitutes; ADR-020 lines 24, 25 and 27 name the producer-subject repeat's Jobs, registration and worker success; ADR-013 line 19 names the substitutes for the receipts, manifest and ledger; ADR-019's check 2 stays, met by journaling the producer's statistics reports. Alternative: check 2 is excepted for these dispatches.
+28. Out-of-memory failures the handler cannot catch (3.3.1 "Consequences"; check finding 4). Recommended: such a repeat is invalid, and ADR-024 states the risk and that K03-heap's smoke shows how often. Alternative: a named ending for a `producer` container that ended with an unknown non-zero exit code after its window started, counted beside the four endings.
 
 ## 12. Deferred work
 
@@ -612,7 +717,7 @@ The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when i
 
 ## 14. Size estimate
 
-Estimate, 2026-12-13, from applying the section 3 literals of this revision to the base in sequence by script in a scratch worktree and reading `git diff --numstat`: pull request 1, 64 added and 2 removed lines in 2 files (`docs/blueprint.md` 10 and 2, `docs/traces/K01.md` 54 and 0); pull request 2, 49 added and 5 removed in 4 files (`docs/adr/ADR-022.md` 36 and 1, `docs/adr/ADR-019.md` 3 and 3, `docs/adr/ADR-020.md` 1 and 1, `docs/blueprint.md` 9 and 0); pull request 3, 63 added and 5 removed in 5 files (`docs/adr/ADR-024.md` 47 and 0, `docs/blueprint.md` 11 and 0, `docs/adr/ADR-003.md` 1 and 1, `docs/adr/ADR-019.md` 2 and 2, `docs/adr/ADR-020.md` 2 and 2). Size is reported, not enforced.
+Estimate, 2026-12-13, from applying the section 3 literals of this revision to the base in sequence by script in a scratch worktree and reading `git diff --numstat`: pull request 1, 64 added and 2 removed lines in 2 files (`docs/blueprint.md` 10 and 2, `docs/traces/K01.md` 54 and 0); pull request 2, 49 added and 5 removed in 4 files (`docs/adr/ADR-022.md` 36 and 1, `docs/adr/ADR-019.md` 3 and 3, `docs/adr/ADR-020.md` 1 and 1, `docs/blueprint.md` 9 and 0); pull request 3, 70 added and 10 removed in 6 files (`docs/adr/ADR-024.md` 48 and 0, `docs/blueprint.md` 12 and 0, `docs/adr/ADR-003.md` 1 and 1, `docs/adr/ADR-013.md` 1 and 1, `docs/adr/ADR-019.md` 3 and 3, `docs/adr/ADR-020.md` 5 and 5). Size is reported, not enforced.
 
 ## Reading list
 
@@ -634,6 +739,17 @@ section docs/adr/ADR-022.md lines 64-146
 section docs/adr/ADR-019.md lines 20-40
 section docs/adr/ADR-020.md lines 17-27
 section docs/adr/ADR-003.md lines 13-15
+section docs/adr/ADR-013.md lines 17-20
+section docs/adr/ADR-023.md lines 1-3
+section scripts/docs-rules.mjs lines 1-90
+section scripts/startup-bytes.py lines 1-30
+section docs/research/kubernetes-kafka-clients.md line 64
+section .github/workflows/dotnet-verification.yml lines 130-150
+section infra/cluster/aks.tf lines 25-35
+section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 350-358
+section src/Parchwell.LoadGen/Run/Abrupt/B10AbruptCgroup.cs lines 40-52
+section results/B10/2026-11-15.md lines 1-90
+change docs/adr/ADR-013.md
 section infra/ephemeral/identity.tf lines 1-66
 section infra/ephemeral/storage.tf lines 26-33
 section infra/cluster/aks.tf lines 43-55
