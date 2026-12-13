@@ -1,21 +1,24 @@
 # Contract-grade plan: planning-brief (issue #902)
 
-Revision 1. Base commit: `6e86c9779601b833f6cdada347bc56225400eb28` (`main` on 2026-12-13).
+Revision 2. Base commit: `6e86c9779601b833f6cdada347bc56225400eb28` (`main` on 2026-12-13).
 
-This plan builds the planning redesign that issue #902 and Hari's six decisions on it set: a short brief, agreed with Hari in an interview, comes before each contract-grade plan; the brief becomes the one current place for an item's agreed requirements; the detailed plan shrinks to the implementation contract; and the control session may agree a brief that touches nothing reserved. It lands as four ordered pull requests, in the order Hari chose. One point is left for Hari under "Open questions for Hari".
+This plan builds the planning redesign that issue #902 and Hari's six decisions on it set: a short brief, agreed with Hari in an interview, comes before each contract-grade plan; the brief becomes the one current place for an item's agreed requirements; the detailed plan shrinks to the implementation contract; a clean independent check, not Hari, approves the detailed plan; and the control session may agree a brief that touches nothing reserved. It lands as four ordered pull requests, in the order Hari chose. Nothing is left open for Hari.
 
 ## Goal and authority
 
 - Issue #902 body (author `haripraghash-bot`, `MEMBER`, created 2026-12-13T10:03:13Z). It restates [decision 7670219232 on #701](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/701#issuecomment-7670219232); where they differ, that decision wins. Its "Done when": Hari approves a plan, its pull requests merge, and the freeze lifts.
 - Decision 7670219232 on #701 (adopted by the #902 body's "Basis" link): points 2 to 8. Point 2 (freeze) lifts when this plan is approved, not when its pull requests merge.
 - Decision 7668902058 on #701: input to the redesign, not a plan to build (decision 7670219232 point 1). Its points are not built here.
-- Hari's six chat decisions on #902, recorded in this planning session on 2026-12-13 under the `implement-plan` skill's "Decisions given in chat", in creation order:
+- Hari's eight chat decisions on #902, recorded in this planning session on 2026-12-13 under the `implement-plan` skill's "Decisions given in chat", in creation order:
   - [7670747711](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7670747711): own skills; no Spec Kit or OpenSpec install.
   - [7670769283](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7670769283): the brief is `items/<issue>/brief.md` on the plan branch, with a pointer comment naming the commit.
   - [7670795600](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7670795600): no separate action by Hari shows agreement to a reserved brief; a recorded and read-back chat agreement is enough; risk accepted by name. Replaces the last sentence of point 5 of decision 7670219232. Azure-run thumbs-up unchanged.
   - [7670818921](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7670818921): the plan is the implementation contract only; no goal and authority restatement and no open-questions section; later decisions change the brief.
   - [7670840879](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7670840879): order brief, authority, plan cut, delegation.
   - [7670849553](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7670849553): at most 500 words outside the reserved section and 500 inside it.
+  - [7671138339](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7671138339): a brief is required only before contract-grade plans; a brief under an approved item plan restates the reserved points it carries from it.
+  - [7671150340](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7671150340): for a plan under a brief, the thumbs-up on the brief agreement is the gate for a `parchwell-scenarios` run, and the check approves the plan only when its runs match the brief exactly; risk accepted by name.
+- Decision 7670219232 point 5, "A clean independent check approves the detailed plan", is built in PR 1 (C1-1 "Approval by check"; [plan check 7671013626](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7671013626) finding 1).
 - Evidence, not authority: comments 7670591689 and 7670701780 on #902 (tool evaluations by `haripraghash-bot`, not adopted by a decision). Patterns borrowed from them are stated below as this repository's own rules, as decision 7670747711 permits.
 - Goal: the four pull requests below reach `main`, each through Hari's merge (every changed file is on a Hari-only path: `docs/` outside `docs/operations/`, `.agents/`, `.github/`, `scripts/`; factory.md "Modes of work").
 
@@ -25,16 +28,16 @@ Split by scope (factory.md "Item lifecycle" step 3 "Split by scope"): four pull 
 
 | PR | Short name | Files allowed to change |
 |---|---|---|
-| 1 | `brief` | `docs/agents/factory-planning.md`, `docs/agents/factory.md`, `.agents/skills/plan-pr/SKILL.md`, `.agents/skills/plan-check/SKILL.md`, `scripts/brief-check.py` (new), `scripts/tests/test_brief_check.py` (new), `.github/workflows/dotnet-verification.yml`, `docs/engineering/startup-budgets.md` |
+| 1 | `brief` | `docs/agents/factory-planning.md`, `docs/agents/factory.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-control.md`, `.agents/skills/plan-pr/SKILL.md`, `.agents/skills/plan-check/SKILL.md`, `scripts/brief-check.py` (new), `scripts/tests/test_brief_check.py` (new), `.github/workflows/dotnet-verification.yml`, `docs/engineering/startup-budgets.md` |
 | 2 | `brief-authority` | `docs/agents/factory.md`, `scripts/decision-log.py`, `scripts/tests/test_decision_log.py`, `docs/engineering/startup-budgets.md` |
-| 3 | `plan-cut` | `docs/agents/factory-planning.md`, `docs/agents/factory.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-edge-cases.md`, `docs/agents/factory-control.md`, `.agents/skills/plan-pr/SKILL.md`, `.agents/skills/plan-check/SKILL.md`, `.agents/skills/control-session/SKILL.md`, `docs/engineering/startup-budgets.md` |
-| 4 | `brief-delegation` | `docs/agents/factory-control.md`, `docs/agents/factory.md`, `docs/agents/factory-planning.md`, `scripts/decision-log.py`, `scripts/tests/test_decision_log.py`, `docs/engineering/startup-budgets.md` |
+| 3 | `plan-cut` | `docs/agents/factory-planning.md`, `docs/agents/factory.md`, `docs/agents/factory-implementation.md`, `docs/agents/factory-edge-cases.md`, `docs/agents/factory-control.md`, `.agents/skills/plan-pr/SKILL.md`, `docs/engineering/startup-budgets.md` |
+| 4 | `brief-delegation` | `docs/agents/factory-control.md`, `docs/agents/factory.md`, `docs/agents/factory-planning.md`, `.agents/skills/control-session/SKILL.md`, `scripts/decision-log.py`, `scripts/tests/test_decision_log.py`, `docs/engineering/startup-budgets.md` |
 
 Must not change, in any of the four: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.codex/`, `docs/agents/antigravity.md`, `docs/agents/pull-requests.md`, `docs/agents/merge-procedure.md`, `.agents/skills/grilling/`, `.agents/skills/implement-plan/`, `skills-lock.json`, `src/`, `tests/`, `scenarios/`, `results/`, `infra/`, every workflow except the one step PR 1 adds, and every workflow trigger.
 
 Branches: `claude/902-brief`, `claude/902-brief-authority`, `claude/902-plan-cut`, `claude/902-brief-delegation`.
 
-Not built: decision 7668902058's sketch, channel and precedence points (superseded); the measurement of decision 7670219232 point 8 (see "Deferred work"); any change to the review stage.
+Not built: decision 7668902058's sketch, channel and precedence points (superseded); the measurement of decision 7670219232 point 8 and the optional `scripts/issue-context.py` marker (see "Deferred work"); any change to the review stage.
 
 ## External contracts
 
@@ -48,14 +51,15 @@ C1-1. `docs/agents/factory-planning.md`: insert, immediately before the line `##
 >
 > A brief is the short record of what Hari agrees for an item before its contract-grade plan is written. It is the one current place for the item's problem, goal, outcomes, scope and reserved points. Basis: [#902](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902) and its decisions, under [decision 7670219232 on #701](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/701#issuecomment-7670219232).
 >
-> - **When.** A planning session writes a brief before the first revision of each contract-grade plan whose plan comment is first posted after the pull request that added this section merged. A plan whose plan comment was posted before then keeps the rules in force when it was posted, for every revision.
+> - **When.** A planning session writes a brief before the first revision of each contract-grade plan whose plan comment is first posted after the pull request that added this section merged. An item plan under [factory.md "Item lifecycle"](factory.md#item-lifecycle) step 2 needs no brief; a brief under an approved item plan states in `## Reserved` each reserved point it carries from that item plan. A plan whose plan comment was posted before then keeps the rules in force when it was posted, for every revision.
 > - **File.** The brief is `items/<issue>/brief.md` on the plan branch of "Contract-grade plans and plan-check subagents". Each change is a new commit. Its level-two headings, in this order and each once: `## Problem`; `## Goal`; `## Outcomes`, numbered `O1.`, `O2.` and so on, each with one line that starts `Example:` and gives one concrete case; `## Out of scope`; `## Decisions`, each answered question with Hari's words and a link to the comment that records it; `## Paths`, one line `` - `<path>` `` for each repository file or folder the work is expected to change; and, only when the item touches anything below, `## Reserved`. The reserved section states in plain words each Hari-only path and why it changes, each Azure run with its workflow, inputs and number of runs, each hypothesis and decision rule, and each gate or cap value, old and new. A brief has at most 500 words outside `## Reserved` and at most 500 inside it. `python3 -I scripts/brief-check.py <path> --rev <commit>` checks the headings, outcomes, paths and word counts; a brief it fails cannot be agreed.
 > - **Interview.** With Hari in its chat, the planning session writes the brief from an interview. It asks one question at a time, gives options and its recommendation for each, and looks facts up instead of asking them. It asks only what changes an outcome, the scope or a reserved point, and says when it is done. The `grilling` skill's rounds do not apply. It records each answer under the `implement-plan` skill's "Decisions given in chat" when it is given.
 > - **No chat.** A session with no chat with Hari writes no plan for an item without an agreed brief. It pushes a draft brief whose `## Decisions` lists each open question with options and a recommendation, posts the brief comment, and ends with its one handoff under AGENTS.md GOVERNANCE "Handoffs", asking Hari to agree the brief or answer its questions. A planning subagent under [factory-implementation.md "Standing approval"](factory-implementation.md#standing-approval) returns the draft brief's link to the calling session instead, which hands off.
 > - **Brief comment.** The issue holds one brief comment, whose first line is `## Brief`, posted by the planning session. It gives the file path, the commit SHA, a link to the file at that commit, and the brief's full text. A change edits that comment to the new commit and text. After posting or editing it, the session reads it back and checks the path, the SHA and the text against the file by script. It is not a plan comment; candidate selection under [factory.md "Item lifecycle"](factory.md#item-lifecycle) step 3 never selects it.
 > - **Agreement.** A brief is agreed when a `## Decision` comment, recognized under [factory.md "Item lifecycle"](factory.md#item-lifecycle) step 3, records Hari's agreement and carries the line `Brief agreed: <commit SHA>` on its own line with the full SHA of the brief commit. Agreement Hari gives in chat, recorded and read back under the `implement-plan` skill's "Decisions given in chat", needs no further action by him ([decision 7670795600](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7670795600)). A comment that agrees a brief naming a run of a workflow with a job that uses the `parchwell-scenarios` environment still needs the thumbs-up of that step. The newest such comment names the current agreed brief.
 > - **Plan against the brief.** The plan names the commit of the current agreed brief. Each requirement names the outcome it serves (`O1` and so on), and each outcome is served by at least one requirement. The plan changes no path outside the brief's `## Paths` and states each reserved point exactly as the brief does. When planning finds that an outcome, the scope or a reserved point must change, the session changes the brief and gets it agreed again before it goes on with the plan. A plan that names an earlier brief commit than the current agreement needs a revision before approval; an implementing session that finds its approved plan in that state hands off.
-> - **Check.** A plan check of a plan under this section runs `brief-check.py` on the brief commit the plan names and checks the previous paragraph. A failing brief, a plan that names no agreed brief or an earlier one, a requirement with no outcome, an outcome with no requirement, a path outside `## Paths`, and a reserved point that differs from the brief are blocking findings. Text under `## Reserved` that states none of the four kinds of reserved point is listed under `Non-blocking plan findings:`.
+> - **Check.** A plan check of a plan under this section runs `brief-check.py` on the brief commit the plan names and checks the previous paragraph. A failing brief, a plan that names no agreed brief or an earlier one, a requirement with no outcome, an outcome with no requirement, a path outside `## Paths`, a reserved point that differs from the brief, and a reserved point in the plan that the brief does not state are blocking findings. Text under `## Reserved` that states none of the four kinds of reserved point is listed under `Non-blocking plan findings:`.
+> - **Approval by check.** A contract-grade plan revision under this section is approved, with no `## Approval` and no `## Control action` under [factory-control.md "Plan approval"](factory-control.md#plan-approval), when all of these hold: the newest `## Plan check` names the commit SHA that the plan comment currently names, came from the Claude Code `plan-checker` agent spawned under [factory.md "Item lifecycle"](factory.md#item-lifecycle) step 3 or from the check subagent of [factory-implementation.md "Standing approval"](factory-implementation.md#standing-approval), shown by a plan branch whose name starts `claude/`, and states `Blocking findings: none`; and the plan names the commit of the current agreed brief. A check by a Codex or Antigravity subagent does not approve; that plan needs Hari's `## Approval`. So does a model evaluation under [factory-edge-cases.md "Model evaluation sample size"](factory-edge-cases.md#model-evaluation-sample-size), and every plan of an issue where a `## Decision` or `## Approval` states that Hari approves its plans, or that plan. For a run of a workflow with a job that uses the `parchwell-scenarios` environment that the plan names, its `Deferred work` included, the confirmation is Hari's thumbs-up on the brief agreement that names the run, and the check approves the plan only when each such run matches the brief exactly in workflow, inputs and number of runs ([decision 7671150340](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7671150340)). A revision of an approved plan is approved again only this way. Hari's merge stays final on Hari-only paths. Basis: decision 7670219232 point 5.
 
 C1-2. `docs/agents/factory.md`, "Authority reads": insert, immediately before the line that starts `**Catch-up.**`, this paragraph followed by one empty line:
 
@@ -66,6 +70,14 @@ C1-3. `.agents/skills/plan-pr/SKILL.md`, step 1. Replace `and candidate selectio
 C1-4. `.agents/skills/plan-pr/SKILL.md`, step 3. Replace `each plan-check question in factory-planning.md step 1 has an answer,` with `each plan-check question in factory-planning.md step 1 has an answer, the plan meets factory-planning.md "Brief" where it applies,`.
 
 C1-5. `.agents/skills/plan-check/SKILL.md`, step 3. Replace `Check every claim against its source. The rules 1, 2 and 4` with `Check every claim against its source. Where docs/agents/factory-planning.md "Brief" applies, check the plan against its brief as that section's "Check" paragraph sets. The rules 1, 2 and 4`.
+
+C1-5a. `docs/agents/factory-planning.md`, step 1 item 1. Replace `Running `scripts/plan-reading.py`, `scripts/doc-section.py` or `scripts/pin-search.py` is a read, not a run of code.` with `Running `scripts/plan-reading.py`, `scripts/doc-section.py`, `scripts/pin-search.py` or `scripts/brief-check.py` is a read, not a run of code.` (finding 3: the plan-check skill's step 2 and the checker definitions follow this list unchanged.)
+
+C1-5b. `docs/agents/factory-implementation.md`, "Standing approval". Replace `selected as CLAUDE.md "Subagents" describes. It then spawns` with `selected as CLAUDE.md "Subagents" describes. When that subagent returns a draft brief under docs/agents/factory-planning.md "Brief" instead of a plan, the session spawns no check and hands off under AGENTS.md GOVERNANCE "Handoffs", asking Hari to agree the brief or answer its questions. Otherwise it then spawns`.
+
+C1-5c. `docs/agents/factory.md`, step 3, approval bullet. Replace `or the plan is approved under docs/agents/factory-implementation.md "Standing approval", a session implements that plan` with `or the plan is approved under docs/agents/factory-implementation.md "Standing approval" or by its check under docs/agents/factory-planning.md "Brief", a session implements that plan`. Replace `Under Hari's approval or the control session's it is a fresh session` with `Under Hari's approval, the control session's or its check's under "Brief" it is a fresh session`. Replace `or raises the plan's cap on such runs.` with `or raises the plan's cap on such runs. So does a `## Decision` that agrees a brief under docs/agents/factory-planning.md "Brief" that names such a run; for a plan approved by its check under that section, it is the confirmation for each run the plan names that matches the brief.` Replace `or for standing approval the plan check,` with `or for standing approval or approval by check under docs/agents/factory-planning.md "Brief" the plan check,`.
+
+C1-5d. `docs/agents/factory-control.md`, "Plan approval", first paragraph. Replace `Hari's approval of the item plan with `ready-for-agent` ("Item lifecycle" step 2) is unchanged.` with `Hari's approval of the item plan with `ready-for-agent` ("Item lifecycle" step 2) is unchanged. A plan under docs/agents/factory-planning.md "Brief" is approved by its check under that section, not under this one.`
 
 C1-6. `scripts/brief-check.py` (new, standard library only, reads files only through `git show <rev>:<path>`):
 - Usage: `python3 -I scripts/brief-check.py PATH --rev REV [--paths]`.
@@ -88,16 +100,16 @@ C1-8. `docs/engineering/startup-budgets.md`: every cell whose value `python3 -I 
 
 ### PR 2: brief-authority
 
-C2-1. `docs/agents/factory.md`, "Item lifecycle" step 3, authority bullet. Replace `Apply those comments in creation order; a later one wins where they differ.` with `Apply those comments in creation order; a later one wins where they differ. For an item with an agreed brief under [factory-planning.md "Brief"](factory-planning.md#brief), the brief at the commit its newest agreement names is the item's problem, goal, outcomes, scope and reserved points. A decision that changes any of them takes effect only when a brief commit that carries it is agreed, and an earlier decision on them binds only as that brief states it.`
+C2-1. `docs/agents/factory.md`, "Item lifecycle" step 3, authority bullet. Replace `Apply those comments in creation order; a later one wins where they differ.` with `Apply those comments in creation order; a later one wins where they differ. For an item with an agreed brief under [factory-planning.md "Brief"](factory-planning.md#brief), the brief at the commit its newest agreement names is the item's problem, goal, outcomes, scope and reserved points. A decision that changes any of them takes effect only when a brief commit that carries it is agreed, and an earlier decision on them binds only as that brief states it. A decision or approval that carries the line `Confirmation: thumbs-up required` is outside this rule and binds as the thumbs-up rule below sets.`
 
 C2-2. `docs/agents/factory.md`, "Authority reads", catch-up. Replace `- the comments its row in the table above names.` with `- the comments its row in the table above names.`, followed by a new line and this paragraph:
 
-> For an item with an agreed brief, a decision, approval or control action created before the newest brief agreement is read by its heading and metadata only, unless the brief's `## Decisions` links it or a later comment the catch-up selects links and adopts it. `python3 scripts/decision-log.py --issue <issue> --after-brief` prints the log in that form.
+> For an item with an agreed brief, a decision, approval or control action created before the newest brief agreement is read by its heading and metadata only, unless it carries the line `Confirmation: thumbs-up required`, the brief's `## Decisions` links it, or a later comment the catch-up selects links and adopts it. `python3 scripts/decision-log.py --issue <issue> --after-brief` prints the log in that form.
 
 C2-3. `scripts/decision-log.py`: new flag `--after-brief`. Without it, output is byte-for-byte unchanged. With it:
 - For each issue given, the cutoff is the newest printed entry of that issue (by `created_at`, then `id`) whose body has a line that, stripped, matches `^Brief agreed: [0-9a-f]{40}$`.
 - The header gains, after the `Read N comments.` line, one line per issue: `Brief cutoff: #<issue> comment <id>`, or `Brief cutoff: #<issue> none`.
-- An entry of that issue created before its cutoff prints its `###` line, its metadata line and its confirmation status line where it has one, then the line `Body not printed: created before the newest brief agreement.` Its body is not printed and its links are not followed.
+- An entry of that issue created before its cutoff, except one whose body has a line that, stripped, equals `Confirmation: thumbs-up required`, prints its `###` line, its metadata line and its confirmation status line where it has one, then the line `Body not printed: created before the newest brief agreement.` Its body is not printed and its links are not followed.
 - The cutoff entry and every later entry print as without the flag. An issue with no cutoff prints as without the flag.
 - Exit status rules are unchanged.
 
@@ -107,7 +119,7 @@ C2-4. `docs/engineering/startup-budgets.md`: as C1-8.
 
 C3-1. `docs/agents/factory-planning.md`, "Contract-grade plans and plan-check subagents". Replace `goal and authority; scope,` with `the brief: the path and commit of the current agreed brief under "Brief", or, for a plan "Brief" does not apply to, goal and authority; scope,`.
 
-C3-2. Same paragraph. Replace `or listed under "Open questions for Hari" until a decision or approval by Hari accepts that risk by name, after which a revision that is not design-changing moves it back to this section with a link to that decision;` with `or, until Hari accepts that risk by name, put to Hari as a question of the brief under "Brief";`.
+C3-2. Same paragraph. Replace `or listed under "Open questions for Hari" until a decision or approval by Hari accepts that risk by name, after which a revision that is not design-changing moves it back to this section with a link to that decision;` with `or, until Hari accepts that risk by name, put to Hari as a question of the brief under "Brief", or, for a plan "Brief" does not apply to, listed under "Open questions for Hari" until a decision or approval by Hari accepts that risk by name, after which a revision that is not design-changing moves it back to this section with a link to that decision;`.
 
 C3-3. Same paragraph. Replace `the reading list; open questions; and the stop rule.` with `the reading list; and the stop rule. A plan "Brief" does not apply to also has open questions.`
 
@@ -127,7 +139,9 @@ C3-10. `docs/agents/factory-control.md`, "Plan approval", condition 2; `docs/age
 
 C3-11. `docs/agents/factory-implementation.md`, "Standing approval". Replace both occurrences of `the plan's "Open questions for Hari" states `None`` with `the plan names the commit of the current agreed brief under docs/agents/factory-planning.md "Brief", or, where that section does not apply, its "Open questions for Hari" states `None``. Replace `an open question remains,` with `an open question remains or the brief must change,`.
 
-C3-12. Unchanged by PR 3, because each still reads correctly for both kinds of plan: `.agents/skills/plan-pr/SKILL.md` steps 5 and 6 and "Plan rules" rule 8, `.agents/skills/plan-check/SKILL.md` step 3, `.agents/skills/control-session/SKILL.md` line 32, and `docs/agents/factory-edge-cases.md` lines 20 and 37 at the base commit. `.agents/skills/control-session/SKILL.md` is in scope only if a check finds one of them wrong; the implementer then stops under the stop rule.
+C3-12. `.agents/skills/plan-pr/SKILL.md`, "Plan rules" rule 1. Replace `With no documentation tool, list each such behaviour under "Open questions for Hari" as unverified.` with `With no documentation tool, list each such behaviour under "Open questions for Hari" as unverified, or, where docs/agents/factory-planning.md "Brief" applies, put it to Hari as a question of the brief.` `docs/agents/factory-edge-cases.md`, "Model evaluation sample size". Replace `lists the choice under "Open questions for Hari".` with `lists the choice under "Open questions for Hari", or, where docs/agents/factory-planning.md "Brief" applies, puts it to Hari as a question of the brief.`
+
+C3-12a. Unchanged by PR 3, because each still reads correctly for both kinds of plan: `.agents/skills/plan-pr/SKILL.md` steps 5 and 6 and "Plan rules" rule 8 (each "open question" there covers a question of the brief by C3-5), `.agents/skills/plan-check/SKILL.md` step 3 (by C3-7), `.agents/skills/control-session/SKILL.md` lines 24 and 32, and `docs/agents/factory-edge-cases.md` line 20.
 
 C3-13. `docs/engineering/startup-budgets.md`: as C1-8.
 
@@ -157,23 +171,28 @@ C4-5. `scripts/decision-log.py`: a comment from `DECISION_ACCOUNTS` whose first 
 
 C4-6. `docs/engineering/startup-budgets.md`: as C1-8.
 
+C4-7. `.agents/skills/control-session/SKILL.md`, "Act or ask" condition 1. Replace `approves a plan under docs/agents/factory-control.md "Plan approval",` with `approves a plan under docs/agents/factory-control.md "Plan approval", agrees a brief under its "Brief agreement",`. Same file, ask-list paragraph. Replace `An extension that docs/agents/factory-edge-cases.md "Check cap extension" allows is not on the ask list, either as a change to the cap it extends or as the scope narrowing it applies; every other item stays on it.` with `An extension that docs/agents/factory-edge-cases.md "Check cap extension" allows is not on the ask list, either as a change to the cap it extends or as the scope narrowing it applies; every other item stays on it. A brief agreement that docs/agents/factory-control.md "Brief agreement" allows is not on the ask list as a scope decision; every brief with a `## Reserved` section stays on it.` Same file, next paragraph. Replace `except as docs/agents/factory-control.md "Engineering choices" and "Plan approval" set` with `except as docs/agents/factory-control.md "Engineering choices", "Plan approval" and "Brief agreement" set`.
+
 ## Requirements
 
 Each requirement names the brief outcome it serves. This issue has no brief (it predates "Brief"); the outcome labels below are the decisions that set each one.
 
-- R1-1 (7670769283, 7670849553). WHEN PR 1 merges THEN `docs/agents/factory-planning.md` holds the C1-1 section once, before "Contract-grade plans and plan-check subagents", and every other line of the file is unchanged.
+- R1-1 (7670769283, 7670849553, 7671138339). WHEN PR 1 merges THEN `docs/agents/factory-planning.md` holds the C1-1 section once, before "Contract-grade plans and plan-check subagents", and C1-5a, and every other line of the file is unchanged.
 - R1-2 (7670818921 point 1). WHEN PR 1 merges THEN plan-pr step 1 and step 3 and plan-check step 3 hold C1-3, C1-4 and C1-5, and no other line of either skill changes.
 - R1-3 (7670849553). WHEN `brief-check.py` reads a brief with 500 outside words and 500 reserved words THEN it passes; WHEN either count is 501 THEN it fails with the matching code.
 - R1-4. WHEN a required heading is missing, repeated, unknown or out of order, an outcome is misnumbered or lacks an example, no path is listed, or `## Reserved` is empty THEN `brief-check.py` exits 1 with each matching code of C1-6, in C1-6's order.
 - R1-5. WHEN `--rev` names no commit or the path is absent at it THEN `brief-check.py` exits 2 with stdout empty.
-- R1-6 (7670795600 point 3). WHEN PR 1 merges THEN the thumbs-up rule of factory.md step 3 is unchanged (`git diff` of that bullet empty in PR 1).
+- R1-6 (7670795600 point 3, 7671150340). WHEN PR 1 merges THEN the thumbs-up rule of factory.md step 3 keeps every existing case and gains only the brief-agreement case of C1-5c.
+- R1-7 (7670219232 point 5, 7671150340). WHEN PR 1 merges THEN C1-5a to C1-5d are present: the check may run `brief-check.py`, standing approval hands off on a draft brief, a plan under a brief is approved by its clean Claude Code check, and "Plan approval" does not apply to it.
 - R2-1 (7670818921 point 3). WHEN PR 2 merges THEN the authority bullet holds C2-1 and the catch-up holds C2-2.
 - R2-2. WHEN `decision-log.py` runs without `--after-brief` THEN its output equals the output at the base commit for every existing test fixture.
 - R2-3. WHEN `--after-brief` is given and an issue holds a `Brief agreed:` entry THEN earlier entries of that issue print without bodies as C2-3 sets, and the cutoff entry and later entries print in full.
 - R2-4. WHEN two entries carry `Brief agreed:` lines THEN the newer one is the cutoff; WHEN the line's SHA is not 40 lowercase hex THEN it is not a cutoff.
+- R2-5 (7670795600 point 3; AGENTS.md hard safety rule 8). WHEN an entry before the cutoff carries `Confirmation: thumbs-up required` THEN it prints in full with its confirmation status, and C2-1 and C2-2 leave its authority unchanged.
 - R3-1 (7670818921 points 1 and 2). WHEN PR 3 merges THEN each C3 replacement is present once and no replaced text remains.
 - R3-2. WHEN PR 3 merges THEN a plan "Brief" does not apply to keeps every rule it had (each C3 replacement keeps the old wording for such a plan).
 - R4-1 (7670219232 point 6). WHEN PR 4 merges THEN factory-control.md holds C4-1 once, before "Plan revisions", and factory.md and factory-planning.md hold C4-2, C4-3 and C4-4.
+- R4-3 (7670219232 point 6; check finding 2). WHEN PR 4 merges THEN the control-session skill holds the three C4-7 replacements once each, and no old text of them remains.
 - R4-2. WHEN a `## Control action` by an account in `DECISION_ACCOUNTS` carries the `Brief agreement` line THEN `decision-log.py` prints it as `Control decision`; WHEN the author is another account THEN it is not printed.
 - R-ALL1. Every added line is ASCII.
 - R-ALL2. WHEN each pull request's head is checked THEN `python3 -I scripts/startup-bytes.py check --rev HEAD` prints `startup-bytes: PASS 15 cells`.
@@ -183,7 +202,7 @@ Each requirement names the brief outcome it serves. This issue has no brief (it 
 - AGENTS.md hard safety rules, verdict integrity and the merge rule are unchanged; no pull request touches AGENTS.md (decision 7670219232 point 7).
 - The thumbs-up for decisions naming a `parchwell-scenarios` run is unchanged; a brief agreement naming such a run needs it (C1-1 "Agreement").
 - Tool neutrality: every changed rule is in a file all three tools read (`docs/agents/`, `.agents/skills/`). No Claude-only path changes. The plan-checker definitions in `.claude/agents/` and `.codex/agents/` and `docs/agents/antigravity.md` "Plan check" receive the same three inputs as today.
-- An independent fresh-context check before approval stays: the plan check is unchanged in who runs it; it gains the brief duties.
+- An independent fresh-context check before approval stays: the plan check is unchanged in who runs it; it gains the brief duties and, for a plan under a brief, approves it (decision 7670219232 point 5). Only a Claude Code check approves, because fresh context is not verified for Codex or Antigravity subagents (factory-planning.md "Contract-grade plans and plan-check subagents").
 - No workflow trigger changes (hard safety rule 8). PR 1 adds one unit-test step to `dotnet-verification.yml`, which reaches no Azure resource.
 - No `@codex` text in any issue comment (hard safety rule 10).
 - Each rule is stated once, in the file that owns it: the brief rules in factory-planning.md, delegation in factory-control.md (finding 3 carried from #701), authority in factory.md; skills cite them.
@@ -203,7 +222,8 @@ Rule-text changes are tested by deterministic commands with literal expected res
 | Req | Test | Input | Expected |
 |---|---|---|---|
 | R1-1 | `git show HEAD:docs/agents/factory-planning.md \| grep -c -x '## Brief'` | PR 1 head | `1` |
-| R1-1 | `git diff --numstat <base> HEAD -- docs/agents/factory-planning.md` | PR 1 head | deletions `0` |
+| R1-1 | `git diff --numstat <base> HEAD -- docs/agents/factory-planning.md` | PR 1 head | deletions `1` (the C1-5a line) |
+| R1-7 | `git show HEAD:<file> \| grep -c -F <new text>` for C1-5a, C1-5b, the four C1-5c replacements and C1-5d | PR 1 head | `1` each; old text of C1-5a and C1-5d `0` |
 | R1-2 | `git show HEAD:<skill> \| grep -c -F 'factory-planning.md "Brief"'` for plan-pr and plan-check | PR 1 head | `2` and `1` |
 | R1-3 | `test_brief_check.BriefCheckTest.test_word_limits_at_boundary` | outside 500 / reserved 500; outside 501; reserved 501 | `PASS words=500 reserved=500`, exit 0; `FAIL words 501`, exit 1; `FAIL reserved-words 501`, exit 1 |
 | R1-3 | `test_no_reserved_section` | valid brief, no `## Reserved` | `PASS words=<n> reserved=none` |
@@ -213,14 +233,16 @@ Rule-text changes are tested by deterministic commands with literal expected res
 | R1-4 | `test_ordinary_text_in_reserved_passes` | 400 ordinary words moved under `## Reserved` | exit 0 (the script does not judge content; the plan check does) |
 | R1-3 | `test_paths_output` | two path lines | PASS line, then `path docs/a.md`, `path scripts/` |
 | R1-5 | `test_bad_rev`, `test_missing_path` | `--rev deadbeef`; absent path | exit 2, stdout empty, stderr starts `brief-check: ERROR` |
-| R1-6 | `git diff <base> HEAD -- docs/agents/factory.md \| grep -c 'thumbs-up'` | PR 1 head | `0` |
+| R1-6 | `git diff <base> HEAD -- docs/agents/factory.md \| grep '^-' \| grep -c 'thumbs-up'` | PR 1 head | `0` (no line that names the thumbs-up is removed) |
 | R2-1 | `git show HEAD:docs/agents/factory.md \| grep -c -F 'takes effect only when a brief commit that carries it is agreed'` | PR 2 head | `1` |
 | R2-2 | every existing test in `scripts/tests/test_decision_log.py` | unchanged fixtures | passes unchanged |
 | R2-3 | `test_after_brief_cutoff` | entries D1, D2 (body `Brief agreed: ` + 40 hex), D3 | header `Brief cutoff: #N comment <D2 id>`; D1 shows `Body not printed: created before the newest brief agreement.`; D2 and D3 bodies in full |
 | R2-3 | `test_after_brief_none` | no `Brief agreed:` line | header `Brief cutoff: #N none`; every body printed |
 | R2-4 | `test_after_brief_newest_wins`, `test_after_brief_bad_sha` | two agreements; SHA of 39 hex | cutoff is the newer; no cutoff |
-| R3-1 | for each C3 replacement, `grep -c -F` of its new text and of its old text at PR 3 head | PR 3 head | `1` new; `0` old (C3-11 new text: `2`) |
+| R2-5 | `test_after_brief_keeps_thumbs_up_decision` | entry D1 with `Confirmation: thumbs-up required` and a recorded reaction, then D2 with `Brief agreed:` | D1 body printed in full with its confirmation status line; no `Body not printed` line for D1 |
+| R3-1 | for each C3 replacement, `grep -c -F` of its new text and of its old text at PR 3 head | PR 3 head | `1` new; `0` old, except C3-1 old text `1`, because C3-1's new text contains it (C3-11 new text: `2`) |
 | R4-1 | `git show HEAD:docs/agents/factory-control.md \| grep -c -x '### Brief agreement'` | PR 4 head | `1` |
+| R4-3 | `git show HEAD:.agents/skills/control-session/SKILL.md \| grep -c -F` with `agrees a brief under its "Brief agreement"`, `A brief agreement that docs/agents/factory-control.md "Brief agreement" allows`, `"Plan approval" and "Brief agreement" set` | PR 4 head | `1` each |
 | R4-2 | `test_brief_agreement_control_action`, `test_brief_agreement_other_author` | control action by `haripraghash-bot`; by `someone` | printed as `Control decision`; not printed |
 | R-ALL1 | `git diff <base> HEAD \| grep '^+' \| LC_ALL=C grep -c -P '[^\x00-\x7F]'` | each head | `0` |
 | R-ALL2 | `python3 -I scripts/startup-bytes.py check --rev HEAD` | each head | `startup-bytes: PASS 15 cells`, exit 0 |
@@ -246,12 +268,14 @@ None. No pull request relies on a deployed container, image, chart or runtime, a
   - Later steps the goal depends on: planning and plan-check sessions read `factory-planning.md` and their skills at the revision they run (factory.md "Authority reads"); control sessions read `factory-control.md` (control-session skill first line).
 - (e) Checks the plan defines, and where each input comes from:
   - `brief-check.py`. Required headings, the outcome and path patterns and the two limits of 500 are constants in the script, fixed by this plan, independent of the brief. Which words count as reserved is read from the brief itself (the `## Reserved` heading). A wrongly formed brief can use that only to move words into the second allowance; the total stays at most 1,000, and the plan check judges the reserved text against the four kinds (C1-1 "Check"). `test_ordinary_text_in_reserved_passes` shows the script's limit.
-  - The control session's path check (C4-1 condition 3) takes its paths from the brief. A brief that omits a path cannot hide it: the plan check of C1-1 "Check" makes every planned path outside `## Paths` a blocking finding, which returns the brief for agreement.
-  - `decision-log.py --after-brief` selects its cutoff from the comments it prints. Only comments from `DECISION_ACCOUNTS` are entries (`kind()`, lines 60 to 70 at the base commit), so a comment from another author cannot set a cutoff; `test_brief_agreement_other_author` shows it for PR 4's control action.
+  - The control session's path check (C4-1 condition 3) takes its paths from the brief. A brief that omits a path cannot hide it: the plan check of C1-1 "Check" makes every planned path outside `## Paths` a blocking finding, which returns the brief for agreement. A brief that leaves out a non-path reserved point (an Azure run, a hypothesis or decision rule, or a gate or cap value) cannot hide it either: C4-1 condition 2 has the control session read the brief and the issue for those points, and C1-1 "Check" makes a reserved point in the plan that the brief does not state a blocking finding, which sends the brief back with a `## Reserved` section to Hari. Both are rule text, so no unit test shows them.
+  - C1-1 "Approval by check" selects approval from the newest check, the plan comment and the brief agreement. The check is spawned with only the issue number, plan path and SHA (factory-planning.md "Contract-grade plans and plan-check subagents"), so the plan's text cannot choose its checker; the `claude/` branch prefix and the SHA match are read from GitHub, not from the plan.
+  - `decision-log.py --after-brief` selects its cutoff from the comments it prints. Only comments from `DECISION_ACCOUNTS` are entries (`kind()`, lines 58 to 68 at the base commit), so a comment from another author cannot set a cutoff; `test_brief_agreement_other_author` shows it for PR 4's control action.
 
 ## Deferred work
 
 - Measurement of decision 7670219232 point 8 and decision 7668902058 point 14. Not on the verdict path; deferral is set by those decisions ("follow-up, not in this change"). Responsible: a follow-up session on #687 after five contract-grade plans have used the brief. Prerequisite: PR 1 merged and five such plans approved. Completion evidence: a report on #687, labelled an observation. Gate blocked: none.
+- `scripts/issue-context.py` `CONTROL_MARKERS` (lines 32 to 36 at the base commit) does not list the `Brief agreement` line of PR 4. Optional improvement, not on the verdict path: the helper is optional and decides no authority (factory.md "Authority reads"). Responsible: any later governance pull request after the freeze lifts. Gate blocked: none.
 
 ## Acceptance commands
 
@@ -265,7 +289,7 @@ Run at each pull request's head, after `git fetch origin main`:
 
 ## Size estimate
 
-Estimates of 2026-12-13, from the pinned text above, not measured: PR 1, 8 files, about 400 changed lines (script about 150, tests about 200); PR 2, 4 files, about 120 lines; PR 3, 9 files, about 40 lines; PR 4, 6 files, about 80 lines.
+Estimates of 2026-12-13, from the pinned text above, not measured: PR 1, 10 files, about 420 changed lines (script about 150, tests about 200); PR 2, 4 files, about 130 lines; PR 3, 7 files, about 40 lines; PR 4, 7 files, about 85 lines.
 
 ## Reading list
 
@@ -308,6 +332,15 @@ section scripts/decision-log.py lines 150-238
 section .github/workflows/dotnet-verification.yml lines 281-335
 section scripts/docs-skip-gate.py lines 136-138
 section AGENTS.md heading Skills
+section .claude/agents/plan-checker.md lines 1-40
+section .codex/agents/plan-checker.toml lines 1-40
+section docs/agents/antigravity.md heading Plan check
+section docs/agents/factory-control.md heading Plan revisions
+section docs/agents/factory.md heading Decision log
+section .agents/skills/control-session/SKILL.md heading Act or ask
+section docs/agents/factory-implementation.md heading Standing approval
+section scripts/issue-context.py lines 30-40
+section docs/agents/merge-procedure.md lines 8-12
 ```
 
 ## Sources
@@ -319,7 +352,22 @@ section AGENTS.md heading Skills
 
 ## Open questions for Hari
 
-1. **Do item plans need a brief too?** Today an item plan (the scenario plan you approve by applying `ready-for-agent`) is separate from the contract-grade plans written for each pull request. This plan requires a brief only before contract-grade plans (C1-1 "When"). Options: (a) contract-grade plans only, as planned; (b) item plans too. Recommendation: (a). You already read and approve item plans yourself; a brief before them would add a second document for the same agreement. A child pull request's brief states the reserved points it carries from the item plan, so they are restated where the contract is checked. Answering (b) widens PR 1's scope and needs a revision and a new check.
+None. The open question of revision 1 is answered by [decision 7671138339](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7671138339).
+
+## Changes since revision 1
+
+All from [plan check 7671013626](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-7671013626) and Hari's decisions 7671138339 and 7671150340.
+- Finding 1: C1-1 "Approval by check", C1-5c, C1-5d, R1-7; PR 1 scope adds `factory-control.md` and `factory-implementation.md`.
+- Finding 2: C4-7 and R4-3; the control-session skill moves from PR 3 to PR 4.
+- Finding 3: C1-5a; R1-1's deletion count.
+- Finding 4: C1-5b.
+- Finding 5: C3-2 keeps the old clause for plans without a brief.
+- Finding 6: C3-12 routes "Plan rules" rule 1 and the model-evaluation shortfall to the brief; C3-12a lists what stays.
+- Finding 7: C2-1, C2-2 and C2-3 exempt decisions that carry `Confirmation: thumbs-up required`; R2-5.
+- Findings 8, 9 and 11: applied as the check gave them, with finding 9 restated for "Approval by check".
+- Finding 10: answered by decision 7671138339; C1-1 "When".
+- Non-blocking: the reading list adds the cited sources.
+- C1-1 "Check" also blocks a reserved point in the plan that the brief does not state.
 
 ## Stop rule
 
