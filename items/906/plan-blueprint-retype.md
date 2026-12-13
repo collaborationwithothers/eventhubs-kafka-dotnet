@@ -263,6 +263,22 @@ section docs/blueprint.md line 283
 section scripts/docs-rules.mjs lines 73-113
 section results/C04/2026-12-06.md line 11
 section results/C06/2026-12-03.md line 11
+section AGENTS.md heading Hard safety rules
+section CLAUDE.md heading Model bindings
+section docs/adr/ADR-003.md line 13
+section docs/adr/ADR-012.md line 28
+section docs/adr/ADR-022.md line 23
+section docs/operations/chart-contract.md line 9
+section docs/operations/rehearsal.md line 77
+section docs/operations/single-action-contract.md lines 94-94
+section docs/operations/single-action-contract.md lines 121-121
+section docs/operations/single-action-contract.md lines 221-224
+section docs/operations/verifier-mutation.md line 1252
+section results/F06/2026-11-01.md lines 30-40
+section results/F06/2026-11-01.json lines 300-303
+section scenarios/F06/scenario.yaml lines 86-100
+section scripts/startup-bytes.py lines 1-20
+section tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json lines 1-20
 ```
 
 ## Sources
