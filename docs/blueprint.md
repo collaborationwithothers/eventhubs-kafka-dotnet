@@ -1,7 +1,7 @@
 # eventhubs-kafka-dotnet: blueprint
 
 Status: approved by Hari on 2026-10-11.
-Inventory frozen: 2026-10-11. Amended by Hari on 2026-10-12 (amendment 1, section 12) and 2026-11-03 (amendment 2, section 12). Item types changed since, by Hari's decisions: C11 to D ([PR #218](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/218)), and H01 to D with K09's reason corrected ([#224](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/224)). The same #224 change adds the D01 and G01 notes and corrects the C11 citation in section 12, removes H01 from the run items in ADR-013 and FM-01, and adds the note after query Q1 ([decision record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/224#issuecomment-6450522624), item 2). The F01 row of "Folded into existing items" is narrowed to the #245 handler-test decision, the K-44 file re-read is added to the F03 row, and the K-47 producer half with background poll false is added to "Explicitly deferred" ([#304 decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/304#issuecomment-6560271529)). The A02 row of "Folded into existing items" is narrowed to two configurations with no pod sysctl and states that K-37 is not tested, an A03 row adds the configuration `topic.metadata.refresh.interval.ms=180000`, and the A04 row records that A04's default configuration omits `connections.max.idle.ms` ([#301 proposal decisions](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6562996229), decisions 3 and 4; [#301 split decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6563452228), points 2 and 3). Anything else found later goes to v1.1.
+Inventory frozen: 2026-10-11. Amended by Hari on 2026-10-12 (amendment 1, section 12) and 2026-11-03 (amendment 2, section 12). Item types changed since, by Hari's decisions: C11 to D ([PR #218](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/218)), H01 to D with K09's reason corrected ([#224](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/224)), and C17 to D, C15 to D, C13 to X and K05 to X ([#906](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/906)). The same #224 change adds the D01 and G01 notes and corrects the C11 citation in section 12, removes H01 from the run items in ADR-013 and FM-01, and adds the note after query Q1 ([decision record](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/224#issuecomment-6450522624), item 2). The F01 row of "Folded into existing items" is narrowed to the #245 handler-test decision, the K-44 file re-read is added to the F03 row, and the K-47 producer half with background poll false is added to "Explicitly deferred" ([#304 decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/304#issuecomment-6560271529)). The A02 row of "Folded into existing items" is narrowed to two configurations with no pod sysctl and states that K-37 is not tested, an A03 row adds the configuration `topic.metadata.refresh.interval.ms=180000`, and the A04 row records that A04's default configuration omits `connections.max.idle.ms` ([#301 proposal decisions](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6562996229), decisions 3 and 4; [#301 split decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/301#issuecomment-6563452228), points 2 and 3). Anything else found later goes to v1.1.
 
 The B10 restart redesign adds a scope pointer after the B04/B10 K-53 row in section 12; it preserves that frozen row and adds no inventory item. The pointer follows [the exact-text decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6707314831).
 
@@ -312,7 +312,7 @@ Each entry links to the inventory items that test it. Detection queries are in s
 - Detection: repeated processing failures for one offset; lag on one partition only.
 - Mitigation: bounded retries, then DLQ with original headers.
 - Not protected against: a poison event that crashes the process before the DLQ write.
-- Inventory: C17.
+- Inventory: none. C17 traces this failure mode from design.
 
 **FM-06: Token acquisition or refresh fails.**
 - Trigger: Entra outage, deleted federated credential, missing role.
@@ -643,11 +643,11 @@ Legend. Type: T = tested, D = traced from documentation and design (cheap or imp
 | C10 | Store-after-process versus default auto offset store: loss and duplicates on crash | S6 | T | M |
 | C11 | Offset metadata over 1,024 bytes | S2 | D: the pinned client exposes no commit metadata ([managed API](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/TopicPartitionOffset.cs), [native conversion](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Impl/SafeKafkaHandle.cs#L1342-L1373)) | S |
 | C12 | `group.id` over 256 characters | S2 | T | S |
-| C13 | 1,000 Kafka consumer groups per namespace | S3 | T | S |
+| C13 | 1,000 Kafka consumer groups per namespace | S3 | X: adds no value ([#905 decision 7675451877](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/905#issuecomment-7675451877)) | - |
 | C14 | Zombie consumer sharing a `group.id` | S1 | T | M |
-| C15 | Offsets expire beyond retention; librdkafka `auto.offset.reset` default `largest` skips silently | S1, S6 | T | M |
+| C15 | Offsets expire beyond retention; librdkafka `auto.offset.reset` default `largest` skips silently | S1, S6 | D: not tested because of cost ([#905 decision 7675775668](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/905#issuecomment-7675775668)) | M |
 | C16 | 5,000 concurrent receive requests per event hub | S3 | D: needs client counts beyond build scale | S |
-| C17 | Poison message and DLQ (FM-05) | design | T | M |
+| C17 | Poison message and DLQ (FM-05) | design | D: common sense that the design must include; a test adds no value ([#905 decision 7675509689](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/905#issuecomment-7675509689)) | M |
 | C18 | Graceful shutdown on SIGTERM: flush, close, commit on revoke | design | T | M |
 | C19 | Noisy tenant: interactive latency during another firm's burst | design | T | M |
 
@@ -726,14 +726,14 @@ Reason: the frozen list covered Kubernetes behaviour only through C04, C06, C07 
 | K02 | CPU limits: CFS throttling of librdkafka threads, missed heartbeats, error-free rebalances; `ProcessorCount` under a CPU limit | K-14, K-15 | T | M |
 | K03 | Native memory against pod memory limits: librdkafka queues outside the GC heap, OOMKill before QueueFull; GC heap hard limit and GC mode | K-16 to K-19 | T | M |
 | K04 | DNS `ndots:5` lookups for the Event Hubs name; re-resolution on reconnect once the `broker.address.ttl` cache expires, with one configuration at TTL 0 | K-39 | T | S |
-| K05 | Scaling events: replicas above the partition count, CPU-based HPA flapping, rebalance per scale event | K-20, K-21 | T | M |
+| K05 | Scaling events: replicas above the partition count, CPU-based HPA flapping, rebalance per scale event | K-20, K-21 | X: a rebalance per scale event repeats the rebalances that C04 and C06 observed, and scaling needs a scalable workload resource such as a Deployment with an autoscaler, while ADR-017 runs the workers as Jobs ([#905 decision 7675581648](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/905#issuecomment-7675581648)) | - |
 | K06 | Spot eviction notice against the termination grace period (Microsoft pages disagree) | K-31 | D: harness uses normal pools (ADR-008) | S |
 | K07 | Zone spread of consumer group members | K-32 | D: a zone outage cannot be induced | S |
 | K08 | VM freeze pauses: Microsoft describes them as lasting a few seconds; a rebalance follows only if a pause exceeds `session.timeout.ms` | K-33 | D: a platform freeze cannot be triggered | S |
 | K09 | LocalDNS prerequisites and effects | K-40 | D: LocalDNS changes the DNS path for every item; Hari's [2026-10-28 ARM reading](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/225#issuecomment-6461761513), taken with the cluster stopped, reports control plane and pools `system`, `workload` and `loadgen` at `1.36.5`, with no pool `localDNSProfile`; LocalDNS off is an inference ([trace and version-specific source](traces/K09.md)); moving to 1.37 defaults eligible AKS Standard pools without an explicit profile to `Preferred`, enabling LocalDNS when compatibility checks pass; a separate pool would avoid reimaging existing pools (inference) but adds a node and changes ADR-008 | S |
 | K10 | SNAT port use for Entra egress | K-41 | D: exhaustion needs scale | S |
 
-**K05 note** ([#794 decision 7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530), point 2). K05 is not part of the batch of C02, C07 and C14. Its form is decided after that batch. Its row above is unchanged.
+**K05 note** ([#794 decision 7461393530](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/794#issuecomment-7461393530), point 2). K05 is not part of the batch of C02, C07 and C14. Its form was decided after that batch: out of scope, with the reason in its row above ([#905 decision 7675581648](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/905#issuecomment-7675581648)).
 
 **Folded into existing items** (configurations or hypotheses added; the catalogue row is the source)
 
