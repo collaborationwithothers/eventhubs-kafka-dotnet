@@ -165,7 +165,7 @@ None. The change is prose in two Markdown files; no deployed code reads them.
 - (c) Tests or checks that depend on code, data or behaviour neither on `main` nor in the pull request: none.
 - (d) Routes, at the base commit:
   - `Docs skip gate` classifies the pull request as docs-only: `ROOT_DOCS` holds `README.md` and `is_allowlisted_doc` accepts `docs/*.md` outside `docs/operations/workflows/` (scripts/docs-skip-gate.py lines 17 and 136 to 138).
-  - `.NET verification` (required): on `docs_only == 'true'` it runs the mutation-input step and reports the docs-only skip (.github/workflows/dotnet-verification.yml lines 234 to 345). The mutation-input step reads only `tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json`, `c5-runtime-qualification.json` and the excluded list (scripts/mutation-gate-inputs.py lines 113 and 114, and `check_excluded` at line 377), none of which changes.
+  - `.NET verification` (required): on `docs_only == 'true'` it runs the mutation-input step and reports the docs-only skip (.github/workflows/dotnet-verification.yml lines 234 to 345). The mutation-input step reads only `tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json`, `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` and `tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json` (scripts/mutation-gate-inputs.py lines 113 to 115), none of which changes.
   - `Lifecycle verification` (required): on docs-only it reports the skip (dotnet-verification.yml lines 346 to 365).
   - `Codex review gate` (required): `scripts/codex-review-gate.py` (dotnet-verification.yml lines 421 to 439). It accepts the change once Codex's review of the head is clean; the review outcome is a judgement, not a route.
   - `npm run check:docs` (rule 8 and R5): the rules in scripts/docs-rules.mjs lines 73 to 113 resolve `ADR-` and `S` identifiers against the blueprint; C4 uses `ADR-017`, declared at docs/blueprint.md line 243, and no `S` identifier.
@@ -213,6 +213,19 @@ section scripts/docs-skip-gate.py lines 15-18
 section scripts/docs-skip-gate.py lines 136-138
 section .github/workflows/dotnet-verification.yml lines 234-439
 section scripts/mutation-gate-inputs.py lines 110-116
+section scripts/codex-review-gate.py lines 1-30
+section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 175-194
+section tests/Parchwell.Kafka.Tests/Configuration/ApprovedConfigurationContract.cs lines 84-96
+section tests/Parchwell.Scenarios.Tests/ApprovedScenarioConfigurationContract.cs lines 82-94
+section scripts/test-kafka-documentation.sh lines 33-37
+section tests/Parchwell.Kafka.Tests/PhantomSpike/Experiment/DirectObserver.cs line 29
+section tests/Parchwell.Verifier.Tests/Support/ComponentEvidenceBuilder.cs line 289
+section docs/operations/idle-connection-capture-design.md line 72
+section docs/operations/idle-connection-capture-design.md line 79
+section docs/operations/terraform.md line 115
+section docs/blueprint.md lines 134-137
+section docs/blueprint.md line 18
+section docs/blueprint.md line 283
 section scripts/docs-rules.mjs lines 73-113
 section results/C04/2026-12-06.md line 11
 section results/C06/2026-12-03.md line 11
