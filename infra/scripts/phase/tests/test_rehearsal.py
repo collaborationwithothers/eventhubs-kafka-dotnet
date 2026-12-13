@@ -22,7 +22,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_phase as shared  # noqa: E402  (the phase module and its fixtures only)
-import test_c14_fencing_smoke as smoke_tests  # noqa: E402  (its scripted world; T2-13 (b) reuses T2-3's recorded commands)
 
 import importlib.util  # noqa: E402
 
@@ -60,6 +59,7 @@ STUB = textwrap.dedent('''
         role = os.environ["ConsumerProcessing__Role"]
         phase = os.environ["ConsumerProcessing__Phase"]
         behaviours = script["members"][phase]
+        behaviours_roles = [name for name in behaviours if name in ("zombie",)]  # a phase with a zombie splits the witness's partitions with it
         # The overlap Job of C07 runs the subject role; its behaviour is the "overlap" entry when the script has one.
         behaviour = behaviours["overlap"] if "overlap" in os.environ.get("PARCHWELL_JOB_NAME", "") and "overlap" in behaviours else behaviours[role]
         if behaviour == "term":  # ends with exit 0 on SIGTERM, as the production member does after its stop receipt
@@ -69,7 +69,7 @@ STUB = textwrap.dedent('''
         prefix = store / "consumer-record" / os.environ["ConsumerProcessing__RunId"] / phase.upper() / ("r" + os.environ.get("ConsumerProcessing__RepeatNumber", "1")) / "consumer" / os.environ["ConsumerProcessing__PodName"]
         (prefix / "record").mkdir(parents=True, exist_ok=True)
         (prefix / "registration.json").write_text("{}\\n")
-        (prefix / "record" / "000000.jsonl").write_text(event(list(range(16)) if role == "subject" else list(range(16, 32))))
+        (prefix / "record" / "000000.jsonl").write_text(event(list(range(16)) if role == "subject" else list(range(24, 32)) if role == "zombie" else list(range(16, 24)) if "zombie" in behaviours_roles else list(range(16, 32))))
         print("member " + role + " " + behaviour, flush=True)
         if behaviour == "kill":
             os.kill(os.getpid(), signal.SIGKILL)
@@ -86,6 +86,9 @@ STUB = textwrap.dedent('''
                 if len(resumed) >= 2:
                     break
                 time.sleep(0.05)
+        if behaviour == "fenced":  # C14 phase C1: runs while the overlap Job is applied, leaves a fenced receipt, then ends by itself with exit 0
+            time.sleep(4)
+            (prefix / "fenced-receipt.json").write_text("{}\\n")
         if behaviour in ("sleep", "term", "ignoreterm"):
             time.sleep(60)
         sys.exit(1 if behaviour == "fail" else 0)
@@ -133,7 +136,8 @@ class ScriptedEmulator(rehearsal.Emulator):
         worker = {'start-line': 'verifier', 'verify': 'verifier', 'loadgen': 'loadgen'}.get(mode, 'enrichment')
         image = f'rehearsal.invalid/parchwell/{worker}@sha256:' + {'loadgen': '1', 'verifier': '2', 'enrichment': '3'}[worker] * 64
         args = {'consumer-storage-check': ['--consumer-storage-check'], 'consumer-subject': ['--consumer-processing'],
-                'consumer-witness': ['--consumer-processing'], 'consumer-overlap': ['--consumer-processing']}.get(mode, [])
+                'consumer-witness': ['--consumer-processing'], 'consumer-zombie': ['--consumer-processing'],
+                'consumer-overlap': ['--consumer-processing']}.get(mode, [])
         env = [('PARCHWELL_JOB_NAME', name), ('Verifier__Phase', runtime['phase']), ('Verifier__RunId', runtime['run_id']),
                ('Verifier__Mode', 'consumer-verify' if mode == 'verify' else mode), ('LoadGen__ScenarioSourceRoot', '/app'),
                ('ConsumerProcessing__Role', 'subject' if mode == 'consumer-overlap' else mode.removeprefix('consumer-')),  # _consumer.tpl line 11
@@ -141,7 +145,7 @@ class ScriptedEmulator(rehearsal.Emulator):
                ('ConsumerProcessing__RepeatNumber', str(runtime.get('repeat', 1))),
                ('ConsumerProcessing__RunId', runtime['run_id']),
                ('ConsumerProcessing__PodName', {'fieldRef': {'fieldPath': 'metadata.name'}})]
-        deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'consumer-overlap': 1800, 'start-line': 150, 'loadgen': 1140,
+        deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'consumer-zombie': 1800, 'consumer-overlap': 1800, 'start-line': 150, 'loadgen': 1140,
                     'verify': 750}[mode]
         text = job_text(name, deadline, 'enrichment-consumer' if worker == 'enrichment' else worker, image, args, env, grace=30)  # values.schema.json: 30
         return 0, text.encode()
@@ -249,103 +253,88 @@ class RehearsalTests(unittest.TestCase):
         starts = [json.loads(line) for line in (self.root / 'stub.log').read_text().splitlines()]
         self.assertEqual(2 + 2, sum(1 for item in starts if item['args'] == ['--consumer-processing']))  # a subject and a witness per configuration
 
-    # -- C14 rehearses the fencing smoke (plan c14-fencing-smoke, 3B.1) -----------------------------------------------------
+    # -- C14 rehearses the scenario (plan c14-run 3E.2, tests T5-1 and T5-2) ------------------------------------------------
 
-    def c14_runner(self, run_code, collect_code, trials, write=True):
-        """A runner for C14 whose smoke is a fake: run and collect return the given codes, and collect writes an evidence file of `trials`."""
-        runner = self.script(members={'C1': {'subject': 'exit0', 'witness': 'exit0'}})
+    C14_MEMBERS = {'C0': {'subject': 'exit0', 'witness': 'exit0', 'zombie': 'exit0'},
+                   'C1': {'subject': 'fenced', 'witness': 'exit0', 'overlap': 'exit0'}}
+
+    def c14_runner(self, subject_c1='fenced', verdict_c1=COUNTED):
+        """A runner for C14 with stand-in hosts: a zombie in C0, and in C1 an overlap host applied while the subject still runs."""
         os.environ['PARCHWELL_SCENARIO'] = 'C14'
-
-        class FakeSmoke:
-            def __init__(self, instance):
-                self.p = instance
-
-            def run(self):
-                return run_code
-
-            def collect(self):
-                if write:
-                    directory = self.p.artifacts / 'c14-fencing-smoke'
-                    directory.mkdir(exist_ok=True)
-                    (directory / 'c14-fencing-smoke.json').write_text(json.dumps({'trials': trials}))
-                return collect_code
-
-        runner.smoke = FakeSmoke
+        members = {'C0': dict(self.C14_MEMBERS['C0']), 'C1': dict(self.C14_MEMBERS['C1'], subject=subject_c1)}
+        runner = self.script(c1=verdict_c1, members=members)
+        runner.phase_class = type('OverlappingPhase', (FastPhase,), {'overlap_after': 0.5})
         return runner
 
-    def test_c14_rehearses_the_fencing_smoke_as_one_configuration_named_c1(self):
-        runner = self.c14_runner(0, 0, [{'outcome': 'observed', 'reason': None, 'fenced': 'first'}] * 3)
-        code, report, _ = self.rehearse(runner)
-        self.assertEqual((0, 'pass', 'C14'), (code, report['result'], report['scenario']))
-        self.assertEqual([{'configuration': 'C1', 'outcome': 'counted', 'verify_wait': None, 'root_status': None, 'consumer_status': None,
-                           'reasons': ['first', 'first', 'first']}], report['configurations'])
-        self.assertEqual(1, report['schema_version'])
-        self.assertIsNone(report['failure'])
-        state = json.loads((self.output / 'C1' / 'private' / 'phase.json').read_text())
-        self.assertEqual(('C06', 'C1', 'C1'), (state['scenario'], state['phase'], state['configuration']))  # the inputs of C06 phase C1
-        self.assertEqual('C06', os.environ['PARCHWELL_SCENARIO'])  # as the smoke's commands read it
+    def test_c14_rehearses_c0_and_c1_through_the_repeat_code_and_the_verifier(self):
+        """T5-1 (R5-1): both configurations are counted from the verify Job's verdict, with a zombie host in C0 and an overlap host in C1."""
+        runner = self.c14_runner()
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual((0, 'pass', 'C14', None), (code, report['result'], report['scenario'], report['failure']), stderr)
+        self.assertEqual([('C0', 'counted'), ('C1', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([('complete_valid', 'complete_valid')] * 2, [(item['root_status'], item['consumer_status']) for item in report['configurations']])
+        starts = [json.loads(line) for line in (self.root / 'stub.log').read_text().splitlines()]
+        jobs = [item['job'] or '' for item in starts if item['args'] == ['--consumer-processing']]
+        self.assertEqual(1, sum('consumer-zombie' in job for job in jobs))  # the zombie member runs in C0 only
+        self.assertEqual(1, sum('consumer-overlap' in job for job in jobs))  # the overlap member runs in C1 only
+        self.assertEqual(2 + 2 + 1 + 1, len(jobs))  # a subject and a witness per configuration, the zombie and the overlap host
+        overlap = json.loads(next((self.output / 'C1' / 'artifacts').glob('*-consumer-subject/overlap-start.json')).read_text())
+        self.assertEqual('c14_overlap_start', overlap['dialect'])
+        self.assertTrue(overlap['first_running'])
+        self.assertTrue(overlap['confirmed'])
 
-    def test_c14_with_a_failed_run_is_not_counted_and_names_the_reason(self):
-        trials = [{'outcome': 'observed', 'reason': None, 'fenced': 'first'}, {'outcome': 'observed', 'reason': None, 'fenced': 'second'},
-                  {'outcome': 'not_attempted', 'reason': 'readiness_not_observed', 'fenced': None}]
-        runner = self.c14_runner(1, 0, trials)
-        code, report, _ = self.rehearse(runner)
-        self.assertEqual((1, 'fail'), (code, report['result']))
-        entry = report['configurations'][0]
-        self.assertEqual(('not_counted', ['first', 'second', 'not_attempted:readiness_not_observed']), (entry['outcome'], entry['reasons']))
-        self.assertIsNone(report['failure'])
-
-    def test_c14_with_a_failed_collect_is_not_counted_and_a_missing_evidence_file_has_null_reasons(self):
-        runner = self.c14_runner(0, 1, [], write=False)
+    def test_c14_with_the_subject_failing_and_an_invalid_verdict_is_not_counted(self):
+        invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}
+        runner = self.c14_runner(subject_c1='fail', verdict_c1=invalid)
         code, report, _ = self.rehearse(runner)
         self.assertEqual((1, 'fail'), (code, report['result']))
-        self.assertEqual(('not_counted', None), (report['configurations'][0]['outcome'], report['configurations'][0]['reasons']))
+        self.assertEqual(['counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
+        self.assertEqual(['consumer_record_invalid'], report['configurations'][1]['reasons'])
 
-    def test_c14_names_an_unsupported_command_and_aborts_the_smoke(self):
-        runner = self.c14_runner(0, 0, [])
+    def test_c14_commands_are_all_emulated_forms(self):
+        """T5-2 (R5-2): no command of one C0 repeat and one C1 repeat returns the unsupported exit code, and none is recorded as unsupported."""
+        runner = self.c14_runner()
+        codes = []
 
-        class Issuing:
-            def __init__(self, instance):
-                self.p = instance
+        class Recording(runner.emulator_class):
+            def dispatch(self, argv, seconds):
+                result = super().dispatch(argv, seconds)
+                codes.append((argv, result[0]))
+                return result
 
-            def run(self):
-                self.p.run(['frobnicate'], 1)
-                self.p.run(['frobnicate'], 1)  # the second command after an unsupported one raises Aborted
-                return 0
+        runner.emulator_class = Recording
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual((0, None), (code, report["failure"]), report)
+        self.assertTrue(codes)
+        self.assertEqual([], [argv for argv, exit_code in codes if exit_code == rehearsal.UNSUPPORTED_EXIT])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
+        self.assertTrue({'helm', 'kubectl', 'bash'} <= {argv[0] for argv, _ in codes})
 
-            def collect(self):
-                return 0
+    def test_c14_names_an_unsupported_command_and_the_repeat_is_not_run_to_the_verdict(self):
+        """The unsupported-command purpose of the removed smoke test (plan c14-run 5, fixture rule item 3), for a C14 repeat."""
+        runner = self.c14_runner()
 
-        runner.smoke = Issuing
+        class IssuesUnsupported(runner.emulator_class):
+            first = True
+
+            def run(self, args, seconds, output=None, maximum=4 * 1024 * 1024):
+                if IssuesUnsupported.first:
+                    IssuesUnsupported.first = False
+                    super().run(['frobnicate'], 1)  # the next command after an unsupported one raises Aborted and unwinds the repeat
+                return super().run(args, seconds, output, maximum)
+
+        runner.emulator_class = IssuesUnsupported
         code, report, stderr = self.rehearse(runner)
         self.assertEqual((1, 'fail', 'rehearsal_command_unsupported'), (code, report['result'], report['failure']))
-        self.assertEqual('not_counted', report['configurations'][0]['outcome'])
+        self.assertEqual('not_run', report['configurations'][0]['outcome'])  # the repeat unwound before its verify record
         self.assertIn('rehearsal_command_unsupported: frobnicate', stderr)
 
-    def test_c14_phases_and_the_unsupported_scenario_guard(self):
+    def test_c14_phases_follow_phase_scenarios(self):
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
-        self.assertEqual(['C1'], runner.phases('C14'))
+        self.assertEqual(['C0', 'C1'], runner.phases('C14'))
         self.assertEqual(['C0', 'C1'], runner.phases('C01'))
         self.assertIn('C14', rehearsal.SUPPORTED)
-        self.assertIn('C14', phase.SCENARIOS)  # pull request 3 of plan c14-run adds C14 to phase.SCENARIOS; the rehearsal still runs the smoke until pull request 5
-
-    def test_the_real_smoke_module_issues_only_commands_the_emulator_handles(self):
-        """R2-14: the real module, against the real emulator with scripted hosts, for the three trials with short bounds."""
-        runner = self.script(members={'C1': {'subject': 'sleep', 'witness': 'sleep'}})
-        os.environ['PARCHWELL_SCENARIO'] = 'C14'
-        module = rehearsal.smoke_module()
-        with patch.object(module, 'OBSERVATION_CAP_SECONDS', 1), patch.object(module, 'SETTLE_SECONDS', 1), \
-                patch.object(module, 'DELAY_AFTER_READY_SECONDS', 0):
-            code, report, _ = self.rehearse(runner)
-        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
-        self.assertIsNone(report['failure'])
-        entry = report['configurations'][0]
-        self.assertEqual('C1', entry['configuration'])
-        self.assertEqual(3, len(entry['reasons']))
-        self.assertFalse([reason for reason in entry['reasons'] if reason.startswith('not_attempted')], entry['reasons'])
-        evidence = json.loads((self.output / 'C1' / 'artifacts' / 'c14-fencing-smoke' / 'c14-fencing-smoke.json').read_text())
-        self.assertEqual(['observed'] * 3, [trial['outcome'] for trial in evidence['trials']])
-        self.assertEqual(3, evidence['trials'][0]['member_count'])
+        self.assertIn('C14', phase.SCENARIOS)
 
     def test_rehearse_fails_when_one_configuration_not_counted(self):
         runner = self.script(c1=UNCOUNTED)
@@ -978,8 +967,8 @@ class RehearsalTests(unittest.TestCase):
 
     def test_rehearsal_jobs_render_with_pinned_helm(self):
         """Renders every rehearsal Job with the real chart and the `helm` on PATH. Without helm every render fails, so the test fails (R2.9)."""
-        modes = ('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'consumer-overlap', 'start-line', 'loadgen', 'verify')
-        roles = {'consumer-storage-check': 'enrichment', 'consumer-subject': 'enrichment', 'consumer-witness': 'enrichment', 'consumer-overlap': 'enrichment',
+        modes = ('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'consumer-zombie', 'consumer-overlap', 'start-line', 'loadgen', 'verify')
+        roles = {'consumer-storage-check': 'enrichment', 'consumer-subject': 'enrichment', 'consumer-witness': 'enrichment', 'consumer-zombie': 'enrichment', 'consumer-overlap': 'enrichment',
                  'start-line': 'verifier', 'loadgen': 'loadgen', 'verify': 'verifier'}
         version = subprocess.run(['helm', 'version', '--short'], capture_output=True, text=True, check=False) if shutil_which('helm') else None
         self.assertIsNotNone(version, 'helm is not on PATH')
@@ -987,25 +976,25 @@ class RehearsalTests(unittest.TestCase):
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
         runner.report = {'source_commit': 'a' * 40}
         for scenario in rehearsal.SUPPORTED:
-            smoke = scenario == rehearsal.SMOKE_SCENARIO  # C14 takes its configurations from the runner and renders as C06 phase C1 (plan c14-fencing-smoke 3B.1)
-            rendered = rehearsal.BORROWED_SCENARIO if smoke else scenario
             for configuration in runner.phases(scenario):
                 with self.subTest(scenario=scenario, configuration=configuration), tempfile.TemporaryDirectory() as directory:
                     base = Path(directory)
                     for name in ('private', 'artifacts', 'store'):
                         (base / name).mkdir()
-                    runner.write_inputs(rendered, configuration, base, 'rh0123456789ab')
-                    with patch.dict(os.environ, {'PARCHWELL_SCENARIO': rendered, 'PARCHWELL_PRIVATE_DIRECTORY': str(base / 'private'),
+                    runner.write_inputs(scenario, configuration, base, 'rh0123456789ab')
+                    with patch.dict(os.environ, {'PARCHWELL_SCENARIO': scenario, 'PARCHWELL_PRIVATE_DIRECTORY': str(base / 'private'),
                                                  'PARCHWELL_ARTIFACT_DIRECTORY': str(base / 'artifacts'), 'PARCHWELL_REPOSITORY': str(REPO)}):
                         instance = phase.Phase()
                         emulator = rehearsal.Emulator(REPO, base, 'Release', '127.0.0.1:1', base / 'ca.pem')
                         instance.run = emulator.run
-                        for mode in (SMOKE_MODES if smoke else modes):
-                            if mode == 'consumer-overlap' and rendered not in OVERLAP_SCENARIOS and not smoke:
-                                continue  # only C07 renders an overlap Job, and the C14 smoke renders one for C06 C1
+                        for mode in modes:
+                            if mode == 'consumer-overlap' and configuration not in OVERLAP_CONFIGURATIONS.get(scenario, ()):
+                                continue  # only C07 and C14 phase C1 render an overlap Job
+                            if mode == 'consumer-zombie' and (scenario, configuration) != ('C14', 'C0'):
+                                continue  # only C14 phase C0 renders a zombie Job
                             if mode == 'verify' and scenario in STOP_SCENARIOS:
                                 write_emulated_stop(instance, emulator)  # R5-T5: the verify Job's two runtime values come from the subject's pod-stop.json
-                            if mode == 'verify' and scenario in OVERLAP_SCENARIOS:
+                            if mode == 'verify' and configuration in OVERLAP_CONFIGURATIONS.get(scenario, ()):
                                 write_emulated_overlap(instance)  # the C07 verify Job's two overlap values come from overlap-start.json (3C.2 O5)
                             deadline = instance.render(mode, 1)
                             self.assertEqual(0, instance.render_code, mode)
@@ -1020,50 +1009,8 @@ class RehearsalTests(unittest.TestCase):
                             self.assertIn(found.group(1), rehearsal.HOSTS)
 
 
-class C14EmulatedFormsTests(smoke_tests.SmokeTestCase):
-    """T2-13 (b): every argv the C14 smoke issues in one successful trial is a form the emulator handles."""
-
-    def test_c14_smoke_commands_match_emulated_forms(self):
-        class Silent(rehearsal.Emulator):
-            """The real dispatch, with every handler replaced by a side-effect-free success."""
-            def helm_template(self, values, seconds):
-                return 0, b''
-
-            def apply(self, path):
-                return 0
-
-            def wait_job(self, job, seconds):
-                return 0
-
-            def collect_job(self, job, label):
-                return 0
-
-            def delete_job(self, job):
-                return 0
-
-            def pods(self, job):
-                return b'{"items": []}'
-
-            def logs(self, job):
-                return 0, b''
-
-            def blob(self, args):
-                return 0, b''
-
-        self.world.first_fatal = 5
-        self.assertEqual(0, self.run_smoke())
-        emulator = Silent(REPO, self.root, 'Release', '127.0.0.1:1', self.root / 'ca.pem')
-        argvs = {call[0] for call in self.fake.calls if call[0][0] != 'STOP'}
-        self.assertTrue({'helm', 'kubectl', 'az', 'bash'} <= {argv[0] for argv in argvs})
-        for argv in sorted(argvs):
-            with self.subTest(argv=argv[:6]):
-                code, _ = emulator.dispatch(list(argv), 30)
-                self.assertNotEqual(rehearsal.UNSUPPORTED_EXIT, code)
-
-
 STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07')
-OVERLAP_SCENARIOS = ('C07',)
-SMOKE_MODES = ('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'consumer-overlap')  # the Jobs of the C14 fencing smoke (3.3)
+OVERLAP_CONFIGURATIONS = {'C07': ('C0', 'C1'), 'C14': ('C1',)}  # the configurations that render an overlap Job and give the verify Job its overlap values
 
 
 def write_emulated_overlap(instance):
