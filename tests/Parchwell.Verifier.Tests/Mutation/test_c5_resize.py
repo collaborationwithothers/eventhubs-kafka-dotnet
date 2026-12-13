@@ -195,6 +195,21 @@ class PricingTests(unittest.TestCase):
         with self.assertRaisesRegex(resize.Refusal, "no measured shard tested a main mutant"):
             resize.shard_rates(measured, "t")
 
+    def test_an_unsplit_target_shard_named_by_its_key_is_span_one(self):
+        measured = {"t": self.MEASURED["t-p2"], "t-crossing": self.MEASURED["t-crossing"],
+                    "tx-p1": self.MEASURED["t-p1"]}
+        rates = resize.shard_rates(measured, "t")
+        self.assertEqual(rates.main, {1: 30.0})
+        self.assertEqual(rates.isolated, {1: 90.0})
+
+    def test_unsplit_targets_in_the_repository_get_rates(self):
+        repository = Path(resize.__file__).resolve().parents[3]
+        qualification = json.loads((repository / resize.QUALIFICATION).read_text(encoding="utf-8"))
+        shards = qualification["targets"]["VerifyRun/Consumer/ConsumerRepeatExtension.cs"]["shards"]
+        rates = resize.shard_rates(shards, "consumer-repeat-extension")
+        receipt = shards["consumer-repeat-extension"]
+        self.assertEqual(rates.main, {1: receipt["main_work_seconds"] / receipt["main_mutants"]})
+
     def test_mixed_parallelism_is_refused(self):
         measured = dict(self.MEASURED)
         measured["t-p3"] = {**measured["t-p1"], "parallelism": 1}

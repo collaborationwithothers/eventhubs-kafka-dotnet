@@ -138,7 +138,9 @@ def shard_rates(measured: dict[str, dict], key: str) -> Rates:
     """Seconds per main mutant for each measured span index of `key`, combining cohort shards of one owner."""
     work: dict[int, list[float]] = {}
     isolated: dict[int, float] = {}
-    pattern = re.compile(re.escape(key) + r"-p(\d+)(?:-[a-z])?")
+    # A split target names its shards `key-pN` (cohort shards `key-pN-a`); a
+    # target never split has one shard named `key` itself, which is span 1.
+    pattern = re.compile(re.escape(key) + r"(?:-p(\d+)(?:-[a-z])?)?")
     parallelism = {item["parallelism"] for item in measured.values()}
     if len(parallelism) != 1:
         raise Refusal(f"{key}: measured shards differ in parallelism {sorted(parallelism)}")
@@ -146,7 +148,7 @@ def shard_rates(measured: dict[str, dict], key: str) -> Rates:
         match = pattern.fullmatch(name)
         if match is None:
             continue
-        index = int(match.group(1))
+        index = int(match.group(1) or 1)
         totals = work.setdefault(index, [0.0, 0.0])
         totals[0] += item["main_work_seconds"]
         totals[1] += item["main_mutants"]
