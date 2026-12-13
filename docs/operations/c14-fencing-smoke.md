@@ -48,7 +48,7 @@ That a fatal consumer-error row means "fenced" is inference, not a measurement. 
 
 ## Rehearsal
 
-`PARCHWELL_SCENARIO=C14 python3 infra/scripts/phase/phase.py rehearse` rehearses the smoke against a local Apache Kafka broker; [rehearsal](rehearsal.md) describes the runner. The broker's coordinator, not Event Hubs, decides which member it fences, so a rehearsal result is never evidence about Event Hubs.
+`PARCHWELL_SCENARIO=C14 python3 infra/scripts/phase/phase.py rehearse` rehearses the C14 scenario, not this smoke, against a local Apache Kafka broker; [rehearsal](rehearsal.md) describes the runner. The broker's coordinator, not Event Hubs, decides which member it fences, so a rehearsal result is never evidence about Event Hubs.
 
 ## Offline checks
 
@@ -64,3 +64,5 @@ That a fatal consumer-error row means "fenced" is inference, not a measurement. 
 - The workflow shares the concurrency group `parchwell-ephemeral` with the other workflows that apply the ephemeral environment, and `dispatch-state.py` lists it in `WORKFLOWS`, so the sweeper counts a running smoke as an active dispatch.
 
 What an operator must do: after the last pull request of the plan has merged, dispatch `scenario-rehearsal.yml` with `C14` on `main` and wait for `success`. Then dispatch this workflow on the same commit. Only a merged workflow on `main` is dispatched, and the smoke dispatch needs its own `## Decision` with Hari's thumbs-up ([approval 7560970533](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7560970533), question 3).
+
+From pull request 5 of plan c14-run, `Rehearsal C14` rehearses the C14 scenario, not this smoke, and this workflow's gate step passes on such a rehearsal. The smoke ran once (run 48487255371) and is not dispatched again without a decision.
