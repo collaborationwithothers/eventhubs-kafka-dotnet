@@ -23,9 +23,8 @@ import urllib.request
 CLOUD = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("analyze-claude-cloud-usage.py"))))
 PUBLISHER = CLOUD.PUBLISHER
 
-SCHEMA = "factory-claude-local-usage-v1"
+SCHEMA = "factory-claude-local-usage-v2"
 REPOSITORY_URL = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet"
-ROUTE = "claude-code-local"
 SELECT = "id,created,span_attributes,input,output,error,context,metadata,metrics"
 PAGE_ROWS = 50
 MAX_PAGES = 200
@@ -60,6 +59,10 @@ EXPECTED_FIELDS = {
     "assistant_response": ("response_length", "model"),
 }
 REQUIRED_EVENTS = ("api_request", "user_prompt", "tool_result")
+# Claude Code sets the resource `service.name` by surface; Braintrust keeps resource attributes under
+# `context.otel.resource.attributes`, with dotted keys stored flat (read from live rows on 2026-12-13).
+# https://code.claude.com/docs/en/monitoring-usage ("Service information")
+SURFACES = {"claude-code": "terminal", "claude-code-desktop": "desktop"}
 TOKEN_FIELDS = (("input", "input_tokens"), ("output", "output_tokens"),
                 ("cache_read", "cache_read_tokens"), ("cache_creation", "cache_creation_tokens"))
 
@@ -237,7 +240,7 @@ class QueryPacer:
 def read_rows(settings, session_id, since, until):
     query = (f"SELECT {SELECT} FROM project_logs('{settings['project_id']}') "
              f"WHERE created >= '{since}' AND created < '{until}' "
-             f"AND metadata.factory_route = '{ROUTE}' "
+             f"AND metadata.\"session.id\" = '{session_id}' "
              f"ORDER BY _pagination_key DESC LIMIT {PAGE_ROWS}")
     counted = []
     cursor, seen = None, set()
@@ -317,6 +320,20 @@ def summarize_agents(ordered):
     return calls, totals, agents
 
 
+def surface_of(row):
+    """The row's surface, `terminal` or `desktop`, or None when the resource `service.name` is absent or unknown."""
+    node = row.get("context")
+    for part in ("otel", "resource", "attributes"):
+        node = node.get(part) if isinstance(node, dict) else None
+    value = node.get("service.name") if isinstance(node, dict) else None
+    return SURFACES.get(value) if isinstance(value, str) else None
+
+
+def session_surface(ordered):
+    surfaces = {surface_of(row) for row in ordered}
+    return surfaces.pop() if len(surfaces) == 1 and None not in surfaces else None
+
+
 def field_check(ordered):
     missing = set()
     seen = set()
@@ -332,6 +349,11 @@ def field_check(ordered):
                 and field(row, "tool_result_size_bytes") is MISSING:
             missing.add("tool_result:tool_result_size_bytes")
     missing.update(f"{name}:*" for name in REQUIRED_EVENTS if name not in seen)
+    surfaces = {surface_of(row) for row in ordered}
+    if None in surfaces:
+        missing.add("resource:service.name")
+    if len(surfaces - {None}) > 1:
+        missing.add("resource:service.name:mixed")
     return {"status": "failed" if missing else "passed", "missing": sorted(missing)}
 
 
@@ -701,7 +723,7 @@ def analyze(rows, args, raw_root, roots):
     checks = field_check(ordered)
     event_totals = shares(event_split(ordered))
     report = {
-        "claude_code_version": version, "calls": calls, "tokens": totals, "agents": agents,
+        "claude_code_version": version, "surface": session_surface(ordered), "calls": calls, "tokens": totals, "agents": agents,
         "split_events": percentages(event_totals), "split_raw": None, "startup_split_raw": None,
         "field_check": checks, "reason": None,
         "rank_check": {"status": "not_run", "events_top3": None if event_totals is None else ranking(event_totals)[:3],
@@ -738,7 +760,7 @@ def analyze(rows, args, raw_root, roots):
 def blank_packet(session_id):
     return {
         "schema": SCHEMA, "status": "observed", "reason": None,
-        "recorded_on": datetime.now(timezone.utc).date().isoformat(), "claude_code_version": None,
+        "recorded_on": datetime.now(timezone.utc).date().isoformat(), "claude_code_version": None, "surface": None,
         "session_sha256": sha256(session_id) if isinstance(session_id, str) and SESSION_ID.fullmatch(session_id) else None,
         "calls": None, "tokens": None, "agents": [], "split_events": None, "split_raw": None,
         "startup_split_raw": None, "rank_check": None, "field_check": None,

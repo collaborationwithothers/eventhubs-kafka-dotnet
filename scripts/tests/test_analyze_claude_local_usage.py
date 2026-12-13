@@ -24,16 +24,16 @@ SESSION = "11111111-2222-3333-4444-555555555555"
 REPO = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet"
 SINCE = "2026-12-11T10:00:00Z"
 UNTIL = "2026-12-11T11:00:00Z"
-PACKET_KEYS = {"schema", "status", "reason", "recorded_on", "claude_code_version", "session_sha256", "calls",
+PACKET_KEYS = {"schema", "status", "reason", "recorded_on", "claude_code_version", "surface", "session_sha256", "calls",
                "tokens", "agents", "split_events", "split_raw", "startup_split_raw", "rank_check", "field_check"}
 PARTS = ("startup", "file_reads", "tool_output", "assistant", "user")
 MAIN = "repl_main_thread"
 
 
-def query_text(offset=None, since=SINCE, until=UNTIL):
+def query_text(offset=None, since=SINCE, until=UNTIL, session=SESSION):
     text = (f"SELECT id,created,span_attributes,input,output,error,context,metadata,metrics "
             f"FROM project_logs('{PROJECT_ID}') WHERE created >= '{since}' AND created < '{until}' "
-            "AND metadata.factory_route = 'claude-code-local' ORDER BY _pagination_key DESC LIMIT 50")
+            f"AND metadata.\"session.id\" = '{session}' ORDER BY _pagination_key DESC LIMIT 50")
     return text if offset is None else text + " OFFSET '" + offset.replace("'", "''") + "'"
 
 
@@ -76,13 +76,19 @@ class FakeClock:
 
 
 _clock = [0]
+DESKTOP = "claude-code-desktop"
 
 
-def row(event, *, session=SESSION, repo=REPO, nested=False, **fields):
+def resource(service=DESKTOP, **attributes):
+    """A Braintrust row context as stored for a Claude Code log event, with the resource `service.name`."""
+    return {"otel": {"resource": {"attributes": {"service.name": service, **attributes}}}}
+
+
+def row(event, *, session=SESSION, repo=REPO, nested=False, context=None, **fields):
     _clock[0] += 1
     stamp = f"2026-12-11T10:{_clock[0] // 60 % 60:02d}:{_clock[0] % 60:02d}Z"
     metadata = {"event.name": event, "event.timestamp": stamp, "event.sequence": _clock[0],
-                "factory_route": "claude-code-local", "app.version": "2.1.341"}
+                "app.version": "2.1.341"}
     if session is not None:
         metadata["session.id"] = session
     if repo is not None:
@@ -93,11 +99,11 @@ def row(event, *, session=SESSION, repo=REPO, nested=False, **fields):
         metadata["session"] = {"id": session}
         metadata["vcs"] = {"repository": {"url": {"full": repo}}}
     return {"id": f"row-{_clock[0]}", "created": stamp, "input": None, "output": None, "error": None,
-            "context": None, "metadata": metadata, "metrics": None}
+            "context": resource() if context is None else context, "metadata": metadata, "metrics": None}
 
 
 def api(request_id, *, source=MAIN, tokens=(250, 10, 500, 250), agent=None, name=None, session=SESSION,
-        repo=REPO, nested=False, **fields):
+        repo=REPO, nested=False, context=None, **fields):
     values = dict(model="claude-synthetic", input_tokens=tokens[0], output_tokens=tokens[1],
                   cache_read_tokens=tokens[2], cache_creation_tokens=tokens[3], request_id=request_id,
                   query_source=source)
@@ -106,7 +112,7 @@ def api(request_id, *, source=MAIN, tokens=(250, 10, 500, 250), agent=None, name
     if name is not None:
         values["agent.name"] = name
     values.update(fields)
-    return row("api_request", session=session, repo=repo, nested=nested, **values)
+    return row("api_request", session=session, repo=repo, nested=nested, context=context, **values)
 
 
 def prompt(length=40):
@@ -243,7 +249,8 @@ class AnalyzerTests(unittest.TestCase):
                 self.assertEqual(("POST", f"{HOST}/btql"), (request.get_method(), request.full_url))
                 payload = json.loads(request.data)
                 self.assertEqual({"query", "fmt"}, set(payload))
-                self.assertEqual(query_text(offsets[index - 1], since, until), " ".join(payload["query"].split()))
+                self.assertEqual(query_text(offsets[index - 1], since, until, session),
+                                 " ".join(payload["query"].split()))
                 self.starts.append(self.clock.now)
                 self.queries.append(payload["query"])
             if isinstance(responses[index], urllib.error.HTTPError):
@@ -342,10 +349,12 @@ class AnalyzerTests(unittest.TestCase):
                                    api("request-synthetic-two", source="agent.custom", agent="agent-synthetic-one")]
         for item in rows:
             item["input"], item["output"] = secret, secret
+            item["context"] = resource(**{"process.owner": "synthetic-owner", "host.arch": "synthetic-arch"})
         self.index_row("request-synthetic-one", make_body(3000, 600, 300, 300, 100))
         self.index_row("request-synthetic-two", make_body(3000, 600, 300, 300, 100))
         packet = self.invoke(0, [page(rows)], raw=True,
-                             private=(secret, "synthetic-home", "request-synthetic", "agent-synthetic",
+                             private=(secret, "synthetic-owner", "synthetic-arch", "synthetic-home",
+                                      "request-synthetic", "agent-synthetic",
                                       "prompt-synthetic", "tool-synthetic", rows[0]["id"]))
         self.assertEqual(PACKET_KEYS, set(packet))
 
@@ -389,6 +398,66 @@ class AnalyzerTests(unittest.TestCase):
         foreign = [api("x1", session="other-session"),
                    api("x2", repo="https://github.com/example-org/other"), api("x3", repo=None)]
         self.assertEqual(expected, self.invoke(0, [page(rows + foreign)]))
+
+    def test_desktop_session_without_route(self):
+        rows = self.base_rows() + [api("m0"), api("m1")]
+        for item in rows:
+            self.assertNotIn("factory_route", item["metadata"])
+        packet = self.invoke(0, [page(rows)])
+        self.assertEqual("desktop", packet["surface"])
+        self.assertEqual(2, packet["calls"])
+        self.assertEqual("factory-claude-local-usage-v2", packet["schema"])
+
+    def test_terminal_session(self):
+        # Live terminal rows carry `service.name` under the context only, not in metadata.
+        rows = [prompt(), result(), api("m0"), api("m1")]
+        for item in rows:
+            item["context"] = resource("claude-code")
+            self.assertNotIn("service.name", item["metadata"])
+        packet = self.invoke(0, [page(rows)])
+        self.assertEqual("terminal", packet["surface"])
+        self.assertEqual({"status": "passed", "missing": []}, packet["field_check"])
+
+    def test_mixed_surface(self):
+        rows = self.base_rows() + [api("m0"), api("m1", context=resource("claude-code"))]
+        packet = self.invoke(5, [page(rows)])
+        self.assertIsNone(packet["surface"])
+        self.assertEqual({"status": "failed", "missing": ["resource:service.name:mixed"]}, packet["field_check"])
+
+    def test_unknown_surface(self):
+        def no_context_key():
+            item = api("m1")
+            del item["context"]
+            return item
+
+        cases = {"unknown value": lambda: api("m1", context=resource("other-service")),
+                 "context null": lambda: {**api("m1"), "context": None},
+                 "no context key": no_context_key,
+                 "attributes not an object": lambda: api("m1", context={"otel": {"resource": {"attributes": []}}}),
+                 "service name not a string": lambda: api("m1", context=resource(7)),
+                 "no service name key": lambda: api("m1", context={"otel": {"resource": {"attributes": {}}}}),
+                 "otel not an object": lambda: api("m1", context={"otel": "x"}),
+                 "resource not an object": lambda: api("m1", context={"otel": {"resource": None}})}
+        for label, make in cases.items():
+            with self.subTest(label):
+                packet = self.invoke(5, [page(self.base_rows() + [api("m0"), make()])])
+                self.assertIsNone(packet["surface"])
+                self.assertEqual({"status": "failed", "missing": ["resource:service.name"]}, packet["field_check"])
+
+    def test_mixed_and_unknown_surface(self):
+        rows = self.base_rows() + [api("m0"), api("m1", context=resource("claude-code")),
+                                   api("m2", context=resource("other-service"))]
+        packet = self.invoke(5, [page(rows)])
+        self.assertIsNone(packet["surface"])
+        self.assertEqual({"status": "failed", "missing": ["resource:service.name", "resource:service.name:mixed"]},
+                         packet["field_check"])
+
+    def test_route_value_ignored(self):
+        rows = self.base_rows() + [api("m0", tokens=(10, 20, 30, 40)), api("m1", tokens=(10, 20, 30, 40))]
+        expected = self.invoke(0, [page(rows)])
+        for item in rows:
+            item["metadata"]["factory_route"] = "other-route"
+        self.assertEqual(expected, self.invoke(0, [page(rows)]))
 
     def test_workdir_pairing(self):
         self.assertEqual("invalid_input", self.invoke(2, extra=["--raw-dir", str(self.raw)])["status"])
