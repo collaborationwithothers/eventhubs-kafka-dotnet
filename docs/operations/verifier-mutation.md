@@ -686,6 +686,55 @@ The following rows list each surviving mutant and compile error by Stryker ID, s
 | 19632 | 56:83-56:88 | Boolean mutation | Survived |
 | 19637 | 58:101-58:106 | Boolean mutation | Survived |
 
+## Issue 834 re-cut proposals
+
+`c5_resize.py` proposes new span cuts for one target after a campaign grows it. It prices each mutant from the last sizing run's committed receipts and prints cuts that bring every span shard's estimate under an aim. Its output is an estimate, never acceptance evidence: the checker does not read it, and the next sizing run measures the layout.
+
+Commit the grown target and run [Local span check](#local-span-check) on the whole target: `--target` takes the target's path in `TARGETS`, and `--span 0..2147483647` covers the whole file. That section's limits apply: a clean committed checkout and a timeout of at most 16200 seconds. Whether a whole consumer target fits inside that timeout on local hardware has not been measured; a run stopped at the limit leaves no report to propose from. Then, from the repository root:
+
+```text
+python3 tests/Parchwell.Verifier.Tests/Mutation/c5_resize.py propose --target KEY --report ABSOLUTE_DIRECTORY/stryker/reports/mutation-report.json
+```
+
+`KEY` is the target's key in `TARGETS`, for example `consumer-judgement`. The report must be of the working-tree target text; any other text is refused.
+
+How it estimates:
+
+- **Rates.** For each shard the qualification file records as measured, seconds per main mutant is its `main_work_seconds` divided by its `main_mutants`. The cohort shards of one owner are combined. Every shard of the target must have been measured at one source commit, read from `timing_evidence`.
+- **Which rate a mutant takes.** The script reads the target text and the runner's cut tables at that commit with `git show`, and parses the tables as literals. A line-by-line diff of that text against the working tree maps each mutant's line to the measured shard that held it. A mutant on a new or changed line takes the target's slowest rate.
+- **Static-field mutants.** A mutant inside a static-field region ([Issue 340 static-field isolation](#issue-340-static-field-isolation)) costs the slowest `isolated_seconds` per static mutant among the measured shards. The target is refused if it has static mutants and no measured shard gives that rate.
+- **A span's estimate.** It is the target's largest `setup_seconds`, plus the main work divided by `parallelism`, plus the static work, rounded up. This is the form of `estimate_work` in `c5_runtime.py`.
+
+How it cuts:
+
+- **Candidates.** A cut may only fall at a line start, as `c14_tables_admitted` in `c5_runtime.py` requires of the C14 cuts, and not strictly inside a static-field region, which `primary_spans` in `c5_workflow.py` rejects.
+- **The crossing shard.** A mutant whose node crosses a cut goes to the crossing shard. The script lists that shard's estimate but does not resize it.
+- **Fixed cuts.** For a target with cohort-owner spans, `consumer-phase-evidence` today, the cuts that bound those spans stay fixed. The target is refused if its text or cuts before them changed, because the owner decides cohort changes. A fixed span's row is an estimate for the whole span as one job; it runs as several cohort shards, so the row is not any one job's time; the not-resized table lists each of its cohort shards instead.
+- **A segment no cut can split.** When the text between two neighbouring candidates is estimated over the aim on its own, it becomes a span of its own and is marked not resized. The rest of the target is still cut, and the stuck span's estimate does not loosen the others.
+- **The count.** The span count is the larger of the current count and the fewest spans that meet the aim. At that count it minimises the largest estimate, then the sum of squared estimates. Remaining ties keep the smaller cut, deciding from the last span backwards. The same input gives the same cuts.
+- **Rows.** The script reports the free rows in each of the three mutation workflows. When the count grows past the free rows, it prints the layout anyway, marked refused.
+
+The aim defaults to 1,400 seconds ([decision 7516040698](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/810#issuecomment-7516040698) point 1); `--aim-seconds` changes it. The output starts with the diagnostic-only line, then a table per shard (span, tested mutants, static mutants, mutants on new lines and estimate), the basis and date of the estimates, a table of the shards it did not resize, and a JSON block of the proposed cuts. The not-resized table lists each cohort shard, each stuck span and the crossing shard, with its reason, its estimate and how far that estimate is under 2,150 and 2,650 seconds; a negative distance is over. A cohort shard's estimate is the `estimated_seconds` its committed receipt records, which still holds because the text and cuts before the cohort spans are unchanged. The owner decides those shards.
+
+It refuses, printing the reason and, once the receipts are read, the basis and date of any figure:
+
+- a report that is not UTF-8 JSON, whose source is not the working-tree target text, or that is otherwise malformed;
+- a target with no measured shards, a measured shard with no `timing_evidence` entry, or measured shards that are not all `measured` at one source commit;
+- a measured shard record that lacks a field the estimate needs;
+- a source commit that is not 40 lowercase hex characters, or that `git show` cannot read;
+- a runner, now or at that commit, that does not parse or lacks literal `TARGETS` and `PRIMARY_CUTS` dicts;
+- a cohort shard with no receipt estimate;
+- a target whose path in the runner at that commit differs from its path now;
+- cohort owners that are not the first spans, or a change to the text or cuts before the cohort spans;
+- measured shards with mixed parallelism, or none that tested a main mutant;
+- static-field mutants when no measured shard gives a static rate;
+- more spans than there are line starts to cut at;
+- a layout that adds more rows than the three workflows have free (the layout is still printed).
+
+Exit status 0 means cuts were proposed, 3 that the target was refused, and 2 a usage error: an unknown target key or an unreadable report.
+
+The script changes no file. Applying the cuts, editing the workflow rows and pinning the receipts remain the implementer's work, under the campaign's own plan and the owner's decisions. Its output is not the committed layout script that [Layout scripts](../agents/factory-scenarios.md#layout-scripts) requires: that script lives under `tests/Parchwell.Verifier.Tests/Mutation/layout/`, reads repository inputs from git objects at commits it names, and prints the values the pull request commits. A campaign that applies cuts this script proposed still commits such a layout script.
+
 ## Issue 601 test-side cached state
 
 Some accepted kills rested on test inputs that were built once, under whichever mutant ran first in a test process, and then reused for every later mutant ([issue 601](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/601)).
