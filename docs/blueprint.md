@@ -312,7 +312,7 @@ Each entry links to the inventory items that test it. Detection queries are in s
 - Detection: repeated processing failures for one offset; lag on one partition only.
 - Mitigation: bounded retries, then DLQ with original headers.
 - Not protected against: a poison event that crashes the process before the DLQ write.
-- Inventory: none. C17 traces this failure mode from design.
+- Inventory: none. C17 traces this failure mode from design ([write-up](traces/C17.md)).
 
 **FM-06: Token acquisition or refresh fails.**
 - Trigger: Entra outage, deleted federated credential, missing role.
