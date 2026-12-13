@@ -240,7 +240,7 @@ None. No pull request relies on a deployed container, image, chart or runtime, a
   - `.NET verification`, step `Check startup read budgets` (`.github/workflows/dotnet-verification.yml` lines 330 to 331 at the base commit): rejects a counted file change without matching budgets; C1-8, C2-4, C3-13 and C4-6 set them. `startup-bytes.py` line 306 reads only a skill's first body line for read sentences; no change touches that line, so no `undeclared-read` failure arises.
   - `.NET verification`, step `Test the decision log` (lines 302 to 303): runs `test_decision_log.py`, which PRs 2 and 4 extend.
   - The new step of C1-7 runs `test_brief_check.py` in the same job; it carries no `if:`, as its neighbours at lines 314 to 315.
-  - `scope-gate` (`scripts/docs-skip-gate.py`): PRs 1, 2 and 4 change `scripts/` or `.github/`, so `docs_only=false` and the full suite runs; PR 3 changes `.agents/`, so the same. The suite's .NET result does not depend on these changes.
+  - `scope-gate` (`scripts/docs-skip-gate.py` `is_allowlisted_doc`, lines 136 to 138 at the base commit: only `docs/**/*.md` and root docs are documentation): PRs 1, 2 and 4 change `scripts/` or `.github/`, so `docs_only=false` and the full suite runs; PR 3 changes `.agents/`, so the same. The suite's .NET result does not depend on these changes.
   - Azure trigger gate (lines 281 to 297): checks workflow triggers; C1-7 adds no trigger.
   - Codex review gate and merge queue: unchanged; the merge is Hari's.
   - Later steps the goal depends on: planning and plan-check sessions read `factory-planning.md` and their skills at the revision they run (factory.md "Authority reads"); control sessions read `factory-control.md` (control-session skill first line).
@@ -306,6 +306,7 @@ section scripts/startup-bytes.py lines 300-330
 section scripts/decision-log.py lines 1-76
 section scripts/decision-log.py lines 150-238
 section .github/workflows/dotnet-verification.yml lines 281-335
+section scripts/docs-skip-gate.py lines 136-138
 section AGENTS.md heading Skills
 ```
 
