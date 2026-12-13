@@ -46,6 +46,10 @@ ISSUE = f"{REPO}/issues/846"
 CONTROL_ACTION_URL = f"{ISSUE}#issuecomment-7672916477"
 DISPATCH_DECISION_URL = f"{ISSUE}#issuecomment-7670193808"
 DISPATCH_ACTION_URL = f"{ISSUE}#issuecomment-7670225289"
+PARTITIONS_URL = f"{ISSUE}#issuecomment-7673338822"
+# Measured by Hari with docs/operations/evidence/issue-846-c14-verdict/double-processed-partitions.sh and reported in the
+# control action above. Agent sessions did not read Azure, so the generator checks only their shape, not their values.
+PARTITIONS_C1 = {1: [6], 2: [1, 6], 3: [1, 6, 13], 4: [1, 6, 13], 5: [1, 6]}
 MUTATION_ACTION_URL = f"{ISSUE}#issuecomment-7668638802"
 REHEARSAL_RUN_URL = f"{REPO}/actions/runs/49093843544"
 
@@ -382,6 +386,7 @@ def render(raw, m):
     expect([tuple(r["consumer"]["partition_events"]["witness"].values()) for r in c0] == [(0, 1, 0)] + [(1, 2, 0)] * 4, "G8", "C0 witness events")
     expect(all(r["consumer"]["partition_events"]["overlap"] == {"assigned": 1, "revoked": 2, "lost": 0} and r["consumer"]["partition_events"]["subject"] == {"assigned": 0, "revoked": 0, "lost": 0} for r in c1), "G8", "C1 events")
     expect(all(cand_[c]["diagnostics"] == {"disconnect_increment": None, "error_codes": [], "max_throttle_ms": None, "request_timeout_increment": None, "rtt_p99_ms": None} for c in CONFIGS), "G8", "diagnostics")
+    expect(sorted(PARTITIONS_C1) == REPEATS and all(v == sorted(set(v)) and v and all(0 <= x < 32 for x in v) for v in PARTITIONS_C1.values()), "G8", "PARTITIONS_C1 shape")
     zp = c0[0]["consumer"]["zombie"]["partitions"]
     expect(all(r["consumer"]["zombie"]["partitions"] == zp for r in c0), "G8", "zombie partitions differ between repeats")
     expect(zp == list(range(22, 32)), "G8", "zombie partitions are not 22 to 31")
@@ -407,8 +412,12 @@ def render(raw, m):
             "committed_never_processed": {c: [r["consumer"]["counts"]["committed_never_processed"] for r in cand[c]["repeats"]] for c in CONFIGS},
             "processed_again": {"C0": [r["consumer"]["counts"]["processed_again"] for r in c0], "C1": again},
             "processed_again_total_C1": again_total,
-            "partitions_concerned": None,
-            "partitions_concerned_reason": "The verifier's consumer block records processed_again as a count per repeat and no partition (docs/operations/verifier-contract.md, C14 block); the per-message rows are in the Azure archive, which no agent session may read (AGENTS.md hard safety rule 3). Not inferred.",
+            "partitions_concerned": {
+                "C1": {str(k): v for k, v in PARTITIONS_C1.items()},
+                "source": PARTITIONS_URL,
+                "measured_by": "Hari, in Azure Cloud Shell, with double-processed-partitions.sh; agent sessions did not read Azure and the generator does not recompute these values",
+                "offsets_and_instances": "not shared; only the partitions per repeat were reported",
+            },
         },
         "archives": arch,
         "producer_counts": {c: [{"repeat": r["repeat"], **r["counts"]} for r in cand[c]["repeats"]] for c in CONFIGS},
@@ -435,7 +444,7 @@ def render_row(m, again):
             "repeat and consumed 175 of the 600 messages in each, from partitions 22 to 31, none of which the application processed, and no application member recorded a consumer "
             "error; the zombie is a member started by the workflow that consumes and commits without processing. When a second subject instance joined with "
             "the same `group.instance.id`, the existing instance was fenced with error 82 in all five repeats and the new one never, and the witness gave up no partition. "
-            "In all five of those repeats 1 to 12 messages were processed twice (44 in total), reported on its own line with no partition recorded. "
+            "In all five of those repeats 1 to 12 messages were processed twice (44 in total), reported on its own line, in partitions 1, 6 and 13 (measured by Hari from the Azure archive). "
             "Five repeats each; synthetic workload; the zombie application and the Kubernetes double start are not modelled. | confirmed | [Report](results/C14/2026-12-13.md) |")
 
 
@@ -475,6 +484,8 @@ def render_md(raw, m, again, take):
                     for c in CONFIGS for r in cand[c]["repeats"]])
     t_run = table(["Configuration", "Worker started (UTC)", "Judge completed (UTC)", "Duration (s)"],
                   [[c, cand[c]["timings"]["worker_started_utc"], cand[c]["timings"]["judge_completed_utc"], f"{cand[c]['timings']['duration_seconds']:.1f}"] for c in CONFIGS])
+    t_part = table(["Repeat", "Messages processed twice (`processed_again`)", "Partitions"],
+                   [[r, again[r - 1], ", ".join(str(x) for x in PARTITIONS_C1[r])] for r in REPEATS])
     zsum = sum(r["consumer"]["zombie"]["consumed_messages"] for r in c0)
     again_total = sum(again)
     node_line = "; ".join(f"{c}: {', '.join(m['nodes'][c])}" for c in CONFIGS)
@@ -483,7 +494,7 @@ def render_md(raw, m, again, take):
     w_c0_repeat1 = pe0[0]["witness"]
     md = f"""# C14: a zombie member that shared the group's `group.id` consumed 175 of 600 messages in every repeat and the application never processed them, with no application error; when a second instance joined with the same `group.instance.id`, the existing instance was fenced with error 82 in all five repeats
 
-In run {RUN_NUM} on Event Hubs Premium, a member started by the workflow with the same `group.id` held 10 of the 32 partitions at the start of each of five repeats and consumed 175 of the 600 messages in each, which the application never processed and which caused no application consumer error, so the proposed verdict is `confirmed`. When a second subject instance joined with the same `group.instance.id`, Event Hubs fenced the existing instance with error 82 in all five repeats and the witness gave up no partition (each on its own line), and in those five repeats {again_total} messages in total were processed twice, a finding reported on its own line with no partition recorded. The workload is synthetic, with 4 messages per second for 150 s, and the zombie and the double start are stand-ins made by the workflow.
+In run {RUN_NUM} on Event Hubs Premium, a member started by the workflow with the same `group.id` held 10 of the 32 partitions at the start of each of five repeats and consumed 175 of the 600 messages in each, which the application never processed and which caused no application consumer error, so the proposed verdict is `confirmed`. When a second subject instance joined with the same `group.instance.id`, Event Hubs fenced the existing instance with error 82 in all five repeats and the witness gave up no partition (each on its own line), and in those five repeats {again_total} messages in total were processed twice, a finding reported on its own line, in partitions 1, 6 and 13 (measured by Hari from the Azure archive). The workload is synthetic, with 4 messages per second for 150 s, and the zombie and the double start are stand-ins made by the workflow.
 
 Proposed verdict: `confirmed`.
 
@@ -552,7 +563,11 @@ In C0 repeat 1 the witness shows {w_c0_repeat1['assigned']}/{w_c0_repeat1['revok
 
 The rule `both.loss_and_duplicates` fires. In at least one counted repeat `counts.committed_never_processed` is 1 or more, or in C1 `counts.processed_again` is 1 or more. Here `committed_never_processed` is 0 in all 10 repeats and `processed_again` is 0 in all five C0 repeats. In C1 `processed_again` is 1 or more in all 5 repeats: {again_str} in repeats 1 to 5, {again_total} in total. In each C1 repeat `processed_once` plus `processed_again` equals the 600 messages offered, so each repeat's messages were all processed and {min(again)} to {max(again)} of them were processed again. Under `expected.yaml` the finding "A message was marked done without being processed, or processed twice. It is reported on its own line with the repeats and partitions concerned, and does not change the verdict." Here it was processed twice, and none was marked done without being processed.
 
-Repeats concerned: C1 repeats 1, 2, 3, 4 and 5. Partitions concerned: not known. The verifier's consumer block carries `processed_again` as a count per repeat and no partition (`docs/operations/verifier-contract.md`, C14 block). The rows from which the partitions could be read are in the Azure archive of the run, and no agent session reads Azure (AGENTS.md hard safety rule 3). The member logs and pod JSON of the run do not name them. No partition is inferred here. The first instance and the second instance were both assigned partitions at once in every repeat (negative takeover), which is the setting in which a message can be processed by both; that is a reading of the counts, not a measurement of which partitions.
+Repeats and partitions concerned, from [control action 7673338822]({PARTITIONS_URL}):
+
+{t_part}
+
+Hari measured these in Azure Cloud Shell with `double-processed-partitions.sh`, which reads the processed rows of the five C1 consumer record files in the run's archive and groups them by partition and offset; agent sessions did not read Azure (AGENTS.md hard safety rule 3), and this generator does not recompute them. The count of messages with more than one processed row equals `counts.processed_again` of the candidate in all five repeats (reported by the script as `matches_candidate`). The offsets of those messages and which instance processed each were not shared, so neither is stated here. The first instance and the second instance were both assigned partitions at once in every repeat (negative takeover), which is the setting in which a message can be processed by both.
 
 ## Producer side, run timestamps and broker connections
 
@@ -599,7 +614,7 @@ C5 mutation run [{MUTATION_RUN}]({REPO}/actions/runs/{MUTATION_RUN}) on `{MUTATI
 - What a real zombie application does: the zombie here is a member written for this test.
 - The Kubernetes Job controller starting a Job twice (K-08): two Jobs stand in for it, and that the broker sees the same thing is inference.
 - Fencing under the KIP-848 consumer protocol, and any configuration other than the baseline plus `session.timeout.ms` 120000 for the C1 subject.
-- Which messages and partitions were processed twice (see the finding above).
+- Which instance processed each message twice, and the offsets of those messages (only the partitions per repeat were reported; see the finding above).
 - Other rates, durations or overlap times than 4 messages per second, 150 s and 60 s.
 
 ## Sources

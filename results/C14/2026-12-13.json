@@ -654,8 +654,34 @@
         ]
       },
       "processed_again_total_C1": 44,
-      "partitions_concerned": null,
-      "partitions_concerned_reason": "The verifier's consumer block records processed_again as a count per repeat and no partition (docs/operations/verifier-contract.md, C14 block); the per-message rows are in the Azure archive, which no agent session may read (AGENTS.md hard safety rule 3). Not inferred."
+      "partitions_concerned": {
+        "C1": {
+          "1": [
+            6
+          ],
+          "2": [
+            1,
+            6
+          ],
+          "3": [
+            1,
+            6,
+            13
+          ],
+          "4": [
+            1,
+            6,
+            13
+          ],
+          "5": [
+            1,
+            6
+          ]
+        },
+        "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/846#issuecomment-7673338822",
+        "measured_by": "Hari, in Azure Cloud Shell, with double-processed-partitions.sh; agent sessions did not read Azure and the generator does not recompute these values",
+        "offsets_and_instances": "not shared; only the partitions per repeat were reported"
+      }
     },
     "archives": {
       "C0": {
