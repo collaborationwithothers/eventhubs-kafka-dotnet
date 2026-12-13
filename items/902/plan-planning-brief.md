@@ -332,8 +332,8 @@ section scripts/decision-log.py lines 150-238
 section .github/workflows/dotnet-verification.yml lines 281-335
 section scripts/docs-skip-gate.py lines 136-138
 section AGENTS.md heading Skills
-section .claude/agents/plan-checker.md lines 1-40
-section .codex/agents/plan-checker.toml lines 1-40
+section .claude/agents/plan-checker.md lines 1-11
+section .codex/agents/plan-checker.toml lines 1-15
 section docs/agents/antigravity.md heading Plan check
 section docs/agents/factory-control.md heading Plan revisions
 section docs/agents/factory.md heading Decision log
