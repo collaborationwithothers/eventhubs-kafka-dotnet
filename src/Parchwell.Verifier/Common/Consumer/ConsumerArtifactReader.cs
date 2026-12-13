@@ -21,8 +21,9 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                 try { registration=ConsumerArtifactCodec.ReadRegistration(registrationBytes??[]);if(prefix.Length<=root.Length+1||prefix[root.Length..^1]!=Uri.EscapeDataString(registration.PodName)||registration.InstanceId!=registration.PodName)registrationInvalid=true; }
                 catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){registrationInvalid=true;}
                 bool stopRecords=ConsumerArtifactCodec.IsStopScenario(registration?.ScenarioId);
-                bool errorRecords=stopRecords||ConsumerPlanValidation.IsRebalanceScenario(registration?.ScenarioId);
-                // A C04 record has no stop: a shutdown mode in its registration, or a stop receipt among its artifacts, makes the record invalid.
+                bool errorRecords=stopRecords||ConsumerPlanValidation.IsRebalanceScenario(registration?.ScenarioId)||registration?.ScenarioId=="C14";
+                bool zombieRecords=ConsumerPlanValidation.IsZombieScenario(registration?.ScenarioId,registration?.ConfigurationId);
+                // A C04 or C14 record has no stop: a shutdown mode in its registration, or a stop receipt among its artifacts, makes the record invalid.
                 if(!stopRecords&&errorRecords&&(registration?.ShutdownMode is not null||listing.Names.Contains(prefix+"stop-receipt.json")))recordInvalid=true;
                 var rows=new List<ConsumerRow>();string[] blobs=listing.Names.Where(n=>n.StartsWith(prefix+"record/",StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
                 for(int index=0;index<blobs.Length;index++)
@@ -38,7 +39,7 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                     for(int end=0;end<bytes.Length;end++)if(bytes[end]==(byte)'\n')
                     {
                         lineCount++;
-                        try {ConsumerRow row=ConsumerArtifactCodec.ReadRow(bytes.AsMemory(start,end-start),stopRecords,errorRecords);if(row.RowSequence!=rows.Count||row.InstanceId!=registration?.InstanceId)recordInvalid=true;rows.Add(row);}
+                        try {ConsumerRow row=ConsumerArtifactCodec.ReadRow(bytes.AsMemory(start,end-start),stopRecords,errorRecords,zombieRecords);if(row.RowSequence!=rows.Count||row.InstanceId!=registration?.InstanceId)recordInvalid=true;rows.Add(row);}
                         catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){recordInvalid=true;}
                         start=end+1;
                     }
@@ -59,9 +60,16 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
                     if(bytes is not null)try {stopReceipt=ConsumerArtifactCodec.ReadStopReceipt(bytes);if(!Matches(stopReceipt,registration,rows,blobs.Length))recordInvalid=true;}
                     catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){recordInvalid=true;}
                 }
+                ConsumerFencedReceipt? fencedReceipt=null;
+                if(readCompletions&&registration?.ScenarioId=="C14")
+                {
+                    artifact=prefix+"fenced-receipt.json";byte[]? bytes=await Read(artifact).ConfigureAwait(false);
+                    if(bytes is not null)try {fencedReceipt=ConsumerArtifactCodec.ReadFencedReceipt(bytes);if(!Matches(fencedReceipt,registration,rows,blobs.Length))recordInvalid=true;}
+                    catch(Exception e) when(e is FormatException or KeyNotFoundException or InvalidOperationException){recordInvalid=true;}
+                }
                 if(registrationInvalid)diagnostics.Add(new("consumer_registration_invalid",registration?.InstanceId,marker));
                 if(recordInvalid)diagnostics.Add(new("consumer_record_invalid",registration?.InstanceId,prefix));
-                members.Add(new(prefix,registration,rows,completion,blobs.Length,registrationInvalid,recordInvalid,stopReceipt));
+                members.Add(new(prefix,registration,rows,completion,blobs.Length,registrationInvalid,recordInvalid,stopReceipt,fencedReceipt));
             }
             return new(members,count,false,diagnostics);
         }
@@ -92,5 +100,9 @@ internal sealed class ConsumerArtifactReader(IProducerArtifactStore store, Input
         ConsumerRow[] stops=rows.Where(x=>x.Kind=="stop_observed").ToArray();
         return stops.Length!=1||stops[0].Time==c.StopObservedUtc;
     }
+    /// <summary>A fenced receipt must name its registration's identity, and agree with the record it closes: its row, blob and processed-row counts (plan c14-run 3D.2).</summary>
+    private static bool Matches(ConsumerFencedReceipt c,ConsumerRegistration? r,List<ConsumerRow> rows,int blobs)=>
+        r is not null&&c.RunId==r.RunId&&c.ScenarioId==r.ScenarioId&&c.ConfigurationId==r.ConfigurationId&&c.Phase==r.Phase&&c.RepeatNumber==r.RepeatNumber&&c.Role==r.Role&&c.InstanceId==r.InstanceId&&c.JobName==r.JobName&&c.PodUid==r.PodUid&&c.SourceCommit==r.SourceCommit&&
+        c.Rows==rows.Count&&c.RecordBlobs==blobs&&c.MessagesProcessed==rows.Count(x=>x.Kind=="processed");
     private static bool Matches(ConsumerCompletion c,ConsumerRegistration r)=>c.RunId==r.RunId&&c.ScenarioId==r.ScenarioId&&c.ConfigurationId==r.ConfigurationId&&c.Phase==r.Phase&&c.RepeatNumber==r.RepeatNumber&&c.Role==r.Role&&c.InstanceId==r.InstanceId&&c.JobName==r.JobName&&c.PodUid==r.PodUid&&c.SourceCommit==r.SourceCommit;
 }

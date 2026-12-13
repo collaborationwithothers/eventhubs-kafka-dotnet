@@ -186,4 +186,115 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         Assert.True(Source(options).TryGetPlan("C04", "C0", out ConsumerVerificationPlan? plan));
         Assert.False(ConsumerPlanValidation.IsValid(plan! with { RebalanceWindowMs = null }, options));
     }
+
+    // c14-run 3D.1: C0 has the zombie's baseline settings and one subject; C1 has two subject instances, the overlap values and a fenced ending, no shutdown mode, and the member window.
+    [Fact]
+    public void Given_C14C0_When_the_production_source_is_asked_Then_it_returns_the_zombie_plan_with_the_baseline_settings_and_no_group_instance_id()
+    {
+        VerifierHostOptions options = Options("C14", "C0");
+        Assert.True(Source(options).TryGetPlan("C14", "C0", out ConsumerVerificationPlan? plan));
+        Assert.Equal((1, null, false), (plan!.SubjectInstances, plan.MemberWindowMs, plan.FencedEnding));
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.WindowMs);
+        Assert.Null(plan.RebalanceWindowMs);
+        Assert.Null(plan.OverlapConfirmed);
+        Assert.Null(plan.SubjectInstanceId);
+        Assert.Equal(30000, plan.CompletionDeadlineMs);
+        Assert.NotNull(plan.ZombieSettings);
+        Assert.Equal(plan.WitnessSettings.OrderBy(p => p.Key, StringComparer.Ordinal), plan.ZombieSettings!.OrderBy(p => p.Key, StringComparer.Ordinal));
+        Assert.Equal(plan.SubjectSettings.OrderBy(p => p.Key, StringComparer.Ordinal), plan.ZombieSettings!.OrderBy(p => p.Key, StringComparer.Ordinal));
+        Assert.DoesNotContain("group.instance.id", plan.ZombieSettings.Keys);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Fact]
+    public void Given_C14C1_When_the_production_source_is_asked_Then_it_returns_the_fenced_plan_with_the_static_members_and_the_longer_subject_session_timeout()
+    {
+        VerifierHostOptions options = Options("C14", "C1");
+        options.ConsumerOverlapConfirmed = true; options.ConsumerOverlapStartedUtc = "2026-12-10T10:01:00.1234567Z";
+        Assert.True(Source(options).TryGetPlan("C14", "C1", out ConsumerVerificationPlan? plan));
+        Assert.Equal((2, 360000, true), (plan!.SubjectInstances, plan.MemberWindowMs, plan.FencedEnding));
+        Assert.Equal(("c14-subject", "c14-witness"), (plan.SubjectInstanceId, plan.WitnessInstanceId));
+        Assert.Null(plan.ZombieSettings);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.WindowMs);
+        Assert.Null(plan.RebalanceWindowMs);
+        Assert.True(plan.OverlapConfirmed);
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 10, 1, 0, TimeSpan.Zero).AddTicks(1234567), plan.OverlapStartedUtc);
+        Assert.Equal(("120000", "c14-subject"), (plan.SubjectSettings["session.timeout.ms"], plan.SubjectSettings["group.instance.id"]));
+        Assert.Equal("c14-witness", plan.WitnessSettings["group.instance.id"]);
+        Assert.NotEqual("120000", plan.WitnessSettings["session.timeout.ms"]);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Fact]
+    public void Given_C14C1_When_the_overlap_values_are_not_given_Then_the_plan_carries_none_and_is_valid_for_the_start_line()
+    {
+        VerifierHostOptions options = Options("C14", "C1");
+        Assert.True(Source(options).TryGetPlan("C14", "C1", out ConsumerVerificationPlan? plan));
+        Assert.Null(plan!.OverlapConfirmed);
+        Assert.Null(plan.OverlapStartedUtc);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Fact]
+    public void Given_C14C0_When_overlap_options_are_set_Then_the_plan_ignores_them()
+    {
+        VerifierHostOptions options = Options("C14", "C0");
+        options.ConsumerOverlapConfirmed = true; options.ConsumerOverlapStartedUtc = "2026-12-10T10:01:00Z";
+        Assert.True(Source(options).TryGetPlan("C14", "C0", out ConsumerVerificationPlan? plan));
+        Assert.Null(plan!.OverlapConfirmed);
+        Assert.Null(plan.OverlapStartedUtc);
+    }
+
+    [Theory]
+    [InlineData(2, null, true, true)]
+    [InlineData(2, "close", true, false)]
+    [InlineData(2, "close", false, true)]
+    [InlineData(1, null, true, false)]
+    [InlineData(2, null, false, false)]
+    public void Given_a_plan_with_two_subject_instances_When_the_fenced_ending_and_the_shutdown_mode_vary_Then_only_a_stop_or_a_fenced_ending_without_a_stop_is_valid(int instances, string? mode, bool fenced, bool valid)
+    {
+        VerifierHostOptions options = Options("C14", "C1");
+        Assert.True(Source(options).TryGetPlan("C14", "C1", out ConsumerVerificationPlan? source));
+        ConsumerVerificationPlan plan = source! with
+        {
+            SubjectInstances = instances, ShutdownMode = mode, FencedEnding = fenced, MemberWindowMs = instances == 2 ? 360000 : null,
+            OverlapConfirmed = null, OverlapStartedUtc = null
+        };
+        Assert.Equal(valid, ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, false, false)]
+    public void Given_a_fenced_plan_with_overlap_values_When_the_values_vary_Then_both_come_together_and_need_the_fenced_ending(bool confirmed, bool started, bool fenced, bool valid)
+    {
+        VerifierHostOptions options = Options("C14", "C1");
+        Assert.True(Source(options).TryGetPlan("C14", "C1", out ConsumerVerificationPlan? source));
+        ConsumerVerificationPlan plan = source! with
+        {
+            FencedEnding = fenced, ShutdownMode = null,
+            OverlapConfirmed = confirmed ? true : null, OverlapStartedUtc = started ? new DateTimeOffset(2026, 12, 10, 10, 1, 0, TimeSpan.Zero) : null
+        };
+        Assert.Equal(valid, ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Theory]
+    [InlineData("C14", "C1", true, true, false)]
+    [InlineData("C14", "C0", false, false, true)]
+    [InlineData("C07", "C0", true, false, false)]
+    [InlineData("C07", "C1", true, false, false)]
+    [InlineData("C06", "C1", false, false, false)]
+    [InlineData("C14", null, false, false, false)]
+    public void Given_a_scenario_and_configuration_When_the_predicates_are_asked_Then_each_names_exactly_its_configurations(string scenario, string? configuration, bool overlap, bool fenced, bool zombie)
+    {
+        Assert.Equal(overlap, ConsumerPlanValidation.IsOverlapScenario(scenario, configuration));
+        Assert.Equal(fenced, ConsumerPlanValidation.IsFencedScenario(scenario, configuration));
+        Assert.Equal(zombie, ConsumerPlanValidation.IsZombieScenario(scenario, configuration));
+    }
 }

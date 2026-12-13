@@ -16,7 +16,7 @@ internal static class ConsumerArtifactCodec
         bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()));
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
         Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : ""));
-        Version(x, "consumer_registration"); string role = Role(x);
+        Version(x, "consumer_registration"); string role = Role(x, AdmitsZombie(x));
         JsonElement settings = x.GetProperty("effective_settings"); Require(settings.ValueKind == JsonValueKind.Object);
         var map = new Dictionary<string,string>(StringComparer.Ordinal); string? previous = null;
         foreach (JsonProperty p in settings.EnumerateObject()) { Require(previous is null || StringComparer.Ordinal.Compare(previous,p.Name)<0); map.Add(p.Name, String(p.Value)); previous = p.Name; }
@@ -38,10 +38,22 @@ internal static class ConsumerArtifactCodec
         using JsonDocument doc = Document(bytes,65536); JsonElement x=doc.RootElement;
         Shape(x,"schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_uid source_commit rows record_blobs messages_processed closed_utc"); Version(x,"consumer_completion");
         long rows=Long(x,"rows"), processed=Long(x,"messages_processed");int blobs=Int(x,"record_blobs");Require(rows>=0&&processed>=0&&blobs>=0);
-        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Time(x,"closed_utc"));
+        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x,AdmitsZombie(x)),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Time(x,"closed_utc"));
+    }
+    /// <summary>
+    /// The receipt a C14 C1 subject instance writes in place of the completion receipt when a fatal error ends it (ADR-022 Amendment 2, "Fenced ending"; plan c14-run 3A.4 F5): the completion receipt's
+    /// keys with its own kind and without <c>closed_utc</c>, then the fatal error's code, reason and time and the time the receipt was written.
+    /// </summary>
+    internal static ConsumerFencedReceipt ReadFencedReceipt(ReadOnlyMemory<byte> bytes)
+    {
+        using JsonDocument doc=Document(bytes,65536);JsonElement x=doc.RootElement;
+        Shape(x,"schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_uid source_commit rows record_blobs messages_processed error_code error_reason fatal_utc receipt_written_utc");Version(x,"consumer_fenced_receipt");
+        long rows=Long(x,"rows"),processed=Long(x,"messages_processed");int blobs=Int(x,"record_blobs");Require(rows>=0&&processed>=0&&blobs>=0);
+        string reason=S(x,"error_reason");Require(reason.Length<=MaximumReasonUnits);
+        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x,AdmitsZombie(x)),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Int(x,"error_code"),reason,Time(x,"fatal_utc"),Time(x,"receipt_written_utc"));
     }
     /// <summary><paramref name="errorRows"/> admits <c>consumer_error</c> rows without the stop rows: C04 records errors and has no stop.</summary>
-    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false)
+    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false)
     {
         Require(bytes.Length+1<=ConsumerRecordLimits.MaximumRowBytes); using JsonDocument doc=Document(bytes,ConsumerRecordLimits.MaximumRowBytes-1);JsonElement x=doc.RootElement;
         string kind=S(x,"kind"), instance=S(x,"instance_id");long seq=Long(x,"row_sequence");Require(seq>=0);Version(x,kind);
@@ -71,6 +83,8 @@ internal static class ConsumerArtifactCodec
                 Shape(x,common+"source error_code is_fatal reason event_utc");string errorSource=S(x,"source");Require(errorSource is "consume" or "error_handler");
                 string errorText=S(x,"reason");Require(errorText.Length<=MaximumReasonUnits);
                 return new(kind,instance,seq,Time(x,"event_utc"),Source:errorSource,ErrorCode:Int(x,"error_code"),ErrorReason:errorText,IsFatal:Bool(x,"is_fatal"));
+            case "zombie_consumed" when zombieRows:
+                Shape(x,common+"partition offset event_utc");return new(kind,instance,seq,Time(x,"event_utc"),NonnegativeInt(x,"partition"),NonnegativeLong(x,"offset"));
             default: throw new FormatException("consumer_row_kind");
         }
     }
@@ -78,7 +92,7 @@ internal static class ConsumerArtifactCodec
     {
         using JsonDocument doc=Document(bytes,int.MaxValue);JsonElement x=doc.RootElement;Shape(x,"schema_version kind group_id first_read_started_utc second_read_ended_utc members");Version(x,"consumer_start_snapshot");
         JsonElement array=x.GetProperty("members");Require(array.ValueKind==JsonValueKind.Array);var members=new List<ConsumerSnapshotMember>();
-        foreach(JsonElement m in array.EnumerateArray()){Shape(m,"instance_id role first_read_last_row_sequence second_read_last_row_sequence");long a=Long(m,"first_read_last_row_sequence"),b=Long(m,"second_read_last_row_sequence");Require(a>=-1&&b>=a);members.Add(new(S(m,"instance_id"),Role(m),a,b));}
+        foreach(JsonElement m in array.EnumerateArray()){Shape(m,"instance_id role first_read_last_row_sequence second_read_last_row_sequence");long a=Long(m,"first_read_last_row_sequence"),b=Long(m,"second_read_last_row_sequence");Require(a>=-1&&b>=a);members.Add(new(S(m,"instance_id"),Role(m,true),a,b));}
         Require(members.Select(m=>m.InstanceId).SequenceEqual(members.Select(m=>m.InstanceId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)));
         return new(S(x,"group_id"),Time(x,"first_read_started_utc"),Time(x,"second_read_ended_utc"),members);
     }
@@ -95,7 +109,9 @@ internal static class ConsumerArtifactCodec
     private static void Shape(JsonElement x,string fields){Require(x.ValueKind==JsonValueKind.Object);string[] names=fields.Split(' ',StringSplitOptions.RemoveEmptyEntries);Require(x.EnumerateObject().Select(p=>p.Name).Order(StringComparer.Ordinal).SequenceEqual(names.Order(StringComparer.Ordinal)));}
     private static ConsumerCommitOffset[] Offsets(JsonElement x,bool error){Require(x.ValueKind==JsonValueKind.Array);return x.EnumerateArray().Select(p=>{Shape(p,error?"topic partition offset error_code":"topic partition offset");return new ConsumerCommitOffset(S(p,"topic"),NonnegativeInt(p,"partition"),Long(p,"offset"),error?Int(p,"error_code"):0);}).ToArray();}
     private static void Version(JsonElement x,string kind){Require(Int(x,"schema_version")==1&&S(x,"kind")==kind);}
-    private static string Role(JsonElement x){string role=S(x,"role");Require(role is "subject" or "witness");return role;}
+    private static string Role(JsonElement x,bool zombie=false){string role=S(x,"role");Require(role is "subject" or "witness"||zombie&&role=="zombie");return role;}
+    /// <summary>True when the document's own scenario and configuration admit the role <c>zombie</c>: C14 C0 (plan c14-run 3D.2).</summary>
+    private static bool AdmitsZombie(JsonElement x)=>ConsumerPlanValidation.IsZombieScenario(S(x,"scenario_id"),S(x,"configuration_id"));
     private static string S(JsonElement x,string key)=>String(x.GetProperty(key));
     private static string String(JsonElement x){Require(x.ValueKind==JsonValueKind.String);return x.GetString()!;}
     private static string? NullableString(JsonElement x,string key)=>x.GetProperty(key).ValueKind==JsonValueKind.Null?null:S(x,key);

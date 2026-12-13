@@ -26,6 +26,8 @@ SLOW_FIRST = (
     "C02RunnerTransitionTests",
     "SyntheticC07SourceTests",
     "C07RunnerTransitionTests",
+    "SyntheticC14SourceTests",
+    "C14RunnerTransitionTests",
     "RunnerTests",
     "AggregationTests",
 )

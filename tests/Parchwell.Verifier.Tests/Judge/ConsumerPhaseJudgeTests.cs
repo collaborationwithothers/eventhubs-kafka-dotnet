@@ -1177,6 +1177,336 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.Contains("consumer_overlap_unconfirmed", root["consumer"]!["reasons"]!.AsArray().Select(r => r!.GetValue<string>()));
     }
 
+    // The five keys of C14 (plan c14-run 3D.3): C0 has a zombie object and null for the three C1 keys; C1 has the three C1 keys as objects and null for the zombie.
+    private static readonly string[] C14KeyNames = ["zombie", "member_errors", "fenced", "fence_takeover", "witness_revoked"];
+    private const string C14ZombieObject = """{"held_at_start":1,"partitions":[0,3],"consumed_rows":5,"consumed_messages":4}""";
+    private const string C14ZombieErrors = """{"subject":{"rows":0,"fatal_rows":0,"codes":[]},"witness":{"rows":0,"fatal_rows":0,"codes":[]},"zombie":{"rows":1,"fatal_rows":0,"codes":[-185]}}""";
+    private const string C14OverlapErrors = """{"subject":{"rows":2,"fatal_rows":1,"codes":[-168,82]},"witness":{"rows":0,"fatal_rows":0,"codes":[]},"overlap":{"rows":0,"fatal_rows":0,"codes":[]}}""";
+    private const string C14PartitionEventsC0 = """{"subject":{"assigned":1,"revoked":1,"lost":0},"witness":{"assigned":0,"revoked":0,"lost":1},"zombie":{"assigned":0,"revoked":0,"lost":0}}""";
+    private const string C14PartitionEventsC1 = """{"subject":{"assigned":0,"revoked":0,"lost":0},"witness":{"assigned":0,"revoked":1,"lost":0},"overlap":{"assigned":1,"revoked":0,"lost":0}}""";
+    private const string C14Fenced = """{"first":{"error_code":82,"fatal_utc":"2026-12-10T10:00:04.1234567Z"},"overlap":null}""";
+    private const string C14Takeover = """{"microseconds":-2058000,"unavailable_reason":null}""";
+    private const string C14WitnessRevoked = """{"revoked_rows":1,"revoked_partitions":6,"lost_rows":1,"lost_partitions":1}""";
+
+    private static JsonObject C14Block(int repeat, string phase)
+    {
+        JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+        block["partition_events"] = JsonNode.Parse(phase == "C0" ? C14PartitionEventsC0 : C14PartitionEventsC1);
+        block["zombie"] = phase == "C0" ? JsonNode.Parse(C14ZombieObject) : null;
+        block["member_errors"] = JsonNode.Parse(phase == "C0" ? C14ZombieErrors : C14OverlapErrors);
+        block["fenced"] = phase == "C0" ? null : JsonNode.Parse(C14Fenced);
+        block["fence_takeover"] = phase == "C0" ? null : JsonNode.Parse(C14Takeover);
+        block["witness_revoked"] = phase == "C0" ? null : JsonNode.Parse(C14WitnessRevoked);
+        return block;
+    }
+
+    private static async Task<Stores> BuildC14(string phase, Action<JsonObject>? change = null, string sourceScenario = "C14", int? exitOfRepeat2 = null)
+    {
+        Stores stores = await BuildAsync(sourceScenario, phase, addConsumer: false, sourceId: sourceScenario);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, phase, repeat, result =>
+            {
+                JsonObject block = C14Block(repeat, phase);
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            }, repeat == 2 ? exitOfRepeat2 : null);
+        return stores;
+    }
+
+    private static async Task<bool> C14SlotPasses(string phase, Action<JsonObject>? change = null, string scenario = "C14")
+    {
+        (_, byte[] bytes) = await JudgeAsync(await BuildC14(phase, change, scenario), scenario, phase);
+        return RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>();
+    }
+
+    // R4-5
+    [Theory]
+    [InlineData("C0", C14ZombieObject, C14ZombieErrors)]
+    [InlineData("C1", null, C14OverlapErrors)]
+    public async Task Given_ValidC14Blocks_When_Judged_Then_J3PassesAndTheProjectionPlacesPartitionEventsAndTheFiveKeysAfterCounts(string phase, string? zombie, string errors)
+    {
+        (int exit, byte[] bytes) = await JudgeAsync(await BuildC14(phase), "C14", phase);
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "partition_events", .. C14KeyNames], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+        // A JSON null reads as no node, so the key list above shows that the null is there.
+        Assert.Equal(zombie is null ? "<absent>" : zombie, Text(second["consumer"]!["zombie"]));
+        Assert.Equal(errors, Text(second["consumer"]!["member_errors"]));
+    }
+
+    // Decision 7627134722 point 1: a whole, valid block of the other configuration's shape fails only the handler's shape check against its ConfigurationId.
+    [Theory]
+    [InlineData("C0", "C1")]
+    [InlineData("C1", "C0")]
+    public async Task Given_WholeValidC14BlockOfTheOtherConfigurationsShape_When_Judged_Then_J3FailsForThatSlot(string phase, string shape)
+    {
+        bool passes = await C14SlotPasses(phase, block =>
+        {
+            JsonObject other = C14Block(2, shape);
+            foreach (string name in (string[])["partition_events", .. C14KeyNames]) block[name] = other[name]?.DeepClone();
+        });
+        Assert.False(passes);
+    }
+
+    [Theory]
+    [InlineData("C0", "missing_zombie")]
+    [InlineData("C0", "missing_member_errors")]
+    [InlineData("C0", "missing_fenced")]
+    [InlineData("C0", "missing_fence_takeover")]
+    [InlineData("C0", "missing_witness_revoked")]
+    [InlineData("C0", "extra_key")]
+    [InlineData("C0", "zombie_extra_key")]
+    [InlineData("C0", "zombie_missing_count")]
+    [InlineData("C0", "zombie_negative_count")]
+    [InlineData("C0", "zombie_partitions_unsorted")]
+    [InlineData("C0", "zombie_partitions_negative")]
+    [InlineData("C0", "zombie_partitions_not_array")]
+    [InlineData("C0", "errors_overlap_key")]
+    [InlineData("C0", "errors_missing_zombie")]
+    [InlineData("C0", "errors_extra_member")]
+    [InlineData("C0", "errors_row_missing_key")]
+    [InlineData("C0", "errors_negative_rows")]
+    [InlineData("C0", "errors_negative_fatal_rows")]
+    [InlineData("C0", "errors_codes_unsorted")]
+    [InlineData("C0", "errors_codes_repeat")]
+    [InlineData("C0", "errors_codes_not_integer")]
+    [InlineData("C0", "errors_codes_not_array")]
+    [InlineData("C0", "fenced_set_in_c0")]
+    [InlineData("C0", "takeover_set_in_c0")]
+    [InlineData("C0", "witness_revoked_set_in_c0")]
+    [InlineData("C1", "zombie_set_in_c1")]
+    [InlineData("C1", "errors_zombie_key")]
+    [InlineData("C1", "errors_missing_overlap")]
+    [InlineData("C1", "fenced_null")]
+    [InlineData("C1", "fenced_missing_overlap")]
+    [InlineData("C1", "fenced_extra_key")]
+    [InlineData("C1", "fenced_first_missing_code")]
+    [InlineData("C1", "fenced_first_extra_key")]
+    [InlineData("C1", "fenced_code_text")]
+    [InlineData("C1", "fenced_time_malformed")]
+    [InlineData("C1", "fenced_time_not_text")]
+    [InlineData("C1", "takeover_null")]
+    [InlineData("C1", "takeover_missing_reason")]
+    [InlineData("C1", "takeover_both_null")]
+    [InlineData("C1", "takeover_both_set")]
+    [InlineData("C1", "takeover_not_integer")]
+    [InlineData("C1", "takeover_reason_unknown")]
+    [InlineData("C1", "takeover_reason_not_text")]
+    [InlineData("C1", "not_fenced_with_a_first_instance")]
+    [InlineData("C1", "no_fenced_first_without_not_fenced")]
+    [InlineData("C1", "revoked_null")]
+    [InlineData("C1", "revoked_missing_count")]
+    [InlineData("C1", "revoked_negative")]
+    [InlineData("C1", "revoked_extra_key")]
+    public async Task Given_C14BlockThatBreaksItsKeyRules_When_Judged_Then_J3FailsForThatSlot(string phase, string change)
+    {
+        bool passes = await C14SlotPasses(phase, block =>
+        {
+            switch (change)
+            {
+                case "missing_zombie": block.Remove("zombie"); break;
+                case "missing_member_errors": block.Remove("member_errors"); break;
+                case "missing_fenced": block.Remove("fenced"); break;
+                case "missing_fence_takeover": block.Remove("fence_takeover"); break;
+                case "missing_witness_revoked": block.Remove("witness_revoked"); break;
+                case "extra_key": block["x"] = 0; break;
+                case "zombie_extra_key": block["zombie"]!["x"] = 0; break;
+                case "zombie_missing_count": block["zombie"]!.AsObject().Remove("consumed_rows"); break;
+                case "zombie_negative_count": block["zombie"]!["consumed_messages"] = -1; break;
+                case "zombie_partitions_unsorted": block["zombie"]!["partitions"] = new JsonArray(3, 0); break;
+                case "zombie_partitions_negative": block["zombie"]!["partitions"] = new JsonArray(-1); break;
+                case "zombie_partitions_not_array": block["zombie"]!["partitions"] = 0; break;
+                case "errors_overlap_key": block["member_errors"]!.AsObject().Remove("zombie"); block["member_errors"]!["overlap"] = JsonNode.Parse("""{"rows":0,"fatal_rows":0,"codes":[]}"""); break;
+                case "errors_missing_zombie": block["member_errors"]!.AsObject().Remove("zombie"); break;
+                case "errors_extra_member": block["member_errors"]!["other"] = JsonNode.Parse("""{"rows":0,"fatal_rows":0,"codes":[]}"""); break;
+                case "errors_row_missing_key": block["member_errors"]!["subject"]!.AsObject().Remove("codes"); break;
+                case "errors_negative_rows": block["member_errors"]!["subject"]!["rows"] = -1; break;
+                case "errors_negative_fatal_rows": block["member_errors"]!["subject"]!["fatal_rows"] = -1; break;
+                case "errors_codes_unsorted": block["member_errors"]!["subject"]!["codes"] = new JsonArray(27, -168); break;
+                case "errors_codes_repeat": block["member_errors"]!["subject"]!["codes"] = new JsonArray(27, 27); break;
+                case "errors_codes_not_integer": block["member_errors"]!["subject"]!["codes"] = new JsonArray("27"); break;
+                case "errors_codes_not_array": block["member_errors"]!["subject"]!["codes"] = 27; break;
+                case "fenced_set_in_c0": block["fenced"] = JsonNode.Parse(C14Fenced); break;
+                case "takeover_set_in_c0": block["fence_takeover"] = JsonNode.Parse(C14Takeover); break;
+                case "witness_revoked_set_in_c0": block["witness_revoked"] = JsonNode.Parse(C14WitnessRevoked); break;
+                case "zombie_set_in_c1": block["zombie"] = JsonNode.Parse(C14ZombieObject); break;
+                case "errors_zombie_key": block["member_errors"]!.AsObject().Remove("overlap"); block["member_errors"]!["zombie"] = JsonNode.Parse("""{"rows":0,"fatal_rows":0,"codes":[]}"""); break;
+                case "errors_missing_overlap": block["member_errors"]!.AsObject().Remove("overlap"); break;
+                case "fenced_null": block["fenced"] = null; break;
+                case "fenced_missing_overlap": block["fenced"]!.AsObject().Remove("overlap"); break;
+                case "fenced_extra_key": block["fenced"]!["x"] = null; break;
+                case "fenced_first_missing_code": block["fenced"]!["first"]!.AsObject().Remove("error_code"); break;
+                case "fenced_first_extra_key": block["fenced"]!["first"]!["x"] = 0; break;
+                case "fenced_code_text": block["fenced"]!["first"]!["error_code"] = "82"; break;
+                case "fenced_time_malformed": block["fenced"]!["first"]!["fatal_utc"] = "2026-12-10T10:00:04Z"; break;
+                case "fenced_time_not_text": block["fenced"]!["first"]!["fatal_utc"] = 1; break;
+                case "takeover_null": block["fence_takeover"] = null; break;
+                case "takeover_missing_reason": block["fence_takeover"]!.AsObject().Remove("unavailable_reason"); break;
+                case "takeover_both_null": block["fence_takeover"]!["microseconds"] = null; break;
+                case "takeover_both_set": block["fence_takeover"]!["unavailable_reason"] = "no_reassignment"; break;
+                case "takeover_not_integer": block["fence_takeover"]!["microseconds"] = "1"; break;
+                case "takeover_reason_unknown": block["fence_takeover"]!["microseconds"] = null; block["fence_takeover"]!["unavailable_reason"] = "other"; break;
+                case "takeover_reason_not_text": block["fence_takeover"]!["microseconds"] = null; block["fence_takeover"]!["unavailable_reason"] = 1; break;
+                case "not_fenced_with_a_first_instance": block["fence_takeover"]!["microseconds"] = null; block["fence_takeover"]!["unavailable_reason"] = "not_fenced"; break;
+                case "no_fenced_first_without_not_fenced": block["fenced"]!["first"] = null; break;
+                case "revoked_null": block["witness_revoked"] = null; break;
+                case "revoked_missing_count": block["witness_revoked"]!.AsObject().Remove("lost_rows"); break;
+                case "revoked_negative": block["witness_revoked"]!["lost_partitions"] = -1; break;
+                default: block["witness_revoked"]!["x"] = 0; break;
+            }
+        });
+        Assert.False(passes);
+    }
+
+    [Theory]
+    [InlineData("""{"microseconds":null,"unavailable_reason":"not_fenced"}""")]
+    [InlineData("""{"microseconds":null,"unavailable_reason":"different_nodes"}""")]
+    [InlineData("""{"microseconds":null,"unavailable_reason":"no_reassignment"}""")]
+    [InlineData("""{"microseconds":2500000,"unavailable_reason":null}""")]
+    [InlineData("""{"microseconds":0,"unavailable_reason":null}""")]
+    public async Task Given_C14C1TakeoverValue_When_Judged_Then_J3AcceptsEachAvailableAndEachUnavailableShape(string takeover)
+    {
+        bool unavailableAsNotFenced = takeover.Contains("not_fenced", StringComparison.Ordinal);
+        Assert.True(await C14SlotPasses("C1", block =>
+        {
+            block["fence_takeover"] = JsonNode.Parse(takeover);
+            if (unavailableAsNotFenced) block["fenced"]!["first"] = null;
+        }));
+    }
+
+    [Fact]
+    public async Task Given_C14C1BlockWithBothInstancesFenced_When_Judged_Then_J3Passes() =>
+        Assert.True(await C14SlotPasses("C1", block => block["fenced"]!["overlap"] = JsonNode.Parse("""{"error_code":25,"fatal_utc":"2026-12-10T10:00:05.0000000Z"}""")));
+
+    [Fact]
+    public async Task Given_C14C1BlockWithNeitherInstanceFenced_When_Judged_Then_J3PassesWithNotFenced() =>
+        Assert.True(await C14SlotPasses("C1", block =>
+        {
+            block["fenced"]!["first"] = null; block["fence_takeover"] = JsonNode.Parse("""{"microseconds":null,"unavailable_reason":"not_fenced"}""");
+        }));
+
+    // The five keys belong to C14 alone.
+    [Theory]
+    [InlineData("C07")]
+    [InlineData("C04")]
+    [InlineData("C03")]
+    public async Task Given_OtherScenarioBlockWithTheC14Keys_When_Judged_Then_J3FailsForThatSlot(string scenario)
+    {
+        Stores stores = await BuildAsync(scenario, "C0", addConsumer: false, sourceId: scenario);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, "C0", repeat, result => result["consumer"] = C14Block(repeat, "C0"), null);
+        (_, byte[] bytes) = await JudgeAsync(stores, scenario, "C0");
+        Assert.False(RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    // V5, revision 6 (R4-9, Q14 (A)): the member counts of partition_events.
+    [Theory]
+    [InlineData("C0", "missing")]
+    [InlineData("C1", "missing")]
+    [InlineData("C0", "overlap_key_in_place_of_zombie")]
+    [InlineData("C1", "zombie_key_in_place_of_overlap")]
+    [InlineData("C0", "missing_member")]
+    [InlineData("C0", "extra_member")]
+    [InlineData("C0", "lost_negative")]
+    [InlineData("C1", "assigned_not_integer")]
+    [InlineData("C1", "fourth_count_key")]
+    [InlineData("C1", "missing_count_key")]
+    [InlineData("C1", "not_an_object")]
+    public async Task Given_C14BlockWithBadPartitionEvents_When_Judged_Then_J3FailsForThatSlot(string phase, string change)
+    {
+        bool passes = await C14SlotPasses(phase, block =>
+        {
+            switch (change)
+            {
+                case "missing": block.Remove("partition_events"); break;
+                case "overlap_key_in_place_of_zombie": block["partition_events"]!["overlap"] = block["partition_events"]!["zombie"]!.DeepClone(); block["partition_events"]!.AsObject().Remove("zombie"); break;
+                case "zombie_key_in_place_of_overlap": block["partition_events"]!["zombie"] = block["partition_events"]!["overlap"]!.DeepClone(); block["partition_events"]!.AsObject().Remove("overlap"); break;
+                case "missing_member": block["partition_events"]!.AsObject().Remove("witness"); break;
+                case "extra_member": block["partition_events"]!["other"] = block["partition_events"]!["witness"]!.DeepClone(); break;
+                case "lost_negative": block["partition_events"]!["witness"]!["lost"] = -1; break;
+                case "assigned_not_integer": block["partition_events"]!["overlap"]!["assigned"] = "1"; break;
+                case "fourth_count_key": block["partition_events"]!["witness"]!["x"] = 0; break;
+                case "missing_count_key": block["partition_events"]!["witness"]!.AsObject().Remove("revoked"); break;
+                default: block["partition_events"] = 0; break;
+            }
+        });
+        Assert.False(passes);
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_InvalidC14BlockCarryingPartitionEvents_When_Judged_Then_J3FailsForThatSlot(string phase) =>
+        Assert.False(await C14SlotPasses(phase, block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_record_invalid"); block.Remove("counts");
+            foreach (string name in C14KeyNames) block.Remove(name);
+        }));
+
+    [Theory]
+    [InlineData("zombie")]
+    [InlineData("member_errors")]
+    [InlineData("fenced")]
+    [InlineData("fence_takeover")]
+    [InlineData("witness_revoked")]
+    public async Task Given_InvalidC14BlockWithAC14Key_When_Judged_Then_J3FailsForThatSlot(string key)
+    {
+        bool passes = await C14SlotPasses("C1", block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_record_invalid"); block.Remove("counts");
+            block.Remove("partition_events");
+            foreach (string name in C14KeyNames)
+                if (name != key) block.Remove(name);
+        });
+        Assert.False(passes);
+    }
+
+    [Theory]
+    [InlineData("consumer_fenced_receipt_invalid")]
+    [InlineData("consumer_zombie_invalid")]
+    public async Task Given_InvalidC14BlockWithANewReason_When_Judged_Then_J3PassesWithNoCountsAndNoC14Keys(string reason)
+    {
+        Stores stores = await BuildC14("C0", block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray(reason); block.Remove("counts"); block.Remove("partition_events");
+            foreach (string name in C14KeyNames) block.Remove(name);
+        }, exitOfRepeat2: 1);
+        (_, byte[] bytes) = await JudgeAsync(stores, "C14", "C0");
+        JsonNode second = RepeatOf(Parse(bytes), 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+        Assert.Equal($"""["{reason}"]""", Text(second["consumer"]!["reasons"]));
+    }
+
+    [Fact]
+    public async Task Given_C14BlockWithAnUnknownReason_When_Judged_Then_J3FailsForThatSlot() =>
+        Assert.False(await C14SlotPasses("C0", block =>
+        {
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_zombie"); block.Remove("counts"); block.Remove("partition_events");
+            foreach (string name in C14KeyNames) block.Remove(name);
+        }));
+
+    [Fact]
+    public async Task Given_C14BlockWithAStopKey_When_Judged_Then_J3FailsForThatSlot() =>
+        Assert.False(await C14SlotPasses("C1", block => block["reassignment"] = Reassignment(1, null)));
+
+    [Fact]
+    public async Task Given_OneZombieInvalidC14Repeat_When_Judged_Then_TheConsumerObjectIsInvalidWithThatReason()
+    {
+        Stores stores = await BuildC14("C0");
+        Apply(stores, "C0", 3, result =>
+        {
+            JsonObject block = DefaultBlockWithoutMembership(3, "C0");
+            block["status"] = "invalid"; block["reasons"] = new JsonArray("consumer_zombie_invalid"); block.Remove("counts");
+            result["consumer"] = block;
+        }, 1);
+        (_, byte[] bytes) = await JudgeAsync(stores, "C14", "C0");
+        JsonNode root = Parse(bytes);
+        Assert.Equal("invalid", root["consumer"]!["status"]!.GetValue<string>());
+        Assert.Contains("consumer_zombie_invalid", root["consumer"]!["reasons"]!.AsArray().Select(r => r!.GetValue<string>()));
+    }
+
     private static (string, string) Pair(ConsumerPhaseResult result) => (result.Status, result.RootStatus);
 
     internal sealed record Stores(Dictionary<string, byte[]> Verifier, Dictionary<string, byte[]> Ledger)

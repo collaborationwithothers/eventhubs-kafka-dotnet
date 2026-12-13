@@ -23,7 +23,9 @@ internal static class ConsumerJudgement
         ConsumerMember[] members=request.Artifacts.Members.Where(m=>m.Registration is not null).ToArray();
         bool skip=false;bool stopScenario=request.Plan.ShutdownMode is not null;bool twoSubjects=request.Plan.SubjectInstances==2&&!request.Plan.RebalanceWindowMs.HasValue;
         // C07 has C06's two subject instances, but the second is an overlap that starts while the first runs, and a cooperative C1 member's assigned rows add to its holding.
-        bool overlapScenario=ConsumerPlanValidation.IsOverlapScenario(request.ScenarioId);bool cooperative=Cooperative(request.Plan);
+        bool overlapScenario=ConsumerPlanValidation.IsOverlapScenario(request.ScenarioId,request.ConfigurationId);bool cooperative=Cooperative(request.Plan);
+        // C14 adds a zombie member in C0, and in C1 a second subject instance, as C07 does, that ends in a fenced receipt when a fatal error ends it (ADR-022 Amendment 2).
+        bool zombieScenario=ConsumerPlanValidation.IsZombieScenario(request.ScenarioId,request.ConfigurationId);bool fencedScenario=ConsumerPlanValidation.IsFencedScenario(request.ScenarioId,request.ConfigurationId);
         // C04 has one to three subject instances, each ending at its own kill intent in C0; it has no stop and no successor.
         bool rebalance=request.Plan.RebalanceWindowMs.HasValue;bool severalSubjects=rebalance&&request.Plan.SubjectInstances>1;
         ConsumerMember? first=null,successor=null;ConsumerMember[] instances=[];bool instanceOrderTied=false;
@@ -33,8 +35,8 @@ internal static class ConsumerJudgement
         else if(overlapScenario&&request.Plan.OverlapConfirmed!=true){invalid.Add("consumer_overlap_unconfirmed");skip=true;}
         else
         {
-            int memberCount=rebalance?1+request.Plan.SubjectInstances:twoSubjects?3:2;
-            bool registrationShape=request.Artifacts.RegistrationCount==memberCount&&request.Artifacts.Members.Count==memberCount&&members.Length==memberCount&&members.All(m=>!m.RegistrationInvalid)&&members.Count(m=>m.Registration!.Role=="subject")==memberCount-1&&members.Count(m=>m.Registration!.Role=="witness")==1;
+            int zombies=zombieScenario?1:0;int memberCount=rebalance?1+request.Plan.SubjectInstances:twoSubjects?3:2+zombies;
+            bool registrationShape=request.Artifacts.RegistrationCount==memberCount&&request.Artifacts.Members.Count==memberCount&&members.Length==memberCount&&members.All(m=>!m.RegistrationInvalid)&&members.Count(m=>m.Registration!.Role=="subject")==memberCount-1-zombies&&members.Count(m=>m.Registration!.Role=="witness")==1&&members.Count(m=>m.Registration!.Role=="zombie")==zombies;
             bool registrationIdentity=members.All(m=>{ConsumerRegistration r=m.Registration!;return r.RunId==request.RunId&&r.ScenarioId==request.ScenarioId&&r.ConfigurationId==request.ConfigurationId&&r.Phase==request.Phase&&r.RepeatNumber==request.Repeat&&r.GroupId==request.GroupId&&r.PodName==r.InstanceId;});
             if(!registrationShape||!registrationIdentity)invalid.Add("consumer_registration_invalid");
             if(!registrationShape||!registrationIdentity)skip=true;
@@ -61,6 +63,7 @@ internal static class ConsumerJudgement
                 {
                     if(member.RecordInvalid)invalid.Add("consumer_record_invalid");
                     CheckSettings(member);
+                    if(request.ScenarioId=="C14")foreach(string reason in C14Judgement.MemberReasons(member,fencedScenario))Add(reason,member);
                     foreach(ConsumerRow row in member.Rows.Where(r=>r.Kind=="processed"))
                     {
                         PartitionWindow? window=request.Window.Partitions.FirstOrDefault(p=>p.Partition==row.Partition);
@@ -69,6 +72,7 @@ internal static class ConsumerJudgement
                         if(row.Key is null||row.Sequence is null||ledger is null||ledger.Attempt.Key!=row.Key||ledger.Attempt.Sequence!=row.Sequence||!consumedIdentities.Contains((row.Partition,row.Offset,row.ProducerInstanceId,row.AttemptId)))Add("consumer_processed_unjoined",member,row);
                     }
                     bool subject=member.Registration!.Role=="subject";int kills=member.Rows.Count(r=>r.Kind=="kill_intent");
+                    if(fencedScenario){if(!C14Judgement.EndingValid(member,subject))Add("consumer_stop_invalid",member);continue;}
                     if(stopScenario)
                     {
                         if(twoSubjects&&subject&&first is null)continue;// which subject is the first instance is not known; the start check below fails
@@ -82,10 +86,10 @@ internal static class ConsumerJudgement
                 }
                 if(request.Plan.SlowMessageMode is not null&&(members.Where(m=>m.Registration!.Role=="subject").Sum(m=>m.Rows.Count(r=>r.Kind=="processed"&&r.Slow))!=1||
                     members.Where(m=>m.Registration!.Role=="witness").Any(m=>m.Rows.Any(r=>r.Kind=="processed"&&r.Slow))))invalid.Add("consumer_slow_message_invalid");
-                // The start snapshot holds the witness and the first instance only.
+                // The start snapshot holds the witness and the first instance only; in C14 C0 it holds the zombie too, which takes part in "Start order" (three members).
                 IReadOnlyList<ConsumerMember> startMembers=severalSubjects?first is null?[]:members.Where(m=>m.Registration!.Role=="witness"||ReferenceEquals(m,first)).ToArray()
                     :!twoSubjects?members:first is null?[]:members.Where(m=>!ReferenceEquals(m,successor)).ToArray();
-                if(!ValidStart(request,startMembers)||instanceOrderTied)invalid.Add("consumer_start_assignment_invalid");
+                if(!ValidStart(request,startMembers,zombieScenario?3:2)||instanceOrderTied)invalid.Add("consumer_start_assignment_invalid");
                 foreach(ConsumerMember member in members)
                 {
                     ConsumerSnapshotMember? entry=request.Snapshot?.Members.FirstOrDefault(m=>m.InstanceId==member.Registration!.InstanceId);
@@ -123,7 +127,8 @@ internal static class ConsumerJudgement
         };
         if(status==VerifierResultStatus.CompleteValid&&final)
         {
-            long once=0,again=0,extra=0,never=0;
+            long once=0,again=0,extra=0,never=0,zombieMessages=0;
+            Func<int,long,bool> zombieClass=C14Judgement.ZombieClass(members,read);
             var deliveredIdentities=request.LedgerRows.Where(l=>l.Delivered).Select(l=>((string?)l.Identity.InstanceId,(string?)l.Attempt.AttemptId)).ToHashSet();
             var processedCounts=new Dictionary<(int?,long?),int>();
             foreach(ConsumerRow row in members.SelectMany(m=>m.Rows).Where(r=>r.Kind=="processed"))
@@ -132,12 +137,13 @@ internal static class ConsumerJudgement
             {
                 if(!request.Window.Partitions.Any(p=>p.Partition==consumed.Partition&&consumed.Offset>=p.Start&&consumed.Offset<p.End)||!deliveredIdentities.Contains((consumed.InstanceId,consumed.AttemptId)))continue;
                 int count=processedCounts.GetValueOrDefault(((int?)consumed.Partition,(long?)consumed.Offset));
-                if(count==0)never++;else if(count==1)once++;else{again++;extra+=count-1;}
+                if(count==0){if(zombieClass(consumed.Partition,consumed.Offset))zombieMessages++;else never++;}else if(count==1)once++;else{again++;extra+=count-1;}
             }
             block["counts"]=new {ProcessedOnce=once,ProcessedAgain=again,ProcessedAgainExtraRows=extra,CommittedNeverProcessed=never};
             if(request.Plan.SlowMessageMode is not null)block["membership"]=Membership(request,members);
             if(request.Plan.KillCount is not null&&!rebalance)block["reassignment"]=Reassignment(members,cooperative);
-            if(twoSubjects&&overlapScenario)OverlapBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
+            if(request.ScenarioId=="C14")C14Judgement.Block(block,request,members,zombieMessages,first,successor);
+            else if(twoSubjects&&overlapScenario)OverlapBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
             else if(twoSubjects)SuccessorBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
             else if(stopScenario)StopBlock(block,request,members);
             if(request.Plan.KillCount is not null&&request.ScenarioId=="C10")block["subject_commit_coverage"]=SubjectCommitCoverage(request,members);
@@ -147,7 +153,7 @@ internal static class ConsumerJudgement
         void Add(string reason,ConsumerMember member,ConsumerRow? row=null){invalid.Add(reason);diagnostics.Add(new(reason,member.Registration!.InstanceId,member.Prefix,row?.RowSequence));}
         void CheckSettings(ConsumerMember member)
         {
-            ConsumerRegistration r=member.Registration!;IReadOnlyDictionary<string,string> expected=r.Role=="subject"?request.Plan.SubjectSettings:request.Plan.WitnessSettings;
+            ConsumerRegistration r=member.Registration!;IReadOnlyDictionary<string,string> expected=r.Role=="subject"?request.Plan.SubjectSettings:r.Role=="zombie"?request.Plan.ZombieSettings??request.Plan.WitnessSettings:request.Plan.WitnessSettings;
             if(stopScenario&&r.ShutdownMode!=(r.Role=="subject"?request.Plan.ShutdownMode:null))
             {invalid.Add("consumer_configuration_mismatch");diagnostics.Add(new("consumer_configuration_mismatch",r.InstanceId,member.Prefix,Field:"shutdown_mode",Detail:"shutdown mode differs"));}
             var all=new Dictionary<string,string>(expected,StringComparer.Ordinal){["group.id"]=request.GroupId,["client.id"]=r.InstanceId,["bootstrap.servers"]=request.BootstrapServers};
@@ -172,10 +178,11 @@ internal static class ConsumerJudgement
         return new HashSet<int>(row.Partitions??[]);
     }
     /// <summary>True when the configuration's effective <c>partition.assignment.strategy</c> is <c>cooperative-sticky</c>, which is the only value C07 sets.</summary>
-    private static bool Cooperative(ConsumerVerificationPlan plan)=>plan.SubjectSettings.TryGetValue("partition.assignment.strategy",out string? strategy)&&strategy=="cooperative-sticky";
-    private static bool ValidStart(ConsumerJudgementRequest request,IReadOnlyList<ConsumerMember> members)
+    internal static bool Cooperative(ConsumerVerificationPlan plan)=>plan.SubjectSettings.TryGetValue("partition.assignment.strategy",out string? strategy)&&strategy=="cooperative-sticky";
+    /// <summary>The start snapshot holds <paramref name="expected"/> members: the witness and the first subject instance, and in C14 C0 the zombie too, which takes part in "Start order".</summary>
+    private static bool ValidStart(ConsumerJudgementRequest request,IReadOnlyList<ConsumerMember> members,int expected)
     {
-        ConsumerStartSnapshot? snapshot=request.Snapshot;if(snapshot is null||snapshot.GroupId!=request.GroupId||snapshot.Members.Count!=2||!snapshot.Members.Select(m=>m.InstanceId).Order(StringComparer.Ordinal).SequenceEqual(members.Select(m=>m.Registration!.InstanceId).Order(StringComparer.Ordinal)))return false;
+        ConsumerStartSnapshot? snapshot=request.Snapshot;if(snapshot is null||snapshot.GroupId!=request.GroupId||snapshot.Members.Count!=expected||!snapshot.Members.Select(m=>m.InstanceId).Order(StringComparer.Ordinal).SequenceEqual(members.Select(m=>m.Registration!.InstanceId).Order(StringComparer.Ordinal)))return false;
         foreach(ConsumerMember member in members)
         {
             ConsumerSnapshotMember s=snapshot.Members.Single(m=>m.InstanceId==member.Registration!.InstanceId);
@@ -360,7 +367,7 @@ internal static class ConsumerJudgement
         return (null,"no_reassignment",null);
     }
     /// <summary>The member's holding after every partition-event row with <c>event_utc</c> at or before <paramref name="time"/>, replayed in row-sequence order.</summary>
-    private static HashSet<int> HeldAt(ConsumerMember member,DateTimeOffset time,bool cooperative)=>Replay(member.Rows.Where(r=>r.Kind=="partition_event"&&r.Time<=time),cooperative);
+    internal static HashSet<int> HeldAt(ConsumerMember member,DateTimeOffset time,bool cooperative)=>Replay(member.Rows.Where(r=>r.Kind=="partition_event"&&r.Time<=time),cooperative);
     /// <summary>True when, after some partition-event row earlier than the stop, the overlap instance's replayed holding is not empty: it held a partition before the first instance left.</summary>
     private static bool OverlapAssignedBeforeStop(ConsumerMember overlap,ConsumerRow stop,bool cooperative)
     {
@@ -376,7 +383,7 @@ internal static class ConsumerJudgement
     /// The witness's <c>revoked</c> and <c>lost</c> rows, in rows and in partitions, with <c>event_utc</c> at or after <paramref name="from"/> and before <paramref name="to"/>, or at or before it when
     /// <paramref name="inclusiveEnd"/> is set. The join window ends before the first instance's stop and the leave window ends at the takeover, which the stop row cannot share with a join row.
     /// </summary>
-    private static object WitnessRevokedIn(ConsumerMember witness,DateTimeOffset from,DateTimeOffset to,bool inclusiveEnd)
+    internal static object WitnessRevokedIn(ConsumerMember witness,DateTimeOffset from,DateTimeOffset to,bool inclusiveEnd)
     {
         ConsumerRow[] inside=witness.Rows.Where(r=>r.Kind=="partition_event"&&r.Time>=from&&(inclusiveEnd?r.Time<=to:r.Time<to)).ToArray();
         ConsumerRow[] revoked=inside.Where(r=>r.Event=="revoked").ToArray(),lost=inside.Where(r=>r.Event=="lost").ToArray();
@@ -474,7 +481,7 @@ internal static class ConsumerJudgement
     }
     private static long FloorMicroseconds(TimeSpan span){long ticks=span.Ticks,whole=ticks/10;return ticks%10<0?whole-1:whole;}
     /// <summary>The member's partition events of each kind after its first assigned row, which is the start assignment and is not counted.</summary>
-    private static object PartitionEvents(ConsumerMember member)
+    internal static object PartitionEvents(ConsumerMember member)
     {
         ConsumerRow? first=member.Rows.Where(r=>r.Kind=="partition_event"&&r.Event=="assigned").MinBy(r=>r.RowSequence);
         ConsumerRow[] later=first is null?[]:member.Rows.Where(r=>r.Kind=="partition_event"&&r.RowSequence>first.RowSequence).ToArray();
@@ -517,7 +524,7 @@ internal static class ConsumerJudgement
         return new {QualifyingPartitions=qualifying,UncoveredPartitions=uncovered};
     }
     private static string Status(VerifierResultStatus status)=>status switch{VerifierResultStatus.CompleteValid=>"complete_valid",VerifierResultStatus.Invalid=>"invalid",_=>"incomplete"};
-    private static string? Stamp(DateTimeOffset? time)=>time?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",System.Globalization.CultureInfo.InvariantCulture);
+    internal static string? Stamp(DateTimeOffset? time)=>time?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",System.Globalization.CultureInfo.InvariantCulture);
     private static string? Bound(string? text,string? field)
     {
         if(field is not null&&(field.Contains("sasl",StringComparison.OrdinalIgnoreCase)||field.Contains("token",StringComparison.OrdinalIgnoreCase)))return "redacted";

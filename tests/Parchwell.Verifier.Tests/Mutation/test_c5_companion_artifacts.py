@@ -350,6 +350,9 @@ class RecoveryDownloadTests(unittest.TestCase):
     commit = 'a' * 40
     layout = {'coordinator': {'a': 'A.cs', 'b': 'B.cs'}, 'companion': {'d': 'D.cs', 'e': 'E.cs'}}
 
+    def setUp(self):
+        self.enterContext(patch.object(companion.c5_campaign, 'COMPANION2_PATH', '.github/workflows/absent-second-companion.yml'))
+
     def manifest(self, schema):
         run = lambda rid, attempt, role, created: {  # noqa: E731
             'id': rid, 'attempt': attempt, 'path': companion.c5_campaign.PATHS[role], 'created_at': created}
@@ -541,6 +544,7 @@ class SecondCompanionDownloadTests(unittest.TestCase):
         self.assertIn('overlapping or oversized matrices', message)
 
     def test_without_the_second_companion_the_requests_are_the_two_run_requests(self):
+        self.enterContext(patch.object(companion.c5_campaign, 'COMPANION2_PATH', '.github/workflows/absent-second-companion.yml'))
         self.layout = {'coordinator': self.layout['coordinator'], 'companion': self.layout['companion']}
         manifest = self.manifest(1)
         del manifest['runs']['companion2'], manifest['shards']['c']

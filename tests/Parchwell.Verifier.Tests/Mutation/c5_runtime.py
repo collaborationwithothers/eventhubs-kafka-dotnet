@@ -718,7 +718,8 @@ def campaign_validator_is_reviewed(ref, result):
                         *((C06_RUNNER_EXECUTION_SHA256,) if C06_RUNNER_EXECUTION_SHA256 else ()),
                         *((C04_RUNNER_EXECUTION_SHA256,) if C04_RUNNER_EXECUTION_SHA256 else ()),
                         *((C02_RUNNER_EXECUTION_SHA256,) if C02_RUNNER_EXECUTION_SHA256 else ()),
-                        *((C07_RUNNER_EXECUTION_SHA256,) if C07_RUNNER_EXECUTION_SHA256 else ()))
+                        *((C07_RUNNER_EXECUTION_SHA256,) if C07_RUNNER_EXECUTION_SHA256 else ()),
+                        *((C14_RUNNER_EXECUTION_SHA256,) if C14_RUNNER_EXECUTION_SHA256 else ()))
     if (result.get(CAMPAIGN_VALIDATOR) not in (CAMPAIGN_VALIDATOR_PIN, CAMPAIGN_VALIDATOR_COMPANION2_PIN)
             or result.get(RUNNER) not in reviewed_runners):
         return False
@@ -1318,7 +1319,7 @@ def proof_tree(ref):
         raise ValueError('proof source is not a commit')
     data = blob(ref, RUNNER)
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
-    declarations, code = runner_literals(data, legacy=legacy, c07=c07_runner_pinned(data))
+    declarations, code = runner_literals(data, legacy=legacy, c07=c07_runner_pinned(data) or c14_runner_pinned(data))
     maps = input_maps(ref, declarations['TARGETS'])
     paired = COMPANION_WORKFLOW in maps[0]
     return (declarations, code, maps, strict_json(blob(ref, CONFIG_PATH)),
@@ -2033,6 +2034,51 @@ def committed_effective_config(context, owner, shard, head):
         return False
 
 
+@functools.lru_cache(maxsize=8)
+def c14_companion2_pin_at(ref):
+    """The hash input_maps records for the second companion workflow at `ref`, or None when it cannot be computed."""
+    try:
+        return input_maps(ref)[0].get(COMPANION2_WORKFLOW)
+    except BRIDGE_ERRORS:
+        return None
+
+
+def c14_companion2_pin():
+    """The pin at C14_S. Read once per ref: the additive check asks for it once per retained timing context."""
+    return c14_companion2_pin_at(C14_S)
+
+
+@functools.lru_cache(maxsize=8)
+def c14_companion2_digest(head):
+    """The hash input_maps records for the second companion workflow at C14_S, or None when `head` is not under the C14 rule."""
+    if not c14_descends(head):
+        return None
+    return c14_companion2_pin()
+
+
+def c14_companion2_appearance(head, path, measured, current):
+    """3D.7 K7: a context recorded before C14_S has no second companion; at a head under the C14 rule its appearance, with the
+    value input_maps computes at C14_S, is the one shared-input change admitted for every such context. No other change is."""
+    return (path == COMPANION2_WORKFLOW and measured is None and current is not None
+            and c14_companion2_digest(head) == current)
+
+
+def c14_config_change_admitted(head, measured, current):
+    """3D.7 K11: the one stryker configuration change C14_S makes (the mutate list gains the C14 target) is a renewable change
+    when the old value is the configuration at C07_S, the new one is the configuration at C14_S, and the head proves the layout."""
+    try:
+        # proof_tree reads each ref's own runner declarations: the C14 target does not exist at C07_S.
+        return (c14_descends(head) and measured is not None and measured == proof_tree(C07_S)[2][0].get(CONFIG_PATH)
+                and current == proof_tree(C14_S)[2][0].get(CONFIG_PATH) and c14_measurement_layout(head) is not None)
+    except BRIDGE_ERRORS:
+        return False
+
+
+def c14_renewable_change(head, path, old, new):
+    """3D.7 K12.1: the non-renewable changes `renew` may write an assessment for at a head under the C14 rule."""
+    return c14_companion2_appearance(head, path, old, new) or (path == CONFIG_PATH and c14_config_change_admitted(head, old, new))
+
+
 def provenance_errors(context, shared, targets, owner, shard=None, head=None, proof_context=None, additive=None):
     """Check current assessments, using the original context for anchored selector proofs."""
     errors = set()
@@ -2062,7 +2108,11 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                 if equivalent:
                     continue
             if (key == 'shared_inputs' and path in NON_RENEWABLE
-                    and (measured.get(path), current.get(path)) not in exact_timing_pairs(path)):
+                    and (measured.get(path), current.get(path)) not in exact_timing_pairs(path)
+                    and not c14_companion2_appearance(head, path, measured.get(path), current.get(path))
+                    and not (path == CONFIG_PATH and shard == 'consumer-repeat-extension'
+                             and context.get('source_commit') == CONSUMER_S4
+                             and c14_config_change_admitted(head, measured.get(path), current.get(path)))):
                 errors.add('invalid_renewal')
             if key == 'target_sources' and path == owner:
                 errors.add('invalid_renewal')
@@ -2610,8 +2660,11 @@ def consumer_sizing_descriptors(ref):
     is the one runner that c04_runner_transition admits (decision issues/651#issuecomment-7425773824).
     C02_S runs only when its runner is byte-equal to the one at C04_S or is the one runner that c02_runner_transition admits.
     C07_S runs only when its runner is byte-equal to the one at C02_S or is the one runner that c07_runner_transition admits.
+    C14_S runs only when its runner is byte-equal to the one at C07_S or is the one runner that c14_runner_transition admits.
     """
     if (ref not in (CONSUMER_S2, CONSUMER_S3, CONSUMER_S4) and (C06_S is None or ref != C06_S)
+            and not (C14_S is not None and C07_S is not None and ref == C14_S
+                     and (blob(ref, RUNNER) == blob(C07_S, RUNNER) or c14_runner_admitted()))
             and not (C07_S is not None and C02_S is not None and ref == C07_S
                      and (blob(ref, RUNNER) == blob(C02_S, RUNNER) or c07_runner_admitted()))
             and not (C02_S is not None and C04_S is not None and ref == C02_S
@@ -3063,6 +3116,128 @@ def c07_measurement_layout(head):
         return None
 
 
+def c14_active():
+    """True when the five C14 constants are all set (3D.7 K1); until then the C14 rule never applies."""
+    return (C14_S is not None and C14_RECEIPTS is not None and C14_PROVIDER_INVENTORY_SHA256 is not None
+            and C14_RUNNER_EXECUTION_SHA256 is not None and C14_COHORT_INVENTORY_SHA256 is not None)
+
+
+def c14_descends(head):
+    """True when the C14 rule applies and `head` is C14_S or a descendant of it, with C14_S a descendant of C07_S (K2)."""
+    if not c14_active() or not c07_active() or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
+        return False
+    try:
+        git('merge-base', '--is-ancestor', C07_S, C14_S)
+        git('merge-base', '--is-ancestor', C14_S, head)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    return True
+
+
+def c14_support_bytes_admitted(path, head):
+    """True when `path` carries the pre-875 bytes at C07_S and the bytes that issue 875 reviewed at C14_S and at the head (K4).
+
+    The coordinator workflow and the campaign validator are the two files the second companion's support changed. A tree whose
+    C07_S already carries the reviewed bytes, or whose C14_S or head carries other bytes, is not admitted.
+    """
+    pin = COMPANION2_SUPPORT_PINS.get(path)
+    if pin is None or not raw_unchanged(path, C07_S, C14_S):
+        return False
+    return (digest(blob(C07_S, path)) == pin[0] and digest(blob(C14_S, path)) == pin[1]
+            and blob(C14_S, path) == blob(head, path))
+
+
+def c14_second_companion_admitted(head, added, changed):
+    """True when the workflows and limits differ from those at C07_S only as 3D.7 K4 of revision 5 admits.
+
+    The coordinator workflow, the first companion workflow and CAMPAIGN_LIMITS do not change in the matrix or the limits:
+    the first companion and the limits are byte-equal at C07_S, C14_S and the head. The second companion is absent at C07_S,
+    byte-equal at C14_S and the head, and has the template of companion2_template_matches; its rows are exactly the names in
+    `added` (the shard names at C14_S that are not at C07_S), in SHARDS order, each naming the target that SHARDS gives it,
+    and `added` has at most C14_ADDED_NAME_LIMIT names, all of the three targets in `changed`.
+    """
+    if has_companion2(C07_S) or not has_companion2(C14_S) or not has_companion2(head):
+        return False
+    first = {blob(ref, COMPANION_WORKFLOW) for ref in (C07_S, C14_S, head)}
+    limits = [campaign_limits_at(ref) for ref in (C07_S, C14_S, head)]
+    if len(first) != 1 or limits[0] != limits[1] or limits[1] != limits[2]:
+        return False
+    if not all(c14_support_bytes_admitted(path, head) for path in (WORKFLOW, CAMPAIGN_VALIDATOR)):
+        return False
+    second = blob(C14_S, COMPANION2_WORKFLOW)
+    if second != blob(head, COMPANION2_WORKFLOW) or not companion2_template_matches(next(iter(first)), second):
+        return False
+    names = set(added)
+    expected = {name: workflow.SHARDS[name] for name in workflow.SHARDS if name in names}
+    rows = workflow_matrix(second)
+    return (len(names) <= C14_ADDED_NAME_LIMIT and set(expected) == names and list(rows.items()) == list(expected.items())
+            and all(target in changed for target in rows.values()))
+
+
+@functools.lru_cache(maxsize=8)
+def c14_measurement_layout(head):
+    """The measured maps of S4 (the extension record) and of C14_S (the shards of the three targets), or None (K4).
+
+    Returns (maps_at_s4, maps_at_c14_s), each a (shared_inputs, target_sources) pair, or None. Every non-renewable
+    input other than the runner is byte-equal at C07_S, C14_S and the head; the runner is byte-equal at C14_S and the
+    head and is the one transition c14_runner_transition admits; the head's target sources and matrices equal those
+    at C14_S; the coordinator workflow, the campaign validator and the runtime launcher are byte-equal at C07_S, C14_S
+    and the head, except the coordinator workflow and the campaign validator, which c14_support_bytes_admitted governs.
+    The second companion workflow is absent at C07_S and the one new file c14_second_companion_admitted admits (3D.7 K4). Every physical shard outside the three targets keeps its name and descriptor. The three targets
+    keep every shard name they have at C07_S, each descriptor following its source, and may add the shard names that the
+    runner at C14_S generates from the cuts and the new target c14_runner_transition admits, at most C14_ADDED_NAME_LIMIT
+    of them (3D.6 M2). No other name, cut, companion row or campaign limit change is admitted.
+    """
+    try:
+        if not c14_descends(head) or not c07_descends(head):
+            return None
+        at_s4, at_c07, at_s, current = (proof_tree(ref) for ref in (CONSUMER_S4, C07_S, C14_S, head))
+        if (at_c07[2][0].get(RUNNER) != C07_RUNNER_EXECUTION_SHA256 or at_s[2][0].get(RUNNER) != C14_RUNNER_EXECUTION_SHA256
+                or current[2][0].get(RUNNER) != C14_RUNNER_EXECUTION_SHA256 or not c14_runner_admitted()):
+            return None
+        # The Stryker configuration is the one non-renewable input besides the runner that differs at C14_S: its mutate list
+        # gains exactly the new target, after every entry it has at C07_S (3D.7 K3.3).
+        if any(len({tree[2][0].get(path) for tree in (at_c07, at_s, current)}) != 1
+               for path in NON_RENEWABLE - {RUNNER, CONFIG_PATH, COMPANION2_WORKFLOW}):
+            return None
+        if (COMPANION2_WORKFLOW in at_c07[2][0] or at_s[2][0].get(COMPANION2_WORKFLOW) is None
+                or at_s[2][0].get(COMPANION2_WORKFLOW) != current[2][0].get(COMPANION2_WORKFLOW)):
+            return None
+        grown = copy.deepcopy(at_c07[3])
+        grown['stryker-config']['mutate'].append(C14_TARGET_PATH)
+        if canonical(at_s[3]) != canonical(grown):
+            return None
+        if current[2][1] != at_s[2][1] or current[3] != at_s[3] or current[4] != at_s[4]:
+            return None
+        for path in C04_UNCHANGED_FILES:
+            if path in (WORKFLOW, CAMPAIGN_VALIDATOR):
+                continue
+            if len({blob(ref, path) for ref in (C07_S, C14_S, head)}) != 1:
+                return None
+        if len({consumer_launcher(blob(ref, RUNTIME)) for ref in (C07_S, C14_S, head)}) != 1:
+            return None
+        before, after = consumer_sizing_descriptors(C07_S), consumer_sizing_descriptors(C14_S)
+        changed = {*C06_TARGET_PATHS, C14_TARGET_PATH}
+        added = after.keys() - before.keys()
+        if len(added) > C14_ADDED_NAME_LIMIT or not c14_second_companion_admitted(head, added, changed):
+            return None
+        live = consumer_descriptors_at(head, workflow)
+        kept = {name for name, path in at_c07[4].items() if path not in changed}
+        # 3D.7 K4: the names at C14_S may exceed those at C07_S only by shards of the three changed targets; no name is
+        # dropped and no kept shard changes its owner.
+        if (not before.keys() <= after.keys() or not at_c07[4].keys() <= at_s[4].keys()
+                or added != at_s[4].keys() - at_c07[4].keys()
+                or any(at_s[4][name] not in changed for name in added)
+                or any(at_c07[4][name] != at_s[4][name] for name in at_c07[4])
+                or after != live
+                or blob(head, RUNNER) != Path(workflow.__file__).read_bytes()
+                or any(before[name] != after[name] for name in kept)):
+            return None
+        return at_s4[2], at_s[2]
+    except BRIDGE_ERRORS:
+        return None
+
+
 # Canonical {physical name: same-target hosted_complete evidence} from the
 # 35 authenticated S2/S3/S4 receipts. This pin is independent of estimates.
 CONSUMER_PROVIDER_INVENTORY_SHA256 = '8bfc26bd3ac24dba2737fef85937556397c36713cf1ec4e5cbfe801df46c97a7'
@@ -3109,11 +3284,16 @@ def c07_receipts():
     return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **(C07_RECEIPTS or {})}
 
 
-def consumer_receipt_inventory(config, paths, c06=False, c04=False, c02=False, c07=False):
+def c14_receipts():
+    """Receipt digests of a head under the C14 rule: the extension's S4 receipt and the shards measured at C14_S (K5)."""
+    return {'consumer-repeat-extension': CONSUMER_RECEIPTS['consumer-repeat-extension'], **(C14_RECEIPTS or {})}
+
+
+def consumer_receipt_inventory(config, paths, c06=False, c04=False, c02=False, c07=False, c14=False):
     """Match each measured name to its original source and unique provider archive."""
-    receipts = (c07_receipts() if c07 else c02_receipts() if c02 else c04_receipts() if c04
+    receipts = (c14_receipts() if c14 else c07_receipts() if c07 else c02_receipts() if c02 else c04_receipts() if c04
                 else c06_receipts() if c06 else CONSUMER_RECEIPTS)
-    inventory_sha256 = (C07_PROVIDER_INVENTORY_SHA256 if c07 else C02_PROVIDER_INVENTORY_SHA256 if c02
+    inventory_sha256 = (C14_PROVIDER_INVENTORY_SHA256 if c14 else C07_PROVIDER_INVENTORY_SHA256 if c07 else C02_PROVIDER_INVENTORY_SHA256 if c02
                         else C04_PROVIDER_INVENTORY_SHA256 if c04
                         else C06_PROVIDER_INVENTORY_SHA256 if c06 else CONSUMER_PROVIDER_INVENTORY_SHA256)
     inventory = {}
@@ -3160,7 +3340,7 @@ def consumer_timing_within_limits(observed, estimated, workers):
     return 0 < observed <= min(2650, estimated) and estimated <= 2650 and workers in (1, 2)
 
 
-def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None, c04=None, c02=None, c07=None):
+def consumer_timing_linked(maps, context, shard, path, record, item, timing, baseline, c06=None, c04=None, c02=None, c07=None, c14=None):
     """Link a consumer shard's timing to its receipt. `c06` is c06_measurement_layout(head) for a head that descends from S.
 
     A shard measured at S (a key of C06_RECEIPTS) is linked through S's maps, S as the context and timing source and its
@@ -3168,9 +3348,14 @@ def consumer_timing_linked(maps, context, shard, path, record, item, timing, bas
     `c04` is c04_measurement_layout(head) under the C04 rule: a shard in C04_RECEIPTS links the same way through C04_S (K5).
     `c02` is c02_measurement_layout(head) under the C02 rule: a shard in C02_RECEIPTS links through C02_S (K6).
     `c07` is c07_measurement_layout(head) under the C07 rule: a shard in C07_RECEIPTS links through C07_S (K6).
+    `c14` is c14_measurement_layout(head) under the C14 rule: a shard in C14_RECEIPTS links through C14_S (K6).
     """
     receipts, source, expected = CONSUMER_RECEIPTS, CONSUMER_S4, consumer_sizing_source(shard)
-    if c07 is not None:
+    if c14 is not None:
+        maps = c14[1] if shard in C14_RECEIPTS else c14[0]
+        if shard in C14_RECEIPTS:
+            receipts, source, expected = C14_RECEIPTS, C14_S, C14_S
+    elif c07 is not None:
         maps = c07[1] if shard in C07_RECEIPTS else c07[0]
         if shard in C07_RECEIPTS:
             receipts, source, expected = C07_RECEIPTS, C07_S, C07_S
@@ -3275,6 +3460,7 @@ class AdditiveBridge(NamedTuple):
     c04: bool = False
     c02: bool = False
     c07: bool = False
+    c14: bool = False
 
 
 def consumer_runner_transition(prior, measured):
@@ -3627,6 +3813,156 @@ C07_AGGREGATE_EXPRESSIONS = ('len(physical) == 2', 'len(physical) in (2, 3)')
 # 3D.7 K4: the companion workflow has at most 256 matrix rows (GitHub, https://docs.github.com/en/actions/reference/limits: "A job matrix can generate a maximum of 256 jobs per
 # workflow run."), so the re-cut adds at most this many shard names to those at C02_S (206 rows at C02_S).
 C07_COMPANION_ROW_LIMIT = 256
+# The C14 re-measurement of the two consumer targets that c14-verifier changes and of the third consumer target it adds
+# (issue 846, items/846/plan-c14-run.md 3D.6 and 3D.7). C14_S is the full SHA of the source commit the shards of the three
+# targets were measured at; C14_RECEIPTS maps each of those shards to its receipt digest, computed as C07_RECEIPTS is;
+# C14_PROVIDER_INVENTORY_SHA256 is the digest of the canonical inventory of those shards and consumer-repeat-extension;
+# C14_RUNNER_EXECUTION_SHA256 is execution_runner() of the runner at C14_S and C14_COHORT_INVENTORY_SHA256 the inventory
+# digest of the three ConsumerPhaseEvidence typed cohorts at C14_S. While any of the five is None the C14 rule never
+# applies and every head is judged as before (K1, K8). The one runner transition it admits is from the runner at C07_S to
+# the runner at C14_S, which differs from it only as 3D.7 K3 admits (c14_runner_transition): the new TARGETS and
+# PRIMARY_CUTS key `consumer-c14`, the two consumer targets' entries under the rules of c07_tables_admitted, and the six
+# cohort hash values. The added shard names are the rows of the second companion workflow; the coordinator and first
+# companion workflows and CAMPAIGN_LIMITS stay as they are (c14_second_companion_admitted, K4).
+C14_S = 'a308ae135ddd2c33301c006494e847fa43e7b8a6'
+C14_RECEIPTS = {
+    'consumer-c14-crossing': '9dfd5cb87ef0285d3fd6161daa3e5bfcf18e6e9448aeb956f86a0bcac54b0153',
+    'consumer-c14-p1': 'c136575f9dfa25f1d996f4a1127d77c5813fa90b3c1363796311a1f87226ad59',
+    'consumer-c14-p10': '03c02d702c804c5ef37050436fc57b9c45721afd743d7d88d1d508f20151df3f',
+    'consumer-c14-p2': 'c9380c60301e163e7d2efdb4dc2ae0eaae15225cc83112c1d5bd89f6b8607594',
+    'consumer-c14-p3': 'a9a2357eab09ba8814f37d01ceab2122c87201303c96d225007e114d668ed2b8',
+    'consumer-c14-p4': '04f775e1ba2bb36a3138dc8ad8bb1c6add42f23a1d3139b64490c26cd412109b',
+    'consumer-c14-p5': 'dd8a6dc05f3249cc54df4d3fb5a6fd01cf5ca35f671cde688ee2ded4e30215a4',
+    'consumer-c14-p6': 'c27654bcf1133fa26b04a4aba9300c27cbd614c783ff70d1a7ceb0d8ebd21e58',
+    'consumer-c14-p7': '09cb669fd39ff4e21ca32550ff974ca5eedb198733db7154a0bccd7a8e443c01',
+    'consumer-c14-p8': '2b30541496ccf84f4463d85bb8e75942b6c25f7fc3fbec05cc493ac90cecd297',
+    'consumer-c14-p9': '0bf90047594dbf3b79b0064dfec4976f1c4b5157e6aebc3f5e729fce316832cb',
+    'consumer-judgement-crossing': '57ab468ac2452fc2df9cbbcf1d09ce5a8b1c3fb3ffe441fb35b7406d6100fbd7',
+    'consumer-judgement-p1': '83b1e1cc045a8c447c5f1461eff69a2c5016f55299be5cd240446224635ac00f',
+    'consumer-judgement-p10': '760ac15000ae2166ba3dbd3b2291345aef5ddb397f072e35cf82ac661e997818',
+    'consumer-judgement-p11': '0996ebfc1f7cd8335a6b6d77dd9b3b20164a4821f65ec5cc126f4a750f31f51f',
+    'consumer-judgement-p12': 'e69fa999ee54891be3a8bec324c086f0e7f2897d6b08fa8240efe10aa9313557',
+    'consumer-judgement-p13': 'ed0999bb30dc45b76f997cf50c8829269f9c3fc41067ef462ecd4a75920ae030',
+    'consumer-judgement-p14': 'b1763496368c458c6facc1cb0aea9d19bd4fc4ad84b2eee8208f18cb9e32cb79',
+    'consumer-judgement-p15': 'b07f329ee6aca3b931cc0cfe096573d9b547711325be238053a08c3ae4426875',
+    'consumer-judgement-p16': '2425128d04be65822d04597e681f575de403477b558ebb135f2f337182fddcb8',
+    'consumer-judgement-p17': 'f86ecb4a3fb8a20a25cc17be1677faabdf3d966dc68143ff1ac2c32d922917fc',
+    'consumer-judgement-p18': '9f630e2ffbb7182a635cf680990e1286b674db7382534e2dc85026486207dca1',
+    'consumer-judgement-p19': '85670f6706742a2eebecc187c9f2fc818d9142e6e15752cca9b2207d02a4901b',
+    'consumer-judgement-p2': '7a79690e068dfe240c065c48c03fe8543b1c2497a362e30e0c41c547d3a0ae91',
+    'consumer-judgement-p20': 'c819a4f47a4ef54fe058cf69f7fadaca51d06607da03dfce3dd4401478e467b9',
+    'consumer-judgement-p21': '6b72ef94b90842062643f6b272fc75c750a4a81c052751a5f91316d06fc830e3',
+    'consumer-judgement-p22': '100281ae42a4ba4b9f6b18afbd7aef732e77bcdbde26abca3c0de686188d2abc',
+    'consumer-judgement-p23': 'a20a710adddd036e58e842f327b261219576b4ec72e4307589c633b68f9607b1',
+    'consumer-judgement-p24': '249a1bec16cbddb3c052bf36d0565a1b7e8a394b5ea4ab1ec2b21f381a835e3c',
+    'consumer-judgement-p25': '68eae5f3aaa41e3a20b71a3f6c33a68a1863379dd56a539aeb2a5c0960adc113',
+    'consumer-judgement-p26': 'a65f7d674d7272d15690f36712c00ec360fc2677a7906ac38e5a1d57358895cc',
+    'consumer-judgement-p27': 'a5f8cb90959b02da5511b02ee038c2807ea0dce30d9cfe4021305f5beb59b7ab',
+    'consumer-judgement-p28': '8e6a18ae6dca50b3e06050e8514a97aed752a7c26ef596dbcef1b2abed844b24',
+    'consumer-judgement-p29': '0602b6101ae64abedf0720aaa084b1c2ac059bd9c32e30e2091bc271a89c135c',
+    'consumer-judgement-p3': 'e9472b30c78c58fdebec3272deab8a34eaaec3d25635e1fa629bb23ea8735f4d',
+    'consumer-judgement-p30': '27d01e23cf4fe2ef99788d3aebc52bb8ff28e7babc666160719b696dec54a57b',
+    'consumer-judgement-p31': 'f89c47766468ed8cd466a6a9c7712ec2069d524334fdcb73bd33375bb5d47d75',
+    'consumer-judgement-p32': '61d95ec4662433514486d4be576bdf0bbe324a8ce2104c30ec5592e6009d5a9e',
+    'consumer-judgement-p33': '389f9fbf236db60db5b14893cc5be2075cfdf8b0b53861b6798d8e4cceb35f13',
+    'consumer-judgement-p34': 'bbfa2728194c2e2e8044b1f00181dd760e8e205233fbb14f801252b2a2f134fd',
+    'consumer-judgement-p35': '951939123267292d989c4a75aec2f38d0e01ba163e3cc1f92304ebd0b086b708',
+    'consumer-judgement-p36': '8acc7c45733b22f0d8ac4545cd309546830838e0c40de2d341d85bc6cb3655db',
+    'consumer-judgement-p37': '7f21cc598b59408f17a69f4190eaf331d42f4aa0313f2498af1e786dd1e2bcfd',
+    'consumer-judgement-p38': 'a204f8c969cfab994f68b1905efe0441ce5ab8768051daffcf26b0cd9d0b0a7b',
+    'consumer-judgement-p39': '966d1ce23a8ce7d2f65f50c14bb7867044a1947793de91168c1660f3b6af3acc',
+    'consumer-judgement-p4': 'ef877faea678d88f1055266dc7cf7e5bb4de92f3c79ea2b48a8ed12f2c3e5df2',
+    'consumer-judgement-p40': 'e4b951dde9fa9da390fb57cbdb42395b896d12f1c735e7d516783532fe0515e5',
+    'consumer-judgement-p41': '04baba2db829979448ee9c385a6099fea0a30a77fdd2f8b9eb05f1966fdd448c',
+    'consumer-judgement-p42': '1d2fce59b644d7e02fa5b912a70b89e0fb46daf5e907b27182fb922a2443fd53',
+    'consumer-judgement-p43': 'c5a7e8548e4ab59b1521026cabc0d24fe9433ddc5fd60d6e98ce48196c7ba188',
+    'consumer-judgement-p44': 'd39e88d0b51e59abb40ceb07427f61eed455e498127beae4a05ddc48778c0eeb',
+    'consumer-judgement-p45': '971c5bf17e6ede62e6b2c75e377711d8227d30338f57588ac150cb1a154665b6',
+    'consumer-judgement-p46': '6547d758aae5f3864faa674dd11e40a91423219ea6854ee96c93957a8c038957',
+    'consumer-judgement-p47': '95c980078b37a6af4dfc853c4cb114e06f29edeb62ce5d76d98a4967ec3535c2',
+    'consumer-judgement-p48': '904d1ef2356fb4c2c170f8ce7a169b9327dae12b743069b7443400227d7e674c',
+    'consumer-judgement-p49': 'c3f6e06f7fe16f27c233f834ffb105fb0d900ba3c94c6c2f669dc4407209fcc0',
+    'consumer-judgement-p5': '90eb7aa3173f39b1d8b46e7034edf7b0c495db0c4939031f7e518b8bf0ca5686',
+    'consumer-judgement-p50': 'b1f8693646d06378d8fb4de26e95d6ffe083a478513a138a6d5bd4b7d7ac5b8d',
+    'consumer-judgement-p51': '5dadd07d8e807a282809f7c523d355272c149f2b9983433820d0bb852e73a7e4',
+    'consumer-judgement-p52': '633e36d0d2fc36d6c9ce9e5be0f4cb901e034ae9f86c4619957e428a8751b3e8',
+    'consumer-judgement-p53': '5020efd1152104eb56cf053d539f2f2e89040a01a06124ee01ac1f5896af7cbf',
+    'consumer-judgement-p54': 'b040f87d0707c29c2ef4517fc3acebabb10bae31836dfa89320c35f967bdd251',
+    'consumer-judgement-p55': '0215f6d9569af4e177cc15d4fab94eb342a2040c0513f1ab2da22fe86941ffbf',
+    'consumer-judgement-p56': 'd49788f35449b59269db2b7f16999cd7ab6740b57b651f5d85cb77d1a80262a0',
+    'consumer-judgement-p6': '7d546864ebdb041401923214a273d001581760ee6f0f29756287024b1b2c508b',
+    'consumer-judgement-p7': 'b5f3952a1cb64ab8b58049daf2e3a8bf661bac3c318ff25afa18c828afceae79',
+    'consumer-judgement-p8': '4ca05d0f60f85404cc7d6f2bc3a5b9b5f7143bad87569ff0ca6178aa9dc25df3',
+    'consumer-judgement-p9': 'b7a8a448966b6c052c25808828481d7c93a324f33e74e51c1afd8a0e844ba5b2',
+    'consumer-phase-evidence-crossing': 'd6e4955543d6a92baeca19260322a10ad14833ece47ea7859d6d5dafd769ca4d',
+    'consumer-phase-evidence-p1-a': 'be611235cfbd968de3f03b84e00bc831d060e24f153a2f27d2f99cf4362e544d',
+    'consumer-phase-evidence-p1-b': '083f8a2d9dcd096da2bd2a3cba6841ea84383850a10b1cede23ca0c78dfac58c',
+    'consumer-phase-evidence-p1-c': 'd6fdb642962c10ec5e4584551be91cf436d9606259208e20e85bf7320cb99e49',
+    'consumer-phase-evidence-p10': '3f04ff17ab8f05fb95926a84e804517494a16af5a56e7a402b39f6dc43786b60',
+    'consumer-phase-evidence-p11': '24c4b83bd50321b009533940464749a1a0310d739d3e0b1a5a2d52b11b7587ba',
+    'consumer-phase-evidence-p12': 'c7c821486f5525ae73899305b538cf84cbf81a38c673ab878bab2381331d3b65',
+    'consumer-phase-evidence-p13': '9ae54001fec0b98ce1b861d2705684c88984e34884eda2158bc3b22ddf418e41',
+    'consumer-phase-evidence-p14': '1173530befcfbca08174549e4598242cd25517a0f7bb805961d8c4e12f1f1051',
+    'consumer-phase-evidence-p15': '5778568342ede36f2a5a9f1f529c0470da0047d743963a0824baad2522c61b29',
+    'consumer-phase-evidence-p16': '60ab2948985d963f9c2ba7df8fc8fa281184fb412988457912a1c8f07c09030f',
+    'consumer-phase-evidence-p17': 'dc3973b821224e800f3206f836ce743b6b4ef0877ddb344b55df315e044c1c94',
+    'consumer-phase-evidence-p18': '61cdcdc8bd1b29dd9d154ac863d7ca4c066452b19b38989d41185add8d05bd93',
+    'consumer-phase-evidence-p19': '60703a31af171679220b86e22ceb23f7787764c26a4e4bc82eab6c4cad814d42',
+    'consumer-phase-evidence-p2-a': '578fab4f68e22670f562da60fbf85aa5ab3cb30601b36036a7c0c89a3d41a430',
+    'consumer-phase-evidence-p2-b': '5f4ebd6e037dead42b84718ed1681452c2c1d71a9de5296852869b88c56227a5',
+    'consumer-phase-evidence-p2-c': 'db45541042fb9385f2b68acedf111de7b5b9733547d94b0b6e30262d5b089c1f',
+    'consumer-phase-evidence-p20': '7d0ebf52535bb96f2955efb8208495e081552f05bb9ccb46acd65f5ee6b8bc88',
+    'consumer-phase-evidence-p21': '355a93c8e086c9ab6ebdb27a04cf1b45495dddded96b36cb16f9a2e2c66b7084',
+    'consumer-phase-evidence-p22': '90fda4a57d9e3869216b9bfabfeb4df20509f907f15808280400a84571a3bce7',
+    'consumer-phase-evidence-p23': '754be7d37c171d5b17e35a95de6505b59cab64d604e738ce56ad814fe39387bf',
+    'consumer-phase-evidence-p24': 'a594edb7563df439bd80dd317abe11f89b09f16168746e2d3d9c6fd93c495c2d',
+    'consumer-phase-evidence-p25': '7f25d6308a9e7177a6be17bd2109df60564e3641153922bd9b40569bba6d4e76',
+    'consumer-phase-evidence-p26': 'dcb35a5813783dcc16e1a6542ba3773d93d0fa0f4c751199eb2aeae53045d701',
+    'consumer-phase-evidence-p27': 'd37c42d47bb34f58e8e6c051750368668866fca0c4563383ef476658c4e552d2',
+    'consumer-phase-evidence-p28': '8aa40db7db894d0134b4ffc22a93c843d4659d8aa3fd7eadb74968c350935a1d',
+    'consumer-phase-evidence-p29': 'b61e420ab6d922c0ba47b1cfebddee1be6521b5b2ecf5c3608c9cfd92e4570b6',
+    'consumer-phase-evidence-p3-a': '882491202664d7000d1b29501fa7a0f9f03d6be1408b8885d9fd50eef94ad32e',
+    'consumer-phase-evidence-p3-b': '8d52ca72450960cc991586bf5538b614154b8e8e43ca28298b1dc3720907e9fd',
+    'consumer-phase-evidence-p30': '44f2fdad840329707d561e9e5fcb5c503e21009ff4dc8e99e78dccecd4f26731',
+    'consumer-phase-evidence-p31': '65bda9a8e5a692b3d430df9b381d520e66ec03d380d28e1769b645c1e5f38e82',
+    'consumer-phase-evidence-p32': '47b42e253d0649bcd2b2dc816d1c6a60714d258c184af86aa5ecda14c28baef4',
+    'consumer-phase-evidence-p33': 'c9198eb145d1b1301ce3b644317aa4b55432f674afbb0bca1bfd2da301f53a61',
+    'consumer-phase-evidence-p34': '38a0637433ac638f21415cf838493cf5bffc584d1b7d6ea17a34c1b8a1666266',
+    'consumer-phase-evidence-p35': '14f7e6fb61c38afd6b362a43e6e3831f317080f72c2531872017c639a13de12d',
+    'consumer-phase-evidence-p36': '896b9b6f889de24479718f2264ca95d9448acbee31e1e710d93136363289add4',
+    'consumer-phase-evidence-p37': '0311ca808271ef13a062cc34a69889e42b6b5c60e72ad15423894824b8cf6220',
+    'consumer-phase-evidence-p38': '07f354681f105c8402cf0fc56fc6dff7a2e43491e3e9860d90404e5920937823',
+    'consumer-phase-evidence-p39': '550bee37335bb17d27cfdf6a643f29286edf0f6396b655b2267750cff1ebf3d3',
+    'consumer-phase-evidence-p4': '230d174311d60f76100ad37b29852b349ec830af892084bffc7eba952326ee59',
+    'consumer-phase-evidence-p40': '907ee6ef66dc0233302990fe29d013512adf8e23db441855a08d2cf6123f3318',
+    'consumer-phase-evidence-p41': '2541f3839222463322f4edfda035f5127193c12a6ab216dc935e34461ff029fb',
+    'consumer-phase-evidence-p42': 'eec86c06f420ffd4b60ebada681510fdb9aa4d8d51c7d36c1b7be6f2523b8e16',
+    'consumer-phase-evidence-p43': '200136ff944a26e6fc202bdbbca46307515f5e88ad3c80b84eb43bd098de0056',
+    'consumer-phase-evidence-p44': 'b07151964038ff4b084e1aabb45b59619e19c07abccb3c4335537482a8f87159',
+    'consumer-phase-evidence-p45': '5abfa9a4e993ef695d622decd20e1cd157e5e998fbf8ac556d33acb354031659',
+    'consumer-phase-evidence-p46': '6ca60aafd51720e0b7f7d0769281152104c4948755b9c2c5f4d66eea75d92654',
+    'consumer-phase-evidence-p47': '980b0858e43d1c445afe21d036a6cd43df7908b8b113be0e5afd37c9a7dfe468',
+    'consumer-phase-evidence-p48': '99eaed4963ddc8130051174f16793e17dab5535d8ba559a8ce02378817ebb392',
+    'consumer-phase-evidence-p49': '9860b0b7e37a5a64051ab80bb83c97764b567aee124cd3377a74fd05f0bdb85d',
+    'consumer-phase-evidence-p5': 'b02966740e64ceae814b64d3db72d6ce225510f1fccb2c2d08de2b2a398a4a29',
+    'consumer-phase-evidence-p50': 'edc4c4220162f45aa411573584664e20639017adc01723fdaee8ef8b0f821bb9',
+    'consumer-phase-evidence-p51': '65175116c216674bf0f759ba562b5fe92082a083c2f3c1f445aef280c060113c',
+    'consumer-phase-evidence-p6': 'a9fb439684bbcb958dc38e3f7b713993ad4ab7caf2292500aaac2cc2387334a0',
+    'consumer-phase-evidence-p7': '5c950e6af245a1a43160f82bb0d5f070ea6b932317757e7cb5641e834d06c735',
+    'consumer-phase-evidence-p8': '7f71fac61d08522d01a9a99bb4e49cc6a54ad275417a778983fb82711a14e3e5',
+    'consumer-phase-evidence-p9': '3a5bea3aa7f67ea5d3076e6353f74edb8e272579511de34fb32c4aba9aec8888',
+}
+C14_PROVIDER_INVENTORY_SHA256 = 'e1e3d390a681fd5a5c51cd9eb8dc1615d2368ba65ee1e6a356fa6a64024e82b3'
+C14_RUNNER_EXECUTION_SHA256 = '7b13c6ac03bb1f5e8448eb270bf2e5800231c06090e357841bb9f4cc99e0c5c1'
+C14_COHORT_INVENTORY_SHA256 = 'bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b'
+C14_RUNNER_CITATIONS = ('items/846/plan-c14-run.md', 'issues/846#issuecomment-7599444627')
+# The target that c14-verifier adds (plan 3D.6 M1), its runner key and its path at a source.
+C14_TARGET_KEY = 'consumer-c14'
+C14_TARGET_PATH = 'VerifyRun/Consumer/Judgement/C14Judgement.cs'
+C14_JUDGEMENT_PATH = 'src/Parchwell.Verifier/' + C14_TARGET_PATH
+# 3D.6 M2: the C14 layout adds at most this many shard names to the 100 of the two consumer targets at C07_S, all as rows of the
+# second companion workflow, because one sizing run measures at most 256 rows (c5_sizing_rows.MAX_ROWS).
+C14_ADDED_NAME_LIMIT = 156
 C06_COHORT_OWNERS = ('consumer-phase-evidence-p1', 'consumer-phase-evidence-p2', 'consumer-phase-evidence-p3')
 C06_COHORT_LITERALS = ('CONSUMER_PHASE_EVIDENCE_P1_COHORT', 'CONSUMER_PHASE_EVIDENCE_P2_COHORT',
                        'CONSUMER_PHASE_EVIDENCE_P3_COHORT')
@@ -4069,6 +4405,91 @@ def historical_c07_runner():
     return runner_literals(blob(C07_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[1]
 
 
+def c14_tables_admitted(old, new, phase_evidence_target, judgement_target, c14_target):
+    """True when the TARGETS and PRIMARY_CUTS of the runner at C14_S differ from those at C07_S only as 3D.7 K3.3 admits.
+
+    Both tables gain exactly one key, C14_TARGET_KEY, after every key they have at C07_S. The two consumer targets of
+    c07_tables_admitted keep its rules against their entries at C07_S, and every other entry is unchanged. The new key
+    names C14_TARGET_PATH with an int count of at least 2, and cuts that are a tuple of ints, strictly increasing, one fewer
+    than the count; each cut is a line start of that target at C14_S (`c14_target`), greater than 0 and below its UTF-16 length,
+    and not strictly inside a static field region.
+    """
+    if (list(new['TARGETS']) != [*old['TARGETS'], C14_TARGET_KEY]
+            or list(new['PRIMARY_CUTS']) != [*old['PRIMARY_CUTS'], C14_TARGET_KEY]):
+        return False
+    previous = {table: {key: value for key, value in new[table].items() if key != C14_TARGET_KEY} for table in ('TARGETS', 'PRIMARY_CUTS')}
+    if not c07_tables_admitted(old, previous, phase_evidence_target, judgement_target):
+        return False
+    entry, cuts = new['TARGETS'][C14_TARGET_KEY], new['PRIMARY_CUTS'][C14_TARGET_KEY]
+    if (entry[0] != C14_TARGET_PATH or type(entry[1]) is not int or entry[1] < 2 or not isinstance(cuts, tuple)
+            or len(cuts) != entry[1] - 1 or any(type(cut) is not int for cut in cuts)
+            or any(left >= right for left, right in zip(cuts, cuts[1:]))):
+        return False
+    if c14_target is None:
+        return False
+    text = workflow.target_text(c14_target)
+    starts = set(workflow.line_starts(text))
+    regions = workflow.static_regions(text)
+    length = workflow.utf16_length(text)
+    return all(cut in starts and 0 < cut < length and not any(start < cut < end for start, end in regions) for cut in cuts)
+
+
+def c14_runner_transition(prior, measured, prior_target, measured_target, judgement_target=None, c14_target=None):
+    """True only when `measured` (the runner at C14_S) differs from `prior` (the runner at C07_S) in the places 3D.7 K3 admits.
+
+    K3.1: the execution hashes equal C07_RUNNER_EXECUTION_SHA256 and C14_RUNNER_EXECUTION_SHA256. K3.2: with TARGETS and
+    PRIMARY_CUTS masked and the six cohort hash values masked (the values at C07_S are the SHA-256 of ConsumerPhaseEvidence.cs
+    at C07_S and C07_COHORT_INVENTORY_SHA256, those at C14_S the SHA-256 of that file at C14_S and C14_COHORT_INVENTORY_SHA256),
+    the two runners are byte-equal, so the cohort loops, the bootstrap spans and the aggregate expression are those at C07_S.
+    K3.3: c14_tables_admitted. Both runners are parsed with the C07 ownership table (the three-key bootstrap).
+    """
+    try:
+        if (C14_RUNNER_EXECUTION_SHA256 is None or C14_COHORT_INVENTORY_SHA256 is None
+                or C07_RUNNER_EXECUTION_SHA256 is None or C07_COHORT_INVENTORY_SHA256 is None
+                or digest(execution_runner(prior)) != C07_RUNNER_EXECUTION_SHA256
+                or digest(execution_runner(measured)) != C14_RUNNER_EXECUTION_SHA256):
+            return False
+        masks = {'TARGETS', 'PRIMARY_CUTS'}
+        old_tables, old_bytes = runner_literals(prior, mask_names=masks, c07=True)
+        new_tables, new_bytes = runner_literals(measured, mask_names=masks, c07=True)
+        old, old_values = c04_cohort_masked(old_bytes)
+        new, new_values = c04_cohort_masked(new_bytes)
+        expect = lambda source, inventory: [(name, key, value) for name in C06_COHORT_LITERALS
+                                           for key, value in (('source', source), ('inventory', inventory))]
+        return (old == new and len(old_values) == 6 and len(new_values) == 6
+                and c14_tables_admitted(old_tables, new_tables, measured_target, judgement_target, c14_target)
+                and old_values == expect(digest(prior_target), C07_COHORT_INVENTORY_SHA256)
+                and new_values == expect(digest(measured_target), C14_COHORT_INVENTORY_SHA256))
+    except (ValueError, SyntaxError, UnicodeError, TypeError, KeyError, IndexError):
+        return False
+
+
+def c14_runner_pinned(data):
+    """True when C14_RUNNER_EXECUTION_SHA256 is set and `data` is the runner it names (the runner at C14_S)."""
+    if C14_RUNNER_EXECUTION_SHA256 is None:
+        return False
+    try:
+        return digest(execution_runner(data)) == C14_RUNNER_EXECUTION_SHA256
+    except (ValueError, SyntaxError, UnicodeError):
+        return False
+
+
+def c14_runner_admitted():
+    """True when the runner at C14_S is the one reviewed transition from the runner at C07_S (3D.7 K3)."""
+    return (C14_S is not None and C07_S is not None and c14_runner_transition(
+        blob(C07_S, RUNNER), blob(C14_S, RUNNER),
+        blob(C07_S, C04_PHASE_EVIDENCE_PATH), blob(C14_S, C04_PHASE_EVIDENCE_PATH),
+        blob(C14_S, C02_JUDGEMENT_PATH), blob(C14_S, C14_JUDGEMENT_PATH)))
+
+
+@functools.cache
+def historical_c14_runner():
+    """Prove the transition from the C07_S runner to the one at C14_S once; return C14_S's reviewed executable bytes."""
+    if not c14_runner_admitted():
+        raise ValueError('unreviewed C14 runner transition')
+    return runner_literals(blob(C14_S, RUNNER), mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=True)[1]
+
+
 @functools.cache
 def historical_consumer_runner():
     """Prove the immutable measured lineage once; return its reviewed executable bytes."""
@@ -4103,8 +4524,12 @@ def historical_c06_runner():
 def additive_bridge(head, entry):
     """Check ancestry, prior qualification, table order, configuration, placement and execution bytes."""
     prior, keys = entry
+    # Under the C14 rule the consumer bridge also covers the target that c14-verifier adds (plan c14-run 3D.7 K3.3).
+    c14 = entry == CONSUMER_BRIDGE and c14_descends(head)
+    if c14:
+        keys = (*keys, C14_TARGET_KEY)
     paths = tuple(workflow.TARGETS[key][0] for key in keys)
-    citations = ADDITIVE_BASIS_CITATIONS.get(keys, ())
+    citations = ADDITIVE_BASIS_CITATIONS.get(entry[1], ())
     proof = None
     config_matches = False
     consumer_runner_matches = False
@@ -4114,10 +4539,11 @@ def additive_bridge(head, entry):
         if proof is not None:
             old = proof.runner
             head_runner = blob(head, RUNNER)
-            new, head_bytes = runner_literals(head_runner, mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=c07_runner_pinned(head_runner))
+            new, head_bytes = runner_literals(head_runner, mask_names={'TARGETS', 'PRIMARY_CUTS'}, c07=c07_runner_pinned(head_runner) or c14_runner_pinned(head_runner))
             if entry == CONSUMER_BRIDGE:
                 git('merge-base', '--is-ancestor', CONSUMER_S4, head)
                 consumer_runner_matches = head_bytes == (
+                    historical_c14_runner() if c14 else
                     historical_c07_runner() if c07_descends(head) else
                     historical_c02_runner() if c02_descends(head) else
                     historical_c04_runner() if c04_runner_head(head) else
@@ -4132,15 +4558,30 @@ def additive_bridge(head, entry):
             old_limits = campaign_limits_at(prior)
             added = [(name, path) for name, path in workflow.SHARDS.items() if path in paths]
             old_companion, companion = (blob(ref, COMPANION_WORKFLOW) for ref in (prior, head))
+            if c14:
+                # Plan c14-run 3D.7 K9: the first companion keeps only the added shards whose names it already holds at
+                # C07_S; the second companion holds the rest, so the first companion's limit stays at its C07_S value.
+                first_names = workflow_matrix(blob(C07_S, COMPANION_WORKFLOW)).keys()
+                kept = [(name, path) for name, path in added if name in first_names]
+                moved = [(name, path) for name, path in added if name not in first_names]
+                matrices_match = (
+                    list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *kept]
+                    and list(workflow_matrix(blob(head, COMPANION2_WORKFLOW)).items()) == moved
+                    and c14_measurement_layout(head) is not None)
+                limits_match = CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
+                                                   COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(kept)}
+            else:
+                matrices_match = list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *added]
+                limits_match = CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
+                                                   COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(added)}
             layout_matches = (
                 list(new['TARGETS']) == [*old.TARGETS, *keys]
                 and all(new['TARGETS'][k] == value for k, value in old.TARGETS.items())
                 and {k: v for k, v in new['PRIMARY_CUTS'].items() if k not in keys} == old.PRIMARY_CUTS
                 and config_matches
                 and raw_unchanged(WORKFLOW, prior, head)
-                and list(workflow_matrix(companion).items()) == [*workflow_matrix(old_companion).items(), *added]
-                and CAMPAIGN_LIMITS == {WORKFLOW: old_limits[WORKFLOW],
-                                       COMPANION_WORKFLOW: old_limits[COMPANION_WORKFLOW] + len(added)}
+                and matrices_match
+                and limits_match
                 and runner_matches
                 and raw_unchanged(CAMPAIGN_VALIDATOR, prior, head)
                 and outside_matrix(companion) == outside_matrix(old_companion))
@@ -4148,14 +4589,14 @@ def additive_bridge(head, entry):
                                   entry == CONSUMER_BRIDGE and c06_descends(head),
                                   entry == CONSUMER_BRIDGE and c04_runner_head(head),
                                   entry == CONSUMER_BRIDGE and c02_descends(head),
-                                  entry == CONSUMER_BRIDGE and c07_descends(head))
+                                  entry == CONSUMER_BRIDGE and c07_descends(head), c14)
     except BRIDGE_ERRORS:
         pass
     return AdditiveBridge(paths, citations, proof, config_matches, False, consumer_runner_matches,
                           entry == CONSUMER_BRIDGE and c06_descends(head),
                           entry == CONSUMER_BRIDGE and c04_runner_head(head),
                           entry == CONSUMER_BRIDGE and c02_descends(head),
-                          entry == CONSUMER_BRIDGE and c07_descends(head))
+                          entry == CONSUMER_BRIDGE and c07_descends(head), c14)
 
 
 @functools.cache
@@ -4175,7 +4616,7 @@ def renewable_basis_citation_sets(bridge_citations, c06):
     return (base, C06_ASSESSMENT_CITATIONS) if c06 else (base,)
 
 
-def consumer_runner_citations(c06, c04, c02=False, c07=False):
+def consumer_runner_citations(c06, c04, c02=False, c07=False, c14=False):
     citations = ('items/598/plan-consumer-c5-targets.md', 'issues/598#issuecomment-7263711022')
     if c06 or c04:
         citations = (*citations, *C06_RUNNER_CITATIONS)
@@ -4185,6 +4626,8 @@ def consumer_runner_citations(c06, c04, c02=False, c07=False):
         citations = (*citations, *C02_RUNNER_CITATIONS)
     if c07:
         citations = (*citations, *C07_RUNNER_CITATIONS)
+    if c14:
+        citations = (*citations, *C14_RUNNER_CITATIONS)
     return tuple(dict.fromkeys(citations))
 
 
@@ -4208,6 +4651,7 @@ def renewal_citations(head):
     c04 = is_consumer and c04_runner_head(resolved)
     c02 = is_consumer and c02_descends(resolved)
     c07 = is_consumer and c07_descends(resolved)
+    c14 = is_consumer and c14_descends(resolved)
     bridge_citations = ADDITIVE_BASIS_CITATIONS.get(keys, ())
     return {
         'active_bridge': {'keys': list(keys), 'prior': prior},
@@ -4218,7 +4662,7 @@ def renewal_citations(head):
         'renewable_shared_input_citation_sets': [
             list(citations) for citations in renewable_basis_citation_sets(bridge_citations, c06)
         ],
-        'runner_citations': list(consumer_runner_citations(c06, c04, c02, c07)) if is_consumer else [],
+        'runner_citations': list(consumer_runner_citations(c06, c04, c02, c07, c14)) if is_consumer else [],
     }
 
 
@@ -4249,12 +4693,22 @@ def additive_assessment_errors(bridge, context, previous, shared, targets, bindi
                 if bridge.c07:
                     # Under the C07 transition the pin is the runner at C07_S, and the basis also cites this plan and its decision.
                     pin = C07_RUNNER_EXECUTION_SHA256
-                citations = consumer_runner_citations(bridge.c06, bridge.c04, bridge.c02, bridge.c07)
+                if bridge.c14:
+                    # Under the C14 transition the pin is the runner at C14_S, and the basis also cites its plan and decision.
+                    pin = C14_RUNNER_EXECUTION_SHA256
+                citations = consumer_runner_citations(bridge.c06, bridge.c04, bridge.c02, bridge.c07, bridge.c14)
                 if (item is None or item['current_sha256'] != pin or current.get(path) != pin
                         or not all(any(c in line for line in item['basis']) for c in citations)):
                     return {'unaccounted_inputs'}
             elif kind == 'shared_inputs' and path in moved and path not in context[kind]:
                 if item is not None:
+                    return {'unaccounted_inputs'}
+            elif bridge.c14 and kind == 'shared_inputs' and path == COMPANION2_WORKFLOW and path not in old_shared and path not in old:
+                # Plan c14-run 3D.7 K10: the second companion's appearance is admitted with the value input_maps computes at
+                # C14_S and an assessment that cites the C14 runner plan and decision; any other state keeps the default error.
+                value = c14_companion2_pin()
+                if (value is None or current.get(path) != value or item is None or item['current_sha256'] != value
+                        or not all(any(c in line for line in item['basis']) for c in C14_RUNNER_CITATIONS)):
                     return {'unaccounted_inputs'}
             elif ((kind == 'shared_inputs' and (path in moved or path == CONFIG_PATH))
                   or (kind == 'target_sources' and path in bridge.paths)):
@@ -4323,15 +4777,17 @@ def validate(config, shared, targets, source, matrix, head=None):
     c04 = consumer_bridge and c04_descends(head)
     c02 = consumer_bridge and c02_descends(head)
     c07 = consumer_bridge and c07_descends(head)
+    c14 = consumer_bridge and c14_descends(head)
     if consumer_bridge:
         # A head that descends from C06_S is linked through the two maps of c06_measurement_layout, one that also
         # descends from C04_S through those of c04_measurement_layout, and one that also descends from C02_S through
         # those of c02_measurement_layout, and one that also descends from C07_S through those of c07_measurement_layout;
         # any other head as before.
-        consumer_layout = (c07_measurement_layout(head) if c07 else c02_measurement_layout(head) if c02
+        consumer_layout = (c14_measurement_layout(head) if c14 else c07_measurement_layout(head) if c07
+                           else c02_measurement_layout(head) if c02
                            else c04_measurement_layout(head) if c04
                            else c06_measurement_layout(head) if c06 else consumer_measurement_layout(head))
-        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths, c06, c04, c02, c07):
+        if consumer_layout is None or not consumer_receipt_inventory(config, bridge.paths, c06, c04, c02, c07, c14):
             reasons.add('missing_measurement')
     if bridge is not None and not bridge.layout_matches:
         reasons.add('missing_measurement')
@@ -4481,7 +4937,8 @@ def validate(config, shared, targets, source, matrix, head=None):
                                 or record['evidence'][:len(prior_evidence)] != prior_evidence):
                             reasons.add('missing_measurement')
                     reasons.update(provenance_errors(context, shared, targets, path, shard, proof_head, proof_context))
-                    if consumer_bridge and shard in (c07_receipts() if c07 else c02_receipts() if c02 else c04_receipts() if c04
+                    if consumer_bridge and shard in (c14_receipts() if c14 else c07_receipts() if c07 else c02_receipts() if c02
+                                                     else c04_receipts() if c04
                                                      else c06_receipts() if c06 else CONSUMER_RECEIPTS):
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')
@@ -4489,7 +4946,8 @@ def validate(config, shared, targets, source, matrix, head=None):
                                                       item, timing, baseline, consumer_layout if c06 and not c04 else None,
                                                       consumer_layout if c04 and not c02 else None,
                                                       consumer_layout if c02 and not c07 else None,
-                                                      consumer_layout if c07 else None):
+                                                      consumer_layout if c07 and not c14 else None,
+                                                      consumer_layout if c14 else None):
                             reasons.add('missing_measurement')
                     elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
@@ -4584,14 +5042,14 @@ def check(base, head, qualification):
             config = strict_json(Path(qualification).read_text())
             shape(config)
             if config['schema_version'] == 2 and active_additive_bridge(head) == CONSUMER_BRIDGE:
-                paths = [workflow.TARGETS[key][0] for key in CONSUMER_BRIDGE[1]]
-                if not consumer_receipt_inventory(config, paths, c06_descends(head), c04_descends(head), c02_descends(head), c07_descends(head)):
+                paths = [workflow.TARGETS[key][0] for key in (*CONSUMER_BRIDGE[1], *((C14_TARGET_KEY,) if c14_descends(head) else ()))]
+                if not consumer_receipt_inventory(config, paths, c06_descends(head), c04_descends(head), c02_descends(head), c07_descends(head), c14_descends(head)):
                     provider_errors.add('missing_measurement')
             numeric_errors = numeric_schema_errors(config)
             if numeric_errors:
                 return {'status': 'rejected', 'reasons': sorted(provider_errors | numeric_errors)}
         except DuplicateJSONKey as error:
-            reason = 'missing_measurement' if error.key in {**CONSUMER_RECEIPTS, **C06_RECEIPTS, **(C04_RECEIPTS or {}), **(C02_RECEIPTS or {}), **(C07_RECEIPTS or {})} else 'invalid_input'
+            reason = 'missing_measurement' if error.key in {**CONSUMER_RECEIPTS, **C06_RECEIPTS, **(C04_RECEIPTS or {}), **(C02_RECEIPTS or {}), **(C07_RECEIPTS or {}), **(C14_RECEIPTS or {})} else 'invalid_input'
             return {'status': 'rejected', 'reasons': [reason]}
         except FileNotFoundError:
             pass
@@ -4650,6 +5108,12 @@ def exact_timing_pairs(path):
                  (C06_RUNNER_EXECUTION_SHA256, C07_RUNNER_EXECUTION_SHA256),
                  (C04_RUNNER_EXECUTION_SHA256, C07_RUNNER_EXECUTION_SHA256),
                  (C02_RUNNER_EXECUTION_SHA256, C07_RUNNER_EXECUTION_SHA256))
+    if path == RUNNER and C14_RUNNER_EXECUTION_SHA256:
+        pairs = (*pairs, (CONSUMER_RUNNER_EXECUTION_SHA256, C14_RUNNER_EXECUTION_SHA256),
+                 (C06_RUNNER_EXECUTION_SHA256, C14_RUNNER_EXECUTION_SHA256),
+                 (C04_RUNNER_EXECUTION_SHA256, C14_RUNNER_EXECUTION_SHA256),
+                 (C02_RUNNER_EXECUTION_SHA256, C14_RUNNER_EXECUTION_SHA256),
+                 (C07_RUNNER_EXECUTION_SHA256, C14_RUNNER_EXECUTION_SHA256))
     return pairs
 
 
@@ -4713,8 +5177,10 @@ def c06_target_assessment_changes(head, config, targets):
     if not c06_descends(head) or targets is None:
         return []
     pending = []
+    # Plan c14-run 3D.7 K12.2: under the C14 rule the new C14 target is stale in the same way.
+    stale_paths = (*C06_TARGET_PATHS, C14_TARGET_PATH) if c14_descends(head) else C06_TARGET_PATHS
     for binding, context in config['timing_inputs'].items():
-        for rel in C06_TARGET_PATHS:
+        for rel in stale_paths:
             measured, current = context['target_sources'].get(rel), targets.get(rel)
             item = context['assessments']['target_sources'].get(rel)
             if (item is not None) if measured == current else (item is None or item['current_sha256'] != current):
@@ -4730,7 +5196,8 @@ def renew_v2(head, path, config, shared, changed, basis, targets=None):
     """
     old = config['shared_inputs']
     blocked = sorted(p for p in set(changed) & NON_RENEWABLE
-                     if (old.get(p), shared.get(p)) not in exact_timing_pairs(p))
+                     if (old.get(p), shared.get(p)) not in exact_timing_pairs(p)
+                     and not c14_renewable_change(head, p, old.get(p), shared.get(p)))
     if blocked:
         raise ValueError('not renewable: ' + ', '.join(blocked))
 
