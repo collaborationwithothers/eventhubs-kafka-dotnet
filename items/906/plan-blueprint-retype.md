@@ -218,8 +218,8 @@ section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 175-1
 section tests/Parchwell.Kafka.Tests/Configuration/ApprovedConfigurationContract.cs lines 84-96
 section tests/Parchwell.Scenarios.Tests/ApprovedScenarioConfigurationContract.cs lines 82-94
 section scripts/test-kafka-documentation.sh lines 33-37
-section tests/Parchwell.Kafka.Tests/PhantomSpike/Experiment/DirectObserver.cs line 29
-section tests/Parchwell.Verifier.Tests/Support/ComponentEvidenceBuilder.cs line 289
+section tests/Parchwell.Kafka.Tests/PhantomSpike/Experiment/DirectObserver.cs lines 28-30
+section tests/Parchwell.Verifier.Tests/Support/ComponentEvidenceBuilder.cs lines 288-290
 section docs/operations/idle-connection-capture-design.md line 72
 section docs/operations/idle-connection-capture-design.md line 79
 section docs/operations/terraform.md line 115
