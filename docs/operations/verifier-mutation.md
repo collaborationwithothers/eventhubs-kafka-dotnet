@@ -702,7 +702,7 @@ How it estimates:
 
 - **Rates.** For each shard the qualification file records as measured, seconds per main mutant is its `main_work_seconds` divided by its `main_mutants`. The cohort shards of one owner are combined. Every shard of the target must have been measured at one source commit, read from `timing_evidence`.
 - **Which rate a mutant takes.** The script reads the target text and the runner's cut tables at that commit with `git show`, and parses the tables as literals. A line-by-line diff of that text against the working tree maps each mutant's line to the measured shard that held it. A mutant on a new or changed line takes the target's slowest rate.
-- **Static-field mutants.** A mutant inside a static-field region ([Issue 340 static-field isolation](#issue-340-static-field-isolation)) costs the slowest `isolated_seconds` per static mutant among the measured shards. The target is refused if it has static mutants and no measured shard gives that rate.
+- **Static-field mutants.** A mutant inside a static-field region ([Issue 340 static-field isolation](#issue-340-static-field-isolation)) costs the slowest `isolated_seconds` per static mutant among the measured shards. The receipts do not record how many static mutants a shard ran, so the script divides by the static mutants of the local report on lines kept since the measured commit. When a static declaration was edited or deleted, that count can differ from the measured one: the output then says how many declarations changed and that static estimates may be off. The target is refused if it has static mutants and no measured shard gives that rate.
 - **A span's estimate.** It is the target's largest `setup_seconds`, plus the main work divided by `parallelism`, plus the static work, rounded up. This is the form of `estimate_work` in `c5_runtime.py`.
 
 How it cuts:
@@ -718,7 +718,7 @@ The aim defaults to 1,400 seconds ([decision 7516040698](https://github.com/coll
 
 It refuses, printing the reason and, once the receipts are read, the basis and date of any figure:
 
-- a report that is not UTF-8 JSON, whose source is not the working-tree target text, or that is otherwise malformed;
+- a report that is not UTF-8 JSON, whose source is not the working-tree target text, that places a mutant outside the target, or that is otherwise malformed;
 - a target with no measured shards, a measured shard with no `timing_evidence` entry, or measured shards that are not all `measured` at one source commit;
 - a measured shard record that lacks a field the estimate needs;
 - a source commit that is not 40 lowercase hex characters, or that `git show` cannot read;

@@ -171,6 +171,25 @@ def line_map(old_text: str, new_text: str) -> list[int | None]:
     return mapping
 
 
+def changed_static_declarations(old_text: str, new_text: str) -> int:
+    """How many static-field declarations of the measured text are not wholly kept in the new text.
+
+    The receipts record each shard's isolated seconds but not how many static
+    mutants produced them, so the static rate divides those seconds by the
+    static mutants of the new report on kept lines. When a declaration was
+    edited or deleted, that count no longer matches the measured one and the
+    static rate can be too high or missing.
+    """
+    kept = {old for old in line_map(old_text, new_text) if old is not None}
+    old_starts = workflow.line_starts(old_text)
+    changed = 0
+    for low, high in workflow.static_regions(old_text):
+        lines = range(bisect.bisect_left(old_starts, low), bisect.bisect_left(old_starts, high))
+        if not all(line in kept for line in lines):
+            changed += 1
+    return changed
+
+
 def priced_row(row: dict) -> bool:
     """A mutant that costs run time: tested in the main run, or filtered there to run isolated."""
     return row["status"] in workflow.TESTED or (row["status"], row.get("statusReason")) == workflow.FILTERED
@@ -204,7 +223,8 @@ def price(rows: list[dict], *, new_text: str, old_text: str, old_cuts: tuple[int
     static_rates = [seconds / static_counts[index] for index, seconds in rates.isolated.items()
                     if static_counts.get(index)]
     if any(static for *_, static in placed) and not static_rates:
-        raise Refusal("static-field mutants found but no measured shard gives isolated seconds per static mutant")
+        raise Refusal("static-field mutants found but no measured shard gives isolated seconds per static mutant "
+                      "(an edited or deleted static declaration leaves no kept static mutant to divide by)")
     static_rate = max(static_rates, default=0.0)
     return [Priced(start, end,
                    static_rate if static else (rates.slowest if index is None else rates.main.get(index, rates.slowest)),
@@ -486,14 +506,22 @@ def run(repository: Path, key: str, report_path: Path, aim: int, today: str) -> 
         priced = price(rows, new_text=text, old_text=old_text, old_cuts=old_cuts, rates=rates)
         proposal = propose(text, priced, aim=aim, current_count=current_count, fixed=fixed,
                            setup=rates.setup, parallelism=rates.parallelism)
+        static_changed = changed_static_declarations(old_text, text)
     except Refusal as refusal:
         raise Refusal(str(refusal), basis=basis) from None
     except KeyError as error:
         raise Refusal(f"{key}: a measured shard record has no field {error}", basis=basis) from None
+    except ValueError as error:
+        # The runner's text helpers raise ValueError for a mutant location
+        # outside the target or an unterminated static declaration.
+        raise Refusal(f"{key}: the report or target text is malformed: {error}", basis=basis) from None
 
     names = [f"{key}-p{index}" for index in range(1, proposal.count + 1)]
     added = proposal.count - current_count
     notes = []
+    if static_changed:
+        notes.append(f"{static_changed} static-field declarations changed since {commit}; static mutants are priced "
+                     "from the kept ones only, so static estimates may be off.")
     rows_free = free_rows(repository)
     refused = None
     if rows_free is None:

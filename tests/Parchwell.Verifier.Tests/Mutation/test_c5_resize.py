@@ -226,6 +226,17 @@ class PricingTests(unittest.TestCase):
             resize.price([self.row(3, column=29)], new_text=old, old_text=old, old_cuts=(10,),
                          rates=resize.shard_rates(measured, "t"))
 
+    def test_changed_static_declarations_are_counted(self):
+        old = "class C\n{\n    static readonly int A = 1;\n    static readonly int B =\n        2;\n}\n"
+        cases = ((old, 0),
+                 (old.replace("A = 1", "A = 9"), 1),
+                 (old.replace("    static readonly int A = 1;\n", ""), 1),
+                 (old.replace("        2;", "        3;"), 1),
+                 ("class C\n{\n}\n", 2))
+        for new, changed in cases:
+            with self.subTest(new=new):
+                self.assertEqual(resize.changed_static_declarations(old, new), changed)
+
     def test_untested_mutants_are_not_priced(self):
         rows = [self.row(1, status="CompileError"), self.row(1, status="Killed")]
         prices = resize.price(rows, new_text="aaaa\n", old_text="aaaa\n", old_cuts=(),
@@ -509,6 +520,24 @@ class CommandLineTests(unittest.TestCase):
         code, output = self.run_main()
         self.assertEqual(code, 3)
         self.assertIn("no measured shards", output)
+
+    def test_a_mutant_location_outside_the_target_is_refused_with_its_basis(self):
+        report = json.loads(self.report.read_text(encoding="utf-8"))
+        report["files"][f"/src/{TARGET}"]["mutants"][0]["location"]["end"]["line"] = 10000
+        self.report.write_text(json.dumps(report), encoding="utf-8")
+        code, output = self.run_main()
+        self.assertEqual(code, 3)
+        self.assertIn("malformed", output)
+        self.assertIn("Basis: estimate, 2026-12-13", output)
+
+    def test_a_static_declaration_changed_since_the_measured_commit_is_noted(self):
+        code, output = self.run_main("--aim-seconds", "300")
+        self.assertEqual(code, 0)
+        self.assertNotIn("static-field declarations changed", output)
+        with mock.patch.object(resize, "changed_static_declarations", return_value=2):
+            code, output = self.run_main("--aim-seconds", "300")
+        self.assertEqual(code, 0)
+        self.assertIn(f"2 static-field declarations changed since {self.commit}", output)
 
     def test_a_missing_report_is_a_usage_error(self):
         self.report.unlink()
