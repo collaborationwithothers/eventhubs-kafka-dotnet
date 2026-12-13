@@ -48,7 +48,7 @@ That a fatal consumer-error row means "fenced" is inference, not a measurement. 
 
 ## Rehearsal
 
-`PARCHWELL_SCENARIO=C14 python3 infra/scripts/phase/phase.py rehearse` rehearses the smoke against a local Apache Kafka broker; [rehearsal](rehearsal.md) describes the runner. The broker's coordinator, not Event Hubs, decides which member it fences, so a rehearsal result is never evidence about Event Hubs.
+`PARCHWELL_SCENARIO=C14 python3 infra/scripts/phase/phase.py rehearse` rehearses the C14 scenario, not this smoke, against a local Apache Kafka broker; [rehearsal](rehearsal.md) describes the runner. The broker's coordinator, not Event Hubs, decides which member it fences, so a rehearsal result is never evidence about Event Hubs.
 
 ## Offline checks
 
