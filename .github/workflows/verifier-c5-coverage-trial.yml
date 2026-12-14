@@ -17,22 +17,16 @@ jobs:
         include:
           - case: phase-whole
             mutate: Judge/PhaseJudge.cs
-            coverage: off
-          - case: phase-whole
-            mutate: Judge/PhaseJudge.cs
             coverage: perTest
-          - case: b10-late-write-p1
-            mutate: VerifyRun/Judgement/B10LateWriteChecks.cs{0..3695}
-            coverage: off
-          - case: b10-late-write-p1
-            mutate: VerifyRun/Judgement/B10LateWriteChecks.cs{0..3695}
+          - case: single-action-configuration-whole
+            mutate: VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs
             coverage: perTest
-          - case: verifier-result-codec-static
-            mutate: Common/Results/VerifierResultCodec.cs{476..807}
-            coverage: off
-          - case: verifier-result-codec-static
-            mutate: Common/Results/VerifierResultCodec.cs{476..807}
+          - case: consumer-judgement-whole
+            mutate: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
             coverage: perTest
+          - case: phase-half-off
+            mutate: Judge/PhaseJudge.cs{0..5458}
+            coverage: off
     env:
       CASE: ${{ matrix.case }}
       MUTATE: ${{ matrix.mutate }}
@@ -47,10 +41,11 @@ jobs:
           mkdir -p "$TRIAL_DIR"
           printf 'TRIAL_DIR=%s\n' "$TRIAL_DIR" >> "$GITHUB_ENV"
           {
-            printf 'purpose=bounded hosted coverage-analysis comparison on Stryker 5.2.0 (issue 914)\n'
+            printf 'purpose=bounded hosted Option 1 and Option 3 trial excluding ProbeGateHostTests on Stryker 5.2.0 (issue 914)\n'
             printf 'workflow_sha=%s\nworkflow_ref=%s\n' "$GITHUB_SHA" "$GITHUB_REF"
             printf 'run_id=%s\nrun_attempt=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
             printf 'case=%s\nmutate=%s\ncoverage=%s\n' "$CASE" "$MUTATE" "$COVERAGE"
+            printf 'probe_gate_excluded=true\n'
             printf 'runner_os=%s\nrunner_arch=%s\nimage_os=%s\nimage_version=%s\n' \
               "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
             uname -a
@@ -65,6 +60,32 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Exclude ProbeGateHostTests in trial checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - << 'PY'
+          import difflib, os, pathlib
+
+          csproj = pathlib.Path("tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj")
+          orig = csproj.read_text()
+          old = 'Host/B10AbruptRejectionTests.cs" />'
+          new = 'Host/B10AbruptRejectionTests.cs;ProbeGate/ProbeGateHostTests.cs" />'
+          if orig.count(old) != 1:
+              raise RuntimeError(f"Expected 1 match for {old!r}, found {orig.count(old)}")
+          updated = orig.replace(old, new, 1)
+          csproj.write_text(updated)
+          diff = "".join(difflib.unified_diff(
+              orig.splitlines(keepends=True),
+              updated.splitlines(keepends=True),
+              fromfile=f"a/{csproj.as_posix()}",
+              tofile=f"b/{csproj.as_posix()}",
+          ))
+          diff_path = pathlib.Path(os.environ["TRIAL_DIR"]) / "csproj-patch.diff"
+          diff_path.write_text(diff)
+          print(diff)
+          PY
 
       - name: Set up pinned .NET SDK
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
@@ -229,7 +250,7 @@ jobs:
                               dubious_lines.append(line)
                           dm = dubious_id_re.search(line)
                           if dm and len(dubious_test_ids) < line_limit:
-                              dubious_test_ids.append(dm.group(1))
+                              dubious_test_ids.append(dm.group(1).strip('"'))
                       low = line.lower()
                       if any(tok in low for tok in phase_tokens):
                           if len(coverage_phase_lines) < 200:
@@ -261,6 +282,7 @@ jobs:
               "case": os.environ["CASE"],
               "mutate": os.environ["MUTATE"],
               "coverage": os.environ["COVERAGE"],
+              "probe_gate_excluded": True,
               "exit_code": timing.get("exit_code"),
               "timed_out": timing.get("timed_out"),
               "started_at_utc": timing.get("started_at_utc"),
