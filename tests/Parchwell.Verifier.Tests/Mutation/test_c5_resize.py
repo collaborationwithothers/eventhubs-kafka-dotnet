@@ -210,6 +210,13 @@ class PricingTests(unittest.TestCase):
         receipt = shards["consumer-repeat-extension"]
         self.assertEqual(rates.main, {1: receipt["main_work_seconds"] / receipt["main_mutants"]})
 
+    def test_a_slower_crossing_shard_sets_the_slowest_rate_but_no_span_rate(self):
+        measured = {**self.MEASURED, "t-crossing": {**self.MEASURED["t-crossing"], "main_mutants": 2,
+                                                     "main_work_seconds": 100.0}}
+        rates = resize.shard_rates(measured, "t")
+        self.assertEqual(rates.main, {1: 10.0, 2: 30.0})
+        self.assertEqual(rates.slowest, 50.0)
+
     def test_mixed_parallelism_is_refused(self):
         measured = dict(self.MEASURED)
         measured["t-p3"] = {**measured["t-p1"], "parallelism": 1}
@@ -443,7 +450,7 @@ class CommandLineTests(unittest.TestCase):
         self.edit_qualification(lambda data: data["timing_evidence"]["grow-p2"].update(kind="estimated"))
         code, output = self.run_main()
         self.assertEqual(code, 3)
-        self.assertIn("one source commit", output)
+        self.assertIn("shards ['grow-p2'] have timing_evidence that is not of kind measured", output)
 
     def test_a_measured_commit_git_cannot_show_is_refused(self):
         def change(data):
@@ -573,7 +580,52 @@ class CommandLineTests(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         code, output = self.run_main()
         self.assertEqual(code, 3)
-        self.assertIn("one source commit", output)
+        self.assertIn("measured at 2 source commits", output)
+
+    def make_unsplit(self):
+        """Re-measure the target as never split: one shard named by its key, no cuts, no crossing shard."""
+        self.write_tree(self.old, cuts=(), count=1)
+        git(self.repository, "add", "-A")
+        git(self.repository, "commit", "-q", "-m", "unsplit")
+        self.commit = git(self.repository, "rev-parse", "HEAD")
+        (self.repository / resize.TARGET_ROOT / TARGET).write_text(self.new, encoding="utf-8")
+        path = self.repository / resize.QUALIFICATION
+        path.write_text(json.dumps({
+            "targets": {TARGET: {"shards": {"grow": {"main_mutants": 8, "main_work_seconds": 320.0,
+                                                     "isolated_seconds": 0, "setup_seconds": 100.0,
+                                                     "parallelism": 2}}}},
+            "timing_evidence": {"grow": {"kind": "measured", "source_commit": self.commit}}}), encoding="utf-8")
+
+    def test_an_unsplit_target_that_still_fits_keeps_its_bare_name_and_no_crossing(self):
+        self.make_unsplit()
+        code, output = self.run_main("--aim-seconds", "1000")
+        self.assertEqual(code, 0)
+        proposal = self.payload(output)
+        self.assertEqual(proposal["count"], 1)
+        self.assertEqual([span["shard"] for span in proposal["spans"]], ["grow"])
+        self.assertIsNone(proposal["crossing"])
+        self.assertEqual(proposal["added_rows"], 0)
+        self.assertNotIn("grow-crossing", output)
+
+    def test_first_splitting_a_target_counts_the_new_crossing_row(self):
+        self.make_unsplit()
+        code, output = self.run_main("--aim-seconds", "300")
+        self.assertEqual(code, 0)
+        proposal = self.payload(output)
+        self.assertEqual(proposal["count"], 2)
+        self.assertEqual([span["shard"] for span in proposal["spans"]], ["grow-p1", "grow-p2"])
+        self.assertEqual(proposal["crossing"]["shard"], "grow-crossing")
+        # One row (grow) becomes three (grow-p1, grow-p2, grow-crossing).
+        self.assertEqual(proposal["added_rows"], 2)
+        for free, expected in ((1, 3), (2, 0)):
+            with self.subTest(free=free), mock.patch.object(resize, "free_rows", return_value={"w": free}):
+                self.assertEqual(self.run_main("--aim-seconds", "300")[0], expected)
+
+    def test_a_target_text_that_is_not_utf8_is_refused(self):
+        (self.repository / resize.TARGET_ROOT / TARGET).write_bytes(b"    int F() => 1;\n\xff\n")
+        code, output = self.run_main()
+        self.assertEqual(code, 3)
+        self.assertIn("is not readable: UnicodeDecodeError", output)
 
     def test_an_unknown_target_is_a_usage_error(self):
         output = io.StringIO()

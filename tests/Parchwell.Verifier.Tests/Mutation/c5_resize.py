@@ -135,8 +135,14 @@ def candidates(text: str, *, lower: int) -> list[int]:
 
 
 def shard_rates(measured: dict[str, dict], key: str) -> Rates:
-    """Seconds per main mutant for each measured span index of `key`, combining cohort shards of one owner."""
+    """Seconds per main mutant for each measured span index of `key`, combining cohort shards of one owner.
+
+    The slowest rate, which new code takes, also counts the crossing shard's
+    rate, because its mutants run in the same target. The crossing rate is
+    not a span rate: no kept line maps to the crossing shard.
+    """
     work: dict[int, list[float]] = {}
+    crossing_rate = None
     isolated: dict[int, float] = {}
     # A split target names its shards `key-pN` (cohort shards `key-pN-a`); a
     # target never split has one shard named `key` itself, which is span 1.
@@ -145,6 +151,10 @@ def shard_rates(measured: dict[str, dict], key: str) -> Rates:
     if len(parallelism) != 1:
         raise Refusal(f"{key}: measured shards differ in parallelism {sorted(parallelism)}")
     for name, item in measured.items():
+        if name == f"{key}-crossing":
+            if item["main_mutants"]:
+                crossing_rate = item["main_work_seconds"] / item["main_mutants"]
+            continue
         match = pattern.fullmatch(name)
         if match is None:
             continue
@@ -156,7 +166,7 @@ def shard_rates(measured: dict[str, dict], key: str) -> Rates:
     main = {index: seconds / count for index, (seconds, count) in sorted(work.items()) if count}
     if not main:
         raise Refusal(f"{key}: no measured shard tested a main mutant")
-    return Rates(main=main, slowest=max(main.values()),
+    return Rates(main=main, slowest=max([*main.values(), *([crossing_rate] if crossing_rate is not None else [])]),
                  isolated={index: seconds for index, seconds in isolated.items() if seconds},
                  setup=max(item["setup_seconds"] for item in measured.values()),
                  parallelism=parallelism.pop())
@@ -226,7 +236,8 @@ def price(rows: list[dict], *, new_text: str, old_text: str, old_cuts: tuple[int
                     if static_counts.get(index)]
     if any(static for *_, static in placed) and not static_rates:
         raise Refusal("static-field mutants found but no measured shard gives isolated seconds per static mutant "
-                      "(an edited or deleted static declaration leaves no kept static mutant to divide by)")
+                      "(for example, an edited or deleted static declaration leaves no kept static mutant to "
+                      "divide by, or the measured shards ran no static work)")
     static_rate = max(static_rates, default=0.0)
     return [Priced(start, end,
                    static_rate if static else (rates.slowest if index is None else rates.main.get(index, rates.slowest)),
@@ -410,6 +421,13 @@ def git_show(repository: Path, commit: str, path: str) -> bytes:
     return result.stdout
 
 
+def decoded_target(data: bytes, where: str) -> str:
+    try:
+        return workflow.target_text(data)
+    except ValueError as error:  # UnicodeDecodeError is a ValueError
+        raise Refusal(f"target text {where} is not readable: {type(error).__name__}") from None
+
+
 def runner_tables(data: bytes) -> tuple[dict, dict]:
     """TARGETS and PRIMARY_CUTS of a runner, parsed as literals; the runner is never executed."""
     # SyntaxError covers bad syntax and null bytes; MemoryError and
@@ -464,7 +482,7 @@ def run(repository: Path, key: str, report_path: Path, aim: int, today: str) -> 
     if key not in targets:
         raise UsageError(f"unknown target {key!r}: not a key in TARGETS")
     path, current_count = targets[key]
-    text = workflow.target_text((repository / TARGET_ROOT / path).read_bytes())
+    text = decoded_target((repository / TARGET_ROOT / path).read_bytes(), f"{path} in the working tree")
     try:
         report_bytes = report_path.read_bytes()
     except OSError as error:
@@ -485,15 +503,20 @@ def run(repository: Path, key: str, report_path: Path, aim: int, today: str) -> 
     missing = sorted(shard for shard in measured if shard not in qualification.get("timing_evidence", {}))
     if missing:
         raise Refusal(f"{key}: no timing_evidence entry for {missing}")
-    evidence = [qualification["timing_evidence"][shard] for shard in measured]
-    commits = {item.get("source_commit") for item in evidence if item.get("kind") == "measured"}
-    if len(commits) != 1 or len(evidence) != sum(item.get("kind") == "measured" for item in evidence):
-        raise Refusal(f"{key}: the measured shards do not share one source commit ({sorted(map(str, commits))})")
+    evidence = {shard: qualification["timing_evidence"][shard] for shard in measured}
+    unmeasured = sorted(shard for shard, item in evidence.items() if item.get("kind") != "measured")
+    if unmeasured:
+        raise Refusal(f"{key}: shards {unmeasured} have timing_evidence that is not of kind measured; "
+                      "every shard must be measured at one source commit")
+    commits = {item.get("source_commit") for item in evidence.values()}
+    if len(commits) != 1:
+        raise Refusal(f"{key}: the shards were measured at {len(commits)} source commits "
+                      f"{sorted(map(str, commits))}; old lines map from one commit only")
     commit = commits.pop()
     old_targets, old_cuts_table = runner_tables(git_show(repository, commit, RUNNER))
     if old_targets.get(key, (None,))[0] != path:
         raise Refusal(f"{key}: the runner at {commit} has another path for this target")
-    old_text = workflow.target_text(git_show(repository, commit, f"{TARGET_ROOT}/{path}"))
+    old_text = decoded_target(git_show(repository, commit, f"{TARGET_ROOT}/{path}"), f"{path} at {commit}")
     old_cuts = tuple(old_cuts_table.get(key, ()))
 
     fixed = fixed_cuts(key, tuple(current_cuts.get(key, ())))
@@ -518,8 +541,15 @@ def run(repository: Path, key: str, report_path: Path, aim: int, today: str) -> 
         # outside the target or an unterminated static declaration.
         raise Refusal(f"{key}: the report or target text is malformed: {error}", basis=basis) from None
 
-    names = [f"{key}-p{index}" for index in range(1, proposal.count + 1)]
-    added = proposal.count - current_count
+    # `build_parts` in the runner names a one-span target by its key and gives
+    # it no crossing row; a split target has rows `key-p1` to `key-pN` plus
+    # `key-crossing`. Cohort rows of fixed spans are unchanged either way.
+    def rows(count: int) -> int:
+        return 1 if count == 1 else count + 1
+
+    split = proposal.count > 1
+    names = [f"{key}-p{index}" for index in range(1, proposal.count + 1)] if split else [key]
+    added = rows(proposal.count) - rows(current_count)
     notes = []
     if static_changed:
         notes.append(f"{static_changed} static-field declarations changed since {commit}; static mutants are priced "
@@ -554,7 +584,8 @@ def run(repository: Path, key: str, report_path: Path, aim: int, today: str) -> 
                 not_resized.append(row(shard, COHORT_SHARD_REASON, estimate_seconds))
         elif span.reason is not None:
             not_resized.append(row(name, span.reason, span.estimate))
-    not_resized.append(row(f"{key}-crossing", proposal.crossing.reason, proposal.crossing.estimate))
+    if split:
+        not_resized.append(row(f"{key}-crossing", proposal.crossing.reason, proposal.crossing.estimate))
     result = {
         "target": key, "path": path, "source_commit": commit, "aim_seconds": aim, "basis": basis,
         "count": proposal.count, "current_count": current_count, "cuts": list(proposal.cuts),
@@ -564,7 +595,8 @@ def run(repository: Path, key: str, report_path: Path, aim: int, today: str) -> 
                    "resized": span.reason is None}
                   for name, span in zip(names, proposal.spans)],
         "crossing": {"shard": f"{key}-crossing", "tested": proposal.crossing.tested,
-                     "estimate_seconds": proposal.crossing.estimate},
+                     "estimate_seconds": proposal.crossing.estimate} if split else None,
+        "added_rows": added,
         "not_resized": not_resized,
         "free_rows": rows_free,
         "refused": refused,
@@ -585,8 +617,9 @@ def render(result: dict, notes: list[str]) -> str:
         lines.append(f"| {span['shard']}{marker} | {span['span'][0]}..{span['span'][1]} | {span['tested']} | "
                      f"{span['static']} | {span['new_code']} | {span['estimate_seconds']} |")
     crossing = result["crossing"]
-    lines.append(f"| {crossing['shard']} (not resized) | crossing | {crossing['tested']} | | | "
-                 f"{crossing['estimate_seconds']} |")
+    if crossing is not None:
+        lines.append(f"| {crossing['shard']} (not resized) | crossing | {crossing['tested']} | | | "
+                     f"{crossing['estimate_seconds']} |")
     lines += ["", "Not resized; the owner decides. A negative distance is over that limit.", "",
               "| Shard | Reason | Estimate (seconds) | Under 2,150 by (seconds) | Under 2,650 by (seconds) |",
               "|---|---|---|---|---|"]
