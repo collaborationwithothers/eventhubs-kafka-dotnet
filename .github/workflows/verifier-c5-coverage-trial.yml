@@ -1,0 +1,302 @@
+name: C5 coverage analysis trial
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: phase-whole
+            mutate: Judge/PhaseJudge.cs
+            coverage: off
+          - case: phase-whole
+            mutate: Judge/PhaseJudge.cs
+            coverage: perTest
+          - case: b10-late-write-p1
+            mutate: VerifyRun/Judgement/B10LateWriteChecks.cs{0..3695}
+            coverage: off
+          - case: b10-late-write-p1
+            mutate: VerifyRun/Judgement/B10LateWriteChecks.cs{0..3695}
+            coverage: perTest
+          - case: verifier-result-codec-static
+            mutate: Common/Results/VerifierResultCodec.cs{476..807}
+            coverage: off
+          - case: verifier-result-codec-static
+            mutate: Common/Results/VerifierResultCodec.cs{476..807}
+            coverage: perTest
+    env:
+      CASE: ${{ matrix.case }}
+      MUTATE: ${{ matrix.mutate }}
+      COVERAGE: ${{ matrix.coverage }}
+    steps:
+      - name: Initialize trial directory and validate dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          TRIAL_DIR="$RUNNER_TEMP/c5-coverage-trial"
+          mkdir -p "$TRIAL_DIR"
+          printf 'TRIAL_DIR=%s\n' "$TRIAL_DIR" >> "$GITHUB_ENV"
+          {
+            printf 'purpose=bounded hosted coverage-analysis comparison on Stryker 5.2.0 (issue 914)\n'
+            printf 'workflow_sha=%s\nworkflow_ref=%s\n' "$GITHUB_SHA" "$GITHUB_REF"
+            printf 'run_id=%s\nrun_attempt=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf 'case=%s\nmutate=%s\ncoverage=%s\n' "$CASE" "$MUTATE" "$COVERAGE"
+            printf 'runner_os=%s\nrunner_arch=%s\nimage_os=%s\nimage_version=%s\n' \
+              "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+            uname -a
+            lscpu
+            for file in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/cpu/cpu.cfs_quota_us /sys/fs/cgroup/cpu/cpu.cfs_period_us; do
+              if [[ -r "$file" ]]; then printf '%s: ' "$file"; cat "$file"; fi
+            done
+          } > "$TRIAL_DIR/metadata.txt"
+
+      - name: Check out main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up pinned .NET SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+
+      - name: Install trial Stryker 5.2.0 and restore dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOL_DIR="$RUNNER_TEMP/c5-stryker-tool"
+          dotnet tool install dotnet-stryker --version 5.2.0 --tool-path "$TOOL_DIR"
+          STRYKER_BIN="$TOOL_DIR/dotnet-stryker"
+          dotnet tool list --tool-path "$TOOL_DIR" | tee "$TRIAL_DIR/stryker-version.txt"
+          grep -qE 'dotnet-stryker[[:space:]]+5\.2\.0' "$TRIAL_DIR/stryker-version.txt"
+          printf 'STRYKER_BIN=%s\n' "$STRYKER_BIN" >> "$GITHUB_ENV"
+          dotnet restore Parchwell.slnx --locked-mode -m:1
+
+      - name: Write trial Stryker configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - << 'PY'
+          import json, os, pathlib
+          cfg = json.loads(pathlib.Path("tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json").read_text())
+          cfg["stryker-config"]["mutate"] = [os.environ["MUTATE"]]
+          cfg["stryker-config"]["coverage-analysis"] = os.environ["COVERAGE"]
+          out = pathlib.Path(os.environ["TRIAL_DIR"]) / "stryker-config.json"
+          out.write_text(json.dumps(cfg, indent=2) + "\n")
+          PY
+
+      - name: Run Stryker trial
+        shell: bash
+        env:
+          ParchwellVerifierMutationOnly: 'true'
+          APPLICATIONINSIGHTS_STATSBEAT_DISABLED: 'true'
+        run: |
+          set -euo pipefail
+          python3 -I - << 'PY'
+          import json, os, pathlib, subprocess, sys, time
+          from datetime import datetime, timezone
+
+          trial_dir = pathlib.Path(os.environ["TRIAL_DIR"])
+          cfg_path = trial_dir / "stryker-config.json"
+          stryker_out = trial_dir / "stryker"
+          log_path = trial_dir / "command.log"
+          timeout_seconds = 16200
+          argv = [
+              os.environ["STRYKER_BIN"],
+              "--config-file", str(cfg_path),
+              "--output", str(stryker_out),
+              "--log-to-file",
+              "--verbosity", "debug",
+          ]
+          started_utc = datetime.now(timezone.utc).isoformat()
+          t0 = time.monotonic()
+          timed_out = False
+          returncode = None
+          with open(log_path, "wb") as log_file:
+              try:
+                  proc = subprocess.run(
+                      argv,
+                      cwd="tests/Parchwell.Verifier.Tests",
+                      stdout=log_file,
+                      stderr=subprocess.STDOUT,
+                      timeout=timeout_seconds,
+                  )
+                  returncode = proc.returncode
+              except subprocess.TimeoutExpired:
+                  timed_out = True
+          elapsed = time.monotonic() - t0
+          finished_utc = datetime.now(timezone.utc).isoformat()
+          timing = {
+              "started_at_utc": started_utc,
+              "finished_at_utc": finished_utc,
+              "elapsed_seconds": elapsed,
+              "timeout_seconds": timeout_seconds,
+              "timed_out": timed_out,
+              "exit_code": returncode,
+              "argv": argv,
+          }
+          (trial_dir / "timing.json").write_text(json.dumps(timing, indent=2) + "\n")
+          print(f"Stryker exit={returncode}, timed_out={timed_out}, elapsed={elapsed:.3f}s")
+          if timed_out:
+              sys.exit(124)
+          if returncode not in (0, 2):
+              sys.exit(returncode or 1)
+          PY
+
+      - name: Summarize trial result
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - << 'PY'
+          import glob, json, os, pathlib, re
+          from datetime import datetime
+
+          trial_dir = pathlib.Path(os.environ["TRIAL_DIR"])
+          version_path = trial_dir / "stryker-version.txt"
+          stryker_version = None
+          if version_path.is_file():
+              for line in version_path.read_text().splitlines():
+                  parts = line.split()
+                  if parts and parts[0] == "dotnet-stryker" and len(parts) >= 2:
+                      stryker_version = parts[1]
+                      break
+          timing_path = trial_dir / "timing.json"
+          timing = json.loads(timing_path.read_text()) if timing_path.is_file() else {}
+          report_path = trial_dir / "stryker" / "reports" / "mutation-report.json"
+          target_rel = os.environ["MUTATE"].split("{", 1)[0].replace("\\", "/")
+          status_counts = {}
+          if report_path.is_file():
+              report = json.loads(report_path.read_text())
+              for fname, fdata in report.get("files", {}).items():
+                  norm = fname.replace("\\", "/")
+                  if norm == target_rel or norm.endswith("/" + target_rel):
+                      for m in fdata.get("mutants", []):
+                          st = m.get("status", "Unknown")
+                          status_counts[st] = status_counts.get(st, 0) + 1
+
+          ts_re = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))")
+          dubious_id_re = re.compile(r"for (?:test )?([^\s;]+); marking as Dubious")
+          line_limit = 20000
+          relay_ack_timeout_count = 0
+          relay_ack_timeout_lines = []
+          dubious_count = 0
+          dubious_lines = []
+          dubious_test_ids = []
+          coverage_phase_lines = []
+          init_start = None
+          init_end = None
+          cov_start = None
+          cov_end = None
+          mut_start = None
+          mut_end = None
+
+          phase_tokens = (
+              "initial test run started",
+              "mutants created",
+              "capture mutant coverage",
+              "starting per-test coverage capture",
+              "capturing per-test coverage",
+              "per-test coverage capture complete",
+              "total mutants will be tested",
+              "time elapsed",
+              "the final mutation score",
+          )
+
+          log_files = sorted(glob.glob(str(trial_dir / "stryker" / "logs" / "log-*.txt")))
+          for lf in log_files:
+              with open(lf, errors="replace") as fh:
+                  for raw in fh:
+                      line = raw.rstrip("\r\n")
+                      if "Timed out waiting for coverage relay ack" in line:
+                          relay_ack_timeout_count += 1
+                          if len(relay_ack_timeout_lines) < line_limit:
+                              relay_ack_timeout_lines.append(line)
+                      if "Dubious" in line:
+                          dubious_count += 1
+                          if len(dubious_lines) < line_limit:
+                              dubious_lines.append(line)
+                          dm = dubious_id_re.search(line)
+                          if dm and len(dubious_test_ids) < line_limit:
+                              dubious_test_ids.append(dm.group(1))
+                      low = line.lower()
+                      if any(tok in low for tok in phase_tokens):
+                          if len(coverage_phase_lines) < 200:
+                              coverage_phase_lines.append(line)
+                          m = ts_re.match(line)
+                          if m:
+                              ts = datetime.fromisoformat(m.group(1))
+                              if "initial test run started" in low and init_start is None:
+                                  init_start = ts
+                              elif "mutants created" in low and init_end is None:
+                                  init_end = ts
+                              if ("starting per-test coverage capture" in low or "capturing per-test coverage" in low) and cov_start is None:
+                                  cov_start = ts
+                              elif "per-test coverage capture complete" in low and cov_end is None:
+                                  cov_end = ts
+                              if "total mutants will be tested" in low and mut_start is None:
+                                  mut_start = ts
+                              elif "time elapsed" in low and mut_end is None:
+                                  mut_end = ts
+
+          def diff_seconds(a, b):
+              return (b - a).total_seconds() if a is not None and b is not None else None
+
+          summary = {
+              "stryker_version": stryker_version,
+              "commit": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "case": os.environ["CASE"],
+              "mutate": os.environ["MUTATE"],
+              "coverage": os.environ["COVERAGE"],
+              "exit_code": timing.get("exit_code"),
+              "timed_out": timing.get("timed_out"),
+              "started_at_utc": timing.get("started_at_utc"),
+              "finished_at_utc": timing.get("finished_at_utc"),
+              "elapsed_seconds": timing.get("elapsed_seconds"),
+              "initial_test_seconds": diff_seconds(init_start, init_end),
+              "coverage_capture_seconds": diff_seconds(cov_start, cov_end),
+              "mutant_testing_seconds": diff_seconds(mut_start, mut_end),
+              "status_counts": status_counts,
+              "relay_ack_timeout_count": relay_ack_timeout_count,
+              "relay_ack_timeout_lines_truncated": relay_ack_timeout_count > line_limit,
+              "relay_ack_timeout_lines": relay_ack_timeout_lines,
+              "dubious_count": dubious_count,
+              "dubious_lines_truncated": dubious_count > line_limit,
+              "dubious_test_ids": dubious_test_ids,
+              "dubious_lines": dubious_lines,
+              "coverage_phase_lines": coverage_phase_lines,
+              "log_files": [pathlib.Path(p).name for p in log_files],
+          }
+          (trial_dir / "trial-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+          preview = {
+              k: v
+              for k, v in summary.items()
+              if k not in ("relay_ack_timeout_lines", "dubious_lines", "dubious_test_ids")
+          }
+          print(json.dumps(preview, indent=2))
+          PY
+
+      - name: Upload trial artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c5-coverage-trial-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.case }}-${{ matrix.coverage }}
+          path: |
+            ${{ env.TRIAL_DIR }}
+            !${{ env.TRIAL_DIR }}/**/rpc-*.log
+          if-no-files-found: error
+          retention-days: 7
+          include-hidden-files: true
