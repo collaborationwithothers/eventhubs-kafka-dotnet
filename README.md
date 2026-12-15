@@ -76,7 +76,7 @@ The workload is synthetic. It models Parchwell, a fictional UK legal SaaS compan
 | H06 | Basic tier authorization errors | Unpublished (out of scope). | - | [Inventory](docs/blueprint.md#frozen-inventory) |
 | H07 | Workload saturation point | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
 | H08 | Scheduled re-validation startup | Unpublished. | - | [Inventory](docs/blueprint.md#frozen-inventory) |
-| K01 | Worker probes | Unpublished. | - | [Inventory](docs/blueprint.md#inventory-amendment-1-approved-by-hari-2026-10-12) |
+| K01 | Trace: worker probes | Not run: our members run as Jobs that are never restarted. | untestable | [Report](results/K01/2026-12-15.md) |
 | K02 | CPU limits and client behaviour | Unpublished. | - | [Inventory](docs/blueprint.md#inventory-amendment-1-approved-by-hari-2026-10-12) |
 | K03 | Native memory and pod limits | Unpublished. | - | [Inventory](docs/blueprint.md#inventory-amendment-1-approved-by-hari-2026-10-12) |
 | K04 | DNS lookup and re-resolution | Unpublished. | - | [Inventory](docs/blueprint.md#inventory-amendment-1-approved-by-hari-2026-10-12) |
