@@ -1,4 +1,14 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`6fa90bd112ff4656a3135c5a31dfadf0d7ee65cf`), applying the five blocking findings and the non-blocking findings of [plan check 7748572715](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7748572715):
+- Finding 1: `SCENARIOS` gains `"K02": {"C0": "C0"}`, so `scenario()` accepts the workflow's `PARCHWELL_SCENARIO: K02` in the `smoke` and `stop` jobs and `prepare-stop` and `report` run (3B.1, R2-10, S10).
+- Finding 2: K02 joins all three scenario lists of `values.schema.json`, and a render test covers every K02 mode the smoke renders (3A.5, R1-15, M16).
+- Finding 3: D2 and D3 state how their evidence was taken and go to Hari as Q7; D1's statement of how its evidence was taken is made explicit.
+- Finding 4: the timeline cites each bound by file and line, sums the worst case by script step by step, includes the storage-access cap, adds a run budget that skips a trial which might not fit (reason `run_budget_exhausted`), caps the final read, and records the load generator's start and end so a reader can tell whether the load fell inside both windows (3B.3, 3B.4, R2-11, S11).
+- Finding 5: the open questions stay with Hari (section 11).
+- Non-blocking: `src/Parchwell.Enrichment/Program.cs` joins the files of `k02-member` (2.1 item 3); 3B.6 states that a rehearsal's pod-status keys are null; M6 states what advances the fake clock; the reading list gains the eight files the check named.
+
+This revision changes contracts and the scope, so it gets one fresh check (docs/agents/factory-planning.md step 1).
 
 # k02-cpu-smoke: the CPU smoke that comes before the K02 scenario plan
 
@@ -6,7 +16,7 @@ This plan covers the smoke that K02 needs before its lower CPU limit can be chos
 
 No pull request of this plan dispatches anything, changes a verifier or an expected outcome, or publishes a result. The K02 scenario plan (C1 value, verifier, workflow admission, scenario rehearsal, expected outcome) is written after the smoke result exists, as the C14 scenario plan followed its fencing smoke (section 12).
 
-Base commit: `main` at `65e59575fc87c8c83e3ec4d741399610aea98218` (the merge of pull request 921, the last pull request of split entry 1). Every repository citation below is read at that commit unless another ref is named.
+Base commit: `main` at `65e59575fc87c8c83e3ec4d741399610aea98218` (the merge of pull request 921, the last pull request of split entry 1), for both revisions. Every repository citation below is read at that commit unless another ref is named.
 
 ## 1. Goal and authority
 
@@ -65,7 +75,7 @@ Three pull requests, merged in this order: `k02-member` (2.1), `k02-smoke-script
 Files allowed to change:
 1. `scenarios/K02/scenario.yaml` (new; 3A.1 byte for byte).
 2. `src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` and `src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs` (3A.2).
-3. `src/Parchwell.Enrichment/ConsumerProcessing/`: `ConsumerProcessingOptions.cs`, `ScenarioConsumerProcessingPlanSource.cs`, `ConsumerProcessingPlan.cs`, `ConsumerProcessingWorker.cs`, `ConsumerRecordCodec.cs`, and new files in that folder for the cgroup and runtime reads (3A.3, 3A.4).
+3. `src/Parchwell.Enrichment/Program.cs` (only to register the cgroup reader and CPU-usage source the worker takes), and `src/Parchwell.Enrichment/ConsumerProcessing/`: `ConsumerProcessingOptions.cs`, `ScenarioConsumerProcessingPlanSource.cs`, `ConsumerProcessingPlan.cs`, `ConsumerProcessingWorker.cs`, `ConsumerRecordCodec.cs`, and new files in that folder for the cgroup and runtime reads (3A.3, 3A.4).
 4. `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj` and `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj`: one `Content` line each for `scenarios/K02/scenario.yaml`, in the form of the C14 line.
 5. `src/Parchwell.LoadGen/Run/Input/LoadGenHostOptions.cs`: `IsAcceptedPair` and its summary comment admit K02 as they admit C14 (3A.6).
 6. `charts/parchwell/templates/_consumer.tpl`, `charts/parchwell/values.schema.json`, `charts/parchwell/tests/test_consumer_chart.py` (3A.5).
@@ -77,7 +87,7 @@ Files allowed to change:
 
 Files allowed to change:
 1. `infra/scripts/phase/k02_cpu_smoke.py` (new; 3B.2 to 3B.6).
-2. `infra/scripts/phase/phase.py`: `CONSUMER_SCENARIOS`, `Phase.values` and `Phase.render` (3B.1), and the `smoke` table in `main` (the three commands of 3B.2). Nothing else.
+2. `infra/scripts/phase/phase.py`: `SCENARIOS`, `CONSUMER_SCENARIOS`, `Phase.values` and `Phase.render` (3B.1), and the `smoke` table in `main` (the three commands of 3B.2). Nothing else.
 3. `infra/scripts/phase/rehearsal.py` (3B.6).
 4. `infra/scripts/phase/tests/test_k02_cpu_smoke.py` (new), `test_rehearsal.py` (K02 cases), `test_phase.py` (the `CONSUMER_SCENARIOS` pin and the cases of 6.2).
 5. `docs/operations/k02-cpu-smoke.md` (new; 3B.8) and `docs/operations/rehearsal.md` (3B.6).
@@ -206,7 +216,7 @@ Resource rows and the six registration fields decide no validity (ADR-022 Amendm
 
 - `_consumer.tpl` `parchwell.consumerScenarios` gains `K02` at its end (`C01 C02 C03 C04 C06 C07 C10 C14 C18 K02`), and the two `fail` messages that list the consumer scenarios name K02.
 - A new optional runtime value `consumer_cpu_limit_millicores`. WHEN it is set, THEN the member container's `resources` are: `requests.cpu` = `"<R>m"` with R = min(500, value), `limits.cpu` = `"<value>m"`, and `requests.memory` `1Gi` and `limits.memory` `4Gi` unchanged. WHEN it is not set, THEN `resources` are byte-equal to today's. The request is lowered with the limit so that it never exceeds it (S59: a request is copied from the limit when absent; that Kubernetes refuses a request above the limit is not stated in the pages read, so the plan avoids the case instead of relying on it).
-- `values.schema.json`: `K02` joins the `scenario_id` enum in sorted position after `C18`; `runtime.consumer_cpu_limit_millicores` is an integer from 100 to 1500 inclusive; and one new rule admits it only when `scenario_id` is `K02` and `runtime.mode` is `consumer-subject`. A values file that sets it otherwise fails schema validation.
+- `values.schema.json`: `K02` joins, after `C18`, each of its three scenario lists that name C14 for the consumer route: the top-level `scenario_id` enum, the nested `scenario_id` enum of the non-idle `else` branch, and the `enum` of the rule that requires `enrichment_image` and the consumer service accounts for consumer scenarios. No rule that names C14 by `const` changes. `runtime.consumer_cpu_limit_millicores` is an integer from 100 to 1500 inclusive; and one new rule admits it only when `scenario_id` is `K02` and `runtime.mode` is `consumer-subject`. A values file that sets it otherwise fails schema validation.
 - The storage-check Job's resources do not change.
 
 #### 3A.6 Load generator
@@ -225,7 +235,8 @@ Resource rows and the six registration fields decide no validity (ADR-022 Amendm
 
 #### 3B.1 phase.py
 
-- `CONSUMER_SCENARIOS` gains `"K02"` at its end. With it, `allow_images` requires the enrichment digest and `Phase.values` passes the enrichment image for a K02 phase, as for every consumer scenario. `SCENARIOS` does not gain K02, and `.github/workflows/scenario.yml` and `check-offline.sh` do not list it, so no scientific K02 dispatch is possible.
+- `SCENARIOS` gains `"K02": {"C0": "C0"}` after `C14`: one phase, the smoke's. `scenario()` then accepts `PARCHWELL_SCENARIO` `K02`, which the workflow's `smoke` and `stop` jobs set, so `prepare-stop`, `stop-cluster` and `report` run for the smoke as they do for every scenario (`phase.py` `scenario`, `prepare_stop` and `report`; check 7748572715 finding 1). `.github/workflows/scenario.yml` and `check-offline.sh` line 82 do not list K02, so no scientific K02 dispatch is possible. The K02 scenario plan adds C1.
+- `CONSUMER_SCENARIOS` gains `"K02"` at its end. With it, `allow_images` requires the enrichment digest and `Phase.values` passes the enrichment image for a K02 phase, as for every consumer scenario.
 - `Phase.values` and `Phase.render` gain one keyword parameter, `subject_cpu_limit_millicores`, default `None`, passed from `render` to `values`. WHEN it is not `None`, the phase's scenario is `K02` and the mode is `consumer-subject`, THEN `runtime["consumer_cpu_limit_millicores"]` is set to it. WHEN it is not `None` otherwise, THEN `values` raises `Failure("subject_cpu_limit_unsupported")`, which `render` raises on, as it does for a values failure in every mode but the stop and overlap verify modes (`Phase.render`). WHEN it is `None`, THEN `values` returns exactly what it returns today. No caller other than the smoke passes it.
 - The `smoke` table in `main` gains `"prepare-k02-cpu-smoke"`, `"run-k02-cpu-smoke"` and `"collect-k02-cpu-smoke"`, mapped to `("k02_cpu_smoke.py", "prepare")`, `("k02_cpu_smoke.py", "run")` and `("k02_cpu_smoke.py", "collect")`.
 
@@ -238,25 +249,32 @@ Resource rows and the six registration fields decide no validity (ADR-022 Amendm
 
 #### 3B.3 Trial
 
-Constants: `TRIALS = (1, 2, 3, 4)`; `LIMITS = {1: 1500, 2: 400, 3: 200, 4: 100}` (millicores; Q2); `READINESS_CAP_SECONDS = 300`; `POLL_INTERVAL_SECONDS = 5`; `MEMBER_END_CAP_SECONDS = 900`; `ROW_LIMIT = 64`.
+Constants: `TRIALS = (1, 2, 3, 4)`; `LIMITS = {1: 1500, 2: 400, 3: 200, 4: 100}` (millicores; Q2); `READINESS_CAP_SECONDS = 300`; `POLL_INTERVAL_SECONDS = 5`; `MEMBER_END_CAP_SECONDS = 900`; `FINAL_READ_CAP_SECONDS = 300`; `TRIAL_WORST_CASE_SECONDS = 4410`; `RUN_BUDGET_SECONDS = 16200`; `ROW_LIMIT = 64`.
+
+Run budget. `run` notes the monotonic time when it starts. Before trial n it checks the safety stop, then whether the elapsed time plus `TRIAL_WORST_CASE_SECONDS` exceeds `RUN_BUDGET_SECONDS`; if so, trial n and every later trial are `not_attempted` with reason `run_budget_exhausted`, and no Job of them is applied.
 
 Steps of trial n, with subject Job `mode_job(phase, "consumer-subject", n)` and witness Job `mode_job(phase, "consumer-witness", n)`:
 1. Render and apply the subject with `self.p.render("consumer-subject", n, subject_cpu_limit_millicores=LIMITS[n])`, then the witness with `self.p.render("consumer-witness", n)`, each applied as the C06 module's `apply` does. A failed render ends the trial with reason `render_failed`; a failed apply with `apply_failed`.
 2. Readiness: poll with the C06 module's `readiness_condition` every 5 s, for at most `READINESS_CAP_SECONDS` from the start of the witness apply, until both members hold disjoint assignments covering partitions 0 to 31. Otherwise the reason is `readiness_not_observed`. The cap is 300 s, not the C06 smoke's 120 s, because a .NET start under a 100 millicore limit may be slow (inference; no start time under a limit is measured).
 3. Read each member's one running pod with `running_pod`; otherwise the reason is `pod_not_running`.
-4. Load: `self.p.run_mode("loadgen", n)`. Its record's `outcome` is kept as the trial's `loadgen_outcome`. A load that does not complete does not end the trial.
+4. Load: `self.p.run_mode("loadgen", n)`. Its record's `outcome` is kept, and the load generator container's `startedAt` and `finishedAt` are read from the `pods.json` that `run_mode`'s collect wrote for the load generator Job (3B.4 `loadgen`). A load that does not complete does not end the trial.
 5. Member ends: for the subject, then the witness, `bash infra/scripts/lifecycle/lifecycle.sh wait-job <job> <s>` with s the seconds left of `MEMBER_END_CAP_SECONDS` from the start of the witness apply (at least 1), then `bash infra/scripts/lifecycle/lifecycle.sh collect-job <job>` (210 s), through `self.p.run`. The wait's exit code gives `job_end`: 0 `complete`, 1 `failed`, any other `unknown`.
-6. Final read: for each member, its `registration.json` (with `read_object`), its record blobs and its `completion.json` presence, under the trial's prefix `<run_id>/C0/r<n>/consumer/`; and its `pods.json` from the collect of step 5. Section 3B.4 sets what is kept.
+6. Final read, with `self.p.command_deadline` set to `FINAL_READ_CAP_SECONDS` from its start: for each member, its `registration.json` (with `read_object`), its record blobs and its `completion.json` presence, under the trial's prefix `<run_id>/C0/r<n>/consumer/`, and its `pods.json` from the collect of step 5. A read cut by the cap gives that member `record_read` `download_failed` or `list_failed`. Section 3B.4 sets what is kept.
 7. On every path out of the trial, each Job the trial may have created is deleted and confirmed gone with `ConsumerRepeats.delete_check_job`, subject then witness; a failure sets the safety stop, as it does for every caller.
 
 A trial whose steps 1 to 3 succeeded is `observed`, whatever steps 4 to 6 found; any other trial is `not_attempted` with the reason of the step that stopped it.
 
-Timeline (one trial; the bounds are configured caps, not measurements):
-- t0: subject render and apply (render bound 120 s, apply 60 s, as `consumer_repeat.py` `RENDER_SECONDS` and `APPLY_SECONDS`), then the witness. Each member's 360000 ms window starts at its own `Subscribe` (3A.1; ADR-022 "Stop and observation boundary").
-- Readiness within 300 s of the witness apply.
-- Load: the load generator Job (deadline from the chart, 1140 s, `consumer_repeat.py` `LOADGEN_DEADLINE_SECONDS`) offers 4 attempts per second for 150 s, inside both members' windows (the windows started before readiness).
-- Member ends: each member closes when its 360 s window ends and writes its completion receipt; the wait is capped at 900 s from the witness apply, which covers 300 s of readiness, the 360 s window and the worker's own watchdog margin of 120 s after its window (`ConsumerProcessingWorker.cs`, the watchdog timer at `WindowMs + 120000`), with 120 s to spare (computed by script, 2026-12-15).
-- Configured worst case of one trial: 3540 s; of four trials: 14160 s, about 236 min, inside the workflow job's 360 min (`timeout-minutes: 360` of `c14-fencing-smoke.yml`, which 3C.1 copies), with the ephemeral apply and destroy outside the trials (computed by script, 2026-12-15, from the caps above plus two 210 s collects and two 150 s deletes per trial). The expected time is far shorter, about 10 min per trial (estimate, 2026-12-15, from the 360 s window plus readiness and collection; not measured).
+Timeline (one trial). The bounds are configured caps, not measurements, each cited at the base commit:
+- Render 120 s and apply 60 s per member (`infra/scripts/phase/consumer_repeat.py` lines 106 and 107, `RENDER_SECONDS` and `APPLY_SECONDS`; `phase.py` `Phase.render` and `Phase.run_mode` use the same 120 s and 60 s). Each member's 360000 ms window starts at its own `Subscribe` (3A.1; ADR-022 "Stop and observation boundary").
+- Readiness: at most 300 s from the start of the witness apply (`READINESS_CAP_SECONDS` above). Pod reads: 30 s each (`consumer_repeat.py` line 113, `POD_READ_SECONDS`).
+- Load: render 120 s, apply 60 s, wait for the Job deadline 1140 s (`charts/parchwell/values.yaml` line 101, `loadgen_job_seconds`) plus 90 s (`consumer_repeat.py` line 61, `WAIT_MARGIN_SECONDS`, which `run_mode` adds), collect 210 s (line 62, `COLLECT_SECONDS`), and on an unknown end a delete of 120 s and a confirm of 30 s (`Phase.run_mode`). The profile offers load for 150 s (`scenarios/profiles/c01-consumer.yaml` line 20).
+- Member ends: waits capped at 900 s from the start of the witness apply, then a 210 s collect each. 900 s covers 300 s of readiness, the 360 s window and the worker's watchdog margin of 120 s after its window (`ConsumerProcessingWorker.cs`, the watchdog timer at `WindowMs + 120000`), with 120 s to spare.
+- Final read 300 s; deletes 120 s plus 30 s each (`consumer_repeat.py` `delete_check_job`, whose two commands are bounded at 120 s and 30 s).
+- Worst case of one trial, the sum of the bounds above with the member waits counted whole: 2 x (120 + 60) + 300 + 2 x 30 + (120 + 60 + 1230 + 210 + 150) + 900 + 2 x 210 + 300 + 2 x 150 = 4410 s (computed by script, 2026-12-15). This is `TRIAL_WORST_CASE_SECONDS`.
+- Worst case of the run: the storage access check, at most 1800 s (`consumer_repeat.py` line 50, `STORAGE_CHECK_CAP_SECONDS`), runs inside `run`, so it counts against `RUN_BUDGET_SECONDS`. `RUN_BUDGET_SECONDS` 16200 s (270 min) leaves 90 min of the `smoke` job's 360 min (`.github/workflows/c14-fencing-smoke.yml` line 22, which 3C.1 copies) for the steps before and after `run`. In the C14 fencing smoke run 48487255371 the whole `smoke` job, those steps and three trials included, took 24.1 min (job start and end times from the REST API, computed by script, 2026-12-15). At the worst case three trials fit the budget and the fourth is skipped as `run_budget_exhausted`; at the expected times all four fit.
+- Expected time: about 10 min per trial (estimate, 2026-12-15, from the 360 s window plus readiness and collection; not measured).
+
+Whether the load falls inside both windows. The windows start before readiness. The 150 s of load lies inside both 360 s windows only when the time from the later member's `Subscribe` to the start of the load is at most 210 s (computed by script). The readiness cap allows 300 s, so a slow start, most likely in trial 4, can leave part of the load after a window ends. The evidence records each member's first resource row, which directly precedes its `Subscribe` (3A.4), and the load generator container's start and end (3B.4), so a reader can tell for each trial; such a trial still counts as `observed`.
 
 What the load demands. With 4 offered attempts per second shared by two members over 32 partitions, the subject receives about 2 messages per second, and at 200 ms of CPU time each demands about 0.4 core (estimate, 2026-12-15, from the profile's configured values, assuming an even split of partitions and one message per attempt; not measured). Under that estimate, trial 1 (1500 m) is not short of CPU, trial 2 (400 m) is at its limit, and trials 3 and 4 are throttled. The smoke measures what the estimate assumes.
 
@@ -264,11 +282,11 @@ What the load demands. With 4 offered attempts per second shared by two members 
 
 `k02-cpu-smoke.json`, one JSON object, keys sorted, two-space indent, as the C14 module writes its file:
 - `dialect` `"k02_cpu_smoke"`, `schema_version` 1, `run_id`, `source_commit`, `scenario` `"K02"`, `configuration` `"C0"`;
-- `bounds`: `trials` 4, `limits_millicores` `[1500, 400, 200, 100]`, `readiness_cap_seconds` 300, `poll_interval_seconds` 5, `member_end_cap_seconds` 900, `row_limit` 64;
+- `bounds`: `trials` 4, `limits_millicores` `[1500, 400, 200, 100]`, `readiness_cap_seconds` 300, `poll_interval_seconds` 5, `member_end_cap_seconds` 900, `final_read_cap_seconds` 300, `trial_worst_case_seconds` 4410, `run_budget_seconds` 16200, `row_limit` 64;
 - `consumer_storage_access`: as the C14 file holds it, or null when no trial was saved;
 - `trials`: four objects, in trial order.
 
-A trial object has exactly these keys: `trial`, `subject_cpu_limit_millicores`, `outcome` (`observed` or `not_attempted`), `reason` (null when observed, else one of `run_not_started`, `consumer_storage_access_not_ready`, `safety_stop`, `render_failed`, `apply_failed`, `readiness_not_observed`, `pod_not_running`), `subject_job`, `witness_job`, `readiness` (`outcome`, `polls`, `elapsed_seconds`, `last_condition`, as the C06 module records it, or null when step 2 did not run), `loadgen_outcome` (the run-mode outcome string, or null when step 4 did not run), and `members` with exactly `subject` and `witness`, each a member object or null when its step 3 read did not happen.
+A trial object has exactly these keys: `trial`, `subject_cpu_limit_millicores`, `outcome` (`observed` or `not_attempted`), `reason` (null when observed, else one of `run_not_started`, `consumer_storage_access_not_ready`, `safety_stop`, `run_budget_exhausted`, `render_failed`, `apply_failed`, `readiness_not_observed`, `pod_not_running`), `subject_job`, `witness_job`, `readiness` (`outcome`, `polls`, `elapsed_seconds`, `last_condition`, as the C06 module records it, or null when step 2 did not run), `loadgen` (null when step 4 did not run, else exactly `outcome`, the run-mode outcome string, and `started_at` and `finished_at`, the load generator container's `state.terminated.startedAt` and `finishedAt` from its `pods.json`, each null when absent), and `members` with exactly `subject` and `witness`, each a member object or null when its step 3 read did not happen.
 
 A member object has exactly these keys:
 - `pod`, `pod_uid`, `node`: from step 3.
@@ -297,7 +315,7 @@ A row of an unknown kind is ignored. A `resource` or `processed` row without the
 - The report entry for that configuration is `{"configuration": "C0", "outcome": <o>, "verify_wait": null, "root_status": null, "consumer_status": null, "reasons": <r>}`: `<o>` is `counted` when `run` and `collect` both returned 0, `not_counted` when either did not, and `not_run` when the broker did not start; `<r>` lists, in trial order, `observed` or `not_attempted:<reason>` for each trial, read from the written evidence file, or null when no file was written.
 - The emulator gains a command form only when the module issues one no existing form matches; each added form gets a row in docs/operations/rehearsal.md and a test (6.2). The module should use the existing forms (`helm template`, `kubectl apply`, `kubectl get pods -l job-name=`, the record list and download forms, `lifecycle.sh wait-job` and `collect-job` as `run_mode` issues them, `kubectl delete job`), so that no form is added; the implementation notes state which, if any, was added.
 
-What a K02 rehearsal can and cannot show. The rehearsal runs each Job's first container as a local process against a local Apache Kafka, with no Kubernetes (docs/operations/rehearsal.md "Limits": resource limits and real pod status are not rehearsed; decision 7680779863 point 4). So it shows that the module's sequence, the worker's CPU-bound path, the resource rows, the registration fields and the evidence file work end to end. It cannot show a CPU limit, throttling, the `workload` pool's cgroup files, `ProcessorCount` under a limit, or pod status: the members read the runner host's own cgroup files, and the `container`, `pod_phase` and `pod_reason` keys hold whatever the emulator's pod objects hold. A rehearsal is never evidence about K02.
+What a K02 rehearsal can and cannot show. The rehearsal runs each Job's first container as a local process against a local Apache Kafka, with no Kubernetes (docs/operations/rehearsal.md "Limits": resource limits and real pod status are not rehearsed; decision 7680779863 point 4). So it shows that the module's sequence, the worker's CPU-bound path, the resource rows, the registration fields and the evidence file work end to end. It cannot show a CPU limit, throttling, the `workload` pool's cgroup files, `ProcessorCount` under a limit, or pod status: the members read the runner host's own cgroup files. Unless the emulator writes a `pods.json` for `collect-job`, the `container`, `pod_phase`, `pod_reason` and `loadgen` start and end keys are null in a rehearsal; the implementation notes state which they are. A rehearsal is never evidence about K02.
 
 `docs/operations/rehearsal.md`: "The runner" states that `K02` rehearses the CPU smoke as above, the lists of rehearsable scenarios gain K02 with that note, and "Limits" gains "A K02 rehearsal runs the CPU smoke without CPU limits; its resource rows and registration fields describe the runner host, not a pod."
 
@@ -359,6 +377,7 @@ After `k02-smoke-workflow` merges, and only once a `## Approval` of this plan wi
 - R1-12. WHEN `consumer_cpu_limit_millicores` is set with another scenario or mode, or outside 100 to 1500, THEN the chart's schema validation fails.
 - R1-13. WHEN the load generator's options name K02 with phase C0 or C1 and the same configuration, THEN `IsAcceptedPair` is true; WHEN the configuration differs from the phase, THEN false.
 - R1-14. The enrichment and load generator images publish `scenarios/K02/scenario.yaml`.
+- R1-15. WHEN the chart is rendered for scenario K02, configuration C0, in modes `consumer-storage-check`, `consumer-subject` (with and without the limit), `consumer-witness` and `loadgen`, THEN `helm template` succeeds.
 
 ### 4B. `k02-smoke-script`
 
@@ -371,6 +390,8 @@ After `k02-smoke-workflow` merges, and only once a `## Approval` of this plan wi
 - R2-7. WHEN a record holds a malformed `resource` or `processed` row, THEN that member's `record_read` is `row_invalid` and its row-derived keys hold what was read before the row, or their empty values.
 - R2-8. `run` returns the status of 3B.5.
 - R2-9. WHEN a rehearsal of K02 runs, THEN the runner calls `run` and `collect` of the smoke against the local broker and reports one configuration `C0` as 3B.6 sets.
+- R2-10. WHEN `PARCHWELL_SCENARIO` is `K02`, THEN `scenario()` returns `K02`, and `prepare-stop` and `report` run as for C14.
+- R2-11. WHEN the elapsed time of `run` plus 4410 s exceeds 16200 s before a trial, THEN that trial and every later one are `not_attempted` with reason `run_budget_exhausted` and none of their Jobs is applied.
 
 ### 4C. `k02-smoke-workflow`
 
@@ -399,7 +420,7 @@ Literal values are the plan's; test names and file placement within the allowed 
 - M3 (R1-3). Every existing `scenarios/*/scenario.yaml` loads with both new properties empty (one theory over the existing items).
 - M4 (R1-4). Options K02/C0 and K02/C1 validate; phase C2 fails with `consumer_identity_invalid`, as for every item today; the subject plan is CPU-bound, the witness plan is not; both carry interval 1000; `RecordsConsumerErrors` true.
 - M5 (R1-5). With a fake CPU-usage source that advances 1 ms per read and a processing duration of 200 ms, the CPU-bound path ends after the source has advanced at least 200 ms; the `TimeProvider` delay path is never called (a fake clock records zero delays); with duration 0 no computation runs.
-- M6 (R1-6). With a CPU-usage source that never advances and a token cancelled after 5 ms of fake elapsed time, processing ends with the cancellation exception the wait path raises.
+- M6 (R1-6). With a CPU-usage source that never advances, whose every read also advances the fake `TimeProvider` by 1 ms, and a token cancelled when the fake elapsed time reaches 5 ms, processing ends with the cancellation exception the wait path raises.
 - M7 (R1-5, witness). The witness of K02 and the subject of C02 process through the delay path with the profile's delay (existing behaviour).
 - M8 (R1-8). Reader over a temporary root: `cgroup.controllers` present, `cpu.max` `"40000 100000\n"`, `memory.max` `"4294967296\n"`, `cpu.stat` with `usage_usec 123`, `nr_periods 10`, `nr_throttled 4`, `throttled_usec 5678` -> `true`, `"40000 100000"`, `"4294967296"`, 123, 10, 4, 5678. Empty root -> `false`, null, null, and four nulls. `cpu.stat` with `nr_periods -1` and `nr_throttled x` -> those two null, the others read. A `cpu.max` of 4097 bytes -> null; of 4096 bytes -> its text.
 - M9 (R1-7). K02 marker key order: `schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id cgroup_v2 cpu_max memory_max processor_count thread_pool_min_worker_threads thread_pool_max_worker_threads effective_settings registered_utc`; `processor_count` equals `Environment.ProcessorCount` in the test process. The existing `RegistrationFields` and shutdown-mode tests pass unchanged for C02 and C18.
@@ -408,6 +429,7 @@ Literal values are the plan's; test names and file placement within the allowed 
 - M12 (R1-11). Chart: subject K02 with value 1500 -> requests `{cpu: 500m, memory: 1Gi}`, limits `{cpu: 1500m, memory: 4Gi}`; 400 -> requests cpu `400m`, limits cpu `400m`; 100 -> `100m` and `100m`; 501 -> requests `500m`, limits `501m`; witness K02 without the value -> today's resources.
 - M13 (R1-12). Schema rejects the value with the witness mode, with scenario C02, and with 99 and 1501; accepts 100 and 1500 for a K02 subject.
 - M14 (R1-13). `IsAcceptedPair("K02", "C0", "C0")` and `("K02", "C1", "C1")` true; `("K02", "C0", "C1")` false.
+- M16 (R1-15). `test_consumer_chart.py`: one render each of the five K02 C0 mode cases of R1-15 succeeds, and the rendered Job's `metadata.name` ends with the mode's suffix; scenario K02 with configuration C1 and mode `loadgen` also renders (the schema's `oneOf` admits C1).
 - M15 (R1-14). Packaging test `InlineData("K02")` for the enrichment project; the load generator project holds the same `Content` form.
 
 ### 6.2 `k02-smoke-script`
@@ -418,10 +440,12 @@ Tests with a fake phase and fake clock, as `test_c14_fencing_smoke.py` builds th
 - S3 (R2-3). Storage access fails -> four `not_attempted` trials, reason `consumer_storage_access_not_ready`, no render; safety stop set after trial 2 -> trials 3 and 4 `safety_stop`.
 - S4 (R2-4). Render failure of the subject -> `render_failed`, no witness render; apply failure of the witness -> `apply_failed`, both Jobs deleted; readiness never ready -> `readiness_not_observed` after polls covering 300 fake s and no load; `running_pod` None -> `pod_not_running`.
 - S5 (R2-5). An exception in step 5 still deletes and confirms both Jobs, subject first.
-- S6 (R2-6). A full observed trial built from fixture blobs: registration with the six keys; record with resource rows (`usage_usec` 1000 then 41000; `nr_periods` 0 then 40; `nr_throttled` 0 then 30; `throttled_usec` 0 then 900000), three processed rows of 200000, 450000 and 800000 microseconds, partition events assigned 1, revoked 1, lost 0, consumer errors codes [-185, -185, 25] with one fatal; `completion.json` present; `pods.json` with a terminated container (`Completed`, exit 0) and pod phase `Succeeded` -> the member object holds `rows` 2, `first` and `last` as given, `processed` 3 / 200000 / 800000, `partition_events` 1/1/0, `consumer_errors` 3 / 1 / [-185, 25], `completion_receipt` true, `container` `{state: terminated, reason: Completed, exit_code: 0}`, `pod_phase` `Succeeded`, `pod_reason` null. An evicted pod fixture (`status.phase` `Failed`, `status.reason` `Evicted`, no container state) -> `container` null, `pod_phase` `Failed`, `pod_reason` `Evicted`. The written file has exactly the keys of 3B.4.
+- S6 (R2-6). A full observed trial built from fixture blobs, with a load generator `pods.json` whose container terminated with `startedAt` `2026-12-15T10:00:00Z` and `finishedAt` `2026-12-15T10:02:40Z` (-> `loadgen` `{outcome: complete, started_at: 2026-12-15T10:00:00Z, finished_at: 2026-12-15T10:02:40Z}`): registration with the six keys; record with resource rows (`usage_usec` 1000 then 41000; `nr_periods` 0 then 40; `nr_throttled` 0 then 30; `throttled_usec` 0 then 900000), three processed rows of 200000, 450000 and 800000 microseconds, partition events assigned 1, revoked 1, lost 0, consumer errors codes [-185, -185, 25] with one fatal; `completion.json` present; `pods.json` with a terminated container (`Completed`, exit 0) and pod phase `Succeeded` -> the member object holds `rows` 2, `first` and `last` as given, `processed` 3 / 200000 / 800000, `partition_events` 1/1/0, `consumer_errors` 3 / 1 / [-185, 25], `completion_receipt` true, `container` `{state: terminated, reason: Completed, exit_code: 0}`, `pod_phase` `Succeeded`, `pod_reason` null. An evicted pod fixture (`status.phase` `Failed`, `status.reason` `Evicted`, no container state) -> `container` null, `pod_phase` `Failed`, `pod_reason` `Evicted`. The written file has exactly the keys of 3B.4.
 - S7 (R2-7). A `resource` row with `nr_throttled` `"4"` -> `record_read` `row_invalid`.
 - S8 (R2-8). One `not_attempted` trial -> `run` returns 1; four observed trials with throttling and a lost partition -> 0.
 - S9 (R2-9). `test_rehearsal.py`: a K02 rehearsal with a fake smoke whose `run` and `collect` return 0 and whose file holds four observed trials -> one entry `C0`, `counted`, reasons `["observed", "observed", "observed", "observed"]`; `run` returning 1 -> `not_counted`.
+- S10 (R2-10). `scenario()` with `PARCHWELL_SCENARIO` `K02` returns `K02`; `prepare_stop` with that environment does not raise `unsupported scenario`; `report`'s first line names `K02`.
+- S11 (R2-11). A fake clock that reports 13000 s elapsed before trial 2 -> trials 2 to 4 `run_budget_exhausted`, no render after trial 1; 11790 s -> trial 2 runs (11790 + 4410 = 16200, not exceeding).
 
 ### 6.3 `k02-smoke-workflow`
 
@@ -431,9 +455,9 @@ Tests with a fake phase and fake clock, as `test_c14_fencing_smoke.py` builds th
 
 ## 7. Deployment assumptions
 
-- D1. The member container's own cgroup is mounted at `/sys/fs/cgroup`, as cgroup v2 with a private cgroup namespace, on the `workload` pool. Evidence: the B10 abrupt trial run [43322351104](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/43322351104) (2026-11-12), artifact `b10-abrupt-diagnostic-43322351104-1`, `termination.json` of pod `b10d-43322351104-1-c1-r1-loadgen-restart-rmhdj` on node `aks-loadgen-12846443-vmss000016`: `"cgroup_path":"/sys/fs/cgroup"` with an `oom_kill` read from `memory.events.local`, a cgroup v2 file. That is the `loadgen` pool, not `workload`, one month before this plan; the cluster's node image is not pinned in `infra/cluster/aks.tf` (no `os_sku` or `kubelet_config`). Taken at process start, idle; no connection is involved. Not covered by any test. Live facts reads: section 10 (c). If it does not hold, the smoke records `cgroup_v2` false or null files, which is itself the answer the issue asks for; no trial fails on it. Q4 asks Hari to accept it by name.
-- D2. `Environment.CpuUsage.TotalTime` advances with the process's CPU time inside a container, including under CFS throttling. Source: S66 ("time the process has spent utilizing the CPU"); its behaviour under throttling is what trials 2 to 4 observe through `processing.duration_microseconds_*` against `cpu.stat`. Process-wide, so the librdkafka threads' CPU during a spin shortens the spin's own CPU slightly (inference).
-- D3. The worker's process is the container's main CPU consumer, so `cpu.stat` of `/sys/fs/cgroup` describes it (`shareProcessNamespace: true` is set, `_consumer.tpl`, but the pod's other process is the pause container, in its own cgroup; inference from Kubernetes' per-container cgroups, S59).
+- D1. The member container's own cgroup is mounted at `/sys/fs/cgroup`, as cgroup v2 with a private cgroup namespace, on the `workload` pool. Evidence: the B10 abrupt trial run [43322351104](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/43322351104) (2026-11-12), artifact `b10-abrupt-diagnostic-43322351104-1`, `termination.json` of pod `b10d-43322351104-1-c1-r1-loadgen-restart-rmhdj` on node `aks-loadgen-12846443-vmss000016`: `"cgroup_path":"/sys/fs/cgroup"` with an `oom_kill` read from `memory.events.local`, a cgroup v2 file. That is the `loadgen` pool, not `workload`, one month before this plan; the cluster's node image is not pinned in `infra/cluster/aks.tf` (no `os_sku` or `kubelet_config`). How the evidence was taken: read by the B10 parent at its process start, before it produced, so idle and with no Kafka connection involved; a fresh cgroup, not a connection property. Not covered by any test. Live facts reads: section 10 (c). If it does not hold, the smoke records `cgroup_v2` false or null files, which is itself the answer the issue asks for; no trial fails on it. Q4 asks Hari to accept it by name.
+- D2. `Environment.CpuUsage.TotalTime` advances with the process's CPU time inside a container, including under CFS throttling. Source: S66 ("time the process has spent utilizing the CPU"), read from the documentation, not observed on our nodes. How the evidence was taken: no run of this repository has read it; the smoke itself, under load and on fresh connections, shows it through `processing.duration_microseconds_*` against the `cpu.stat` deltas. Process-wide, so the librdkafka threads' CPU during a spin shortens the spin's own CPU slightly (inference). Not covered by any test on a node. Q7 asks Hari to accept it by name.
+- D3. The worker's process is the only CPU consumer in the member container's cgroup, so `cpu.stat` of `/sys/fs/cgroup` describes it. `shareProcessNamespace: true` is set (`_consumer.tpl`), but the pod's other process is the pause container, in its own container cgroup (inference from Kubernetes' per-container limits, S59; no source read states the cgroup layout). How the evidence was taken: none; no record of this repository shows the processes of a member's cgroup. Not covered by any test. Q7 asks Hari to accept it by name.
 
 ## 8. Acceptance commands
 
@@ -456,7 +480,7 @@ Read with WebFetch (through a fetch subagent whose quotes were checked against t
 
 ## 10. Plan-check answers
 
-(a) Effort that scales with a number unknown at planning time. The smoke has 4 trials, fixed. Rows per member are bounded by the window (about 360 resource rows; processed rows bounded by the load, 600 attempts in total per trial at 4 per second for 150 s, computed by script); the evidence keeps counts and two rows, and lists are cut to 64. Rehearsal dispatches: cap 2; smoke dispatch: cap 1 (3D). Mutation: shared inputs only, renewed once (3A.8); a target re-measurement is a stop.
+(a) Effort that scales with a number unknown at planning time. The smoke has 4 trials, fixed, and a run budget of 16200 s that skips a trial which might not fit (3B.3). Rows per member are bounded by the window (about 360 resource rows; processed rows bounded by the load, 600 attempts in total per trial at 4 per second for 150 s, computed by script); the evidence keeps counts and two rows, and lists are cut to 64. Rehearsal dispatches: cap 2; smoke dispatch: cap 1 (3D). Mutation: shared inputs only, renewed once (3A.8); a target re-measurement is a stop.
 
 (b) Stricter than the parent. The proposal and decisions set no smoke design. The readiness cap of 300 s is longer than the C06 and C14 smokes' 120 s (3B.3, why). The chart lowers the subject's CPU request with its limit (3A.5), which no decision names; it changes the subject's request only when the limit is below 500 m.
 
@@ -483,6 +507,7 @@ Read with WebFetch (through a fetch subagent whose quotes were checked against t
 4. Accept deployment assumption D1 by name: the container's cgroup is at `/sys/fs/cgroup` on the `workload` pool. Recommended: accept; the smoke's `cgroup_v2` and `cpu_max` keys show it, and a failure costs only a smoke whose resource keys are null.
 5. Load for K02: recommended: keep `profiles/c01-consumer.yaml` (4 attempts per second for 150 s, 200 ms processing), so K02 is comparable with the C-series consumer items and C1 is chosen against that load. Alternative: a K02 profile with a heavier load, which needs a new profile file and its plan.
 6. Two plans or one: recommended as this plan does: the smoke plan now, the K02 scenario plan (C1, verifier, workflow, scenario rehearsal, expected outcome) after the smoke. Alternative: one plan for both, approved once, with C1 chosen after the smoke by a rule written now; that rule and the expected outcome would be fixed before any K02 data exists.
+7. Accept deployment assumptions D2 and D3 by name (section 7): that `Environment.CpuUsage` counts the process's CPU time under throttling, and that the worker is the only CPU consumer in its container's cgroup. Recommended: accept both; neither can be shown before the smoke, and the smoke's own numbers show a violation of either (processing durations that do not grow with `throttled_usec`, or CPU use well above the processed rows' demand).
 
 ## 12. Deferred work
 
@@ -576,4 +601,21 @@ section docs/operations/rehearsal.md heading Limits
 section docs/operations/scenario-contract.md heading Consumer processing declarations
 section scenarios/profiles/c01-consumer.yaml lines 1-22
 section infra/cluster/aks.tf lines 34-60
+section docs/blueprint.md heading 12. Scope cuts
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol renew
+section infra/scripts/phase/phase.sh lines 1-5
+section .github/workflows/scenario.yml lines 1-30
+section src/Parchwell.Enrichment/ConsumerProcessing/BlobConsumerRecordStore.cs lines 1-70
+section src/Parchwell.Kafka/Configuration/FrozenInventory.cs lines 16-30
+section infra/scripts/tests/test_c14_fencing_smoke_workflow.py lines 1-40
+section infra/scripts/phase/tests/test_c14_fencing_smoke.py lines 1-60
+section src/Parchwell.Enrichment/Program.cs lines 1-60
+section infra/scripts/phase/phase.py symbol scenario
+section infra/scripts/phase/phase.py symbol Phase.prepare_stop
+section infra/scripts/phase/consumer_repeat.py lines 44-62
+section infra/scripts/phase/consumer_repeat.py lines 104-113
+section charts/parchwell/values.yaml lines 95-106
+section charts/parchwell/values.schema.json lines 1-40
+section charts/parchwell/values.schema.json lines 1186-1215
+section charts/parchwell/values.schema.json lines 1270-1290
 ```
