@@ -28,19 +28,21 @@ internal static class ConsumerProcessingDefinitionReader
     private const int C04KillCount = 20;
     private const int C04CrashInstances = 3;
     private const int PauseDurationMs = 15000;
+    private const int K02ResourceIntervalMs = 1000;
     private static readonly int[] PauseStartsMs = [60000, 150000];
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id is "C18" or "C02";
         var isOverlapItem = definition.Id == "C07";
         var isStaticItem = definition.Id == "C06";
         var isCrashLoopItem = definition.Id == "C04";
         var isZombieItem = definition.Id == "C14";
+        var isCpuItem = definition.Id == "K02";
         var modes = Modes(definition.Id);
-        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || modes.Count != 0;
+        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || isCpuItem || modes.Count != 0;
         if (node is null)
         {
             if (declares)
@@ -84,6 +86,8 @@ internal static class ConsumerProcessingDefinitionReader
         var pauses = ImmutableDictionary.CreateBuilder<string, ConsumerPauseDeclaration>(StringComparer.Ordinal);
         var overlaps = ImmutableDictionary.CreateBuilder<string, ConsumerOverlapDeclaration>(StringComparer.Ordinal);
         var zombies = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
+        var cpuBound = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
+        var resourceIntervals = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -110,6 +114,11 @@ internal static class ConsumerProcessingDefinitionReader
             if (isZombieItem)
             {
                 ReadZombieEntry(validation, id, entry, path, overlaps, subjectInstances, staticMemberships, zombies);
+                continue;
+            }
+            if (isCpuItem)
+            {
+                ReadCpuEntry(validation, id, entry, path, cpuBound, resourceIntervals);
                 continue;
             }
             if (isStaticItem)
@@ -148,7 +157,9 @@ internal static class ConsumerProcessingDefinitionReader
             StaticMemberships = staticMemberships.ToImmutable(),
             DebugContexts = debugContexts.ToImmutable(),
             Pauses = pauses.ToImmutable(),
-            Zombies = zombies.ToImmutable()
+            Zombies = zombies.ToImmutable(),
+            CpuBound = cpuBound.ToImmutable(),
+            ResourceIntervalsMs = resourceIntervals.ToImmutable()
         };
     }
 
@@ -245,6 +256,31 @@ internal static class ConsumerProcessingDefinitionReader
         overlaps[id] = new ConsumerOverlapDeclaration(C07OverlapAfterStartLineMs);
         subjectInstances[id] = SubjectInstances;
     }
+
+    // K02: an entry holds exactly processing, the string cpu_bound, and resource_interval_ms, the plain integer 1000 (ADR-022 Amendment 3, "CPU-bound processing" and "Resource rows").
+    private static void ReadCpuEntry(NodeValidation validation, string id, InputNode entry, string path,
+        ImmutableHashSet<string>.Builder cpuBound, ImmutableDictionary<string, int>.Builder resourceIntervals)
+    {
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 2 ||
+            !entryMap.Fields.TryGetValue("processing", out var processingNode) || processingNode is not ScalarNode processing || IsNonString(processing) ||
+            !entryMap.Fields.TryGetValue("resource_interval_ms", out var intervalNode) || intervalNode is not ScalarNode { IsPlain: true } interval ||
+            !System.Text.RegularExpressions.Regex.IsMatch(interval.Value, @"\A-?[0-9]+\z"))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the processing field, a string, and the resource_interval_ms field, an integer.");
+            return;
+        }
+        if (!StringComparer.Ordinal.Equals(processing.Value, "cpu_bound"))
+            validation.Error(processingNode, path + ".processing", "consumer_processing_literal", "The processing must be cpu_bound.");
+        if (interval.Value != K02ResourceIntervalMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            validation.Error(intervalNode, path + ".resource_interval_ms", "consumer_processing_literal", $"The resource interval must be {K02ResourceIntervalMs} milliseconds.");
+        cpuBound.Add(id);
+        resourceIntervals[id] = K02ResourceIntervalMs;
+    }
+
+    // A plain scalar that YAML reads as a null, a boolean or a number is not a string, so it is the wrong type, not the wrong value.
+    private static bool IsNonString(ScalarNode scalar) => scalar.IsPlain &&
+        (scalar.Value is "" or "~" or "null" or "Null" or "NULL" or "true" or "True" or "TRUE" or "false" or "False" or "FALSE" ||
+         System.Text.RegularExpressions.Regex.IsMatch(scalar.Value, @"\A[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?\z"));
 
     // C14: the C0 entry holds exactly zombie, the plain scalar true. The C1 entry holds exactly overlap (with exactly after_start_line_ms), subject_instances and static_membership (with exactly subject and witness). Neither has a stop or debug contexts.
     private static void ReadZombieEntry(NodeValidation validation, string id, InputNode entry, string path,

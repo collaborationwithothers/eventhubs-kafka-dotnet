@@ -301,13 +301,16 @@ internal static class Program
             }
             catch { lifetime.MarkBuildFailed(); lifetime.Complete(false, "unknown"); throw; }
         });
+        builder.Services.TryAddSingleton<ICgroupReader>(_ => new CgroupReader(CgroupReader.DefaultRoot));
+        builder.Services.TryAddSingleton<IProcessRuntime>(_ => new ProcessRuntime());
         builder.Services.TryAddSingleton<Action<int>>(_ => Environment.Exit);
         builder.Services.TryAddSingleton<ConsumerSignalSender>(_ => ConsumerSelfSignal.Send);
         builder.Services.AddSingleton(services => new ConsumerProcessingWorker(
             services.GetRequiredService<IOptions<ConsumerProcessingOptions>>(), services.GetService<IConsumerProcessingPlanSource>(),
             services.GetRequiredService<Func<ConsumerConfig>>(), services.GetRequiredService<Func<IConsumerRecordStore>>(),
             services.GetRequiredService<ConsumerProcessingConsumerFactory>(), services.GetRequiredService<TimeProvider>(),
-            services.GetRequiredService<Action<int>>(), services.GetRequiredService<ConsumerSignalSender>(), monitoring: services.GetRequiredService<NativeClientCapture>()));
+            services.GetRequiredService<Action<int>>(), services.GetRequiredService<ConsumerSignalSender>(), monitoring: services.GetRequiredService<NativeClientCapture>(),
+            cgroupReader: services.GetRequiredService<ICgroupReader>(), processRuntime: services.GetRequiredService<IProcessRuntime>()));
         return builder.Build();
     }
 
