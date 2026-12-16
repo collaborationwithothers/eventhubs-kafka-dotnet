@@ -506,6 +506,35 @@ class RehearsalTests(unittest.TestCase):
         removals = [call for call in runner.docker_calls if call[:2] == ['rm', '-f']]
         self.assertEqual(configurations, len(removals))
 
+    def test_f8_the_blob_download_answers_an_inclusive_range(self):
+        with tempfile.TemporaryDirectory() as directory:
+            emulator = rehearsal.Emulator(REPO, directory, 'Release', '127.0.0.1:1', Path(directory) / 'ca.pem')
+            container = emulator.store / 'consumer-record'
+            container.mkdir(parents=True)
+            (container / 'b.jsonl').write_bytes(b'0123456789')
+            target = Path(directory) / 'out'
+
+            def download(start, end, name='b.jsonl', extra=()):
+                target.unlink(missing_ok=True)
+                command = ['az', 'storage', 'blob', 'download', '--account-name', 'synthetic', '--container-name', 'consumer-record', '--name', name,
+                           '--file', str(target), '--auth-mode', 'login', '--start-range', start, '--end-range', end, '--overwrite', 'false',
+                           '--only-show-errors', '-o', 'none', *extra]
+                with contextlib.redirect_stderr(io.StringIO()):
+                    return emulator.run(command, 30)
+            for start, end, expected in (('0', '9', b'0123456789'), ('2', '4', b'234')):
+                self.assertEqual(0, download(start, end))
+                self.assertEqual(expected, target.read_bytes())
+            for start, end, name in (('0', '10', 'b.jsonl'), ('5', '4', 'b.jsonl'), ('-1', '3', 'b.jsonl'), ('a', '3', 'b.jsonl'), ('0', '3', 'missing')):
+                self.assertEqual(1, download(start, end, name), (start, end, name))
+                self.assertFalse(target.exists())
+            self.assertEqual(97, download('0', '3', extra=('--if-match', 'x')))
+            info = (container / 'b.jsonl').stat()
+            command = ['az', 'storage', 'blob', 'download', '--account-name', 'synthetic', '--container-name', 'consumer-record', '--name', 'b.jsonl',
+                       '--file', str(target), '--auth-mode', 'login', '--if-match', f'{info.st_mtime_ns:x}-{info.st_size:x}', '--overwrite', 'false',
+                       '--only-show-errors', '-o', 'none']
+            self.assertEqual(0, emulator.run(command, 30))
+            self.assertEqual(b'0123456789', target.read_bytes())
+
     # -- R2.5, R2.6, the 5.6 remap ------------------------------------------------------------------------------------------
 
     def job_file(self, directory, name, deadline, env=(), args=('--consumer-processing',), grace=None):
