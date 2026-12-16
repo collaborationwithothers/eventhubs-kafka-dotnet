@@ -2,12 +2,17 @@ name: C5 coverage analysis trial
 
 on:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full 40-character lowercase commit SHA on a branch of this repository to measure
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  compare:
+  measure:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -15,37 +20,244 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - case: phase-whole
-            mutate: Judge/PhaseJudge.cs
-            coverage: perTest
-          - case: single-action-configuration-whole
-            mutate: VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs
-            coverage: perTest
-          - case: consumer-judgement-whole
-            mutate: VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
-            coverage: perTest
-          - case: phase-half-off
-            mutate: Judge/PhaseJudge.cs{0..5458}
-            coverage: off
+          - case: phase
+            shard: phase
+            suite: fast
+          - case: publication
+            shard: publication
+            suite: fast
+          - case: a01
+            shard: a01
+            suite: fast
+          - case: workload
+            shard: workload
+            suite: fast
+          - case: single-action-repeat
+            shard: single-action-repeat
+            suite: fast
+          - case: single-action-configuration-p1
+            shard: single-action-configuration-p1
+            suite: fast
+          - case: single-action-configuration-p2
+            shard: single-action-configuration-p2
+            suite: fast
+          - case: single-action-configuration-p3
+            shard: single-action-configuration-p3
+            suite: fast
+          - case: single-action-configuration-p4
+            shard: single-action-configuration-p4
+            suite: fast
+          - case: single-action-configuration-p5
+            shard: single-action-configuration-p5
+            suite: fast
+          - case: single-action-configuration-crossing
+            shard: single-action-configuration-crossing
+            suite: fast
+          - case: idle-observation
+            shard: idle-observation
+            suite: fast
+          - case: batching
+            shard: batching
+            suite: fast
+          - case: b10-restart-manifest-p1
+            shard: b10-restart-manifest-p1
+            suite: fast
+          - case: b10-restart-manifest-p2
+            shard: b10-restart-manifest-p2
+            suite: fast
+          - case: b10-restart-manifest-p3
+            shard: b10-restart-manifest-p3
+            suite: fast
+          - case: b10-restart-manifest-crossing
+            shard: b10-restart-manifest-crossing
+            suite: fast
+          - case: b10-intake
+            shard: b10-intake
+            suite: fast
+          - case: b10-judge
+            shard: b10-judge
+            suite: fast
+          - case: b10-repeat
+            shard: b10-repeat
+            suite: fast
+          - case: b10-phase-registrations
+            shard: b10-phase-registrations
+            suite: fast
+          - case: b10-late-write
+            shard: b10-late-write
+            suite: fast
+          - case: b10-sweep
+            shard: b10-sweep
+            suite: fast
+          - case: b10-sweep-judge
+            shard: b10-sweep-judge
+            suite: fast
+          - case: b10-sweep-codec
+            shard: b10-sweep-codec
+            suite: fast
+          - case: b10-final-sweep-handler
+            shard: b10-final-sweep-handler
+            suite: fast
+          - case: b10-final-repeat-evidence
+            shard: b10-final-repeat-evidence
+            suite: fast
+          - case: b10-final-classification
+            shard: b10-final-classification
+            suite: fast
+          - case: b10-final-projection
+            shard: b10-final-projection
+            suite: fast
+          - case: b10-final-projection-codec-p1-a
+            shard: b10-final-projection-codec-p1-a
+            suite: fast
+          - case: b10-final-projection-codec-p1-b
+            shard: b10-final-projection-codec-p1-b
+            suite: fast
+          - case: b10-final-projection-codec-p2-a
+            shard: b10-final-projection-codec-p2-a
+            suite: fast
+          - case: b10-final-projection-codec-p2-b
+            shard: b10-final-projection-codec-p2-b
+            suite: fast
+          - case: b10-final-projection-codec-p3-a
+            shard: b10-final-projection-codec-p3-a
+            suite: fast
+          - case: b10-final-projection-codec-p3-b
+            shard: b10-final-projection-codec-p3-b
+            suite: fast
+          - case: b10-final-projection-codec-p4
+            shard: b10-final-projection-codec-p4
+            suite: fast
+          - case: b10-final-projection-codec-crossing
+            shard: b10-final-projection-codec-crossing
+            suite: fast
+          - case: b10-final-registrations
+            shard: b10-final-registrations
+            suite: fast
+          - case: b10-final-judge
+            shard: b10-final-judge
+            suite: fast
+          - case: duplicate-breakdown
+            shard: duplicate-breakdown
+            suite: fast
+          - case: duplicate-classifier
+            shard: duplicate-classifier
+            suite: fast
+          - case: outcome-classifier
+            shard: outcome-classifier
+            suite: fast
+          - case: abrupt-classification
+            shard: abrupt-classification
+            suite: fast
+          - case: verifier-result-codec-p1
+            shard: verifier-result-codec-p1
+            suite: fast
+          - case: verifier-result-codec-p2-a
+            shard: verifier-result-codec-p2-a
+            suite: fast
+          - case: verifier-result-codec-p2-b
+            shard: verifier-result-codec-p2-b
+            suite: fast
+          - case: verifier-result-codec-p3
+            shard: verifier-result-codec-p3
+            suite: fast
+          - case: verifier-result-codec-p4-a
+            shard: verifier-result-codec-p4-a
+            suite: fast
+          - case: verifier-result-codec-p4-b
+            shard: verifier-result-codec-p4-b
+            suite: fast
+          - case: verifier-result-codec-p5
+            shard: verifier-result-codec-p5
+            suite: fast
+          - case: verifier-result-codec-crossing
+            shard: verifier-result-codec-crossing
+            suite: fast
+          - case: phase-candidate-codec
+            shard: phase-candidate-codec
+            suite: fast
+          - case: verify-run-handler
+            shard: verify-run-handler
+            suite: fast
+          - case: consumer-judgement
+            shard: consumer-judgement
+            suite: fast
+          - case: consumer-phase-evidence-p1-a
+            shard: consumer-phase-evidence-p1-a
+            suite: fast
+          - case: consumer-phase-evidence-p1-b
+            shard: consumer-phase-evidence-p1-b
+            suite: fast
+          - case: consumer-phase-evidence-p1-c
+            shard: consumer-phase-evidence-p1-c
+            suite: fast
+          - case: consumer-phase-evidence-p2-a
+            shard: consumer-phase-evidence-p2-a
+            suite: fast
+          - case: consumer-phase-evidence-p2-b
+            shard: consumer-phase-evidence-p2-b
+            suite: fast
+          - case: consumer-phase-evidence-p2-c
+            shard: consumer-phase-evidence-p2-c
+            suite: fast
+          - case: consumer-phase-evidence-p3-a
+            shard: consumer-phase-evidence-p3-a
+            suite: fast
+          - case: consumer-phase-evidence-p3-b
+            shard: consumer-phase-evidence-p3-b
+            suite: fast
+          - case: consumer-phase-evidence-p4
+            shard: consumer-phase-evidence-p4
+            suite: fast
+          - case: consumer-phase-evidence-p5
+            shard: consumer-phase-evidence-p5
+            suite: fast
+          - case: consumer-phase-evidence-p6
+            shard: consumer-phase-evidence-p6
+            suite: fast
+          - case: consumer-phase-evidence-p7
+            shard: consumer-phase-evidence-p7
+            suite: fast
+          - case: consumer-phase-evidence-p8
+            shard: consumer-phase-evidence-p8
+            suite: fast
+          - case: consumer-phase-evidence-p9
+            shard: consumer-phase-evidence-p9
+            suite: fast
+          - case: consumer-phase-evidence-crossing
+            shard: consumer-phase-evidence-crossing
+            suite: fast
+          - case: consumer-repeat-extension
+            shard: consumer-repeat-extension
+            suite: fast
+          - case: consumer-c14
+            shard: consumer-c14
+            suite: fast
+          - case: phase-full-probe
+            shard: phase
+            suite: full
     env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
       CASE: ${{ matrix.case }}
-      MUTATE: ${{ matrix.mutate }}
-      COVERAGE: ${{ matrix.coverage }}
+      SHARD: ${{ matrix.shard }}
+      SUITE: ${{ matrix.suite }}
     steps:
-      - name: Initialize trial directory and validate dispatch
+      - name: Initialize measurement directory and validate dispatch
         shell: bash
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
-          TRIAL_DIR="$RUNNER_TEMP/c5-coverage-trial"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          MEAS_ROOT="$RUNNER_TEMP/c5-pertest-measure"
+          TRIAL_DIR="$MEAS_ROOT/meta"
+          OUT_DIR="$MEAS_ROOT/shard"
           mkdir -p "$TRIAL_DIR"
-          printf 'TRIAL_DIR=%s\n' "$TRIAL_DIR" >> "$GITHUB_ENV"
+          printf 'MEAS_ROOT=%s\nTRIAL_DIR=%s\nOUT_DIR=%s\n' "$MEAS_ROOT" "$TRIAL_DIR" "$OUT_DIR" >> "$GITHUB_ENV"
           {
-            printf 'purpose=bounded hosted Option 1 and Option 3 trial excluding ProbeGateHostTests on Stryker 5.2.0 (issue 914)\n'
-            printf 'workflow_sha=%s\nworkflow_ref=%s\n' "$GITHUB_SHA" "$GITHUB_REF"
+            printf 'purpose=bounded hosted perTest measurement across all 71 fast shards plus 1 full probe (issue 914)\n'
+            printf 'workflow_sha=%s\nworkflow_ref=%s\nsource_sha=%s\n' "$GITHUB_SHA" "$GITHUB_REF" "$SOURCE_SHA"
             printf 'run_id=%s\nrun_attempt=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
-            printf 'case=%s\nmutate=%s\ncoverage=%s\n' "$CASE" "$MUTATE" "$COVERAGE"
-            printf 'probe_gate_excluded=true\n'
+            printf 'case=%s\nshard=%s\nsuite=%s\n' "$CASE" "$SHARD" "$SUITE"
             printf 'runner_os=%s\nrunner_arch=%s\nimage_os=%s\nimage_version=%s\n' \
               "$RUNNER_OS" "$RUNNER_ARCH" "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
             uname -a
@@ -55,73 +267,42 @@ jobs:
             done
           } > "$TRIAL_DIR/metadata.txt"
 
-      - name: Check out main commit
+      - name: Check out measurement source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Exclude ProbeGateHostTests in trial checkout
+      - name: Verify source is on a branch of this repository
         shell: bash
         run: |
           set -euo pipefail
-          python3 -I - << 'PY'
-          import difflib, os, pathlib
-
-          csproj = pathlib.Path("tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj")
-          orig = csproj.read_text()
-          old = 'Host/B10AbruptRejectionTests.cs" />'
-          new = 'Host/B10AbruptRejectionTests.cs;ProbeGate/ProbeGateHostTests.cs" />'
-          if orig.count(old) != 1:
-              raise RuntimeError(f"Expected 1 match for {old!r}, found {orig.count(old)}")
-          updated = orig.replace(old, new, 1)
-          csproj.write_text(updated)
-          diff = "".join(difflib.unified_diff(
-              orig.splitlines(keepends=True),
-              updated.splitlines(keepends=True),
-              fromfile=f"a/{csproj.as_posix()}",
-              tofile=f"b/{csproj.as_posix()}",
-          ))
-          diff_path = pathlib.Path(os.environ["TRIAL_DIR"]) / "csproj-patch.diff"
-          diff_path.write_text(diff)
-          print(diff)
-          PY
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          git fetch --no-tags --quiet origin '+refs/heads/*:refs/remotes/origin/*'
+          if [[ -z "$(git branch --remotes --contains "$SOURCE_SHA")" ]]; then
+            printf 'source commit is not on a branch of this repository\n' >&2
+            exit 1
+          fi
 
       - name: Set up pinned .NET SDK
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
         with:
           global-json-file: global.json
 
-      - name: Install trial Stryker 5.2.0 and restore dependencies
+      - name: Restore pinned mutation tool and dependencies
         shell: bash
         run: |
           set -euo pipefail
-          TOOL_DIR="$RUNNER_TEMP/c5-stryker-tool"
-          dotnet tool install dotnet-stryker --version 5.2.0 --tool-path "$TOOL_DIR"
-          STRYKER_BIN="$TOOL_DIR/dotnet-stryker"
-          dotnet tool list --tool-path "$TOOL_DIR" | tee "$TRIAL_DIR/stryker-version.txt"
+          dotnet --info > "$TRIAL_DIR/dotnet-info.txt" 2>&1
+          dotnet tool restore
+          dotnet tool list --local | tee "$TRIAL_DIR/stryker-version.txt"
           grep -qE 'dotnet-stryker[[:space:]]+5\.2\.0' "$TRIAL_DIR/stryker-version.txt"
-          printf 'STRYKER_BIN=%s\n' "$STRYKER_BIN" >> "$GITHUB_ENV"
           dotnet restore Parchwell.slnx --locked-mode -m:1
+          git diff --quiet && git diff --cached --quiet
 
-      - name: Write trial Stryker configuration
+      - name: Run C5 shard measurement
         shell: bash
-        run: |
-          set -euo pipefail
-          python3 -I - << 'PY'
-          import json, os, pathlib
-          cfg = json.loads(pathlib.Path("tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json").read_text())
-          cfg["stryker-config"]["mutate"] = [os.environ["MUTATE"]]
-          cfg["stryker-config"]["coverage-analysis"] = os.environ["COVERAGE"]
-          out = pathlib.Path(os.environ["TRIAL_DIR"]) / "stryker-config.json"
-          out.write_text(json.dumps(cfg, indent=2) + "\n")
-          PY
-
-      - name: Run Stryker trial
-        shell: bash
-        env:
-          ParchwellVerifierMutationOnly: 'true'
-          APPLICATIONINSIGHTS_STATSBEAT_DISABLED: 'true'
         run: |
           set -euo pipefail
           python3 -I - << 'PY'
@@ -129,16 +310,18 @@ jobs:
           from datetime import datetime, timezone
 
           trial_dir = pathlib.Path(os.environ["TRIAL_DIR"])
-          cfg_path = trial_dir / "stryker-config.json"
-          stryker_out = trial_dir / "stryker"
-          log_path = trial_dir / "command.log"
-          timeout_seconds = 16200
+          out_dir = pathlib.Path(os.environ["OUT_DIR"])
+          log_path = trial_dir / "launcher.log"
+          inner_timeout = 16200
+          outer_timeout = 16500
           argv = [
-              os.environ["STRYKER_BIN"],
-              "--config-file", str(cfg_path),
-              "--output", str(stryker_out),
-              "--log-to-file",
-              "--verbosity", "debug",
+              sys.executable,
+              "tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py",
+              "local-shard",
+              "--shard", os.environ["SHARD"],
+              "--output-dir", str(out_dir),
+              "--timeout", str(inner_timeout),
+              "--suite", os.environ["SUITE"],
           ]
           started_utc = datetime.now(timezone.utc).isoformat()
           t0 = time.monotonic()
@@ -148,10 +331,9 @@ jobs:
               try:
                   proc = subprocess.run(
                       argv,
-                      cwd="tests/Parchwell.Verifier.Tests",
                       stdout=log_file,
                       stderr=subprocess.STDOUT,
-                      timeout=timeout_seconds,
+                      timeout=outer_timeout,
                   )
                   returncode = proc.returncode
               except subprocess.TimeoutExpired:
@@ -162,20 +344,21 @@ jobs:
               "started_at_utc": started_utc,
               "finished_at_utc": finished_utc,
               "elapsed_seconds": elapsed,
-              "timeout_seconds": timeout_seconds,
+              "inner_timeout_seconds": inner_timeout,
+              "outer_timeout_seconds": outer_timeout,
               "timed_out": timed_out,
               "exit_code": returncode,
               "argv": argv,
           }
           (trial_dir / "timing.json").write_text(json.dumps(timing, indent=2) + "\n")
-          print(f"Stryker exit={returncode}, timed_out={timed_out}, elapsed={elapsed:.3f}s")
+          print(f"local-shard exit={returncode}, timed_out={timed_out}, elapsed={elapsed:.3f}s")
           if timed_out:
               sys.exit(124)
-          if returncode not in (0, 2):
+          if returncode != 0:
               sys.exit(returncode or 1)
           PY
 
-      - name: Summarize trial result
+      - name: Summarize shard measurement
         if: always()
         shell: bash
         run: |
@@ -185,24 +368,37 @@ jobs:
           from datetime import datetime
 
           trial_dir = pathlib.Path(os.environ["TRIAL_DIR"])
+          out_dir = pathlib.Path(os.environ["OUT_DIR"])
           version_path = trial_dir / "stryker-version.txt"
           stryker_version = None
           if version_path.is_file():
               for line in version_path.read_text().splitlines():
                   parts = line.split()
-                  if parts and parts[0] == "dotnet-stryker" and len(parts) >= 2:
+                  if parts and parts[0].lower() == "dotnet-stryker" and len(parts) >= 2:
                       stryker_version = parts[1]
                       break
+
           timing_path = trial_dir / "timing.json"
           timing = json.loads(timing_path.read_text()) if timing_path.is_file() else {}
-          report_path = trial_dir / "stryker" / "reports" / "mutation-report.json"
-          target_rel = os.environ["MUTATE"].split("{", 1)[0].replace("\\", "/")
+          receipt_path = out_dir / "local-shard-receipt.json"
+          receipt = json.loads(receipt_path.read_text()) if receipt_path.is_file() else {}
+
+          report_paths = sorted(set(
+              [str(out_dir / "stryker" / "reports" / "mutation-report.json")]
+              + glob.glob(str(out_dir / "isolated" / "*" / "stryker" / "reports" / "mutation-report.json"))
+          ))
+          target_rel = receipt.get("target", "").replace("\\", "/")
           status_counts = {}
-          if report_path.is_file():
-              report = json.loads(report_path.read_text())
+          present_reports = []
+          for rp in report_paths:
+              rp_path = pathlib.Path(rp)
+              if not rp_path.is_file():
+                  continue
+              present_reports.append(rp_path.relative_to(out_dir).as_posix())
+              report = json.loads(rp_path.read_text())
               for fname, fdata in report.get("files", {}).items():
                   norm = fname.replace("\\", "/")
-                  if norm == target_rel or norm.endswith("/" + target_rel):
+                  if not target_rel or norm == target_rel or norm.endswith("/" + target_rel):
                       for m in fdata.get("mutants", []):
                           st = m.get("status", "Unknown")
                           status_counts[st] = status_counts.get(st, 0) + 1
@@ -235,7 +431,7 @@ jobs:
               "the final mutation score",
           )
 
-          log_files = sorted(glob.glob(str(trial_dir / "stryker" / "logs" / "log-*.txt")))
+          log_files = sorted(glob.glob(str(out_dir / "**" / "log-*.txt"), recursive=True))
           for lf in log_files:
               with open(lf, errors="replace") as fh:
                   for raw in fh:
@@ -276,21 +472,30 @@ jobs:
 
           summary = {
               "stryker_version": stryker_version,
-              "commit": os.environ["GITHUB_SHA"],
+              "workflow_commit": os.environ["GITHUB_SHA"],
+              "source_sha": os.environ["SOURCE_SHA"],
               "run_id": os.environ["GITHUB_RUN_ID"],
               "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "case": os.environ["CASE"],
-              "mutate": os.environ["MUTATE"],
-              "coverage": os.environ["COVERAGE"],
-              "probe_gate_excluded": True,
-              "exit_code": timing.get("exit_code"),
-              "timed_out": timing.get("timed_out"),
+              "shard": os.environ["SHARD"],
+              "suite": os.environ["SUITE"],
+              "target": receipt.get("target"),
+              "receipt_status": receipt.get("status"),
+              "receipt_error": receipt.get("error"),
+              "isolation_error": receipt.get("isolation_error"),
+              "child_exit_code": receipt.get("child_exit_code"),
+              "termination_reason": receipt.get("termination_reason"),
+              "launcher_exit_code": timing.get("exit_code"),
+              "launcher_timed_out": timing.get("timed_out"),
               "started_at_utc": timing.get("started_at_utc"),
               "finished_at_utc": timing.get("finished_at_utc"),
               "elapsed_seconds": timing.get("elapsed_seconds"),
+              "receipt_elapsed_seconds": receipt.get("elapsed_seconds"),
+              "command_elapsed_seconds": receipt.get("command_elapsed_seconds"),
               "initial_test_seconds": diff_seconds(init_start, init_end),
               "coverage_capture_seconds": diff_seconds(cov_start, cov_end),
               "mutant_testing_seconds": diff_seconds(mut_start, mut_end),
+              "present_reports": present_reports,
               "status_counts": status_counts,
               "relay_ack_timeout_count": relay_ack_timeout_count,
               "relay_ack_timeout_lines_truncated": relay_ack_timeout_count > line_limit,
@@ -300,7 +505,7 @@ jobs:
               "dubious_test_ids": dubious_test_ids,
               "dubious_lines": dubious_lines,
               "coverage_phase_lines": coverage_phase_lines,
-              "log_files": [pathlib.Path(p).name for p in log_files],
+              "log_files": [pathlib.Path(p).relative_to(out_dir).as_posix() for p in log_files],
           }
           (trial_dir / "trial-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
           preview = {
@@ -311,14 +516,14 @@ jobs:
           print(json.dumps(preview, indent=2))
           PY
 
-      - name: Upload trial artifacts
+      - name: Upload measurement artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: c5-coverage-trial-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.case }}-${{ matrix.coverage }}
+          name: c5-pertest-measure-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.case }}
           path: |
-            ${{ env.TRIAL_DIR }}
-            !${{ env.TRIAL_DIR }}/**/rpc-*.log
+            ${{ env.MEAS_ROOT }}
+            !${{ env.MEAS_ROOT }}/**/rpc-*.log
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
           include-hidden-files: true
