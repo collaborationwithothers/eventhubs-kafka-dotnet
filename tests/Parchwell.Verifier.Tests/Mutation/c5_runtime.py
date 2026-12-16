@@ -1338,7 +1338,9 @@ def proof_tree(ref):
         raise ValueError('proof source is not a commit')
     data = blob(ref, RUNNER)
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
-    c07 = ref in PERTEST_MEASUREMENT_COMMITS or c07_runner_pinned(data) or c14_runner_pinned(data)
+    c07 = (ref in PERTEST_MEASUREMENT_COMMITS
+           or digest(execution_runner(data)) == PERTEST_MIGRATION_SHARED_PINS[RUNNER]
+           or c07_runner_pinned(data) or c14_runner_pinned(data))
     declarations, code = runner_literals(data, legacy=legacy, c07=c07)
     maps = input_maps(ref, declarations['TARGETS'])
     paired = COMPANION_WORKFLOW in maps[0]
@@ -2113,6 +2115,36 @@ def is_pertest_single_workflow(head):
         cfg = strict_json(blob(head, CONFIG_PATH))
         return cfg.get('stryker-config', {}).get('coverage-analysis') == 'perTest'
     except (ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        return False
+
+
+def pertest_selection_matches(source_commit, head, owner, shard):
+    """True when `head`'s target count, primary cuts, and cohort tables for `shard` match `source_commit`."""
+    try:
+        if source_commit not in PERTEST_MEASUREMENT_COMMITS or not head:
+            return False
+        old_decl = proof_tree(source_commit)[0]
+        head_decl, _, _, _, head_mat = proof_tree(head)
+        sel = committed_physical_owners(head_decl, head_mat).get(shard)
+        if sel is None or sel[0] != owner:
+            return False
+        key = sel[1][0]
+        if (old_decl['TARGETS'].get(key) != head_decl['TARGETS'].get(key)
+                or old_decl['PRIMARY_CUTS'].get(key) != head_decl['PRIMARY_CUTS'].get(key)):
+            return False
+        logical = workflow.COHORTS[shard][0] if shard in workflow.COHORTS else shard
+        if workflow.build_parts(old_decl['TARGETS'], old_decl['PRIMARY_CUTS']).get(logical) != sel[1]:
+            return False
+        if shard in workflow.COHORTS:
+            if owner == CODEC_TARGET:
+                for name in COHORT_LITERAL_NAMES:
+                    if old_decl.get(name) != head_decl.get(name):
+                        return False
+            for name, spec in TYPED_COHORTS_S.items():
+                if spec[0] == logical and old_decl.get(name) != head_decl.get(name):
+                    return False
+        return True
+    except (KeyError, TypeError, ValueError, SyntaxError, UnicodeError, subprocess.CalledProcessError):
         return False
 
 
@@ -5012,6 +5044,8 @@ def validate(config, shared, targets, source, matrix, head=None):
                         if (type(obs) not in (int, float) or isinstance(obs, bool)
                                 or not math.isfinite(obs) or not (0 < obs <= item['estimated_seconds'])):
                             reasons.add('invalid_estimate')
+                        if not pertest_selection_matches(context.get('source_commit'), head, path, shard):
+                            reasons.add('missing_measurement')
                     elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')

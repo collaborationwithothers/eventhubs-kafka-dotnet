@@ -8852,3 +8852,21 @@ class PerTestSingleWorkflowTests(unittest.TestCase):
         with_companion['shared_inputs'][runtime.COMPANION_WORKFLOW] = 'a' * 64
         tampered_shared = {**shared, runtime.COMPANION_WORKFLOW: 'a' * 64}
         self.assertIn('layout_mismatch', runtime.validate(with_companion, tampered_shared, targets, sources, matrix, head))
+
+    def test_pertest_rejects_moved_primary_cut_with_recomputed_selection(self):
+        head = runtime.git('rev-parse', 'HEAD').decode().strip()
+        runner_bytes = runtime.blob(head, runtime.RUNNER)
+        moved_runner = runner_bytes.replace(b'"publication": (1040,),', b'"publication": (1050,),', 1)
+        self.assertNotEqual(runner_bytes, moved_runner)
+        moved_head = synthetic_commit(head, head, {runtime.RUNNER: moved_runner})
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        with runner_at(moved_head) as runner:
+            shared, targets = runtime.input_maps(moved_head, runner.TARGETS)
+            sources = {p: runtime.blob(moved_head, 'src/Parchwell.Verifier/' + p) for p in targets}
+            for shard in ('publication-p1', 'publication-p2', 'publication-crossing'):
+                owner = runner.SHARDS[shard]
+                ledger['targets'][owner]['shards'][shard]['selection_sha256'] = runtime.digest(
+                    runtime.canonical(runner.shard_config(shard, sources[owner]))
+                )
+            reasons = runtime.validate(ledger, shared, targets, sources, runner.SHARDS, moved_head)
+        self.assertIn('missing_measurement', reasons)
