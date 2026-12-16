@@ -1,7 +1,9 @@
 """The local rehearsal of a consumer scenario: `phase.py rehearse`.
 
 The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02, C07 or C14 with the live repeat code
-(consumer_repeat.py) and a local command emulator in place of Phase.run. The emulator renders each Job with the real chart
+(consumer_repeat.py) and a local command emulator in place of Phase.run. K02 is the exception: it rehearses the K02 CPU smoke
+(k02_cpu_smoke.py, plan k02-cpu-smoke, 3B.6), not a scenario, as one configuration named C0 with the inputs of scenario K02, phase C0.
+The emulator renders each Job with the real chart
 and `helm`, then starts the Job's container as a local process: a rehearsal host class of a test project (plan for issue 736,
 section 5.3) that runs the production worker against a local SASL_SSL Kafka broker, with a file store in place of Azure Blob.
 
@@ -26,7 +28,9 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02")
+SMOKE_SCENARIO = "K02"  # rehearses the CPU smoke, with the phase inputs of its own scenario K02, phase C0
+SMOKE_EVIDENCE = ("k02-cpu-smoke", "k02-cpu-smoke.json")  # under the artifact directory
 BUILDS = ("Release", "Debug")
 UNSUPPORTED_EXIT = 97  # the exit code the emulator returns for an argv it does not handle (R2.3)
 # The three failure groups of section 5.5. Exit 2 stops the rehearsal before a broker starts; exit 1 is a failure during a configuration.
@@ -65,6 +69,7 @@ POD_SUFFIX_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789"
 INHERITED_ENVIRONMENT = ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "DOTNET_ROOT", "DOTNET_CLI_HOME", "DOTNET_NOLOGO",
                          "DOTNET_CLI_TELEMETRY_OPTOUT")
 _REPEAT_MODULE = []
+_SMOKE_MODULE = []
 
 
 def repeat_module():
@@ -75,6 +80,16 @@ def repeat_module():
         spec.loader.exec_module(module)
         _REPEAT_MODULE.append(module)
     return _REPEAT_MODULE[0]
+
+
+def smoke_module():
+    """k02_cpu_smoke.py loaded by path, as phase.py loads its smoke modules, once per process."""
+    if not _SMOKE_MODULE:
+        spec = importlib.util.spec_from_file_location("parchwell_k02_cpu_smoke", Path(__file__).with_name("k02_cpu_smoke.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _SMOKE_MODULE.append(module)
+    return _SMOKE_MODULE[0]
 
 
 def pod_time():
@@ -792,7 +807,48 @@ class Rehearsal:
         status = {"phase": phase_name, "run_id": run_id, "modes": [], "candidate": None, "safety_stop": False}
         (directory / "artifacts" / "phase-status.json").write_text(json.dumps(status) + "\n", encoding="utf-8")
 
+    def smoke(self, phase):
+        """The CPU smoke object for `phase`. A test replaces this method with a fake."""
+        return smoke_module().Smoke(phase, self.phase_class.run.__globals__["Failure"])
+
+    def smoke_reasons(self, directory):
+        """`observed` for each observed trial and `not_attempted:<reason>` for the others, read from the evidence file; None without a file."""
+        path = directory / "artifacts" / SMOKE_EVIDENCE[0] / SMOKE_EVIDENCE[1]
+        if not path.is_file():
+            return None
+        try:
+            trials = json.loads(path.read_text(encoding="utf-8"))["trials"]
+            return ["observed" if trial["outcome"] == "observed" else f"not_attempted:{trial['reason']}" for trial in trials]
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def rehearse_smoke(self, selected, phase_name, directory, run_id, emulator):
+        """Plan k02-cpu-smoke 3B.6: run and collect the CPU smoke against the emulator, with the phase inputs of K02 phase C0.
+
+        It does not call prepare. The entry is counted when run and collect both return 0. Each member runs on the runner host without a CPU
+        limit, so its resource rows and registration fields describe the host, not a pod; a rehearsal is never evidence about K02.
+        """
+        self.write_inputs(selected, phase_name, directory, run_id)
+        (directory / "private").chmod(0o700)
+        (directory / "artifacts").chmod(0o700)
+        os.environ.update(PARCHWELL_SCENARIO=selected, PARCHWELL_PRIVATE_DIRECTORY=str(directory / "private"),
+                          PARCHWELL_ARTIFACT_DIRECTORY=str(directory / "artifacts"), PARCHWELL_REPOSITORY=str(self.repo))
+        phase = self.phase_class()
+        phase.run = emulator.run  # every external command goes to the emulator, as in repeat
+        smoke = self.smoke(phase)
+        codes = []
+        for command in (smoke.run, smoke.collect):
+            try:
+                codes.append(command())
+            except Aborted:
+                codes.append(None)  # the emulator met an argv it does not handle; the failure is recorded below
+        if emulator.unsupported:
+            self.failure = "rehearsal_command_unsupported"
+        return self.entry(phase_name, "counted" if codes == [0, 0] else "not_counted", reasons=self.smoke_reasons(directory))
+
     def repeat(self, selected, phase_name, directory, run_id, emulator):
+        if selected == SMOKE_SCENARIO:
+            return self.rehearse_smoke(selected, phase_name, directory, run_id, emulator)
         self.write_inputs(selected, phase_name, directory, run_id)
         (directory / "private").chmod(0o700)
         (directory / "artifacts").chmod(0o700)
