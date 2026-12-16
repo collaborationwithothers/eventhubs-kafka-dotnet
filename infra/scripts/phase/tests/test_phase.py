@@ -2573,6 +2573,17 @@ class RequireRehearsalTests(unittest.TestCase):
         code, output, _ = self.run_gate('C14', error=urllib.error.URLError('synthetic'))
         self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
 
+    # Plan k02-cpu-smoke W2
+    def test_k02_needs_a_rehearsal_titled_for_k02(self):
+        self.assertIn('K02', phase.REHEARSAL_GATED)
+        code, output, _ = self.run_gate('K02', {'workflow_runs': [self.run_record(display_title='Rehearsal K02')]})
+        self.assertEqual((0, 'rehearsal_gate=pass run=4242\n'), (code, output))
+        for runs in ([], [self.run_record(display_title='Rehearsal C14')]):
+            with self.subTest(runs=runs):
+                self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('K02', {'workflow_runs': runs})[:2])
+        code, output, _ = self.run_gate('K02', error=urllib.error.URLError('synthetic'))
+        self.assertEqual((1, 'rehearsal_gate=unavailable\n'), (code, output))
+
     def test_empty_run_list_fails(self):
         self.assertEqual((1, 'rehearsal_gate=fail\n'), self.run_gate('C03', {'workflow_runs': []})[:2])
 

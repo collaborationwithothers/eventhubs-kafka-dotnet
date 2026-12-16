@@ -16,6 +16,7 @@ on:
           - C02
           - C07
           - C14
+          - K02
 permissions:
   contents: read
 jobs:
