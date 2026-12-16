@@ -30,6 +30,10 @@ internal sealed record ConsumerProcessingPlan
     public string? GroupInstanceId { get; init; }
     // The librdkafka debug contexts a scenario declares for its members (C06 and C04), which make each member's log show its group role; null when none is declared.
     public string? DebugContexts { get; init; }
+    // The subject computes on the CPU for each message's processing time instead of waiting (ADR-022 Amendment 3, "CPU-bound processing"). True only for K02's subject.
+    public bool CpuBound { get; init; }
+    // The interval at which the member appends resource rows (ADR-022 Amendment 3, "Resource rows"); null when the scenario declares none. K02 sets it for the subject and the witness.
+    public int? ResourceIntervalMs { get; init; }
     public IReadOnlyDictionary<string, string> ConsumerSettings { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     public void ApplyAndValidate(ConsumerProcessingOptions options, ConsumerConfig configuration)
@@ -42,6 +46,7 @@ internal sealed record ConsumerProcessingPlan
             StopConfigured && (options.Role != "subject" || KillCount is not null || SlowMessage is not null ||
                 ShutdownMode is not ("close" or "dispose")) ||
             !StopConfigured && ShutdownMode is not null ||
+            CpuBound && options.Role != "subject" || ResourceIntervalMs is < 1 or > 3600000 ||
             Zombie != (options.Role == "zombie") || FencedEnding && options.Role != "subject" ||
             Zombie && (!RecordsConsumerErrors || GroupInstanceId is not null || DebugContexts is not null || KillCount is not null || SlowMessage is not null || StopConfigured || FencedEnding))
             throw new InvalidOperationException("consumer_plan_invalid");

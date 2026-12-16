@@ -7,7 +7,8 @@ namespace Parchwell.Enrichment.ConsumerProcessing;
 internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOptions> options,
     IConsumerProcessingPlanSource? planSource, Func<ConsumerConfig> baselineFactory,
     Func<IConsumerRecordStore> storeFactory, ConsumerProcessingConsumerFactory consumerFactory,
-    TimeProvider clock, Action<int> exitProcess, ConsumerSignalSender signal, TextWriter? error = null, NativeClientCapture? monitoring = null)
+    TimeProvider clock, Action<int> exitProcess, ConsumerSignalSender signal, TextWriter? error = null, NativeClientCapture? monitoring = null,
+    ICgroupReader? cgroupReader = null, IProcessRuntime? processRuntime = null)
 {
     public async Task<int> ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -28,6 +29,10 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         long processed = 0;
         long ordinal = 0;
         ITimer? watchdog = null;
+        ITimer? resourceTimer = null;
+        int resourceTicking = 0;
+        ICgroupReader cgroup = cgroupReader ?? new CgroupReader(CgroupReader.DefaultRoot);
+        IProcessRuntime runtime = processRuntime ?? new ProcessRuntime();
         var stop = new StopObservation();
         CancellationTokenRegistration stopRegistration = default;
         bool stopArmed = false;
@@ -54,7 +59,15 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
             }
             failure = "consumer_registration_failed";
             store = storeFactory();
-            await store.RegisterAsync(ConsumerRecordCodec.Registration(identity, plan, configuration, clock.GetUtcNow()), cancellationToken).ConfigureAwait(false);
+            // K02 records what the member reads from its own cgroup and runtime. All six values are read before the marker is written, so before the consumer exists.
+            RuntimeFacts? facts = null;
+            if (identity.ScenarioId == "K02")
+            {
+                CgroupLimits limits = cgroup.ReadLimits();
+                facts = new RuntimeFacts(limits.CgroupV2, limits.CpuMax, limits.MemoryMax, runtime.ProcessorCount, runtime.MinWorkerThreads, runtime.MaxWorkerThreads);
+            }
+            await store.RegisterAsync(ConsumerRecordCodec.Registration(identity, plan, configuration, clock.GetUtcNow(), facts), cancellationToken).ConfigureAwait(false);
+            if (plan.ResourceIntervalMs is not null) AppendResource();
             failure = "consumer_fatal_error";
             var handlers = new ConsumerProcessingHandlers(
                 (_, partitions) => PartitionEvent("assigned", partitions),
@@ -64,6 +77,18 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 plan.RecordsConsumerErrors ? (_, error) => RecordConsumerError("error_handler", error) : null);
             consumer = consumerFactory(configuration, handlers);
             consumer.Subscribe("document-events");
+            if (plan.ResourceIntervalMs is { } resourceInterval)
+            {
+                // A tick that finds the earlier tick's append still running is skipped, and a failed append is seen by the consume loop before its next message (R1-10).
+                var interval = TimeSpan.FromMilliseconds(resourceInterval);
+                resourceTimer = clock.CreateTimer(_ =>
+                {
+                    if (Interlocked.Exchange(ref resourceTicking, 1) == 1) return;
+                    try { AppendResource(); }
+                    catch (Exception) { }
+                    finally { Volatile.Write(ref resourceTicking, 0); }
+                }, null, interval, interval);
+            }
             // A stop counts only if it arrives after Subscribe has returned. An earlier one takes the existing failure path.
             if (plan.StopConfigured && !cancellationToken.IsCancellationRequested)
             {
@@ -167,6 +192,9 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                         // Close threw a fatal error after error_handler already recorded the fatal row; still dispose without marking close failed.
                     }
                     ThrowIfAppendFailed();
+                    // The timer stops before the last resource row, which follows the close and precedes the completion receipt.
+                    if (resourceTimer is not null) { await resourceTimer.DisposeAsync().ConfigureAwait(false); resourceTimer = null; }
+                    if (plan!.ResourceIntervalMs is not null && failure is null) { AppendResource(); ThrowIfAppendFailed(); }
                     if (plan!.FencedEnding && !appendFailed && failure is null && fatal.Observed is not null)
                         lock (gate) recordOpen = false;
                     consumer.Dispose();
@@ -227,7 +255,12 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 }
             }
         }
-        finally { watchdog?.Dispose(); await stopRegistration.DisposeAsync().ConfigureAwait(false); }
+        finally
+        {
+            watchdog?.Dispose();
+            if (resourceTimer is not null) await resourceTimer.DisposeAsync().ConfigureAwait(false);
+            await stopRegistration.DisposeAsync().ConfigureAwait(false);
+        }
         if (watchdogFired) return 124;
         if (failure is null) return 0;
         await (error ?? Console.Error).WriteLineAsync($"consumer_processing_failed reason={failure} scenario_id={Display(identity?.ScenarioId)} run_id={Display(identity?.RunId)} role={Display(identity?.Role)}{CauseSuffix(cause)}").ConfigureAwait(false);
@@ -261,6 +294,10 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 }
             }
         }
+
+        // One resource row: the cgroup's cpu.stat read under the append lock, so row_sequence follows the order of the reads (ADR-022 Amendment 3, "Resource rows").
+        void AppendResource() =>
+            Append(() => ConsumerRecordCodec.Resource(identity!.PodName, rows, cgroup.ReadCpuStat(), clock.GetUtcNow()));
 
         void PartitionEvent(string name, List<TopicPartition> partitions)
         {
@@ -351,6 +388,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                     if (next is not null) buffered.Enqueue((next, ++ordinal));
                 }
             }
+            else if (duration > 0 && plan.CpuBound)
+                CpuBurner.Burn(runtime, clock, duration, WorkToken());
             else if (duration > 0)
                 await Task.Delay(TimeSpan.FromMilliseconds(duration), clock, WorkToken()).ConfigureAwait(false);
             DateTimeOffset ended = clock.GetUtcNow();

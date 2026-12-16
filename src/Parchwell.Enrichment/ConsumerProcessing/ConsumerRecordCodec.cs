@@ -5,6 +5,9 @@ using Confluent.Kafka;
 
 namespace Parchwell.Enrichment.ConsumerProcessing;
 
+/// <summary>The six values K02's registration marker adds, read once before the consumer is built (ADR-022 Amendment 3, "Resource rows").</summary>
+internal sealed record RuntimeFacts(bool CgroupV2, string? CpuMax, string? MemoryMax, int ProcessorCount, int ThreadPoolMinWorkerThreads, int ThreadPoolMaxWorkerThreads);
+
 internal static class ConsumerRecordCodec
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -12,7 +15,7 @@ internal static class ConsumerRecordCodec
     private const int MaximumReasonLength = 1024;
 
     public static byte[] Registration(ConsumerProcessingOptions options, ConsumerProcessingPlan plan,
-        ConsumerConfig configuration, DateTimeOffset registered)
+        ConsumerConfig configuration, DateTimeOffset registered, RuntimeFacts? runtime = null)
     {
         var effectiveSettings = new SortedDictionary<string, string>(configuration.ToDictionary(
             pair => pair.Key, pair => pair.Value, StringComparer.Ordinal), StringComparer.Ordinal);
@@ -27,6 +30,16 @@ internal static class ConsumerRecordCodec
             ["node_name"] = options.NodeName, ["source_commit"] = options.SourceCommit, ["group_id"] = options.GroupId
         };
         if (plan.ShutdownMode is not null) registration["shutdown_mode"] = plan.ShutdownMode;
+        // K02 only (ADR-022 Amendment 3, "Resource rows"): what the member read from its own cgroup and runtime before it built its consumer.
+        if (runtime is not null)
+        {
+            registration["cgroup_v2"] = runtime.CgroupV2;
+            registration["cpu_max"] = runtime.CpuMax;
+            registration["memory_max"] = runtime.MemoryMax;
+            registration["processor_count"] = runtime.ProcessorCount;
+            registration["thread_pool_min_worker_threads"] = runtime.ThreadPoolMinWorkerThreads;
+            registration["thread_pool_max_worker_threads"] = runtime.ThreadPoolMaxWorkerThreads;
+        }
         registration["effective_settings"] = effectiveSettings;
         registration["registered_utc"] = Time(registered);
         return Json(registration);
@@ -57,6 +70,14 @@ internal static class ConsumerRecordCodec
             rows, record_blobs = (rows + 39999) / 40000, messages_processed = messagesProcessed,
             error_code = (int)error.Code, error_reason = CutReason(error.Reason), fatal_utc = Time(fatal), receipt_written_utc = Time(written)
         });
+
+    // One read of the member's cgroup cpu.stat, at the time of that read (ADR-022 Amendment 3, "Resource rows").
+    public static byte[] Resource(string instanceId, long rowSequence, CgroupCpuStat stat, DateTimeOffset time) => Line(new
+    {
+        schema_version = 1, kind = "resource", instance_id = instanceId, row_sequence = rowSequence,
+        usage_usec = stat.UsageUsec, nr_periods = stat.NrPeriods, nr_throttled = stat.NrThrottled, throttled_usec = stat.ThrottledUsec,
+        event_utc = Time(time)
+    });
 
     // A message that a zombie member consumed and did not process (ADR-022 Amendment 2, "Zombie").
     public static byte[] ZombieConsumed(string instanceId, long rowSequence, ConsumeResult<byte[], byte[]> message, DateTimeOffset time) => Line(new
