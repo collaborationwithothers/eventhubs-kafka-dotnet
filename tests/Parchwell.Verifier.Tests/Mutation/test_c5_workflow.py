@@ -472,11 +472,15 @@ class CommittedContractTests(unittest.TestCase):
             "Check out measured commit",
             "Verify C5 run",
             "Download coordinator shard evidence",
+            "Download earlier-attempt coordinator shard evidence",
             "Combine raw C5 populations",
             "Retain aggregate evidence",
         ], list(downloads))
         download = downloads["Download coordinator shard evidence"]
         self.assertEqual("c5-mutation-${{ github.run_id }}-${{ github.run_attempt }}-*", download["with"]["pattern"])
+        recovered = downloads["Download earlier-attempt coordinator shard evidence"]
+        self.assertEqual("always() && steps.campaign.outcome == 'success' && github.run_attempt != '1'", recovered["if"])
+        self.assertIn("c5_recovered_artifacts.py", recovered["run"])
         self.assertEqual("always()", downloads["Combine raw C5 populations"]["if"])
 
     def test_committed_primary_spans_match_layout(self):
