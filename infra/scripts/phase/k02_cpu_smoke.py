@@ -4,7 +4,7 @@ Each trial applies a subject Job with the trial's CPU limit and a witness Job on
 waits until both hold disjoint assignments, runs the load generator once, waits for both members to end, and reads each member's
 registration marker, resource rows, processed rows, partition events, consumer errors, completion receipt and pod status. It changes
 no worker, scenario or verifier, judges nothing and publishes no result. The sequence, the bounds and the evidence file are set by plan
-k02-cpu-smoke (issue 922, revision 2), sections 3B.2 to 3B.5; docs/operations/k02-cpu-smoke.md describes the evidence.
+k02-cpu-smoke (issue 922, revisions 2 and 3), sections 3B.2 to 3B.5 and R3.4; docs/operations/k02-cpu-smoke.md describes the evidence.
 The workflow alone creates and deletes every Job and pod (ADR-020).
 
 The module extends the C06 static smoke (c06_static_smoke.py) and reuses its readiness condition, pod reads and clock unchanged. It

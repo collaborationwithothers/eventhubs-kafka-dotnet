@@ -675,9 +675,17 @@ class EvidenceTests(SmokeTestCase):
         self.assertEqual(1, self.collect())
 
 
+def filler(sequence):
+    """One consumer_error row of exactly 60 bytes with its newline (plan R3.8 F1 to F4 use 60-byte rows); parse_rows keeps it."""
+    text = json.dumps({'kind': 'consumer_error', 'row_sequence': sequence, 'source': ''})
+    row = json.dumps({'kind': 'consumer_error', 'row_sequence': sequence, 'source': 'p' * (59 - len(text))}) + '\n'
+    assert len(row) == 60
+    return row
+
+
 class RecordReadTests(SmokeTestCase):
     NAME = 'consumer/x-subject/record/000000.jsonl'
-    ROW = resource(2, 1000, 0, 0, 0, 1)
+    ROW = filler(2)
 
     def read(self, name=None):
         with self.mocked():
@@ -694,6 +702,7 @@ class RecordReadTests(SmokeTestCase):
         rows = self.ROW * 3
         self.stored(rows.encode())
         length = len(rows.encode())
+        self.assertEqual(180, length)
         self.assertEqual(rows.encode(), self.read())
         download = self.calls('az', 'storage', 'blob', 'download')[0][0]
         self.assertEqual(['az', 'storage', 'blob', 'download', '--account-name', 'synthetic', '--container-name', 'consumer-record', '--name', self.NAME,
@@ -707,15 +716,46 @@ class RecordReadTests(SmokeTestCase):
         self.fake.after_show[self.NAME] = third
         content = self.read()
         self.assertEqual(two, content)
+        self.assertEqual((120, 2), (len(content), content.count(b'\n')))
         found = {'events': [], 'errors': [], 'resource': [], 'processed': []}
         k02.parse_rows(content, self.smoke.consumer().strict_json, found)
-        self.assertEqual(2, len(found['resource']))
+        self.assertEqual([2, 2], [row['row_sequence'] for row in found['errors']])
         # the same race with the ETag-checked read of Phase.download_blob, which this fix replaces for record blobs
         self.stored(two)
         self.fake.after_show[self.NAME] = third
         with self.mocked():
             old = self.smoke.p.download_blob(self.NAME, self.private / 'old.jsonl', 65536 * 40000, None, container='consumer-record', minimum=0)
         self.assertIsNone(old)
+
+    def member_read(self, prepare):
+        """read_record of one member whose record blob the fake answers itself, after `prepare(name)`: (failure, the member's object)."""
+        self.world.times[1], self.world.ready, self.now = 0, 1, START + 30
+        prefix = 'p/r1/consumer/'
+        directory = self.world.pod(1, 'subject')
+        name = f'{prefix}{directory}/record/000000.jsonl'
+        self.fake.etags[name] = 'e1'
+        prepare(name)
+        with self.mocked():
+            failure, members = self.smoke.read_record(prefix, 'tag')
+        return failure, members[directory]
+
+    def test_f3_an_empty_blob_gives_the_member_no_rows_and_no_failure(self):
+        failure, member = self.member_read(lambda name: self.fake.show_text.update({name: json.dumps({'contentLength': 0})}))
+        self.assertIsNone(failure)
+        self.assertEqual([], [call for call in self.calls('az', 'storage', 'blob', 'download') if 'consumer-subject' in ' '.join(call[0])])
+        self.assertEqual(([], [], [], [], None), (member['events'], member['errors'], member['resource'], member['processed'], member['failure']))
+
+    def test_f4_a_failed_read_gives_the_member_download_failed(self):
+        for label, prepare in (
+                ('download exits 1', lambda name: self.fake.download_codes.update({name: 1})),
+                ('length is a string', lambda name: self.fake.show_text.update({name: json.dumps({'contentLength': '180'})})),
+                ('download writes one byte too few', lambda name: self.fake.short_download.add(name))):
+            with self.subTest(label):
+                self.fake.download_codes.clear(), self.fake.show_text.clear(), self.fake.short_download.clear()
+                failure, member = self.member_read(prepare)
+                self.assertEqual('download_failed', failure)
+                self.assertEqual('download_failed', member['failure'])
+                self.assertEqual([], self.partials())
 
     def test_f3_an_empty_blob_runs_no_download(self):
         self.stored(b'')
