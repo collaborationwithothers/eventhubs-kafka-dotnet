@@ -398,13 +398,13 @@ PERTEST_MEASUREMENT_COMMITS = frozenset({
     '1b3dd169d8de86462c847782993cd7c923e17636',
     '2eaba6a8a337c24afa2c0e272eee2148260f94b4',
 })
-PERTEST_MIGRATION_SHARED_PATHS = frozenset({
-    COMPANION_WORKFLOW,
-    COMPANION2_WORKFLOW,
-    WORKFLOW,
-    RUNNER,
-    CAMPAIGN_VALIDATOR,
-})
+PERTEST_MIGRATION_SHARED_PINS = {
+    COMPANION_WORKFLOW: None,
+    COMPANION2_WORKFLOW: None,
+    WORKFLOW: 'b8ba1f9f1da711a6ce408abfef37337bb1b7c6bcfb7048fe49091e37a64c17b6',
+    RUNNER: '91a731bfd1153911443d5f03058a5656534283a11141b819609b0a66e7ec0256',
+    CAMPAIGN_VALIDATOR: '47705aa85891ed2c5f74c47c9827aecdaa4719b6fa6f50c40d7d36f260a9bc61',
+}
 
 
 def git(*args):
@@ -682,6 +682,8 @@ def input_maps(ref, declared_targets=None):
         '.config/dotnet-tools.json', 'docs/operations/a01-runtime-limits.json', RUNNER, WORKFLOW,
         'tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py',
         'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'}
+    # Companion workflow inputs are retained in input_maps solely so check() can inspect pre-issue-914 historical
+    # commits (including --base origin/main during the migration and historical bridge tests).
     if COMPANION_WORKFLOW in names:
         selected.add(COMPANION_WORKFLOW)
     if CAMPAIGN_VALIDATOR in names:
@@ -2136,7 +2138,9 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                 errors.add('unaccounted_inputs')
             if additive is not None:
                 continue
-            if pertest and key == 'shared_inputs' and path in PERTEST_MIGRATION_SHARED_PATHS:
+            if (pertest and key == 'shared_inputs'
+                    and path in PERTEST_MIGRATION_SHARED_PINS
+                    and current.get(path) == PERTEST_MIGRATION_SHARED_PINS[path]):
                 continue
             if key == 'shared_inputs' and measured.get(path) != current.get(path) and (
                     path in derived or (path == CAMPAIGN_VALIDATOR
@@ -4841,10 +4845,19 @@ def validate(config, shared, targets, source, matrix, head=None):
     if config['shared_inputs'] != shared:
         reasons.add('stale_inputs')
     paired = COMPANION_WORKFLOW in shared and head is not None
+    companion_forbidden = False
+    if paired or (head is not None and COMPANION2_WORKFLOW in shared):
+        try:
+            cov = strict_json(blob(head, CONFIG_PATH)).get('stryker-config', {}).get('coverage-analysis')
+        except (ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+            cov = None
+        if config['budget_seconds'] == 4500 or cov == 'perTest':
+            companion_forbidden = True
+            reasons.add('layout_mismatch')
     limit = matrix_limit(shared, paired)
     if len(matrix) > limit or len(workflow.SHARDS) > limit:
         reasons.add('matrix_over_capacity')
-    if paired and matrix != workflow_layout(head, paired=True):
+    if paired and not companion_forbidden and matrix != workflow_layout(head, paired=True):
         reasons.add('layout_mismatch')
     if matrix != workflow.SHARDS:
         reasons.add('layout_mismatch')
@@ -4990,11 +5003,15 @@ def validate(config, shared, targets, source, matrix, head=None):
                             reasons.add('missing_measurement')
                     elif pertest:
                         timing_row = config['timing_evidence'].get(shard, {})
+                        obs = timing_row.get('observed_seconds')
                         if (context.get('source_commit') not in PERTEST_MEASUREMENT_COMMITS
                                 or not committed_context_matches(context)
                                 or timing_row.get('kind') != 'measured'
                                 or timing_row.get('source_commit') != context.get('source_commit')):
                             reasons.add('stale_inputs' if context.get('source_commit') in PERTEST_MEASUREMENT_COMMITS else 'missing_measurement')
+                        if (type(obs) not in (int, float) or isinstance(obs, bool)
+                                or not math.isfinite(obs) or not (0 < obs <= item['estimated_seconds'])):
+                            reasons.add('invalid_estimate')
                     elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')

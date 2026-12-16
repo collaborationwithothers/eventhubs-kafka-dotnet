@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -36,6 +37,12 @@ BASIS_922 = (
 )
 
 
+def verify_sha256(path: Path, expected: str, label: str) -> None:
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != expected:
+        raise ValueError(f"sha256 mismatch for {label} ({path}): {digest} != {expected}")
+
+
 def load_artifacts(run_dir: Path, run_id: int, source_commit: str) -> dict[str, dict]:
     index = json.loads((run_dir / "artifacts-index.json").read_text(encoding="utf-8"))
     prefix = f"c5-pertest-measure-{run_id}-1-"
@@ -48,9 +55,24 @@ def load_artifacts(run_dir: Path, run_id: int, source_commit: str) -> dict[str, 
         if not digest_raw.startswith("sha256:"):
             raise ValueError(f"unexpected digest format for {name}: {digest_raw}")
         sha256 = digest_raw.split(":", 1)[1]
+        zip_path = run_dir / f"{name}.zip"
+        if zip_path.is_file():
+            verify_sha256(zip_path, sha256, f"{name}.zip")
         folder = run_dir / name
         summary = json.loads((folder / "meta/trial-summary.json").read_text(encoding="utf-8"))
         receipt = json.loads((folder / "shard/local-shard-receipt.json").read_text(encoding="utf-8"))
+        verify_sha256(folder / "shard/shard-config.json", receipt["config_sha256_before"], f"{name}:config_before")
+        verify_sha256(folder / "shard/shard-config.json", receipt["config_sha256_after"], f"{name}:config_after")
+        if receipt.get("projection_manifest_sha256") and (folder / "shard/projection.json").is_file():
+            verify_sha256(folder / "shard/projection.json", receipt["projection_manifest_sha256"], f"{name}:projection")
+        if receipt.get("command_log_sha256") and (folder / "shard/command.log").is_file():
+            verify_sha256(folder / "shard/command.log", receipt["command_log_sha256"], f"{name}:command_log")
+        if receipt.get("report_sha256"):
+            verify_sha256(
+                folder / "shard/stryker/reports/mutation-report.json",
+                receipt["report_sha256"],
+                f"{name}:report",
+            )
         if summary.get("suite") != "fast":
             continue
         if summary.get("launcher_exit_code") != 0 or receipt.get("isolation_error") is not None:
@@ -81,7 +103,7 @@ def count_main_tested(folder: Path, target: str) -> int:
 
 
 def build_basis(path: str) -> list[str]:
-    if path in runtime.PERTEST_MIGRATION_SHARED_PATHS:
+    if path in runtime.PERTEST_MIGRATION_SHARED_PINS:
         return [BASIS_914]
     if path.startswith("src/Parchwell.Scenarios/"):
         return [BASIS_922]
