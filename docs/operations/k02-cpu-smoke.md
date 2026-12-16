@@ -63,6 +63,14 @@ The counters are the kernel's cgroup v2 `cpu.stat` values for the member's own c
 
 `PARCHWELL_SCENARIO=K02 python3 infra/scripts/phase/phase.py rehearse` rehearses this smoke, not a scenario, against a local Apache Kafka broker; [rehearsal](rehearsal.md) describes the runner. It shows that the module's sequence, the worker's CPU-bound path, the resource rows, the registration fields and the evidence file work end to end. It cannot show a CPU limit, throttling, the `workload` pool's cgroup files, `Environment.ProcessorCount` under a limit or pod status: the members run as host processes without a limit and read the runner host's own cgroup files, and the emulator writes no `pods.json`. A rehearsal is never evidence about K02.
 
+## Workflow
+
+`.github/workflows/k02-cpu-smoke.yml` runs the smoke. It is the C14 fencing smoke workflow with the K02 names. Its only trigger is `workflow_dispatch`, with one input, `confirm_cpu_smoke`, a boolean that must be true. Its `guard` step refuses a run that is not on `main`, without the confirmation or with a malformed Azure identifier. Its `smoke` job uses the `parchwell-scenarios` environment, and both jobs run in the `parchwell-ephemeral` concurrency group, so at most one ephemeral environment exists. The `prepare`, `smoke_run` and `collect` steps run `prepare-k02-cpu-smoke`, `run-k02-cpu-smoke` and `collect-k02-cpu-smoke`, and the evidence directory is uploaded as artifact `k02-cpu-smoke-<run id>-<attempt>`.
+
+The rehearsal gate runs as step `rehearsal` of the `smoke` job, before any step that installs a tool, logs in or applies infrastructure. It passes only when a `scenario-rehearsal.yml` run titled `Rehearsal K02` concluded `success` on the dispatched commit (`REHEARSAL_GATED` holds K02; [rehearsal](rehearsal.md#the-gate)). What an operator must do: dispatch `scenario-rehearsal.yml` with `scenario` K02 on `main`, wait for `success`, then dispatch this workflow on `main` at the same commit. After any merge to `main` the rehearsal is repeated.
+
+`dispatch-state.py` lists `k02-cpu-smoke.yml` in `WORKFLOWS`, so the sweeper waits for a running smoke before it destroys the ephemeral layer. Only a merged workflow on `main` is dispatched, and only under an approved plan that names the run or a `## Decision` with Hari's thumbs-up (AGENTS.md hard safety rule 8).
+
 ## Offline checks
 
 `infra/scripts/phase/tests/test_k02_cpu_smoke.py` runs the module against stub commands and a fake clock, and `infra/scripts/phase/tests/test_rehearsal.py` covers the rehearsal of K02.
