@@ -1,16 +1,238 @@
-Revision: 2
+Revision: 3
 
-Changes since revision 1 (`6fa90bd112ff4656a3135c5a31dfadf0d7ee65cf`), applying the five blocking findings and the non-blocking findings of [plan check 7748572715](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7748572715):
-- Finding 1: `SCENARIOS` gains `"K02": {"C0": "C0"}`, so `scenario()` accepts the workflow's `PARCHWELL_SCENARIO: K02` in the `smoke` and `stop` jobs and `prepare-stop` and `report` run (3B.1, R2-10, S10).
-- Finding 2: K02 joins all three scenario lists of `values.schema.json`, and a render test covers every K02 mode the smoke renders (3A.5, R1-15, M16).
-- Finding 3: D2 and D3 state how their evidence was taken and go to Hari as Q7; D1's statement of how its evidence was taken is made explicit.
-- Finding 4: the timeline cites each bound by file and line, sums the worst case by script step by step, includes the storage-access cap, adds a run budget that skips a trial which might not fit (reason `run_budget_exhausted`), caps the final read, and records the load generator's start and end so a reader can tell whether the load fell inside both windows (3B.3, 3B.4, R2-11, S11).
-- Finding 5: the open questions stay with Hari (section 11).
-- Non-blocking: `src/Parchwell.Enrichment/Program.cs` joins the files of `k02-member` (2.1 item 3); 3B.6 states that a rehearsal's pod-status keys are null; M6 states what advances the fake clock; the reading list gains the eight files the check named.
+Changes since revision 2 (`7b04d40d337b19f4069b4d733e11de7bca37fe9a`, approved in [approval 7760241445](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7760241445)), for [handoff 7784833049](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7784833049):
+- Adds pull request 4, `k02-readiness-fix` (sections R3.2 to R3.6). It makes the smoke read a member's record blob without the ETag race that failed trials 2 to 4 of run [49884512136](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/49884512136), and records how often each readiness condition occurred.
+- Replaces the dispatches of revision 2 section 3D, which are used up, with the dispatches of R3.7.
+- Adds one deferred item: the same race in the scenario repeat's record poll, for the K02 scenario plan (R3.12).
+- Keeps the text of revision 2 below as the record of pull requests 925, 926 and 927, all merged. Its pull requests are not rebuilt and its sections are not changed, except that its section 3D is replaced by R3.7 and its reading list by the one at the end of this file.
 
-This revision changes contracts and the scope, so it gets one fresh check (docs/agents/factory-planning.md step 1).
+This revision changes the scope, a protocol sequence (the record read and the readiness loop) and the dispatches, so it gets one fresh check (docs/agents/factory-planning.md step 1).
 
-# k02-cpu-smoke: the CPU smoke that comes before the K02 scenario plan
+# k02-cpu-smoke, revision 3: the readiness read fix and the re-dispatch
+
+The K02 CPU smoke ran twice and produced no complete evidence. The second run, 49884512136, observed trial 1 and then failed readiness in trials 2, 3 and 4, because the smoke's read of a member's record blob races the member's own appends. This revision adds one pull request that reads the record blob in a way the appends cannot break, and asks Hari to approve one more rehearsal and one more smoke dispatch on the commit that holds it.
+
+Base commit for revision 3: `main` at `dc4cbb9bcf27b7f67f37eb8d448e2308b1b6030c` (the merge of pull request 928). Every repository citation in sections R3.1 to R3.14 is read at that commit unless another ref is named. The revision 2 record below keeps its own base, `65e59575fc87c8c83e3ec4d741399610aea98218`.
+
+## R3.1 Goal and authority
+
+Goal. After `k02-readiness-fix` merges, one `Rehearsal K02` run passes on a `main` commit that holds it, and one dispatch of `.github/workflows/k02-cpu-smoke.yml` on that commit produces `k02-cpu-smoke.json` with four trials, as revision 2 section 1 sets. The smoke's design, bounds and evidence are those of revision 2, with the two changes of R3.4.
+
+What failed, from reads of this repository's records on 2026-12-16 (docs/agents/factory-planning.md "Live facts"):
+- Run 49884512136, head `dc4cbb9bcf27b7f67f37eb8d448e2308b1b6030c`, concluded `failure`. Its `smoke` job (id 153728726468) ran from 2026-12-16T19:47:14Z to 20:25:31Z, 38.3 min; its `stop` job (id 153771804120) took 0.9 min and succeeded (REST `actions/runs/49884512136/jobs`; minutes computed by script).
+- Its evidence artifact `k02-cpu-smoke-49884512136-1` (id 17045226767, read through REST as data): trial 1 `observed`, readiness `ready` after 6 polls and 54 s; trials 2, 3 and 4 `not_attempted`, reason `readiness_not_observed`, each with 33 polls, 295 s and `last_condition` `list_failed`.
+- Its `smoke` job log (REST `actions/jobs/153728726468/logs`), counted by script. Per trial, the record `az storage blob list` commands: 7, 32, 32 and 32. The record `az storage blob download` commands, each run as `show` then `download --if-match <ETag>` by `Phase.download_blob` (`infra/scripts/phase/phase.py` lines 1541 to 1568), and how each ended:
+
+  | Trial | Subject: ConditionNotMet / succeeded | Witness: ConditionNotMet / succeeded |
+  |---|---|---|
+  | 1 | 5 / 3 | 5 / 3 |
+  | 2 | 26 / 5 | 26 / 4 |
+  | 3 | 28 / 3 | 27 / 3 |
+  | 4 | 24 / 6 | 26 / 5 |
+
+  The log has 167 lines with `ErrorCode:ConditionNotMet`.
+
+Cause. The member's record is an append blob that gets a new block for every row (`src/Parchwell.Enrichment/ConsumerProcessing/BlobConsumerRecordStore.cs` lines 22 to 50). A K02 member appends a resource row every 1000 ms (`scenarios/K02/scenario.yaml`, `resource_interval_ms`). Each append changes the blob's ETag, and the `show` and the `download` are two `az` processes about 0.9 s apart in the log. So the download's `--if-match` fails on most reads, `read_record` returns `download_failed`, and readiness needs one poll in which both members' reads won the race. In trial 1 a poll did; in trials 2 to 4 none did (inference from the counts above, which fit no other cause the log shows).
+
+Why the evidence says `list_failed`. In each failed trial the log holds 32 list commands for 33 polls. The 33rd poll began after the 5 s sleep with 5 s or less left before the readiness deadline, so `Phase.run` refused its list command and returned 124 (`phase.py` lines 372 to 379, `TERMINATION_RESERVE` 5 at line 73), and `read_record` reported `list_failed` (`infra/scripts/phase/k02_cpu_smoke.py` lines 408 and 409). The real condition of the other 32 polls was `download_failed`, which the evidence does not show. This misled the first reading of the failure, so R3.4 also fixes the loop and records every condition.
+
+Not the cause: the CPU limit. Trial 1 ran at 1500 millicores and trials 2 to 4 at 400, 200 and 100, but the race does not depend on the limit, and the same race occurred in trial 1. Whether a member under 100 millicores becomes ready within 300 s is still unknown; the re-dispatch shows it.
+
+Authority, in creation order (catch-up of #922 on 2026-12-16: `python3 scripts/issue-context.py catchup --issue 922 --role planning`, complete, 20 comments on #922; `python3 scripts/decision-log.py --issue 922`, exit 0):
+- The issue body of #922, as revision 2 section 1 states it. It reserves every dispatch not already decided, spend and every protected-path merge to Hari.
+- [Decision 7747858892](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7747858892), adopting nine decisions of #911, as revision 2 section 1 states.
+- [Approval 7760241445](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7760241445) of revision 2, thumbs-up reported by `scripts/decision-log.py`. It answered revision 2's open questions 1 to 7, accepted D1, D2 and D3 by name, and approved one rehearsal cap of 2 and one smoke dispatch. The smoke dispatch is used (run [49864513026](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/49864513026), failed in the ephemeral apply, [handoff 7782921197](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7782921197)).
+- [Decision 7782990216](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7782990216), thumbs-up reported: one more smoke dispatch, unchanged. It is used (run 49884512136). Its exhaustion action allows no further dispatch.
+- No `## Control action` on #922 carries an `Engineering choice`, `Check cap extension` or `Plan approval` line (checked by script on 2026-12-16 over its six control actions, 7760436167, 7762695504, 7764336170, 7779456564, 7780379163 and 7783019543: none carries one).
+
+Evidence, not authority: [handoff 7784833049](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7784833049), which names three possible fixes and proposes the re-dispatch. Its reading of `list_failed` is corrected above.
+
+Candidate selection. The three pull requests of revision 2 are merged, so no unmerged pull request of the approved plan remains. The plan's goal, the four-trial evidence, is not reached, and the handoff asks for a revision. I read that as an amendment of the approved k02-cpu-smoke plan: a fourth pull request and new dispatches, approved by Hari (docs/agents/factory.md "Item lifecycle" step 3, "Amendments also need Hari's approval"). The plan keeps its name.
+
+Choice of fix (docs/agents/factory.md "Act or ask": an ordinary reversible choice that the evidence supports). The handoff named three:
+- Read the blob's first L bytes, where L is the length `show` reported, with a range download and no `--if-match`. Chosen. An append blob's existing blocks never change ("Updating or deleting of existing blocks is not supported", S68), and the record blob is created once with `If-None-Match: *` and never replaced (`BlobConsumerRecordStore.cs` lines 31 to 34). So bytes 0 to L-1 are the same whenever they are read, and the read cannot race (inference from S68 and the code). Each append is one whole row ending in a newline (lines 24 and 43 to 48), so L ends on a row boundary (inference: a committed length is a sum of committed blocks, S69 Append Block).
+- Retry `show` and `download` within a poll. Rejected. On the counts above about 16 % of downloads succeeded, so a retry only makes success more likely, at about 1.7 s per attempt (estimate from the log's timestamps, 2026-12-16), and the final read of a member that has not ended has the same problem.
+- Read readiness from a blob that does not change, or stop resource rows before readiness. Rejected. Readiness needs the `partition_event` rows, which only the record blob holds, and stopping resource rows changes the member contract of ADR-022 Amendment 3 "Resource rows".
+
+Approval route. Revision 3 names a run of a workflow whose job uses the `parchwell-scenarios` environment, so it is reserved to Hari (docs/agents/factory-control.md "Plan approval", reserved items 4 and 6), and its `## Approval` needs his thumbs-up (docs/agents/factory.md "Item lifecycle" step 3). Pull request 4 changes no protected path (R3.2).
+
+## R3.1a Plan template
+
+```
+Item: K02 CPU limits: CPU smoke (diagnostic, before the K02 scenario plan), revision 3
+Hypothesis: none decided; as revision 2 section 1a. Recorded only.
+Decision rules: recorded only; the evidence decides no validity and no verdict.
+Configurations: as revision 2 section 1a: scenario K02, configuration C0; subject CPU limits 1500, 400, 200 and 100 millicores in trials 1 to 4.
+Fault injected: none.
+Measures: the evidence file of revision 2 section 3B.4, with the readiness key of R3.4.2.
+Repeats: 4 trials in one dispatch, one per limit, as revision 2.
+Repeat timeline: revision 2 section 3B.3, "Timeline", unchanged; R3.4.2 changes only which poll is the last (R3.10 (f)).
+Harness changes needed: the record blob read and the readiness loop of the smoke module, and one emulator command form of the rehearsal runner (R3.4).
+Enforced checks: none added. The read's length and size checks of R3.4.1 replace Phase.download_blob's for record blobs and keep its bounds.
+Expected outcome file: none; the smoke is not scientific (revision 2 section 3B.7).
+```
+
+## R3.2 Scope: pull request 4, `k02-readiness-fix`
+
+Built after this revision is approved. One pull request.
+
+Files allowed to change:
+1. `infra/scripts/phase/k02_cpu_smoke.py`: the record blob read of `Smoke.read_record` (R3.4.1), `Smoke.await_readiness` (R3.4.2), the readiness shape in `TRIAL_SHAPE` and in the blank trial, and the module docstring.
+2. `infra/scripts/phase/rehearsal.py`: `Emulator.blob` (the method at lines 514 to 548) and its docstring only (R3.4.3).
+3. `infra/scripts/phase/tests/test_k02_cpu_smoke.py` and `infra/scripts/phase/tests/test_rehearsal.py`: the tests of R3.8, and existing assertions only as R3.6's fixture rule allows.
+4. `docs/operations/k02-cpu-smoke.md` and `docs/operations/rehearsal.md` (R3.4.4).
+
+Paths that must not change: `infra/scripts/phase/phase.py` (including `Phase.download_blob` and `Phase.run`), `c06_static_smoke.py`, `c14_fencing_smoke.py`, `c18_stop_smoke.py`, `consumer_repeat.py`, `b10_abrupt.py`, every other module under `infra/scripts/`, `.github/workflows/`, `src/`, `charts/`, `scenarios/`, `results/`, `tests/` outside `infra/scripts/phase/tests/`, `docs/adr/`, `docs/blueprint.md`, `AGENTS.md`, `CLAUDE.md`. None of the four allowed paths is protected: `infra/scripts` is unprotected and `docs/operations/` is outside the protected `docs/` pattern (docs/agents/factory.md "Modes of work", line 45).
+
+## R3.3 External contracts
+
+The evidence file key of R3.4.2 and the emulator command form of R3.4.3. The command lines of R3.4.1 are pinned because the emulator must answer them. Everything else in revision 2 section 3 stands.
+
+## R3.4 Changes
+
+### R3.4.1 The record blob read
+
+In `k02_cpu_smoke.py`, `Smoke.read_record` reads each record blob (the names matching `c06.RECORD_BLOB`) through a new read in the module, not through `self.p.download_blob`. For a blob `<name>`, with `<account>` from `self.p.blob_host()` as today:
+1. Run, through `self.p.run` with 60 s, `output` a file under `self.p.private` and `maximum` `MIB`:
+   `az storage blob show --account-name <account> --container-name consumer-record --name <name> --auth-mode login --query properties --only-show-errors -o json`
+   (the arguments of `Phase.download_blob`'s `show`, `phase.py` lines 1548 and 1549).
+2. Parse the output with `strict_json`. Let L be `contentLength`. The read fails when the command exits non-zero, the output is not a JSON object, or L is not an `int` with 0 <= L <= `c06.RECORD_BLOB_MAXIMUM`. The `etag` is not read.
+3. WHEN L is 0, THEN the content is the empty bytes and no download command runs.
+4. WHEN L > 0, THEN run, through `self.p.run` with 60 s:
+   `az storage blob download --account-name <account> --container-name consumer-record --name <name> --file <partial> --auth-mode login --start-range 0 --end-range <L-1> --overwrite false --only-show-errors -o none`
+   where `<partial>` is a path under `self.p.private` that does not exist when the command runs. The read fails when the command exits non-zero or the file's size is not exactly L. Otherwise the content is the file's bytes.
+5. The partial file is removed on every path out of the read. The read never raises; any `OSError`, `ValueError`, `KeyError`, `TypeError`, `UnicodeError` or `Failure` is a failed read, as in `Phase.download_blob` (lines 1564 and 1565).
+
+A failed read gives the member `download_failed`, as today. A successful read is parsed by `parse_rows` as today; the rows of a read are those of the first L bytes. Both commands go through `self.p.run`, so they keep honouring `self.p.command_deadline`, which `await_readiness` and `final_read` set.
+
+`Smoke.read_object` (registration.json) keeps `self.p.download_blob`: that blob is uploaded once with `If-None-Match: *` and never changes (`BlobConsumerRecordStore.cs` lines 61 to 69), so its ETag cannot move.
+
+### R3.4.2 The readiness loop and its record
+
+`Smoke.await_readiness`:
+- Before every poll except the first, the loop ends without polling WHEN `started + READINESS_CAP_SECONDS - self.monotonic()` is at most `c06.TERMINATION_RESERVE`. The first poll always runs; the existing check after a poll stays. So no poll starts whose list command `Phase.run` would refuse for the deadline.
+- The readiness record gains the key `condition_counts`: an object with exactly the keys `ready`, `list_failed`, `download_failed`, `row_invalid`, `member_count`, `not_assigned`, `overlap` and `coverage`, each the number of polls whose condition was that value. All eight start at 0. After the loop, the sum of the eight values equals `polls`.
+- `outcome`, `polls`, `elapsed_seconds` and `last_condition` keep their meaning and rules.
+
+In `k02-cpu-smoke.json` (revision 2 section 3B.4), a trial's `readiness` is then an object with exactly the keys `outcome`, `polls`, `elapsed_seconds`, `last_condition` and `condition_counts`, or null when step 2 did not run, as today. `TRIAL_SHAPE` and the blank trial gain the key, so `collect` writes and checks it. `schema_version` stays 1: the smoke file has no reader but the K02 scenario planner (revision 2 section 12), and the bounds are unchanged.
+
+The eight keys are the conditions that `c06.Smoke.readiness_condition` (`c06_static_smoke.py` lines 625 to 645) and K02's `read_record` can return. WHEN a poll returns any other value, THEN the readiness record counts nothing for it and `collect` fails its shape check (inference: no such value exists at the base commit; the test of F6 shows the eight).
+
+### R3.4.3 The rehearsal emulator
+
+`Emulator.blob` in `rehearsal.py` answers one more form of `az storage blob download`: the option set exactly `--account-name`, `--container-name`, `--name`, `--file`, `--auth-mode`, `--start-range`, `--end-range`, `--overwrite`, `--only-show-errors` and `-o`. WHEN `--start-range` and `--end-range` are decimal integers s and e with 0 <= s <= e < the stored file's size, THEN it writes bytes s to e of the stored file, both inclusive (S70), to `--file` and returns exit 0. WHEN the file does not exist or the range is not so, THEN it returns exit 1 and writes nothing. The existing `--if-match` form and the `list` and `show` forms are unchanged. A command that holds both `--if-match` and a range option matches no form and stays unsupported. The docstring names the four forms.
+
+What the rehearsal shows for this fix. It runs the smoke's new read against the emulator's file store, where a member's host appends to the stored record file while the smoke reads it, so it exercises the two commands and the emulator form end to end. It cannot show Azure Storage's behaviour for a range read of an append blob; that rests on S68 to S70.
+
+### R3.4.4 Documentation
+
+- `docs/operations/k02-cpu-smoke.md`: the plan reference of its opening paragraph names revision 3 and this file's commit; "Trials and bounds" step 2 states the loop's new end rule; "Evidence file" adds `condition_counts` to the readiness keys; one new paragraph (under "Trials and bounds" or a new heading "Record read", the implementer's choice) states the read of R3.4.1, why it cannot race (the appended rows of an append blob never change, S68), and that `registration.json` keeps the ETag read.
+- `docs/operations/rehearsal.md`: the emulation row `` `az storage blob list`, `show`, `download` `` becomes `` `az storage blob list`, `show`, `download` (with `--if-match`, or with an inclusive `--start-range` and `--end-range`) ``, with the same emulation text.
+
+## R3.5 Requirements
+
+- R4-1. WHEN `read_record` reads a record blob whose `show` reports length L > 0, THEN it issues exactly the download command of R3.4.1 step 4, with `--end-range` L-1 and no `--if-match`, and keeps the first L bytes.
+- R4-2. WHEN the blob grows between the `show` and the `download`, THEN the read still succeeds and holds exactly the rows of the first L bytes.
+- R4-3. WHEN L is 0, THEN no download command runs and the member has no rows and no failure from that blob.
+- R4-4. WHEN `show` fails or reports a length that is not an int within 0 to `c06.RECORD_BLOB_MAXIMUM`, or the download fails or writes a file whose size is not L, THEN the member's failure is `download_failed`, no exception escapes, and no partial file remains.
+- R4-5. WHEN `read_object` reads `registration.json`, THEN it still uses `Phase.download_blob` with `--if-match`.
+- R4-6. WHEN fewer than or exactly `c06.TERMINATION_RESERVE` seconds remain before the readiness deadline before a poll other than the first, THEN no poll runs; WHEN readiness is never reached, THEN every poll's list command is issued, and `last_condition` is the condition of the last issued poll.
+- R4-7. WHEN the readiness loop ends, THEN `condition_counts` holds exactly the eight keys, and each holds the number of polls with that condition, summing to `polls`.
+- R4-8. WHEN the emulator gets the range form, THEN it answers as R3.4.3 sets; its other forms answer as today.
+
+## R3.6 Invariants and safety rules
+
+- No pull request dispatches a workflow, applies or destroys infrastructure, or holds Azure credentials (AGENTS.md hard safety rules 2 and 3).
+- No identity, network, role or private endpoint changes. The range read uses the same identity and the same `az storage blob` commands as today, with a range in place of a precondition.
+- Every other module's blob reads, including `Phase.download_blob` and the scenario repeat's record poll, are unchanged.
+- No expected outcome, verdict or file under `results/` changes (AGENTS.md "Verdict integrity").
+- Standing fixture rule. When an existing test's fixture is rejected by a check this revision adds or tightens (the shape check of the readiness object, the end rule of the loop, the emulator's form matching), the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the checks of this revision produce. An assertion that compares a whole readiness object or its key list gains `condition_counts` with exactly the counts this revision's rule gives for that fixture, and nothing else in it changes. The rule never permits removing a case, loosening an assertion or changing a check. The pull request's implementation notes list each such change with the check that forces it; the cold review and Codex review check each listed change ([#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2). Two existing assertions were checked against this revision at the base commit: `test_s4_readiness_that_never_comes_is_reported_after_300_seconds_with_no_load` (`test_k02_cpu_smoke.py` lines 439 to 448) asserts `polls >= 59` and 295 to 300 s; with polls that take no fake time, the new end rule gives polls at 0, 5, ..., 290 s, that is 59 polls, and an elapsed time of 295 s, so it holds unchanged. The exact readiness dictionary at line 530 gains `condition_counts`.
+
+## R3.7 The dispatches
+
+After `k02-readiness-fix` merges, and only once a `## Approval` of revision 3 with Hari's thumbs-up exists (Q8). These replace revision 2 section 3D, whose dispatches and the one of decision 7782990216 are used.
+1. The control session of #911 dispatches `scenario-rehearsal.yml` on `main` with `scenario` `K02`, on a commit that holds the merge of `k02-readiness-fix`. Cap: 2 rehearsal dispatches under revision 3. A second only after the first concluded other than `success`, or after `main` moved past the first's commit before step 2 dispatched the smoke. It uses no Azure resource (docs/operations/rehearsal.md). Exhaustion action: no third rehearsal dispatch; the control session hands off to Hari with every run link (AGENTS.md GOVERNANCE "Handoffs").
+2. Once a rehearsal concluded `success`, it dispatches `k02-cpu-smoke.yml` on `main` at that rehearsal's commit with `confirm_cpu_smoke` `true`, and records the dispatch in a `## Control action` comment with the run link (AGENTS.md hard safety rule 8). Cap: 1 dispatch. Exhaustion action: a failed or incomplete run gets no second dispatch; the control session hands off to Hari with the links of runs 49864513026, 49884512136 and this run, and the evidence file if any.
+3. The evidence artifact is downloaded before it expires and its path recorded in the handoff that starts the K02 scenario plan (revision 2 section 12).
+
+Environment time: about 1 hour. Estimate dated 2026-12-16. Basis: run 49884512136's `smoke` job took 38.3 min, of which 14.1 min passed before trial 1's first apply (19:47:14Z to 20:01:17Z) and trial 1 took 6.4 min from its first apply to trial 2's (20:01:17Z to 20:07:45Z, from the log, computed by script); four observed trials at about 6.5 to 10 min each, plus setup and destroy, give 45 to 65 min. The revision 2 estimate of 1 to 1.5 hours (2026-12-15) bounds it from above. Worst case bounded by the job's 360 min.
+
+Trial 1 of run 49884512136 may be cited by the K02 scenario planner as evidence from a failed run, labelled as such. The smoke still needs all four trials from one run.
+
+## R3.8 Test map
+
+Literal values are the plan's; test names and placement within the allowed test files are the implementer's. Tests use the fake phase and clock of `test_k02_cpu_smoke.py` and the emulator tests of `test_rehearsal.py`.
+
+- F1 (R4-1). A record blob of 3 rows, 180 bytes in all: the fake `show` returns `{"contentLength": 180, "etag": "e1"}`; the recorded download command equals the R3.4.1 step 4 line with `--end-range 179`, and no recorded command holds `--if-match` for that blob.
+- F2 (R4-2). The race. The fake store holds 2 rows (120 bytes) at `show`; between `show` and `download` the fake appends a third row (the blob becomes 180 bytes, and the fake's ETag changes from `e1` to `e2`); the fake download honours the range. Result: failure None, the member holds exactly the 2 rows of the first 120 bytes. The same case with the old read (`Phase.download_blob`, whose `--if-match e1` the fake rejects after the append) gives `download_failed`, shown by calling `Phase.download_blob` directly in the test, so the test fails without the fix.
+- F3 (R4-3). `show` returns `contentLength` 0: no download command is recorded, failure None, the member's four row lists are empty.
+- F4 (R4-4). Each of these gives `download_failed`, no exception, and no file under `private` whose name ends `.partial` (or the implementer's partial name) after the read: `show` exits 1; `show` returns `contentLength` `"180"`; `show` returns `contentLength` `c06.RECORD_BLOB_MAXIMUM + 1`; `show` returns -1; download exits 1; download writes 179 bytes for L 180.
+- F5 (R4-5). A full observed trial: the download recorded for `registration.json` holds `--if-match`, and those for `record/000000.jsonl` hold `--start-range 0`.
+- F6 (R4-6, R4-7). Readiness never reached, every poll taking 0 fake s: polls at fake times 0, 5, ..., 290 s, so 59 polls, 59 list commands recorded for the trial's prefix, `elapsed_seconds` 295, and `condition_counts` with `member_count` 59 and the other seven 0 when the fake lists no member. A second case where each poll takes 4 fake s (the fake clock advances 4 s in each list command): no list command is recorded at a fake time with 5 s or less left before the deadline, `last_condition` is never `list_failed` when no list command failed, and the sum of `condition_counts` equals `polls`. A third case with conditions in order `download_failed`, `download_failed`, `not_assigned`, `ready`: `condition_counts` `{"ready": 1, "list_failed": 0, "download_failed": 2, "row_invalid": 0, "member_count": 0, "not_assigned": 1, "overlap": 0, "coverage": 0}`, `polls` 4.
+- F7 (R4-7). The written evidence file of a full observed trial has readiness keys exactly `condition_counts`, `elapsed_seconds`, `last_condition`, `outcome`, `polls`; a trial whose step 2 did not run has readiness null.
+- F8 (R4-8). `test_rehearsal.py`: with a stored file of 10 bytes `0123456789`, the range form with 0 and 9 writes all 10 bytes and exits 0; 2 and 4 writes `234`; 0 and 10 exits 1 and writes nothing; 5 and 4 exits 1; `-1` and 3 exits 1; `a` and 3 exits 1; a missing blob exits 1; a form with both `--if-match` and `--start-range` returns the unsupported result; the existing `--if-match` form with a matching ETag still copies the file.
+- F9 (rehearsal end to end). `test_rehearsal.py`'s existing K02 rehearsal case keeps passing; R2-9's test (revision 2 S9) is unchanged.
+
+## R3.9 Deployment assumptions
+
+Revision 2's D1, D2 and D3 stand as accepted by name in approval 7760241445. Trial 1 of run 49884512136 is consistent with D1 (`cgroup_v2` true, `cpu.max` `150000 100000` on the subject; handoff 7784833049, from the artifact).
+
+No new assumption about the deployed container, image or runtime. Two facts the fix relies on, with how each is shown:
+- Azure Storage keeps an append blob's existing bytes and returns the requested inclusive range: documentation, S68 to S70, read 2026-12-16 with WebFetch; not observed on our account. The re-dispatch shows it: a range read that returned other bytes would fail `parse_rows` or the size check, which `condition_counts` and `record_read` record.
+- The runner's Azure CLI accepts `--start-range` and `--end-range` on `az storage blob download`: the `smoke` job log of run 49884512136 (job 153728726468, 2026-12-16) shows `az version` reporting `"azure-cli": "2.93.0"` on runner image `ubuntu-26.04` version 20261129.15.1, and S70 documents both options for the current CLI. That a CLI of version 2.93.0 holds them is inference from S70 being the `latest` page; the emulator test cannot show it. If it does not hold, every record read fails as `download_failed` and the run stops at readiness, as run 49884512136 did, at the cost of about 40 min of environment time (estimate, from that run).
+
+## R3.10 Plan-check answers
+
+(a) Effort that scales with an unknown number. Polls per trial: at most 60, bounded by the 300 s cap and the 5 s sleep. Commands per poll: one list and at most two per record blob per member (`show`, `download`); the blobs per member are bounded by `c06.LIST_LIMIT` 1000 and in practice 1 (about 360 rows per member, far below 40000 rows per blob). Rehearsal dispatches: cap 2; smoke dispatches: cap 1, each with an exhaustion action (R3.7). Tests: fixed.
+
+(b) Stricter than the parent. The approved revision 2 sets the readiness rule; R3.4.2 only stops a poll that could not run and adds a count. The range read is not stricter than `Phase.download_blob`: it keeps its length bounds and size check and drops only the ETag precondition, whose purpose the range over immutable bytes serves (S68).
+
+(c) Dependencies neither on `main` nor in the pull request: Azure Storage's range read of an append blob (S68 to S70, documentation) and the runner CLI's range options (R3.9, read from the run log). Neither is settled by the repository's source; both are stated in R3.9 with their evidence, and neither is an assumption about the deployed container, image or chart.
+
+(d) Routes, at `dc4cbb9bcf27b7f67f37eb8d448e2308b1b6030c`:
+- `.NET verification`, the Python suites: `.github/workflows/dotnet-verification.yml` line 408 runs `unittest discover -s infra/scripts/tests -p 'test_*.py'`, and `infra/scripts/tests/test_phase_bridge.py` (line 9) discovers the phase suite, so `test_k02_cpu_smoke.py` and `test_rehearsal.py` run there. It accepts the change when those tests pass. No `src/`, `*.csproj` or chart file changes, so the .NET tests, the build-file gate and the mutation qualification see no input change (`scripts/build-file-gate.py` reads build files; `c5_runtime.py` hashes `src/` inputs).
+- `Docs skip gate` (`scope-gate`): the pull request changes Python files, so it is not docs-only and the full check runs.
+- `Lifecycle verification` / `infra/scripts/lifecycle/check-offline.sh`: no workflow or list it pins changes.
+- The rehearsal gate: `phase.py` `require_rehearsal` and `REHEARSAL_GATED` already hold K02 (pull request 927); `scenario-rehearsal.yml` already offers K02. The `Rehearsal K02` run of R3.7 step 1 runs the new read through the emulator form of R3.4.3; without that form the emulator returns exit 97 and the rehearsal ends `rehearsal_command_unsupported` (docs/operations/rehearsal.md "The runner"), which is why the form is in scope.
+- The K02 CPU smoke workflow (`.github/workflows/k02-cpu-smoke.yml`): runs `phase.sh run-k02-cpu-smoke`, which loads `k02_cpu_smoke.py` from the dispatched commit; unchanged.
+- Later step: the K02 scenario plan, which reads the evidence (revision 2 section 12, and R3.12).
+
+(e) Inputs of each check this revision defines.
+- The read's length check: L comes from `show`, the blob's own properties, and is checked against `c06.RECORD_BLOB_MAXIMUM`, a module constant, and against 0. The size check compares the downloaded file with L. Taking L from the blob is the point of the read: the check judges whether the download returned the L bytes asked for, and any L within the bound selects the same rule. A wrong L can only shorten or lengthen the read to a row boundary that `parse_rows` then judges (F2, F4).
+- The readiness shape check: its keys are the constant `TRIAL_SHAPE`, not read from the data.
+- The emulator's range form: its rule is fixed in code; s and e come from the command, the size from the stored file, which is the thing read, not judged.
+
+(f) Repeat timeline. Revision 2 section 3B.3's bounds are unchanged. The new end rule only drops a last poll that `Phase.run` would refuse; the readiness cap, poll interval and every bound are the same, so `TRIAL_WORST_CASE_SECONDS` 4410 and `RUN_BUDGET_SECONDS` 16200 stand.
+
+## R3.11 Sources
+
+Read with WebFetch through a fetch subagent on 2026-12-16; its quotes were checked against the headings it named. No Context7 tool is available in this session.
+- S68: Azure Storage REST, [Understanding block blobs, append blobs, and page blobs](https://learn.microsoft.com/en-us/rest/api/storageservices/understanding-block-blobs--append-blobs--and-page-blobs), "About append blobs": "When you modify an append blob, blocks are added to the end of the blob only, via the Append Block operation. Updating or deleting of existing blocks is not supported."
+- S69: Azure Storage REST, [Append Block](https://learn.microsoft.com/en-us/rest/api/storageservices/append-block): "The `Append Block` operation commits a new block of data to the end of an existing append blob."; "Remarks": "The block of data is immediately available after the call succeeds on the server." [Get Blob Properties](https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob-properties), "Response headers": `Content-Length` "The size of the blob in bytes"; `ETag` "contains a value that you can use to perform operations conditionally". [Get Blob](https://learn.microsoft.com/en-us/rest/api/storageservices/get-blob), "Request headers": `x-ms-range` "Return the bytes of the blob only in the specified range"; a range read returns 206. The Get Blob page does not state whether offsets are inclusive; S70 does for the CLI.
+- S70: Azure CLI, [az storage blob download](https://learn.microsoft.com/en-us/cli/azure/storage/blob?view=azure-cli-latest#az-storage-blob-download), "Optional Parameters": `--start-range` and `--end-range`: "The start_range and end_range params are inclusive. Ex: start_range=0, end_range=511 will download first 512 bytes of blob."; "If end_range is given, start_range must be provided."; `--if-match` is optional ("Precondition Arguments").
+- Repository: the files of R3.2 at the base commit; `phase.py` `Phase.run` and `Phase.download_blob`; `BlobConsumerRecordStore.cs`; `c06_static_smoke.py` `Smoke.readiness_condition`; `consumer_repeat.py` lines 1503 to 1510; run 49884512136's records as R3.1 states.
+
+## R3.12 Deferred work
+
+Revision 2 section 12 stands. One item is added:
+- The same race in the scenario repeat's record poll. Evidence: `consumer_repeat.py` lines 1503 to 1510 read each record blob with `self.p.download_blob`, the `show` then `--if-match` read of R3.1, and K02 scenario members will append a resource row every 1000 ms (`scenarios/K02/scenario.yaml`). On the verdict path: yes. Why deferral is permitted: `consumer_repeat.py` is shared by every consumer scenario, and the K02 scenario plan already owns its K02 admission (revision 2 section 12); changing it here would widen this pull request into a shared module with no K02 scenario to exercise it. Responsible: the planning session of the K02 scenario plan, which must make the repeat's record poll read K02 record blobs without the race (for example with the read of R3.4.1) before any K02 scenario dispatch. Execution stage: that plan's pull requests, before its first dispatch. Prerequisites: this revision's smoke evidence. Completion evidence: that plan's requirement and test for the poll. Gate it blocks: the K02 scenario dispatch.
+
+## R3.13 Open questions for Hari
+
+8. The dispatches of R3.7: one or, if the first fails or `main` moves, two `scenario-rehearsal.yml` runs with `scenario` K02 (no Azure), then one `k02-cpu-smoke.yml` run with `confirm_cpu_smoke` `true` on the rehearsed commit holding pull request 4. The approval of revision 3 names them, so it needs Hari's thumbs-up (docs/agents/factory.md "Item lifecycle" step 3). Environment time about 1 hour (estimate, R3.7). Recommended: approve. Alternative: approve the pull request only and decide the dispatch after it merges, which adds one decision round.
+
+Questions 1 to 7 of revision 2 are answered by approval 7760241445 and stay answered.
+
+## R3.14 Stop rule, size estimate
+
+Stop rule. The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this revision: any file outside R3.2, any command line, key or rule pinned in R3.4, a test's literal values in R3.8, or any path R3.2 says must not change. It also stops when a fixture change is needed that R3.6's fixture rule does not cover.
+
+Size estimate, dated 2026-12-16, from the size of the affected methods and the existing tests, not measured: about 300 changed lines in 6 files (module about 50, its tests about 170, emulator about 15 and its tests about 40, docs about 25).
+
+## R3.15 The revision 2 record
+
+The text below is revision 2 as approved, unchanged except that its headings are one level lower and its reading list is removed. Its section 3D is replaced by R3.7. Its pull requests are merged: `k02-member` as [pull request 925](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/925), `k02-smoke-script` as [926](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/926), and `k02-smoke-workflow` as [927](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/927).
+
 
 This plan covers the smoke that K02 needs before its lower CPU limit can be chosen ([#911 decision 7680251244](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680251244) point 5). It is an ordered set of three pull requests: the subject's CPU-bound processing and cgroup records, a smoke module that runs a two-member group at four subject CPU limits under load, and the manual workflow that runs it. After they merge, one dispatch records, for each limit, how much CPU the subject used, how often it was throttled, what `Environment.ProcessorCount` and the thread pool reported, and whether the group lost partitions or raised errors.
 
@@ -18,7 +240,7 @@ No pull request of this plan dispatches anything, changes a verifier or an expec
 
 Base commit: `main` at `65e59575fc87c8c83e3ec4d741399610aea98218` (the merge of pull request 921, the last pull request of split entry 1), for both revisions. Every repository citation below is read at that commit unless another ref is named.
 
-## 1. Goal and authority
+### 1. Goal and authority
 
 Goal. After the three pull requests merge, a `Rehearsal K02` run passes on a `main` commit, and one dispatch of `.github/workflows/k02-cpu-smoke.yml` on that commit produces `k02-cpu-smoke.json` with four trials. In each trial a subject and a witness run as one consumer group with the K02 scenario's identity (scenario K02, configuration C0). The subject computes on the CPU for each message's processing time and has the trial's CPU limit; the witness keeps the chart's resources and waits as today. The load generator offers the `c01-consumer` load. Each member records its cgroup limits, `Environment.ProcessorCount` and thread pool sizes at start, and its cgroup's `cpu.stat` counters every second. The evidence answers three facts the K02 scenario plan needs:
 - the subject's CPU use and throttling at each candidate limit, from which that plan chooses C1 ([#911 decision 7680251244](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680251244) point 5);
@@ -50,7 +272,7 @@ Reading taken. The issue names "smoke" inside split entry 2 and decision 7680251
 
 Approval route. This plan names a run of a workflow whose job uses the `parchwell-scenarios` environment, so it is reserved to Hari (docs/agents/factory-control.md "Plan approval", reserved item 4), and its `## Approval` needs Hari's thumbs-up (docs/agents/factory.md "Item lifecycle" step 3). Pull requests 1 and 3 change protected paths (`*.csproj`; `.github/workflows/`), which Hari merges.
 
-## 1a. Plan template
+### 1a. Plan template
 
 ```
 Item: K02 CPU limits: CPU smoke (diagnostic, before the K02 scenario plan)
@@ -66,11 +288,11 @@ Enforced checks: (1) the loader's closed K02 entry (3A.2); (2) the chart schema 
 Expected outcome file: none; the smoke is not scientific (3B.7).
 ```
 
-## 2. Scope
+### 2. Scope
 
 Three pull requests, merged in this order: `k02-member` (2.1), `k02-smoke-script` (2.2) and `k02-smoke-workflow` (2.3). Each has its own files, contracts, requirements and tests, and each merges green on its own. Each is built only after the one before it has merged.
 
-### 2.1 Pull request 1: `k02-member`
+#### 2.1 Pull request 1: `k02-member`
 
 Files allowed to change:
 1. `scenarios/K02/scenario.yaml` (new; 3A.1 byte for byte).
@@ -83,7 +305,7 @@ Files allowed to change:
 8. `docs/operations/scenario-contract.md` "Consumer processing declarations" and `docs/operations/chart-contract.md` (3A.7).
 9. `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`, only by what `renew` writes under 3A.8.
 
-### 2.2 Pull request 2: `k02-smoke-script`
+#### 2.2 Pull request 2: `k02-smoke-script`
 
 Files allowed to change:
 1. `infra/scripts/phase/k02_cpu_smoke.py` (new; 3B.2 to 3B.6).
@@ -92,7 +314,7 @@ Files allowed to change:
 4. `infra/scripts/phase/tests/test_k02_cpu_smoke.py` (new), `test_rehearsal.py` (K02 cases), `test_phase.py` (the `CONSUMER_SCENARIOS` pin and the cases of 6.2).
 5. `docs/operations/k02-cpu-smoke.md` (new; 3B.8) and `docs/operations/rehearsal.md` (3B.6).
 
-### 2.3 Pull request 3: `k02-smoke-workflow`
+#### 2.3 Pull request 3: `k02-smoke-workflow`
 
 Files allowed to change:
 1. `.github/workflows/k02-cpu-smoke.yml` (new; 3C.1). Protected by `/.*/`, so Hari merges this pull request. Its only trigger is `workflow_dispatch` (AGENTS.md hard safety rule 8).
@@ -109,11 +331,11 @@ Paths that must not change in any of the three: `results/`, every `expected.yaml
 
 The module may import and call existing functions and classes of `phase.py`, `consumer_repeat.py` and `c06_static_smoke.py` without changing them, as `c14_fencing_smoke.py` does: for example `prepare_shared`, `render`, `run_mode`, `mode_job`, `blob_host`, `download_blob`, `ConsumerRepeats.storage_access`, `ConsumerRepeats.safety_stop`, `ConsumerRepeats.delete_check_job`, and the C06 module's `Smoke.read_record`, `Smoke.read_object`, `Smoke.readiness_condition`, `Smoke.running_pod`, `parse_time`, `stamp` and `clean`.
 
-## 3. External contracts
+### 3. External contracts
 
-### 3A. `k02-member`
+#### 3A. `k02-member`
 
-#### 3A.1 Exact content of `scenarios/K02/scenario.yaml`
+##### 3A.1 Exact content of `scenarios/K02/scenario.yaml`
 
 ```yaml
 schema_version: 1
@@ -164,7 +386,7 @@ Why these values:
 - The profile, window and deadline are C02's and C14's, so a K02 C0 repeat runs the same load as the C-series consumer items: 4 offered attempts per second for 150 s, processing delay 200 ms (`scenarios/profiles/c01-consumer.yaml` lines 20 and 22). Q5 asks whether K02 keeps this load.
 - `resource_interval_ms` 1000 is the interval ADR-022 Amendment 3 "Resource rows" leaves to the item plan. With a 360000 ms window it gives about 360 rows per member, far below the 40000 rows per record blob (`BlobConsumerRecordStore.cs`). Estimate from the configured values, 2026-12-15.
 
-#### 3A.2 Loader
+##### 3A.2 Loader
 
 `ConsumerProcessingDefinitionReader.cs`:
 - K02 is a new item kind, a CPU item, with its own flag beside the existing `is` flags, included in `declares`. Its window is `WindowMs` (360000) and its deadline 30000, as for C02.
@@ -173,7 +395,7 @@ Why these values:
 - `ConsumerProcessingDefinition` (`ScenarioContracts.cs`) gains two init properties: the set of configurations whose subject processes CPU-bound, and the resource interval per configuration. Their names and types are the implementer's; their doc comments cite ADR-022 Amendment 3 "CPU-bound processing" and "Resource rows". For every item other than K02 both are empty, so every existing definition is unchanged.
 - `EveryMemberSettings` stays false for K02: the witness keeps the baseline settings (ADR-022 Amendment 3 does not apply Amendment 2's "Group settings").
 
-#### 3A.3 Worker: admission, plan and CPU-bound processing
+##### 3A.3 Worker: admission, plan and CPU-bound processing
 
 - `ConsumerProcessingOptions.Validate` and the `GetPlan` guard of `ScenarioConsumerProcessingPlanSource.cs` admit `K02` with configuration `C0` or `C1`, as they admit C14. The overlap and zombie rules do not admit K02.
 - `RecordsConsumerErrors` is true for K02 (ADR-022 Amendment 3 applies Amendment 1, whose "Consumer errors" bullet records every `ConsumeException` and error-handler call).
@@ -182,7 +404,7 @@ Why these values:
 - `processing_started_utc` and `processing_ended_utc` keep their meaning: the times before and after the processing step. Under CPU-bound processing their difference is the elapsed time the subject took to consume the duration in CPU time, which grows when the subject is throttled (inference from S61 `cpu.stat` and S59).
 - The witness and every other scenario keep the `Task.Delay` path byte for byte.
 
-#### 3A.4 Worker: cgroup reads, registration fields and resource rows
+##### 3A.4 Worker: cgroup reads, registration fields and resource rows
 
 Reads. A reader in the `ConsumerProcessing` folder (feature slice rules: `tests/Parchwell.ArchitectureTests/CompiledArchitectureTests.cs`) reads these files of the member's own cgroup, at `/sys/fs/cgroup` (deployment assumption D1):
 - `cgroup.controllers`: only whether it exists. It "exists on all cgroups" of cgroup v2 (S61, `cgroup.controllers`).
@@ -212,42 +434,42 @@ Each row is appended through the worker's existing `Append`, under its lock, so 
 
 Resource rows and the six registration fields decide no validity (ADR-022 Amendment 3 "Resource rows"); nothing in this plan reads them but the smoke.
 
-#### 3A.5 Chart
+##### 3A.5 Chart
 
 - `_consumer.tpl` `parchwell.consumerScenarios` gains `K02` at its end (`C01 C02 C03 C04 C06 C07 C10 C14 C18 K02`), and the two `fail` messages that list the consumer scenarios name K02.
 - A new optional runtime value `consumer_cpu_limit_millicores`. WHEN it is set, THEN the member container's `resources` are: `requests.cpu` = `"<R>m"` with R = min(500, value), `limits.cpu` = `"<value>m"`, and `requests.memory` `1Gi` and `limits.memory` `4Gi` unchanged. WHEN it is not set, THEN `resources` are byte-equal to today's. The request is lowered with the limit so that it never exceeds it (S59: a request is copied from the limit when absent; that Kubernetes refuses a request above the limit is not stated in the pages read, so the plan avoids the case instead of relying on it).
 - `values.schema.json`: `K02` joins, after `C18`, each of its three scenario lists that name C14 for the consumer route: the top-level `scenario_id` enum, the nested `scenario_id` enum of the non-idle `else` branch, and the `enum` of the rule that requires `enrichment_image` and the consumer service accounts for consumer scenarios. No rule that names C14 by `const` changes. `runtime.consumer_cpu_limit_millicores` is an integer from 100 to 1500 inclusive; and one new rule admits it only when `scenario_id` is `K02` and `runtime.mode` is `consumer-subject`. A values file that sets it otherwise fails schema validation.
 - The storage-check Job's resources do not change.
 
-#### 3A.6 Load generator
+##### 3A.6 Load generator
 
 `LoadGenHostOptions.IsAcceptedPair` admits `K02` with phase C0 or C1 and the configuration of the same name, as it admits C14; its summary comment names K02. The load is the scenario's profile, `profiles/c01-consumer.yaml`.
 
-#### 3A.7 Documentation
+##### 3A.7 Documentation
 
 `docs/operations/scenario-contract.md` "Consumer processing declarations": K02 joins the item list and the loader's admission list; the field table gains the rows `| processing, K02, C0 and C1 | cpu_bound |` and `| resource_interval_ms, K02, C0 and C1 | 1000 |`; the replacements table gains `| K02 | none | none |`; one sentence after the table states that in K02 the subject's processing computes on the CPU for the profile's processing delay and every member writes resource rows, citing ADR-022 Amendment 3 and this plan. `docs/operations/chart-contract.md`: K02 joins the accepted consumer scenarios, and the runtime values table gains `consumer_cpu_limit_millicores` with the rule of 3A.5.
 
-#### 3A.8 Mutation runtime qualification
+##### 3A.8 Mutation runtime qualification
 
 `k02-member` changes `src/Parchwell.Scenarios/` (the loader and contracts), which the verifier's mutation qualification hashes as shared inputs (`c5-runtime-qualification.json` names `ConsumerProcessingDefinitionReader` and `ScenarioContracts`), and no mutation target. After the cold review clears the pull request, the implementer runs A3 at the head. WHEN it reports only shared inputs, THEN it runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "K02 member (issue 922, items/922/plan-k02-cpu-smoke.md): shared inputs only; no consumer target changes."` and commits what it writes, and A3 then reports `qualified`. WHEN A3 reports a target re-measurement, THEN the implementer stops (section 13). This is the route plan c02-run 3A.7 used.
 
-### 3B. `k02-smoke-script`
+#### 3B. `k02-smoke-script`
 
-#### 3B.1 phase.py
+##### 3B.1 phase.py
 
 - `SCENARIOS` gains `"K02": {"C0": "C0"}` after `C14`: one phase, the smoke's. `scenario()` then accepts `PARCHWELL_SCENARIO` `K02`, which the workflow's `smoke` and `stop` jobs set, so `prepare-stop`, `stop-cluster` and `report` run for the smoke as they do for every scenario (`phase.py` `scenario`, `prepare_stop` and `report`; check 7748572715 finding 1). `.github/workflows/scenario.yml` and `check-offline.sh` line 82 do not list K02, so no scientific K02 dispatch is possible. The K02 scenario plan adds C1.
 - `CONSUMER_SCENARIOS` gains `"K02"` at its end. With it, `allow_images` requires the enrichment digest and `Phase.values` passes the enrichment image for a K02 phase, as for every consumer scenario.
 - `Phase.values` and `Phase.render` gain one keyword parameter, `subject_cpu_limit_millicores`, default `None`, passed from `render` to `values`. WHEN it is not `None`, the phase's scenario is `K02` and the mode is `consumer-subject`, THEN `runtime["consumer_cpu_limit_millicores"]` is set to it. WHEN it is not `None` otherwise, THEN `values` raises `Failure("subject_cpu_limit_unsupported")`, which `render` raises on, as it does for a values failure in every mode but the stop and overlap verify modes (`Phase.render`). WHEN it is `None`, THEN `values` returns exactly what it returns today. No caller other than the smoke passes it.
 - The `smoke` table in `main` gains `"prepare-k02-cpu-smoke"`, `"run-k02-cpu-smoke"` and `"collect-k02-cpu-smoke"`, mapped to `("k02_cpu_smoke.py", "prepare")`, `("k02_cpu_smoke.py", "run")` and `("k02_cpu_smoke.py", "collect")`.
 
-#### 3B.2 Commands
+##### 3B.2 Commands
 
 `Smoke(phase, Failure)` in `k02_cpu_smoke.py` subclasses `c06_static_smoke.Smoke`, loaded by path as `c14_fencing_smoke.py` loads it.
 - `prepare` returns `self.p.prepare_shared("K02", "C0", "C0", "k02s", purpose="k02_cpu_smoke", run_kind="smoke")`.
 - `run` runs the storage access check and the four trials as `c14_fencing_smoke.Smoke.run` does (a failed storage check or a safety stop records every trial not run as `not_attempted` with reason `consumer_storage_access_not_ready` or `safety_stop`), saves each trial in the phase state under `k02_cpu_smoke`, and returns the exit status of 3B.5.
 - `collect` writes `<artifacts>/k02-cpu-smoke/k02-cpu-smoke.json` (3B.4) from the saved trials and returns 0, or prints `k02_cpu_smoke collect failed: <error type>` and returns 1, as the C14 module's `collect` does.
 
-#### 3B.3 Trial
+##### 3B.3 Trial
 
 Constants: `TRIALS = (1, 2, 3, 4)`; `LIMITS = {1: 1500, 2: 400, 3: 200, 4: 100}` (millicores; Q2); `READINESS_CAP_SECONDS = 300`; `POLL_INTERVAL_SECONDS = 5`; `MEMBER_END_CAP_SECONDS = 900`; `FINAL_READ_CAP_SECONDS = 300`; `TRIAL_WORST_CASE_SECONDS = 4410`; `RUN_BUDGET_SECONDS = 16200`; `ROW_LIMIT = 64`.
 
@@ -278,7 +500,7 @@ Whether the load falls inside both windows. The windows start before readiness. 
 
 What the load demands. With 4 offered attempts per second shared by two members over 32 partitions, the subject receives about 2 messages per second, and at 200 ms of CPU time each demands about 0.4 core (estimate, 2026-12-15, from the profile's configured values, assuming an even split of partitions and one message per attempt; not measured). Under that estimate, trial 1 (1500 m) is not short of CPU, trial 2 (400 m) is at its limit, and trials 3 and 4 are throttled. The smoke measures what the estimate assumes.
 
-#### 3B.4 Evidence file
+##### 3B.4 Evidence file
 
 `k02-cpu-smoke.json`, one JSON object, keys sorted, two-space indent, as the C14 module writes its file:
 - `dialect` `"k02_cpu_smoke"`, `schema_version` 1, `run_id`, `source_commit`, `scenario` `"K02"`, `configuration` `"C0"`;
@@ -303,11 +525,11 @@ A member object has exactly these keys:
 
 A row of an unknown kind is ignored. A `resource` or `processed` row without the fields above, or with a value of the wrong type, makes the read `row_invalid`, as the C06 module's `parse_rows` treats a malformed `partition_event` row. The module never writes a member's rows, logs or blob contents into the evidence beyond these keys.
 
-#### 3B.5 Exit status
+##### 3B.5 Exit status
 
 `run` returns 1 when any trial is not `observed`, else 0. Throttling, partition loss and consumer errors are findings, not failures.
 
-#### 3B.6 Rehearsal of the smoke
+##### 3B.6 Rehearsal of the smoke
 
 `rehearsal.py`:
 - `SUPPORTED` gains `"K02"`; the module docstring names it.
@@ -319,17 +541,17 @@ What a K02 rehearsal can and cannot show. The rehearsal runs each Job's first co
 
 `docs/operations/rehearsal.md`: "The runner" states that `K02` rehearses the CPU smoke as above, the lists of rehearsable scenarios gain K02 with that note, and "Limits" gains "A K02 rehearsal runs the CPU smoke without CPU limits; its resource rows and registration fields describe the runner host, not a pod."
 
-#### 3B.7 Not scientific
+##### 3B.7 Not scientific
 
 The smoke is a diagnostic. It writes nothing under `results/`, has no `expected.yaml`, and produces no archive, judge or candidate. Its telemetry in the persistent Application Insights carries `scenario_id` K02, with run IDs that start `k02s-`.
 
-#### 3B.8 Operations page
+##### 3B.8 Operations page
 
 `docs/operations/k02-cpu-smoke.md` states, citing this plan: the purpose; the trial steps and bounds of 3B.3; the evidence keys of 3B.4; the exit status; what the rehearsal shows (3B.6); that the smoke is not scientific (3B.7); and how a reader computes CPU use from it (the difference of `usage_usec` between `first` and `last`, divided by the microseconds between their `event_utc`, is the mean CPU in cores over the member's run), stated as the meaning of the counters (S61), not as a result.
 
-### 3C. `k02-smoke-workflow`
+#### 3C. `k02-smoke-workflow`
 
-#### 3C.1 Workflow
+##### 3C.1 Workflow
 
 File `.github/workflows/k02-cpu-smoke.yml`. It is `.github/workflows/c14-fencing-smoke.yml` at the base commit with exactly these changes:
 - `name: K02 CPU smoke`.
@@ -344,24 +566,24 @@ Everything else is byte for byte the C14 file's: the trigger (`workflow_dispatch
 
 The gate. `require-rehearsal` reads `PARCHWELL_SCENARIO` (`phase.py` `require_rehearsal`). With K02 in `REHEARSAL_GATED` it passes only when a `scenario-rehearsal.yml` run titled `Rehearsal K02` concluded `success` on the dispatched commit. On its failure nothing in the `smoke` job reaches Azure, as plan c14-fencing-smoke 3C.1 "The gate" sets out for the C14 file.
 
-#### 3C.2 Rehearsal workflow and gate list
+##### 3C.2 Rehearsal workflow and gate list
 
 `scenario-rehearsal.yml` gains the option `- K02` after `- C14`; its `run-name: Rehearsal ${{ inputs.scenario }}` then titles a K02 rehearsal `Rehearsal K02`. `REHEARSAL_GATED` gains `"K02"` (2.3 item 3). `scenario.yml` cannot select K02, so this changes no scenario dispatch.
 
-#### 3C.3 Documentation
+##### 3C.3 Documentation
 
 `docs/operations/k02-cpu-smoke.md` gains "Workflow": the file, its one input, the guard, the rehearsal gate step and what an operator must do (dispatch `scenario-rehearsal.yml` with K02 on `main` and wait for `success` before dispatching the smoke on the same commit), the shared concurrency group, the sweeper's `WORKFLOWS` entry, and that only a merged workflow on `main` is dispatched, under an approved plan that names the run or a `## Decision` with Hari's thumbs-up (AGENTS.md hard safety rule 8). `docs/operations/rehearsal.md` "The workflow" option list gains K02, and "The gate" gains one paragraph stating that the K02 CPU smoke workflow runs the gate as a step of its `smoke` job with `PARCHWELL_SCENARIO` `K02`.
 
-### 3D. The dispatch
+#### 3D. The dispatch
 
 After `k02-smoke-workflow` merges, and only once a `## Approval` of this plan with Hari's thumbs-up exists (Q3):
 1. The control session of #922 dispatches `scenario-rehearsal.yml` on `main` with `scenario` `K02`. Cap: 2 dispatches on one commit; a second only after a failure whose cause a merged pull request has fixed. It uses no Azure resource (docs/operations/rehearsal.md).
 2. Once that rehearsal concluded `success`, it dispatches `k02-cpu-smoke.yml` on `main` at the same commit with `confirm_cpu_smoke` true, once, and records the dispatch in a `## Control action` comment with the run link (AGENTS.md hard safety rule 8). Cap: 1 dispatch. Exhaustion action: a failed or incomplete run gets no second dispatch; the control session hands off to Hari with the run link and the evidence file, if any (AGENTS.md GOVERNANCE "Handoffs").
 3. The evidence artifact is downloaded before it expires and its path recorded in the handoff that starts the K02 scenario plan (section 12).
 
-## 4. Requirements
+### 4. Requirements
 
-### 4A. `k02-member`
+#### 4A. `k02-member`
 
 - R1-1. WHEN the loader reads `scenarios/K02/scenario.yaml` of 3A.1, THEN it returns a definition whose CPU-bound set is {C0, C1}, whose resource interval is 1000 for C0 and C1, with window 360000 and deadline 30000, and `EveryMemberSettings` false.
 - R1-2. WHEN a K02 configuration's entry lacks a key, has an extra key, or holds a value of the wrong type, THEN the loader fails with `consumer_processing_shape`; WHEN `processing` is another string or `resource_interval_ms` another integer, THEN `consumer_processing_literal`; WHEN a configuration is missing, THEN `consumer_processing_configurations`; WHEN a K02 configuration declares a Kafka override, THEN the existing fixed-overrides check fails it.
@@ -379,7 +601,7 @@ After `k02-smoke-workflow` merges, and only once a `## Approval` of this plan wi
 - R1-14. The enrichment and load generator images publish `scenarios/K02/scenario.yaml`.
 - R1-15. WHEN the chart is rendered for scenario K02, configuration C0, in modes `consumer-storage-check`, `consumer-subject` (with and without the limit), `consumer-witness` and `loadgen`, THEN `helm template` succeeds.
 
-### 4B. `k02-smoke-script`
+#### 4B. `k02-smoke-script`
 
 - R2-1. WHEN `values` gets `subject_cpu_limit_millicores` for a K02 phase and mode `consumer-subject`, THEN the runtime holds `consumer_cpu_limit_millicores` with that value; for any other scenario or mode, `values` and `render` raise `Failure("subject_cpu_limit_unsupported")`; WHEN it is `None`, THEN the values are those of today.
 - R2-2. WHEN `run` executes, THEN it runs trials 1 to 4 in order with limits 1500, 400, 200 and 100, each as 3B.3 sets, and saves each trial before the next starts.
@@ -393,13 +615,13 @@ After `k02-smoke-workflow` merges, and only once a `## Approval` of this plan wi
 - R2-10. WHEN `PARCHWELL_SCENARIO` is `K02`, THEN `scenario()` returns `K02`, and `prepare-stop` and `report` run as for C14.
 - R2-11. WHEN the elapsed time of `run` plus 4410 s exceeds 16200 s before a trial, THEN that trial and every later one are `not_attempted` with reason `run_budget_exhausted` and none of their Jobs is applied.
 
-### 4C. `k02-smoke-workflow`
+#### 4C. `k02-smoke-workflow`
 
 - R3-1. The workflow is the C14 file with exactly the changes of 3C.1.
 - R3-2. WHEN the gate step finds no successful `Rehearsal K02` of the dispatched commit, THEN no step of the `smoke` job reaches Azure.
 - R3-3. `REHEARSAL_GATED`, the rehearsal options, `WORKFLOWS`, the `check-offline.sh` lists and the storage-readiness map hold K02 or `k02-cpu-smoke.yml` as 2.3 sets, and nothing else changes in them.
 
-## 5. Invariants and safety rules
+### 5. Invariants and safety rules
 
 - No pull request dispatches a workflow, applies or destroys infrastructure, or holds Azure credentials (AGENTS.md hard safety rules 2 and 3).
 - The new workflow triggers only on `workflow_dispatch` and runs under the `parchwell-scenarios` environment and the `parchwell-ephemeral` concurrency group, as the C14 smoke workflow does, so at most one ephemeral environment exists (hard safety rules 5, 8 and 9).
@@ -409,11 +631,11 @@ After `k02-smoke-workflow` merges, and only once a `## Approval` of this plan wi
 - No expected outcome, verdict or file under `results/` changes (AGENTS.md "Verdict integrity").
 - Standing fixture rule. When an existing test's fixture is rejected by a check this plan adds or tightens (the loader's K02 entry, the chart schema rule, the `values` refusal), the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. A test that pins a list this plan extends (a scenario list, `CONSUMER_SCENARIOS`, `WORKFLOWS`, the rehearsal options) gains K02 or `k02-cpu-smoke.yml` at the place this plan gives, and nothing else. The pull request's implementation notes list each such change with the check or list that forces it; the cold review and Codex review check each listed change ([#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2).
 
-## 6. Test map
+### 6. Test map
 
 Literal values are the plan's; test names and file placement within the allowed files are the implementer's.
 
-### 6.1 `k02-member`
+#### 6.1 `k02-member`
 
 - M1 (R1-1). Load `scenarios/K02/scenario.yaml`: CPU-bound set {C0, C1}; intervals {C0: 1000, C1: 1000}; window 360000; deadline 30000; `EveryMemberSettings` false.
 - M2 (R1-2). In a copy of the file: drop `resource_interval_ms` from C1 -> `consumer_processing_shape`; add `zombie: true` to C0 -> `consumer_processing_shape`; `resource_interval_ms: "1000"` -> `consumer_processing_shape`; `processing: wait` -> `consumer_processing_literal`; `resource_interval_ms: 999` and `1001` -> `consumer_processing_literal`; remove C1 from `consumer_processing.configurations` -> `consumer_processing_configurations`; add `EnrichmentConsumer: {session.timeout.ms: 45000}` to C1 -> the existing fixed-overrides failure.
@@ -432,7 +654,7 @@ Literal values are the plan's; test names and file placement within the allowed 
 - M16 (R1-15). `test_consumer_chart.py`: one render each of the five K02 C0 mode cases of R1-15 succeeds, and the rendered Job's `metadata.name` ends with the mode's suffix; scenario K02 with configuration C1 and mode `loadgen` also renders (the schema's `oneOf` admits C1).
 - M15 (R1-14). Packaging test `InlineData("K02")` for the enrichment project; the load generator project holds the same `Content` form.
 
-### 6.2 `k02-smoke-script`
+#### 6.2 `k02-smoke-script`
 
 Tests with a fake phase and fake clock, as `test_c14_fencing_smoke.py` builds them.
 - S1 (R2-1). `values` with 400 for K02 `consumer-subject` -> `runtime["consumer_cpu_limit_millicores"] == 400`; with 400 for `consumer-witness` -> `Failure("subject_cpu_limit_unsupported")` from `render`; for scenario C02 -> the same failure; with None -> the same dictionary as before the change for a C02 subject and a K02 witness.
@@ -447,19 +669,19 @@ Tests with a fake phase and fake clock, as `test_c14_fencing_smoke.py` builds th
 - S10 (R2-10). `scenario()` with `PARCHWELL_SCENARIO` `K02` returns `K02`; `prepare_stop` with that environment does not raise `unsupported scenario`; `report`'s first line names `K02`.
 - S11 (R2-11). A fake clock that reports 13000 s elapsed before trial 2 -> trials 2 to 4 `run_budget_exhausted`, no render after trial 1; 11790 s -> trial 2 runs (11790 + 4410 = 16200, not exceeding).
 
-### 6.3 `k02-smoke-workflow`
+#### 6.3 `k02-smoke-workflow`
 
 - W1 (R3-1). `test_k02_cpu_smoke_workflow.py`: the workflow file differs from `c14-fencing-smoke.yml` at the base commit only in the lines 3C.1 names (compared as parsed YAML with those keys masked, and the trigger is exactly `workflow_dispatch`).
 - W2 (R3-2). `test_phase.py`: `require_rehearsal` with `PARCHWELL_SCENARIO` `K02` and no successful run -> exit 1; with a run titled `Rehearsal K02` at the commit, conclusion `success` -> exit 0.
 - W3 (R3-3). The list assertions of 2.3 item 6.
 
-## 7. Deployment assumptions
+### 7. Deployment assumptions
 
 - D1. The member container's own cgroup is mounted at `/sys/fs/cgroup`, as cgroup v2 with a private cgroup namespace, on the `workload` pool. Evidence: the B10 abrupt trial run [43322351104](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/43322351104) (2026-11-12), artifact `b10-abrupt-diagnostic-43322351104-1`, `termination.json` of pod `b10d-43322351104-1-c1-r1-loadgen-restart-rmhdj` on node `aks-loadgen-12846443-vmss000016`: `"cgroup_path":"/sys/fs/cgroup"` with an `oom_kill` read from `memory.events.local`, a cgroup v2 file. That is the `loadgen` pool, not `workload`, one month before this plan; the cluster's node image is not pinned in `infra/cluster/aks.tf` (no `os_sku` or `kubelet_config`). How the evidence was taken: read by the B10 parent at its process start, before it produced, so idle and with no Kafka connection involved; a fresh cgroup, not a connection property. Not covered by any test. Live facts reads: section 10 (c). If it does not hold, the smoke records `cgroup_v2` false or null files, which is itself the answer the issue asks for; no trial fails on it. Q4 asks Hari to accept it by name.
 - D2. `Environment.CpuUsage.TotalTime` advances with the process's CPU time inside a container, including under CFS throttling. Source: S66 ("time the process has spent utilizing the CPU"), read from the documentation, not observed on our nodes. How the evidence was taken: no run of this repository has read it; the smoke itself, under load and on fresh connections, shows it through `processing.duration_microseconds_*` against the `cpu.stat` deltas. Process-wide, so the librdkafka threads' CPU during a spin shortens the spin's own CPU slightly (inference). Not covered by any test on a node. Q7 asks Hari to accept it by name.
 - D3. The worker's process is the only CPU consumer in the member container's cgroup, so `cpu.stat` of `/sys/fs/cgroup` describes it. `shareProcessNamespace: true` is set (`_consumer.tpl`), but the pod's other process is the pause container, in its own container cgroup (inference from Kubernetes' per-container limits, S59; no source read states the cgroup layout). How the evidence was taken: none; no record of this repository shows the processes of a member's cgroup. Not covered by any test. Q7 asks Hari to accept it by name.
 
-## 8. Acceptance commands
+### 8. Acceptance commands
 
 - A1 (each pull request). `./scripts/verify-dotnet.sh --tier fast` on `k02-member` (partial run; the architecture tests included through a run with no `--project`), and `python3 -m unittest discover -s infra/scripts/phase/tests -p 'test_*.py'` and `python3 -m unittest discover -s infra/scripts/tests -p 'test_*.py'` on all three. Evidence: exit 0 and the test counts in the PR's implementation notes.
 - A2 (`k02-member`). `bash charts/parchwell/tests/check.sh` (it runs `test_consumer_chart.py`; `check-offline.sh` line 205 runs it in CI). Evidence: exit 0.
@@ -468,7 +690,7 @@ Tests with a fake phase and fake clock, as `test_c14_fencing_smoke.py` builds th
 - A5 (every pull request). `npm run check:docs` (docs/agents/pull-requests.md rule 8).
 - A6 (after merge, 3D). The `Rehearsal K02` run concluded `success`, then the smoke run concluded with its evidence artifact uploaded. Evidence: the two run links in the control action.
 
-## 9. Sources
+### 9. Sources
 
 Read with WebFetch (through a fetch subagent whose quotes were checked against the pages' headings) and, for the kernel file, `curl` of the raw file at the pinned commit, on 2026-12-15. No Context7 tool is available in this session.
 - S59 (blueprint): Kubernetes, Resource Management for Pods and Containers: "`cpu` limits are enforced by CPU throttling"; "1 CPU unit is equivalent to 1 physical CPU core, or 1 virtual core"; "If you specify a limit for a resource, but do not specify any request ... Kubernetes copies the limit you specified and uses it as the requested value". The page does not state that a request above the limit is refused (3A.5).
@@ -478,7 +700,7 @@ Read with WebFetch (through a fetch subagent whose quotes were checked against t
 - S67 (new, as S66): .NET API, [ThreadPool.GetMinThreads](https://learn.microsoft.com/en-us/dotnet/api/system.threading.threadpool.getminthreads) ("By default, the minimum number of threads is set to the number of processors on a system") and [ThreadPool.GetMaxThreads](https://learn.microsoft.com/en-us/dotnet/api/system.threading.threadpool.getmaxthreads) (`workerThreads`: "The maximum number of worker threads in the thread pool"). Read 2026-12-15.
 - Repository: docs/adr/ADR-022.md Amendment 3; the files of section 2 at the base commit; plan c14-fencing-smoke r4 (branch `claude/846-plan`); commit `65fdd9b7`.
 
-## 10. Plan-check answers
+### 10. Plan-check answers
 
 (a) Effort that scales with a number unknown at planning time. The smoke has 4 trials, fixed, and a run budget of 16200 s that skips a trial which might not fit (3B.3). Rows per member are bounded by the window (about 360 resource rows; processed rows bounded by the load, 600 attempts in total per trial at 4 per second for 150 s, computed by script); the evidence keeps counts and two rows, and lists are cut to 64. Rehearsal dispatches: cap 2; smoke dispatch: cap 1 (3D). Mutation: shared inputs only, renewed once (3A.8); a target re-measurement is a stop.
 
@@ -499,7 +721,7 @@ Read with WebFetch (through a fetch subagent whose quotes were checked against t
 - `values` refusal (3B.1): reads the phase's scenario from `phase.json` and the mode from its argument, independent of the limit it judges.
 - The smoke's evidence shapes (3B.4) judge nothing; they cut and enumerate.
 
-## 11. Open questions for Hari
+### 11. Open questions for Hari
 
 1. CPU-bound processing: what "for the profile's processing delay" (ADR-022 Amendment 3) measures. Recommended: CPU time, as 3A.3 pins: the subject computes until the process has used 200 ms of CPU per message, so a throttled subject takes longer per message and its backlog grows, as a real CPU-bound consumer would (inference). Alternative: elapsed time: the subject spins for 200 ms of wall-clock time whatever CPU it gets, so throttling never slows its processing and only the client's own threads feel the limit. The choice changes 3A.3, R1-5, M5 and M6.
 2. Candidate limits and trials: recommended four trials, one each at 1500 m (the chart's limit, C0), 400 m, 200 m and 100 m, in that order. Basis: the estimate of 3B.3 (about 0.4 core of demand; not measured). Alternative: other limits, or two trials per limit (each added trial adds about 10 minutes, estimate).
@@ -509,16 +731,16 @@ Read with WebFetch (through a fetch subagent whose quotes were checked against t
 6. Two plans or one: recommended as this plan does: the smoke plan now, the K02 scenario plan (C1, verifier, workflow, scenario rehearsal, expected outcome) after the smoke. Alternative: one plan for both, approved once, with C1 chosen after the smoke by a rule written now; that rule and the expected outcome would be fixed before any K02 data exists.
 7. Accept deployment assumptions D2 and D3 by name (section 7): that `Environment.CpuUsage` counts the process's CPU time under throttling, and that the worker is the only CPU consumer in its container's cgroup. Recommended: accept both; neither can be shown before the smoke, and the smoke's own numbers show a violation of either (processing durations that do not grow with `throttled_usec`, or CPU use well above the processed rows' demand).
 
-## 12. Deferred work
+### 12. Deferred work
 
 - The K02 scenario plan. Evidence: decision 7680251244 point 5 (C1 from a smoke); the issue body's split entry. On the verdict path: yes. Why deferral is permitted: C1, the verifier's evidence keys and the expected outcome depend on the smoke's facts (section 1, "Reading taken"); writing them before is the preventable rework this plan avoids, not preparation that could be done earlier. Responsible: a new `plan-pr` session on #922, started by the control session once the smoke evidence exists. Execution stage: after the smoke dispatch of 3D. Prerequisites: the three pull requests merged and the smoke artifact downloaded. Its scope, from ADR-022 Amendment 3 and this plan: the subject CPU limit per configuration in `scenarios/K02/scenario.yaml` and the loader; `phase.py` passing it from the scenario; `SCENARIOS`, `scenario.yml`, `check-offline.sh`, `consumer_repeat.py`, `archive.py` and `archive_pack.py` admission; the verifier (admission, limits fidelity against `cpu_max`, eviction, resource and heartbeat evidence keys, with the mutation route); the scenario rehearsal replacing the smoke rehearsal of 3B.6; the expected outcome. Completion evidence: that plan's approval. Gate it blocks: the K02 dispatch and verdict.
 - Heartbeat-related statistics (the K02 note's "heartbeat-related statistics"). Not collected by the smoke; the K02 scenario plan decides how the run records them. On the verdict path: yes; deferral permitted because the smoke chooses only C1. Same responsible session and gate as above.
 
-## 13. Stop rule
+### 13. Stop rule
 
 The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan: any file outside section 2, any key, value, literal, error code, order or bound pinned in section 3, a test's literal values in section 6, or a protected path beyond those named. It also stops when A3 reports a target re-measurement (3A.8), and when a fixture change is needed that the standing fixture rule (section 5) does not cover.
 
-## 14. Size estimate
+### 14. Size estimate
 
 Estimates, dated 2026-12-15, from the C02 and C14 smoke pull requests' scope, not measured:
 - `k02-member`: about 900 changed lines in about 30 files (worker and reader about 300, loader about 80, chart about 40, tests about 450, docs about 30).
@@ -528,94 +750,39 @@ Estimates, dated 2026-12-15, from the C02 and C14 smoke pull requests' scope, no
 ## Reading list
 
 ```reading-list
-base 65e59575fc87c8c83e3ec4d741399610aea98218
-change scenarios/K02/scenario.yaml
-change src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs
-change src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs
-change src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingOptions.cs
-change src/Parchwell.Enrichment/ConsumerProcessing/ScenarioConsumerProcessingPlanSource.cs
-change src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingPlan.cs
-change src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs
-change src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs
-change src/Parchwell.Enrichment/Parchwell.Enrichment.csproj
-change src/Parchwell.LoadGen/Parchwell.LoadGen.csproj
-change src/Parchwell.LoadGen/Run/Input/LoadGenHostOptions.cs
-change charts/parchwell/templates/_consumer.tpl
-change charts/parchwell/values.schema.json
-change charts/parchwell/tests/test_consumer_chart.py
-change tests/Parchwell.ArchitectureTests/DeploymentContracts/EnrichmentScenarioPackagingTests.cs
-change tests/Parchwell.ArchitectureTests/DeploymentContracts/ChartContractTests.cs
-change tests/Parchwell.LoadGen.Tests/Host/C03AdmissionTests.cs
-change tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ConsumerRecordCodecTests.cs
-change tests/Parchwell.Enrichment.Tests/ConsumerProcessing/ConsumerRecordCodecStopTests.cs
-change tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json
-change docs/operations/scenario-contract.md
-change docs/operations/chart-contract.md
+base dc4cbb9bcf27b7f67f37eb8d448e2308b1b6030c
 change infra/scripts/phase/k02_cpu_smoke.py
-change infra/scripts/phase/phase.py
 change infra/scripts/phase/rehearsal.py
 change infra/scripts/phase/tests/test_k02_cpu_smoke.py
 change infra/scripts/phase/tests/test_rehearsal.py
-change infra/scripts/phase/tests/test_phase.py
-change infra/scripts/phase/tests/test_storage_readiness_workflow.py
-change infra/scripts/phase/tests/test_workflow.py
 change docs/operations/k02-cpu-smoke.md
 change docs/operations/rehearsal.md
-change .github/workflows/k02-cpu-smoke.yml
-change .github/workflows/scenario-rehearsal.yml
-change infra/scripts/lifecycle/dispatch-state.py
-change infra/scripts/lifecycle/check-offline.sh
-change infra/scripts/tests/test_dispatch_state.py
-change infra/scripts/tests/test_k02_cpu_smoke_workflow.py
-section docs/adr/ADR-022.md lines 148-181
-section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 12-110
-section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 240-265
-section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 325-372
-section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerRecordCodec.cs lines 1-35
-section src/Parchwell.Enrichment/ConsumerProcessing/ScenarioConsumerProcessingPlanSource.cs lines 1-68
-section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingOptions.cs lines 20-45
-section src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs lines 30-195
-section src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs lines 160-200
-section src/Parchwell.Scenarios/Loading/DefinitionReader.cs lines 30-36
-section src/Parchwell.Scenarios/Resolution/ScenarioResolver.cs lines 108-112
-section src/Parchwell.LoadGen/Run/Input/LoadGenHostOptions.cs lines 58-67
-section src/Parchwell.LoadGen/Run/Abrupt/B10AbruptCgroup.cs lines 1-60
-section tests/Parchwell.ArchitectureTests/CompiledArchitectureTests.cs lines 55-80
-section tests/Parchwell.ArchitectureTests/ProjectModel.cs lines 50-66
-section charts/parchwell/templates/_consumer.tpl lines 1-80
-section charts/parchwell/tests/check.sh lines 1-16
-section infra/scripts/phase/phase.py symbol Phase.values
-section infra/scripts/phase/phase.py symbol Phase.render
-section infra/scripts/phase/phase.py symbol Phase.run_mode
-section infra/scripts/phase/phase.py symbol require_rehearsal
-section infra/scripts/phase/consumer_repeat.py symbol ConsumerRepeats.delete_check_job
-section infra/scripts/lifecycle/lifecycle.sh lines 285-330
+section infra/scripts/phase/k02_cpu_smoke.py symbol Smoke.read_record
+section infra/scripts/phase/k02_cpu_smoke.py symbol Smoke.await_readiness
+section infra/scripts/phase/k02_cpu_smoke.py symbol Smoke.read_object
+section infra/scripts/phase/k02_cpu_smoke.py symbol Smoke.final_read
+section infra/scripts/phase/k02_cpu_smoke.py lines 1-92
+section infra/scripts/phase/rehearsal.py symbol Emulator.blob
+section infra/scripts/phase/rehearsal.py lines 250-260
+section infra/scripts/phase/phase.py symbol Phase.run
+section infra/scripts/phase/phase.py symbol Phase.download_blob
+section infra/scripts/phase/phase.py lines 70-75
 section infra/scripts/phase/c06_static_smoke.py symbol Smoke.readiness_condition
-section infra/scripts/phase/c06_static_smoke.py symbol Smoke.read_record
-section infra/scripts/phase/c06_static_smoke.py symbol parse_rows
-section infra/scripts/phase/c14_fencing_smoke.py symbol Smoke
-section .github/workflows/c14-fencing-smoke.yml lines 1-80
-section .github/workflows/dotnet-verification.yml lines 215-233
-section infra/scripts/lifecycle/dispatch-state.py lines 19-19
-section docs/operations/rehearsal.md heading Limits
-section docs/operations/scenario-contract.md heading Consumer processing declarations
-section scenarios/profiles/c01-consumer.yaml lines 1-22
-section infra/cluster/aks.tf lines 34-60
-section docs/blueprint.md heading 12. Scope cuts
-section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol renew
-section infra/scripts/phase/phase.sh lines 1-5
-section .github/workflows/scenario.yml lines 1-30
+section infra/scripts/phase/c06_static_smoke.py lines 40-70
+section infra/scripts/phase/consumer_repeat.py lines 1490-1515
 section src/Parchwell.Enrichment/ConsumerProcessing/BlobConsumerRecordStore.cs lines 1-70
-section src/Parchwell.Kafka/Configuration/FrozenInventory.cs lines 16-30
-section infra/scripts/tests/test_c14_fencing_smoke_workflow.py lines 1-40
-section infra/scripts/phase/tests/test_c14_fencing_smoke.py lines 1-60
-section src/Parchwell.Enrichment/Program.cs lines 1-60
-section infra/scripts/phase/phase.py symbol scenario
-section infra/scripts/phase/phase.py symbol Phase.prepare_stop
-section infra/scripts/phase/consumer_repeat.py lines 44-62
-section infra/scripts/phase/consumer_repeat.py lines 104-113
-section charts/parchwell/values.yaml lines 95-106
-section charts/parchwell/values.schema.json lines 1-40
-section charts/parchwell/values.schema.json lines 1186-1215
-section charts/parchwell/values.schema.json lines 1270-1290
+section scenarios/K02/scenario.yaml lines 1-41
+section infra/scripts/phase/tests/test_k02_cpu_smoke.py lines 123-195
+section infra/scripts/phase/tests/test_k02_cpu_smoke.py lines 439-448
+section infra/scripts/phase/tests/test_k02_cpu_smoke.py lines 520-535
+section infra/scripts/phase/tests/test_consumer_repeat.py lines 70-92
+section infra/scripts/tests/test_phase_bridge.py lines 1-9
+section .github/workflows/dotnet-verification.yml lines 404-410
+section docs/operations/k02-cpu-smoke.md heading K02 CPU smoke
+section docs/operations/k02-cpu-smoke.md heading Trials and bounds
+section docs/operations/k02-cpu-smoke.md heading Evidence file
+section docs/operations/rehearsal.md heading The runner
+section docs/agents/factory-control.md heading Plan approval
+section docs/agents/factory.md heading Item lifecycle
+section docs/agents/factory.md heading Act or ask
 ```
