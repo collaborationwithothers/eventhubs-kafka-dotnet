@@ -3442,7 +3442,7 @@ def active_additive_bridge(head):
         if getattr(workflow, '__file__', None) and data == Path(workflow.__file__).read_bytes():
             targets = workflow.TARGETS
         else:
-            targets = runner_literals(data)[0]['TARGETS']
+            targets = runner_literals(data, c07=c07_runner_pinned(data) or c14_runner_pinned(data))[0]['TARGETS']
     except BRIDGE_ERRORS:
         return None
     return next((entry for entry in reversed(ADDITIVE_TARGET_BRIDGES) if all(k in targets for k in entry[1])), None)
