@@ -36,10 +36,10 @@ The migration splits into two ordered pull requests (docs/agents/factory.md "Ite
 Scope of PR 1:
 
 - Modify **only** `.github/workflows/verifier-c5-coverage-trial.yml` (`workflow_dispatch`-only, outside `c5_runtime.py`'s `input_maps` and `scripts/mutation-gate-inputs.py`'s checked files) so that once merged to `main`, one authorized dispatch measures a branch commit `source_sha` (required 40-char lowercase commit SHA verified on a branch of this repository, matching `.github/workflows/verifier-c5-sizing.yml:47-52`) carrying the proposed PR 2 source/layout changes (`S_MEAS` pre-PR2 branch commit).
-- Restores `dotnet-stryker` `5.2.0` via `dotnet tool restore` from `source_sha` and executes `c5_workflow.py run-shard` across all **72** matrix jobs (**71** `suite: fast` shards defined in Section 4 plus **1** `suite: full` probe job `phase-full-probe` on shard `phase` / `Judge/PhaseJudge.cs`).
-- Retains `receipt.json`, `projection.json`, `stryker/reports/mutation-report.json`, `trial-summary.json`, `command.log`, and `timing.json` per job with 90-day artifact retention so PR 2's layout script can bind every shard in `c5-runtime-qualification.json` to `S_MEAS` with verified artifact SHA-256 digests.
+- Restores `dotnet-stryker` `5.2.0` via `dotnet tool restore` from `source_sha` and executes `c5_runtime.py local-shard --shard "$SHARD" --output-dir "$OUT_DIR" --timeout 16200 --suite "$SUITE"` (into a nonexistent `$RUNNER_TEMP` directory outside the git worktree, matching `.github/workflows/verifier-c5-sizing.yml:122-125`) across all **72** matrix jobs (**71** `suite: fast` shards defined in Section 4 plus **1** `suite: full` probe job `phase-full-probe` on shard `phase` / `Judge/PhaseJudge.cs`).
+- Retains `local-shard-receipt.json`, `projection.json`, `stryker/reports/mutation-report.json` (and `isolated/*/stryker/reports/mutation-report.json` where present), `trial-summary.json`, `launcher.log`, `command.log`, and `timing.json` per job with 90-day artifact retention so PR 2's layout script can bind every shard in `c5-runtime-qualification.json` to `S_MEAS` with verified artifact SHA-256 digests.
 
-Estimated size for PR 1 (estimate as of 2026-12-16, based on replacing 4 matrix entries in `verifier-c5-coverage-trial.yml` with the 72-row matrix and calling `c5_workflow.py run-shard`): 1 file changed (`.github/workflows/verifier-c5-coverage-trial.yml`), ~+220 / -140 lines.
+Estimated size for PR 1 (estimate as of 2026-12-16, based on replacing 4 matrix entries in `verifier-c5-coverage-trial.yml` with the 72-row matrix and calling `c5_runtime.py local-shard`): 1 file changed (`.github/workflows/verifier-c5-coverage-trial.yml`), ~+220 / -140 lines.
 
 ### PR 2: `c5-pertest-single-workflow` (production migration and companion retirement)
 
@@ -204,7 +204,7 @@ Before opening/pushing PR 1 and PR 2:
 ## 12. Open questions for Hari
 
 1. WHEN `TestChildStartInfo()` and `ProbeGateWatchdogChildTests` move into `tests/Parchwell.Verifier.Tests/Component/MutationExcluded/ProbeGateHostTests.cs` and `ProbeGate/ProbeGateHostTests.cs` is added to `Compile Remove` under `ParchwellVerifierMutationOnly` in `Parchwell.Verifier.Tests.csproj:21` THEN `./scripts/verify-dotnet.sh --project Parchwell.Verifier.Tests` passes all three build/test modes (normal build, `mutation_only_build`/`mutation_only_test`, and `full_suite_build`/`full_suite_test`), and `ProbeGateHostTests` (lines 1-452) no longer compiles in `suite: fast` mutation runs.
-2. WHEN PR 1 merges and `.github/workflows/verifier-c5-coverage-trial.yml` executes 1 dispatched run on `main` pointing `inputs.source_sha` at the pre-PR2 branch commit (`S_MEAS`) THEN all `72` matrix jobs (`71` `suite: fast` shards + `1` `suite: full` probe `phase-full-probe`) complete and retain `receipt.json`, `projection.json`, `stryker/reports/mutation-report.json`, `trial-summary.json`, `command.log`, and `timing.json`.
+2. WHEN PR 1 merges and `.github/workflows/verifier-c5-coverage-trial.yml` executes 1 dispatched run on `main` pointing `inputs.source_sha` at the pre-PR2 branch commit (`S_MEAS`) THEN all `72` matrix jobs (`71` `suite: fast` shards + `1` `suite: full` probe `phase-full-probe`) run `c5_runtime.py local-shard --shard "$SHARD" --output-dir "$OUT_DIR" --timeout 16200 --suite "$SUITE"` into a nonexistent `$RUNNER_TEMP` directory, complete with status `completed_unverified`, and retain `local-shard-receipt.json`, `projection.json`, `stryker/reports/mutation-report.json` (or `isolated/*/stryker/reports/mutation-report.json`), `trial-summary.json`, `launcher.log`, `command.log`, and `timing.json`.
 3. WHEN `c5_workflow.py` executes a shard under `perTest` THEN `BASE_CONFIG["stryker-config"]["coverage-analysis"]` is `"perTest"` AND `isolated_config()` explicitly sets `"coverage-analysis"` to `"off"` for every single-mutant static isolation child process.
 4. WHEN `c5_workflow.py` aggregates shard outputs THEN any timed-out job, Stryker exit outside `(0, 2)`, or incomplete receipt sets `measurement_complete: false` and `break_passed: false` (fail closed).
 5. WHEN `.github/workflows/verifier-c5-mutation.yml` runs `aggregate` THEN `c5_campaign.py prepare` validates the single `coordinator` run on `main` at `$GITHUB_SHA` against `workflow_matrix` (`<= 256` jobs, equal to `c5_workflow.SHARDS`), writes `campaign.json`, and requires no companion inputs or companion artifacts.
@@ -256,7 +256,7 @@ Per `docs/agents/factory.md` ("Deferred work in plans"):
    - Verdict path & permission: Permitted post-PR 1 execution stage (hard safety rule 8 requires merge to `main` before dispatch).
    - Responsible session & prerequisites: Authoring/control session after Hari merges PR 1, pushes pre-PR2 branch commit `S_MEAS` with the Q1a/Q2a/Q3b layout changes, and approves `1` dispatch on `main`.
    - Workload bound & exhaustion action: `1` dispatch of `72` matrix jobs (`71` `suite: fast` shards + `1` `suite: full` probe) bounded by `timeout-minutes: 300`; on failure, `phase-full-probe` relay timeout, or shard over `3,600 s`, stop and diagnose/split before PR 2.
-   - Completion evidence & blocked gate: All `72` matrix jobs complete with artifacts (`receipt.json`, `projection.json`, `mutation-report.json`, `trial-summary.json`, `timing.json`, `command.log`); blocks PR 2 `c5-runtime-qualification.json` creation.
+   - Completion evidence & blocked gate: All `72` matrix jobs complete via `c5_runtime.py local-shard` with artifacts (`local-shard-receipt.json`, `projection.json`, `mutation-report.json` / `isolated/*/stryker/reports/mutation-report.json`, `trial-summary.json`, `timing.json`, `launcher.log`, `command.log`); blocks PR 2 `c5-runtime-qualification.json` creation.
 3. **Post-PR 2 main-branch mutation acceptance run (`verifier-c5-mutation.yml`):**
    - Evidence: `docs/agents/factory-scenarios.md` line 20.
    - Verdict path & permission: Required on `main` after PR 2 merges any mutation input; cannot run before merge (`AGENTS.md` hard safety rule 8).
@@ -297,7 +297,7 @@ Before opening/pushing PR 1 and PR 2:
 1. **Q1 -> `(a)`:** Make `BuildOptionalRootFields()` `internal` in `src/Parchwell.Verifier/Common/Results/VerifierResultCodec.cs:1082`, add a direct `[Fact]` test in `tests/Parchwell.Verifier.Tests/Results/VerifierResultCodecTests.cs` (`71` `suite: fast` shards), carry required `source_sha` branch measurement support in PR 1's `verifier-c5-coverage-trial.yml`, and update `RESULT_CODEC_COHORT`/`RESULT_CODEC_P4_COHORT` source pins in `c5_workflow.py`, `test_c5_result_codec_cohort.py`, and `test_c5_cohort_source_pins.py`.
 2. **Q2 -> `(a)`:** Raise `budget_seconds` in `c5_runtime.py` and `c5-runtime-qualification.json` from `2,700` to `3,600` (`60 m`).
 3. **Q3 -> `(b)`:** Retire `tests/Parchwell.Verifier.Tests/Mutation/c5_resize.py` and `tests/Parchwell.Verifier.Tests/Mutation/test_c5_resize.py` in PR 2 alongside `c5_companion_artifacts.py`.
-4. **Q4 -> `(b)`:** Add `1` bounded `suite: full` probe job (`phase-full-probe`, running `c5_workflow.py run-shard --shard phase --suite full`) to PR 1's `verifier-c5-coverage-trial.yml` (`72` jobs total) to verify `Component/MutationExcluded/ProbeGateHostTests.cs:24` behavior under `5.2.0` `perTest` during `S_MEAS`.
+4. **Q4 -> `(b)`:** Add `1` bounded `suite: full` probe job (`phase-full-probe`, running `c5_runtime.py local-shard --shard phase --suite full`) to PR 1's `verifier-c5-coverage-trial.yml` (`72` jobs total) to verify `Component/MutationExcluded/ProbeGateHostTests.cs:24` behavior under `5.2.0` `perTest` during `S_MEAS`.
 
 ## 13. Stop rule
 
@@ -397,6 +397,7 @@ section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 2125-2145
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 4763-4820
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 4855-4865
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 5030-5090
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 5559-5707
 section tests/Parchwell.Verifier.Tests/Mutation/c5_sizing_rows.py lines 1-40
 section tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py lines 27-65
 section tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py lines 66-274
