@@ -3,7 +3,7 @@
   "schema_version": 2,
   "shared_inputs": {
     ".config/dotnet-tools.json": "b6c0e37efbc57503ccf8d1ac7b8132e36ad376759fa2ac55bffb8cd4ee5d8c12",
-    ".github/workflows/verifier-c5-mutation.yml": "b8ba1f9f1da711a6ce408abfef37337bb1b7c6bcfb7048fe49091e37a64c17b6",
+    ".github/workflows/verifier-c5-mutation.yml": "26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582",
     "Directory.Build.props": "da23174e8d1ba562fc1e5fe99518e2bc54473c4c48b7744b84da1232588b8cb1",
     "Directory.Packages.props": "9b61ecb44bf2297db16699cbac097f4576ba34d0ae624edff4d34f1d48caca05",
     "docs/operations/a01-runtime-limits.json": "246f5b871bbc1a07209998a2e162b2d1593de9146fb3cae5a613ac8709950437",
@@ -2709,7 +2709,7 @@
             "basis": [
               "Issue #914 single-workflow perTest migration (items/914/plan-c5-pertest-migration.md Revision 3, commit 8eec93594ee5d8add3d3b2ebe3158c38771aa4bd; approval comment 7760364104; budget_seconds=4500 approved 2026-12-16): retires companion workflows and updates coordinator workflow/runner/campaign validator without altering shard execution behavior."
             ],
-            "current_sha256": "b8ba1f9f1da711a6ce408abfef37337bb1b7c6bcfb7048fe49091e37a64c17b6"
+            "current_sha256": "26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582"
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
@@ -3212,7 +3212,7 @@
             "basis": [
               "Issue #914 single-workflow perTest migration (items/914/plan-c5-pertest-migration.md Revision 3, commit 8eec93594ee5d8add3d3b2ebe3158c38771aa4bd; approval comment 7760364104; budget_seconds=4500 approved 2026-12-16): retires companion workflows and updates coordinator workflow/runner/campaign validator without altering shard execution behavior."
             ],
-            "current_sha256": "b8ba1f9f1da711a6ce408abfef37337bb1b7c6bcfb7048fe49091e37a64c17b6"
+            "current_sha256": "26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582"
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [

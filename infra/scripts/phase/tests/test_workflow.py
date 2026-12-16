@@ -870,7 +870,7 @@ class B10AbruptWorkflowTests(unittest.TestCase):
         '.github/workflows/dotnet-verification.yml': '2f89f56786c6e59f3dcd64d8edb3d1ec17c5773aedbeb904df43a0cc3d8ec7a4',
         '.github/workflows/scenario.yml': '9faf869936c8052223568232bd3e729eef0673eede17e5f9761bd4492a687721',
         '.github/workflows/sweeper.yml': '0a1b9aab7bfd1a0e9e84cb0f82322ebeedad0912b306bc7ac1e83a4a0e3a6175',
-        '.github/workflows/verifier-c5-mutation.yml': '46fae3036bf12c781d660bdf10b5869fde6340121350863659e555c59cb20bce',
+        '.github/workflows/verifier-c5-mutation.yml': 'b8717252dcf09d35d83abb60fa47fddbd25e2fefc98f6c503a5643af7444546a',
     }
 
     @classmethod

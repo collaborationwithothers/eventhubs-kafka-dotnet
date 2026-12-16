@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 import sys
+import zipfile
 
 MUTATION_DIR = Path(__file__).resolve().parents[1]
 REPO = Path(__file__).resolve().parents[4]
@@ -43,6 +44,12 @@ def verify_sha256(path: Path, expected: str, label: str) -> None:
         raise ValueError(f"sha256 mismatch for {label} ({path}): {digest} != {expected}")
 
 
+def verify_bytes_sha256(data: bytes, expected: str, label: str) -> None:
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != expected:
+        raise ValueError(f"sha256 mismatch for {label}: {digest} != {expected}")
+
+
 def load_artifacts(run_dir: Path, run_id: int, source_commit: str) -> dict[str, dict]:
     index = json.loads((run_dir / "artifacts-index.json").read_text(encoding="utf-8"))
     prefix = f"c5-pertest-measure-{run_id}-1-"
@@ -56,23 +63,41 @@ def load_artifacts(run_dir: Path, run_id: int, source_commit: str) -> dict[str, 
             raise ValueError(f"unexpected digest format for {name}: {digest_raw}")
         sha256 = digest_raw.split(":", 1)[1]
         zip_path = run_dir / f"{name}.zip"
-        if zip_path.is_file():
-            verify_sha256(zip_path, sha256, f"{name}.zip")
-        folder = run_dir / name
-        summary = json.loads((folder / "meta/trial-summary.json").read_text(encoding="utf-8"))
-        receipt = json.loads((folder / "shard/local-shard-receipt.json").read_text(encoding="utf-8"))
-        verify_sha256(folder / "shard/shard-config.json", receipt["config_sha256_before"], f"{name}:config_before")
-        verify_sha256(folder / "shard/shard-config.json", receipt["config_sha256_after"], f"{name}:config_after")
-        if receipt.get("projection_manifest_sha256") and (folder / "shard/projection.json").is_file():
-            verify_sha256(folder / "shard/projection.json", receipt["projection_manifest_sha256"], f"{name}:projection")
-        if receipt.get("command_log_sha256") and (folder / "shard/command.log").is_file():
-            verify_sha256(folder / "shard/command.log", receipt["command_log_sha256"], f"{name}:command_log")
-        if receipt.get("report_sha256"):
-            verify_sha256(
-                folder / "shard/stryker/reports/mutation-report.json",
-                receipt["report_sha256"],
-                f"{name}:report",
+        if not zip_path.is_file():
+            raise FileNotFoundError(f"missing verified artifact archive: {zip_path}")
+        verify_sha256(zip_path, sha256, f"{name}.zip")
+        expected_name = name[len(prefix):]
+        with zipfile.ZipFile(zip_path) as archive:
+            summary = json.loads(archive.read("meta/trial-summary.json").decode("utf-8"))
+            receipt = json.loads(archive.read("shard/local-shard-receipt.json").decode("utf-8"))
+            expected_shard = (
+                expected_name[:-len("-full-probe")]
+                if summary.get("suite") == "full" and expected_name.endswith("-full-probe")
+                else expected_name
             )
+            if summary.get("shard") != expected_shard or receipt.get("shard") != expected_shard:
+                raise ValueError(f"shard mismatch inside {name}.zip: {summary.get('shard')!r} / {receipt.get('shard')!r}")
+            if receipt.get("commit") != source_commit:
+                raise ValueError(f"commit mismatch inside {name}.zip: {receipt.get('commit')!r} != {source_commit!r}")
+            config_bytes = archive.read("shard/shard-config.json")
+            verify_bytes_sha256(config_bytes, receipt["config_sha256_before"], f"{name}:config_before")
+            verify_bytes_sha256(config_bytes, receipt["config_sha256_after"], f"{name}:config_after")
+            if receipt.get("projection_manifest_sha256"):
+                verify_bytes_sha256(
+                    archive.read("shard/projection.json"),
+                    receipt["projection_manifest_sha256"],
+                    f"{name}:projection",
+                )
+            if receipt.get("command_log_sha256"):
+                verify_bytes_sha256(
+                    archive.read("shard/command.log"),
+                    receipt["command_log_sha256"],
+                    f"{name}:command_log",
+                )
+            report_bytes = None
+            if receipt.get("report_sha256"):
+                report_bytes = archive.read("shard/stryker/reports/mutation-report.json")
+                verify_bytes_sha256(report_bytes, receipt["report_sha256"], f"{name}:report")
         if summary.get("suite") != "fast":
             continue
         if summary.get("launcher_exit_code") != 0 or receipt.get("isolation_error") is not None:
@@ -82,18 +107,17 @@ def load_artifacts(run_dir: Path, run_id: int, source_commit: str) -> dict[str, 
             "source_commit": source_commit,
             "artifact_id": item["id"],
             "artifact_sha256": sha256,
-            "folder": folder,
+            "report_bytes": report_bytes,
             "summary": summary,
             "receipt": receipt,
         }
     return entries
 
 
-def count_main_tested(folder: Path, target: str) -> int:
-    report_path = folder / "shard/stryker/reports/mutation-report.json"
-    if not report_path.is_file():
+def count_main_tested(report_bytes: bytes | None, target: str) -> int:
+    if not report_bytes:
         return 0
-    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report = json.loads(report_bytes.decode("utf-8"))
     tested = 0
     for fpath, fdata in report.get("files", {}).items():
         norm = fpath.replace("\\", "/")
@@ -178,7 +202,7 @@ def build_qualification(head: str, run1_dir: Path, run2_dir: Path) -> dict:
             elapsed = float(receipt["elapsed_seconds"])
             isolated_seconds = round(sum(float(e["elapsed_seconds"]) for e in receipt.get("isolated", [])), 3)
             main_wall = max(0.0, elapsed - isolated_seconds)
-            main_mutants = 0 if shard in workflow.COHORTS else count_main_tested(entry["folder"], target)
+            main_mutants = 0 if shard in workflow.COHORTS else count_main_tested(entry["report_bytes"], target)
 
             if main_mutants > 0:
                 raw_mut = summary.get("mutant_testing_seconds")

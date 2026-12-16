@@ -243,6 +243,16 @@ jobs:
           pattern: c5-mutation-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: ${{ runner.temp }}/c5-input
           merge-multiple: false
+      - name: Download earlier-attempt coordinator shard evidence
+        if: always() && steps.campaign.outcome == 'success' && github.run_attempt != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          C5_CAMPAIGN: ${{ runner.temp }}/c5-campaign.json
+          C5_INPUT: ${{ runner.temp }}/c5-input
+        run: >-
+          python3 tests/Parchwell.Verifier.Tests/Mutation/c5_recovered_artifacts.py
+          --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA"
+          --manifest "$C5_CAMPAIGN" --output-dir "$C5_INPUT"
       - name: Combine raw C5 populations
         if: always()
         id: aggregate
