@@ -70,7 +70,7 @@ The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRep
 | `kubectl get pod <pod> --watch --output-watch-events` (the C02 and C07 stop, emulated watch) | no process; it follows only the pod it names, so the events of a second host (the C07 overlap instance) are not recorded: two `MODIFIED` events, one with `deletionTimestamp` and `deletionGracePeriodSeconds` when the pod delete runs and one with a `terminated` state when the process has ended, appended when its end time is set, so the repeat's wait cannot return before it |
 | `kubectl logs -f <pod>` (the C02 and C07 stop, emulated log stream) | no process: a file that holds the standard output and standard error of the host whose pod it names, once the stream is stopped |
 | `kubectl exec` of the C04 phase C1 pause and resume | the stop script sends SIGSTOP to the Job's host process and prints its process ID and the time (`date +%s.%N` format); the continue script with a PID sends SIGCONT and prints the time, and the continue script without a PID prints the PID and the time as the stop script does. Exit 3 when the Job's pod has no running host process: in the live scripts exit 3 means that no process matched, but kubectl's own failure code for a pod that does not exist is not rehearsed. Any other `kubectl exec` is unsupported |
-| `az storage blob list`, `show`, `download` | the file store under `<root>/<configuration>/store` |
+| `az storage blob list`, `show`, `download` (with `--if-match`, or with an inclusive `--start-range` and `--end-range`) | the file store under `<root>/<configuration>/store` |
 
 Any other command returns exit 97, and the rehearsal ends with `rehearsal_command_unsupported`.
 

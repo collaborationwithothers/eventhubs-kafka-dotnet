@@ -129,6 +129,12 @@ class SmokeFake(base.Fake):
         self.pods_empty = set()  # Jobs whose pod list is empty
         self.wait_codes = {}  # Job -> exit code of wait-job
         self.waits = []  # (Job, seconds, timeout, fake time) of every member wait
+        self.list_seconds = 0  # fake seconds each record listing takes
+        self.etags = {}  # blob name -> ETag, for the blobs whose show and download this fake answers itself (the race tests)
+        self.after_show = {}  # blob name -> bytes appended to the blob right after its show
+        self.download_codes = {}  # blob name -> exit code of its download
+        self.short_download = set()  # blob names whose download writes one byte too few
+        self.show_text = {}  # blob name -> the text its show prints, in place of the properties
 
     def __call__(self, instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
         args = list(map(str, args))
@@ -149,6 +155,28 @@ class SmokeFake(base.Fake):
                     names.append(prefix + directory + '/completion.json')
                     self.blobs[names[-1]] = b'{}\n'
             Path(output).write_bytes(json.dumps([{'name': name} for name in names]).encode())
+            test.now += self.list_seconds
+            return 0
+        name = args[args.index('--name') + 1] if '--name' in args else None
+        if args[:3] == ['az', 'storage', 'blob'] and args[3] == 'show' and name in self.etags | self.show_text:
+            self.calls.append((tuple(args), seconds, test.now))
+            content = self.blobs[name]
+            text = self.show_text.get(name, json.dumps({'contentLength': len(content), 'etag': self.etags.get(name)}))
+            Path(output).write_bytes(text.encode())
+            self.blobs[name] = content + self.after_show.get(name, b'')
+            if name in self.etags and name in self.after_show:
+                self.etags[name] = 'e2'
+            return 1 if name in self.download_codes and self.download_codes[name] == 'show' else 0
+        if args[:3] == ['az', 'storage', 'blob'] and args[3] == 'download' and name in self.etags:
+            self.calls.append((tuple(args), seconds, test.now))
+            if '--if-match' in args and args[args.index('--if-match') + 1] != self.etags[name]:
+                return 1
+            if self.download_codes.get(name):
+                return self.download_codes[name]
+            content = self.blobs[name]
+            if '--start-range' in args:
+                content = content[int(args[args.index('--start-range') + 1]):int(args[args.index('--end-range') + 1]) + 1]
+            Path(args[args.index('--file') + 1]).write_bytes(content[:-1] if name in self.short_download else content)
             return 0
         if args[:2] == ['kubectl', 'apply']:
             job = Path(args[3]).stem.removeprefix('rendered-')
@@ -527,7 +555,9 @@ class EvidenceTests(SmokeTestCase):
         self.assertEqual('ready', document['consumer_storage_access']['outcome'])
         trial = document['trials'][0]
         self.assertEqual(sorted(TRIAL_KEYS), sorted(trial))
-        self.assertEqual({'outcome': 'ready', 'polls': 5, 'elapsed_seconds': 20, 'last_condition': 'ready'}, trial['readiness'])
+        self.assertEqual({'outcome': 'ready', 'polls': 5, 'elapsed_seconds': 20, 'last_condition': 'ready',
+                          'condition_counts': {'ready': 1, 'list_failed': 0, 'download_failed': 0, 'row_invalid': 0, 'member_count': 1,
+                                               'not_assigned': 3, 'overlap': 0, 'coverage': 0}}, trial['readiness'])
         self.assertEqual({'outcome': 'complete', 'started_at': LOADGEN_START, 'finished_at': LOADGEN_END}, trial['loadgen'])
         subject = trial['members']['subject']
         self.assertEqual(sorted(MEMBER_KEYS), sorted(subject))
@@ -643,6 +673,145 @@ class EvidenceTests(SmokeTestCase):
     def test_collect_returns_1_when_it_cannot_write(self):
         (self.artifacts / 'k02-cpu-smoke').write_text('a file where the directory goes')
         self.assertEqual(1, self.collect())
+
+
+class RecordReadTests(SmokeTestCase):
+    NAME = 'consumer/x-subject/record/000000.jsonl'
+    ROW = resource(2, 1000, 0, 0, 0, 1)
+
+    def read(self, name=None):
+        with self.mocked():
+            return self.smoke.read_range(name or self.NAME, 'tag', 'synthetic')
+
+    def stored(self, content, etag='e1'):
+        self.fake.blobs[self.NAME] = content
+        self.fake.etags[self.NAME] = etag
+
+    def partials(self):
+        return [path for path in self.private.iterdir() if path.name.endswith('.partial')]
+
+    def test_f1_the_range_read_asks_for_the_first_length_bytes_without_an_etag(self):
+        rows = self.ROW * 3
+        self.stored(rows.encode())
+        length = len(rows.encode())
+        self.assertEqual(rows.encode(), self.read())
+        download = self.calls('az', 'storage', 'blob', 'download')[0][0]
+        self.assertEqual(['az', 'storage', 'blob', 'download', '--account-name', 'synthetic', '--container-name', 'consumer-record', '--name', self.NAME,
+                          '--file', str(self.private / 'tag.partial'), '--auth-mode', 'login', '--start-range', '0', '--end-range', str(length - 1),
+                          '--overwrite', 'false', '--only-show-errors', '-o', 'none'], list(download))
+        self.assertNotIn('--if-match', download)
+
+    def test_f2_rows_appended_after_the_show_do_not_fail_the_read(self):
+        two, third = (self.ROW * 2).encode(), self.ROW.encode()
+        self.stored(two)
+        self.fake.after_show[self.NAME] = third
+        content = self.read()
+        self.assertEqual(two, content)
+        found = {'events': [], 'errors': [], 'resource': [], 'processed': []}
+        k02.parse_rows(content, self.smoke.consumer().strict_json, found)
+        self.assertEqual(2, len(found['resource']))
+        # the same race with the ETag-checked read of Phase.download_blob, which this fix replaces for record blobs
+        self.stored(two)
+        self.fake.after_show[self.NAME] = third
+        with self.mocked():
+            old = self.smoke.p.download_blob(self.NAME, self.private / 'old.jsonl', 65536 * 40000, None, container='consumer-record', minimum=0)
+        self.assertIsNone(old)
+
+    def test_f3_an_empty_blob_runs_no_download(self):
+        self.stored(b'')
+        self.assertEqual(b'', self.read())
+        self.assertEqual([], self.calls('az', 'storage', 'blob', 'download'))
+
+    def test_f4_a_failed_read_is_none_and_leaves_no_partial_file(self):
+        rows = (self.ROW * 3).encode()
+        for label, prepare in (
+                ('show exits 1', lambda: self.fake.download_codes.update({self.NAME: 'show'}) or self.fake.show_text.update({self.NAME: '{}'})),
+                ('length is a string', lambda: self.fake.show_text.update({self.NAME: json.dumps({'contentLength': '180'})})),
+                ('length is a bool', lambda: self.fake.show_text.update({self.NAME: json.dumps({'contentLength': True})})),
+                ('length over the maximum', lambda: self.fake.show_text.update({self.NAME: json.dumps({'contentLength': k02.c06.RECORD_BLOB_MAXIMUM + 1})})),
+                ('length is negative', lambda: self.fake.show_text.update({self.NAME: json.dumps({'contentLength': -1})})),
+                ('show is not an object', lambda: self.fake.show_text.update({self.NAME: '[]'})),
+                ('download exits 1', lambda: self.fake.download_codes.update({self.NAME: 1})),
+                ('download writes one byte too few', lambda: self.fake.short_download.add(self.NAME))):
+            with self.subTest(label):
+                self.fake.download_codes.clear(), self.fake.show_text.clear(), self.fake.short_download.clear()
+                self.stored(rows)
+                prepare()
+                self.assertIsNone(self.read())
+                self.assertEqual([], self.partials())
+
+    def test_f5_record_blobs_use_the_range_and_registration_keeps_the_etag(self):
+        self.assertEqual(0, self.run_smoke())
+        downloads = [args for args, _, _ in self.calls('az', 'storage', 'blob', 'download')]
+        records = [args for args in downloads if '/record/' in args[args.index('--name') + 1]]
+        registrations = [args for args in downloads if args[args.index('--name') + 1].endswith('registration.json')]
+        self.assertTrue(records and registrations)
+        self.assertTrue(all('--start-range' in args and args[args.index('--start-range') + 1] == '0' and '--if-match' not in args for args in records))
+        self.assertTrue(all('--if-match' in args and '--start-range' not in args for args in registrations))
+
+    def context(self):
+        return types.SimpleNamespace(trial={}, witness_apply_started=self.now, ready_at=None, prefix='p/')
+
+    def test_f6_no_poll_starts_when_the_deadline_would_refuse_it(self):
+        self.world.visible = lambda number, now: {}  # the listing holds no member, so every poll's condition is member_count
+        self.assertEqual(1, self.run_smoke())
+        record = self.trials()[0]['readiness']
+        self.assertEqual((59, 295), (record['polls'], record['elapsed_seconds']))
+        self.assertEqual(59, record['condition_counts']['member_count'])
+        self.assertEqual(['member_count'], [key for key, count in record['condition_counts'].items() if count])
+        zero = self.world.times[1] + START
+        listed = [at - zero for args, _, at in self.fake.calls if args[:4] == ('az', 'storage', 'blob', 'list')][:59]
+        self.assertEqual(list(range(0, 295, 5)), listed)
+
+    def test_f6_slow_polls_never_leave_a_refused_list_command(self):
+        self.fake.list_seconds = 4
+        context = self.context()
+        context.prefix, context.subject_job = 'p/r1/consumer/', 'j'
+        zero = self.now
+        with self.mocked():
+            self.assertEqual('readiness_not_observed', self.smoke.await_readiness(context))
+        record = context.trial['readiness']
+        listed = [at - zero for args, _, at in self.fake.calls if args[:4] == ('az', 'storage', 'blob', 'list')]
+        self.assertEqual(record['polls'], len(listed))
+        self.assertEqual([], [at for at in listed if 300 - at < 6])
+        self.assertEqual('member_count', record['last_condition'])
+        self.assertEqual(record['polls'], sum(record['condition_counts'].values()))
+
+    def test_f6_a_poll_ending_at_289_5_seconds_is_the_last(self):
+        context = self.context()
+        times = iter([0.5, 289.5])
+        self.fake.list_seconds = 0
+        calls = []
+
+        def condition(_):
+            calls.append(self.now)
+            self.now += next(times) if len(calls) == 1 else 289.5 - (self.now - context.witness_apply_started)
+            return 'member_count'
+        with self.mocked(), patch.object(self.smoke, 'readiness_condition', side_effect=condition):
+            self.assertEqual('readiness_not_observed', self.smoke.await_readiness(context))
+        record = context.trial['readiness']
+        self.assertEqual(2, record['polls'])
+        self.assertEqual(2, record['condition_counts']['member_count'])
+        self.assertEqual(294, record['elapsed_seconds'])
+
+    def test_f6_conditions_are_counted_in_order(self):
+        context = self.context()
+        order = iter(['download_failed', 'download_failed', 'not_assigned', 'ready'])
+        with self.mocked(), patch.object(self.smoke, 'readiness_condition', side_effect=lambda _: next(order)):
+            self.assertIsNone(self.smoke.await_readiness(context))
+        record = context.trial['readiness']
+        self.assertEqual(4, record['polls'])
+        self.assertEqual({'ready': 1, 'list_failed': 0, 'download_failed': 2, 'row_invalid': 0, 'member_count': 0, 'not_assigned': 1, 'overlap': 0,
+                          'coverage': 0}, record['condition_counts'])
+
+    def test_f7_the_evidence_file_keeps_the_counts_and_a_skipped_step_is_null(self):
+        self.assertEqual(0, self.run_smoke())
+        self.collect()
+        trial = self.evidence()['trials'][0]
+        self.assertEqual(['condition_counts', 'elapsed_seconds', 'last_condition', 'outcome', 'polls'], sorted(trial['readiness']))
+        self.assertEqual(trial['readiness']['polls'], sum(trial['readiness']['condition_counts'].values()))
+        blank = k02.Smoke.new_trial(1, 'a', 'b')
+        self.assertIsNone(blank['readiness'])
 
 
 class ExitStatusTests(SmokeTestCase):

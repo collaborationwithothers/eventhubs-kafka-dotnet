@@ -512,7 +512,10 @@ class Emulator:
     # -- the blob store ---------------------------------------------------------------------------------------------
 
     def blob(self, args):
-        """The three `az storage blob` forms of consumer_repeat.poll and Phase.download_blob, answered from the file store."""
+        """The four `az storage blob` forms of consumer_repeat.poll, Phase.download_blob and the K02 smoke's range read, answered from the file store.
+
+        The forms are list, show, download with `--if-match`, and download with an inclusive `--start-range` and `--end-range`.
+        """
         options = {}
         words = iter(args[4:])
         for word in words:
@@ -546,6 +549,17 @@ class Emulator:
             if info is None or options["--if-match"] != f"{info.st_mtime_ns:x}-{info.st_size:x}":
                 return 1, b""
             shutil.copyfile(path, options["--file"])
+            return 0, b""
+        if args[3] == "download" and set(options) == {"--account-name", "--container-name", "--name", "--file", "--auth-mode", "--start-range", "--end-range",
+                                                       "--overwrite", "--only-show-errors", "-o"}:
+            path = container / options["--name"]
+            start, end = options["--start-range"], options["--end-range"]
+            if not path.is_file() or not (start.isascii() and start.isdecimal() and end.isascii() and end.isdecimal()):
+                return 1, b""
+            data = path.read_bytes()
+            if not int(start) <= int(end) < len(data):
+                return 1, b""
+            Path(options["--file"]).write_bytes(data[int(start):int(end) + 1])  # both ends inclusive, as `az` documents
             return 0, b""
         return None
 
