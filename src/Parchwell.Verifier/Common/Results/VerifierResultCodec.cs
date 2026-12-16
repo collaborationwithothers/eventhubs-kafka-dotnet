@@ -1079,7 +1079,7 @@ internal static class VerifierResultCodec
             VerifierHostOptions.IsB10ScientificRunId(intake.Producers[0].Identity.RunId)) &&
         intake.Producers.All(producer => producer.PublicationAcceptance is not null);
 
-    private static HashSet<string> BuildOptionalRootFields()
+    internal static HashSet<string> BuildOptionalRootFields()
     {
         var fields = new HashSet<string>(StringComparer.Ordinal)
         {

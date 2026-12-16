@@ -18,7 +18,7 @@
     </None>
   </ItemGroup>
   <ItemGroup Condition="'$(ParchwellVerifierMutationOnly)' == 'true'">
-    <Compile Remove="Component/**/*.cs;Support/ComponentEvidenceBuilder.cs;Host/VerifyRunHandlerTests.cs;Host/VerifierHostTests.cs;Host/B10AbruptRejectionTests.cs" />
+    <Compile Remove="Component/**/*.cs;Support/ComponentEvidenceBuilder.cs;Host/VerifyRunHandlerTests.cs;Host/VerifierHostTests.cs;Host/B10AbruptRejectionTests.cs;ProbeGate/ProbeGateHostTests.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(ParchwellVerifierMutationOnly)' == 'true' and '$(ParchwellVerifierMutationFullSuite)' == 'true'">
     <Compile Include="Component/MutationExcluded/**/*.cs" />

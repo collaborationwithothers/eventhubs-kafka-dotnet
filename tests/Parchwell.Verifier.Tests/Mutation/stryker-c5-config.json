@@ -51,6 +51,6 @@
       "VerifyRun/Consumer/ConsumerRepeatExtension.cs",
       "VerifyRun/Consumer/Judgement/C14Judgement.cs"
     ],
-    "coverage-analysis": "off"
+    "coverage-analysis": "perTest"
   }
 }
