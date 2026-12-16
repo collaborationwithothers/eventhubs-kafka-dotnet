@@ -26,14 +26,14 @@ import c5_projection as projection
 
 TARGETS = {
     "phase": ("Judge/PhaseJudge.cs", 1),
-    "publication": ("VerifyRun/Publication/PublicationAcceptance.cs", 1),
+    "publication": ("VerifyRun/Publication/PublicationAcceptance.cs", 2),
     "a01": ("VerifyRun/A01/A01EvidenceRecorder.cs", 1),
     "workload": ("VerifyRun/A01/WorkloadRecorder.cs", 1),
     "single-action-repeat": ("VerifyRun/SingleAction/SingleActionRepeatJudgement.cs", 1),
-    "single-action-configuration": ("VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs", 5),
+    "single-action-configuration": ("VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs", 3),
     "idle-observation": ("VerifyRun/IdleObservation/IdleObservationJudgement.cs", 1),
     "batching": ("VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs", 1),
-    "b10-restart-manifest": ("VerifyRun/Input/RestartManifestReader.cs", 3),
+    "b10-restart-manifest": ("VerifyRun/Input/RestartManifestReader.cs", 2),
     "b10-intake": ("VerifyRun/Judgement/B10IntakeChecks.cs", 1),
     "b10-judge": ("Judge/B10JudgeChecks.cs", 1),
     "b10-repeat": ("VerifyRun/Judgement/B10RepeatChecks.cs", 1),
@@ -53,8 +53,8 @@ TARGETS = {
     "duplicate-classifier": ("VerifyRun/Judgement/DuplicateClassifier.cs", 1),
     "outcome-classifier": ("VerifyRun/Judgement/OutcomeClassifier.cs", 1),
     "abrupt-classification": ("VerifyRun/Abrupt/AbruptClassification.cs", 1),
-    "verifier-result-codec": ("Common/Results/VerifierResultCodec.cs", 5),
-    "phase-candidate-codec": ("Judge/PhaseCandidateCodec.cs", 1),
+    "verifier-result-codec": ("Common/Results/VerifierResultCodec.cs", 6),
+    "phase-candidate-codec": ("Judge/PhaseCandidateCodec.cs", 4),
     "verify-run-handler": ("VerifyRun/VerifyRunHandler.cs", 1),
     "consumer-judgement": ("VerifyRun/Consumer/Judgement/ConsumerJudgement.cs", 1),
     "consumer-phase-evidence": ("Judge/ConsumerPhaseEvidence.cs", 9),
@@ -62,10 +62,12 @@ TARGETS = {
     "consumer-c14": ("VerifyRun/Consumer/Judgement/C14Judgement.cs", 1),
 }
 PRIMARY_CUTS = {
-    "single-action-configuration": (596, 11133, 11241, 11371),
-    "b10-restart-manifest": (516, 648),
+    "publication": (1040,),
+    "single-action-configuration": (11133, 11241),
+    "b10-restart-manifest": (516,),
     "b10-final-projection-codec": (1109, 1747, 2198),
-    "verifier-result-codec": (476, 807, 1133, 1376),
+    "verifier-result-codec": (476, 807, 1133, 1376, 35057),
+    "phase-candidate-codec": (4190, 23587, 36496),
     "consumer-phase-evidence": (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592),
 }
 def build_parts(targets: dict[str, tuple[str, int]],
@@ -114,6 +116,12 @@ for name, part in LOGICAL_PARTS.items():
     else:
         PARTS[name] = part
 SHARDS = {shard: TARGETS[key][0] for shard, (key, _, _) in PARTS.items()}
+STATIC_ONLY_SHARDS = frozenset({
+    "b10-restart-manifest-p1",
+    "single-action-configuration-p2",
+    "verifier-result-codec-p1",
+    "verifier-result-codec-p3",
+})
 SPAN_END = 2147483647
 UTF8_BOM = b"\xef\xbb\xbf"
 FILTERED = ("Ignored", "Removed by mutate filter")
@@ -512,10 +520,13 @@ def shard_config(shard: str, source: bytes | None) -> dict:
     key, index, count = PARTS[shard]
     if key in PRIMARY_CUTS and index == count:
         length = utf16_length(target_text(source))
+        config["stryker-config"]["coverage-analysis"] = "off"
         config["stryker-config"]["mutate"] = [
             target, *(f"!{target}{{{start}..{min(end, length)}}}"
                       for start, end in primary_spans(key, source))]
         return config
+    if shard in STATIC_ONLY_SHARDS:
+        config["stryker-config"]["coverage-analysis"] = "off"
     config["stryker-config"]["mutate"] = [
         target if span is None else f"{target}{{{span[0]}..{span[1]}}}",
         *(f"!{target}{{{start}..{end}}}" for start, end in shard_static_regions(shard, source))]
@@ -976,7 +987,7 @@ class CohortDefinition(TypedDict):
 # Native inventory from the hosted timing report, tied to the projected source.
 RESULT_CODEC_COHORT: CohortDefinition = {
     "source_sha256": "1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2",
-    "inventory_sha256": "2de7231096f99f3f1eba22eb71a3abe3ff816d95aad44c9096ba883419b57a56",
+    "inventory_sha256": "91310255607e0cdaa53813b29fb7961f9ecf64ec76384c4b55cda0b768755646",
     "bootstrap": {
         "4093": ((547, 805), ((605, 621), (623, 633), (635, 652), (662, 696),
                               (698, 727), (729, 737), (739, 754), (764, 784), (786, 799))),
@@ -1003,7 +1014,7 @@ RESULT_CODEC_COHORT: CohortDefinition = {
 # The p4 field is a separate logical cohort in the same source and native inventory.
 RESULT_CODEC_P4_COHORT: CohortDefinition = {
     "source_sha256": "1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2",
-    "inventory_sha256": "2de7231096f99f3f1eba22eb71a3abe3ff816d95aad44c9096ba883419b57a56",
+    "inventory_sha256": "91310255607e0cdaa53813b29fb7961f9ecf64ec76384c4b55cda0b768755646",
     "bootstrap": {
         "4110": ((1202, 1374), ((1260, 1274), (1276, 1288), (1290, 1303),
                                 (1305, 1321), (1323, 1333), (1335, 1340),
@@ -1048,7 +1059,7 @@ RESULT_CODEC_P4_COHORT: CohortDefinition = {
 
 CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
     "source_sha256": "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019",
-    "inventory_sha256": "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b",
+    "inventory_sha256": "bcb22419476f72383f23a2ec7277e7de9353e47fda6845f186a90e555d8b099b",
     "bootstrap": {
         "7991": ((1511, 1542), ()),
         "7997": ((1717, 1750), ()),
@@ -1109,7 +1120,7 @@ CONSUMER_PHASE_EVIDENCE_P1_COHORT: CohortDefinition = {
 
 CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
     "source_sha256": "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019",
-    "inventory_sha256": "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b",
+    "inventory_sha256": "bcb22419476f72383f23a2ec7277e7de9353e47fda6845f186a90e555d8b099b",
     "bootstrap": {
         "8007": ((2137, 2145), ()),
         "8012": ((2199, 2207), ()),
@@ -1167,7 +1178,7 @@ CONSUMER_PHASE_EVIDENCE_P2_COHORT: CohortDefinition = {
 
 CONSUMER_PHASE_EVIDENCE_P3_COHORT: CohortDefinition = {
     "source_sha256": "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019",
-    "inventory_sha256": "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b",
+    "inventory_sha256": "bcb22419476f72383f23a2ec7277e7de9353e47fda6845f186a90e555d8b099b",
     "bootstrap": {
         "8022": ((2482, 2498), ()),
         "8027": ((2583, 2606), ()),
