@@ -35,7 +35,8 @@
         "C07",
         "C10",
         "C14",
-        "C18"
+        "C18",
+        "K02"
       ]
     },
     "configuration_id": {
@@ -73,6 +74,7 @@
         "bounds"
       ],
       "properties": {
+        "consumer_cpu_limit_millicores": { "type": "integer", "minimum": 100, "maximum": 1500 },
         "b10_abrupt_diagnostic": { "type": "boolean" },
         "b10_abrupt_science": { "type": "boolean", "default": false },
         "b10_abrupt_binding_configmap": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", "minLength": 1, "maxLength": 63 },
@@ -1205,7 +1207,8 @@
                       "C07",
                       "C10",
                       "C14",
-                      "C18"
+                      "C18",
+                      "K02"
                     ]
                   },
                   "configuration_id": {
@@ -1263,12 +1266,17 @@
       "else": { "properties": { "runtime": { "properties": { "mode": { "not": { "const": "consumer-overlap" } } } } } }
     },
     {
+      "$comment": "consumer_cpu_limit_millicores is the subject's CPU limit of the K02 CPU smoke and belongs to scenario K02 mode consumer-subject only (plan k02-cpu-smoke 3A.5).",
+      "if": { "properties": { "scenario_id": { "const": "K02" }, "runtime": { "properties": { "mode": { "const": "consumer-subject" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
+      "else": { "properties": { "runtime": { "not": { "required": ["consumer_cpu_limit_millicores"] } } } }
+    },
+    {
       "$comment": "consumer-zombie is the zombie member of C14 configuration C0 only (plan c14-run 3A.5).",
       "if": { "properties": { "scenario_id": { "const": "C14" }, "configuration_id": { "const": "C0" } }, "required": ["scenario_id", "configuration_id"] },
       "else": { "properties": { "runtime": { "properties": { "mode": { "not": { "const": "consumer-zombie" } } } } } }
     },
     {
-      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18"] } }, "required": ["scenario_id"] },
+      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02"] } }, "required": ["scenario_id"] },
       "then": {
         "properties": {
           "runtime": {

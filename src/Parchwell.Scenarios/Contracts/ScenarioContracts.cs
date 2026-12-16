@@ -152,7 +152,7 @@ public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, s
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);
 
 /// <summary>
-/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04 or C14, with its fixed literals; owning checks are in
+/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04, C14 or K02, with its fixed literals; owning checks are in
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
 /// for C10, C01, C18, C02, C07, C06 and C04; <c>KillCounts</c> holds the subject's kill count of each configuration of C10, C01 and C04 (C0 only) and is empty
 /// for C03, C18, C02, C07 and C06; <c>Stops</c> holds the stop of each configuration of C18, C02, C07 and C06 and is empty for C03, C10, C01 and C04;
@@ -172,6 +172,12 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
 
     /// <summary>The IDs of the configurations that name a zombie member: one that joins the group and consumes but never hands work to the application (ADR-022 Amendment 2, "Zombie"). Holds C14's C0 and is empty for every other item.</summary>
     public ImmutableHashSet<string> Zombies { get; init; } = ImmutableHashSet<string>.Empty;
+
+    /// <summary>The IDs of the configurations whose subject spends each message's processing time computing on the CPU instead of waiting (ADR-022 Amendment 3, "CPU-bound processing"). Holds K02's C0 and C1 and is empty for every other item.</summary>
+    public ImmutableHashSet<string> CpuBound { get; init; } = ImmutableHashSet<string>.Empty;
+
+    /// <summary>The interval in milliseconds at which every member of a configuration appends a resource row (ADR-022 Amendment 3, "Resource rows"). Holds K02's C0 and C1 and is empty for every other item.</summary>
+    public ImmutableDictionary<string, int> ResourceIntervalsMs { get; init; } = ImmutableDictionary<string, int>.Empty;
 
     /// <summary>True for C02 and C07: the configuration's <c>EnrichmentConsumer</c> settings apply to every member, the witness included (ADR-022 Amendment 2, "Group settings"). False for every other item, whose witness keeps the baseline settings.</summary>
     public bool EveryMemberSettings { get; init; }

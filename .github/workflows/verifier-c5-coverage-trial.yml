@@ -20,20 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - case: phase
-            shard: phase
+          - case: publication-p1
+            shard: publication-p1
             suite: fast
-          - case: publication
-            shard: publication
+          - case: publication-p2
+            shard: publication-p2
             suite: fast
-          - case: a01
-            shard: a01
-            suite: fast
-          - case: workload
-            shard: workload
-            suite: fast
-          - case: single-action-repeat
-            shard: single-action-repeat
+          - case: publication-crossing
+            shard: publication-crossing
             suite: fast
           - case: single-action-configuration-p1
             shard: single-action-configuration-p1
@@ -44,20 +38,8 @@ jobs:
           - case: single-action-configuration-p3
             shard: single-action-configuration-p3
             suite: fast
-          - case: single-action-configuration-p4
-            shard: single-action-configuration-p4
-            suite: fast
-          - case: single-action-configuration-p5
-            shard: single-action-configuration-p5
-            suite: fast
           - case: single-action-configuration-crossing
             shard: single-action-configuration-crossing
-            suite: fast
-          - case: idle-observation
-            shard: idle-observation
-            suite: fast
-          - case: batching
-            shard: batching
             suite: fast
           - case: b10-restart-manifest-p1
             shard: b10-restart-manifest-p1
@@ -65,89 +47,11 @@ jobs:
           - case: b10-restart-manifest-p2
             shard: b10-restart-manifest-p2
             suite: fast
-          - case: b10-restart-manifest-p3
-            shard: b10-restart-manifest-p3
-            suite: fast
           - case: b10-restart-manifest-crossing
             shard: b10-restart-manifest-crossing
             suite: fast
-          - case: b10-intake
-            shard: b10-intake
-            suite: fast
-          - case: b10-judge
-            shard: b10-judge
-            suite: fast
-          - case: b10-repeat
-            shard: b10-repeat
-            suite: fast
-          - case: b10-phase-registrations
-            shard: b10-phase-registrations
-            suite: fast
-          - case: b10-late-write
-            shard: b10-late-write
-            suite: fast
-          - case: b10-sweep
-            shard: b10-sweep
-            suite: fast
-          - case: b10-sweep-judge
-            shard: b10-sweep-judge
-            suite: fast
-          - case: b10-sweep-codec
-            shard: b10-sweep-codec
-            suite: fast
-          - case: b10-final-sweep-handler
-            shard: b10-final-sweep-handler
-            suite: fast
-          - case: b10-final-repeat-evidence
-            shard: b10-final-repeat-evidence
-            suite: fast
-          - case: b10-final-classification
-            shard: b10-final-classification
-            suite: fast
-          - case: b10-final-projection
-            shard: b10-final-projection
-            suite: fast
-          - case: b10-final-projection-codec-p1-a
-            shard: b10-final-projection-codec-p1-a
-            suite: fast
-          - case: b10-final-projection-codec-p1-b
-            shard: b10-final-projection-codec-p1-b
-            suite: fast
-          - case: b10-final-projection-codec-p2-a
-            shard: b10-final-projection-codec-p2-a
-            suite: fast
-          - case: b10-final-projection-codec-p2-b
-            shard: b10-final-projection-codec-p2-b
-            suite: fast
-          - case: b10-final-projection-codec-p3-a
-            shard: b10-final-projection-codec-p3-a
-            suite: fast
-          - case: b10-final-projection-codec-p3-b
-            shard: b10-final-projection-codec-p3-b
-            suite: fast
-          - case: b10-final-projection-codec-p4
-            shard: b10-final-projection-codec-p4
-            suite: fast
           - case: b10-final-projection-codec-crossing
             shard: b10-final-projection-codec-crossing
-            suite: fast
-          - case: b10-final-registrations
-            shard: b10-final-registrations
-            suite: fast
-          - case: b10-final-judge
-            shard: b10-final-judge
-            suite: fast
-          - case: duplicate-breakdown
-            shard: duplicate-breakdown
-            suite: fast
-          - case: duplicate-classifier
-            shard: duplicate-classifier
-            suite: fast
-          - case: outcome-classifier
-            shard: outcome-classifier
-            suite: fast
-          - case: abrupt-classification
-            shard: abrupt-classification
             suite: fast
           - case: verifier-result-codec-p1
             shard: verifier-result-codec-p1
@@ -170,17 +74,26 @@ jobs:
           - case: verifier-result-codec-p5
             shard: verifier-result-codec-p5
             suite: fast
+          - case: verifier-result-codec-p6
+            shard: verifier-result-codec-p6
+            suite: fast
           - case: verifier-result-codec-crossing
             shard: verifier-result-codec-crossing
             suite: fast
-          - case: phase-candidate-codec
-            shard: phase-candidate-codec
+          - case: phase-candidate-codec-p1
+            shard: phase-candidate-codec-p1
             suite: fast
-          - case: verify-run-handler
-            shard: verify-run-handler
+          - case: phase-candidate-codec-p2
+            shard: phase-candidate-codec-p2
             suite: fast
-          - case: consumer-judgement
-            shard: consumer-judgement
+          - case: phase-candidate-codec-p3
+            shard: phase-candidate-codec-p3
+            suite: fast
+          - case: phase-candidate-codec-p4
+            shard: phase-candidate-codec-p4
+            suite: fast
+          - case: phase-candidate-codec-crossing
+            shard: phase-candidate-codec-crossing
             suite: fast
           - case: consumer-phase-evidence-p1-a
             shard: consumer-phase-evidence-p1-a
@@ -206,36 +119,9 @@ jobs:
           - case: consumer-phase-evidence-p3-b
             shard: consumer-phase-evidence-p3-b
             suite: fast
-          - case: consumer-phase-evidence-p4
-            shard: consumer-phase-evidence-p4
-            suite: fast
-          - case: consumer-phase-evidence-p5
-            shard: consumer-phase-evidence-p5
-            suite: fast
-          - case: consumer-phase-evidence-p6
-            shard: consumer-phase-evidence-p6
-            suite: fast
-          - case: consumer-phase-evidence-p7
-            shard: consumer-phase-evidence-p7
-            suite: fast
-          - case: consumer-phase-evidence-p8
-            shard: consumer-phase-evidence-p8
-            suite: fast
-          - case: consumer-phase-evidence-p9
-            shard: consumer-phase-evidence-p9
-            suite: fast
           - case: consumer-phase-evidence-crossing
             shard: consumer-phase-evidence-crossing
             suite: fast
-          - case: consumer-repeat-extension
-            shard: consumer-repeat-extension
-            suite: fast
-          - case: consumer-c14
-            shard: consumer-c14
-            suite: fast
-          - case: phase-full-probe
-            shard: phase
-            suite: full
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       CASE: ${{ matrix.case }}
@@ -254,7 +140,7 @@ jobs:
           mkdir -p "$TRIAL_DIR"
           printf 'MEAS_ROOT=%s\nTRIAL_DIR=%s\nOUT_DIR=%s\n' "$MEAS_ROOT" "$TRIAL_DIR" "$OUT_DIR" >> "$GITHUB_ENV"
           {
-            printf 'purpose=bounded hosted perTest measurement across all 71 fast shards plus 1 full probe (issue 914)\n'
+            printf 'purpose=bounded hosted perTest remeasurement of 34 changed/failed shards (issue 914)\n'
             printf 'workflow_sha=%s\nworkflow_ref=%s\nsource_sha=%s\n' "$GITHUB_SHA" "$GITHUB_REF" "$SOURCE_SHA"
             printf 'run_id=%s\nrun_attempt=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
             printf 'case=%s\nshard=%s\nsuite=%s\n' "$CASE" "$SHARD" "$SUITE"

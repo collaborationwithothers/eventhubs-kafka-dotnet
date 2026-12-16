@@ -135,7 +135,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             ['A01', 'B04', 'B10', 'C03', 'C10', 'C01', 'C18', 'C06', 'C04', 'C02', 'C07', 'C14', 'probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'],
             self.workflow['on']['workflow_dispatch']['inputs']['scenario']['options'])
-        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18'], sorted(phase.SCENARIOS))
+        self.assertEqual(['A01', 'B04', 'B10', 'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02'], sorted(phase.SCENARIOS))
 
     def test_rehearsal_gate_precedes_prepare(self):
         """R3.2 of the rehearsal plan (issue 736): the gate is one step of job probe, after select and before the Terraform install."""
@@ -1019,7 +1019,7 @@ class ScenarioRehearsalWorkflowTests(unittest.TestCase):
         inputs = self.workflow['on']['workflow_dispatch']['inputs']
         self.assertEqual(['scenario'], list(inputs))
         self.assertEqual('choice', inputs['scenario']['type'])
-        self.assertEqual(['C01', 'C03', 'C10', 'C04', 'C02', 'C07', 'C14'], inputs['scenario']['options'])
+        self.assertEqual(['C01', 'C03', 'C10', 'C04', 'C02', 'C07', 'C14', 'K02'], inputs['scenario']['options'])
         self.assertEqual('Rehearsal ${{ inputs.scenario }}', self.workflow['run-name'])
         self.assertEqual({'contents': 'read'}, self.workflow['permissions'])
         self.assertEqual(['rehearse'], list(self.workflow['jobs']))
