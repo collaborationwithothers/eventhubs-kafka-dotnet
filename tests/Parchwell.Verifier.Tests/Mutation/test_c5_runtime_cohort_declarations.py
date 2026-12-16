@@ -16,8 +16,8 @@ class CohortDeclarationTests(unittest.TestCase):
         self.assertEqual(workflow.RESULT_CODEC_P4_COHORT, values['RESULT_CODEC_P4_COHORT'])
         self.assertIn(b'RESULT_CODEC_COHORT: CohortDefinition = {', code)
         self.assertIn(b'RESULT_CODEC_P4_COHORT: CohortDefinition = {', code)
-        changed = self.data.replace(b'8526a0adbb9e5ac1cac4c92177377616d2768c003fa7d91338d231d99baa8dba',
-                                    b'9526a0adbb9e5ac1cac4c92177377616d2768c003fa7d91338d231d99baa8dba', 1)
+        changed = self.data.replace(b'1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2',
+                                    b'2537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2', 1)
         self.assertNotEqual(self.data, changed)
         _, changed_code = runtime.runner_literals(changed, c07=True)
         self.assertNotEqual(code, changed_code)

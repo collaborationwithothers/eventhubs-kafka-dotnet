@@ -44,567 +44,40 @@ MUTATE_FILTER = "Removed by mutate filter"
 STATIC_PHASE = b"    private static readonly int[] A=[1];\n    bool B() => true;\n"
 STATIC_PHASE_TWO = b"    private static readonly int[] A=[1];\n    private static readonly int[] C=[2];\n    bool B() => true;\n"
 RPC_BYTES = b"Synthetic assertion\nSynthetic stack\ntime.duration-ms: 55\n"
-EXPECTED_COMPANION_TARGETS = {
-    "Common/Phase/B10FinalRegistrationReader.cs",
-    "Judge/B10JudgeChecks.cs",
-    "VerifyRun/A01/A01EvidenceRecorder.cs",
-    "VerifyRun/A01/WorkloadRecorder.cs",
-    "VerifyRun/B10Final/B10FinalSweepHandler.cs",
-    "VerifyRun/IdleObservation/IdleObservationJudgement.cs",
-    "VerifyRun/Input/B10PhaseRegistrationReader.cs",
-    "VerifyRun/Input/RestartManifestReader.cs",
-    "VerifyRun/Judgement/B10IntakeChecks.cs",
-    "VerifyRun/Judgement/B10RepeatChecks.cs",
-    "VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs",
-    "VerifyRun/Publication/PublicationAcceptance.cs",
-    "VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs",
-    "VerifyRun/SingleAction/SingleActionRepeatJudgement.cs",
-    "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
-    "Judge/ConsumerPhaseEvidence.cs",
-    "VerifyRun/Consumer/ConsumerRepeatExtension.cs",
-}
-
-EXPECTED_PRIMARY_CUTS = {'phase': (3694, 4477, 5458, 6568, 7631),
- 'publication': (887, 2532, 3857, 5506, 7129, 8239),
- 'a01': (3859,),
- 'workload': (1418, 2624),
- 'single-action-repeat': (2007,
-                          3405,
-                          4646,
-                          6161,
-                          7667,
-                          9920,
-                          10886,
-                          11624,
-                          12487,
-                          13947,
-                          15112,
-                          16034,
-                          16686,
-                          17407,
-                          18204,
-                          19597,
-                          21409,
-                          23556),
- 'single-action-configuration': (370,
-                                 596,
-                                 1545,
-                                 2163,
-                                 3319,
-                                 4526,
-                                 5336,
-                                 6317,
-                                 7549,
-                                 8052,
-                                 9450,
-                                 9881,
-                                 10452,
-                                 11133,
-                                 11241,
-                                 11843,
-                                 13100,
-                                 13675,
-                                 14042,
-                                 15115,
-                                 16017,
-                                 17463,
-                                 18976,
-                                 20348,
-                                 22916,
-                                 24388,
-                                 25941,
-                                 26893,
-                                 28138,
-                                 28492,
-                                 29340,
-                                 30647,
-                                 32479,
-                                 33896,
-                                 34921,
-                                 36205,
-                                 37446,
-                                 38488,
-                                 39271,
-                                 41174,
-                                 42912,
-                                 44464,
-                                 45471,
-                                 47126,
-                                 48201,
-                                 50300,
-                                 51776,
-                                 53437),
- 'idle-observation': (690, 3916, 4880, 6438, 8493, 10040, 11719, 13154, 13834, 14996, 15764),
- 'batching': (5045,),
- 'b10-restart-manifest': (516, 1435, 3637),
- 'b10-intake': (3617, 6492),
- 'b10-judge': (2599, 4113),
- 'b10-repeat': (2712, 6191, 8313, 10971),
- 'b10-phase-registrations': (2655,),
- 'b10-late-write': (3695,),
- 'b10-sweep-judge': (1946,),
- 'b10-sweep-codec': (1798, 4471, 6331, 7821, 9935, 11888, 13828),
- 'b10-final-sweep-handler': (4089, 8487, 10895),
- 'b10-final-repeat-evidence': (13730,
-                               15324,
-                               16296,
-                               17422,
-                               20361,
-                               22478,
-                               25224,
-                               26614,
-                               28409,
-                               29913,
-                               31154,
-                               32878,
-                               34482,
-                               35179,
-                               37216,
-                               39112,
-                               40810,
-                               42757,
-                               44239,
-                               45854,
-                               48255),
- 'b10-final-classification': (2787,
-                              3812,
-                              5710,
-                              6809,
-                              8963,
-                              10893,
-                              13167,
-                              14783,
-                              15546,
-                              16310,
-                              17909,
-                              19068,
-                              21015,
-                              22118,
-                              23214,
-                              24591,
-                              25567),
- 'b10-final-projection-codec': (1109,
-                                1747,
-                                2198,
-                                4005,
-                                5039,
-                                6477,
-                                8642,
-                                9715,
-                                11070,
-                                12368,
-                                13301,
-                                14683,
-                                16272,
-                                18344),
- 'b10-final-registrations': (2583,
-                             3605,
-                             4457,
-                             5849,
-                             6950,
-                             7723,
-                             8267,
-                             8642,
-                             9104,
-                             9585,
-                             10137,
-                             10605,
-                             11771,
-                             12180,
-                             12745,
-                             13162),
- 'b10-final-judge': (3948, 6323, 10104, 12877, 15548, 17395, 20266, 23166, 24193, 25909, 27568),
- 'abrupt-classification': (3807, 5153, 6193, 7969),
- 'verifier-result-codec': (476,
-                           807,
-                           1133,
-                           1376,
-                           4456,
-                           8349,
-                           11870,
-                           15788,
-                           19401,
-                           23344,
-                           25714,
-                           28131,
-                           30037,
-                           31698,
-                           33675,
-                           36075,
-                           39804,
-                           43029,
-                           45907,
-                           48370,
-                           50715,
-                           53404,
-                           56963,
-                           62006,
-                           66513),
- 'phase-candidate-codec': (2079,
-                           3805,
-                           5485,
-                           6693,
-                           8413,
-                           9726,
-                           10997,
-                           12555,
-                           13813,
-                           15353,
-                           16570,
-                           17810,
-                           19087,
-                           21228,
-                           22888,
-                           24451,
-                           25778,
-                           27935,
-                           29526,
-                           31841,
-                           33010,
-                           34509,
-                           35970,
-                           37319,
-                           39193,
-                           40654,
-                           42498,
-                           44343,
-                           45572,
-                           46398,
-                           47533,
-                           48862),
- 'verify-run-handler': (4393, 10512, 15405, 19641, 23497, 26909),
- 'consumer-judgement': (2984, 3413, 3800, 4217, 5362, 6681, 7171, 7896, 8390, 8746, 9654, 10797, 11244, 11759, 11965, 12441, 12970, 13999, 14530, 15260, 16228, 17711, 19034, 19514, 20614, 21348, 21899, 22397, 22858, 23762, 24640, 25570, 26825, 28413, 28734, 30232, 31898, 32428, 34366, 36087, 36992, 38310, 39266, 40164, 41364, 42843, 44168, 45113, 45807, 46421, 47175, 48447, 49145, 50157, 50658),
- 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592, 7148, 9498, 10375, 10850, 11269, 11706, 12639, 13193, 13705, 14999, 15650, 16587, 17294, 17671, 18251, 18930, 19713, 20829, 21428, 21834, 22348, 23394, 24123, 24541, 25715, 26313, 27317, 27983, 28750, 29837, 30530, 31203, 32219, 33102, 33562, 34128, 34540, 35092, 36298, 37562, 38179, 38669),
- 'consumer-c14': (1016, 2132, 3274, 4361, 5503, 6563, 7696, 8815, 9927)}
-NEW_CONSUMER_SHARDS = [
-    'consumer-judgement-p1',
-    'consumer-judgement-p2',
-    'consumer-judgement-p3',
-    'consumer-judgement-p4',
-    'consumer-judgement-p5',
-    'consumer-judgement-p6',
-    'consumer-judgement-p7',
-    'consumer-judgement-p8',
-    'consumer-judgement-p9',
-    'consumer-judgement-p10',
-    'consumer-judgement-p11',
-    'consumer-judgement-p12',
-    'consumer-judgement-p13',
-    'consumer-judgement-p14',
-    'consumer-judgement-p15',
-    'consumer-judgement-p16',
-    'consumer-judgement-p17',
-    'consumer-judgement-p18',
-    'consumer-judgement-p19',
-    'consumer-judgement-p20',
-    'consumer-judgement-p21',
-    'consumer-judgement-p22',
-    'consumer-judgement-p23',
-    'consumer-judgement-p24',
-    'consumer-judgement-p25',
-    'consumer-judgement-p26',
-    'consumer-judgement-p27',
-    'consumer-judgement-p28',
-    'consumer-judgement-p29',
-    'consumer-judgement-p30',
-    'consumer-judgement-p31',
-    'consumer-judgement-p32',
-    'consumer-judgement-p33',
-    'consumer-judgement-p34',
-    'consumer-judgement-p35',
-    'consumer-judgement-p36',
-    'consumer-judgement-p37',
-    'consumer-judgement-p38',
-    'consumer-judgement-p39',
-    'consumer-judgement-p40',
-    'consumer-judgement-p41',
-    'consumer-judgement-p42',
-    'consumer-judgement-p43',
-    'consumer-judgement-p44',
-    'consumer-judgement-p45',
-    'consumer-judgement-p46',
-    'consumer-judgement-p47',
-    'consumer-judgement-p48',
-    'consumer-judgement-p49',
-    'consumer-judgement-p50',
-    'consumer-judgement-p51',
-    'consumer-judgement-p52',
-    'consumer-judgement-p53',
-    'consumer-judgement-p54',
-    'consumer-judgement-p55',
-    'consumer-judgement-p56',
-    'consumer-judgement-crossing',
-    'consumer-phase-evidence-p1-a',
-    'consumer-phase-evidence-p1-b',
-    'consumer-phase-evidence-p1-c',
-    'consumer-phase-evidence-p2-a',
-    'consumer-phase-evidence-p2-b',
-    'consumer-phase-evidence-p2-c',
-    'consumer-phase-evidence-p3-a',
-    'consumer-phase-evidence-p3-b',
-    'consumer-phase-evidence-p4',
-    'consumer-phase-evidence-p5',
-    'consumer-phase-evidence-p6',
-    'consumer-phase-evidence-p7',
-    'consumer-phase-evidence-p8',
-    'consumer-phase-evidence-p9',
-    'consumer-phase-evidence-p10',
-    'consumer-phase-evidence-p11',
-    'consumer-phase-evidence-p12',
-    'consumer-phase-evidence-p13',
-    'consumer-phase-evidence-p14',
-    'consumer-phase-evidence-p15',
-    'consumer-phase-evidence-p16',
-    'consumer-phase-evidence-p17',
-    'consumer-phase-evidence-p18',
-    'consumer-phase-evidence-p19',
-    'consumer-phase-evidence-p20',
-    'consumer-phase-evidence-p21',
-    'consumer-phase-evidence-p22',
-    'consumer-phase-evidence-p23',
-    'consumer-phase-evidence-p24',
-    'consumer-phase-evidence-p25',
-    'consumer-phase-evidence-p26',
-    'consumer-phase-evidence-p27',
-    'consumer-phase-evidence-p28',
-    'consumer-phase-evidence-p29',
-    'consumer-phase-evidence-p30',
-    'consumer-phase-evidence-p31',
-    'consumer-phase-evidence-p32',
-    'consumer-phase-evidence-p33',
-    'consumer-phase-evidence-p34',
-    'consumer-phase-evidence-p35',
-    'consumer-phase-evidence-p36',
-    'consumer-phase-evidence-p37',
-    'consumer-phase-evidence-p38',
-    'consumer-phase-evidence-p39',
-    'consumer-phase-evidence-p40',
-    'consumer-phase-evidence-p41',
-    'consumer-phase-evidence-p42',
-    'consumer-phase-evidence-p43',
-    'consumer-phase-evidence-p44',
-    'consumer-phase-evidence-p45',
-    'consumer-phase-evidence-p46',
-    'consumer-phase-evidence-p47',
-    'consumer-phase-evidence-p48',
-    'consumer-phase-evidence-p49',
-    'consumer-phase-evidence-p50',
-    'consumer-phase-evidence-p51',
-    'consumer-phase-evidence-crossing',
-    'consumer-repeat-extension',
-    'consumer-c14-p1',
-    'consumer-c14-p2',
-    'consumer-c14-p3',
-    'consumer-c14-p4',
-    'consumer-c14-p5',
-    'consumer-c14-p6',
-    'consumer-c14-p7',
-    'consumer-c14-p8',
-    'consumer-c14-p9',
-    'consumer-c14-p10',
-    'consumer-c14-crossing']
-C14_ADDED_NAMES = frozenset([
-    'consumer-judgement-p54', 'consumer-judgement-p55', 'consumer-judgement-p56',
-    *(f'consumer-phase-evidence-p{index}' for index in range(41, 52)),
-    *(f'consumer-c14-p{index}' for index in range(1, 11)), 'consumer-c14-crossing'])
-NEW_CONSUMER_MUTATE = [
-    'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-    'Judge/ConsumerPhaseEvidence.cs',
-    'VerifyRun/Consumer/ConsumerRepeatExtension.cs',
-    'VerifyRun/Consumer/Judgement/C14Judgement.cs']
-EXPECTED_JOB_NAMES = ('phase-p1',
- 'phase-p2',
- 'phase-p3',
- 'phase-p4',
- 'phase-p5',
- 'phase-p6',
- 'phase-crossing',
+EXPECTED_PRIMARY_CUTS = {'publication': (1040,),
+ 'single-action-configuration': (11133, 11241),
+ 'b10-restart-manifest': (516,),
+ 'b10-final-projection-codec': (1109, 1747, 2198),
+ 'verifier-result-codec': (476, 807, 1133, 1376, 35057),
+ 'phase-candidate-codec': (4190, 23587, 36496),
+ 'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592)}
+EXPECTED_JOB_NAMES = ('phase',
  'publication-p1',
  'publication-p2',
- 'publication-p3',
- 'publication-p4',
- 'publication-p5',
- 'publication-p6',
- 'publication-p7',
  'publication-crossing',
- 'a01-p1',
- 'a01-p2',
- 'a01-crossing',
- 'workload-p1',
- 'workload-p2',
- 'workload-p3',
- 'workload-crossing',
- 'single-action-repeat-p1',
- 'single-action-repeat-p2',
- 'single-action-repeat-p3',
- 'single-action-repeat-p4',
- 'single-action-repeat-p5',
- 'single-action-repeat-p6',
- 'single-action-repeat-p7',
- 'single-action-repeat-p8',
- 'single-action-repeat-p9',
- 'single-action-repeat-p10',
- 'single-action-repeat-p11',
- 'single-action-repeat-p12',
- 'single-action-repeat-p13',
- 'single-action-repeat-p14',
- 'single-action-repeat-p15',
- 'single-action-repeat-p16',
- 'single-action-repeat-p17',
- 'single-action-repeat-p18',
- 'single-action-repeat-p19',
- 'single-action-repeat-crossing',
+ 'a01',
+ 'workload',
+ 'single-action-repeat',
  'single-action-configuration-p1',
  'single-action-configuration-p2',
  'single-action-configuration-p3',
- 'single-action-configuration-p4',
- 'single-action-configuration-p5',
- 'single-action-configuration-p6',
- 'single-action-configuration-p7',
- 'single-action-configuration-p8',
- 'single-action-configuration-p9',
- 'single-action-configuration-p10',
- 'single-action-configuration-p11',
- 'single-action-configuration-p12',
- 'single-action-configuration-p13',
- 'single-action-configuration-p14',
- 'single-action-configuration-p15',
- 'single-action-configuration-p16',
- 'single-action-configuration-p17',
- 'single-action-configuration-p18',
- 'single-action-configuration-p19',
- 'single-action-configuration-p20',
- 'single-action-configuration-p21',
- 'single-action-configuration-p22',
- 'single-action-configuration-p23',
- 'single-action-configuration-p24',
- 'single-action-configuration-p25',
- 'single-action-configuration-p26',
- 'single-action-configuration-p27',
- 'single-action-configuration-p28',
- 'single-action-configuration-p29',
- 'single-action-configuration-p30',
- 'single-action-configuration-p31',
- 'single-action-configuration-p32',
- 'single-action-configuration-p33',
- 'single-action-configuration-p34',
- 'single-action-configuration-p35',
- 'single-action-configuration-p36',
- 'single-action-configuration-p37',
- 'single-action-configuration-p38',
- 'single-action-configuration-p39',
- 'single-action-configuration-p40',
- 'single-action-configuration-p41',
- 'single-action-configuration-p42',
- 'single-action-configuration-p43',
- 'single-action-configuration-p44',
- 'single-action-configuration-p45',
- 'single-action-configuration-p46',
- 'single-action-configuration-p47',
- 'single-action-configuration-p48',
- 'single-action-configuration-p49',
  'single-action-configuration-crossing',
- 'idle-observation-p1',
- 'idle-observation-p2',
- 'idle-observation-p3',
- 'idle-observation-p4',
- 'idle-observation-p5',
- 'idle-observation-p6',
- 'idle-observation-p7',
- 'idle-observation-p8',
- 'idle-observation-p9',
- 'idle-observation-p10',
- 'idle-observation-p11',
- 'idle-observation-p12',
- 'idle-observation-crossing',
- 'batching-p1',
- 'batching-p2',
- 'batching-crossing',
+ 'idle-observation',
+ 'batching',
  'b10-restart-manifest-p1',
  'b10-restart-manifest-p2',
- 'b10-restart-manifest-p3',
- 'b10-restart-manifest-p4',
  'b10-restart-manifest-crossing',
- 'b10-intake-p1',
- 'b10-intake-p2',
- 'b10-intake-p3',
- 'b10-intake-crossing',
- 'b10-judge-p1',
- 'b10-judge-p2',
- 'b10-judge-p3',
- 'b10-judge-crossing',
- 'b10-repeat-p1',
- 'b10-repeat-p2',
- 'b10-repeat-p3',
- 'b10-repeat-p4',
- 'b10-repeat-p5',
- 'b10-repeat-crossing',
- 'b10-phase-registrations-p1',
- 'b10-phase-registrations-p2',
- 'b10-phase-registrations-crossing',
- 'b10-late-write-p1',
- 'b10-late-write-p2',
- 'b10-late-write-crossing',
+ 'b10-intake',
+ 'b10-judge',
+ 'b10-repeat',
+ 'b10-phase-registrations',
+ 'b10-late-write',
  'b10-sweep',
- 'b10-sweep-judge-p1',
- 'b10-sweep-judge-p2',
- 'b10-sweep-judge-crossing',
- 'b10-sweep-codec-p1',
- 'b10-sweep-codec-p2',
- 'b10-sweep-codec-p3',
- 'b10-sweep-codec-p4',
- 'b10-sweep-codec-p5',
- 'b10-sweep-codec-p6',
- 'b10-sweep-codec-p7',
- 'b10-sweep-codec-p8',
- 'b10-sweep-codec-crossing',
- 'b10-final-sweep-handler-p1',
- 'b10-final-sweep-handler-p2',
- 'b10-final-sweep-handler-p3',
- 'b10-final-sweep-handler-p4',
- 'b10-final-sweep-handler-crossing',
- 'b10-final-repeat-evidence-p1',
- 'b10-final-repeat-evidence-p2',
- 'b10-final-repeat-evidence-p3',
- 'b10-final-repeat-evidence-p4',
- 'b10-final-repeat-evidence-p5',
- 'b10-final-repeat-evidence-p6',
- 'b10-final-repeat-evidence-p7',
- 'b10-final-repeat-evidence-p8',
- 'b10-final-repeat-evidence-p9',
- 'b10-final-repeat-evidence-p10',
- 'b10-final-repeat-evidence-p11',
- 'b10-final-repeat-evidence-p12',
- 'b10-final-repeat-evidence-p13',
- 'b10-final-repeat-evidence-p14',
- 'b10-final-repeat-evidence-p15',
- 'b10-final-repeat-evidence-p16',
- 'b10-final-repeat-evidence-p17',
- 'b10-final-repeat-evidence-p18',
- 'b10-final-repeat-evidence-p19',
- 'b10-final-repeat-evidence-p20',
- 'b10-final-repeat-evidence-p21',
- 'b10-final-repeat-evidence-p22',
- 'b10-final-repeat-evidence-crossing',
- 'b10-final-classification-p1',
- 'b10-final-classification-p2',
- 'b10-final-classification-p3',
- 'b10-final-classification-p4',
- 'b10-final-classification-p5',
- 'b10-final-classification-p6',
- 'b10-final-classification-p7',
- 'b10-final-classification-p8',
- 'b10-final-classification-p9',
- 'b10-final-classification-p10',
- 'b10-final-classification-p11',
- 'b10-final-classification-p12',
- 'b10-final-classification-p13',
- 'b10-final-classification-p14',
- 'b10-final-classification-p15',
- 'b10-final-classification-p16',
- 'b10-final-classification-p17',
- 'b10-final-classification-p18',
- 'b10-final-classification-crossing',
+ 'b10-sweep-judge',
+ 'b10-sweep-codec',
+ 'b10-final-sweep-handler',
+ 'b10-final-repeat-evidence',
+ 'b10-final-classification',
  'b10-final-projection',
  'b10-final-projection-codec-p1-a',
  'b10-final-projection-codec-p1-b',
@@ -613,58 +86,13 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'b10-final-projection-codec-p3-a',
  'b10-final-projection-codec-p3-b',
  'b10-final-projection-codec-p4',
- 'b10-final-projection-codec-p5',
- 'b10-final-projection-codec-p6',
- 'b10-final-projection-codec-p7',
- 'b10-final-projection-codec-p8',
- 'b10-final-projection-codec-p9',
- 'b10-final-projection-codec-p10',
- 'b10-final-projection-codec-p11',
- 'b10-final-projection-codec-p12',
- 'b10-final-projection-codec-p13',
- 'b10-final-projection-codec-p14',
- 'b10-final-projection-codec-p15',
  'b10-final-projection-codec-crossing',
- 'b10-final-registrations-p1',
- 'b10-final-registrations-p2',
- 'b10-final-registrations-p3',
- 'b10-final-registrations-p4',
- 'b10-final-registrations-p5',
- 'b10-final-registrations-p6',
- 'b10-final-registrations-p7',
- 'b10-final-registrations-p8',
- 'b10-final-registrations-p9',
- 'b10-final-registrations-p10',
- 'b10-final-registrations-p11',
- 'b10-final-registrations-p12',
- 'b10-final-registrations-p13',
- 'b10-final-registrations-p14',
- 'b10-final-registrations-p15',
- 'b10-final-registrations-p16',
- 'b10-final-registrations-p17',
- 'b10-final-registrations-crossing',
- 'b10-final-judge-p1',
- 'b10-final-judge-p2',
- 'b10-final-judge-p3',
- 'b10-final-judge-p4',
- 'b10-final-judge-p5',
- 'b10-final-judge-p6',
- 'b10-final-judge-p7',
- 'b10-final-judge-p8',
- 'b10-final-judge-p9',
- 'b10-final-judge-p10',
- 'b10-final-judge-p11',
- 'b10-final-judge-p12',
- 'b10-final-judge-crossing',
+ 'b10-final-registrations',
+ 'b10-final-judge',
  'duplicate-breakdown',
  'duplicate-classifier',
  'outcome-classifier',
- 'abrupt-classification-p1',
- 'abrupt-classification-p2',
- 'abrupt-classification-p3',
- 'abrupt-classification-p4',
- 'abrupt-classification-p5',
- 'abrupt-classification-crossing',
+ 'abrupt-classification',
  'verifier-result-codec-p1',
  'verifier-result-codec-p2-a',
  'verifier-result-codec-p2-b',
@@ -673,126 +101,14 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'verifier-result-codec-p4-b',
  'verifier-result-codec-p5',
  'verifier-result-codec-p6',
- 'verifier-result-codec-p7',
- 'verifier-result-codec-p8',
- 'verifier-result-codec-p9',
- 'verifier-result-codec-p10',
- 'verifier-result-codec-p11',
- 'verifier-result-codec-p12',
- 'verifier-result-codec-p13',
- 'verifier-result-codec-p14',
- 'verifier-result-codec-p15',
- 'verifier-result-codec-p16',
- 'verifier-result-codec-p17',
- 'verifier-result-codec-p18',
- 'verifier-result-codec-p19',
- 'verifier-result-codec-p20',
- 'verifier-result-codec-p21',
- 'verifier-result-codec-p22',
- 'verifier-result-codec-p23',
- 'verifier-result-codec-p24',
- 'verifier-result-codec-p25',
- 'verifier-result-codec-p26',
  'verifier-result-codec-crossing',
  'phase-candidate-codec-p1',
  'phase-candidate-codec-p2',
  'phase-candidate-codec-p3',
  'phase-candidate-codec-p4',
- 'phase-candidate-codec-p5',
- 'phase-candidate-codec-p6',
- 'phase-candidate-codec-p7',
- 'phase-candidate-codec-p8',
- 'phase-candidate-codec-p9',
- 'phase-candidate-codec-p10',
- 'phase-candidate-codec-p11',
- 'phase-candidate-codec-p12',
- 'phase-candidate-codec-p13',
- 'phase-candidate-codec-p14',
- 'phase-candidate-codec-p15',
- 'phase-candidate-codec-p16',
- 'phase-candidate-codec-p17',
- 'phase-candidate-codec-p18',
- 'phase-candidate-codec-p19',
- 'phase-candidate-codec-p20',
- 'phase-candidate-codec-p21',
- 'phase-candidate-codec-p22',
- 'phase-candidate-codec-p23',
- 'phase-candidate-codec-p24',
- 'phase-candidate-codec-p25',
- 'phase-candidate-codec-p26',
- 'phase-candidate-codec-p27',
- 'phase-candidate-codec-p28',
- 'phase-candidate-codec-p29',
- 'phase-candidate-codec-p30',
- 'phase-candidate-codec-p31',
- 'phase-candidate-codec-p32',
- 'phase-candidate-codec-p33',
  'phase-candidate-codec-crossing',
- 'verify-run-handler-p1',
- 'verify-run-handler-p2',
- 'verify-run-handler-p3',
- 'verify-run-handler-p4',
- 'verify-run-handler-p5',
- 'verify-run-handler-p6',
- 'verify-run-handler-p7',
- 'verify-run-handler-crossing',
- 'consumer-judgement-p1',
- 'consumer-judgement-p2',
- 'consumer-judgement-p3',
- 'consumer-judgement-p4',
- 'consumer-judgement-p5',
- 'consumer-judgement-p6',
- 'consumer-judgement-p7',
- 'consumer-judgement-p8',
- 'consumer-judgement-p9',
- 'consumer-judgement-p10',
- 'consumer-judgement-p11',
- 'consumer-judgement-p12',
- 'consumer-judgement-p13',
- 'consumer-judgement-p14',
- 'consumer-judgement-p15',
- 'consumer-judgement-p16',
- 'consumer-judgement-p17',
- 'consumer-judgement-p18',
- 'consumer-judgement-p19',
- 'consumer-judgement-p20',
- 'consumer-judgement-p21',
- 'consumer-judgement-p22',
- 'consumer-judgement-p23',
- 'consumer-judgement-p24',
- 'consumer-judgement-p25',
- 'consumer-judgement-p26',
- 'consumer-judgement-p27',
- 'consumer-judgement-p28',
- 'consumer-judgement-p29',
- 'consumer-judgement-p30',
- 'consumer-judgement-p31',
- 'consumer-judgement-p32',
- 'consumer-judgement-p33',
- 'consumer-judgement-p34',
- 'consumer-judgement-p35',
- 'consumer-judgement-p36',
- 'consumer-judgement-p37',
- 'consumer-judgement-p38',
- 'consumer-judgement-p39',
- 'consumer-judgement-p40',
- 'consumer-judgement-p41',
- 'consumer-judgement-p42',
- 'consumer-judgement-p43',
- 'consumer-judgement-p44',
- 'consumer-judgement-p45',
- 'consumer-judgement-p46',
- 'consumer-judgement-p47',
- 'consumer-judgement-p48',
- 'consumer-judgement-p49',
- 'consumer-judgement-p50',
- 'consumer-judgement-p51',
- 'consumer-judgement-p52',
- 'consumer-judgement-p53',
- 'consumer-judgement-p54',
- 'consumer-judgement-p55',
- 'consumer-judgement-p56',
- 'consumer-judgement-crossing',
+ 'verify-run-handler',
+ 'consumer-judgement',
  'consumer-phase-evidence-p1-a',
  'consumer-phase-evidence-p1-b',
  'consumer-phase-evidence-p1-c',
@@ -807,61 +123,9 @@ EXPECTED_JOB_NAMES = ('phase-p1',
  'consumer-phase-evidence-p7',
  'consumer-phase-evidence-p8',
  'consumer-phase-evidence-p9',
- 'consumer-phase-evidence-p10',
- 'consumer-phase-evidence-p11',
- 'consumer-phase-evidence-p12',
- 'consumer-phase-evidence-p13',
- 'consumer-phase-evidence-p14',
- 'consumer-phase-evidence-p15',
- 'consumer-phase-evidence-p16',
- 'consumer-phase-evidence-p17',
- 'consumer-phase-evidence-p18',
- 'consumer-phase-evidence-p19',
- 'consumer-phase-evidence-p20',
- 'consumer-phase-evidence-p21',
- 'consumer-phase-evidence-p22',
- 'consumer-phase-evidence-p23',
- 'consumer-phase-evidence-p24',
- 'consumer-phase-evidence-p25',
- 'consumer-phase-evidence-p26',
- 'consumer-phase-evidence-p27',
- 'consumer-phase-evidence-p28',
- 'consumer-phase-evidence-p29',
- 'consumer-phase-evidence-p30',
- 'consumer-phase-evidence-p31',
- 'consumer-phase-evidence-p32',
- 'consumer-phase-evidence-p33',
- 'consumer-phase-evidence-p34',
- 'consumer-phase-evidence-p35',
- 'consumer-phase-evidence-p36',
- 'consumer-phase-evidence-p37',
- 'consumer-phase-evidence-p38',
- 'consumer-phase-evidence-p39',
- 'consumer-phase-evidence-p40',
- 'consumer-phase-evidence-p41',
- 'consumer-phase-evidence-p42',
- 'consumer-phase-evidence-p43',
- 'consumer-phase-evidence-p44',
- 'consumer-phase-evidence-p45',
- 'consumer-phase-evidence-p46',
- 'consumer-phase-evidence-p47',
- 'consumer-phase-evidence-p48',
- 'consumer-phase-evidence-p49',
- 'consumer-phase-evidence-p50',
- 'consumer-phase-evidence-p51',
  'consumer-phase-evidence-crossing',
  'consumer-repeat-extension',
- 'consumer-c14-p1',
- 'consumer-c14-p2',
- 'consumer-c14-p3',
- 'consumer-c14-p4',
- 'consumer-c14-p5',
- 'consumer-c14-p6',
- 'consumer-c14-p7',
- 'consumer-c14-p8',
- 'consumer-c14-p9',
- 'consumer-c14-p10',
- 'consumer-c14-crossing')
+ 'consumer-c14')
 
 def legacy_layout(test_case):
     counts = (1, 1, 1, 1, 3, 8, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
@@ -870,12 +134,9 @@ def legacy_layout(test_case):
     parts = {(key if count == 1 else f"{key}-p{index}"): (key, index, count)
              for key, (_, count) in targets.items() for index in range(1, count + 1)}
     shards = {shard: targets[key][0] for shard, (key, _, _) in parts.items()}
-    for name, value in (("TARGETS", targets), ("PARTS", parts), ("SHARDS", shards), ("PRIMARY_CUTS", {}), ("COHORTS", {})):
+    for name, value in (("TARGETS", targets), ("PARTS", parts), ("SHARDS", shards),
+                        ("PRIMARY_CUTS", {}), ("COHORTS", {}), ("STATIC_ONLY_SHARDS", frozenset())):
         test_case.enterContext(patch.object(workflow, name, value))
-    # The legacy layout has two workflows. The committed tree has a second companion workflow since issue 846, which a campaign
-    # takes as a third role, so these fixtures name a path that does not exist.
-    import c5_campaign
-    test_case.enterContext(patch.object(c5_campaign, "COMPANION2_PATH", ".github/workflows/absent-second-companion.yml"))
 
 
 def digest(path):
@@ -1030,235 +291,68 @@ class AggregateFixture:
 
 class CommittedContractTests(unittest.TestCase):
     def test_literal_targets_parts_and_shards_match_code_config_and_workflow(self):
-        targets = {'phase': ('Judge/PhaseJudge.cs', 6),
-         'publication': ('VerifyRun/Publication/PublicationAcceptance.cs', 7),
-         'a01': ('VerifyRun/A01/A01EvidenceRecorder.cs', 2),
-         'workload': ('VerifyRun/A01/WorkloadRecorder.cs', 3),
-         'single-action-repeat': ('VerifyRun/SingleAction/SingleActionRepeatJudgement.cs', 19),
-         'single-action-configuration': ('VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-                                         49),
-         'idle-observation': ('VerifyRun/IdleObservation/IdleObservationJudgement.cs', 12),
-         'batching': ('VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs', 2),
-         'b10-restart-manifest': ('VerifyRun/Input/RestartManifestReader.cs', 4),
-         'b10-intake': ('VerifyRun/Judgement/B10IntakeChecks.cs', 3),
-         'b10-judge': ('Judge/B10JudgeChecks.cs', 3),
-         'b10-repeat': ('VerifyRun/Judgement/B10RepeatChecks.cs', 5),
-         'b10-phase-registrations': ('VerifyRun/Input/B10PhaseRegistrationReader.cs', 2),
-         'b10-late-write': ('VerifyRun/Judgement/B10LateWriteChecks.cs', 2),
+        targets = {'phase': ('Judge/PhaseJudge.cs', 1),
+         'publication': ('VerifyRun/Publication/PublicationAcceptance.cs', 2),
+         'a01': ('VerifyRun/A01/A01EvidenceRecorder.cs', 1),
+         'workload': ('VerifyRun/A01/WorkloadRecorder.cs', 1),
+         'single-action-repeat': ('VerifyRun/SingleAction/SingleActionRepeatJudgement.cs', 1),
+         'single-action-configuration': ('VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs', 3),
+         'idle-observation': ('VerifyRun/IdleObservation/IdleObservationJudgement.cs', 1),
+         'batching': ('VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs', 1),
+         'b10-restart-manifest': ('VerifyRun/Input/RestartManifestReader.cs', 2),
+         'b10-intake': ('VerifyRun/Judgement/B10IntakeChecks.cs', 1),
+         'b10-judge': ('Judge/B10JudgeChecks.cs', 1),
+         'b10-repeat': ('VerifyRun/Judgement/B10RepeatChecks.cs', 1),
+         'b10-phase-registrations': ('VerifyRun/Input/B10PhaseRegistrationReader.cs', 1),
+         'b10-late-write': ('VerifyRun/Judgement/B10LateWriteChecks.cs', 1),
          'b10-sweep': ('VerifyRun/B10SweepHandler.cs', 1),
-         'b10-sweep-judge': ('Judge/B10SweepChecks.cs', 2),
-         'b10-sweep-codec': ('Common/Phase/B10SweepEvidenceCodec.cs', 8),
-         'b10-final-sweep-handler': ('VerifyRun/B10Final/B10FinalSweepHandler.cs', 4),
-         'b10-final-repeat-evidence': ('VerifyRun/B10Final/B10FinalRepeatEvidence.cs', 22),
-         'b10-final-classification': ('VerifyRun/B10Final/B10FinalClassification.cs', 18),
+         'b10-sweep-judge': ('Judge/B10SweepChecks.cs', 1),
+         'b10-sweep-codec': ('Common/Phase/B10SweepEvidenceCodec.cs', 1),
+         'b10-final-sweep-handler': ('VerifyRun/B10Final/B10FinalSweepHandler.cs', 1),
+         'b10-final-repeat-evidence': ('VerifyRun/B10Final/B10FinalRepeatEvidence.cs', 1),
+         'b10-final-classification': ('VerifyRun/B10Final/B10FinalClassification.cs', 1),
          'b10-final-projection': ('Common/Phase/B10FinalProjection.cs', 1),
-         'b10-final-projection-codec': ('Common/Phase/B10FinalProjectionCodec.cs', 15),
-         'b10-final-registrations': ('Common/Phase/B10FinalRegistrationReader.cs', 17),
-         'b10-final-judge': ('Judge/B10FinalJudge.cs', 12),
+         'b10-final-projection-codec': ('Common/Phase/B10FinalProjectionCodec.cs', 4),
+         'b10-final-registrations': ('Common/Phase/B10FinalRegistrationReader.cs', 1),
+         'b10-final-judge': ('Judge/B10FinalJudge.cs', 1),
          'duplicate-breakdown': ('Common/Results/DuplicateBreakdown.cs', 1),
          'duplicate-classifier': ('VerifyRun/Judgement/DuplicateClassifier.cs', 1),
          'outcome-classifier': ('VerifyRun/Judgement/OutcomeClassifier.cs', 1),
-         'abrupt-classification': ('VerifyRun/Abrupt/AbruptClassification.cs', 5),
-         'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 26),
-         'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 33),
-         'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 7),
-         'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 56),
-         'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 51),
+         'abrupt-classification': ('VerifyRun/Abrupt/AbruptClassification.cs', 1),
+         'verifier-result-codec': ('Common/Results/VerifierResultCodec.cs', 6),
+         'phase-candidate-codec': ('Judge/PhaseCandidateCodec.cs', 4),
+         'verify-run-handler': ('VerifyRun/VerifyRunHandler.cs', 1),
+         'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 1),
+         'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 9),
          'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1),
-         'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 10)}
-        shards = {'phase-p1': 'Judge/PhaseJudge.cs',
-         'phase-p2': 'Judge/PhaseJudge.cs',
-         'phase-p3': 'Judge/PhaseJudge.cs',
-         'phase-p4': 'Judge/PhaseJudge.cs',
-         'phase-p5': 'Judge/PhaseJudge.cs',
-         'phase-p6': 'Judge/PhaseJudge.cs',
-         'phase-crossing': 'Judge/PhaseJudge.cs',
+         'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 1)}
+        shards = {'phase': 'Judge/PhaseJudge.cs',
          'publication-p1': 'VerifyRun/Publication/PublicationAcceptance.cs',
          'publication-p2': 'VerifyRun/Publication/PublicationAcceptance.cs',
-         'publication-p3': 'VerifyRun/Publication/PublicationAcceptance.cs',
-         'publication-p4': 'VerifyRun/Publication/PublicationAcceptance.cs',
-         'publication-p5': 'VerifyRun/Publication/PublicationAcceptance.cs',
-         'publication-p6': 'VerifyRun/Publication/PublicationAcceptance.cs',
-         'publication-p7': 'VerifyRun/Publication/PublicationAcceptance.cs',
          'publication-crossing': 'VerifyRun/Publication/PublicationAcceptance.cs',
-         'a01-p1': 'VerifyRun/A01/A01EvidenceRecorder.cs',
-         'a01-p2': 'VerifyRun/A01/A01EvidenceRecorder.cs',
-         'a01-crossing': 'VerifyRun/A01/A01EvidenceRecorder.cs',
-         'workload-p1': 'VerifyRun/A01/WorkloadRecorder.cs',
-         'workload-p2': 'VerifyRun/A01/WorkloadRecorder.cs',
-         'workload-p3': 'VerifyRun/A01/WorkloadRecorder.cs',
-         'workload-crossing': 'VerifyRun/A01/WorkloadRecorder.cs',
-         'single-action-repeat-p1': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p2': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p3': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p4': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p5': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p6': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p7': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p8': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p9': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p10': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p11': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p12': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p13': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p14': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p15': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p16': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p17': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p18': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-p19': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
-         'single-action-repeat-crossing': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
+         'a01': 'VerifyRun/A01/A01EvidenceRecorder.cs',
+         'workload': 'VerifyRun/A01/WorkloadRecorder.cs',
+         'single-action-repeat': 'VerifyRun/SingleAction/SingleActionRepeatJudgement.cs',
          'single-action-configuration-p1': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
          'single-action-configuration-p2': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
          'single-action-configuration-p3': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p4': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p5': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p6': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p7': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p8': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p9': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p10': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p11': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p12': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p13': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p14': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p15': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p16': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p17': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p18': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p19': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p20': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p21': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p22': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p23': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p24': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p25': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p26': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p27': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p28': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p29': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p30': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p31': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p32': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p33': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p34': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p35': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p36': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p37': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p38': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p39': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p40': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p41': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p42': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p43': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p44': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p45': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p46': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p47': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p48': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'single-action-configuration-p49': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
          'single-action-configuration-crossing': 'VerifyRun/SingleAction/SingleActionConfigurationJudgement.cs',
-         'idle-observation-p1': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p2': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p3': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p4': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p5': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p6': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p7': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p8': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p9': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p10': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p11': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-p12': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'idle-observation-crossing': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
-         'batching-p1': 'VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs',
-         'batching-p2': 'VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs',
-         'batching-crossing': 'VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs',
+         'idle-observation': 'VerifyRun/IdleObservation/IdleObservationJudgement.cs',
+         'batching': 'VerifyRun/LedgerBatch/BatchingEvidenceRecorder.cs',
          'b10-restart-manifest-p1': 'VerifyRun/Input/RestartManifestReader.cs',
          'b10-restart-manifest-p2': 'VerifyRun/Input/RestartManifestReader.cs',
-         'b10-restart-manifest-p3': 'VerifyRun/Input/RestartManifestReader.cs',
-         'b10-restart-manifest-p4': 'VerifyRun/Input/RestartManifestReader.cs',
          'b10-restart-manifest-crossing': 'VerifyRun/Input/RestartManifestReader.cs',
-         'b10-intake-p1': 'VerifyRun/Judgement/B10IntakeChecks.cs',
-         'b10-intake-p2': 'VerifyRun/Judgement/B10IntakeChecks.cs',
-         'b10-intake-p3': 'VerifyRun/Judgement/B10IntakeChecks.cs',
-         'b10-intake-crossing': 'VerifyRun/Judgement/B10IntakeChecks.cs',
-         'b10-judge-p1': 'Judge/B10JudgeChecks.cs',
-         'b10-judge-p2': 'Judge/B10JudgeChecks.cs',
-         'b10-judge-p3': 'Judge/B10JudgeChecks.cs',
-         'b10-judge-crossing': 'Judge/B10JudgeChecks.cs',
-         'b10-repeat-p1': 'VerifyRun/Judgement/B10RepeatChecks.cs',
-         'b10-repeat-p2': 'VerifyRun/Judgement/B10RepeatChecks.cs',
-         'b10-repeat-p3': 'VerifyRun/Judgement/B10RepeatChecks.cs',
-         'b10-repeat-p4': 'VerifyRun/Judgement/B10RepeatChecks.cs',
-         'b10-repeat-p5': 'VerifyRun/Judgement/B10RepeatChecks.cs',
-         'b10-repeat-crossing': 'VerifyRun/Judgement/B10RepeatChecks.cs',
-         'b10-phase-registrations-p1': 'VerifyRun/Input/B10PhaseRegistrationReader.cs',
-         'b10-phase-registrations-p2': 'VerifyRun/Input/B10PhaseRegistrationReader.cs',
-         'b10-phase-registrations-crossing': 'VerifyRun/Input/B10PhaseRegistrationReader.cs',
-         'b10-late-write-p1': 'VerifyRun/Judgement/B10LateWriteChecks.cs',
-         'b10-late-write-p2': 'VerifyRun/Judgement/B10LateWriteChecks.cs',
-         'b10-late-write-crossing': 'VerifyRun/Judgement/B10LateWriteChecks.cs',
+         'b10-intake': 'VerifyRun/Judgement/B10IntakeChecks.cs',
+         'b10-judge': 'Judge/B10JudgeChecks.cs',
+         'b10-repeat': 'VerifyRun/Judgement/B10RepeatChecks.cs',
+         'b10-phase-registrations': 'VerifyRun/Input/B10PhaseRegistrationReader.cs',
+         'b10-late-write': 'VerifyRun/Judgement/B10LateWriteChecks.cs',
          'b10-sweep': 'VerifyRun/B10SweepHandler.cs',
-         'b10-sweep-judge-p1': 'Judge/B10SweepChecks.cs',
-         'b10-sweep-judge-p2': 'Judge/B10SweepChecks.cs',
-         'b10-sweep-judge-crossing': 'Judge/B10SweepChecks.cs',
-         'b10-sweep-codec-p1': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-p2': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-p3': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-p4': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-p5': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-p6': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-p7': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-p8': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-sweep-codec-crossing': 'Common/Phase/B10SweepEvidenceCodec.cs',
-         'b10-final-sweep-handler-p1': 'VerifyRun/B10Final/B10FinalSweepHandler.cs',
-         'b10-final-sweep-handler-p2': 'VerifyRun/B10Final/B10FinalSweepHandler.cs',
-         'b10-final-sweep-handler-p3': 'VerifyRun/B10Final/B10FinalSweepHandler.cs',
-         'b10-final-sweep-handler-p4': 'VerifyRun/B10Final/B10FinalSweepHandler.cs',
-         'b10-final-sweep-handler-crossing': 'VerifyRun/B10Final/B10FinalSweepHandler.cs',
-         'b10-final-repeat-evidence-p1': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p2': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p3': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p4': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p5': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p6': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p7': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p8': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p9': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p10': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p11': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p12': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p13': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p14': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p15': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p16': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p17': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p18': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p19': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p20': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p21': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-p22': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-repeat-evidence-crossing': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
-         'b10-final-classification-p1': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p2': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p3': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p4': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p5': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p6': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p7': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p8': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p9': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p10': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p11': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p12': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p13': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p14': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p15': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p16': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p17': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-p18': 'VerifyRun/B10Final/B10FinalClassification.cs',
-         'b10-final-classification-crossing': 'VerifyRun/B10Final/B10FinalClassification.cs',
+         'b10-sweep-judge': 'Judge/B10SweepChecks.cs',
+         'b10-sweep-codec': 'Common/Phase/B10SweepEvidenceCodec.cs',
+         'b10-final-sweep-handler': 'VerifyRun/B10Final/B10FinalSweepHandler.cs',
+         'b10-final-repeat-evidence': 'VerifyRun/B10Final/B10FinalRepeatEvidence.cs',
+         'b10-final-classification': 'VerifyRun/B10Final/B10FinalClassification.cs',
          'b10-final-projection': 'Common/Phase/B10FinalProjection.cs',
          'b10-final-projection-codec-p1-a': 'Common/Phase/B10FinalProjectionCodec.cs',
          'b10-final-projection-codec-p1-b': 'Common/Phase/B10FinalProjectionCodec.cs',
@@ -1267,58 +361,13 @@ class CommittedContractTests(unittest.TestCase):
          'b10-final-projection-codec-p3-a': 'Common/Phase/B10FinalProjectionCodec.cs',
          'b10-final-projection-codec-p3-b': 'Common/Phase/B10FinalProjectionCodec.cs',
          'b10-final-projection-codec-p4': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p5': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p6': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p7': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p8': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p9': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p10': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p11': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p12': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p13': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p14': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-projection-codec-p15': 'Common/Phase/B10FinalProjectionCodec.cs',
          'b10-final-projection-codec-crossing': 'Common/Phase/B10FinalProjectionCodec.cs',
-         'b10-final-registrations-p1': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p2': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p3': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p4': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p5': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p6': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p7': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p8': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p9': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p10': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p11': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p12': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p13': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p14': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p15': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p16': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-p17': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-registrations-crossing': 'Common/Phase/B10FinalRegistrationReader.cs',
-         'b10-final-judge-p1': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p2': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p3': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p4': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p5': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p6': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p7': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p8': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p9': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p10': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p11': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-p12': 'Judge/B10FinalJudge.cs',
-         'b10-final-judge-crossing': 'Judge/B10FinalJudge.cs',
+         'b10-final-registrations': 'Common/Phase/B10FinalRegistrationReader.cs',
+         'b10-final-judge': 'Judge/B10FinalJudge.cs',
          'duplicate-breakdown': 'Common/Results/DuplicateBreakdown.cs',
          'duplicate-classifier': 'VerifyRun/Judgement/DuplicateClassifier.cs',
          'outcome-classifier': 'VerifyRun/Judgement/OutcomeClassifier.cs',
-         'abrupt-classification-p1': 'VerifyRun/Abrupt/AbruptClassification.cs',
-         'abrupt-classification-p2': 'VerifyRun/Abrupt/AbruptClassification.cs',
-         'abrupt-classification-p3': 'VerifyRun/Abrupt/AbruptClassification.cs',
-         'abrupt-classification-p4': 'VerifyRun/Abrupt/AbruptClassification.cs',
-         'abrupt-classification-p5': 'VerifyRun/Abrupt/AbruptClassification.cs',
-         'abrupt-classification-crossing': 'VerifyRun/Abrupt/AbruptClassification.cs',
+         'abrupt-classification': 'VerifyRun/Abrupt/AbruptClassification.cs',
          'verifier-result-codec-p1': 'Common/Results/VerifierResultCodec.cs',
          'verifier-result-codec-p2-a': 'Common/Results/VerifierResultCodec.cs',
          'verifier-result-codec-p2-b': 'Common/Results/VerifierResultCodec.cs',
@@ -1327,126 +376,14 @@ class CommittedContractTests(unittest.TestCase):
          'verifier-result-codec-p4-b': 'Common/Results/VerifierResultCodec.cs',
          'verifier-result-codec-p5': 'Common/Results/VerifierResultCodec.cs',
          'verifier-result-codec-p6': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p7': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p8': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p9': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p10': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p11': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p12': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p13': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p14': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p15': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p16': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p17': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p18': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p19': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p20': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p21': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p22': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p23': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p24': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p25': 'Common/Results/VerifierResultCodec.cs',
-         'verifier-result-codec-p26': 'Common/Results/VerifierResultCodec.cs',
          'verifier-result-codec-crossing': 'Common/Results/VerifierResultCodec.cs',
          'phase-candidate-codec-p1': 'Judge/PhaseCandidateCodec.cs',
          'phase-candidate-codec-p2': 'Judge/PhaseCandidateCodec.cs',
          'phase-candidate-codec-p3': 'Judge/PhaseCandidateCodec.cs',
          'phase-candidate-codec-p4': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p5': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p6': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p7': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p8': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p9': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p10': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p11': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p12': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p13': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p14': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p15': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p16': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p17': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p18': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p19': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p20': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p21': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p22': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p23': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p24': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p25': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p26': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p27': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p28': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p29': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p30': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p31': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p32': 'Judge/PhaseCandidateCodec.cs',
-         'phase-candidate-codec-p33': 'Judge/PhaseCandidateCodec.cs',
          'phase-candidate-codec-crossing': 'Judge/PhaseCandidateCodec.cs',
-         'verify-run-handler-p1': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-p2': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-p3': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-p4': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-p5': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-p6': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-p7': 'VerifyRun/VerifyRunHandler.cs',
-         'verify-run-handler-crossing': 'VerifyRun/VerifyRunHandler.cs',
-         'consumer-judgement-p1': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p2': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p3': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p4': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p5': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p6': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p7': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p8': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p9': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p10': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p11': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p12': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p13': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p14': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p15': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p16': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-p17': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p18': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p19': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p20': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p21': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p22': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p23': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p24': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p25': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p26': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p27': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p28': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p29': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p30': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p31': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p32': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p33': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p34': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p35': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p36': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p37': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p38': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p39': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p40': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p41': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p42': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p43': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p44': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p45': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p46': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p47': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p48': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p49': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p50': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p51': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p52': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p53': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p54': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p55': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-        'consumer-judgement-p56': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
-         'consumer-judgement-crossing': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
+         'verify-run-handler': 'VerifyRun/VerifyRunHandler.cs',
+         'consumer-judgement': 'VerifyRun/Consumer/Judgement/ConsumerJudgement.cs',
          'consumer-phase-evidence-p1-a': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p1-b': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p1-c': 'Judge/ConsumerPhaseEvidence.cs',
@@ -1454,173 +391,67 @@ class CommittedContractTests(unittest.TestCase):
          'consumer-phase-evidence-p2-b': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p2-c': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p3-a': 'Judge/ConsumerPhaseEvidence.cs',
-        'consumer-phase-evidence-p3-b': 'Judge/ConsumerPhaseEvidence.cs',
+         'consumer-phase-evidence-p3-b': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p4': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p5': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p6': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p7': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p8': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-p9': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p10': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p11': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p12': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p13': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p14': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p15': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p16': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p17': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p18': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p19': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p20': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p21': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p22': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p23': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p24': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p25': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p26': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p27': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p28': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p29': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p30': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p31': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p32': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p33': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p34': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p35': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p36': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p37': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p38': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p39': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p40': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p41': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p42': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p43': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p44': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p45': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p46': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p47': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p48': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p49': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p50': 'Judge/ConsumerPhaseEvidence.cs',
-         'consumer-phase-evidence-p51': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-crossing': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-repeat-extension': 'VerifyRun/Consumer/ConsumerRepeatExtension.cs',
-         'consumer-c14-p1': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p2': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p3': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p4': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p5': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p6': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p7': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p8': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p9': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-p10': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
-         'consumer-c14-crossing': 'VerifyRun/Consumer/Judgement/C14Judgement.cs'}
+         'consumer-c14': 'VerifyRun/Consumer/Judgement/C14Judgement.cs'}
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(targets, workflow.TARGETS)
         self.assertEqual(shards, workflow.SHARDS)
         self.assertEqual([target for target, _ in targets.values()], workflow.BASE_CONFIG["stryker-config"]["mutate"])
         committed = json.loads((root / "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json").read_text())
         self.assertEqual(workflow.BASE_CONFIG, committed)
-        # PyYAML is supplied by the pinned lifecycle tooling; this checks actual matrix data.
         import yaml
-        matrices = [yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
-                    for path in (root / ".github/workflows/verifier-c5-mutation.yml",
-                                 root / ".github/workflows/verifier-c5-mutation-companion.yml",
-                                 root / ".github/workflows/verifier-c5-mutation-companion2.yml")]
-        self.assertEqual([178, 146 + 101, len(C14_ADDED_NAMES)], list(map(len, matrices)))
-        # The 25 names that C14 adds are the rows of the second companion and of no other workflow (plan c14-run 3D.6 M2).
-        self.assertEqual([(name, target) for name, target in shards.items() if name in C14_ADDED_NAMES],
-                         [(row["shard"], row["target"]) for row in matrices[2]])
-        for is_companion, matrix in enumerate(matrices[:2]):
-            expected = [(name, target) for name, target in shards.items()
-                        if name not in C14_ADDED_NAMES and (target in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
-            self.assertEqual(expected, [(row["shard"], row["target"]) for row in matrix])
-        self.assertEqual(('b10-restart-manifest', 1, 5), workflow.PARTS['b10-restart-manifest-p1'])
-        self.assertEqual(('b10-intake', 1, 4), workflow.PARTS['b10-intake-p1'])
-        self.assertEqual(('b10-judge', 1, 4), workflow.PARTS['b10-judge-p1'])
-        self.assertEqual(('b10-repeat', 1, 6), workflow.PARTS['b10-repeat-p1'])
-        self.assertEqual(('b10-phase-registrations', 1, 3), workflow.PARTS['b10-phase-registrations-p1'])
-        self.assertEqual(('b10-phase-registrations', 3, 3), workflow.PARTS['b10-phase-registrations-crossing'])
-        self.assertEqual(('b10-late-write', 1, 3), workflow.PARTS['b10-late-write-p1'])
+        matrix = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
+        self.assertEqual(75, len(matrix))
+        self.assertEqual(list(shards.items()), [(row["shard"], row["target"]) for row in matrix])
+        for retired in (".github/workflows/verifier-c5-mutation-companion.yml",
+                        ".github/workflows/verifier-c5-mutation-companion2.yml",
+                        ".github/workflows/verifier-c5-coverage-trial.yml"):
+            self.assertFalse((root / retired).exists())
+        self.assertEqual(('publication', 1, 3), workflow.PARTS['publication-p1'])
+        self.assertEqual(('publication', 3, 3), workflow.PARTS['publication-crossing'])
+        self.assertEqual(('single-action-configuration', 1, 4), workflow.PARTS['single-action-configuration-p1'])
+        self.assertEqual(('single-action-configuration', 4, 4), workflow.PARTS['single-action-configuration-crossing'])
+        self.assertEqual(('b10-restart-manifest', 1, 3), workflow.PARTS['b10-restart-manifest-p1'])
+        self.assertEqual(('b10-restart-manifest', 3, 3), workflow.PARTS['b10-restart-manifest-crossing'])
         self.assertEqual(('b10-sweep', 1, 1), workflow.PARTS['b10-sweep'])
-        self.assertEqual(('b10-sweep-judge', 1, 3), workflow.PARTS['b10-sweep-judge-p1'])
-        self.assertEqual(('b10-sweep-codec', 1, 9), workflow.PARTS['b10-sweep-codec-p1'])
-
-        self.assertEqual(('phase', 7, 7), workflow.PARTS['phase-crossing'])
-        self.assertEqual(('publication', 8, 8), workflow.PARTS['publication-crossing'])
-        self.assertEqual(('single-action-repeat', 20, 20), workflow.PARTS['single-action-repeat-crossing'])
-        self.assertEqual(('single-action-configuration', 50, 50), workflow.PARTS['single-action-configuration-crossing'])
-        self.assertEqual(('idle-observation', 13, 13), workflow.PARTS['idle-observation-crossing'])
-        self.assertEqual(('b10-restart-manifest', 5, 5), workflow.PARTS['b10-restart-manifest-crossing'])
-        self.assertEqual(('b10-repeat', 6, 6), workflow.PARTS['b10-repeat-crossing'])
-        self.assertEqual(('b10-sweep-codec', 9, 9), workflow.PARTS['b10-sweep-codec-crossing'])
-
-    def test_second_companion_workflow_runs_only_the_coordinator_mutation_job(self):
-        import yaml
-        root = Path(__file__).resolve().parents[3]
-        path = root / ".github/workflows/verifier-c5-mutation-companion2.yml"
-        if not path.exists():
-            self.assertFalse(path.exists())
-            return
-        jobs = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())["jobs"]
-        jobs2 = yaml.safe_load(path.read_text())["jobs"]
-        self.assertEqual({"mutation"}, set(jobs2))
-        self.assertEqual(jobs["mutation"]["steps"], jobs2["mutation"]["steps"])
+        self.assertEqual(('verifier-result-codec', 1, 7), workflow.PARTS['verifier-result-codec-p1'])
+        self.assertEqual(('verifier-result-codec', 7, 7), workflow.PARTS['verifier-result-codec-crossing'])
+        self.assertEqual(('phase-candidate-codec', 1, 5), workflow.PARTS['phase-candidate-codec-p1'])
+        self.assertEqual(('phase-candidate-codec', 5, 5), workflow.PARTS['phase-candidate-codec-crossing'])
 
     def coordinator_workflow(self):
         import yaml
         root = Path(__file__).resolve().parents[3]
-        return root, yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text(), )
+        return root, yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())
 
-    def test_coordinator_passes_the_second_companion_run_only_when_given(self):
-        root, workflow_file = self.coordinator_workflow()
+    def test_coordinator_workflow_runs_single_workflow_suite_only(self):
+        _, workflow_file = self.coordinator_workflow()
         # PyYAML reads the `on` key as True.
         triggers = workflow_file[True]
         self.assertEqual({"workflow_dispatch"}, set(triggers))
         inputs = triggers["workflow_dispatch"]["inputs"]
-        self.assertEqual(["companion_run_id", "companion_run_attempt", "companion2_run_id",
-                          "companion2_run_attempt", "suite"], list(inputs))
-        self.assertEqual({"description": "Second companion workflow run ID on the same main commit",
-                          "required": False, "type": "string", "default": ""}, inputs["companion2_run_id"])
-        self.assertEqual({"description": "Second companion workflow attempt number",
-                          "required": False, "type": "string", "default": ""}, inputs["companion2_run_attempt"])
+        self.assertEqual(["suite"], list(inputs))
+        self.assertEqual("choice", inputs["suite"]["type"])
+        self.assertEqual(["fast", "full"], inputs["suite"]["options"])
+        self.assertEqual("fast", inputs["suite"]["default"])
         step = next(step for step in workflow_file["jobs"]["aggregate"]["steps"]
-                    if step.get("name") == "Verify both C5 runs")
-        self.assertEqual("${{ inputs.companion2_run_id }}", step["env"]["C5_COMPANION2_ID"])
-        self.assertEqual("${{ inputs.companion2_run_attempt }}", step["env"]["C5_COMPANION2_ATTEMPT"])
-        self.assertIn('if [ -n "$C5_COMPANION2_ID" ]; then', step["run"])
-        def argv(companion2_id, companion2_attempt):
-            with tempfile.TemporaryDirectory() as directory:
-                log = Path(directory) / "argv"
-                script = 'python3() { printf \'%s\\n\' "$*" >> "$ARGV"; }\n' + step["run"]
-                env = {"PATH": os.environ["PATH"], "ARGV": str(log), "GITHUB_REPOSITORY": "owner/repo",
-                       "GITHUB_SHA": "a" * 40, "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
-                       "GITHUB_OUTPUT": os.devnull, "C5_COMPANION_ID": "2", "C5_COMPANION_ATTEMPT": "1",
-                       "C5_COMPANION2_ID": companion2_id, "C5_COMPANION2_ATTEMPT": companion2_attempt,
-                       "C5_CAMPAIGN": "campaign.json"}
-                subprocess.run(["bash", "-e", "-c", script], env=env, check=True, cwd=root)
-                return log.read_text().splitlines()[0]
-        self.assertNotIn("--companion2", argv("", ""))
-        self.assertIn("--companion-run-id 2 --companion-attempt 1 --companion2-run-id 12 --companion2-attempt 1 --output",
-                      argv("12", "1"))
-
-    def test_coordinator_mutation_job_equals_the_one_at_the_base_commit(self):
-        _, workflow_file = self.coordinator_workflow()
-        import yaml
-        base = subprocess.run(
-            ["git", "show", "fc5a74902935d1436a9358438c3c587b4bf4981b:.github/workflows/verifier-c5-mutation.yml"],
-            cwd=Path(__file__).resolve().parents[3], capture_output=True, check=True).stdout
-        self.assertEqual(yaml.safe_load(base)["jobs"]["mutation"], workflow_file["jobs"]["mutation"])
+                    if step.get("name") == "Verify C5 run")
+        self.assertNotIn("--companion", step["run"])
+        self.assertIn("--coordinator-run-id", step["run"])
 
     def test_workflow_keeps_stryker_logs_out_of_aggregate_input(self):
-        import yaml
-        root = Path(__file__).resolve().parents[3]
-        jobs = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())["jobs"]
-        companion = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation-companion.yml").read_text())["jobs"]
-        self.assertEqual({"mutation"}, set(companion))
+        _, workflow_file = self.coordinator_workflow()
+        jobs = workflow_file["jobs"]
+        self.assertEqual({"mutation", "aggregate"}, set(jobs))
         mutation_steps = jobs["mutation"]["steps"]
-        self.assertEqual(mutation_steps, companion["mutation"]["steps"])
         steps = {step["name"]: step for step in mutation_steps}
         upload = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         evidence, logs = steps["Retain shard evidence"], steps["Retain shard Stryker logs"]
@@ -1637,19 +468,15 @@ class CommittedContractTests(unittest.TestCase):
             self.assertEqual(upload, step["uses"])
         self.assertEqual(mutation_steps.index(evidence) + 1, mutation_steps.index(logs))
         downloads = {step["name"]: step for step in jobs["aggregate"]["steps"]}
+        self.assertEqual([
+            "Check out measured commit",
+            "Verify C5 run",
+            "Download coordinator shard evidence",
+            "Combine raw C5 populations",
+            "Retain aggregate evidence",
+        ], list(downloads))
         download = downloads["Download coordinator shard evidence"]
         self.assertEqual("c5-mutation-${{ github.run_id }}-${{ github.run_attempt }}-*", download["with"]["pattern"])
-        peer = downloads["Download companion shard evidence"]
-        self.assertEqual("always() && steps.campaign.outputs.run-id != ''", peer["if"])
-        self.assertEqual({
-            "GH_TOKEN": "${{ github.token }}",
-            "C5_CAMPAIGN": "${{ runner.temp }}/c5-campaign.json",
-            "C5_INPUT": "${{ runner.temp }}/c5-input",
-        }, peer["env"])
-        self.assertEqual(
-            'python3 tests/Parchwell.Verifier.Tests/Mutation/c5_companion_artifacts.py '
-            '--repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" '
-            '--manifest "$C5_CAMPAIGN" --output-dir "$C5_INPUT"', peer["run"])
         self.assertEqual("always()", downloads["Combine raw C5 populations"]["if"])
 
     def test_committed_primary_spans_match_layout(self):
@@ -1792,11 +619,11 @@ STATIC_TEXT = ('namespace N;\n\ninternal static class C\n{\n'
 
 
 class ConsumerRecutSpanTests(unittest.TestCase):
-    """The two consumer targets that C06 changes have their planned span counts, and no cut falls inside a static declaration."""
+    """The consumer targets have their planned perTest span counts, and no cut falls inside a static declaration."""
 
     def test_both_re_cut_targets_have_their_planned_spans(self):
         root = Path(__file__).resolve().parents[3] / "src/Parchwell.Verifier"
-        for key, spans in (("consumer-judgement", 56), ("consumer-phase-evidence", 51), ("consumer-c14", 10)):
+        for key, spans in (("consumer-judgement", 1), ("consumer-phase-evidence", 9), ("consumer-c14", 1)):
             with self.subTest(target=key):
                 source = (root / workflow.TARGETS[key][0]).read_bytes()
                 self.assertEqual(spans, len(workflow.primary_spans(key, source)))
@@ -1859,8 +686,11 @@ class IsolationPlanTests(unittest.TestCase):
         self.assertEqual([], workflow.isolation_plan(self.rows(), STATIC_SOURCE, []))
         config = workflow.isolated_config(WORKLOAD, expected[1])
         self.assertEqual([WORKLOAD + "{244..247}", "!" + WORKLOAD + "{245..246}"], config["stryker-config"]["mutate"])
-        config["stryker-config"]["mutate"] = workflow.BASE_CONFIG["stryker-config"]["mutate"]
-        self.assertEqual(workflow.BASE_CONFIG, config)
+        self.assertEqual("off", config["stryker-config"]["coverage-analysis"])
+        expected_base = copy.deepcopy(workflow.BASE_CONFIG)
+        expected_base["stryker-config"]["coverage-analysis"] = "off"
+        config["stryker-config"]["mutate"] = expected_base["stryker-config"]["mutate"]
+        self.assertEqual(expected_base, config)
 
     def test_a_testable_mutant_with_the_same_span_cannot_be_isolated(self):
         for status, reason in (("Ignored", MUTATE_FILTER), ("Killed", None)):
@@ -1982,45 +812,43 @@ class AggregationTests(unittest.TestCase):
     def test_coordinated_receipts_bind_each_shard_to_its_run_and_attempt(self):
         import c5_campaign
 
-        companion_id, companion_attempt = "67890", "1"
-        companion_shard = "phase"
+        recovered_shard = "phase"
         repository = "owner/repo"
-        layout = {
-            "coordinator": {name: path for name, path in workflow.SHARDS.items() if name != companion_shard},
-            "companion": {companion_shard: workflow.SHARDS[companion_shard]},
-        }
+        layout = {"coordinator": dict(workflow.SHARDS)}
         runs = {
-            role: {"id": int(run_id), "attempt": int(attempt), "path": c5_campaign.PATHS[role],
-                   "created_at": "2026-10-25T17:59:00Z"}
-            for role, run_id, attempt in (("coordinator", RUN_ID, ATTEMPT),
-                                          ("companion", companion_id, companion_attempt))
+            "coordinator": {
+                "id": int(RUN_ID), "attempt": int(ATTEMPT), "path": c5_campaign.PATHS["coordinator"],
+                "created_at": "2026-10-25T18:05:00Z", "first_created_at": "2026-10-25T17:59:00Z",
+            }
         }
         manifest = {
-            "schema": 1, "repository": repository, "commit": COMMIT, "runs": runs,
+            "schema": 2, "repository": repository, "commit": COMMIT, "runs": runs,
             "incomplete_reasons": [],
-            "shards": {name: {"target": path, "run_id": str(runs[role]["id"]),
-                             "run_attempt": str(runs[role]["attempt"])}
-                       for role, entries in layout.items() for name, path in entries.items()},
+            "shards": {
+                name: {"target": path, "run_id": RUN_ID,
+                       "run_attempt": "1" if name == recovered_shard else ATTEMPT}
+                for name, path in layout["coordinator"].items()
+            },
         }
         for variant in ("complete", "wrong attempt", "wrong tree", "duplicate", "missing",
                         "failed job", "missing manifest"):
             with self.subTest(variant=variant), tempfile.TemporaryDirectory(dir=self.directory) as temporary:
                 directory = Path(temporary)
                 fixture = AggregateFixture(directory)
-                original = fixture.paths[companion_shard]
-                artifact = fixture.input / f"c5-mutation-{companion_id}-{companion_attempt}-{companion_shard}"
-                fixture.paths[companion_shard] = original.rename(artifact)
-                fixture.receipts[companion_shard].update(
-                    run_id=companion_id, run_attempt=ATTEMPT if variant == "wrong attempt" else companion_attempt,
+                original = fixture.paths[recovered_shard]
+                artifact = fixture.input / f"c5-mutation-{RUN_ID}-1-{recovered_shard}"
+                fixture.paths[recovered_shard] = original.rename(artifact)
+                fixture.receipts[recovered_shard].update(
+                    run_id=RUN_ID, run_attempt=ATTEMPT if variant == "wrong attempt" else "1",
                     tree="3" * 40 if variant == "wrong tree" else TREE)
-                fixture.save(companion_shard)
+                fixture.save(recovered_shard)
                 if variant == "duplicate":
                     shutil.copytree(artifact, original)
                 elif variant == "missing":
                     shutil.rmtree(artifact)
                 manifest_path = directory / "campaign.json"
                 if variant != "missing manifest":
-                    reasons = ["companion job failed"] if variant == "failed job" else []
+                    reasons = ["coordinator job failed"] if variant == "failed job" else []
                     write_json(manifest_path, {**manifest, "incomplete_reasons": reasons})
                 with (patch.object(c5_campaign, "matrices", return_value=layout),
                       patch.object(workflow, "git", side_effect=[COMMIT.encode(), TREE.encode()]),
@@ -2033,7 +861,7 @@ class AggregationTests(unittest.TestCase):
                 if variant == "missing manifest":
                     self.assertIsNone(summary["campaign_manifest_sha256"])
                     self.assertIn("publication", summary["shards"])
-                    self.assertNotIn(companion_shard, summary["shards"])
+                    self.assertNotIn(recovered_shard, summary["shards"])
                 else:
                     self.assertEqual(digest(manifest_path), summary["campaign_manifest_sha256"])
                     self.assertEqual(manifest_path.read_bytes(), (fixture.output / "campaign.json").read_bytes())
@@ -2055,189 +883,6 @@ class AggregationTests(unittest.TestCase):
         self.assertEqual(2, fixture.receipts["phase"]["child_exit_code"])
         self.assertTrue((fixture.output / "summary.md").is_file())
         self.assertTrue((fixture.output / "survivors.json").is_file())
-
-    def test_failed_companion_download_preserves_verified_partial_aggregate(self):
-        self.assert_companion_gap_preserves_partial_aggregate(missing=False)
-
-    def test_missing_companion_archive_preserves_verified_partial_aggregate(self):
-        self.assert_companion_gap_preserves_partial_aggregate(missing=True)
-
-    def assert_companion_gap_preserves_partial_aggregate(self, missing):
-        from zipfile import ZipFile
-        import c5_campaign
-        import c5_companion_artifacts as downloader
-
-        fixture = AggregateFixture(self.directory)
-        companion_id, companion_attempt = "67890", "3"
-        repository = "owner/repo"
-        peers = ("phase", "publication")
-        layout = {
-            role: {shard: target for shard, target in workflow.SHARDS.items()
-                   if (shard in peers) == (role == "companion")}
-            for role in c5_campaign.PATHS
-        }
-        runs = {
-            role: {"id": int(rid), "attempt": int(attempt), "path": c5_campaign.PATHS[role],
-                   "created_at": "2026-10-25T17:59:00Z"}
-            for role, rid, attempt in (("coordinator", RUN_ID, ATTEMPT),
-                                       ("companion", companion_id, companion_attempt))
-        }
-        manifest = self.directory / "campaign.json"
-        write_json(manifest, {
-            "schema": 1, "repository": repository, "commit": COMMIT, "runs": runs,
-            "incomplete_reasons": [],
-            "shards": {name: {"target": path, "run_id": str(runs[role]["id"]),
-                              "run_attempt": str(runs[role]["attempt"])}
-                       for role, entries in layout.items() for name, path in entries.items()},
-        })
-        fixture.receipts["phase"].update(run_id=companion_id, run_attempt=companion_attempt)
-        fixture.save("phase")
-        data = io.BytesIO()
-        phase = fixture.paths["phase"]
-        with ZipFile(data, "w") as archive:
-            for path in phase.rglob("*"):
-                if path.is_file():
-                    archive.write(path, path.relative_to(phase).as_posix())
-        archive_bytes = data.getvalue()
-        for shard in peers:
-            shutil.rmtree(fixture.paths[shard])
-        artifacts = [
-            {"name": f"c5-mutation-{companion_id}-{attempt}-{shard}",
-             "id": number, "expired": False, "size_in_bytes": len(archive_bytes),
-             "digest": "sha256:" + hashlib.sha256(archive_bytes).hexdigest(),
-             "workflow_run": {"id": int(companion_id), "head_sha": COMMIT}}
-            for number, (shard, attempt) in enumerate(
-                (("phase", companion_attempt), ("publication", "1" if missing else companion_attempt)), 1)
-        ]
-        companion_run = {
-            "id": int(companion_id), "run_attempt": int(companion_attempt),
-            "path": c5_campaign.PATHS["companion"], "event": "workflow_dispatch",
-            "head_branch": "main", "head_sha": COMMIT, "repository": {"full_name": repository},
-            "head_repository": {"full_name": repository}, "created_at": runs["companion"]["created_at"],
-        }
-        downloads = []
-
-        class Transport:
-            def request(self, path, consume):
-                if "/attempts/" in path:
-                    return json.dumps(companion_run).encode()
-                if "/artifacts?" in path:
-                    return json.dumps({"total_count": len(artifacts), "artifacts": artifacts}).encode()
-                downloads.append(path)
-                if path.endswith("/1/zip"):
-                    return consume(io.BytesIO(archive_bytes), float("inf"))
-                raise downloader.DownloadError("GitHub request exhausted retries (HTTP 403 rate limit)")
-
-        args = ["downloader", "--repository", repository, "--commit", COMMIT,
-                "--manifest", str(manifest), "--output-dir", str(fixture.input)]
-        stderr = io.StringIO()
-        with (patch.object(sys, "argv", args),
-              patch.dict(os.environ, {"GH_TOKEN": "synthetic", "GITHUB_REPOSITORY": repository}),
-              patch.object(c5_campaign, "matrices", return_value=layout),
-              patch.object(downloader, "Transport", return_value=Transport()),
-              patch.object(workflow, "git", side_effect=[COMMIT.encode(), TREE.encode()]),
-              contextlib.redirect_stderr(stderr)):
-            self.assertEqual(downloader.main(), 1)
-            result = workflow.aggregate(fixture.input, COMMIT, RUN_ID, ATTEMPT, fixture.output, manifest)
-
-        self.assertEqual(downloads, [f"/repos/{repository}/actions/artifacts/{number}/zip"
-                                     for number in ([1] if missing else [1, 2])])
-        self.assertIn("missing companion artifacts" if missing else "GitHub request exhausted retries", stderr.getvalue())
-        summary = json.loads((fixture.output / "summary.json").read_text())
-        self.assertEqual(result, 1)
-        self.assertIs(summary["measurement_complete"], False)
-        self.assertIsNone(summary["break_passed"])
-        self.assertIsNone(summary["score_percent"])
-        self.assertIn("phase", summary["shards"])
-        self.assertIn("a01", summary["shards"])
-        self.assertNotIn("publication", summary["shards"])
-        self.assertTrue(any(reason.startswith("publication:") for reason in summary["incomplete_reasons"]))
-        self.assertTrue((fixture.input / f"c5-mutation-{companion_id}-{companion_attempt}-phase" / "receipt.json").is_file())
-        self.assertTrue((fixture.output / "summary.md").is_file())
-        self.assertTrue((fixture.output / "survivors.json").is_file())
-
-    def test_missing_second_companion_archive_preserves_verified_partial_aggregate(self):
-        from zipfile import ZipFile
-        import c5_campaign
-        import c5_companion_artifacts as downloader
-
-        fixture = AggregateFixture(self.directory)
-        repository = "owner/repo"
-        ids = {"coordinator": (RUN_ID, ATTEMPT), "companion": ("67890", "1"), "companion2": ("67891", "1")}
-        peers = {"phase": "companion", "publication": "companion2"}
-        layout = {role: {shard: target for shard, target in workflow.SHARDS.items()
-                         if peers.get(shard, "coordinator") == role}
-                  for role in c5_campaign.ALL_PATHS}
-        runs = {role: {"id": int(rid), "attempt": int(attempt), "path": c5_campaign.ALL_PATHS[role],
-                       "created_at": "2026-10-25T17:59:00Z"} for role, (rid, attempt) in ids.items()}
-        manifest = self.directory / "campaign.json"
-        write_json(manifest, {
-            "schema": 1, "repository": repository, "commit": COMMIT, "runs": runs, "incomplete_reasons": [],
-            "shards": {name: {"target": path, "run_id": str(runs[role]["id"]),
-                              "run_attempt": str(runs[role]["attempt"])}
-                       for role, entries in layout.items() for name, path in entries.items()},
-        })
-        fixture.receipts["phase"].update(run_id="67890", run_attempt="1")
-        fixture.save("phase")
-        data = io.BytesIO()
-        phase = fixture.paths["phase"]
-        with ZipFile(data, "w") as archive:
-            for path in phase.rglob("*"):
-                if path.is_file():
-                    archive.write(path, path.relative_to(phase).as_posix())
-        archive_bytes = data.getvalue()
-        for shard in peers:
-            shutil.rmtree(fixture.paths[shard])
-        artifacts = {67890: [{"name": "c5-mutation-67890-1-phase", "id": 1, "expired": False,
-                              "size_in_bytes": len(archive_bytes),
-                              "digest": "sha256:" + hashlib.sha256(archive_bytes).hexdigest(),
-                              "workflow_run": {"id": 67890, "head_sha": COMMIT}}],
-                     67891: []}
-        run_documents = {int(rid): {"id": int(rid), "run_attempt": int(attempt), "path": c5_campaign.ALL_PATHS[role],
-                                    "event": "workflow_dispatch", "head_branch": "main", "head_sha": COMMIT,
-                                    "repository": {"full_name": repository},
-                                    "head_repository": {"full_name": repository},
-                                    "created_at": runs[role]["created_at"]}
-                         for role, (rid, attempt) in ids.items()}
-
-        class Transport:
-            def request(self, path, consume):
-                run_id = int(path.split("/runs/")[1].split("/")[0]) if "/runs/" in path else None
-                if "/artifacts?" in path:
-                    return json.dumps({"total_count": len(artifacts[run_id]), "artifacts": artifacts[run_id]}).encode()
-                if path.endswith("/zip"):
-                    return consume(io.BytesIO(archive_bytes), float("inf"))
-                return json.dumps(run_documents[run_id]).encode()
-
-        tree = self.directory / "tree"
-        tree.mkdir()
-        (tree / c5_campaign.COMPANION2_PATH.rsplit("/", 1)[1]).write_bytes(b"second companion")
-        args = ["downloader", "--repository", repository, "--commit", COMMIT,
-                "--manifest", str(manifest), "--output-dir", str(fixture.input)]
-        stderr = io.StringIO()
-        with (patch.object(sys, "argv", args),
-              patch.dict(os.environ, {"GH_TOKEN": "synthetic", "GITHUB_REPOSITORY": repository}),
-              patch.object(c5_campaign, "matrices", return_value=layout),
-              patch.object(c5_campaign, "workflow_sources", return_value=(b"first", b"second")),
-              patch.object(c5_campaign.c5_runtime, "companion2_template_matches", return_value=True),
-              patch.object(c5_campaign, "ROOT", tree),
-              patch.object(c5_campaign, "COMPANION2_PATH", c5_campaign.COMPANION2_PATH.rsplit("/", 1)[1]),
-              patch.object(downloader, "Transport", return_value=Transport()),
-              patch.object(workflow, "git", side_effect=[COMMIT.encode(), TREE.encode()]),
-              contextlib.redirect_stderr(stderr)):
-            self.assertEqual(downloader.main(), 1)
-            result = workflow.aggregate(fixture.input, COMMIT, RUN_ID, ATTEMPT, fixture.output, manifest)
-
-        self.assertIn("missing companion artifacts: c5-mutation-67891-1-publication", stderr.getvalue())
-        summary = json.loads((fixture.output / "summary.json").read_text())
-        self.assertEqual(result, 1)
-        self.assertIs(summary["measurement_complete"], False)
-        self.assertIsNone(summary["break_passed"])
-        self.assertIn("phase", summary["shards"])
-        self.assertIn("a01", summary["shards"])
-        self.assertNotIn("publication", summary["shards"])
-        self.assertTrue(any(reason.startswith("publication:") for reason in summary["incomplete_reasons"]))
-        self.assertTrue((fixture.input / "c5-mutation-67890-1-phase" / "receipt.json").is_file())
 
     def test_receipt_requires_statsbeat_disabled_override(self):
         for value in (None, "false"):
@@ -2539,7 +1184,7 @@ class AggregationTests(unittest.TestCase):
         fixture = AggregateFixture(self.directory)
         path = fixture.paths["phase"] / "shard-config.json"
         config = json.loads(path.read_text())
-        config["stryker-config"]["coverage-analysis"] = "perTest"
+        config["stryker-config"]["coverage-analysis"] = "off"
         write_json(path, config)
         fixture.save("phase")
         self.assert_incomplete(fixture)
@@ -3286,10 +1931,10 @@ class FullSuiteModeTests(unittest.TestCase):
         self.assertEqual(FAST_OVERRIDES, workflow.OVERRIDES)
         calls = []
         with patch.object(workflow, "run_shard", side_effect=lambda *a, **k: calls.append(k) or 0), \
-                patch.object(sys, "argv", ["c5_workflow.py", "run-shard", "--shard", "phase-p1", "--output-dir", "x"]):
+                patch.object(sys, "argv", ["c5_workflow.py", "run-shard", "--shard", "phase", "--output-dir", "x"]):
             self.assertEqual(0, workflow.main())
         with patch.object(workflow, "run_shard", side_effect=lambda *a, **k: calls.append(k) or 0), \
-                patch.object(sys, "argv", ["c5_workflow.py", "run-shard", "--shard", "phase-p1", "--output-dir", "x",
+                patch.object(sys, "argv", ["c5_workflow.py", "run-shard", "--shard", "phase", "--output-dir", "x",
                                            "--suite", "fast"]):
             self.assertEqual(0, workflow.main())
         self.assertEqual([{"suite": "fast"}, {"suite": "fast"}], calls)
@@ -3302,7 +1947,7 @@ class FullSuiteModeTests(unittest.TestCase):
 
     def test_unknown_suite_is_rejected(self):
         for suite in ("Full", ""):
-            for command in (["run-shard", "--shard", "phase-p1", "--output-dir", "x"],
+            for command in (["run-shard", "--shard", "phase", "--output-dir", "x"],
                             ["aggregate", "--input-dir", "i", "--expected-commit", COMMIT, "--run-id", RUN_ID,
                              "--run-attempt", ATTEMPT, "--output-dir", "o"]):
                 with self.subTest(suite=suite, command=command[0]), \
@@ -3320,38 +1965,18 @@ class FullSuiteModeTests(unittest.TestCase):
                 function(*arguments, suite="Full")
 
     def test_fast_shard_command_matches_base(self):
-        base, directory = load_base_runner()
-        self.addCleanup(directory.cleanup)
-        self.addCleanup(sys.modules.pop, "c5_workflow_base", None)
-        self.assertEqual(base.OVERRIDES, workflow.suite_overrides("fast"))
-        self.assertEqual(list(base.SHARDS.items()),
-                         [(s, t) for s, t in workflow.SHARDS.items() if s in base.SHARDS])
-        self.assertEqual(NEW_CONSUMER_SHARDS, [s for s in workflow.SHARDS if s not in base.SHARDS])
-        self.assertEqual(base.BASE_CONFIG, {'stryker-config': {
-            **workflow.BASE_CONFIG['stryker-config'],
-            'mutate': [p for p in workflow.BASE_CONFIG['stryker-config']['mutate']
-                       if p not in NEW_CONSUMER_MUTATE]}})
-        for shard in base.SHARDS:
+        self.assertEqual("perTest", workflow.BASE_CONFIG["stryker-config"]["coverage-analysis"])
+        for shard in workflow.SHARDS:
             with self.subTest(shard=shard):
-                source = real_source(shard)
-                self.assertEqual(base.shard_config(shard, source), workflow.shard_config(shard, source))
-                self.assertEqual(base.shard_static_regions(shard, source), workflow.shard_static_regions(shard, source))
+                config = workflow.shard_config(shard, real_source(shard))
+                expected_cov = "off" if (shard.endswith("-crossing") or shard in workflow.STATIC_ONLY_SHARDS) else "perTest"
+                self.assertEqual(expected_cov, config["stryker-config"]["coverage-analysis"])
+                fast = capture_commands(workflow, shard)
+                self.assertEqual(fast, capture_commands(workflow, shard, suite="fast"))
         for target in sorted(set(workflow.SHARDS.values())):
             item = {"mutant_id": "1", "span": [0, 1], "exclusions": [[2, 3]]}
             with self.subTest(target=target):
-                self.assertEqual(base.isolated_config(target, item), workflow.isolated_config(target, item))
-        with patch.object(subprocess, "Popen", side_effect=RuntimeError("stop")) as popen:
-            for module in (base, workflow):
-                with self.assertRaises(RuntimeError):
-                    module.launch(["dotnet", "stryker"], Path("."), Path(tempfile.mkdtemp()) / "log", 5)
-        self.assertEqual(2, popen.call_count)
-        self.assertEqual(popen.call_args_list[0].kwargs["env"], popen.call_args_list[1].kwargs["env"])
-        for shard in base.SHARDS:
-            with self.subTest(command=shard):
-                expected = capture_commands(base, shard)
-                self.assertTrue(expected)
-                self.assertEqual(expected, capture_commands(workflow, shard))
-                self.assertEqual(expected, capture_commands(workflow, shard, suite="fast"))
+                self.assertEqual("off", workflow.isolated_config(target, item)["stryker-config"]["coverage-analysis"])
 
     def test_full_shard_plan_matches_fast(self):
         for shard in workflow.SHARDS:
@@ -3412,37 +2037,37 @@ class FullSuiteAggregationTests(unittest.TestCase):
                          {key: value for key, value in full_summary.items() if key != "suite"})
 
     def test_pair_with_mixed_suites_fails(self):
-        """A main run of one suite and a companion run of the other cannot aggregate, through the companion route."""
+        """A coordinator attempt with mixed fast and full shard suites cannot aggregate."""
         import c5_campaign
-        companion_id, companion_attempt, companion_shard, repository = "67890", "1", "phase", "owner/repo"
-        layout = {
-            "coordinator": {name: path for name, path in workflow.SHARDS.items() if name != companion_shard},
-            "companion": {companion_shard: workflow.SHARDS[companion_shard]},
-        }
+        recovered_shard, repository = "phase", "owner/repo"
+        layout = {"coordinator": dict(workflow.SHARDS)}
         runs = {
-            role: {"id": int(run_id), "attempt": int(attempt), "path": c5_campaign.PATHS[role],
-                   "created_at": "2026-10-25T17:59:00Z"}
-            for role, run_id, attempt in (("coordinator", RUN_ID, ATTEMPT),
-                                          ("companion", companion_id, companion_attempt))
+            "coordinator": {
+                "id": int(RUN_ID), "attempt": int(ATTEMPT), "path": c5_campaign.PATHS["coordinator"],
+                "created_at": "2026-10-25T18:05:00Z", "first_created_at": "2026-10-25T17:59:00Z",
+            }
         }
         manifest = {
-            "schema": 1, "repository": repository, "commit": COMMIT, "runs": runs, "incomplete_reasons": [],
-            "shards": {name: {"target": path, "run_id": str(runs[role]["id"]), "run_attempt": str(runs[role]["attempt"])}
-                       for role, entries in layout.items() for name, path in entries.items()},
+            "schema": 2, "repository": repository, "commit": COMMIT, "runs": runs, "incomplete_reasons": [],
+            "shards": {
+                name: {"target": path, "run_id": RUN_ID,
+                       "run_attempt": "1" if name == recovered_shard else ATTEMPT}
+                for name, path in layout["coordinator"].items()
+            },
         }
         cases = {"both full": (FULL_OVERRIDES, FULL_OVERRIDES, True),
-                 "companion fast": (FULL_OVERRIDES, FAST_OVERRIDES, False),
-                 "coordinator fast": (FAST_OVERRIDES, FULL_OVERRIDES, False)}
-        for label, (main, companion, complete) in cases.items():
+                 "recovered fast": (FULL_OVERRIDES, FAST_OVERRIDES, False),
+                 "main fast": (FAST_OVERRIDES, FULL_OVERRIDES, False)}
+        for label, (main, recovered, complete) in cases.items():
             with self.subTest(label), tempfile.TemporaryDirectory(dir=self.directory) as temporary:
                 directory = Path(temporary)
                 fixture = AggregateFixture(directory)
-                artifact = fixture.input / f"c5-mutation-{companion_id}-{companion_attempt}-{companion_shard}"
-                fixture.paths[companion_shard] = fixture.paths[companion_shard].rename(artifact)
+                artifact = fixture.input / f"c5-mutation-{RUN_ID}-1-{recovered_shard}"
+                fixture.paths[recovered_shard] = fixture.paths[recovered_shard].rename(artifact)
                 for shard in workflow.SHARDS:
                     fixture.receipts[shard]["environment_overrides"] = dict(
-                        companion if shard == companion_shard else main)
-                fixture.receipts[companion_shard].update(run_id=companion_id, run_attempt=companion_attempt)
+                        recovered if shard == recovered_shard else main)
+                fixture.receipts[recovered_shard].update(run_id=RUN_ID, run_attempt="1")
                 for shard in workflow.SHARDS:
                     fixture.save(shard)
                 manifest_path = directory / "campaign.json"
@@ -3552,7 +2177,7 @@ class RunnerTests(unittest.TestCase):
                 config["stryker-config"]["mutate"] = workflow.BASE_CONFIG["stryker-config"]["mutate"]
                 self.assertEqual(workflow.BASE_CONFIG, config)
                 self.assertEqual({"high": 80, "low": 60, "break": 60}, config["stryker-config"]["thresholds"])
-                self.assertEqual("off", config["stryker-config"]["coverage-analysis"])
+                self.assertEqual("perTest", config["stryker-config"]["coverage-analysis"])
 
     def test_natural_child_exits_and_exact_raw_output(self):
         for code in (0, 2, 1):
@@ -4184,7 +2809,7 @@ class ProductionLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
         source_hash = "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019"
-        inventory_hash = "bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b"
+        inventory_hash = "bcb22419476f72383f23a2ec7277e7de9353e47fda6845f186a90e555d8b099b"
         self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
         for owner, bounds, spans, subset_hash in (
                 ("consumer-phase-evidence-p1", (7991, 7997, 8002, 8007), ((1511, 1542), (1717, 1750), (1902, 1934)),
@@ -4224,20 +2849,13 @@ class ProductionLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(EXPECTED_PRIMARY_CUTS, workflow.PRIMARY_CUTS)
         self.assertEqual(EXPECTED_JOB_NAMES, tuple(workflow.SHARDS))
-        self.assertEqual(324 + 101 + len(C14_ADDED_NAMES), len(set(EXPECTED_JOB_NAMES)))
+        self.assertEqual(75, len(set(EXPECTED_JOB_NAMES)))
         original_paths = workflow.BASE_CONFIG["stryker-config"]["mutate"]
         self.assertEqual(35, len(set(original_paths)))
         self.assertEqual(original_paths, [target for target, _ in workflow.TARGETS.values()])
-        coordinator, companion, companion2 = (yaml.safe_load(path.read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
-                                              for path in (root / ".github/workflows/verifier-c5-mutation.yml",
-                                                           root / ".github/workflows/verifier-c5-mutation-companion.yml",
-                                                           root / ".github/workflows/verifier-c5-mutation-companion2.yml"))
-        self.assertEqual([(name, workflow.SHARDS[name]) for name in EXPECTED_JOB_NAMES if name in C14_ADDED_NAMES],
-                         [(row["shard"], row["target"]) for row in companion2])
-        for is_companion, matrix in enumerate((coordinator, companion)):
-            expected = [(name, workflow.SHARDS[name]) for name in EXPECTED_JOB_NAMES
-                        if name not in C14_ADDED_NAMES and (workflow.SHARDS[name] in EXPECTED_COMPANION_TARGETS) == bool(is_companion)]
-            self.assertEqual(expected, [(row["shard"], row["target"]) for row in matrix])
+        coordinator = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
+        self.assertEqual([(name, workflow.SHARDS[name]) for name in EXPECTED_JOB_NAMES],
+                         [(row["shard"], row["target"]) for row in coordinator])
         for key, (target, count) in workflow.TARGETS.items():
             with self.subTest(target=key):
                 source = (root / "src/Parchwell.Verifier" / target).read_bytes()
@@ -4294,7 +2912,11 @@ class ProductionLayoutTests(unittest.TestCase):
                                 for low, high in workflow.shard_static_regions(name, source))
                         self.assertEqual(selected, reference_select(actual, target, node), (name, node))
                     config["stryker-config"]["mutate"] = original_paths
-                    self.assertEqual(workflow.BASE_CONFIG, config)
+                    expected_cov = "off" if (name.endswith("-crossing") or name in workflow.STATIC_ONLY_SHARDS) else "perTest"
+                    self.assertEqual(expected_cov, config["stryker-config"]["coverage-analysis"])
+                    expected_base = copy.deepcopy(workflow.BASE_CONFIG)
+                    expected_base["stryker-config"]["coverage-analysis"] = expected_cov
+                    self.assertEqual(expected_base, config)
 
 
 class PrimaryLayoutInputTests(unittest.TestCase):
@@ -4474,14 +3096,14 @@ class ProductionAggregationTests(unittest.TestCase):
 
     def test_crossing_owner_gaps_and_duplicates_keep_reconcile_errors(self):
         fixture = AggregateFixture(self.directory, sources=self.sources)
-        members = fixture.members("phase")
-        crossing = "phase-crossing"
+        members = fixture.members("phase-candidate-codec")
+        crossing = "phase-candidate-codec-crossing"
         for name in members:
             fixture.target_rows(name).append(row("crossing-owner", "Killed") if name == crossing else filtered("crossing-owner"))
             fixture.save(name)
         result, summary = fixture.invoke()
         self.assertEqual(0, result)
-        self.assertEqual(2, summary["targets"]["phase"]["denominator"])
+        self.assertEqual(2, summary["targets"]["phase-candidate-codec"]["denominator"])
         for mode, expected in (("missing", "has no owning span"), ("duplicate", "has more than one owning span")):
             with self.subTest(mode=mode):
                 for name in members:

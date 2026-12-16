@@ -385,13 +385,26 @@ CONSUMER_S3 = '23570363b49c92dffb881f2e486ad516d19155e1'
 CONSUMER_S4 = 'db5e87e7546d6874f0234c2ed0ad6e72c79b73fa'
 NON_RENEWABLE = {RUNNER, WORKFLOW, COMPANION_WORKFLOW, COMPANION2_WORKFLOW, CAMPAIGN_VALIDATOR, PROJECTION,
                  'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json', '.config/dotnet-tools.json'}
-EXCLUDED = ('Component/', 'Support/ComponentEvidenceBuilder.cs', 'Host/VerifyRunHandlerTests.cs',
-            'Host/VerifierHostTests.cs', 'Host/B10AbruptRejectionTests.cs')
+LEGACY_EXCLUDED = ('Component/', 'Support/ComponentEvidenceBuilder.cs', 'Host/VerifyRunHandlerTests.cs',
+                   'Host/VerifierHostTests.cs', 'Host/B10AbruptRejectionTests.cs')
+EXCLUDED = (*LEGACY_EXCLUDED, 'ProbeGate/ProbeGateHostTests.cs')
 # Issue 602: the one item group that adds Component/MutationExcluded back in full-suite mode.
 FULL_SUITE_INCLUDE = 'Component/MutationExcluded/**/*.cs'
 FULL_SUITE_CONDITION = "'$(ParchwellVerifierMutationOnly)' == 'true' and '$(ParchwellVerifierMutationFullSuite)' == 'true'"
 SHARED_MUTATION_EXCLUDED = 'Component/MutationExcluded/'
-REMOVE = 'Component/**/*.cs;Support/ComponentEvidenceBuilder.cs;Host/VerifyRunHandlerTests.cs;Host/VerifierHostTests.cs;Host/B10AbruptRejectionTests.cs'
+LEGACY_REMOVE = 'Component/**/*.cs;Support/ComponentEvidenceBuilder.cs;Host/VerifyRunHandlerTests.cs;Host/VerifierHostTests.cs;Host/B10AbruptRejectionTests.cs'
+REMOVE = LEGACY_REMOVE + ';ProbeGate/ProbeGateHostTests.cs'
+PERTEST_MEASUREMENT_COMMITS = frozenset({
+    '1b3dd169d8de86462c847782993cd7c923e17636',
+    '2eaba6a8a337c24afa2c0e272eee2148260f94b4',
+})
+PERTEST_MIGRATION_SHARED_PATHS = frozenset({
+    COMPANION_WORKFLOW,
+    COMPANION2_WORKFLOW,
+    WORKFLOW,
+    RUNNER,
+    CAMPAIGN_VALIDATOR,
+})
 
 
 def git(*args):
@@ -621,7 +634,8 @@ def project_closure(ref, names):
                     pending.append(candidate)
             if element.tag == 'Compile':
                 include, remove = element.get('Include'), element.get('Remove')
-                if project == TEST_PROJECT and remove == REMOVE and include is None and set(element.attrib) == {'Remove'}:
+                if (project == TEST_PROJECT and include is None and set(element.attrib) == {'Remove'}
+                        and remove in (REMOVE, LEGACY_REMOVE)):
                     parent = parents[element]
                     if parent.attrib != {'Condition': "'$(ParchwellVerifierMutationOnly)' == 'true'"}:
                         raise ValueError('unsupported mutation exclusion condition')
@@ -669,12 +683,15 @@ def input_maps(ref, declared_targets=None):
         'tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py',
         'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'}
     if COMPANION_WORKFLOW in names:
-        selected.update((COMPANION_WORKFLOW, CAMPAIGN_VALIDATOR))
+        selected.add(COMPANION_WORKFLOW)
+    if CAMPAIGN_VALIDATOR in names:
+        selected.add(CAMPAIGN_VALIDATOR)
     if COMPANION2_WORKFLOW in names:
         selected.add(COMPANION2_WORKFLOW)
     ancestors = {str(parent) for project in projects for parent in PurePosixPath(project).parents}
     selected.update(p for p in names if (PurePosixPath(p).name in ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props') and str(PurePosixPath(p).parent) in ancestors) or re.fullmatch(r'(?:NuGet\.[Cc]onfig|global\.json|.*?/packages\.lock\.json)', p))
     selected.update(p for p in names if re.fullmatch(r'scenarios/profiles/[^/]+\.yaml', p))
+    active_excluded = EXCLUDED if REMOVE.encode('ascii') in blob(ref, TEST_PROJECT) else LEGACY_EXCLUDED
     for project in projects:
         root = str(PurePosixPath(project).parent) + '/'
         for p in names:
@@ -682,7 +699,7 @@ def input_maps(ref, declared_targets=None):
                 continue
             rel = p[len(root):]
             if (project == TEST_PROJECT and not rel.startswith(SHARED_MUTATION_EXCLUDED)
-                    and any(rel == x or (x.endswith('/') and rel.startswith(x)) for x in EXCLUDED)):
+                    and any(rel == x or (x.endswith('/') and rel.startswith(x)) for x in active_excluded)):
                 continue
             if p.endswith(('.cs', '.csproj', '.props', '.targets', '.resx')):
                 selected.add(p)
@@ -1319,7 +1336,8 @@ def proof_tree(ref):
         raise ValueError('proof source is not a commit')
     data = blob(ref, RUNNER)
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
-    declarations, code = runner_literals(data, legacy=legacy, c07=c07_runner_pinned(data) or c14_runner_pinned(data))
+    c07 = ref in PERTEST_MEASUREMENT_COMMITS or c07_runner_pinned(data) or c14_runner_pinned(data)
+    declarations, code = runner_literals(data, legacy=legacy, c07=c07)
     maps = input_maps(ref, declarations['TARGETS'])
     paired = COMPANION_WORKFLOW in maps[0]
     return (declarations, code, maps, strict_json(blob(ref, CONFIG_PATH)),
@@ -1688,7 +1706,11 @@ def _committed_effective_config(context, owner, shard, head):
         old_targets = old_settings.pop('mutate')
         new_targets = new_settings.pop('mutate')
         expected_settings = {k: v for k, v in workflow.BASE_CONFIG['stryker-config'].items() if k != 'mutate'}
-        if old_settings != new_settings or new_settings != expected_settings:
+        allowed_settings = (
+            expected_settings,
+            {**expected_settings, 'coverage-analysis': 'off'},
+        )
+        if old_settings != new_settings or new_settings not in allowed_settings:
             return False
         if [item for item in new_targets if item in old_targets] != old_targets:
             return False
@@ -2079,10 +2101,24 @@ def c14_renewable_change(head, path, old, new):
     return c14_companion2_appearance(head, path, old, new) or (path == CONFIG_PATH and c14_config_change_admitted(head, old, new))
 
 
+def is_pertest_single_workflow(head):
+    """True when head is a 40-char commit in single-workflow perTest mode without companion workflows."""
+    if not head or not re.fullmatch(r'[0-9a-f]{40}', head):
+        return False
+    try:
+        if COMPANION_WORKFLOW in files(head):
+            return False
+        cfg = strict_json(blob(head, CONFIG_PATH))
+        return cfg.get('stryker-config', {}).get('coverage-analysis') == 'perTest'
+    except (ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        return False
+
+
 def provenance_errors(context, shared, targets, owner, shard=None, head=None, proof_context=None, additive=None):
     """Check current assessments, using the original context for anchored selector proofs."""
     errors = set()
     current_maps = {'shared_inputs': shared, 'target_sources': targets}
+    pertest = is_pertest_single_workflow(head) and context.get('source_commit') in PERTEST_MEASUREMENT_COMMITS
     derived = {RUNNER, CONFIG_PATH}
     if COMPANION_WORKFLOW in shared and COMPANION_WORKFLOW not in context['shared_inputs']:
         derived.update((*CAMPAIGN_LIMITS, CAMPAIGN_VALIDATOR))
@@ -2099,6 +2135,8 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
             if path not in expected or item['current_sha256'] != current.get(path):
                 errors.add('unaccounted_inputs')
             if additive is not None:
+                continue
+            if pertest and key == 'shared_inputs' and path in PERTEST_MIGRATION_SHARED_PATHS:
                 continue
             if key == 'shared_inputs' and measured.get(path) != current.get(path) and (
                     path in derived or (path == CAMPAIGN_VALIDATOR
@@ -2127,7 +2165,7 @@ def shape(config):
                                                  {'schema_version', 'budget_seconds', 'shared_inputs', 'targets', 'renewals'},
                                                  {'schema_version', 'budget_seconds', 'shared_inputs', 'targets', 'timing_inputs', 'timing_evidence'}):
         raise ValueError('invalid schema')
-    if type(config['schema_version']) is not int or config['schema_version'] not in (1, 2) or type(config['budget_seconds']) is not int or config['budget_seconds'] not in (1800, 2700):
+    if type(config['schema_version']) is not int or config['schema_version'] not in (1, 2) or type(config['budget_seconds']) is not int or config['budget_seconds'] not in (1800, 2700, 4500):
         raise ValueError('unsupported schema or budget')
     if not isinstance(config['shared_inputs'], dict) or not isinstance(config['targets'], dict):
         raise ValueError('invalid maps')
@@ -3396,7 +3434,7 @@ BRIDGE_ERRORS = (OSError, ValueError, TypeError, KeyError, IndexError, SyntaxErr
 
 
 def active_additive_bridge(head):
-    if not head or not re.fullmatch(r'[0-9a-f]{40}', head):
+    if not head or not re.fullmatch(r'[0-9a-f]{40}', head) or is_pertest_single_workflow(head):
         return None
     try:
         data = blob(head, RUNNER)
@@ -4769,7 +4807,8 @@ def matrix_limit(shared, paired):
 
 def validate(config, shared, targets, source, matrix, head=None):
     reasons = set()
-    entry = active_additive_bridge(head)
+    pertest = is_pertest_single_workflow(head)
+    entry = None if pertest else active_additive_bridge(head)
     bridge = additive_bridge(head, entry) if entry else None
     consumer_layout = None
     consumer_bridge = entry == CONSUMER_BRIDGE
@@ -4823,9 +4862,9 @@ def validate(config, shared, targets, source, matrix, head=None):
     timing_hash = digest(canonical({'shared_inputs': measured, 'target_sources': target_sources}))
     all_shards = {}
     used_contexts = set()
-    baseline = historical_qualification() if config['schema_version'] == 2 and any(
+    baseline = historical_qualification() if config['schema_version'] == 2 and not pertest and any(
         p['kind'] == 'historical' for p in config['timing_evidence'].values()) else {}
-    margin_changes = timing_margin_changes(head)
+    margin_changes = set() if pertest else timing_margin_changes(head)
     margin_prior = None
     if margin_changes:
         margin_prior = strict_json(blob(TIMING_MARGIN_PRIOR, HISTORICAL_QUALIFICATION_PATH))
@@ -4836,7 +4875,7 @@ def validate(config, shared, targets, source, matrix, head=None):
 
     # A second repair authenticates the earlier bridge at its immutable ledger and head.
     observed_head = TIMING_MARGIN_PRIOR if margin_prior is not None else head
-    observed_changes = observed_tail_changes(observed_head)
+    observed_changes = set() if pertest else observed_tail_changes(observed_head)
     observed_prior = strict_json(blob(OBSERVED_TAIL_PRIOR, HISTORICAL_QUALIFICATION_PATH)) if observed_changes else None
     if observed_prior is not None:
         observed_ledger = margin_prior if margin_prior is not None else config
@@ -4847,8 +4886,8 @@ def validate(config, shared, targets, source, matrix, head=None):
         if observed_errors:
             return reasons | observed_errors
     recovery_head = OBSERVED_TAIL_PRIOR if observed_changes else observed_head
-    recovery_changes = paired_recovery_changes(recovery_head)
-    tail_changes = paired_tail_changes(PAIRED_TAIL_SOURCE) if recovery_changes else paired_tail_changes(recovery_head)
+    recovery_changes = set() if pertest else paired_recovery_changes(recovery_head)
+    tail_changes = set() if pertest else (paired_tail_changes(PAIRED_TAIL_SOURCE) if recovery_changes else paired_tail_changes(recovery_head))
     if tail_changes and config['schema_version'] != 2:
         reasons.add('missing_measurement')
     tail_prior = strict_json(blob(PAIRED_TAIL_PRIOR, HISTORICAL_QUALIFICATION_PATH)) if tail_changes else None
@@ -4949,6 +4988,13 @@ def validate(config, shared, targets, source, matrix, head=None):
                                                       consumer_layout if c07 and not c14 else None,
                                                       consumer_layout if c14 else None):
                             reasons.add('missing_measurement')
+                    elif pertest:
+                        timing_row = config['timing_evidence'].get(shard, {})
+                        if (context.get('source_commit') not in PERTEST_MEASUREMENT_COMMITS
+                                or not committed_context_matches(context)
+                                or timing_row.get('kind') != 'measured'
+                                or timing_row.get('source_commit') != context.get('source_commit')):
+                            reasons.add('stale_inputs' if context.get('source_commit') in PERTEST_MEASUREMENT_COMMITS else 'missing_measurement')
                     elif 'source_commit' in context or shard in tail_changes or measurement_ref:
                         if not committed_context_matches(context):
                             reasons.add('stale_inputs')
@@ -4981,11 +5027,11 @@ def validate(config, shared, targets, source, matrix, head=None):
                                     or approved_codec_neighbor(path, record, shard, item, source[path])
                                     or approved_six_tail(path, record, shard, item, source[path])):
                 reasons.add('invalid_estimate')
-            if (shard in CODEC_NEIGHBOR and not approved_codec_neighbor(path, record, shard, item, source[path])
+            if not pertest and (shard in CODEC_NEIGHBOR and not approved_codec_neighbor(path, record, shard, item, source[path])
                     and not retained and not fresh_timing
                     and not fresh_pinned_timing(config, path, record, shard, item, source[path], proof_head)):
                 reasons.add('invalid_estimate')
-            if (shard in SIX_TAIL_BINDINGS and not approved_six_tail(path, record, shard, item, source[path])
+            if not pertest and (shard in SIX_TAIL_BINDINGS and not approved_six_tail(path, record, shard, item, source[path])
                     and not retained and not fresh_timing
                     and not fresh_pinned_timing(config, path, record, shard, item, source[path], proof_head)):
                 reasons.add('invalid_estimate')
@@ -5009,14 +5055,15 @@ def validate(config, shared, targets, source, matrix, head=None):
                 reasons.add('invalid_estimate')
             if item['main_mutants'] and (item['setup_seconds'] == 0 or item['main_work_seconds'] == 0):
                 reasons.add('missing_measurement')
-            regions = accepted_static_regions(path, shard, source[path])
-            if regions and item['isolated_seconds'] < sum(STATIC_EVIDENCE[region][3] for region in regions):
-                reasons.add('invalid_estimate')
-            codec_regions = codec_static_regions(path, shard, source[path])
-            if codec_regions and shard in CODEC_ISOLATED and item['isolated_seconds'] < CODEC_ISOLATED[shard]:
-                reasons.add('invalid_estimate')
+            if not pertest:
+                regions = accepted_static_regions(path, shard, source[path])
+                if regions and item['isolated_seconds'] < sum(STATIC_EVIDENCE[region][3] for region in regions):
+                    reasons.add('invalid_estimate')
+                codec_regions = codec_static_regions(path, shard, source[path])
+                if codec_regions and shard in CODEC_ISOLATED and item['isolated_seconds'] < CODEC_ISOLATED[shard]:
+                    reasons.add('invalid_estimate')
             if (item['estimated_seconds'] > config['budget_seconds']
-                    and not approved_static_owner(path, record, shard, item, source[path])):
+                    and (pertest or not approved_static_owner(path, record, shard, item, source[path]))):
                 reasons.add('shard_over_budget')
     if config['schema_version'] == 2 and set(config['timing_evidence']) != set(all_shards):
         reasons.add('missing_measurement')

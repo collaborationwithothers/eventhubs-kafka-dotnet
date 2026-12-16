@@ -1549,8 +1549,7 @@ def aggregate(input_dir: Path, expected_commit: str, run_id: str, run_attempt: s
             origins = {shard: (run_id, run_attempt) for shard in layout["coordinator"]}
             manifest_bytes = campaign_manifest.read_bytes()
             manifest = c5_runtime.strict_json(manifest_bytes)
-            assigned = c5_campaign.validate_manifest(
-                manifest, expected_commit, layout["coordinator"], layout["companion"])
+            assigned = c5_campaign.validate_manifest(manifest, expected_commit, layout["coordinator"])
             caller = manifest["runs"]["coordinator"]
             require(manifest["repository"] == os.environ.get("GITHUB_REPOSITORY")
                     and str(caller["id"]) == run_id and str(caller["attempt"]) == run_attempt,
