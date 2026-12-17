@@ -40,7 +40,7 @@ public sealed class K02CpuBoundProcessingTests
         {
             Assert.True(plan.RecordsConsumerErrors);
             Assert.Equal(200, plan.ProcessingDelayMs);
-            Assert.Equal(360000, plan.WindowMs);
+            Assert.Equal(480000, plan.WindowMs);
             Assert.Empty(plan.ConsumerSettings);
             Assert.False(plan.StopConfigured);
             Assert.False(plan.Zombie);

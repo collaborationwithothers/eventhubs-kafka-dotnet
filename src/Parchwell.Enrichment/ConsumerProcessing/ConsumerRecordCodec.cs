@@ -13,6 +13,7 @@ internal static class ConsumerRecordCodec
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     private const int MaximumReasonLength = 1024;
+    private const int MaximumRebalanceReasonLength = 256;
 
     public static byte[] Registration(ConsumerProcessingOptions options, ConsumerProcessingPlan plan,
         ConsumerConfig configuration, DateTimeOffset registered, RuntimeFacts? runtime = null)
@@ -97,10 +98,39 @@ internal static class ConsumerRecordCodec
         error_code = (int)error.Code, is_fatal = error.IsFatal, reason = CutReason(error.Reason), event_utc = Time(time)
     });
 
+    // One librdkafka statistics callback of a K02 member: the seven consumer group fields of its cgrp object, each null when the object or the field is absent or has another type (plan k02-run of issue 922, 3A.3).
+    // Never throws for the callback's text: text that is not a JSON object gives seven nulls.
+    public static byte[] Statistics(string instanceId, long rowSequence, string raw, DateTimeOffset time)
+    {
+        JsonElement cgrp = default;
+        bool hasCgrp = false;
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(raw);
+            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("cgrp", out JsonElement found) && found.ValueKind == JsonValueKind.Object)
+            {
+                cgrp = found.Clone();
+                hasCgrp = true;
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException) { }
+        string? Text(string name) => hasCgrp && cgrp.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        long? Integer(string name) => hasCgrp && cgrp.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
+        string? reason = Text("rebalance_reason");
+        return Line(new
+        {
+            schema_version = 1, kind = "statistics", instance_id = instanceId, row_sequence = rowSequence,
+            cgrp_state = Text("state"), cgrp_join_state = Text("join_state"), cgrp_stateage_ms = Integer("stateage"),
+            cgrp_rebalance_cnt = Integer("rebalance_cnt"), cgrp_rebalance_age_ms = Integer("rebalance_age"),
+            cgrp_rebalance_reason = reason is null ? null : CutReason(reason, MaximumRebalanceReasonLength),
+            cgrp_assignment_size = Integer("assignment_size"), event_utc = Time(time)
+        });
+    }
+
     // Keeps the row inside the line limit. A cut that falls inside a surrogate pair leaves a lone surrogate,
     // which the JSON serializer writes as U+FFFD, so the row stays valid and the reason keeps 1024 UTF-16 units.
-    private static string CutReason(string? reason) =>
-        reason is null ? string.Empty : reason.Length <= MaximumReasonLength ? reason : reason[..MaximumReasonLength];
+    private static string CutReason(string? reason, int maximum = MaximumReasonLength) =>
+        reason is null ? string.Empty : reason.Length <= maximum ? reason : reason[..maximum];
 
     public static byte[] Completion(ConsumerProcessingOptions options, ConsumerProcessingPlan plan,
         long rows, long messagesProcessed, DateTimeOffset closed) => Json(new

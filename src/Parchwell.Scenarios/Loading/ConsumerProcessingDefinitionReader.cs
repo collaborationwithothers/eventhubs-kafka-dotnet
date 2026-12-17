@@ -18,6 +18,7 @@ internal static class ConsumerProcessingDefinitionReader
     private const int C07StopAfterStartLineMs = 180000;
     private const int C07OverlapAfterStartLineMs = 60000;
     private const int C07WindowMs = 900000;
+    private const int K02WindowMs = 480000;
     private const int C14OverlapAfterStartLineMs = 60000;
     private const string C14SubjectInstanceId = "c14-subject";
     private const string C14WitnessInstanceId = "c14-witness";
@@ -29,6 +30,8 @@ internal static class ConsumerProcessingDefinitionReader
     private const int C04CrashInstances = 3;
     private const int PauseDurationMs = 15000;
     private const int K02ResourceIntervalMs = 1000;
+    private const int K02C0SubjectCpuLimitMillicores = 1500;
+    private const int K02C1SubjectCpuLimitMillicores = 200;
     private static readonly int[] PauseStartsMs = [60000, 150000];
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
@@ -66,7 +69,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_shape", "Expected exactly the window_ms, completion_deadline_ms and configurations fields.");
             return null;
         }
-        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : WindowMs;
+        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : isCpuItem ? K02WindowMs : WindowMs;
         if (windowNode is not ScalarNode { IsPlain: true } window || window.Value != windowMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(windowNode, Root + ".window_ms", "consumer_processing_literal", $"The window must be {windowMs} milliseconds.");
         if (deadlineNode is not ScalarNode { IsPlain: true, Value: "30000" })
@@ -88,6 +91,7 @@ internal static class ConsumerProcessingDefinitionReader
         var zombies = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
         var cpuBound = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
         var resourceIntervals = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
+        var subjectCpuLimits = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -118,7 +122,7 @@ internal static class ConsumerProcessingDefinitionReader
             }
             if (isCpuItem)
             {
-                ReadCpuEntry(validation, id, entry, path, cpuBound, resourceIntervals);
+                ReadCpuEntry(validation, id, entry, path, cpuBound, resourceIntervals, subjectCpuLimits);
                 continue;
             }
             if (isStaticItem)
@@ -159,7 +163,8 @@ internal static class ConsumerProcessingDefinitionReader
             Pauses = pauses.ToImmutable(),
             Zombies = zombies.ToImmutable(),
             CpuBound = cpuBound.ToImmutable(),
-            ResourceIntervalsMs = resourceIntervals.ToImmutable()
+            ResourceIntervalsMs = resourceIntervals.ToImmutable(),
+            SubjectCpuLimitsMillicores = subjectCpuLimits.ToImmutable()
         };
     }
 
@@ -257,24 +262,31 @@ internal static class ConsumerProcessingDefinitionReader
         subjectInstances[id] = SubjectInstances;
     }
 
-    // K02: an entry holds exactly processing, the string cpu_bound, and resource_interval_ms, the plain integer 1000 (ADR-022 Amendment 3, "CPU-bound processing" and "Resource rows").
+    // K02: an entry holds exactly processing, the string cpu_bound, resource_interval_ms, the plain integer 1000, and subject_cpu_limit_millicores, a plain integer fixed per configuration (ADR-022 Amendment 3, "Subject resources", "CPU-bound processing" and "Resource rows").
     private static void ReadCpuEntry(NodeValidation validation, string id, InputNode entry, string path,
-        ImmutableHashSet<string>.Builder cpuBound, ImmutableDictionary<string, int>.Builder resourceIntervals)
+        ImmutableHashSet<string>.Builder cpuBound, ImmutableDictionary<string, int>.Builder resourceIntervals, ImmutableDictionary<string, int>.Builder subjectCpuLimits)
     {
-        if (entry is not MapNode entryMap || entryMap.Fields.Count != 2 ||
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 3 ||
             !entryMap.Fields.TryGetValue("processing", out var processingNode) || processingNode is not ScalarNode processing || IsNonString(processing) ||
             !entryMap.Fields.TryGetValue("resource_interval_ms", out var intervalNode) || intervalNode is not ScalarNode { IsPlain: true } interval ||
-            !System.Text.RegularExpressions.Regex.IsMatch(interval.Value, @"\A-?[0-9]+\z"))
+            !System.Text.RegularExpressions.Regex.IsMatch(interval.Value, @"\A-?[0-9]+\z") ||
+            !entryMap.Fields.TryGetValue("subject_cpu_limit_millicores", out var limitNode) || limitNode is not ScalarNode { IsPlain: true } limit ||
+            !System.Text.RegularExpressions.Regex.IsMatch(limit.Value, @"\A-?[0-9]+\z"))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the processing field, a string, and the resource_interval_ms field, an integer.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the processing field, a string, and the resource_interval_ms and subject_cpu_limit_millicores fields, integers.");
             return;
         }
         if (!StringComparer.Ordinal.Equals(processing.Value, "cpu_bound"))
             validation.Error(processingNode, path + ".processing", "consumer_processing_literal", "The processing must be cpu_bound.");
         if (interval.Value != K02ResourceIntervalMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(intervalNode, path + ".resource_interval_ms", "consumer_processing_literal", $"The resource interval must be {K02ResourceIntervalMs} milliseconds.");
+        // The expected limit is a constant of the reader keyed by configuration ID, not read from the entry it judges.
+        var expectedLimit = id == "C0" ? K02C0SubjectCpuLimitMillicores : K02C1SubjectCpuLimitMillicores;
+        if (limit.Value != expectedLimit.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            validation.Error(limitNode, path + ".subject_cpu_limit_millicores", "consumer_processing_literal", $"The subject CPU limit must be {expectedLimit} millicores.");
         cpuBound.Add(id);
         resourceIntervals[id] = K02ResourceIntervalMs;
+        subjectCpuLimits[id] = expectedLimit;
     }
 
     // A plain scalar that YAML reads as a null, a boolean or a number is not a string, so it is the wrong type, not the wrong value.

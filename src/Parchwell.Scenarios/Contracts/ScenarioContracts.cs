@@ -179,6 +179,9 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     /// <summary>The interval in milliseconds at which every member of a configuration appends a resource row (ADR-022 Amendment 3, "Resource rows"). Holds K02's C0 and C1 and is empty for every other item.</summary>
     public ImmutableDictionary<string, int> ResourceIntervalsMs { get; init; } = ImmutableDictionary<string, int>.Empty;
 
+    /// <summary>The CPU limit in millicores of the subject of each configuration (ADR-022 Amendment 3, "Subject resources"; plan k02-run of issue 922). Holds K02's C0 (1500) and C1 (200) and is empty for every other item.</summary>
+    public ImmutableDictionary<string, int> SubjectCpuLimitsMillicores { get; init; } = ImmutableDictionary<string, int>.Empty;
+
     /// <summary>True for C02 and C07: the configuration's <c>EnrichmentConsumer</c> settings apply to every member, the witness included (ADR-022 Amendment 2, "Group settings"). False for every other item, whose witness keeps the baseline settings.</summary>
     public bool EveryMemberSettings { get; init; }
 
