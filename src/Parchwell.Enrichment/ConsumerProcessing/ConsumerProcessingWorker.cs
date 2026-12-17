@@ -31,6 +31,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         ITimer? watchdog = null;
         ITimer? resourceTimer = null;
         int resourceTicking = 0;
+        // Set once Close has returned: a statistics callback after that appends no row (plan k02-run of issue 922, 3A.3).
+        bool closeReturned = false;
         ICgroupReader cgroup = cgroupReader ?? new CgroupReader(CgroupReader.DefaultRoot);
         IProcessRuntime runtime = processRuntime ?? new ProcessRuntime();
         var stop = new StopObservation();
@@ -74,7 +76,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 (_, partitions) => PartitionEvent("revoked", partitions),
                 (_, partitions) => PartitionEvent("lost", partitions),
                 (_, committed) => Append(() => ConsumerRecordCodec.Commit(identity.PodName, rows, committed, clock.GetUtcNow())),
-                plan.RecordsConsumerErrors ? (_, error) => RecordConsumerError("error_handler", error) : null);
+                plan.RecordsConsumerErrors ? (_, error) => RecordConsumerError("error_handler", error) : null,
+                plan.ResourceIntervalMs is not null ? (_, raw) => RecordStatistics(raw) : null);
             consumer = consumerFactory(configuration, handlers);
             consumer.Subscribe("document-events");
             if (plan.ResourceIntervalMs is { } resourceInterval)
@@ -160,6 +163,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                     {
                         await Task.Run(consumer.Close, CancellationToken.None)
                             .WaitAsync(TimeSpan.FromSeconds(30), clock, CancellationToken.None).ConfigureAwait(false);
+                        Volatile.Write(ref closeReturned, true);
                         ThrowIfAppendFailed();
                         consumer.Dispose();
                     }
@@ -186,6 +190,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                     {
                         await Task.Run(consumer.Close, CancellationToken.None)
                             .WaitAsync(TimeSpan.FromSeconds(30), clock, CancellationToken.None).ConfigureAwait(false);
+                        Volatile.Write(ref closeReturned, true);
                     }
                     catch (KafkaException exception) when (plan!.FencedEnding && exception.Error.IsFatal && fatal.Observed is not null && !appendFailed && failure is null)
                     {
@@ -293,6 +298,14 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                     throw;
                 }
             }
+        }
+
+        // One statistics row per callback before Close returns (plan k02-run of issue 922, 3A.3). The callback runs on the consume thread; an append failure is seen by the consume loop through appendFailed, so none reaches Consume.
+        void RecordStatistics(string raw)
+        {
+            if (Volatile.Read(ref closeReturned)) return;
+            try { Append(() => ConsumerRecordCodec.Statistics(identity!.PodName, rows, raw, clock.GetUtcNow())); }
+            catch (Exception) { }
         }
 
         // One resource row: the cgroup's cpu.stat read under the append lock, so row_sequence follows the order of the reads (ADR-022 Amendment 3, "Resource rows").

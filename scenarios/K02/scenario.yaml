@@ -30,12 +30,14 @@ measures:
   - {id: verifier.reorder, role: VerifierConsumer}
 
 consumer_processing:
-  window_ms: 360000
+  window_ms: 480000
   completion_deadline_ms: 30000
   configurations:
     C0:
       processing: cpu_bound
       resource_interval_ms: 1000
+      subject_cpu_limit_millicores: 1500
     C1:
       processing: cpu_bound
       resource_interval_ms: 1000
+      subject_cpu_limit_millicores: 200

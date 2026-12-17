@@ -16,10 +16,11 @@ public sealed class K02ConsumerProcessingDefinitionTests
     {
         var loaded = await Load(Text(Path));
         var processing = loaded.Definition.ConsumerProcessing!;
-        Assert.Equal(360000, processing.WindowMs);
+        Assert.Equal(480000, processing.WindowMs);
         Assert.Equal(30000, processing.CompletionDeadlineMs);
         Assert.Equal(["C0", "C1"], processing.CpuBound.Order(StringComparer.Ordinal));
         Assert.Equal(new Dictionary<string, int> { ["C0"] = 1000, ["C1"] = 1000 }, processing.ResourceIntervalsMs);
+        Assert.Equal(new Dictionary<string, int> { ["C0"] = 1500, ["C1"] = 200 }, processing.SubjectCpuLimitsMillicores);
         Assert.False(processing.EveryMemberSettings);
         Assert.Empty(processing.Zombies);
         Assert.Empty(processing.Stops);
@@ -43,13 +44,14 @@ public sealed class K02ConsumerProcessingDefinitionTests
     [InlineData("C10", "c03-consumer")]
     [InlineData("C14", "c01-consumer")]
     [InlineData("C18", "c01-consumer")]
-    public async Task Given_AnotherConsumerItem_When_Loading_Then_BothNewPropertiesAreEmpty(string item, string profile)
+    public async Task Given_AnotherConsumerItem_When_Loading_Then_TheCpuPropertiesAreEmpty(string item, string profile)
     {
         var source = new InMemoryScenarioSource(($"scenarios/{item}/scenario.yaml", Text($"scenarios/{item}/scenario.yaml")),
             ($"scenarios/profiles/{profile}.yaml", Text($"scenarios/profiles/{profile}.yaml")));
         var loaded = await ScenarioTestData.Loader(source).LoadAsync(item, TestContext.Current.CancellationToken);
         Assert.Empty(loaded.Definition.ConsumerProcessing!.CpuBound);
         Assert.Empty(loaded.Definition.ConsumerProcessing.ResourceIntervalsMs);
+        Assert.Empty(loaded.Definition.ConsumerProcessing.SubjectCpuLimitsMillicores);
     }
 
     [Fact]
@@ -64,19 +66,30 @@ public sealed class K02ConsumerProcessingDefinitionTests
 
     public static TheoryData<string, string, string, string> BadEntries() => new()
     {
-        { "consumer_processing_shape", "consumer_processing.configurations.C1", "    C1:\n      processing: cpu_bound\n      resource_interval_ms: 1000\n", "    C1:\n      processing: cpu_bound\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      zombie: true\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: cpu_bound\n      resource_interval_ms: \"1000\"\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: [cpu_bound]\n      resource_interval_ms: 1000\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: 5\n      resource_interval_ms: 1000\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: true\n      resource_interval_ms: 1000\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: ~\n      resource_interval_ms: 1000\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: cpu_bound\n      resource_interval_ms: abc\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 1000.5\n    C1" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: cpu_bound\n      resource_interval_ms: true\n    C1" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C0.processing", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: wait\n      resource_interval_ms: 1000\n    C1" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 999\n    C1" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", "      processing: cpu_bound\n      resource_interval_ms: 1000\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 1001\n    C1" }
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", "    C1:\n      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 200\n", "    C1:\n      processing: cpu_bound\n      subject_cpu_limit_millicores: 200\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      zombie: true\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: cpu_bound\n      resource_interval_ms: \"1000\"\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: [cpu_bound]\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: 5\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: true\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: ~\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: cpu_bound\n      resource_interval_ms: abc\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 1000.5\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: cpu_bound\n      resource_interval_ms: true\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.processing", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: wait\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 999\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", "      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 1500\n    C1", "      processing: cpu_bound\n      resource_interval_ms: 1001\n      subject_cpu_limit_millicores: 1500\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      subject_cpu_limit_millicores: 1500\n    C1", "    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      subject_cpu_limit_millicores: 1500\n    C1", "      subject_cpu_limit_millicores: \"1500\"\n    C1" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", "      subject_cpu_limit_millicores: 1500\n    C1", "      subject_cpu_limit_millicores: 1500.5\n    C1" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.subject_cpu_limit_millicores", "      subject_cpu_limit_millicores: 1500\n    C1", "      subject_cpu_limit_millicores: 1499\n    C1" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.subject_cpu_limit_millicores", "      subject_cpu_limit_millicores: 1500\n    C1", "      subject_cpu_limit_millicores: 200\n    C1" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_cpu_limit_millicores", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: 199\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_cpu_limit_millicores", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: 201\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", "      subject_cpu_limit_millicores: 200\n", "" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: \"200\"\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: 200\n      zombie: true\n" },
+        { "consumer_processing_literal", "consumer_processing.window_ms", "  window_ms: 480000\n", "  window_ms: 360000\n" }
     };
 
     [Theory]
@@ -90,7 +103,7 @@ public sealed class K02ConsumerProcessingDefinitionTests
     public async Task Given_C1RemovedFromTheDeclaration_When_Loading_Then_ConfigurationsMustEqualTheScenarios()
     {
         string text = Text(Path);
-        string yaml = Replace(text, "    C1:\n      processing: cpu_bound\n      resource_interval_ms: 1000\n", "");
+        string yaml = Replace(text, "    C1:\n      processing: cpu_bound\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 200\n", "");
         await AssertOnly("consumer_processing_configurations", "consumer_processing.configurations", yaml);
     }
 
