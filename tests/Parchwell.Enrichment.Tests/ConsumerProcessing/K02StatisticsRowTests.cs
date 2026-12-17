@@ -20,8 +20,8 @@ public sealed class K02StatisticsRowTests
     {
         using var harness = K02Harness(3500);
         void Raise(string text) => harness.Handlers.StatisticsReported!(harness.Consumer, text);
-        harness.Recorded.Polls.Enqueue(() => { Raise(FullStatistics); return ConsumerTestHarness.Message(1); });
-        harness.Recorded.Polls.Enqueue(() => { Raise("{}"); Raise("{}"); return ConsumerTestHarness.Message(2); });
+        harness.Recorded.Polls.Enqueue(() => ConsumerTestHarness.Message(1));
+        harness.Recorded.Polls.Enqueue(() => { Raise(FullStatistics); Raise("{}"); Raise("{}"); return ConsumerTestHarness.Message(2); });
         Assert.Equal(0, await K02Run.RunAsync(harness, new FakeCgroup(), new FakeRuntime { Step = TimeSpan.FromMilliseconds(1) }));
         List<JsonElement> statistics = harness.Store.Rows.Where(row => row.GetProperty("kind").GetString() == "statistics").ToList();
         Assert.Equal(3, statistics.Count);
@@ -41,6 +41,16 @@ public sealed class K02StatisticsRowTests
         Assert.Equal(16, first.GetProperty("cgrp_assignment_size").GetInt64());
         Assert.Equal(harness.Options.PodName, first.GetProperty("instance_id").GetString());
         Assert.Equal(JsonValueKind.Null, statistics[1].GetProperty("cgrp_state").ValueKind);
+    }
+
+    [Fact]
+    public async Task Given_a_callback_after_Close_has_returned_but_before_the_record_closes_When_a_K02_member_runs_Then_no_row_is_written_for_it()
+    {
+        using var harness = K02Harness(1000);
+        var cgroup = new CallbackAfterCloseCgroup(harness, () => harness.Handlers.StatisticsReported!(harness.Consumer, FullStatistics));
+        Assert.Equal(0, await K02Run.RunAsync(harness, cgroup, new FakeRuntime()));
+        Assert.True(cgroup.Raised);
+        Assert.DoesNotContain(harness.Store.Rows, row => row.GetProperty("kind").GetString() == "statistics");
     }
 
     [Fact]
@@ -128,6 +138,14 @@ public sealed class K02StatisticsRowTests
         Assert.DoesNotContain(harness.Store.Rows, row => row.GetProperty("kind").GetString() == "statistics");
     }
 
+    [Fact]
+    public void Given_a_lone_surrogate_escape_in_a_string_field_When_a_row_is_built_Then_that_field_is_null_and_nothing_throws()
+    {
+        JsonElement row = Row("{\"cgrp\": {\"state\": \"\\ud800\", \"join_state\": \"steady\"}}");
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("cgrp_state").ValueKind);
+        Assert.Equal("steady", row.GetProperty("cgrp_join_state").GetString());
+    }
+
     private static JsonElement Row(string raw)
     {
         byte[] line = ConsumerRecordCodec.Statistics("member-1", 7, raw, DateTimeOffset.Parse("2026-12-17T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
@@ -145,6 +163,19 @@ public sealed class K02StatisticsRowTests
         harness.Options.PodName = harness.Options.JobName + "-abcde";
         harness.Plan = new ConsumerProcessingPlan { ConfigurationId = "C0", WindowMs = windowMs, ProcessingDelayMs = 200, CpuBound = true, RecordsConsumerErrors = true, ResourceIntervalMs = 1000 };
         return harness;
+    }
+
+    // Raises a statistics callback from the closing resource row's read, which happens after Close has returned and before the record closes.
+    private sealed class CallbackAfterCloseCgroup(ConsumerTestHarness harness, Action raise) : ICgroupReader
+    {
+        private readonly FakeCgroup inner = new();
+        internal bool Raised { get; private set; }
+        public CgroupLimits ReadLimits() => inner.ReadLimits();
+        public CgroupCpuStat ReadCpuStat()
+        {
+            if (!Raised && harness.Calls.Contains("close-returned")) { Raised = true; raise(); }
+            return inner.ReadCpuStat();
+        }
     }
 
     // Exposes the statistics handler that Confluent.Kafka keeps on the builder, so a test can raise a callback without a broker.

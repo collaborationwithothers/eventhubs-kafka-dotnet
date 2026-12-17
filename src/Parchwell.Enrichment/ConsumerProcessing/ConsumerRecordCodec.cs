@@ -114,7 +114,13 @@ internal static class ConsumerRecordCodec
             }
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException) { }
-        string? Text(string name) => hasCgrp && cgrp.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        string? Text(string name)
+        {
+            if (!hasCgrp || !cgrp.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String) return null;
+            // A JSON string holding a lone UTF-16 surrogate escape cannot be read as text; its field is null.
+            try { return value.GetString(); }
+            catch (InvalidOperationException) { return null; }
+        }
         long? Integer(string name) => hasCgrp && cgrp.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
         string? reason = Text("rebalance_reason");
         return Line(new
@@ -128,7 +134,7 @@ internal static class ConsumerRecordCodec
     }
 
     // Keeps the row inside the line limit. A cut that falls inside a surrogate pair leaves a lone surrogate,
-    // which the JSON serializer writes as U+FFFD, so the row stays valid and the reason keeps 1024 UTF-16 units.
+    // which the JSON serializer writes as U+FFFD, so the row stays valid and the reason keeps the maximum number of UTF-16 units (1024 for an error reason, 256 for a rebalance reason).
     private static string CutReason(string? reason, int maximum = MaximumReasonLength) =>
         reason is null ? string.Empty : reason.Length <= maximum ? reason : reason[..maximum];
 

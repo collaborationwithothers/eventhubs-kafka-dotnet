@@ -87,6 +87,7 @@ public sealed class K02ConsumerProcessingDefinitionTests
         { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_cpu_limit_millicores", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: 199\n" },
         { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_cpu_limit_millicores", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: 201\n" },
         { "consumer_processing_shape", "consumer_processing.configurations.C1", "      subject_cpu_limit_millicores: 200\n", "" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: \"200\"\n" },
         { "consumer_processing_shape", "consumer_processing.configurations.C1", "      subject_cpu_limit_millicores: 200\n", "      subject_cpu_limit_millicores: 200\n      zombie: true\n" },
         { "consumer_processing_literal", "consumer_processing.window_ms", "  window_ms: 480000\n", "  window_ms: 360000\n" }
     };
