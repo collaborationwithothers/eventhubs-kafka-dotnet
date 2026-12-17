@@ -368,6 +368,7 @@ class BaselineAndGuardTests(TempGitRepoMixin, unittest.TestCase):
         base_targets = _baseline_summary_dict(100, 1, base_sha)['targets']
 
         guard_mutations = [
+            ('full workflow', c5_scoped.FULL_WORKFLOW_PATH, b'name: modified\n', 'verifier-c5-mutation.yml changed'),
             ('tools', c5_scoped.TOOLS_PATH, b'{}', 'dotnet tool pin changed'),
             ('global', c5_scoped.GLOBAL_JSON_PATH, b'{}', 'global.json changed'),
             ('build props', c5_scoped.DIRECTORY_BUILD_PROPS_PATH, b'<Project />', 'Directory.Build.props changed'),
@@ -377,6 +378,8 @@ class BaselineAndGuardTests(TempGitRepoMixin, unittest.TestCase):
             ('projection', c5_scoped.PROJECTION_PATH, b'# edited\n', 'projection helper changed'),
             ('fast excluded', c5_scoped.FAST_EXCLUDED_PATH, b'[]\n', 'fast-suite exclusion list changed'),
             ('added build props', 'src/Parchwell.Verifier/Directory.Build.targets', b'<Project />', 'build, project, or lockfile added'),
+            ('added nuget config', 'NuGet.config', b'<configuration />', 'build, project, or lockfile added'),
+            ('added lockfile', 'src/Parchwell.Verifier/packages.lock.json', b'{}', 'build, project, or lockfile added'),
             ('stryker non-mutate', c5_scoped.CONFIG_PATH,
              json.dumps({'stryker-config': {'mutate': [], 'coverage-analysis': 'off'}}).encode(),
              'non-mutate setting changed'),
@@ -759,6 +762,29 @@ class ScopedAggregationTests(TempGitRepoMixin, unittest.TestCase):
                 'owner/repo', base_sha, '900', '2', 'fast', 'phase', 100,
                 root / '.work/in_tampered', root / '.work/base_tampered', root / '.work/out_tampered',
                 client=client_tampered, repo_root=root,
+            )
+
+        tampered_meta = {**context, 'baseline': {**context['baseline'], 'summary_sha256': 'f' * 64}}
+        tampered_meta_zip = _zip_bytes({'baseline-context.json': json.dumps(tampered_meta).encode('utf-8')})
+        client_tampered_meta = _fake_client(
+            json_routes={
+                **base_routes,
+                '/repos/owner/repo/actions/runs/900/artifacts?per_page=100&page=1': {
+                    'total_count': 2,
+                    'artifacts': [
+                        _artifact_entry(601, 'c5-scoped-baseline-900-1', 900, base_sha, tampered_meta_zip),
+                        _artifact_entry(602, 'c5-mutation-900-1-phase', 900, base_sha, shard_zip),
+                    ],
+                },
+            },
+            artifacts={501: base_summary_zip, 601: tampered_meta_zip, 602: shard_zip},
+        )
+        with (patch.object(projection, 'validate', side_effect=self._mock_projection_validate),
+              self.assertRaisesRegex(ValueError, 'baseline metadata mismatch')):
+            c5_scoped.aggregate(
+                'owner/repo', base_sha, '900', '2', 'fast', 'phase', 100,
+                root / '.work/in_tampered_meta', root / '.work/base_tampered_meta', root / '.work/out_tampered_meta',
+                client=client_tampered_meta, repo_root=root,
             )
 
 

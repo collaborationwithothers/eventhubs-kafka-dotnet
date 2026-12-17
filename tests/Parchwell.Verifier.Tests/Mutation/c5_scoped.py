@@ -35,6 +35,7 @@ CONFIG_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'
 RUNNER_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 
 EXACT_GUARD_PATHS = (
+    (FULL_WORKFLOW_PATH, 'verifier-c5-mutation.yml changed; full run required'),
     (TOOLS_PATH, 'dotnet tool pin changed; full run required'),
     (GLOBAL_JSON_PATH, 'global.json changed; full run required'),
     (DIRECTORY_BUILD_PROPS_PATH, 'Directory.Build.props changed; full run required'),
@@ -1041,8 +1042,13 @@ def aggregate(repository: str, commit: str, run_id: str, run_attempt: str, suite
         baseline_info = context['baseline']
         carried_forward = context['carried_forward_targets']
         if active_client is not None:
-            _, baseline_targets = load_verified_baseline(
+            live_baseline_info, baseline_targets = load_verified_baseline(
                 active_client, repository, commit, baseline_run_id, suite, repo_root=repo_root)
+            c5_campaign.require(
+                live_baseline_info == baseline_info,
+                'baseline metadata mismatch against verified baseline',
+            )
+            baseline_info = live_baseline_info
             expected_carried = {k: v for k, v in baseline_targets.items() if k not in set(selected_targets)}
             c5_campaign.require(
                 carried_forward == expected_carried,
