@@ -64,6 +64,7 @@ internal static class ConsumerJudgement
                     if(member.RecordInvalid)invalid.Add("consumer_record_invalid");
                     CheckSettings(member);
                     if(request.ScenarioId=="C14")foreach(string reason in C14Judgement.MemberReasons(member,fencedScenario))Add(reason,member);
+                    if(request.ScenarioId=="K02")foreach(string field in K02Judgement.MemberMismatches(member,request.Plan)){invalid.Add("consumer_configuration_mismatch");diagnostics.Add(new("consumer_configuration_mismatch",member.Registration!.InstanceId,member.Prefix,Detail:"Field:"+field));}
                     foreach(ConsumerRow row in member.Rows.Where(r=>r.Kind=="processed"))
                     {
                         PartitionWindow? window=request.Window.Partitions.FirstOrDefault(p=>p.Partition==row.Partition);
@@ -146,6 +147,7 @@ internal static class ConsumerJudgement
             else if(twoSubjects&&overlapScenario)OverlapBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
             else if(twoSubjects)SuccessorBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
             else if(stopScenario)StopBlock(block,request,members);
+            if(request.ScenarioId=="K02")K02Judgement.Block(block,request,members);
             if(request.Plan.KillCount is not null&&request.ScenarioId=="C10")block["subject_commit_coverage"]=SubjectCommitCoverage(request,members);
             if(rebalance)RebalanceBlock(block,request,members,instances);
         }

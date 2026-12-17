@@ -125,7 +125,8 @@ EXPECTED_JOB_NAMES = ('phase',
  'consumer-phase-evidence-p9',
  'consumer-phase-evidence-crossing',
  'consumer-repeat-extension',
- 'consumer-c14')
+ 'consumer-c14',
+ 'consumer-k02')
 
 def legacy_layout(test_case):
     counts = (1, 1, 1, 1, 3, 8, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
@@ -325,7 +326,8 @@ class CommittedContractTests(unittest.TestCase):
          'consumer-judgement': ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 1),
          'consumer-phase-evidence': ('Judge/ConsumerPhaseEvidence.cs', 9),
          'consumer-repeat-extension': ('VerifyRun/Consumer/ConsumerRepeatExtension.cs', 1),
-         'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 1)}
+         'consumer-c14': ('VerifyRun/Consumer/Judgement/C14Judgement.cs', 1),
+         'consumer-k02': ('VerifyRun/Consumer/Judgement/K02Judgement.cs', 1)}
         shards = {'phase': 'Judge/PhaseJudge.cs',
          'publication-p1': 'VerifyRun/Publication/PublicationAcceptance.cs',
          'publication-p2': 'VerifyRun/Publication/PublicationAcceptance.cs',
@@ -400,7 +402,8 @@ class CommittedContractTests(unittest.TestCase):
          'consumer-phase-evidence-p9': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-phase-evidence-crossing': 'Judge/ConsumerPhaseEvidence.cs',
          'consumer-repeat-extension': 'VerifyRun/Consumer/ConsumerRepeatExtension.cs',
-         'consumer-c14': 'VerifyRun/Consumer/Judgement/C14Judgement.cs'}
+         'consumer-c14': 'VerifyRun/Consumer/Judgement/C14Judgement.cs',
+         'consumer-k02': 'VerifyRun/Consumer/Judgement/K02Judgement.cs'}
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(targets, workflow.TARGETS)
         self.assertEqual(shards, workflow.SHARDS)
@@ -409,7 +412,7 @@ class CommittedContractTests(unittest.TestCase):
         self.assertEqual(workflow.BASE_CONFIG, committed)
         import yaml
         matrix = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
-        self.assertEqual(75, len(matrix))
+        self.assertEqual(76, len(matrix))
         self.assertEqual(list(shards.items()), [(row["shard"], row["target"]) for row in matrix])
         for retired in (".github/workflows/verifier-c5-mutation-companion.yml",
                         ".github/workflows/verifier-c5-mutation-companion2.yml",
@@ -2812,8 +2815,8 @@ class ProductionLayoutTests(unittest.TestCase):
     def test_consumer_phase_cohorts_cover_their_logical_isolation_plans(self):
         root = Path(__file__).resolve().parents[3]
         source = (root / "src/Parchwell.Verifier/Judge/ConsumerPhaseEvidence.cs").read_bytes()
-        source_hash = "40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019"
-        inventory_hash = "bcb22419476f72383f23a2ec7277e7de9353e47fda6845f186a90e555d8b099b"
+        source_hash = "339f7b577b56827171f5db6a3cfcca570285d3963b0616957abd1efea46b10fd"
+        inventory_hash = "525e7091d8b8c6dbc7720b32de96cf0cbc72e17df0f504b6141accfa46e52c0b"
         self.assertEqual(source_hash, hashlib.sha256(source).hexdigest())
         for owner, bounds, spans, subset_hash in (
                 ("consumer-phase-evidence-p1", (7991, 7997, 8002, 8007), ((1511, 1542), (1717, 1750), (1902, 1934)),
@@ -2853,9 +2856,9 @@ class ProductionLayoutTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[3]
         self.assertEqual(EXPECTED_PRIMARY_CUTS, workflow.PRIMARY_CUTS)
         self.assertEqual(EXPECTED_JOB_NAMES, tuple(workflow.SHARDS))
-        self.assertEqual(75, len(set(EXPECTED_JOB_NAMES)))
+        self.assertEqual(76, len(set(EXPECTED_JOB_NAMES)))
         original_paths = workflow.BASE_CONFIG["stryker-config"]["mutate"]
-        self.assertEqual(35, len(set(original_paths)))
+        self.assertEqual(36, len(set(original_paths)))
         self.assertEqual(original_paths, [target for target, _ in workflow.TARGETS.values()])
         coordinator = yaml.safe_load((root / ".github/workflows/verifier-c5-mutation.yml").read_text())["jobs"]["mutation"]["strategy"]["matrix"]["include"]
         self.assertEqual([(name, workflow.SHARDS[name]) for name in EXPECTED_JOB_NAMES],

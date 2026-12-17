@@ -2,7 +2,7 @@ namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
 /// What the verifier expects of one consumer pair. <paramref name="WindowMs"/> and <paramref name="SlowMessageMode"/> are set together,
-/// for a scenario whose subject processes one slow message, and absent for every other plan. <paramref name="ShutdownMode"/> is set for C18, C06, C07 and C02 alone:
+/// for a scenario whose subject processes one slow message, and absent for every other plan except K02, which sets <paramref name="WindowMs"/> alone with its CPU limit. <paramref name="ShutdownMode"/> is set for C18, C06, C07 and C02 alone:
 /// the mode (<c>close</c> or <c>dispose</c>) that the subject, and no other member, must register.
 /// C06 alone has <paramref name="SubjectInstances"/> 2: the subject is the first instance and a successor Job that replaces it, and both are held to
 /// the subject settings. <paramref name="SubjectInstanceId"/> and <paramref name="WitnessInstanceId"/> are its static <c>group.instance.id</c> values (null in C0),
@@ -14,13 +14,14 @@ namespace Parchwell.Verifier.Common.Consumer;
 /// still ran when it started the second, and when it applied that second instance's Job. It has two subject instances, a shutdown mode and a member window, as C06 does.
 /// C14 C1 sets the same two values with two subject instances and a member window but no shutdown mode, and sets <paramref name="FencedEnding"/>: a subject instance that a fatal error ends writes a fenced receipt.
 /// C14 C0 alone sets <paramref name="ZombieSettings"/>, the baseline settings the zombie member must have registered, with no <c>group.instance.id</c>.
+/// K02 alone sets <paramref name="SubjectCpuLimitMillicores"/>, the subject's CPU limit from the definition, together with <paramref name="WindowMs"/> and no slow message: it has one subject instance, no kill count, no stop and no rebalance window.
 /// </summary>
 internal sealed record ConsumerVerificationPlan(int? KillCount, int CompletionDeadlineMs,
     IReadOnlyDictionary<string, string> SubjectSettings, IReadOnlyDictionary<string, string> WitnessSettings,
     int? WindowMs = null, string? SlowMessageMode = null, string? ShutdownMode = null,
     int SubjectInstances = 1, string? SubjectInstanceId = null, string? WitnessInstanceId = null, string? DebugContexts = null, int? MemberWindowMs = null,
     int? RebalanceWindowMs = null, bool? OverlapConfirmed = null, DateTimeOffset? OverlapStartedUtc = null,
-    IReadOnlyDictionary<string, string>? ZombieSettings = null, bool FencedEnding = false);
+    IReadOnlyDictionary<string, string>? ZombieSettings = null, bool FencedEnding = false, int? SubjectCpuLimitMillicores = null);
 
 internal interface IConsumerVerificationPlanSource
 {
@@ -33,10 +34,16 @@ internal static class ConsumerPlanValidation
     {
         if (plan is null || plan.KillCount is < 1 or > 1000000 || plan.CompletionDeadlineMs is < 1000 or > 3600000 ||
             plan.SubjectSettings is null || plan.WitnessSettings is null) return false;
-        if (plan.WindowMs.HasValue != (plan.SlowMessageMode is not null) || plan.WindowMs is < 1 ||
+        if (plan.WindowMs.HasValue != (plan.SlowMessageMode is not null || plan.SubjectCpuLimitMillicores.HasValue) || plan.WindowMs is < 1 ||
             plan.SlowMessageMode is not (null or "inline" or "pause") || plan.ShutdownMode is not (null or "close" or "dispose") ||
             plan.ShutdownMode is not null && (plan.KillCount is not null || plan.WindowMs is not null)) return false;
-        if (plan.RebalanceWindowMs.HasValue)
+        if (plan.SubjectCpuLimitMillicores.HasValue)
+        {
+            // K02: one subject, a window and its CPU limit, and none of the kill count, slow-message, stop, rebalance, member-window, overlap, zombie or fenced fields.
+            if (plan.SubjectCpuLimitMillicores < 1 || plan.SlowMessageMode is not null || plan.ShutdownMode is not null || plan.KillCount.HasValue || plan.RebalanceWindowMs.HasValue ||
+                plan.SubjectInstances != 1 || plan.MemberWindowMs.HasValue || plan.OverlapConfirmed.HasValue || plan.OverlapStartedUtc.HasValue || plan.ZombieSettings is not null || plan.FencedEnding) return false;
+        }
+        else if (plan.RebalanceWindowMs.HasValue)
         {
             // C04: one to three subject instances, each killed in turn, and none of the stop, slow-message or member-window fields.
             if (plan.RebalanceWindowMs < 1 || plan.SubjectInstances is < 1 or > 3 || plan.SubjectInstances > 1 && plan.KillCount is null ||
@@ -64,10 +71,13 @@ internal static class ConsumerPlanValidation
     }
 
     internal static string GroupId(VerifierHostOptions options) => $"{options.RunId}-{options.Phase!.ToLowerInvariant()}-r{options.Repeat}-consumers";
-    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C10" or "C14" or "C18";
+    internal static bool IsConsumerScenario(string? scenario) => scenario is "C01" or "C02" or "C03" or "C04" or "C06" or "C07" or "C10" or "C14" or "C18" or "K02";
 
     /// <summary>True for the scenario whose consumer records may hold <c>consumer_error</c> rows and whose blocks count each member's rebalance events without a stop: C04.</summary>
     internal static bool IsRebalanceScenario(string? scenario) => scenario == "C04";
+
+    /// <summary>True for the scenario whose subject runs under a CPU limit and whose records hold <c>resource</c> and <c>statistics</c> rows: K02.</summary>
+    internal static bool IsCpuScenario(string? scenario) => scenario == "K02";
 
     /// <summary>True for a scenario whose subject is stopped by a pod delete and judged from a stop receipt.</summary>
     internal static bool IsStopScenario(string? scenario) => scenario is "C18" or "C06" or "C07" or "C02";
