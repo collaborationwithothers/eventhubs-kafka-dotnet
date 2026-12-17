@@ -223,7 +223,9 @@ def receipt_digests(commit: str, run_id: int, run_dir: Path) -> dict[str, str]:
 
 
 def shared_pins(commit: str) -> dict[str, str]:
-    return {path: hashlib.sha256(blob(commit, path)).hexdigest() for path in (runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH)}
+    """The values `input_maps` gives the runner, the workflow and the configuration at `commit`, as the checker compares them."""
+    shared, _ = runtime.input_maps(runtime.git("rev-parse", "--verify", commit + "^{commit}").decode().strip())
+    return {path: shared[path] for path in (runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH)}
 
 
 def apply_constants(commit: str, receipts: dict[str, str], pins: dict[str, str]) -> None:

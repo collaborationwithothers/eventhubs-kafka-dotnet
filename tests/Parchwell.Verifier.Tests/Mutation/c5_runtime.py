@@ -470,7 +470,7 @@ def pertest_measurement_commits(head=None):
 
 def k02_runner_pinned(data):
     """True when the K02 rule is set and `data` is the runner that K02_SHARED_PINS names (the runner at K02_S)."""
-    return bool(K02_S and K02_RECEIPTS and K02_SHARED_PINS) and digest(data) == K02_SHARED_PINS.get(RUNNER)
+    return bool(K02_S and K02_RECEIPTS and K02_SHARED_PINS) and digest(execution_runner(data)) == K02_SHARED_PINS.get(RUNNER)
 
 
 def k02_shared_pin(head, path, current):
@@ -1199,8 +1199,8 @@ COHORT_LITERAL_NAMES = {'COHORT_BOOTSTRAP_SPANS', 'COHORT_SOURCE_SHA256',
 CONFIG_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'
 # K02 rule (see K02_S): the runner, workflow and configuration hashes at K02_S.
 K02_SHARED_PINS = {
-    RUNNER: 'bfba5fb8925b64a317363de9af3e59b8e686a69294cfaa679de2497072643b19',
-    WORKFLOW: 'be7818f0772044220eea4350e7a878794f210b373760b864291626050a73012e',
+    RUNNER: '624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb',
+    WORKFLOW: '26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582',
     CONFIG_PATH: 'a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22',
 }
 RUNNER_REFERENCE_COMMIT = '1e38605cceaf14c92ec9157e8eead43eedbf3a8d'
