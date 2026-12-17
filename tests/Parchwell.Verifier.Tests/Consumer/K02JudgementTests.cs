@@ -246,7 +246,7 @@ public sealed class K02JudgementTests
     [Fact]
     public void Given_ADurationBelowZeroWithAFraction_When_Judged_Then_ItFloorsTowardNegativeInfinity()
     {
-        // 15 ticks before the start is -1.5 microseconds, which floors to -2.
+        // 15 ticks before the start is -1.5 microseconds, which floors to -2. J3 rejects a negative duration, so such a block fails at judge (fails closed); the codec does not forbid an end before a start (pre-existing).
         List<ConsumerRow> rows = SubjectRows().Select(r => r.Kind == "processed" && r.Offset != 101 ? F.EmptyCommit("subject") : r).ToList();
         int index = rows.FindIndex(r => r.Kind == "processed" && r.Offset == 101);
         rows[index] = rows[index] with { Time = rows[index].ProcessingStartedUtc!.Value.AddTicks(-15) };

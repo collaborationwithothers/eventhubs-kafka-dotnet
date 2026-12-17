@@ -86,6 +86,15 @@ def apply_pins(source_sha256: str, inventory_sha256: str) -> None:
     WORKFLOW_TEST.write_text(test, encoding="utf-8")
 
 
+def require_checkout_at(commit: str) -> None:
+    """`TARGETS` and `SHARDS` come from this checkout's c5_workflow, so the checkout must be clean and at the named commit."""
+    head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    named = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--verify", commit + "^{commit}"], check=True, capture_output=True, text=True).stdout.strip()
+    dirty = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"], check=True, capture_output=True, text=True).stdout.strip()
+    if head != named or dirty:
+        raise SystemExit("the checkout must be clean and at the named commit")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -98,6 +107,7 @@ def main() -> int:
     pins.add_argument("--command", required=True, help="the command line that produced the report, printed with the pins")
     pins.add_argument("--write", action="store_true")
     args = parser.parse_args()
+    require_checkout_at(args.commit)
     if args.command == "rows":
         rendered = json.dumps({"rows": sizing_rows(args.commit)}, indent=2) + "\n"
         if args.write:

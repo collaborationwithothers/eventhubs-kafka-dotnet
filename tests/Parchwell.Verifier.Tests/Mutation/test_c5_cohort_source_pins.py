@@ -35,7 +35,7 @@ NATIVE_INVENTORIES = {
     # Run 49815758276 on Stryker 5.2.0 (source 2eaba6a8): 1,054 mutants, matching consumer-phase-evidence-p1..p3 cohorts.
     '40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019':
         'bcb22419476f72383f23a2ec7277e7de9353e47fda6845f186a90e555d8b099b',
-    # K02 verifier (issue 922): the new file's bootstrap report on Stryker 5.2.0 (items/922/plan-k02-run.md 3D.5 M1a).
+    # K02 verifier (issue 922): local bootstrap run on Stryker 5.2.0 at 87e65086 (source byte-identical to this pair's file), 1,202 native mutants, report SHA-256 ca7475dd3dabee1532705d904e39d156d8c2f5c37fa91c0f0631a831c3a4ac14 (items/922/plan-k02-run.md 3D.5 M1a).
     '339f7b577b56827171f5db6a3cfcca570285d3963b0616957abd1efea46b10fd':
         '525e7091d8b8c6dbc7720b32de96cf0cbc72e17df0f504b6141accfa46e52c0b',
 }
