@@ -376,6 +376,7 @@ class BaselineAndGuardTests(TempGitRepoMixin, unittest.TestCase):
             ('verifier csproj', c5_scoped.VERIFIER_PROJECT_PATH, b'<Project />', 'verifier project changed'),
             ('test csproj', c5_scoped.TEST_PROJECT_PATH, b'<Project />', 'test project changed'),
             ('projection', c5_scoped.PROJECTION_PATH, b'# edited\n', 'projection helper changed'),
+            ('campaign', c5_scoped.CAMPAIGN_PATH, b'# edited\n', 'campaign validator changed'),
             ('fast excluded', c5_scoped.FAST_EXCLUDED_PATH, b'[]\n', 'fast-suite exclusion list changed'),
             ('added build props', 'src/Parchwell.Verifier/Directory.Build.targets', b'<Project />', 'build, project, or lockfile added'),
             ('added nuget config', 'NuGet.config', b'<configuration />', 'build, project, or lockfile added'),

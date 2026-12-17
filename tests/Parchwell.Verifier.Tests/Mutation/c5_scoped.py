@@ -30,6 +30,7 @@ DIRECTORY_PACKAGES_PROPS_PATH = 'Directory.Packages.props'
 VERIFIER_PROJECT_PATH = 'src/Parchwell.Verifier/Parchwell.Verifier.csproj'
 TEST_PROJECT_PATH = 'tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj'
 PROJECTION_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py'
+CAMPAIGN_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
 FAST_EXCLUDED_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json'
 CONFIG_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'
 RUNNER_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
@@ -43,6 +44,7 @@ EXACT_GUARD_PATHS = (
     (VERIFIER_PROJECT_PATH, 'verifier project changed; full run required'),
     (TEST_PROJECT_PATH, 'test project changed; full run required'),
     (PROJECTION_PATH, 'projection helper changed; full run required'),
+    (CAMPAIGN_PATH, 'campaign validator changed; full run required'),
     (FAST_EXCLUDED_PATH, 'fast-suite exclusion list changed; full run required'),
 )
 
