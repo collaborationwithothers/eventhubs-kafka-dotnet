@@ -66,7 +66,7 @@ PRIMARY_CUTS = {
     "single-action-configuration": (11133, 11241),
     "b10-restart-manifest": (516,),
     "b10-final-projection-codec": (1109, 1747, 2198),
-    "verifier-result-codec": (476, 807, 1133, 1376, 35057),
+    "verifier-result-codec": (476, 807, 1133, 1376, 35064),
     "phase-candidate-codec": (4190, 23587, 36496),
     "consumer-phase-evidence": (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592),
 }
@@ -986,8 +986,8 @@ class CohortDefinition(TypedDict):
 
 # Native inventory from the hosted timing report, tied to the projected source.
 RESULT_CODEC_COHORT: CohortDefinition = {
-    "source_sha256": "1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2",
-    "inventory_sha256": "91310255607e0cdaa53813b29fb7961f9ecf64ec76384c4b55cda0b768755646",
+    "source_sha256": "699749d495bd466c0f3ac432505970ff4f1885c83521debfd3585013d625a35f",
+    "inventory_sha256": "ee6db4a997f6a3e9842041c1b63d8d9cfbd1848c81d9e350c1453f8eec2e961c",
     "bootstrap": {
         "4093": ((547, 805), ((605, 621), (623, 633), (635, 652), (662, 696),
                               (698, 727), (729, 737), (739, 754), (764, 784), (786, 799))),
@@ -1013,8 +1013,8 @@ RESULT_CODEC_COHORT: CohortDefinition = {
 
 # The p4 field is a separate logical cohort in the same source and native inventory.
 RESULT_CODEC_P4_COHORT: CohortDefinition = {
-    "source_sha256": "1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2",
-    "inventory_sha256": "91310255607e0cdaa53813b29fb7961f9ecf64ec76384c4b55cda0b768755646",
+    "source_sha256": "699749d495bd466c0f3ac432505970ff4f1885c83521debfd3585013d625a35f",
+    "inventory_sha256": "ee6db4a997f6a3e9842041c1b63d8d9cfbd1848c81d9e350c1453f8eec2e961c",
     "bootstrap": {
         "4110": ((1202, 1374), ((1260, 1274), (1276, 1288), (1290, 1303),
                                 (1305, 1321), (1323, 1333), (1335, 1340),

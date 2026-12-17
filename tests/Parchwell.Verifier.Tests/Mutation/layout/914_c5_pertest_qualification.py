@@ -36,6 +36,12 @@ BASIS_922 = (
     "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): "
     "shared scenario contract/loader inputs only; no verifier mutation target changed."
 )
+BASIS_914_STATIC_CODEC_FIX = (
+    "Issue #914 post-merge acceptance run 49988772182 fix: remove VerifierResultCodec.OptionalRootFields "
+    "static field (line 21) and call BuildOptionalRootFields() directly at line 117 so Stryker 5.2.0 "
+    "perTest coverage analysis does not mark BuildOptionalRootFields() mutants static; verified 22/23 Killed "
+    "(1 Ignored), static=False under Stryker 5.2.0 perTest."
+)
 
 
 def verify_sha256(path: Path, expected: str, label: str) -> None:
@@ -130,7 +136,12 @@ def build_basis(path: str) -> list[str]:
     if path in runtime.PERTEST_MIGRATION_SHARED_PINS:
         return [BASIS_914]
     if path.startswith("src/Parchwell.Scenarios/"):
-        return [BASIS_922]
+        return [
+            BASIS_922,
+            "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes.",
+        ]
+    if path == runtime.VERIFIER_RESULT_CODEC_TARGET:
+        return [BASIS_914_STATIC_CODEC_FIX]
     return [BASIS_914]
 
 
@@ -171,7 +182,7 @@ def build_qualification(head: str, run1_dir: Path, run2_dir: Path) -> dict:
             if meas_targets.get(path) != head_targets.get(path):
                 target_assessments[path] = {
                     "current_sha256": head_targets.get(path),
-                    "basis": [BASIS_914],
+                    "basis": build_basis(path),
                 }
         contexts[binding] = {
             "source_commit": source_commit,

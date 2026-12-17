@@ -398,11 +398,19 @@ PERTEST_MEASUREMENT_COMMITS = frozenset({
     '1b3dd169d8de86462c847782993cd7c923e17636',
     '2eaba6a8a337c24afa2c0e272eee2148260f94b4',
 })
+VERIFIER_RESULT_CODEC_TARGET = 'Common/Results/VerifierResultCodec.cs'
+PERTEST_PRIOR_RUNNER_PINS = (
+    '91a731bfd1153911443d5f03058a5656534283a11141b819609b0a66e7ec0256',
+)
+PERTEST_CODEC_STATIC_FIX_PRIOR_SHA256 = '1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2'
+PERTEST_CODEC_STATIC_FIX_TARGET_SHA256 = '699749d495bd466c0f3ac432505970ff4f1885c83521debfd3585013d625a35f'
+PERTEST_CODEC_STATIC_FIX_CUTS = (476, 807, 1133, 1376, 35064)
+PERTEST_CODEC_STATIC_FIX_INVENTORY_SHA256 = 'ee6db4a997f6a3e9842041c1b63d8d9cfbd1848c81d9e350c1453f8eec2e961c'
 PERTEST_MIGRATION_SHARED_PINS = {
     COMPANION_WORKFLOW: None,
     COMPANION2_WORKFLOW: None,
     WORKFLOW: '26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582',
-    RUNNER: '91a731bfd1153911443d5f03058a5656534283a11141b819609b0a66e7ec0256',
+    RUNNER: 'b42e4ebccbbf73a1f1c24f3c29a9c7d6b43fe97602d9241af0a6ec5c1ba0f1f3',
     CAMPAIGN_VALIDATOR: '47705aa85891ed2c5f74c47c9827aecdaa4719b6fa6f50c40d7d36f260a9bc61',
 }
 
@@ -1028,7 +1036,7 @@ def timing_evidence_shape(items):
             raise ValueError('invalid timing method')
 
 
-def has_shard_timing(shard, path, record, item, proof, baseline):
+def has_shard_timing(shard, path, record, item, proof, baseline, prior_source_sha256=None):
     if proof is None:
         return False
     if proof['kind'] == 'historical':
@@ -1045,8 +1053,13 @@ def has_shard_timing(shard, path, record, item, proof, baseline):
                      and e['kind'] in {'hosted_complete', 'local_probe', 'partial_timing'}), None)
     if evidence is None:
         return False
+    expected = (
+        (record['source_sha256'], prior_source_sha256)
+        if prior_source_sha256 is not None and proof['source_commit'] in PERTEST_MEASUREMENT_COMMITS
+        else (record['source_sha256'],)
+    )
     try:
-        return digest(blob(proof['source_commit'], 'src/Parchwell.Verifier/' + path)) == record['source_sha256']
+        return digest(blob(proof['source_commit'], 'src/Parchwell.Verifier/' + path)) in expected
     except subprocess.CalledProcessError:
         return False
 
@@ -1339,7 +1352,7 @@ def proof_tree(ref):
     data = blob(ref, RUNNER)
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
     c07 = (ref in PERTEST_MEASUREMENT_COMMITS
-           or digest(execution_runner(data)) == PERTEST_MIGRATION_SHARED_PINS[RUNNER]
+           or digest(execution_runner(data)) in (PERTEST_MIGRATION_SHARED_PINS[RUNNER], *PERTEST_PRIOR_RUNNER_PINS)
            or c07_runner_pinned(data) or c14_runner_pinned(data))
     declarations, code = runner_literals(data, legacy=legacy, c07=c07)
     maps = input_maps(ref, declarations['TARGETS'])
@@ -2118,6 +2131,23 @@ def is_pertest_single_workflow(head):
         return False
 
 
+def pertest_static_codec_evidence_matches(path, record, pertest):
+    """True when the 2-line OptionalRootFields static-init fix keeps hosted evidence from its prior hash."""
+    if not (pertest and path == VERIFIER_RESULT_CODEC_TARGET
+            and record.get('source_sha256') == PERTEST_CODEC_STATIC_FIX_TARGET_SHA256):
+        return False
+    for evidence in record.get('evidence', ()):
+        commit = evidence.get('source_commit', '')
+        if evidence.get('kind') != 'hosted_complete' or commit not in PERTEST_MEASUREMENT_COMMITS:
+            continue
+        try:
+            if digest(blob(commit, 'src/Parchwell.Verifier/' + path)) == PERTEST_CODEC_STATIC_FIX_PRIOR_SHA256:
+                return True
+        except subprocess.CalledProcessError:
+            continue
+    return False
+
+
 def pertest_selection_matches(source_commit, head, owner, shard):
     """True when `head`'s target count, primary cuts, and cohort tables for `shard` match `source_commit`."""
     try:
@@ -2129,8 +2159,14 @@ def pertest_selection_matches(source_commit, head, owner, shard):
         if sel is None or sel[0] != owner:
             return False
         key = sel[1][0]
+        static_codec_fix = (
+            owner == VERIFIER_RESULT_CODEC_TARGET
+            and digest(blob(head, 'src/Parchwell.Verifier/' + VERIFIER_RESULT_CODEC_TARGET))
+            == PERTEST_CODEC_STATIC_FIX_TARGET_SHA256
+        )
+        expected_cuts = PERTEST_CODEC_STATIC_FIX_CUTS if static_codec_fix else old_decl['PRIMARY_CUTS'].get(key)
         if (old_decl['TARGETS'].get(key) != head_decl['TARGETS'].get(key)
-                or old_decl['PRIMARY_CUTS'].get(key) != head_decl['PRIMARY_CUTS'].get(key)):
+                or head_decl['PRIMARY_CUTS'].get(key) != expected_cuts):
             return False
         logical = workflow.COHORTS[shard][0] if shard in workflow.COHORTS else shard
         if workflow.build_parts(old_decl['TARGETS'], old_decl['PRIMARY_CUTS']).get(logical) != sel[1]:
@@ -2141,7 +2177,18 @@ def pertest_selection_matches(source_commit, head, owner, shard):
                     if old_decl.get(name) != head_decl.get(name):
                         return False
             for name, spec in TYPED_COHORTS_S.items():
-                if spec[0] == logical and old_decl.get(name) != head_decl.get(name):
+                if spec[0] != logical:
+                    continue
+                if static_codec_fix and name in ('RESULT_CODEC_COHORT', 'RESULT_CODEC_P4_COHORT'):
+                    old_cohort = old_decl.get(name)
+                    head_cohort = head_decl.get(name)
+                    if (not isinstance(old_cohort, dict) or not isinstance(head_cohort, dict)
+                            or head_cohort.get('source_sha256') != PERTEST_CODEC_STATIC_FIX_TARGET_SHA256
+                            or head_cohort.get('inventory_sha256') != PERTEST_CODEC_STATIC_FIX_INVENTORY_SHA256
+                            or head_cohort.get('bootstrap') != old_cohort.get('bootstrap')
+                            or head_cohort.get('identities') != old_cohort.get('identities')):
+                        return False
+                elif old_decl.get(name) != head_decl.get(name):
                     return False
         return True
     except (KeyError, TypeError, ValueError, SyntaxError, UnicodeError, subprocess.CalledProcessError):
@@ -2153,11 +2200,16 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
     errors = set()
     current_maps = {'shared_inputs': shared, 'target_sources': targets}
     pertest = is_pertest_single_workflow(head) and context.get('source_commit') in PERTEST_MEASUREMENT_COMMITS
+    pertest_static_codec_fix = (
+        pertest and owner == VERIFIER_RESULT_CODEC_TARGET
+        and targets.get(owner) == PERTEST_CODEC_STATIC_FIX_TARGET_SHA256
+        and context['target_sources'].get(owner) == PERTEST_CODEC_STATIC_FIX_PRIOR_SHA256
+    )
     derived = {RUNNER, CONFIG_PATH}
     if COMPANION_WORKFLOW in shared and COMPANION_WORKFLOW not in context['shared_inputs']:
         derived.update((*CAMPAIGN_LIMITS, CAMPAIGN_VALIDATOR))
     equivalent = None
-    if context['target_sources'].get(owner) != targets.get(owner):
+    if context['target_sources'].get(owner) != targets.get(owner) and not pertest_static_codec_fix:
         errors.add('stale_inputs')
     for key, current in current_maps.items():
         measured = context[key]
@@ -2188,7 +2240,7 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                              and context.get('source_commit') == CONSUMER_S4
                              and c14_config_change_admitted(head, measured.get(path), current.get(path)))):
                 errors.add('invalid_renewal')
-            if key == 'target_sources' and path == owner:
+            if key == 'target_sources' and path == owner and not pertest_static_codec_fix:
                 errors.add('invalid_renewal')
     if additive is not None:
         bridge, previous, binding = additive
@@ -4965,7 +5017,8 @@ def validate(config, shared, targets, source, matrix, head=None):
                 reasons.add('missing_measurement')
         if not record['evidence']:
             reasons.add('missing_measurement')
-        elif config['schema_version'] == 2 and not evidence_matches_target(path, record):
+        elif (config['schema_version'] == 2 and not evidence_matches_target(path, record)
+              and not pertest_static_codec_evidence_matches(path, record, pertest)):
             reasons.add('missing_measurement')
         for evidence in record['evidence']:
             if evidence['kind'] == 'local_probe' and not all(
@@ -5060,7 +5113,13 @@ def validate(config, shared, targets, source, matrix, head=None):
                             reasons.add('missing_measurement')
                 if provisional and binding != PROVISIONAL_TIMING_INPUTS_HASH:
                     reasons.add('stale_inputs')
-                if not has_shard_timing(shard, path, proof_record, item, config['timing_evidence'].get(shard), baseline):
+                prior_target_sha = (
+                    PERTEST_CODEC_STATIC_FIX_PRIOR_SHA256
+                    if pertest_static_codec_evidence_matches(path, proof_record, pertest)
+                    else None
+                )
+                if not has_shard_timing(shard, path, proof_record, item, config['timing_evidence'].get(shard), baseline,
+                                        prior_source_sha256=prior_target_sha):
                     reasons.add('missing_measurement')
             if shard in workflow.SHARDS and workflow.SHARDS[shard] == path:
                 selection = digest(canonical(workflow.shard_config(shard, source[path])))

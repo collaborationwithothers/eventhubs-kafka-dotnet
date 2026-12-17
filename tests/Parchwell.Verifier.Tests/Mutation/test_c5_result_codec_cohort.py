@@ -119,10 +119,10 @@ class ResultCodecP4CohortTests(unittest.TestCase):
                      for index, identity in enumerate(self.definition['identities'].values())]
 
     def test_native_identity_and_bootstrap_geometry(self):
-        self.assertEqual('1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2',
+        self.assertEqual('699749d495bd466c0f3ac432505970ff4f1885c83521debfd3585013d625a35f',
                          hashlib.sha256(self.source).hexdigest())
         self.assertEqual(hashlib.sha256(self.source).hexdigest(), self.definition['source_sha256'])
-        self.assertEqual('91310255607e0cdaa53813b29fb7961f9ecf64ec76384c4b55cda0b768755646',
+        self.assertEqual('ee6db4a997f6a3e9842041c1b63d8d9cfbd1848c81d9e350c1453f8eec2e961c',
                          self.definition['inventory_sha256'])
         self.assertIs(workflow.RESULT_CODEC_P4_COHORT, workflow.cohort_definition(self.owner))
         left, right = [workflow.COHORTS[f'{self.owner}-{suffix}'][1] for suffix in ('a', 'b')]
