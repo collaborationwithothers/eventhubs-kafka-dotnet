@@ -699,7 +699,10 @@ class Rehearsal:
         return 0 if self.report["result"] == "pass" else EXIT_DURING
 
     def phases(self, selected):
-        """The scenario's phases in the order of SCENARIOS in phase.py."""
+        """The scenario's phases in the order of SCENARIOS in phase.py, except that K02 rehearses the CPU smoke as phase C0 only until
+        `k02-rehearsal` (plan k02-run 3C.6) removes the branch."""
+        if selected == SMOKE_SCENARIO:
+            return ["C0"]
         return list(self.scenarios[selected])
 
     @staticmethod

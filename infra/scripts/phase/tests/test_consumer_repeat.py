@@ -909,6 +909,37 @@ class C02StopTests(C18StopTests):
     """Plan c02-run T3-2: a C02 repeat takes C18's stop step unchanged, so every C18 expectation holds with C02 as the scenario."""
     SCENARIO = 'C02'
 
+    def evicted_pods_hook(self, args):
+        """collect-job writes <artifacts>/<job>/pods.json: an evicted pod for each member Job (plan k02-run 6.3 W3)."""
+        if args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job'] and args[3] in (self.name('consumer-subject', 1), self.name('consumer-witness', 1)):
+            directory = self.artifacts / args[3]
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / 'pods.json').write_text(json.dumps({'items': [{'status': {'phase': 'Failed', 'reason': 'Evicted'}}]}))
+
+    def test_an_evicted_pod_does_not_skip_verify_of_a_c02_repeat(self):
+        """Plan k02-run 6.3 W3: the eviction rule is K02 only. This repeat confirms its stop and collects both members."""
+        self.watch_script = self.terminated_script()  # the stop is confirmed, so nothing but the eviction rule could skip verify
+        self.fake.hooks.append(self.evicted_pods_hook)
+        self.assertEqual(0, self.run_repeats())
+        self.assertEqual(2, len(list(self.artifacts.glob('*/pods.json'))))
+        self.assertEqual(('complete', None), (self.records()['verify']['outcome'], self.records()['verify'].get('reason')))
+
+    def test_a_c02_c1_subject_renders_without_the_cpu_limit_keyword(self):
+        """Plan k02-run 6.3 W2: only (K02, C1) renders the subject with a limit."""
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['phase'] = 'C1'
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        renders = []
+        real = phase.Phase.render
+
+        def render(instance, mode, repeat, *positional, **keywords):
+            renders.append((mode, keywords))
+            return real(instance, mode, repeat, *positional, **keywords)
+        with patch.object(phase.Phase, 'render', autospec=True, side_effect=render):
+            self.run_repeats()
+        self.assertIn('consumer-subject', [mode for mode, _ in renders])
+        self.assertEqual([{}] * len(renders), [keywords for _, keywords in renders])
+
 
 class C06SuccessorTests(unittest.TestCase):
     """The C06 repeat (plan c06-run 3B.2, requirements W3 to W10 and W13 to W15): the stop, the end confirmation and the successor Job.
@@ -2576,6 +2607,217 @@ class C14BudgetTests(unittest.TestCase):
             self.assertNotIn('C14', getattr(consumer_repeat, name))
         self.assertEqual('c14_overlap_start', consumer_repeat.OVERLAP_DIALECTS['C14'])
         self.assertEqual('c07_overlap_start', consumer_repeat.OVERLAP_DIALECTS['C07'])
+
+
+
+
+class K02Tests(unittest.TestCase):
+    """Plan k02-run 3C.2 to 3C.4 (tests W2 to W4): the subject CPU limit at render, the eviction rule and the race-free record poll."""
+    main, apply, wait = ConsumerRepeatTests.main, ConsumerRepeatTests.apply, ConsumerRepeatTests.wait
+    mocked, sleep, run_repeats, records = ConsumerRepeatTests.mocked, ConsumerRepeatTests.sleep, ConsumerRepeatTests.run_repeats, ConsumerRepeatTests.records
+    SCENARIO = 'K02'
+    PHASE = 'C1'
+
+    def setUp(self):
+        ConsumerRepeatTests.setUp(self)
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'] = self.SCENARIO
+        state['phase'] = self.PHASE
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.renders = []
+        self.pods = {}
+        real = phase.Phase.render
+
+        def render(instance, mode, repeat, *positional, **keywords):
+            self.renders.append((mode, repeat, keywords))
+            return real(instance, mode, repeat, *positional, **keywords)
+        self.render_patch = patch.object(phase.Phase, 'render', autospec=True, side_effect=render)
+        self.render_patch.start()
+        self.addCleanup(self.render_patch.stop)
+        self.fake.hooks.append(self.collect_hook)
+
+    def name(self, mode, repeat):
+        return phase.job_name(self.run_id, self.PHASE, mode, repeat)
+
+    def collect_hook(self, args):
+        """collect-job writes <artifacts>/<job>/pods.json; the test chooses its content per member Job."""
+        if args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'collect-job'] and args[3] in self.pods:
+            directory = self.artifacts / args[3]
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / 'pods.json').write_text(self.pods[args[3]])
+
+    def verify_record(self, repeat=1):
+        return next(record for record in self.records(repeat) if record['mode'] == 'verify')
+
+    def test_c1_subject_renders_with_the_limit_and_nothing_else_does(self):
+        self.assertEqual(0, self.run_repeats())
+        subject = [kw for mode, repeat, kw in self.renders if mode == 'consumer-subject']
+        others = [kw for mode, repeat, kw in self.renders if mode != 'consumer-subject']
+        self.assertEqual([{'subject_cpu_limit_millicores': 200}] * 5, subject)
+        self.assertEqual([{}] * len(others), others)
+        self.assertTrue(others)
+
+    def test_c0_subject_and_other_scenarios_render_without_the_keyword(self):
+        for scenario, phase_name in (('K02', 'C0'), ('C01', 'C1')):
+            with self.subTest(scenario=scenario, phase=phase_name):
+                state = json.loads((self.private / 'phase.json').read_text())
+                state['scenario'], state['phase'] = scenario, phase_name
+                (self.private / 'phase.json').write_text(json.dumps(state))
+                self.renders.clear()
+                self.assertEqual(0, self.run_repeats())
+                self.assertTrue(all(kw == {} for _, _, kw in self.renders))
+
+    def test_the_limit_constant_equals_the_scenario_file(self):
+        text = (REPO / 'scenarios/K02/scenario.yaml').read_text()
+        values = dict(re.findall(r'^\s*(C[01]):\s*\n(?:.*\n)*?\s*subject_cpu_limit_millicores:\s*(\d+)', text, re.M))
+        self.assertEqual({'C0': '1500', 'C1': str(consumer_repeat.SUBJECT_CPU_LIMITS[('K02', 'C1')])}, values)
+        self.assertEqual({('K02', 'C1'): 200}, consumer_repeat.SUBJECT_CPU_LIMITS)
+
+    def evicted(self, repeat=1, role='consumer-subject', status=None):
+        status = {'phase': 'Failed', 'reason': 'Evicted'} if status is None else status
+        self.pods[self.name(role, repeat)] = json.dumps({'items': [{'status': status}]})
+
+    def assert_evicted_member_skips_verify(self, role):
+        self.evicted(role=role)
+        self.assertEqual(1, self.run_repeats())  # a skipped verify makes the phase fail
+        record = self.verify_record()
+        self.assertEqual('not_attempted', record['outcome'])
+        self.assertEqual('consumer_pod_evicted', record['reason'])
+        self.assertEqual(consumer_repeat.POD_EVICTED, record['reason'])
+
+    def test_an_evicted_subject_pod_skips_verify_with_its_reason(self):
+        self.assert_evicted_member_skips_verify('consumer-subject')
+
+    def test_an_evicted_witness_pod_skips_verify_with_its_reason(self):
+        self.assert_evicted_member_skips_verify('consumer-witness')
+
+    def test_other_pods_files_do_not_skip_verify(self):
+        """Each case starts from a clean artifact directory and reads only its own run's verify record."""
+        cases = {'succeeded': json.dumps({'items': [{'status': {'phase': 'Succeeded'}}]}), 'malformed': '{"items": "x"}', 'not json': 'x', 'no file': None}
+        for label, body in cases.items():
+            with self.subTest(label):
+                for stale in self.artifacts.glob('*/pods.json'):
+                    stale.unlink()
+                self.pods = {} if body is None else {self.name('consumer-subject', 1): body}
+                self.assertEqual(0, self.run_repeats())
+                verify = [record for record in self.records(1) if record['mode'] == 'verify'][-1]
+                self.assertEqual('complete', verify['outcome'])
+                self.assertEqual(body is not None, (self.artifacts / self.name('consumer-subject', 1) / 'pods.json').exists())
+
+    def test_wait_exhaustion_keeps_precedence_over_eviction(self):
+        self.evicted()
+        original = self.fake
+        subject = self.name('consumer-subject', 1)
+
+        def exhausted(instance, args, seconds, output=None, maximum=4 * 1024 * 1024):
+            args = list(map(str, args))
+            if args[:3] == ['bash', 'infra/scripts/lifecycle/lifecycle.sh', 'wait-job'] and args[3] == subject:
+                return 124  # the wait ran out: the member's end is not known
+            return original(instance, args, seconds, output, maximum)
+        self.fake = exhausted
+        self.run_repeats()
+        self.assertEqual('consumer_wait_exhausted', self.verify_record().get('reason'))
+
+    def test_eviction_is_a_k02_rule_only(self):
+        """C01 runs the same plain-members path as K02. The C02 cases of plan 6.3 W2 and W3 are in C02StopTests, where a C02 repeat reaches its collection."""
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'], state['phase'] = 'C01', 'C0'
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        for role in ('consumer-subject', 'consumer-witness'):
+            self.pods[phase.job_name(self.run_id, 'C0', role, 1)] = json.dumps({'items': [{'status': {'phase': 'Failed', 'reason': 'Evicted'}}]})
+        self.assertEqual(0, self.run_repeats())
+        self.assertEqual('complete', self.verify_record()['outcome'])
+        self.assertTrue(all((self.artifacts / phase.job_name(self.run_id, 'C0', role, 1) / 'pods.json').exists() for role in ('consumer-subject', 'consumer-witness')))
+
+    def test_the_poll_reads_the_first_length_bytes_of_a_growing_blob(self):
+        grown = []
+
+        def hook(args):
+            if args[:4] == ['az', 'storage', 'blob', 'show']:
+                name = args[args.index('--name') + 1]
+                if name.endswith('/record/000000.jsonl') and name not in grown:
+                    grown.append(name)
+                    self.fake.blobs[name] = self.fake.blobs[name] + event([99])  # a row appended after `show` reported its length
+        self.fake.hooks.append(hook)
+
+        def download(args):
+            if args[:4] == ['az', 'storage', 'blob', 'download']:
+                name = args[args.index('--name') + 1]
+                end = int(args[args.index('--end-range') + 1])
+                Path(args[args.index('--file') + 1]).write_bytes(self.fake.blobs[name][:end + 1])
+        self.fake.hooks.append(download)
+        self.assertEqual(0, self.run_repeats())
+        downloads = [args for args, _, _ in self.fake.calls if args[:4] == ('az', 'storage', 'blob', 'download') and '/record/' in args[args.index('--name') + 1]]
+        self.assertTrue(downloads)
+        for args in downloads:
+            self.assertIn('--start-range', args)
+            self.assertEqual('0', args[args.index('--start-range') + 1])
+            self.assertNotIn('--if-match', args)
+        self.assertEqual('ready', next(r for r in self.records(1) if r['mode'] == 'consumer-readiness')['outcome'])
+
+    def test_the_range_read_failure_cases(self):
+        cases = {
+            'show fails': lambda a: (1, '') if a[:4] == ('az', 'storage', 'blob', 'show') else None,
+            'string length': lambda a: (0, json.dumps({'contentLength': '120'})) if a[:4] == ('az', 'storage', 'blob', 'show') else None,
+            'length over the maximum': lambda a: (0, json.dumps({'contentLength': consumer_repeat.RECORD_BLOB_MAXIMUM + 1})) if a[:4] == ('az', 'storage', 'blob', 'show') else None,
+            'download fails': lambda a: (1, '') if a[:4] == ('az', 'storage', 'blob', 'download') and '/record/' in a[a.index('--name') + 1] else None,
+        }
+        for label, respond in cases.items():
+            with self.subTest(label):
+                instance = self.reader(respond)
+                target = self.private / 'x-record.jsonl'
+                self.assertIsNone(instance.read_range('p/record/000000.jsonl', target, 'acct'))
+                self.assertFalse(target.exists())
+                self.assertFalse(target.with_name(target.name + '.properties.json').exists())
+
+    def reader(self, respond, content=b'{"a":1}\n', short=False):
+        """A ConsumerRepeats whose commands `respond` answers (None means the default answer)."""
+        calls = []
+
+        def run(args, seconds, output=None, maximum=4 * 1024 * 1024):
+            args = tuple(map(str, args))
+            calls.append(args)
+            answer = respond(args)
+            if answer is not None:
+                code, body = answer
+                if output is not None:
+                    Path(output).write_text(body)
+                return code
+            if args[:4] == ('az', 'storage', 'blob', 'show'):
+                Path(output).write_text(json.dumps({'contentLength': len(content)}))
+            elif args[:4] == ('az', 'storage', 'blob', 'download'):
+                Path(args[args.index('--file') + 1]).write_bytes(content[:-1] if short else content)
+            return 0
+        fake_phase = type('P', (), {'private': self.private, 'run': staticmethod(run)})()
+        instance = consumer_repeat.ConsumerRepeats(fake_phase, phase.strict_json)
+        instance.calls = calls
+        return instance
+
+    def test_the_range_read_reads_the_whole_blob_and_checks_its_size(self):
+        instance = self.reader(lambda a: None)
+        self.assertEqual(b'{"a":1}\n', instance.read_range('n', self.private / 'r.jsonl', 'acct'))
+        download = instance.calls[1]
+        self.assertEqual(('--start-range', '0', '--end-range', '7'), (download[download.index('--start-range')], download[download.index('--start-range') + 1],
+                                                                     download[download.index('--end-range')], download[download.index('--end-range') + 1]))
+        self.assertNotIn('--if-match', download)
+        short = self.reader(lambda a: None, short=True)
+        self.assertIsNone(short.read_range('n', self.private / 'r.jsonl', 'acct'))
+        self.assertFalse((self.private / 'r.jsonl').exists())
+
+    def test_a_zero_length_blob_runs_no_download(self):
+        instance = self.reader(lambda a: None, content=b'')
+        self.assertEqual(b'', instance.read_range('n', self.private / 'r.jsonl', 'acct'))
+        self.assertEqual(1, len(instance.calls))
+
+
+class K02WorkflowConstantsTests(unittest.TestCase):
+    """Plan k02-run 6.3 W5: the phases and the budget."""
+    def test_scenarios_phases_and_budget(self):
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K02'])
+        self.assertEqual(consumer_repeat.worst_case_seconds('C01'), consumer_repeat.worst_case_seconds('K02'))
+        self.assertEqual(5042, consumer_repeat.worst_case_seconds('K02'))
+        self.assertEqual((7200, 5100), consumer_repeat.budget('K02'))
+        self.assertLessEqual(consumer_repeat.worst_case_seconds('K02'), consumer_repeat.CONSUMER_REPEAT_RESERVE_SECONDS)
 
 
 if __name__ == '__main__':

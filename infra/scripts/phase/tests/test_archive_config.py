@@ -349,6 +349,7 @@ class RunIdentityTests(unittest.TestCase):
             'C07': ('c07', {'C0': 'C0', 'C1': 'C1'}),
             'C10': ('c10', {'C0': 'C0', 'C1': 'C1'}),
             'C14': ('c14', {'C0': 'C0', 'C1': 'C1'}),
+            'K02': ('k02', {'C0': 'C0', 'C1': 'C1'}),
             'C18': ('c18', {'C0': 'C0', 'C1': 'C1'}),
             'probe-batch': ('probe', {'single-action': None}),
             'probe-batch-2': ('probe', {'single-action': None}),

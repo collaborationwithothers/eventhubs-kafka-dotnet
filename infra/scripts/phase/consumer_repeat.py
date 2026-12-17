@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18, K02) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -56,6 +56,9 @@ STORAGE_CHECK_RESULT = re.compile(
     r"consumer_storage_check result=(ok|failed|probe_delete_failed|configuration_invalid)(?: cause=([A-Za-z0-9._`+?>()= -]{1,1024}))?")
 TERMINATION_RESERVE = 5  # equals phase.py TERMINATION_RESERVE: Phase.run refuses a command with this many seconds or fewer left
 PARTITIONS = 32  # infra/ephemeral/eventhubs.tf, document-events partition_count
+# The subject CPU limit in millicores that a (scenario, phase) renders with, where the chart default does not apply. K02 C1 is the
+# `subject_cpu_limit_millicores` of scenarios/K02/scenario.yaml consumer_processing.configurations.C1 (plan k02-run 3A.1); a test compares the two.
+SUBJECT_CPU_LIMITS = {("K02", "C1"): 200}
 RECORD_BLOB_MAXIMUM = 65536 * 40000  # the worker's row cap times rows per blob (ConsumerRecordLimits.cs)
 LIST_LIMIT = 1000
 WAIT_MARGIN_SECONDS = 90
@@ -125,6 +128,8 @@ PAUSE_EXEC_SECONDS = 60  # the command bound of one exec
 PAUSE_CONT_RETRIES = 2  # a failed CONT is retried at most this many times, PAUSE_CONT_RETRY_SECONDS apart
 PAUSE_CONT_RETRY_SECONDS = 5
 PAUSE_FAILED = "consumer_pause_failed"
+EVICTION_SCENARIOS = ("K02",)
+POD_EVICTED = "consumer_pod_evicted"  # a K02 member's pod was evicted from its node: the repeat is invalid and is not verified (plan k02-run 3C.3)
 PAUSE_DIALECT = "c04_pause"
 PAUSE_PROGRAM = "Parchwell.Enrichment"
 # Run inside the subject's container by `bash -c`. A process matches when its program (first `cmdline` field) has the basename of the worker, or
@@ -579,6 +584,8 @@ class ConsumerRepeats:
                         self.delete_confirm(members[role])
                     if overlap is not None and role == "subject":  # S6o, between S6 and S7
                         exhausted |= self.finish_overlap(repeat, overlap)
+                if self.scenario() in EVICTION_SCENARIOS and self.evicted(members):
+                    reason = POD_EVICTED
         finally:
             if overlap is not None:
                 self.overlap_end(overlap)
@@ -1361,7 +1368,8 @@ class ConsumerRepeats:
     def start_member(self, role, mode, repeat, applied_at):
         record = self.blank(mode, repeat, self.job(mode, repeat))
         member = {"role": role, "mode": mode, "record": record, "index": self.append(record)}
-        deadline = self.p.render(mode, repeat)
+        limit = SUBJECT_CPU_LIMITS.get((self.scenario(), self.p.read("phase.json")["phase"])) if mode == "consumer-subject" else None
+        deadline = self.p.render(mode, repeat) if limit is None else self.p.render(mode, repeat, subject_cpu_limit_millicores=limit)
         record["render"] = self.p.render_code
         record["deadline"] = deadline
         if deadline is None:
@@ -1480,6 +1488,47 @@ class ConsumerRepeats:
         self.save(index, record)
         return record["outcome"]
 
+    def evicted(self, members):
+        """True when a collected pod of a member has `status.reason` `Evicted` (ADR-022 Amendment 3 "Invalid run"). A missing or malformed pods.json is not an eviction."""
+        for member in members.values():
+            try:
+                items = self.strict_json((self.p.artifacts / member["record"]["job"] / "pods.json").read_bytes())["items"]
+                if any(isinstance(item, dict) and isinstance(item.get("status"), dict) and item["status"].get("reason") == "Evicted" for item in items):
+                    return True
+            except Exception:  # collect-job records an unreadable pod list as a gap
+                continue
+        return False
+
+    def read_range(self, name, target, account):
+        """The first L bytes of a record blob, where L is the length `show` reported, or None when the read fails; it never raises.
+
+        A member appends rows while it runs, and every append changes the blob's ETag, so an ETag-checked download fails whenever a row
+        arrives between its `show` and its download. An append blob's existing bytes never change, so bytes 0 to L-1 hold the same rows
+        however many are appended after the `show`. The commands are those of k02_cpu_smoke.py `Smoke.read_range`.
+        """
+        properties = target.with_name(target.name + ".properties.json")
+        try:
+            args = ["az", "storage", "blob", "show", "--account-name", account, "--container-name", CONTAINER, "--name", name,
+                    "--auth-mode", "login", "--query", "properties", "--only-show-errors", "-o", "json"]
+            if self.p.run(args, 60, output=properties, maximum=1024 * 1024):
+                return None
+            length = self.strict_json(properties.read_bytes())["contentLength"]
+            if type(length) is not int or not 0 <= length <= RECORD_BLOB_MAXIMUM:
+                return None
+            if length == 0:
+                return b""
+            args = ["az", "storage", "blob", "download", "--account-name", account, "--container-name", CONTAINER, "--name", name,
+                    "--file", str(target), "--auth-mode", "login", "--start-range", "0", "--end-range", str(length - 1),
+                    "--overwrite", "false", "--only-show-errors", "-o", "none"]
+            if self.p.run(args, 60) or target.stat().st_size != length:
+                return None
+            return target.read_bytes()
+        except Exception:  # a failed read is a failed poll, not a crash
+            return None
+        finally:
+            target.unlink(missing_ok=True)
+            properties.unlink(missing_ok=True)
+
     def poll(self, prefix, job):
         """One poll. Returns "ready" or the first failing condition; it never raises and never keeps blob contents."""
         account = self.p.blob_host().split(".")[0]
@@ -1503,8 +1552,7 @@ class ConsumerRepeats:
             rows = []
             for name in matched:
                 target = self.p.private / f"{job}-record.jsonl"
-                content = self.p.download_blob(name, target, RECORD_BLOB_MAXIMUM, self.p.command_deadline,
-                                               container=CONTAINER, minimum=0)
+                content = self.read_range(name, target, account)
                 if content is None:
                     return "download_failed"
                 rows.append(content)
@@ -1557,7 +1605,7 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06", "C04", "C02", "C07"):
+    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
     for phase_name in ("C0", "C1"):
         print(f"C14 {phase_name} worst_case_seconds={worst_case_seconds('C14', phase=phase_name)}")

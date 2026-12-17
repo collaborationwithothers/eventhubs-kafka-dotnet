@@ -1089,6 +1089,36 @@ class C14OverlapPhase(Phase):
         return {**value, 'instance_id': self.pods[(repeat, mode)], 'job_name': self.job(repeat, mode)} if mode == 'consumer-overlap' else value
 
 
+class K02ArchiveTests(unittest.TestCase):
+    """Plan k02-run 3C.5 and test W6: K02 is admitted with its six registration keys and its resource and statistics rows, and no gap."""
+    KEYS = {'cgroup_v2': True, 'cpu_max': '20000 100000', 'memory_max': '4294967296', 'processor_count': 1,
+            'thread_pool_min_worker_threads': 1, 'thread_pool_max_worker_threads': 32767}
+
+    def test_constants(self):
+        self.assertIn('K02', archive.CONSUMER_SCENARIOS)
+        for name in ('STOP_SCENARIOS', 'OVERLAP_SCENARIOS'):
+            self.assertNotIn('K02', getattr(archive, name))
+
+    def test_a_k02_phase_with_resource_rows_and_the_six_keys_has_no_gap(self):
+        for selected in ('C0', 'C1'):
+            with self.subTest(phase=selected):
+                fixture = Phase('K02', selected)
+                self.addCleanup(fixture.close)
+                for repeat in range(1, 6):
+                    for mode in MEMBERS:
+                        pod = fixture.pods[(repeat, mode)]
+                        fixture.h.cli.put('consumer-record', fixture.root(repeat, mode) + 'registration.json',
+                                          {'schema_version': 1, 'kind': 'consumer_registration', **fixture.identity(repeat, mode), 'pod_name': pod,
+                                           'node_name': 'node', 'group_id': 'group', **self.KEYS, 'effective_settings': {},
+                                           'registered_utc': '2026-11-17T00:00:00Z'})
+                        rows = b'{"kind":"resource","row_sequence":1}\n{"kind":"statistics","row_sequence":2}\n'
+                        fixture.h.cli.put('consumer-record', fixture.blob_name(repeat, mode, 0), rows)
+                code, manifest, _ = fixture.run_archive()
+                self.assertEqual(([], 0), (manifest['gaps'], code))
+                self.assertEqual(('K02', 'k02-42-1'), (manifest['run']['scenario_id'], manifest['run']['run_id']))
+                self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
+
+
 class C14ArchiveTests(unittest.TestCase):
     """Plan c14-run 3C.4 and test T3-8: C14 is admitted with its zombie member in phase C0 and the no-stop overlap in phase C1."""
     names = StopArchiveTests.names

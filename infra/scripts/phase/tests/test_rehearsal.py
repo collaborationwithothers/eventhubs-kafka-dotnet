@@ -409,6 +409,7 @@ class RehearsalTests(unittest.TestCase):
     def test_k02_phases_and_the_scenario_lists(self):
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
         self.assertEqual(['C0'], runner.phases('K02'))
+        self.assertEqual(['C0', 'C1'], runner.phases('C14'))  # K02 keeps rehearsing the smoke as phase C0 only until k02-rehearsal (plan k02-run 3C.6)
         self.assertIn('K02', rehearsal.SUPPORTED)
         self.assertEqual(rehearsal.SMOKE_SCENARIO, 'K02')
 
