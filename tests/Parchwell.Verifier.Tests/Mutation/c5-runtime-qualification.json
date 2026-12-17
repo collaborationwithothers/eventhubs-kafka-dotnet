@@ -105,11 +105,11 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "242bc1002519f57d96126195ea12edd199b9c46d5ecef12834ad84e79d0ffca7",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "241105378443bacca8951134e2e3708e3f26b34d1a5a7fb70503a0c942549ee0",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
-    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "a29fbca8a81995e9efa9c45042fe5107c4d31e83771f00d265cfdc8bd1c767e2",
+    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "9917da791741adb6c9b95557efc922b6cfc36b7a603367e52973a3d747d5b531",
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
@@ -2713,15 +2713,17 @@
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
-              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed."
+              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "242bc1002519f57d96126195ea12edd199b9c46d5ecef12834ad84e79d0ffca7"
+            "current_sha256": "241105378443bacca8951134e2e3708e3f26b34d1a5a7fb70503a0c942549ee0"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
-              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed."
+              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "a29fbca8a81995e9efa9c45042fe5107c4d31e83771f00d265cfdc8bd1c767e2"
+            "current_sha256": "9917da791741adb6c9b95557efc922b6cfc36b7a603367e52973a3d747d5b531"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
@@ -3216,15 +3218,17 @@
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
-              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed."
+              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "242bc1002519f57d96126195ea12edd199b9c46d5ecef12834ad84e79d0ffca7"
+            "current_sha256": "241105378443bacca8951134e2e3708e3f26b34d1a5a7fb70503a0c942549ee0"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
-              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed."
+              "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "a29fbca8a81995e9efa9c45042fe5107c4d31e83771f00d265cfdc8bd1c767e2"
+            "current_sha256": "9917da791741adb6c9b95557efc922b6cfc36b7a603367e52973a3d747d5b531"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
