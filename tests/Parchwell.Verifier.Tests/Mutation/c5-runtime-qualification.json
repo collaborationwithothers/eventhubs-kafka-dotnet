@@ -345,7 +345,7 @@
     "tests/Parchwell.Verifier.Tests/LedgerBatch/BatchingEvidenceRecorderTests.cs": "6294256abac200355df5fe228a5fd7578d3fffdcd251f31031228366ea27a244",
     "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": "47705aa85891ed2c5f74c47c9827aecdaa4719b6fa6f50c40d7d36f260a9bc61",
     "tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py": "3771b676b8d5856eb34705dcaa3e9c34ffd8184dd514179a1bf85ee7535fb16f",
-    "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "91a731bfd1153911443d5f03058a5656534283a11141b819609b0a66e7ec0256",
+    "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "b42e4ebccbbf73a1f1c24f3c29a9c7d6b43fe97602d9241af0a6ec5c1ba0f1f3",
     "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "a2f98ee3590d5770eb5b0aeb7647454cafdd89c4fe1f8c56be19e008209e9d26",
     "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
     "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "054ad45b2958fbfda97735a4107b3923a1cafeaa6eed61bd5537744b2a3ea4af",
@@ -741,7 +741,7 @@
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
-          "selection_sha256": "4b0c06148bd5f34b35f4b80cc9e48f5368a391639a9131b39be71a0ba13d8193",
+          "selection_sha256": "a2344d99984150ecfc8bd869a34cfdbb5182475cb0e96fd31f15d15834f23851",
           "setup_seconds": 97.574,
           "timing_inputs_sha256": "5cd64ec3825e91ced55880cfb6343233a77d931065d5915b2ca30d31cddcf3f1"
         },
@@ -785,7 +785,7 @@
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
-          "selection_sha256": "8a6cff8df9b37ed06dcbe95b343ac600318a08b9dfed93516063c8072f9929a7",
+          "selection_sha256": "74189c91e9e9f739e7915965b6e0e8b8a05a7688f1fbc6f503b45bf3fb1954a2",
           "setup_seconds": 145.1,
           "timing_inputs_sha256": "5cd64ec3825e91ced55880cfb6343233a77d931065d5915b2ca30d31cddcf3f1"
         },
@@ -818,7 +818,7 @@
           "main_mutants": 702,
           "main_work_seconds": 2945.325,
           "parallelism": 2,
-          "selection_sha256": "d5e8edcee596bb8fe0108a8885815b4e56bce738d32c45dabc4f927458653238",
+          "selection_sha256": "7a3378edb139417d7fcc237d7dae7ade4d12da4d54a471233d1aeda48cabdbb8",
           "setup_seconds": 1268.114,
           "timing_inputs_sha256": "5cd64ec3825e91ced55880cfb6343233a77d931065d5915b2ca30d31cddcf3f1"
         },
@@ -829,12 +829,12 @@
           "main_mutants": 669,
           "main_work_seconds": 3325.968,
           "parallelism": 2,
-          "selection_sha256": "051e46ad1b67b2a398e7a05e7092661d910a93c9fe3eb05c37f5b1debe4d4582",
+          "selection_sha256": "073c56a66b43563dd11d2a327065476110220d83476accd2a252462543f44a53",
           "setup_seconds": 1457.991,
           "timing_inputs_sha256": "5cd64ec3825e91ced55880cfb6343233a77d931065d5915b2ca30d31cddcf3f1"
         }
       },
-      "source_sha256": "1537d8fe146baa5d3b76d049cccc350a2eefcaa2198dc88c57e3a08ce058a8d2"
+      "source_sha256": "699749d495bd466c0f3ac432505970ff4f1885c83521debfd3585013d625a35f"
     },
     "Judge/B10FinalJudge.cs": {
       "evidence": [
@@ -2735,10 +2735,17 @@
             "basis": [
               "Issue #914 single-workflow perTest migration (items/914/plan-c5-pertest-migration.md Revision 3, commit 8eec93594ee5d8add3d3b2ebe3158c38771aa4bd; approval comment 7760364104; budget_seconds=4500 approved 2026-12-16): retires companion workflows and updates coordinator workflow/runner/campaign validator without altering shard execution behavior."
             ],
-            "current_sha256": "91a731bfd1153911443d5f03058a5656534283a11141b819609b0a66e7ec0256"
+            "current_sha256": "b42e4ebccbbf73a1f1c24f3c29a9c7d6b43fe97602d9241af0a6ec5c1ba0f1f3"
           }
         },
-        "target_sources": {}
+        "target_sources": {
+          "Common/Results/VerifierResultCodec.cs": {
+            "basis": [
+              "Issue #914 post-merge acceptance run 49988772182 fix: remove VerifierResultCodec.OptionalRootFields static field (line 21) and call BuildOptionalRootFields() directly at line 117 so Stryker 5.2.0 perTest coverage analysis does not mark BuildOptionalRootFields() mutants static; verified 22/23 Killed (1 Ignored), static=False under Stryker 5.2.0 perTest."
+            ],
+            "current_sha256": "699749d495bd466c0f3ac432505970ff4f1885c83521debfd3585013d625a35f"
+          }
+        }
       },
       "shared_inputs": {
         ".config/dotnet-tools.json": "b6c0e37efbc57503ccf8d1ac7b8132e36ad376759fa2ac55bffb8cd4ee5d8c12",
@@ -3240,10 +3247,17 @@
             "basis": [
               "Issue #914 single-workflow perTest migration (items/914/plan-c5-pertest-migration.md Revision 3, commit 8eec93594ee5d8add3d3b2ebe3158c38771aa4bd; approval comment 7760364104; budget_seconds=4500 approved 2026-12-16): retires companion workflows and updates coordinator workflow/runner/campaign validator without altering shard execution behavior."
             ],
-            "current_sha256": "91a731bfd1153911443d5f03058a5656534283a11141b819609b0a66e7ec0256"
+            "current_sha256": "b42e4ebccbbf73a1f1c24f3c29a9c7d6b43fe97602d9241af0a6ec5c1ba0f1f3"
           }
         },
-        "target_sources": {}
+        "target_sources": {
+          "Common/Results/VerifierResultCodec.cs": {
+            "basis": [
+              "Issue #914 post-merge acceptance run 49988772182 fix: remove VerifierResultCodec.OptionalRootFields static field (line 21) and call BuildOptionalRootFields() directly at line 117 so Stryker 5.2.0 perTest coverage analysis does not mark BuildOptionalRootFields() mutants static; verified 22/23 Killed (1 Ignored), static=False under Stryker 5.2.0 perTest."
+            ],
+            "current_sha256": "699749d495bd466c0f3ac432505970ff4f1885c83521debfd3585013d625a35f"
+          }
+        }
       },
       "shared_inputs": {
         ".config/dotnet-tools.json": "b6c0e37efbc57503ccf8d1ac7b8132e36ad376759fa2ac55bffb8cd4ee5d8c12",

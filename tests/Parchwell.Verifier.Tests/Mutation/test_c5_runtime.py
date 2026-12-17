@@ -8870,3 +8870,22 @@ class PerTestSingleWorkflowTests(unittest.TestCase):
                 )
             reasons = runtime.validate(ledger, shared, targets, sources, runner.SHARDS, moved_head)
         self.assertIn('missing_measurement', reasons)
+
+    def test_pertest_rejects_unpinned_verifier_result_codec_change(self):
+        head = runtime.git('rev-parse', 'HEAD').decode().strip()
+        target_rel = runtime.VERIFIER_RESULT_CODEC_TARGET
+        target_path = 'src/Parchwell.Verifier/' + target_rel
+        altered_bytes = runtime.blob(head, target_path) + b'\n// unpinned\n'
+        altered_sha = runtime.digest(altered_bytes)
+        altered_head = synthetic_commit(head, head, {target_path: altered_bytes})
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        ledger['targets'][target_rel]['source_sha256'] = altered_sha
+        for ctx in ledger['timing_inputs'].values():
+            ctx['assessments']['target_sources'][target_rel] = {
+                'current_sha256': altered_sha,
+                'basis': ['synthetic tamper test'],
+            }
+        shared, targets = runtime.input_maps(altered_head)
+        sources = {p: runtime.blob(altered_head, 'src/Parchwell.Verifier/' + p) for p in targets}
+        reasons = runtime.validate(ledger, shared, targets, sources, runtime.workflow.SHARDS, altered_head)
+        self.assertTrue({'stale_inputs', 'invalid_renewal', 'missing_measurement'} <= reasons)

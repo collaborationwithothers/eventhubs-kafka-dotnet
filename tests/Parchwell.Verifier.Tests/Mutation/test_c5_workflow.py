@@ -48,7 +48,7 @@ EXPECTED_PRIMARY_CUTS = {'publication': (1040,),
  'single-action-configuration': (11133, 11241),
  'b10-restart-manifest': (516,),
  'b10-final-projection-codec': (1109, 1747, 2198),
- 'verifier-result-codec': (476, 807, 1133, 1376, 35057),
+ 'verifier-result-codec': (476, 807, 1133, 1376, 35064),
  'phase-candidate-codec': (4190, 23587, 36496),
  'consumer-phase-evidence': (2081, 2413, 2740, 2961, 3253, 3775, 3986, 5592)}
 EXPECTED_JOB_NAMES = ('phase',

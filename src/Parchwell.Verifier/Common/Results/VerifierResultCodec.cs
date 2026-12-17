@@ -18,7 +18,7 @@ internal static class VerifierResultCodec
         "judged_file_hashes", "diagnostics"
     };
 
-    private static readonly IReadOnlySet<string> OptionalRootFields = BuildOptionalRootFields();
+    // OptionalRootFields is built on demand so static initialization never executes its helper.
 
     private static readonly IReadOnlySet<string> IdentityFields = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -114,7 +114,7 @@ internal static class VerifierResultCodec
         JsonElement root = parsed.RootElement;
         IReadOnlySet<string> allowedRoot = new HashSet<string>(RequiredRootFields, StringComparer.Ordinal);
         var expandedAllowed = new HashSet<string>(allowedRoot, StringComparer.Ordinal);
-        expandedAllowed.UnionWith(OptionalRootFields);
+        expandedAllowed.UnionWith(BuildOptionalRootFields());
         IReadOnlyList<StructuralProblem> rootProblems = StrictJson.ValidateProperties(
             root, "$", RequiredRootFields, expandedAllowed, artifact, checkNumber: null);
         if (rootProblems.Count > 0) return ParseResult<VerifierResult>.Failure(rootProblems);
