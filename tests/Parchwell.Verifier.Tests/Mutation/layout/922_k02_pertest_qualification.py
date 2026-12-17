@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Layout script of the K02 verifier mutation route (issue 922, items/922/plan-k02-run.md 3D.5 M1a, M2 and M3).
 
-Two commands, both reading only the committed tree of one commit:
+Two commands. Both read the target sources from git objects at the commit they name; `TARGETS` and `SHARDS` come from the working tree's `c5_workflow`, which the checkout's clean state makes the commit's own:
 
   rows   Print the sizing rows of M2: the 17 shards of `consumer-judgement`, `consumer-phase-evidence` and
          `consumer-k02`, in SHARDS order, each with its target and the target's SHA-256 at the commit.
@@ -93,7 +93,9 @@ def main() -> int:
     rows.add_argument("--commit", default="HEAD")
     rows.add_argument("--write", action="store_true", help="write c5-sizing-rows.json")
     pins = commands.add_parser("pins")
+    pins.add_argument("--commit", default="HEAD")
     pins.add_argument("--report", type=Path, required=True)
+    pins.add_argument("--command", required=True, help="the command line that produced the report, printed with the pins")
     pins.add_argument("--write", action="store_true")
     args = parser.parse_args()
     if args.command == "rows":
@@ -102,11 +104,11 @@ def main() -> int:
             ROWS_FILE.write_text(rendered, encoding="utf-8")
         sys.stdout.write(rendered)
         return 0
-    source = (REPO / (TARGET_ROOT + EVIDENCE_TARGET)).read_bytes()
+    source = blob(args.commit, TARGET_ROOT + EVIDENCE_TARGET)
     source_sha256 = hashlib.sha256(source).hexdigest()
     inventory_sha256, count = inventory_digest(args.report, source)
     sys.stdout.write(json.dumps({"source_sha256": source_sha256, "inventory_sha256": inventory_sha256, "native_mutants": count,
-                                 "report": str(args.report), "report_sha256": hashlib.sha256(args.report.read_bytes()).hexdigest()}, indent=2) + "\n")
+                                 "commit": args.commit, "report_command": args.command, "report": str(args.report), "report_sha256": hashlib.sha256(args.report.read_bytes()).hexdigest()}, indent=2) + "\n")
     if args.write:
         apply_pins(source_sha256, inventory_sha256)
     return 0

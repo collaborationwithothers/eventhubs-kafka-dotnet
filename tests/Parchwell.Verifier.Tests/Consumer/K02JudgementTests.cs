@@ -221,6 +221,38 @@ public sealed class K02JudgementTests
         Assert.Equal("group is rebalancing", subject.GetProperty("statistics").GetProperty("rebalance_reasons")[0].GetString());
     }
 
+    [Theory]
+    [InlineData(63, 64)]
+    [InlineData(64, 64)]
+    [InlineData(65, 64)]
+    public void Given_DistinctErrorCodesAroundTheLimit_When_Judged_Then_AtMost64AreReported(int distinct, int reported)
+    {
+        List<ConsumerRow> rows = SubjectRows().Where(r => r.Kind != "consumer_error").ToList();
+        rows.AddRange(Enumerable.Range(1, distinct).Select(code => Error("subject", code, F.Time.AddSeconds(110))));
+        Assert.Equal(Math.Min(distinct, reported), Subject(Judge(Build(rows))).GetProperty("steady_errors").GetProperty("codes").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData(15, 15)]
+    [InlineData(16, 16)]
+    [InlineData(17, 16)]
+    public void Given_DistinctReasonsAroundTheLimit_When_Judged_Then_AtMost16AreReported(int distinct, int reported)
+    {
+        List<ConsumerRow> rows = SubjectRows().Where(r => r.Kind != "statistics").ToList();
+        rows.AddRange(Enumerable.Range(0, distinct).Select(index => Stats("subject", index, "reason-" + index.ToString("D2", System.Globalization.CultureInfo.InvariantCulture), F.Time.AddSeconds(120))));
+        Assert.Equal(reported, Subject(Judge(Build(rows))).GetProperty("statistics").GetProperty("rebalance_reasons").GetArrayLength());
+    }
+
+    [Fact]
+    public void Given_ADurationBelowZeroWithAFraction_When_Judged_Then_ItFloorsTowardNegativeInfinity()
+    {
+        // 15 ticks before the start is -1.5 microseconds, which floors to -2.
+        List<ConsumerRow> rows = SubjectRows().Select(r => r.Kind == "processed" && r.Offset != 101 ? F.EmptyCommit("subject") : r).ToList();
+        int index = rows.FindIndex(r => r.Kind == "processed" && r.Offset == 101);
+        rows[index] = rows[index] with { Time = rows[index].ProcessingStartedUtc!.Value.AddTicks(-15) };
+        Assert.Equal(-2, Subject(Judge(Build(rows))).GetProperty("processing").GetProperty("duration_microseconds_max").GetInt64());
+    }
+
     [Fact]
     public void Given_ALastStatisticsRowWithANullCount_When_Judged_Then_TheLastNonNullCountIsReported()
     {
@@ -346,11 +378,15 @@ public sealed class K02JudgementTests
         Assert.Null(Read(block));
     }
 
+    // A scenario whose complete block has no extra key: the same block passes without k02 and fails with it, so nothing else rejects it.
     [Fact]
-    public void Given_AC03BlockWithAK02Key_When_ReadByJ3_Then_ItFails()
+    public void Given_AnotherScenariosBlockWithAK02Key_When_ReadByJ3_Then_OnlyTheKeyMakesItFail()
     {
         JsonNode block = Parsed();
-        Assert.Null(ConsumerEvidenceRules.ReadBlock(JsonSerializer.SerializeToElement(block), F.Group, "C03", "C1"));
+        JsonNode without = JsonNode.Parse(block.ToJsonString())!;
+        without.AsObject().Remove("k02");
+        Assert.NotNull(ConsumerEvidenceRules.ReadBlock(JsonSerializer.SerializeToElement(without), F.Group, "C10", "C1"));
+        Assert.Null(ConsumerEvidenceRules.ReadBlock(JsonSerializer.SerializeToElement(block), F.Group, "C10", "C1"));
     }
 
     [Theory]

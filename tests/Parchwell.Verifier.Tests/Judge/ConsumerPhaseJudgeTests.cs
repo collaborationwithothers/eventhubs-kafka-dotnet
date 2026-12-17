@@ -1286,14 +1286,18 @@ public sealed class ConsumerPhaseJudgeTests
     public async Task Given_AK02BlockWithoutTheKey_When_Judged_Then_J3FailsForEveryRepeat()
     {
         (_, JsonNode candidate) = await JudgeK02("C1", withKey: false);
-        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Assert.False(RepeatOf(candidate, repeat)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
     [Fact]
-    public async Task Given_AC03BlockWithAK02Key_When_Judged_Then_J3FailsForThatSlot()
+    public async Task Given_AnotherScenariosBlockWithAK02Key_When_Judged_Then_OnlyTheKeyMakesJ3FailForThatSlot()
     {
-        (_, JsonNode candidate) = await JudgeK02("C1", scenario: "C03");
-        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        // C10 without a kill count has no extra key, so the same block passes without k02 and fails with it.
+        (_, JsonNode with) = await JudgeK02("C1", scenario: "C10");
+        (_, JsonNode without) = await JudgeK02("C1", scenario: "C10", withKey: false);
+        Assert.True(RepeatOf(without, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.False(RepeatOf(with, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
     // R4-5

@@ -12,7 +12,7 @@ internal static class ConsumerArtifactCodec
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
         // shutdown_mode is a stop scenario's (C18, C02, C06 or C07), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
-        // C04 alone may also carry the key so that the reader can name it consumer_record_invalid, as the plan sets (3D.3).
+        // C04 and K02 may also carry the key so that the reader can name it consumer_record_invalid, as the plans set (c04-run 3D.3; k02-run 3D.2 R2).
         bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsCpuScenario(scenarioElement.GetString()));
         // K02 alone adds the six runtime values its member read before it built its consumer (ADR-022 Amendment 3, "Resource rows"); every other scenario's registration with one fails the closed shape.
         bool cpuScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement cpuElement) && cpuElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsCpuScenario(cpuElement.GetString());

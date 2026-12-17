@@ -111,6 +111,20 @@ public sealed class K02ArtifactCodecTests
     }
 
     [Theory]
+    [InlineData(2147483647L, false)]
+    [InlineData(2147483648L, true)]
+    public async Task Given_AProcessorCountAroundTheInt32Limit_When_Loaded_Then_OnlyTheLargerIsInvalid(long value, bool invalid)
+    {
+        ConsumerMember subject = await Member(Fixture(f =>
+        {
+            JsonObject registration = K02Registration("subject", "20000 100000");
+            registration["processor_count"] = value;
+            f.Set("subject", "registration.json", registration);
+        }), "subject");
+        Assert.Equal(invalid, subject.RegistrationInvalid);
+    }
+
+    [Theory]
     [InlineData("processor_count", 0)]
     [InlineData("thread_pool_min_worker_threads", -1)]
     [InlineData("thread_pool_max_worker_threads", 0)]
