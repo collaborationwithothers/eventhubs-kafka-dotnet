@@ -468,6 +468,11 @@ def pertest_measurement_commits(head=None):
     return PERTEST_MEASUREMENT_COMMITS | {K02_S} if k02_active(head) else PERTEST_MEASUREMENT_COMMITS
 
 
+def k02_runner_pinned(data):
+    """True when the K02 rule is set and `data` is the runner that K02_SHARED_PINS names (the runner at K02_S)."""
+    return bool(K02_S and K02_RECEIPTS and K02_SHARED_PINS) and digest(data) == K02_SHARED_PINS.get(RUNNER)
+
+
 def k02_shared_pin(head, path, current):
     """True when `current` is the hash that the K02 rule pins for the runner, the workflow or the configuration at K02_S."""
     return k02_active(head) and K02_SHARED_PINS.get(path) is not None and K02_SHARED_PINS[path] == current
@@ -1436,7 +1441,7 @@ def proof_tree(ref):
         raise ValueError('proof source is not a commit')
     data = blob(ref, RUNNER)
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
-    c07 = (ref in PERTEST_MEASUREMENT_COMMITS
+    c07 = (ref in pertest_measurement_commits(ref) or k02_runner_pinned(data)
            or digest(execution_runner(data)) in (PERTEST_MIGRATION_SHARED_PINS[RUNNER], *PERTEST_PRIOR_RUNNER_PINS)
            or c07_runner_pinned(data) or c14_runner_pinned(data))
     declarations, code = runner_literals(data, legacy=legacy, c07=c07)
