@@ -1,0 +1,186 @@
+schema_version: 1
+id: K02
+subject: >-
+  Kubernetes enforces a container's CPU limit by CPU throttling. The research
+  catalogue records the claim that throttled librdkafka threads may miss
+  heartbeats and exceed session.timeout.ms, so that a consumer short of CPU
+  could leave its group with no error; no primary source read links CPU
+  throttling to librdkafka heartbeats. On Linux, Environment.ProcessorCount
+  returns the CPU utilization limit rounded up to the next whole number when
+  that is below the processor count; whether a Kubernetes CPU limit is such a
+  limit, and whether the .NET thread pool sizes from it, is not stated. K02
+  asks, for a consumer whose CPU-bound processing needs more CPU than its
+  limit: is it throttled, does the group rebalance or lose partitions during
+  a steady run, does any member record a consumer error, and does
+  Environment.ProcessorCount follow the limit?
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts and k02
+    (docs/operations/verifier-contract.md). For the subject and the witness,
+    k02 holds what the member's registration recorded at start (cpu_max,
+    memory_max, processor_count and the thread pool's minimum and maximum
+    worker threads); throttling, the increase of nr_periods, nr_throttled and
+    throttled_usec from the member's first to its last resource row;
+    steady_events and steady_errors, the member's partition_event rows by kind
+    and its consumer_error rows after its last row in the start snapshot and
+    before the earliest registration time of any member plus the 480000 ms
+    window, so that neither the start nor any member's final close is
+    counted; and statistics, the last rebalance_cnt and the distinct
+    non-empty rebalance_reason values of its librdkafka statistics rows in
+    the same span.
+  subject_limit: >-
+    The subject's CPU limit is 1500 millicores in C0, the chart's limit, and
+    200 millicores in C1. The witness keeps 1500 millicores in both. Every
+    member has a 4Gi memory limit. A repeat in which a member's registration
+    does not record cgroup v2, the cpu.max of its configured limit and a
+    memory.max of 4294967296 is invalid, and a repeat in which a member's pod
+    was evicted is invalid (ADR-022 Amendment 3, "Invalid run"); the
+    workflow records it with no verifier result, reason consumer_pod_evicted.
+  processing: >-
+    The subject spends each message's 200 ms processing delay computing on
+    the CPU until its process has used 200 ms of CPU time, so a throttled
+    subject takes longer per message; the witness waits 200 ms.
+  window_policy: >-
+    The 480000 ms member window and the 30000 ms completion deadline are
+    policy values, not measurements. The window is longer than the C-series
+    360000 ms so that the throttled subject can process its share after the
+    start line.
+
+configurations:
+  C0:
+    throttling_at_baseline:
+      mode: recorded_only
+      value: >-
+        Per repeat, k02.subject.throttling and k02.witness.throttling.
+  C1:
+    H1_subject_throttled:
+      question: >-
+        Is the subject throttled at 200 millicores under this load?
+      holds_when: >-
+        All 5 repeats counted, and in each, k02.subject.throttling.nr_throttled
+        is at least half of k02.subject.throttling.nr_periods.
+      contradicted_when: >-
+        All 5 repeats counted, and in at least one,
+        k02.subject.throttling.nr_throttled is less than half of
+        k02.subject.throttling.nr_periods.
+      otherwise: inconclusive
+    H2_steady_rebalance:
+      question: >-
+        While the subject is throttled, does the group rebalance or lose
+        partitions during the steady run, when it does not at the baseline?
+      holds_when: >-
+        H1 holds; all 5 repeats of C0 counted, and in each, every member's
+        k02 steady_events assigned + revoked + lost is 0; and in at least one
+        counted C1 repeat, some member's k02 steady_events assigned + revoked
+        + lost is at least 1.
+      contradicted_when: >-
+        H1 holds, and in all 5 counted C1 repeats every member's k02
+        steady_events assigned + revoked + lost is 0.
+      otherwise: inconclusive
+    H3_no_error_during_rebalance:
+      question: >-
+        In a C1 repeat that shows a steady rebalance, does every member record
+        no consumer error during the steady run?
+      holds_when: >-
+        At least one counted C1 repeat shows a steady rebalance (some member's
+        k02 steady_events assigned + revoked + lost >= 1), and in every such
+        repeat every member's k02 steady_errors.rows is 0.
+      contradicted_when: >-
+        In at least one counted C1 repeat that shows a steady rebalance, some
+        member's k02 steady_errors.rows is at least 1.
+      otherwise: not_tested
+    H4_partitions_lost:
+      mode: recorded_only
+      value: >-
+        Per repeat, k02 steady_events.lost of each member. A session timeout
+        on the coordinator would show as a lost assignment (inference from the
+        client's lost-partitions handler); a cooperative or eager rebalance
+        as revoked and assigned rows.
+    statistics:
+      mode: recorded_only
+      value: >-
+        Per repeat and member, k02 statistics: the last rebalance_cnt and the
+        distinct rebalance_reason values in the steady span.
+  both:
+    H5_processor_count:
+      question: >-
+        Does Environment.ProcessorCount follow the CPU limit, rounded up?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted, and in each, the witness's
+        k02 processor_count is 2, the subject's is 2 in C0 and 1 in C1.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 counted, and in at least one, a member's
+        k02 processor_count differs from that.
+      otherwise: inconclusive
+    thread_pool:
+      mode: recorded_only
+      value: >-
+        Per repeat and member, k02 thread_pool_min_worker_threads and
+        thread_pool_max_worker_threads.
+    steady_errors_at_baseline:
+      mode: recorded_only
+      value: Per C0 repeat, k02 steady_errors of each member.
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. It is reported on
+        its own line, with the partitions concerned, and does not change the
+        verdict.
+    processed_again:
+      mode: recorded_only
+      value: counts.processed_again per repeat
+
+verdict:
+  confirmed_when: H1 holds and H5 holds.
+  contradicted_when: H1 holds and H5 is contradicted.
+  untestable_when: >-
+    H1 is contradicted, because the subject was not throttled at 200
+    millicores under this load.
+  no_verdict_when: >-
+    fewer than 5 repeats of either configuration are counted, or H1 is
+    inconclusive; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    H2, H3 and H4 with their counts, the statistics, the thread pool sizes,
+    the baseline throttling and errors, the committed_never_processed
+    finding and processed_again are published on their own lines and do not
+    change the verdict.
+  text_must_state:
+    - The subject limits, processing and window policy in assessment_rules.
+    - >-
+      The verdict covers the documented half of the item, ProcessorCount
+      under a CPU limit. The heartbeat half has no documented expectation:
+      H2 and H3 report what happened at two limits, and no primary source
+      read links CPU throttling to librdkafka heartbeats.
+    - >-
+      Missed heartbeats are not observed directly: librdkafka's statistics
+      document no heartbeat counter or latency. A steady rebalance or lost
+      assignment, with the rebalance reason librdkafka reports, is the
+      evidence; that a late heartbeat caused it is inference.
+    - >-
+      The workload is synthetic: 4 messages per second for 150 s with 200 ms
+      of CPU-bound processing per message on the subject. Production-shaped
+      CPU load is not tested (docs/blueprint.md section 12, K02 note).
+    - >-
+      Only 1500 and 200 millicores are tested on the subject; every other
+      CPU limit is not tested (docs/blueprint.md section 12, K02 note). The
+      witness keeps 1500 millicores, so a rebalance shows the effect of one
+      throttled member, not of a throttled group.
+    - >-
+      Each node is a Standard_D4ds_v5 with 4 vCPUs, so the processor count
+      is the limit rounded up, not the node's count, only because the limit
+      is below 4 cores.
+
+sources:
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  - https://learn.microsoft.com/en-us/dotnet/api/system.environment.processorcount
+  - https://github.com/torvalds/linux/blob/e1a93c1918306748a44cba93fdb3acc0cbfc2c68/Documentation/admin-guide/cgroup-v2.rst
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/ddsv5-series

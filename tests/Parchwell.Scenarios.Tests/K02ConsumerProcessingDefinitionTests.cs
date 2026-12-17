@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Xunit;
 
 namespace Parchwell.Scenarios.Tests;
@@ -112,6 +113,16 @@ public sealed class K02ConsumerProcessingDefinitionTests
     {
         string yaml = Replace(Text(Path), "  C1: {}\n", "  C1:\n    EnrichmentConsumer:\n      session.timeout.ms: 45000\n");
         await AssertOnly("consumer_processing_experiment", "consumer_processing", yaml);
+    }
+
+    [Fact]
+    public void Given_ApprovedExpectedOutcome_When_ReadingTheCommittedFile_Then_BytesEqualTheApprovedText()
+    {
+        // The hash is of the section 3B.1 block of the approved k02-run plan (revision 5), LF endings and a final newline.
+        var bytes = File.ReadAllBytes(System.IO.Path.Combine(Root(), "scenarios", "K02", "expected.yaml"));
+        Assert.DoesNotContain((byte)'\r', bytes);
+        Assert.Equal((byte)'\n', bytes[^1]);
+        Assert.Equal("c2fc103f87f3992b0645d1137ce67fe97a94c46fee555bbd2c2c415858e29eb3", Convert.ToHexStringLower(SHA256.HashData(bytes)));
     }
 
     private static async Task AssertOnly(string code, string path, string yaml)
