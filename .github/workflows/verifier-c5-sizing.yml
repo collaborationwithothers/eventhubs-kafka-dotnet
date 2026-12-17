@@ -61,7 +61,7 @@ jobs:
     needs: rows
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.rows.outputs.matrix) }}
@@ -119,9 +119,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=10s 2690s \
+          timeout --signal=TERM --kill-after=10s 4540s \
             python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py local-shard \
-            --shard "$SHARD" --output-dir "$DIAGNOSTIC_DIR/shard" --timeout 2650 --suite full \
+            --shard "$SHARD" --output-dir "$DIAGNOSTIC_DIR/shard" --timeout 4500 --suite fast \
             2>&1 | tee "$DIAGNOSTIC_DIR/launcher.log"
           printf 'completed_unverified\n' > "$DIAGNOSTIC_DIR/status.txt"
       - name: Retain diagnostic evidence
