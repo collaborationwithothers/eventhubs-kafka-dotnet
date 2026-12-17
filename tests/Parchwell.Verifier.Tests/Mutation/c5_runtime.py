@@ -2316,7 +2316,10 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
                     and path in PERTEST_MIGRATION_SHARED_PINS
                     and current.get(path) == PERTEST_MIGRATION_SHARED_PINS[path]):
                 continue
-            if pertest and key == 'shared_inputs' and k02_shared_pin(head, path, current.get(path)):
+            if pertest and key == 'shared_inputs' and k02_active(head) and path in K02_SHARED_PINS:
+                # At a head under the K02 rule the runner, the workflow and the configuration equal their K02_S pins, byte for byte (M6 (3)).
+                if current.get(path) != K02_SHARED_PINS[path]:
+                    errors.add('invalid_renewal')
                 continue
             if key == 'shared_inputs' and measured.get(path) != current.get(path) and (
                     path in derived or (path == CAMPAIGN_VALIDATOR
