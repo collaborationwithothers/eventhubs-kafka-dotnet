@@ -1219,6 +1219,83 @@ public sealed class ConsumerPhaseJudgeTests
         return RepeatOf(Parse(bytes), 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>();
     }
 
+    // k02-run R4-5 and R4-6 (plan 3D.3): the one key of K02, after every other key and in the projection.
+    private const string K02MemberObject = """{"cgroup_v2":true,"cpu_max":"20000 100000","memory_max":"4294967296","processor_count":1,"thread_pool_min_worker_threads":1,"thread_pool_max_worker_threads":32767,"throttling":{"resource_rows":2,"usage_usec":61000000,"nr_periods":3423,"nr_throttled":2956,"throttled_usec":107200000},"processing":{"rows":3,"duration_microseconds_max":1075018},"steady_events":{"assigned":1,"revoked":1,"lost":0},"steady_errors":{"rows":1,"fatal_rows":0,"codes":[-185]},"statistics":{"rows":3,"last_rebalance_cnt":3,"rebalance_reasons":["group is rebalancing"]}}""";
+
+    private static JsonObject K02Block(int repeat, string phase, bool withKey = true)
+    {
+        JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+        if (withKey) block["k02"] = JsonNode.Parse($$"""{"subject":{{K02MemberObject}},"witness":{{K02MemberObject}}}""");
+        return block;
+    }
+
+    private static async Task<(int Exit, JsonNode Candidate)> JudgeK02(string phase, Action<JsonObject>? change = null, string scenario = "K02", bool withKey = true)
+    {
+        Stores stores = await BuildAsync(scenario, phase, addConsumer: false, sourceId: scenario);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, phase, repeat, result =>
+            {
+                JsonObject block = K02Block(repeat, phase, withKey);
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            });
+        (int exit, byte[] bytes) = await JudgeAsync(stores, scenario, phase);
+        return (exit, Parse(bytes));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_ValidK02Blocks_When_Judged_Then_J3PassesAndTheProjectionEndsWithK02(string phase)
+    {
+        (int exit, JsonNode candidate) = await JudgeK02(phase);
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(candidate, 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "k02"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+    }
+
+    [Theory]
+    [InlineData("missing_k02")]
+    [InlineData("missing_subject")]
+    [InlineData("extra_member")]
+    [InlineData("missing_statistics")]
+    [InlineData("extra_throttling_key")]
+    [InlineData("codes_unsorted")]
+    [InlineData("lost_negative")]
+    public async Task Given_AK02BlockOutsideTheShape_When_Judged_Then_J3FailsForThatSlot(string fault)
+    {
+        (_, JsonNode candidate) = await JudgeK02("C1", block =>
+        {
+            JsonObject k02 = block["k02"]!.AsObject();
+            switch (fault)
+            {
+                case "missing_k02": block.Remove("k02"); break;
+                case "missing_subject": k02.Remove("subject"); break;
+                case "extra_member": k02["overlap"] = k02["witness"]!.DeepClone(); break;
+                case "missing_statistics": k02["subject"]!.AsObject().Remove("statistics"); break;
+                case "extra_throttling_key": k02["subject"]!["throttling"]!["extra"] = 1; break;
+                case "codes_unsorted": k02["subject"]!["steady_errors"]!["codes"] = JsonNode.Parse("[25,-185]"); break;
+                default: k02["subject"]!["steady_events"]!["lost"] = -1; break;
+            }
+        });
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AK02BlockWithoutTheKey_When_Judged_Then_J3FailsForEveryRepeat()
+    {
+        (_, JsonNode candidate) = await JudgeK02("C1", withKey: false);
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AC03BlockWithAK02Key_When_Judged_Then_J3FailsForThatSlot()
+    {
+        (_, JsonNode candidate) = await JudgeK02("C1", scenario: "C03");
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
     // R4-5
     [Theory]
     [InlineData("C0", C14ZombieObject, C14ZombieErrors)]

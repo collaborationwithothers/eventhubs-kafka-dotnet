@@ -13,14 +13,18 @@ internal static class ConsumerArtifactCodec
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
         // shutdown_mode is a stop scenario's (C18, C02, C06 or C07), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
         // C04 alone may also carry the key so that the reader can name it consumer_record_invalid, as the plan sets (3D.3).
-        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()));
+        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsCpuScenario(scenarioElement.GetString()));
+        // K02 alone adds the six runtime values its member read before it built its consumer (ADR-022 Amendment 3, "Resource rows"); every other scenario's registration with one fails the closed shape.
+        bool cpuScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement cpuElement) && cpuElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsCpuScenario(cpuElement.GetString());
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
-        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : ""));
+        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : "") + (cpuScenario ? " cgroup_v2 cpu_max memory_max processor_count thread_pool_min_worker_threads thread_pool_max_worker_threads" : ""));
         Version(x, "consumer_registration"); string role = Role(x, AdmitsZombie(x));
         JsonElement settings = x.GetProperty("effective_settings"); Require(settings.ValueKind == JsonValueKind.Object);
         var map = new Dictionary<string,string>(StringComparer.Ordinal); string? previous = null;
         foreach (JsonProperty p in settings.EnumerateObject()) { Require(previous is null || StringComparer.Ordinal.Compare(previous,p.Name)<0); map.Add(p.Name, String(p.Value)); previous = p.Name; }
-        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"),hasMode?S(x,"shutdown_mode"):null);
+        return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"),hasMode?S(x,"shutdown_mode"):null,
+            cpuScenario?Bool(x,"cgroup_v2"):null,cpuScenario?NullableString(x,"cpu_max"):null,cpuScenario?NullableString(x,"memory_max"):null,
+            cpuScenario?PositiveInt(x,"processor_count"):null,cpuScenario?PositiveInt(x,"thread_pool_min_worker_threads"):null,cpuScenario?PositiveInt(x,"thread_pool_max_worker_threads"):null);
     }
     private const int MaximumReasonUnits = 1024;
     /// <summary>True for a scenario whose records may carry the stop rows and a stop receipt: C18, C02, C06 and C07.</summary>
@@ -53,7 +57,7 @@ internal static class ConsumerArtifactCodec
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x,AdmitsZombie(x)),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Int(x,"error_code"),reason,Time(x,"fatal_utc"),Time(x,"receipt_written_utc"));
     }
     /// <summary><paramref name="errorRows"/> admits <c>consumer_error</c> rows without the stop rows: C04 records errors and has no stop.</summary>
-    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false)
+    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false,bool cpuRows=false)
     {
         Require(bytes.Length+1<=ConsumerRecordLimits.MaximumRowBytes); using JsonDocument doc=Document(bytes,ConsumerRecordLimits.MaximumRowBytes-1);JsonElement x=doc.RootElement;
         string kind=S(x,"kind"), instance=S(x,"instance_id");long seq=Long(x,"row_sequence");Require(seq>=0);Version(x,kind);
@@ -83,6 +87,16 @@ internal static class ConsumerArtifactCodec
                 Shape(x,common+"source error_code is_fatal reason event_utc");string errorSource=S(x,"source");Require(errorSource is "consume" or "error_handler");
                 string errorText=S(x,"reason");Require(errorText.Length<=MaximumReasonUnits);
                 return new(kind,instance,seq,Time(x,"event_utc"),Source:errorSource,ErrorCode:Int(x,"error_code"),ErrorReason:errorText,IsFatal:Bool(x,"is_fatal"));
+            case "resource" when cpuRows:
+                // The keys of the member's resource row (ADR-022 Amendment 3, "Resource rows"): each counter is a nonnegative integer or null.
+                Shape(x,common+"usage_usec nr_periods nr_throttled throttled_usec event_utc");
+                return new(kind,instance,seq,Time(x,"event_utc"),UsageUsec:NullableNonnegativeLong(x,"usage_usec"),NrPeriods:NullableNonnegativeLong(x,"nr_periods"),NrThrottled:NullableNonnegativeLong(x,"nr_throttled"),ThrottledUsec:NullableNonnegativeLong(x,"throttled_usec"));
+            case "statistics" when cpuRows:
+                // The seven consumer group fields of one librdkafka statistics callback (plan k02-run of issue 922, 3A.3), each of its type or null.
+                Shape(x,common+"cgrp_state cgrp_join_state cgrp_stateage_ms cgrp_rebalance_cnt cgrp_rebalance_age_ms cgrp_rebalance_reason cgrp_assignment_size event_utc");
+                NullableString(x,"cgrp_state");NullableString(x,"cgrp_join_state");NullableLong(x,"cgrp_stateage_ms");NullableLong(x,"cgrp_rebalance_age_ms");NullableLong(x,"cgrp_assignment_size");
+                string? rebalanceReason=NullableString(x,"cgrp_rebalance_reason");Require(rebalanceReason is null||rebalanceReason.Length<=MaximumReasonUnits);
+                return new(kind,instance,seq,Time(x,"event_utc"),RebalanceCount:NullableLong(x,"cgrp_rebalance_cnt"),RebalanceReason:rebalanceReason);
             case "zombie_consumed" when zombieRows:
                 Shape(x,common+"partition offset event_utc");return new(kind,instance,seq,Time(x,"event_utc"),NonnegativeInt(x,"partition"),NonnegativeLong(x,"offset"));
             default: throw new FormatException("consumer_row_kind");
@@ -119,6 +133,8 @@ internal static class ConsumerArtifactCodec
     private static int Int(JsonElement x,string key)=>IntValue(x.GetProperty(key));
     private static int IntValue(JsonElement x){Require(x.ValueKind==JsonValueKind.Number&&x.TryGetInt32(out _));return x.GetInt32();}
     private static long Long(JsonElement x,string key){JsonElement v=x.GetProperty(key);Require(v.ValueKind==JsonValueKind.Number&&v.TryGetInt64(out _));return v.GetInt64();}
+    private static int PositiveInt(JsonElement x,string key){int n=Int(x,key);Require(n>=1);return n;}
+    private static long? NullableNonnegativeLong(JsonElement x,string key){long? n=NullableLong(x,key);Require(n is null||n>=0);return n;}
     private static int NonnegativeInt(JsonElement x,string key){int n=Int(x,key);Require(n>=0);return n;}
     private static long NonnegativeLong(JsonElement x,string key){long n=Long(x,key);Require(n>=0);return n;}
     private static bool Bool(JsonElement x,string key){JsonElement v=x.GetProperty(key);Require(v.ValueKind is JsonValueKind.True or JsonValueKind.False);return v.GetBoolean();}

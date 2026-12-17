@@ -60,6 +60,7 @@ TARGETS = {
     "consumer-phase-evidence": ("Judge/ConsumerPhaseEvidence.cs", 9),
     "consumer-repeat-extension": ("VerifyRun/Consumer/ConsumerRepeatExtension.cs", 1),
     "consumer-c14": ("VerifyRun/Consumer/Judgement/C14Judgement.cs", 1),
+    "consumer-k02": ("VerifyRun/Consumer/Judgement/K02Judgement.cs", 1),
 }
 PRIMARY_CUTS = {
     "publication": (1040,),
