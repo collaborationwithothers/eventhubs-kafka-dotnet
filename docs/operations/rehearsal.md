@@ -141,6 +141,7 @@ The gate checks that a rehearsal ran and concluded `success`; it does not read t
 - The local host is not started as `dotnet /app/Parchwell.Enrichment.dll`, so the rehearsal does not exercise the real process matcher of the C04 pause scripts (issue 651, decision 7443482174). That matcher is covered by the C04 redesign plan's own acceptance. The rehearsal covers the pause timing and the pause and resume behaviour.
 - A C07 rehearsal runs its members against Apache Kafka; its revoked counts and pauses are not evidence about Event Hubs.
 - A C14 rehearsal runs its members against Apache Kafka; which instance it fences is not evidence about Event Hubs.
+- From pull request 3 of plan k02-run, `scenario.yml` offers K02 and the existing K02 gate applies to it; until pull request 5 merges, a `Rehearsal K02` run rehearses the CPU smoke, phase C0 only, not the scenario.
 - A K02 rehearsal runs the CPU smoke without CPU limits; its resource rows and registration fields describe the runner host, not a pod. It is never evidence about K02.
 - A C02 rehearsal sends SIGTERM to a local test-host process, not to a container's main process, and its broker is Apache Kafka, so its takeover timings are not evidence about Event Hubs.
 - The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.

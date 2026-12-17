@@ -332,7 +332,7 @@ class ValuesTests(SmokeTestCase):
             self.assertNotIn('consumer_cpu_limit_millicores', plain['runtime'])
 
     def test_k02_is_a_consumer_scenario_with_one_phase(self):
-        self.assertEqual({'C0': 'C0'}, phase.SCENARIOS['K02'])
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K02'])
         self.assertEqual('K02', phase.CONSUMER_SCENARIOS[-1])
         self.assertIn('enrichment', phase.Phase().values('consumer-subject', 1)['runtime']['enrichment_image'])
 
