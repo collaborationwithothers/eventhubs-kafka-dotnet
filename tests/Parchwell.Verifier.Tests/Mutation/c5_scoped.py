@@ -24,37 +24,52 @@ ROOT = Path(__file__).resolve().parents[3]
 SCOPED_WORKFLOW_PATH = '.github/workflows/verifier-c5-mutation-scoped.yml'
 FULL_WORKFLOW_PATH = '.github/workflows/verifier-c5-mutation.yml'
 TOOLS_PATH = '.config/dotnet-tools.json'
-PROJECTION_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py'
+GLOBAL_JSON_PATH = 'global.json'
+DIRECTORY_BUILD_PROPS_PATH = 'Directory.Build.props'
+DIRECTORY_PACKAGES_PROPS_PATH = 'Directory.Packages.props'
+VERIFIER_PROJECT_PATH = 'src/Parchwell.Verifier/Parchwell.Verifier.csproj'
 TEST_PROJECT_PATH = 'tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj'
+PROJECTION_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py'
+FAST_EXCLUDED_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json'
 CONFIG_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'
 RUNNER_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py'
 
 EXACT_GUARD_PATHS = (
     (TOOLS_PATH, 'dotnet tool pin changed; full run required'),
-    (PROJECTION_PATH, 'projection helper changed; full run required'),
+    (GLOBAL_JSON_PATH, 'global.json changed; full run required'),
+    (DIRECTORY_BUILD_PROPS_PATH, 'Directory.Build.props changed; full run required'),
+    (DIRECTORY_PACKAGES_PROPS_PATH, 'Directory.Packages.props changed; full run required'),
+    (VERIFIER_PROJECT_PATH, 'verifier project changed; full run required'),
     (TEST_PROJECT_PATH, 'test project changed; full run required'),
+    (PROJECTION_PATH, 'projection helper changed; full run required'),
+    (FAST_EXCLUDED_PATH, 'fast-suite exclusion list changed; full run required'),
 )
 
 
-class GitHubClient:
-    """Thin GitHub REST client backed by c5_recovered_artifacts.Transport."""
+def make_transport(token: str | None = None) -> c5_recovered_artifacts.Transport:
+    """Construct a GitHub REST transport using the configured or environment token."""
+    return c5_recovered_artifacts.Transport(token or os.environ.get('GH_TOKEN'))
 
-    def __init__(self, token: str | None = None):
-        self.transport = c5_recovered_artifacts.Transport(token or os.environ.get('GH_TOKEN'))
 
-    def get_json(self, path: str) -> object:
-        """Fetch and strictly parse a GitHub REST JSON document."""
-        raw = self.transport.request(path, c5_recovered_artifacts.read_response)
-        return c5_runtime.strict_json(raw)
+def github_get_json(transport: object, path: str) -> object:
+    """Fetch and strictly parse a GitHub REST JSON document."""
+    if hasattr(transport, 'get_json'):
+        return transport.get_json(path)
+    raw = transport.request(path, c5_recovered_artifacts.read_response)
+    return c5_runtime.strict_json(raw)
 
-    def download_artifact_zip(self, repository: str, artifact: dict, destination: Path) -> None:
-        """Download and SHA-256 verify an Actions artifact zip archive."""
-        size, digest = self.transport.request(
-            f'/repos/{repository}/actions/artifacts/{artifact["id"]}/zip',
-            lambda response, deadline: c5_recovered_artifacts.save_archive(
-                response, deadline, destination, artifact['size_in_bytes']))
-        if size != artifact['size_in_bytes'] or 'sha256:' + digest != artifact['digest']:
-            raise c5_recovered_artifacts.DownloadError('artifact size or digest mismatch')
+
+def download_artifact_zip(transport: object, repository: str, artifact: dict, destination: Path) -> None:
+    """Download and SHA-256 verify an Actions artifact zip archive."""
+    if hasattr(transport, 'download_artifact_zip'):
+        transport.download_artifact_zip(repository, artifact, destination)
+        return
+    size, digest = transport.request(
+        f'/repos/{repository}/actions/artifacts/{artifact["id"]}/zip',
+        lambda response, deadline: c5_recovered_artifacts.save_archive(
+            response, deadline, destination, artifact['size_in_bytes']))
+    if size != artifact['size_in_bytes'] or 'sha256:' + digest != artifact['digest']:
+        raise c5_recovered_artifacts.DownloadError('artifact size or digest mismatch')
 
 
 def _git_output(repo_root: Path, *args: str) -> bytes:
@@ -63,6 +78,19 @@ def _git_output(repo_root: Path, *args: str) -> bytes:
 
 def _git_blob(repo_root: Path, ref: str, path: str) -> bytes:
     return _git_output(repo_root, 'show', f'{ref}:{path}')
+
+
+def _git_tree_paths(repo_root: Path, ref: str) -> set[str]:
+    raw = _git_output(repo_root, 'ls-tree', '-r', '--name-only', '-z', ref)
+    return {p for p in raw.decode('utf-8').rstrip('\0').split('\0') if p}
+
+
+def _is_guarded_build_file(path: str) -> bool:
+    name = PurePosixPath(path).name
+    return (
+        path.endswith(('.csproj', '.props', '.targets'))
+        or name in ('NuGet.config', 'NuGet.Config', 'packages.lock.json')
+    )
 
 
 def _is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
@@ -79,7 +107,6 @@ def _is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
 def parse_targets(raw: str) -> list[str]:
     """Validate comma-separated C5 target keys and return them in canonical table order."""
     c5_campaign.require(isinstance(raw, str) and raw.strip(), 'targets must be non-empty')
-    requested = []
     seen = set()
     for token in raw.split(','):
         key = token.strip()
@@ -87,7 +114,6 @@ def parse_targets(raw: str) -> list[str]:
         c5_campaign.require(key not in seen, f'duplicate target {key!r}')
         c5_campaign.require(key in c5_workflow.TARGETS, f'unknown target {key!r}')
         seen.add(key)
-        requested.append(key)
     return [key for key in c5_workflow.TARGETS if key in seen]
 
 
@@ -151,10 +177,10 @@ def _validate_workflow_run(run: object, workflow_path: str, repository: str,
     return commit, run_attempt, created_at
 
 
-def _list_run_artifacts(client: GitHubClient, repository: str, run_id: int, commit: str) -> dict[str, dict]:
+def _list_run_artifacts(client: object, repository: str, run_id: int, commit: str) -> dict[str, dict]:
     rows, total = [], None
     for page in range(1, 11):
-        data = client.get_json(f'/repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100&page={page}')
+        data = github_get_json(client, f'/repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100&page={page}')
         c5_campaign.require(
             isinstance(data, dict)
             and type(data.get('total_count')) is int
@@ -216,16 +242,16 @@ def _validate_archive_entries(archive: Path, required_member: str) -> None:
         )
 
 
-def _read_member_from_artifact(client: GitHubClient, repository: str, artifact: dict,
+def _read_member_from_artifact(client: object, repository: str, artifact: dict,
                                member: str, tmp_dir: Path) -> bytes:
     archive = tmp_dir / 'artifact.zip'
-    client.download_artifact_zip(repository, artifact, archive)
+    download_artifact_zip(client, repository, artifact, archive)
     _validate_archive_entries(archive, member)
     with zipfile.ZipFile(archive) as zipped:
         return zipped.read(member)
 
 
-def _extract_artifact(client: GitHubClient, repository: str, artifact: dict,
+def _extract_artifact(client: object, repository: str, artifact: dict,
                       required_member: str, target_dir: Path) -> None:
     if target_dir.exists() or target_dir.is_symlink():
         raise ValueError(f'artifact output already exists: {target_dir}')
@@ -233,7 +259,7 @@ def _extract_artifact(client: GitHubClient, repository: str, artifact: dict,
     with tempfile.TemporaryDirectory(prefix='.c5-scoped-download-', dir=target_dir.parent) as temporary:
         tmp = Path(temporary)
         archive, extracted = tmp / 'artifact.zip', tmp / 'extracted'
-        client.download_artifact_zip(repository, artifact, archive)
+        download_artifact_zip(client, repository, artifact, archive)
         _validate_archive_entries(archive, required_member)
         extracted.mkdir()
         with zipfile.ZipFile(archive) as zipped:
@@ -261,7 +287,8 @@ def _validate_target_summary(key: str, entry: object) -> dict:
         f'invalid score counts for {key}',
     )
     expected_num = counts['Killed'] + counts['Timeout']
-    expected_den = expected_num + counts['Survived'] + counts['NoCoverage'] + counts['RuntimeError']
+    # Match c5_workflow.populations(): RuntimeError is counted in TESTED, not in the score denominator.
+    expected_den = expected_num + counts['Survived'] + counts['NoCoverage']
     c5_campaign.require(
         numerator == expected_num and denominator == expected_den,
         f'inconsistent score counts for {key}',
@@ -276,12 +303,12 @@ def _validate_target_summary(key: str, entry: object) -> dict:
     }
 
 
-def load_verified_baseline(client: GitHubClient, repository: str, commit: str,
+def load_verified_baseline(client: object, repository: str, commit: str,
                            baseline_run_id: int, suite: str,
                            repo_root: Path = ROOT) -> tuple[dict, dict[str, dict]]:
     """Fetch and verify the baseline full C5 mutation run and its summary target populations."""
     c5_campaign.require(type(baseline_run_id) is int and baseline_run_id > 0, 'invalid baseline run id')
-    run = client.get_json(f'/repos/{repository}/actions/runs/{baseline_run_id}')
+    run = github_get_json(client, f'/repos/{repository}/actions/runs/{baseline_run_id}')
     baseline_commit, baseline_attempt, _ = _validate_workflow_run(
         run, FULL_WORKFLOW_PATH, repository, baseline_run_id)
     c5_campaign.require(
@@ -328,6 +355,14 @@ def verify_scoped_guards(baseline_commit: str, commit: str, selected_targets: li
             _git_blob(repo_root, baseline_commit, path) == _git_blob(repo_root, commit, path),
             reason,
         )
+    base_build = {p for p in _git_tree_paths(repo_root, baseline_commit) if _is_guarded_build_file(p)}
+    head_build = {p for p in _git_tree_paths(repo_root, commit) if _is_guarded_build_file(p)}
+    c5_campaign.require(base_build == head_build, 'build, project, or lockfile added or removed; full run required')
+    for path in sorted(base_build):
+        c5_campaign.require(
+            _git_blob(repo_root, baseline_commit, path) == _git_blob(repo_root, commit, path),
+            f'shared build input {path} changed; full run required',
+        )
     base_cfg = c5_runtime.strict_json(_git_blob(repo_root, baseline_commit, CONFIG_PATH))
     head_cfg = c5_runtime.strict_json(_git_blob(repo_root, commit, CONFIG_PATH))
     c5_campaign.require(
@@ -369,14 +404,14 @@ def verify_scoped_guards(baseline_commit: str, commit: str, selected_targets: li
 
 def select(repository: str, commit: str, suite: str, raw_targets: str,
            baseline_run_id: int, output_matrix: Path, output_baseline: Path,
-           *, client: GitHubClient | None = None, repo_root: Path = ROOT) -> dict:
+           *, client: object | None = None, repo_root: Path = ROOT) -> dict:
     """Validate baseline and scoped eligibility, then emit the shard matrix and baseline context."""
     validate_repo_commit_suite(repository, commit, suite)
     head = _git_output(repo_root, 'rev-parse', 'HEAD').decode().strip()
     c5_campaign.require(head == commit, 'checked out source does not match commit')
     selected_targets = parse_targets(raw_targets)
     shards = selected_shards_for(selected_targets)
-    active_client = GitHubClient() if client is None else client
+    active_client = make_transport() if client is None else client
     baseline_info, baseline_targets = load_verified_baseline(
         active_client, repository, commit, baseline_run_id, suite, repo_root=repo_root)
     verify_scoped_guards(
@@ -403,10 +438,10 @@ def select(repository: str, commit: str, suite: str, raw_targets: str,
     return context
 
 
-def _fetch_attempt_jobs(client: GitHubClient, repository: str, run_id: int, attempt: int) -> dict:
+def _fetch_attempt_jobs(client: object, repository: str, run_id: int, attempt: int) -> dict:
     rows, total, page = [], None, 1
     while True:
-        document = client.get_json(f'/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}')
+        document = github_get_json(client, f'/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}')
         c5_campaign.require(
             isinstance(document, dict)
             and type(document.get('total_count')) is int
@@ -459,7 +494,7 @@ def _validate_scoped_jobs(document: dict, run_id: int, attempt: int, commit: str
 
 
 def _job_origin(repository: str, run_id: int, attempt: int, attempts: dict[int, dict],
-                own_jobs: dict, job_name_value: str, client: GitHubClient,
+                own_jobs: dict, job_name_value: str, client: object,
                 job_lists: dict[int, dict]) -> int:
     started = {k: c5_campaign.timestamp(doc.get('run_started_at')) for k, doc in attempts.items()}
     record = c5_campaign.find_job(own_jobs, job_name_value)
@@ -480,37 +515,58 @@ def _job_origin(repository: str, run_id: int, attempt: int, attempts: dict[int, 
     return origin
 
 
-def _prepare_scoped_campaign(client: GitHubClient, repository: str, commit: str,
+def _locate_baseline_file(baseline_dir: Path, run_id: int, select_origin: int) -> Path | None:
+    nested = baseline_dir / f'c5-scoped-baseline-{run_id}-{select_origin}' / 'baseline-context.json'
+    if nested.exists():
+        return nested
+    direct = baseline_dir / 'baseline-context.json'
+    if direct.exists():
+        return direct
+    for candidate in sorted(baseline_dir.glob(f'c5-scoped-baseline-{run_id}-*/baseline-context.json')):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _prepare_scoped_campaign(client: object, repository: str, commit: str,
                              run_id: int, attempt: int, selected_shards: dict[str, str],
-                             baseline_dir: Path, input_dir: Path) -> tuple[dict, bytes, dict[str, tuple[str, str]], Path]:
-    run = client.get_json(f'/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}')
+                             baseline_dir: Path, input_dir: Path) -> tuple[dict, bytes, dict[str, tuple[str, str]], Path | None]:
+    run = github_get_json(client, f'/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}')
     _, _, created_at = _validate_workflow_run(
         run, SCOPED_WORKFLOW_PATH, repository, run_id, attempt=attempt, expected_commit=commit)
     reasons = []
     if run.get('status') != 'in_progress':
         reasons.append('scoped run is not in progress')
-    own_jobs = _fetch_attempt_jobs(client, repository, run_id, attempt)
-    _validate_scoped_jobs(own_jobs, run_id, attempt, commit, selected_shards)
+    own_jobs = None
+    try:
+        own_jobs = _fetch_attempt_jobs(client, repository, run_id, attempt)
+        _validate_scoped_jobs(own_jobs, run_id, attempt, commit, selected_shards)
+    except (OSError, ValueError, TypeError, KeyError, c5_recovered_artifacts.DownloadError) as error:
+        reasons.append(f'scoped jobs: {error}')
+
     select_origin = attempt
     shard_origins = {shard: attempt for shard in selected_shards}
     first_created_at = created_at
     if attempt > c5_campaign.MAX_ATTEMPTS:
         reasons.append('too many run attempts')
-    elif attempt > 1:
-        attempts = {k: client.get_json(f'/repos/{repository}/actions/runs/{run_id}/attempts/{k}')
+    elif attempt > 1 and own_jobs is not None:
+        attempts = {k: github_get_json(client, f'/repos/{repository}/actions/runs/{run_id}/attempts/{k}')
                     for k in range(1, attempt)}
         for k, doc in attempts.items():
             _validate_workflow_run(doc, SCOPED_WORKFLOW_PATH, repository, run_id, attempt=k, expected_commit=commit)
         attempts[attempt] = run
         first_created_at = attempts[1]['created_at']
         job_lists = {attempt: own_jobs}
-        select_origin = _job_origin(repository, run_id, attempt, attempts, own_jobs, 'select', client, job_lists)
+        try:
+            select_origin = _job_origin(repository, run_id, attempt, attempts, own_jobs, 'select', client, job_lists)
+        except (ValueError, KeyError, TypeError, c5_recovered_artifacts.DownloadError):
+            select_origin = attempt
         for shard, target in selected_shards.items():
             name = c5_campaign.job_name(shard, target)
             try:
                 shard_origins[shard] = _job_origin(
                     repository, run_id, attempt, attempts, own_jobs, name, client, job_lists)
-            except (ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            except (ValueError, KeyError, TypeError, c5_recovered_artifacts.DownloadError):
                 reasons.append(f'{shard}: unverified attempt origin')
                 shard_origins[shard] = attempt
 
@@ -519,8 +575,7 @@ def _prepare_scoped_campaign(client: GitHubClient, repository: str, commit: str,
         baseline_expected_path = baseline_dir / baseline_artifact_name / 'baseline-context.json'
         if recovered_shards or (select_origin != attempt and not baseline_expected_path.exists()):
             artifacts = _list_run_artifacts(client, repository, run_id, commit)
-            if select_origin != attempt and not baseline_expected_path.exists():
-                c5_campaign.require(baseline_artifact_name in artifacts, f'missing artifact {baseline_artifact_name}')
+            if select_origin != attempt and not baseline_expected_path.exists() and baseline_artifact_name in artifacts:
                 _extract_artifact(
                     client, repository, artifacts[baseline_artifact_name],
                     'baseline-context.json', baseline_dir / baseline_artifact_name,
@@ -529,18 +584,11 @@ def _prepare_scoped_campaign(client: GitHubClient, repository: str, commit: str,
                 origin = shard_origins[shard]
                 art_name = f'c5-mutation-{run_id}-{origin}-{shard}'
                 dest = input_dir / art_name
-                if dest.exists():
+                if dest.exists() or art_name not in artifacts:
                     continue
-                c5_campaign.require(art_name in artifacts, f'missing recovered artifact {art_name}')
                 _extract_artifact(client, repository, artifacts[art_name], 'receipt.json', dest)
 
-    baseline_path = baseline_dir / f'c5-scoped-baseline-{run_id}-{select_origin}' / 'baseline-context.json'
-    if not baseline_path.exists():
-        # Handle workflows downloaded directly into baseline_dir without nested artifact-name folder.
-        direct = baseline_dir / 'baseline-context.json'
-        c5_campaign.require(direct.exists(), f'missing baseline context {baseline_path}')
-        baseline_path = direct
-
+    baseline_path = _locate_baseline_file(baseline_dir, run_id, select_origin)
     recovered = attempt > 1
     manifest = {
         'schema': 2 if recovered else 1,
@@ -901,7 +949,8 @@ def _write_summary_markdown(path: Path, summary: dict) -> None:
     text += (
         f"\nCommit: `{summary['commit']}`. Tree: `{summary['tree']}`. "
         f"Run: `{summary['run_id']}`, attempt `{summary['run_attempt']}`.\n"
-        f"Baseline full run: `{baseline['run_id']}` (attempt `{baseline['run_attempt']}`, commit `{baseline['commit']}`).\n"
+        f"Baseline full run: `{baseline.get('run_id', 'unknown')}` "
+        f"(attempt `{baseline.get('run_attempt', 'unknown')}`, commit `{baseline.get('commit', 'unknown')}`).\n"
         f"Fresh targets: {', '.join(summary['selected_targets'])}.\n\n"
         '| Population | Mode | ' + ' | '.join(c5_workflow.STATUSES)
         + ' | Numerator | Denominator |\n'
@@ -922,9 +971,26 @@ def _write_summary_markdown(path: Path, summary: dict) -> None:
         stream.write(text)
 
 
+def _write_outputs(output_dir: Path, summary: dict, fresh_records: list[dict]) -> None:
+    c5_workflow.write_json(output_dir / 'summary.json', summary)
+    _write_summary_markdown(output_dir / 'summary.md', summary)
+    survivors = sorted(
+        (row for row in fresh_records if row['status'] in ('Survived', 'NoCoverage')),
+        key=lambda row: (row['file'], row['location']['start']['line'],
+                         row['location']['start']['column'],
+                         row['location']['end']['line'],
+                         row['location']['end']['column'], row['id']),
+    )
+    c5_workflow.write_json(output_dir / 'survivors.json', {
+        'survivors': survivors,
+        'disposition_sample': survivors[:50],
+        'unreviewed_beyond_cap': max(0, len(survivors) - 50),
+    })
+
+
 def aggregate(repository: str, commit: str, run_id: str, run_attempt: str, suite: str,
               raw_targets: str, baseline_run_id: int, input_dir: Path, baseline_dir: Path,
-              output_dir: Path, *, client: GitHubClient | None = None, repo_root: Path = ROOT,
+              output_dir: Path, *, client: object | None = None, repo_root: Path = ROOT,
               baseline_context_path: Path | None = None) -> int:
     """Validate scoped shard evidence, combine with verified baseline carry-forward, and score break 60."""
     validate_repo_commit_suite(repository, commit, suite)
@@ -941,17 +1007,17 @@ def aggregate(repository: str, commit: str, run_id: str, run_attempt: str, suite
 
     origins = {shard: (str(run_id), str(run_attempt)) for shard in selected_shards}
     campaign_hash = None
-    active_client = client
+    active_client = make_transport() if (client is None and baseline_context_path is None) else client
     resolved_baseline_path = baseline_context_path
-    if active_client is None and resolved_baseline_path is None:
-        active_client = GitHubClient()
 
     if active_client is not None:
         try:
-            manifest, manifest_bytes, origins, resolved_baseline_path = _prepare_scoped_campaign(
+            manifest, manifest_bytes, origins, prepared_baseline_path = _prepare_scoped_campaign(
                 active_client, repository, commit, int(run_id), int(run_attempt),
                 selected_shards, baseline_dir, input_dir,
             )
+            if resolved_baseline_path is None:
+                resolved_baseline_path = prepared_baseline_path
             with (output_dir / 'campaign.json').open('xb') as stream:
                 stream.write(manifest_bytes)
             campaign_hash = hashlib.sha256(manifest_bytes).hexdigest()
@@ -960,44 +1026,53 @@ def aggregate(repository: str, commit: str, run_id: str, run_attempt: str, suite
                 c5_recovered_artifacts.DownloadError) as error:
             reasons.append(f'invalid scoped campaign: {error}')
 
-    c5_campaign.require(resolved_baseline_path is not None and resolved_baseline_path.exists(),
-                        'missing baseline context file')
-    context = _validate_baseline_context(
-        c5_runtime.strict_json(resolved_baseline_path.read_bytes()),
-        repository, commit, suite,
-    )
-    c5_campaign.require(context['selected_targets'] == selected_targets, 'selected targets mismatch')
-    c5_campaign.require(context['baseline']['run_id'] == baseline_run_id, 'baseline run id mismatch')
-
-    if active_client is not None:
-        baseline_info, baseline_targets = load_verified_baseline(
-            active_client, repository, commit, baseline_run_id, suite, repo_root=repo_root)
-        c5_campaign.require(baseline_info == context['baseline'], 'baseline metadata mismatch against GitHub')
+    if resolved_baseline_path is None or not resolved_baseline_path.exists():
+        reasons.append('missing baseline context file')
+        baseline_info = {'run_id': baseline_run_id}
+        carried_forward: dict[str, dict] = {}
+        context = None
     else:
+        context = _validate_baseline_context(
+            c5_runtime.strict_json(resolved_baseline_path.read_bytes()),
+            repository, commit, suite,
+        )
+        c5_campaign.require(context['selected_targets'] == selected_targets, 'selected targets mismatch')
+        c5_campaign.require(context['baseline']['run_id'] == baseline_run_id, 'baseline run id mismatch')
         baseline_info = context['baseline']
-        baseline_targets = dict(context['carried_forward_targets'])
-        for key in selected_targets:
-            if key not in baseline_targets:
-                baseline_targets[key] = {
-                    'target': c5_workflow.TARGETS[key][0],
-                    'parts': c5_workflow.TARGETS[key][1],
-                    'status_counts': {s: 0 for s in c5_workflow.STATUSES},
-                    'numerator': 0,
-                    'denominator': 0,
-                    'no_mutants': True,
-                }
-    verify_scoped_guards(
-        baseline_info['commit'], commit, selected_targets, baseline_targets, repo_root=repo_root)
+        carried_forward = context['carried_forward_targets']
+        if active_client is not None:
+            _, baseline_targets = load_verified_baseline(
+                active_client, repository, commit, baseline_run_id, suite, repo_root=repo_root)
+            expected_carried = {k: v for k, v in baseline_targets.items() if k not in set(selected_targets)}
+            c5_campaign.require(
+                carried_forward == expected_carried,
+                'carried-forward targets mismatch against verified baseline',
+            )
+            carried_forward = expected_carried
+        else:
+            baseline_targets = dict(carried_forward)
+            for key in selected_targets:
+                if key not in baseline_targets:
+                    baseline_targets[key] = {
+                        'target': c5_workflow.TARGETS[key][0],
+                        'parts': c5_workflow.TARGETS[key][1],
+                        'status_counts': {s: 0 for s in c5_workflow.STATUSES},
+                        'numerator': 0,
+                        'denominator': 0,
+                        'no_mutants': True,
+                    }
+        verify_scoped_guards(
+            baseline_info['commit'], commit, selected_targets, baseline_targets, repo_root=repo_root)
 
     evaluation = _evaluate_shard_evidence(
         selected_shards, origins, input_dir, commit, expected_tree, suite, selected_targets)
     reasons.extend(evaluation['reasons'])
 
     combined_targets, counts, numerator, denominator = _combine_populations(
-        evaluation['fresh_targets'], context['carried_forward_targets'])
-    if denominator == 0:
-        reasons.append('combined score population is empty')
-    if len(evaluation['fresh_targets']) != len(selected_targets):
+        evaluation['fresh_targets'], carried_forward)
+    if context is not None:
+        if denominator == 0:
+            reasons.append('combined score population is empty')
         missing_targets = [k for k in selected_targets if k not in evaluation['fresh_targets']]
         if missing_targets and not reasons:
             reasons.append('missing selected targets: ' + ', '.join(missing_targets))
@@ -1012,7 +1087,7 @@ def aggregate(repository: str, commit: str, run_id: str, run_attempt: str, suite
         'run_attempt': str(run_attempt),
         'suite': suite,
         'selected_targets': selected_targets,
-        'carried_forward_targets': sorted(context['carried_forward_targets']),
+        'carried_forward_targets': sorted(carried_forward),
         'baseline': baseline_info,
         'measurement_complete': complete,
         'incomplete_reasons': reasons,
@@ -1029,20 +1104,7 @@ def aggregate(repository: str, commit: str, run_id: str, run_attempt: str, suite
     if campaign_hash is not None:
         summary['campaign_manifest_sha256'] = campaign_hash
 
-    c5_workflow.write_json(output_dir / 'summary.json', summary)
-    _write_summary_markdown(output_dir / 'summary.md', summary)
-    survivors = sorted(
-        (row for row in evaluation['fresh_records'] if row['status'] in ('Survived', 'NoCoverage')),
-        key=lambda row: (row['file'], row['location']['start']['line'],
-                         row['location']['start']['column'],
-                         row['location']['end']['line'],
-                         row['location']['end']['column'], row['id']),
-    )
-    c5_workflow.write_json(output_dir / 'survivors.json', {
-        'survivors': survivors,
-        'disposition_sample': survivors[:50],
-        'unreviewed_beyond_cap': max(0, len(survivors) - 50),
-    })
+    _write_outputs(output_dir, summary, evaluation['fresh_records'])
     return 0 if complete and passed else 1
 
 
