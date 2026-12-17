@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the explicitly pinned C5 runs (coordinator, companion and, when it exists, second companion) and their shard provenance."""
+"""Validate the coordinator C5 mutation workflow run and its shard provenance."""
 import argparse
 import hashlib
 from datetime import datetime, timezone
@@ -7,23 +7,18 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import time
 
 import c5_runtime
 import c5_workflow
 
 ROOT = Path(__file__).resolve().parents[3]
-PATHS = {'coordinator': '.github/workflows/verifier-c5-mutation.yml',
-         'companion': '.github/workflows/verifier-c5-mutation-companion.yml'}
-# The second companion exists only once a scenario needs more shard names than the first companion's matrix holds.
-# A campaign has the 'companion2' role exactly when this file exists in the tree that is checked.
-COMPANION2_PATH = '.github/workflows/verifier-c5-mutation-companion2.yml'
-ALL_PATHS = {**PATHS, 'companion2': COMPANION2_PATH}
+PATHS = {'coordinator': '.github/workflows/verifier-c5-mutation.yml'}
+ALL_PATHS = PATHS
 BUDGET = 4200
 # A run is re-run at most this many times before its evidence is declared incomplete.
 MAX_ATTEMPTS = 5
-# Reserve ten minutes of the hosted job limit to retain aggregate evidence.
-POLL_SECONDS = 17_400
+# GitHub limits a single workflow matrix to 256 jobs.
+SINGLE_WORKFLOW_LIMIT = 256
 
 
 def require(condition, message):
@@ -43,7 +38,7 @@ def timestamp(value):
 
 def role_paths():
     """The workflow path of each role present in the working tree."""
-    return ALL_PATHS if (ROOT / COMPANION2_PATH).exists() else PATHS
+    return PATHS
 
 
 def roles_of(layout):
@@ -56,34 +51,13 @@ def matrices():
             for role, path in role_paths().items()}
 
 
-def workflow_sources():
-    """The raw bytes of the companion and second companion workflow files in the working tree."""
-    return (ROOT / PATHS['companion']).read_bytes(), (ROOT / COMPANION2_PATH).read_bytes()
-
-
 def validate_layout(layout, sources=None):
-    """Check a layout of two roles, or of three when the second companion exists.
-
-    When the second companion is present it must also match its template (c5_runtime.companion2_template_matches).
-    sources is the (companion, second companion) workflow bytes; when omitted they are read from the working tree,
-    which prepare and terminal require to equal the campaign commit.
-    """
-    require(set(layout) in (set(PATHS), set(ALL_PATHS)), 'invalid layout roles')
-    a, b = layout['coordinator'], layout['companion']
-    require(isinstance(a, dict) and isinstance(b, dict) and a and b,
-            'empty or invalid matrix')
-    require(len(a) <= c5_runtime.CAMPAIGN_LIMITS[PATHS['coordinator']]
-            and len(b) <= c5_runtime.CAMPAIGN_LIMITS[PATHS['companion']] and not set(a) & set(b),
-            'overlapping or oversized matrices')
-    union = {**a, **b}
-    if 'companion2' in layout:
-        c = layout['companion2']
-        require(isinstance(c, dict) and c and len(c) <= c5_runtime.COMPANION2_LIMIT
-                and not set(c) & (set(a) | set(b))
-                and c5_runtime.companion2_template_matches(*(workflow_sources() if sources is None else sources)),
-                'overlapping or oversized matrices')
-        union.update(c)
-    require(union == c5_workflow.SHARDS, 'matrix does not cover C5 shards')
+    """Check a single-workflow coordinator layout covering every C5 shard within GitHub's matrix cap."""
+    require(isinstance(layout, dict) and set(layout) == {'coordinator'}, 'invalid layout roles')
+    coordinator = layout['coordinator']
+    require(isinstance(coordinator, dict) and coordinator and len(coordinator) <= SINGLE_WORKFLOW_LIMIT,
+            'empty or oversized matrix')
+    require(coordinator == c5_workflow.SHARDS, 'matrix does not cover C5 shards')
 
 
 def validate_run(run, role, repository, commit, run_id, attempt):
@@ -183,14 +157,8 @@ def build_manifest(repository, commit, runs, layout, incomplete_reasons=None, or
     return result
 
 
-def validate_manifest(manifest, expected_commit, coordinator_matrix, companion_matrix, companion2_matrix=None):
-    """Validate a manifest and return its shard-to-origin mapping; raise on any mismatch.
-
-    When companion2_matrix is None and the second companion exists in the working tree, its matrix is read
-    from there, so a caller that knows only two matrices still validates every shard.
-    """
-    if companion2_matrix is None and (ROOT / COMPANION2_PATH).exists():
-        companion2_matrix = matrices()['companion2']
+def validate_manifest(manifest, expected_commit, coordinator_matrix):
+    """Validate a single-workflow manifest and return its shard-to-origin mapping; raise on any mismatch."""
     require(isinstance(manifest, dict) and set(manifest) == {'schema', 'repository', 'commit', 'runs', 'shards', 'incomplete_reasons'}
             and type(manifest['schema']) is int and manifest['schema'] in (1, 2)
             and manifest['commit'] == expected_commit, 'invalid manifest')
@@ -202,9 +170,7 @@ def validate_manifest(manifest, expected_commit, coordinator_matrix, companion_m
     require(isinstance(manifest['incomplete_reasons'], list)
             and all(isinstance(reason, str) and reason for reason in manifest['incomplete_reasons']),
             'invalid incomplete reasons')
-    layout = {'coordinator': coordinator_matrix, 'companion': companion_matrix}
-    if companion2_matrix is not None:
-        layout['companion2'] = companion2_matrix
+    layout = {'coordinator': coordinator_matrix}
     validate_layout(layout)
     roles = roles_of(layout)
     runs = manifest['runs']
@@ -309,94 +275,46 @@ def shard_origins(repository, role, run_id, attempt, attempts, own_jobs, matrix,
     return result
 
 
-def prepare(repository, commit, coordinator_id, coordinator_attempt, companion_id, companion_attempt, output,
-            companion2_id=None, companion2_attempt=None):
-    deadline = time.monotonic() + POLL_SECONDS
+def prepare(repository, commit, coordinator_id, coordinator_attempt, output):
     require(isinstance(repository, str) and re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository)
             and isinstance(commit, str) and re.fullmatch(r'[0-9a-f]{40}', commit),
             'invalid repository or commit')
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     require(head == commit, 'checked out source does not match campaign commit')
-    paths = role_paths()
-    for path in paths.values():
+    for path in role_paths().values():
         committed = subprocess.check_output(['git', 'show', f'{commit}:{path}'], cwd=ROOT)
         require((ROOT / path).read_bytes() == committed, 'workflow matrix source differs from commit')
     layout = matrices()
     validate_layout(layout)
-    roles = roles_of(layout)
-    ids = {'coordinator': (coordinator_id, coordinator_attempt), 'companion': (companion_id, companion_attempt)}
-    given = (companion2_id is not None, companion2_attempt is not None)
-    # The second companion's identity is given in full exactly when the role is present.
-    require(given == ((True, True) if 'companion2' in roles else (False, False)), 'invalid pinned run identities')
-    if 'companion2' in roles:
-        ids['companion2'] = (companion2_id, companion2_attempt)
-    require(len({rid for rid, _ in ids.values()}) == len(ids) and min(min(pair) for pair in ids.values()) > 0,
-            'invalid pinned run identities')
-    runs = {role: api(repository, f'actions/runs/{rid}/attempts/{attempt}')
-            for role, (rid, attempt) in ids.items()}
-    starts = {role: validate_run(runs[role], role, repository, commit, *ids[role]) for role in roles}
+    ids = {'coordinator': (coordinator_id, coordinator_attempt)}
+    require(min(ids['coordinator']) > 0, 'invalid pinned run identities')
+    runs = {'coordinator': api(repository, f'actions/runs/{coordinator_id}/attempts/{coordinator_attempt}')}
+    validate_run(runs['coordinator'], 'coordinator', repository, commit, *ids['coordinator'])
     reasons = []
-    for role in roles[1:]:
-        peer_id, peer_attempt = ids[role]
-        latest = api(repository, f'actions/runs/{peer_id}')
-        require(isinstance(latest, dict) and type(latest.get('run_attempt')) is int and latest['run_attempt'] > 0,
-                f'invalid {role} run')
-        if latest['run_attempt'] < peer_attempt:
-            reasons.append(f'{role} attempt regressed')
-        elif latest['run_attempt'] > peer_attempt:
-            peer_attempt = latest['run_attempt']
-            ids[role] = (peer_id, peer_attempt)
-            runs[role] = api(repository, f'actions/runs/{peer_id}/attempts/{peer_attempt}')
-            starts[role] = validate_run(runs[role], role, repository, commit, peer_id, peer_attempt)
-        while True:
-            peer = runs[role]
-            if peer.get('status') == 'completed':
-                if peer.get('conclusion') != 'success':
-                    reasons.append(f'{role} run was not successful')
-                break
-            if peer.get('status') not in ('queued', 'in_progress', 'waiting', 'pending', 'requested'):
-                reasons.append(f'{role} run has an invalid status')
-                break
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                reasons.append(f'{role} polling timed out')
-                break
-            time.sleep(min(15, remaining))
-            try:
-                updated = api(repository, f'actions/runs/{peer_id}/attempts/{peer_attempt}')
-                require(validate_run(updated, role, repository, commit, peer_id, peer_attempt)
-                        == starts[role], f'{role} creation time changed')
-            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-                reasons.append(f'{role} status: {error}')
-                break
-            runs[role] = updated
     if runs['coordinator'].get('status') != 'in_progress':
         reasons.append('coordinator run is not in progress')
     documents = {}
-    for role, (rid, attempt) in ids.items():
-        try:
-            documents[role] = jobs(repository, rid, attempt)
-            validate_jobs(documents[role], rid, attempt, commit, layout[role], role == 'coordinator')
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            reasons.append(f'{role} jobs: {error}')
+    try:
+        documents['coordinator'] = jobs(repository, coordinator_id, coordinator_attempt)
+        validate_jobs(documents['coordinator'], coordinator_id, coordinator_attempt, commit,
+                      layout['coordinator'], True)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        reasons.append(f'coordinator jobs: {error}')
     origins, firsts = {}, {}
-    for role, (rid, attempt) in ids.items():
-        if attempt == 1:
-            continue
-        if attempt > MAX_ATTEMPTS:
-            if 'too many run attempts' not in reasons:
-                reasons.append('too many run attempts')
-            continue
-        attempts = {k: api(repository, f'actions/runs/{rid}/attempts/{k}') for k in range(1, attempt)}
+    if coordinator_attempt > MAX_ATTEMPTS:
+        reasons.append('too many run attempts')
+    elif coordinator_attempt > 1:
+        attempts = {k: api(repository, f'actions/runs/{coordinator_id}/attempts/{k}')
+                    for k in range(1, coordinator_attempt)}
         for k, document in attempts.items():
-            validate_run(document, role, repository, commit, rid, k)
-        attempts[attempt] = runs[role]
-        firsts[role] = attempts[1]['created_at']
-        if role in documents:
-            origins.update(shard_origins(repository, role, rid, attempt, attempts, documents[role],
-                                         layout[role], reasons))
+            validate_run(document, 'coordinator', repository, commit, coordinator_id, k)
+        attempts[coordinator_attempt] = runs['coordinator']
+        firsts['coordinator'] = attempts[1]['created_at']
+        if 'coordinator' in documents:
+            origins.update(shard_origins(repository, 'coordinator', coordinator_id, coordinator_attempt,
+                                         attempts, documents['coordinator'], layout['coordinator'], reasons))
     manifest = build_manifest(repository, commit, runs, layout, reasons, origins, firsts)
-    validate_manifest(manifest, commit, layout['coordinator'], layout['companion'], layout.get('companion2'))
+    validate_manifest(manifest, commit, layout['coordinator'])
     with Path(output).open('x', encoding='utf-8') as stream:
         json.dump(manifest, stream, indent=2, sort_keys=True)
         stream.write('\n')
@@ -404,7 +322,7 @@ def prepare(repository, commit, coordinator_id, coordinator_attempt, companion_i
 
 def terminal_report(repository, commit, manifest_bytes, summary_bytes, layout, runs, documents,
                     firsts=None, origin_documents=None):
-    """Verify terminal runs and aggregate evidence; return a fail-closed performance report.
+    """Verify terminal run and aggregate evidence; return a fail-closed performance report.
 
     For a schema 2 manifest, firsts maps a role to its attempt 1 run document and origin_documents maps
     a role to {attempt: job list} for each earlier origin attempt of its shards.
@@ -414,8 +332,7 @@ def terminal_report(repository, commit, manifest_bytes, summary_bytes, layout, r
     try:
         manifest = c5_runtime.strict_json(manifest_bytes)
         summary = c5_runtime.strict_json(summary_bytes)
-        origins = validate_manifest(manifest, commit, layout['coordinator'], layout['companion'],
-                                    layout.get('companion2'))
+        origins = validate_manifest(manifest, commit, layout['coordinator'])
         recovered = manifest['schema'] == 2
         require(manifest['repository'] == repository, 'manifest repository mismatch')
         require(not manifest['incomplete_reasons'], 'manifest records incomplete evidence')
@@ -490,8 +407,7 @@ def terminal(repository, commit, manifest_path, summary_path, output):
             committed = subprocess.check_output(['git', 'show', f'{commit}:{path}'], cwd=ROOT)
             require((ROOT / path).read_bytes() == committed, 'workflow matrix source differs from commit')
         layout = matrices()
-        origins = validate_manifest(manifest, commit, layout['coordinator'], layout['companion'],
-                                    layout.get('companion2'))
+        origins = validate_manifest(manifest, commit, layout['coordinator'])
         runs, documents, firsts, origin_documents = {}, {}, {}, {}
         for role in roles_of(layout):
             identity = manifest['runs'][role]
@@ -523,8 +439,6 @@ def main():
     for role in PATHS:
         preparation.add_argument('--' + role + '-run-id', required=True, type=int)
         preparation.add_argument('--' + role + '-attempt', required=True, type=int)
-    preparation.add_argument('--companion2-run-id', type=int)
-    preparation.add_argument('--companion2-attempt', type=int)
     final = commands.add_parser('terminal')
     for arg in ('repository', 'commit', 'manifest', 'summary', 'output'):
         final.add_argument('--' + arg, required=True)
@@ -532,9 +446,7 @@ def main():
     try:
         if args.command == 'terminal':
             return terminal(args.repository, args.commit, args.manifest, args.summary, args.output)
-        prepare(args.repository, args.commit, args.coordinator_run_id, args.coordinator_attempt,
-                args.companion_run_id, args.companion_attempt, args.output,
-                args.companion2_run_id, args.companion2_attempt)
+        prepare(args.repository, args.commit, args.coordinator_run_id, args.coordinator_attempt, args.output)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         parser.exit(1, f'C5 campaign validation failed: {error}\n')
     return 0

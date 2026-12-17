@@ -39,7 +39,7 @@ Kinds only G1 covers. In each A class, these kinds of change pass every determin
 | Class | Kind |
 |---|---|
 | A1 | An added or removed reference that the allowlist names by its exact element text; G4 rejects every `VersionOverride`, so that is no gap; changing the allowlist itself is a change under `/scripts/` (H2) |
-| A2 | A change to the mutation gate's code that weakens it: `c5_campaign.py`, `c5_companion_artifacts.py`, `c5_equivalence.py`, `c5_projection.py`, `c5_runtime.py` or `c5_workflow.py` |
+| A2 | A change to the mutation gate's code that weakens it: `c5_campaign.py`, `c5_equivalence.py`, `c5_projection.py`, `c5_recovered_artifacts.py`, `c5_runtime.py` or `c5_workflow.py` |
 | A2 | A change to a mutation input file other than those G3 checks, where G3's plan finds no weakening rule for it |
 | A2 | A change to `c5-runtime-qualification.json` other than a raised `budget_seconds`, including timing evidence whose truth the runtime check does not verify |
 | A3 | A test moved into a path that the Verifier test project's mutation-only build removes, when git does not report the move as a rename (a moved test method, or a file moved with large edits), which takes its kills out of the mutation run |

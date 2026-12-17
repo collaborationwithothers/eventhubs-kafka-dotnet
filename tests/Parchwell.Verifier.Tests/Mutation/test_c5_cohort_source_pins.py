@@ -32,9 +32,9 @@ NATIVE_INVENTORIES = {
     # C07_S (eae28865).
     '048383816e4e4f50116d492bd27f2e77c8b5837f7e5804286aebe796d20a7c20':
         'a07b52bdb1748b3e05ec9367021212ce4bd27a67a2098588f90aea99b3fb556b',
-    # Run 48975664109 (source 2ce50cbc): 1059 mutants, the same digest in the artifacts of three cohort shards.
+    # Run 49815758276 on Stryker 5.2.0 (source 2eaba6a8): 1,054 mutants, matching consumer-phase-evidence-p1..p3 cohorts.
     '40fc98fe27b0ed8487feff809a1779712e65f6c31a25e5a13161546b65a02019':
-        'bdae655f437a876889c254e1ffb23fac30bf1cd47971eb9820e0dc24fff94d0b',
+        'bcb22419476f72383f23a2ec7277e7de9353e47fda6845f186a90e555d8b099b',
 }
 
 

@@ -1402,6 +1402,26 @@ public sealed class VerifierResultCodecTests
         Assert.Equal(recording.Diagnostics.Single(), read.Diagnostics.Single());
     }
 
+    [Fact]
+    public void Given_BuildOptionalRootFields_When_Called_Then_ReturnsOrdinalSetOfAllOptionalAndCountFields()
+    {
+        HashSet<string> fields = VerifierResultCodec.BuildOptionalRootFields();
+        string[] expected =
+        [
+            "generator_version", "runtime_versions", "start_line", "end_line", "drain_time",
+            "drain_elapsed_at_stop", "drain_elapsed_at_stop_lower_bound", "broker_count",
+            "configuration_fidelity", "probe_observation", "a01_recorded_evidence",
+            "workload_observation", "b04_recorded_evidence", "batching_recorded_evidence",
+            "b10_intake", "classification_final", "b10_window_checks_complete",
+            "b10_producer_observations", "consumer", "duplicate_breakdown",
+            "ok", "loss", "phantom", "reported_failure", "duplicate", "reorder"
+        ];
+        Assert.Same(StringComparer.Ordinal, fields.Comparer);
+        Assert.Equal(expected.Length, fields.Count);
+        Assert.True(fields.SetEquals(expected));
+        Assert.DoesNotContain("GENERATOR_VERSION", fields);
+    }
+
     private static ParseResult<VerifierResult> ReadProjection(string projection,InputLimits? inputLimits=null)
     {
         string root = Encoding.UTF8.GetString(VerifierResultCodec.Write(Result(VerifierResultStatus.Invalid), OutputLimits));

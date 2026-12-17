@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Download and verify the pinned companion runs' C5 evidence artifacts (the companion and, when it exists, the second companion)."""
+"""Download and verify earlier-attempt coordinator C5 evidence archives on rerun recovery."""
 import argparse
-from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
 from http.client import HTTPException
@@ -64,7 +63,7 @@ class Transport:
             if remaining <= 0:
                 raise DownloadError('transport deadline exceeded')
             request = Request(API + path, headers={'Accept': 'application/vnd.github+json',
-                              'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'c5-companion-artifacts'})
+                              'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'c5-recovered-artifacts'})
             # urllib does not forward unredirected headers to the signed blob URL.
             request.add_unredirected_header('Authorization', 'Bearer ' + self.token)
             self.last_request = time.monotonic()
@@ -144,23 +143,14 @@ def read_response(response, deadline, limit=None):
     return b''.join(chunks)
 
 
-def catalog(transport, repository, identity, commit, shards, *, role='companion', origins=None):
-    """List the run's expected evidence archives.
-
-    Without origins (schema 1) every shard is expected at the run's attempt and any other archive of
-    that attempt is rejected. With origins (schema 2) each shard is expected at its own origin attempt,
-    and archives of the run that are not expected names are skipped.
-    """
+def catalog(transport, repository, identity, commit, shards, origins):
+    """List earlier-attempt coordinator evidence archives for the requested shards."""
     run_id, attempt = identity['id'], identity['attempt']
     run = json.loads(transport.request(f'/repos/{repository}/actions/runs/{run_id}/attempts/{attempt}', read_response))
-    created = c5_campaign.validate_run(run, role, repository, commit, run_id, attempt)
-    c5_campaign.require(created == c5_campaign.timestamp(identity['created_at']), 'companion creation time mismatch')
-    if origins is None:
-        prefix = f'c5-mutation-{run_id}-{attempt}-'
-        expected = {prefix + shard for shard in shards}
-    else:
-        prefix = f'c5-mutation-{run_id}-'
-        expected = {f'{prefix}{origins[shard]}-{shard}' for shard in shards}
+    created = c5_campaign.validate_run(run, 'coordinator', repository, commit, run_id, attempt)
+    c5_campaign.require(created == c5_campaign.timestamp(identity['created_at']), 'coordinator creation time mismatch')
+    prefix = f'c5-mutation-{run_id}-'
+    expected = {f'{prefix}{origins[shard]}-{shard}' for shard in shards}
     rows, total = [], None
     for page in range(1, 11):
         data = json.loads(transport.request(f'/repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100&page={page}', read_response))
@@ -180,7 +170,7 @@ def catalog(transport, repository, identity, commit, shards, *, role='companion'
     for artifact in rows:
         c5_campaign.require(isinstance(artifact, dict) and isinstance(artifact.get('name'), str), 'invalid artifact')
         name = artifact['name']
-        if not name.startswith(prefix) or (origins is not None and name not in expected):
+        if not name.startswith(prefix) or name not in expected:
             continue
         info = artifact.get('workflow_run')
         digest = artifact.get('digest')
@@ -189,26 +179,20 @@ def catalog(transport, repository, identity, commit, shards, *, role='companion'
                             and type(artifact.get('size_in_bytes')) is int and artifact['size_in_bytes'] > 0
                             and isinstance(digest, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', digest)
                             and isinstance(info, dict) and info.get('id') == run_id and info.get('head_sha') == commit,
-                            'invalid, duplicate, expired or foreign companion artifact')
+                            'invalid, duplicate, expired or foreign coordinator artifact')
         selected[name] = artifact
         ids.add(artifact['id'])
     return selected, expected - selected.keys()
 
 
 def recovered_catalog(transport, repository, manifest, commit, layout):
-    """Catalogue a schema 2 manifest: every companion and second companion shard at its origin attempt, and each
-    coordinator shard that an earlier attempt ran; the coordinator's own download step fetches its current attempt."""
-    artifacts, missing = {}, set()
-    for role in (*(r for r in ('companion', 'companion2') if r in layout), 'coordinator'):
-        identity = manifest['runs'][role]
-        origins = {shard: int(manifest['shards'][shard]['run_attempt']) for shard in layout[role]}
-        wanted = [shard for shard, origin in origins.items() if role != 'coordinator' or origin != identity['attempt']]
-        if not wanted:
-            continue
-        found, absent = catalog(transport, repository, identity, commit, wanted, role=role, origins=origins)
-        artifacts.update(found)
-        missing |= absent
-    return artifacts, missing
+    """List each coordinator shard archive that an earlier attempt produced."""
+    identity = manifest['runs']['coordinator']
+    origins = {shard: int(manifest['shards'][shard]['run_attempt']) for shard in layout['coordinator']}
+    wanted = [shard for shard, origin in origins.items() if origin != identity['attempt']]
+    if not wanted:
+        return {}, set()
+    return catalog(transport, repository, identity, commit, wanted, origins)
 
 
 def save_archive(response, deadline, path, expected_size):
@@ -274,19 +258,13 @@ def main():
     try:
         manifest = c5_runtime.strict_json(Path(args.manifest).read_bytes())
         layout = c5_campaign.matrices()
-        c5_campaign.validate_manifest(manifest, args.commit, layout['coordinator'], layout['companion'],
-                                      layout.get('companion2'))
+        c5_campaign.validate_manifest(manifest, args.commit, layout['coordinator'])
         c5_campaign.require(manifest['repository'] == args.repository, 'manifest repository mismatch')
+        if manifest['schema'] == 1:
+            print('No earlier-attempt coordinator artifacts needed.')
+            return 0
         transport = Transport(os.environ.get('GH_TOKEN'))
-        if manifest.get('schema') == 2:
-            artifacts, missing = recovered_catalog(transport, args.repository, manifest, args.commit, layout)
-        else:
-            artifacts, missing = {}, set()
-            for role in (r for r in ('companion', 'companion2') if r in layout):
-                found, absent = catalog(transport, args.repository, manifest['runs'][role], args.commit,
-                                        layout[role], role=role)
-                artifacts.update(found)
-                missing |= absent
+        artifacts, missing = recovered_catalog(transport, args.repository, manifest, args.commit, layout)
         for name, artifact in sorted(artifacts.items()):
             try:
                 download(transport, args.repository, name, artifact, Path(args.output_dir))
@@ -294,12 +272,12 @@ def main():
                 message = str(error) if isinstance(error, DownloadError) else 'artifact I/O error'
                 raise DownloadError(f'{name}: {message}') from None
         if missing:
-            raise DownloadError(f'missing companion artifacts: {", ".join(sorted(missing))}')
-        print(f'Verified {len(artifacts)} companion evidence archives.')
+            raise DownloadError(f'missing recovered coordinator artifacts: {", ".join(sorted(missing))}')
+        print(f'Verified {len(artifacts)} recovered coordinator evidence archives.')
         return 0
     except (DownloadError, OSError, ValueError, KeyError, TypeError) as error:
         # Avoid exposing transport exception details, including signed URLs and credentials.
-        print(f'Companion artifact download failed: {error if isinstance(error, (DownloadError, ValueError)) else "invalid input or I/O error"}', file=sys.stderr)
+        print(f'Recovered coordinator artifact download failed: {error if isinstance(error, (DownloadError, ValueError)) else "invalid input or I/O error"}', file=sys.stderr)
         return 1
 
 
