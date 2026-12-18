@@ -1,0 +1,169 @@
+name: C5 verifier mutation (scoped)
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Comma-separated target keys from c5_workflow.TARGETS to measure
+        required: true
+        type: string
+      baseline_run_id:
+        description: Passing full verifier-c5-mutation.yml run ID on an ancestor main commit
+        required: true
+        type: string
+      suite:
+        description: Test suite the campaign runs, fast or full
+        required: true
+        type: choice
+        options:
+          - fast
+          - full
+        default: fast
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Check out measured commit with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select scoped C5 shards and verify baseline
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          C5_TARGETS: ${{ inputs.targets }}
+          C5_BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+          C5_SUITE: ${{ inputs.suite }}
+          C5_MATRIX: ${{ runner.temp }}/c5-matrix.json
+          C5_BASELINE_FILE: ${{ runner.temp }}/c5-baseline/baseline-context.json
+        run: |
+          set -euo pipefail
+          python3 tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py select \
+            --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --suite "$C5_SUITE" \
+            --targets "$C5_TARGETS" --baseline-run-id "$C5_BASELINE_RUN_ID" \
+            --output-matrix "$C5_MATRIX" --output-baseline "$C5_BASELINE_FILE"
+          python3 -c 'import json, pathlib, sys; data = json.loads(pathlib.Path(sys.argv[1]).read_text()); print("matrix=" + json.dumps(data, separators=(",", ":")))' "$C5_MATRIX" >> "$GITHUB_OUTPUT"
+      - name: Retain scoped baseline context
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c5-scoped-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c5-baseline/baseline-context.json
+          if-no-files-found: error
+          retention-days: 90
+
+  mutation:
+    needs: select
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    env:
+      C5_OUTPUT: ${{ github.workspace }}/.artifacts/c5-mutation/${{ matrix.shard }}
+    steps:
+      - name: Check out measured commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up pinned .NET SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68
+        with:
+          global-json-file: global.json
+      - name: Restore pinned mutation tool
+        run: dotnet tool restore
+      - name: Measure one C5 target
+        env:
+          C5_SHARD: ${{ matrix.shard }}
+          C5_SUITE: ${{ inputs.suite }}
+        run: python3 tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py run-shard --shard "$C5_SHARD" --output-dir "$C5_OUTPUT" --suite "$C5_SUITE"
+      - name: Retain shard evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c5-mutation-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: |
+            ${{ env.C5_OUTPUT }}
+            !${{ env.C5_OUTPUT }}/stryker/logs/**
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain shard Stryker logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c5-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ env.C5_OUTPUT }}/stryker/logs
+          if-no-files-found: ignore
+          retention-days: 90
+
+  aggregate:
+    needs: [select, mutation]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out measured commit with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download scoped baseline context
+        if: always()
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: c5-scoped-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c5-baseline
+          merge-multiple: false
+      - name: Download scoped shard evidence
+        if: always()
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: c5-mutation-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/c5-input
+          merge-multiple: false
+      - name: Combine scoped and carried-forward C5 populations
+        if: always()
+        id: aggregate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          C5_TARGETS: ${{ inputs.targets }}
+          C5_BASELINE_RUN_ID: ${{ inputs.baseline_run_id }}
+          C5_BASELINE_DIR: ${{ runner.temp }}/c5-baseline
+          C5_INPUT: ${{ runner.temp }}/c5-input
+          C5_COMMIT: ${{ github.sha }}
+          C5_RUN_ID: ${{ github.run_id }}
+          C5_RUN_ATTEMPT: ${{ github.run_attempt }}
+          C5_SUMMARY: ${{ runner.temp }}/c5-summary
+          C5_SUITE: ${{ inputs.suite }}
+        run: >-
+          python3 tests/Parchwell.Verifier.Tests/Mutation/c5_scoped.py aggregate
+          --repository "$GITHUB_REPOSITORY" --commit "$C5_COMMIT"
+          --run-id "$C5_RUN_ID" --run-attempt "$C5_RUN_ATTEMPT"
+          --suite "$C5_SUITE" --targets "$C5_TARGETS" --baseline-run-id "$C5_BASELINE_RUN_ID"
+          --input-dir "$C5_INPUT" --baseline-dir "$C5_BASELINE_DIR" --output-dir "$C5_SUMMARY"
+      - name: Retain scoped aggregate evidence
+        if: always() && steps.aggregate.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c5-scoped-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c5-summary
+          if-no-files-found: error
+          retention-days: 90
