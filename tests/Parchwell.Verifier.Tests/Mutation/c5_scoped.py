@@ -29,6 +29,7 @@ DIRECTORY_BUILD_PROPS_PATH = 'Directory.Build.props'
 DIRECTORY_PACKAGES_PROPS_PATH = 'Directory.Packages.props'
 VERIFIER_PROJECT_PATH = 'src/Parchwell.Verifier/Parchwell.Verifier.csproj'
 TEST_PROJECT_PATH = 'tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj'
+XUNIT_RUNNER_CONFIG_PATH = 'tests/Parchwell.Verifier.Tests/xunit.runner.json'
 PROJECTION_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py'
 CAMPAIGN_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py'
 FAST_EXCLUDED_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/c5-fast-suite-excluded.json'
@@ -43,6 +44,7 @@ EXACT_GUARD_PATHS = (
     (DIRECTORY_PACKAGES_PROPS_PATH, 'Directory.Packages.props changed; full run required'),
     (VERIFIER_PROJECT_PATH, 'verifier project changed; full run required'),
     (TEST_PROJECT_PATH, 'test project changed; full run required'),
+    (XUNIT_RUNNER_CONFIG_PATH, 'xunit.runner.json changed; full run required'),
     (PROJECTION_PATH, 'projection helper changed; full run required'),
     (CAMPAIGN_PATH, 'campaign validator changed; full run required'),
     (FAST_EXCLUDED_PATH, 'fast-suite exclusion list changed; full run required'),
@@ -353,13 +355,19 @@ def verify_scoped_guards(baseline_commit: str, commit: str, selected_targets: li
                          baseline_targets: dict[str, dict], repo_root: Path = ROOT) -> None:
     """Enforce fail-closed guards ensuring untouched targets cannot silently lose mutation coverage."""
     c5_campaign.require(_is_ancestor(repo_root, baseline_commit, commit), 'baseline commit is not an ancestor')
+    base_tree = _git_tree_paths(repo_root, baseline_commit)
+    head_tree = _git_tree_paths(repo_root, commit)
     for path, reason in EXACT_GUARD_PATHS:
-        c5_campaign.require(
-            _git_blob(repo_root, baseline_commit, path) == _git_blob(repo_root, commit, path),
-            reason,
-        )
-    base_build = {p for p in _git_tree_paths(repo_root, baseline_commit) if _is_guarded_build_file(p)}
-    head_build = {p for p in _git_tree_paths(repo_root, commit) if _is_guarded_build_file(p)}
+        in_base = path in base_tree
+        in_head = path in head_tree
+        c5_campaign.require(in_base == in_head, reason)
+        if in_base:
+            c5_campaign.require(
+                _git_blob(repo_root, baseline_commit, path) == _git_blob(repo_root, commit, path),
+                reason,
+            )
+    base_build = {p for p in base_tree if _is_guarded_build_file(p)}
+    head_build = {p for p in head_tree if _is_guarded_build_file(p)}
     c5_campaign.require(base_build == head_build, 'build, project, or lockfile added or removed; full run required')
     for path in sorted(base_build):
         c5_campaign.require(

@@ -744,6 +744,14 @@ def project_closure(ref, names):
                 include = element.attrib['Include']
                 if project == TEST_PROJECT and include == '../fixtures/verifier-v1/**/*':
                     extra.update(p for p in names if p.startswith('tests/fixtures/verifier-v1/'))
+                elif (project == TEST_PROJECT and element.tag == 'None' and include == 'xunit.runner.json'
+                      and set(element.attrib) == {'Include', 'CopyToOutputDirectory'}
+                      and element.get('CopyToOutputDirectory') == 'PreserveNewest'
+                      and parents[element].attrib == {'Condition': "'$(ParchwellVerifierMutationOnly)' == 'true'"}):
+                    candidate = 'tests/Parchwell.Verifier.Tests/xunit.runner.json'
+                    if candidate not in names:
+                        raise ValueError('missing content')
+                    extra.add(candidate)
                 elif include.startswith('../../scenarios/') and not any(c in include for c in '*$?'):
                     candidate = str((Path(str(directory)) / include).resolve().relative_to(REPO))
                     if candidate not in names:
