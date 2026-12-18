@@ -375,6 +375,7 @@ class BaselineAndGuardTests(TempGitRepoMixin, unittest.TestCase):
             ('packages props', c5_scoped.DIRECTORY_PACKAGES_PROPS_PATH, b'<Project />', 'Directory.Packages.props changed'),
             ('verifier csproj', c5_scoped.VERIFIER_PROJECT_PATH, b'<Project />', 'verifier project changed'),
             ('test csproj', c5_scoped.TEST_PROJECT_PATH, b'<Project />', 'test project changed'),
+            ('xunit runner config', c5_scoped.XUNIT_RUNNER_CONFIG_PATH, b'{}\n', 'xunit.runner.json changed'),
             ('projection', c5_scoped.PROJECTION_PATH, b'# edited\n', 'projection helper changed'),
             ('campaign', c5_scoped.CAMPAIGN_PATH, b'# edited\n', 'campaign validator changed'),
             ('fast excluded', c5_scoped.FAST_EXCLUDED_PATH, b'[]\n', 'fast-suite exclusion list changed'),
@@ -427,6 +428,38 @@ class BaselineAndGuardTests(TempGitRepoMixin, unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "new target 'synthetic-target' must be included"):
                 c5_scoped.verify_scoped_guards(base_sha, head_sha, ['phase'], base_targets, repo_root=root)
             c5_scoped.verify_scoped_guards(base_sha, head_sha, ['synthetic-target'], base_targets, repo_root=root)
+
+    def test_missing_guarded_file_at_baseline_fails_closed_with_reason(self):
+        root = self.init_repo()
+        initial_sha = self.git_rev(root)
+        config_path = root / c5_scoped.XUNIT_RUNNER_CONFIG_PATH
+        original_bytes = config_path.read_bytes()
+        base_targets = _baseline_summary_dict(100, 1, initial_sha)['targets']
+
+        with self.subTest('present at baseline, missing at head'):
+            subprocess.run(['git', 'checkout', '-f', initial_sha], cwd=root, check=True, stdout=subprocess.DEVNULL)
+            config_path.unlink()
+            head_sha = self.git_commit_all(root, 'remove xunit.runner.json')
+            with self.assertRaisesRegex(ValueError, '^xunit\\.runner\\.json changed; full run required$'):
+                c5_scoped.verify_scoped_guards(initial_sha, head_sha, ['phase'], base_targets, repo_root=root)
+
+        subprocess.run(['git', 'checkout', '-f', initial_sha], cwd=root, check=True, stdout=subprocess.DEVNULL)
+        config_path.unlink()
+        missing_base_sha = self.git_commit_all(root, 'baseline without xunit.runner.json')
+        missing_base_targets = _baseline_summary_dict(100, 1, missing_base_sha)['targets']
+
+        with self.subTest('missing at baseline, present at head'):
+            config_path.write_bytes(original_bytes)
+            head_sha = self.git_commit_all(root, 'add xunit.runner.json')
+            with self.assertRaisesRegex(ValueError, '^xunit\\.runner\\.json changed; full run required$'):
+                c5_scoped.verify_scoped_guards(missing_base_sha, head_sha, ['phase'], missing_base_targets, repo_root=root)
+
+        with self.subTest('absent at both baseline and head'):
+            subprocess.run(['git', 'checkout', '-f', missing_base_sha], cwd=root, check=True, stdout=subprocess.DEVNULL)
+            phase_file = root / 'src/Parchwell.Verifier/Judge/PhaseJudge.cs'
+            phase_file.write_bytes(b'namespace P { public class C { public int M() => 2; } }\n')
+            head_sha = self.git_commit_all(root, 'update selected target without xunit.runner.json')
+            c5_scoped.verify_scoped_guards(missing_base_sha, head_sha, ['phase'], missing_base_targets, repo_root=root)
 
 
 class ScopedAggregationTests(TempGitRepoMixin, unittest.TestCase):

@@ -2417,6 +2417,55 @@ class FullSuiteQualificationTests(unittest.TestCase):
         self.assertIn(folder + 'MutationExcluded/X.cs', shared)
         self.assertNotIn(folder + 'Y.cs', shared)
 
+    def test_xunit_runner_config_is_accepted_and_tracked_as_shared_input(self):
+        config_path = 'tests/Parchwell.Verifier.Tests/xunit.runner.json'
+        names = runtime.files('HEAD')
+        self.assertIn(config_path, names)
+        _, extra = runtime.project_closure('HEAD', names)
+        self.assertIn(config_path, extra)
+        shared, _ = runtime.input_maps('HEAD')
+        self.assertIn(config_path, shared)
+
+    def test_xunit_runner_config_invalid_variants_are_rejected(self):
+        config_path = 'tests/Parchwell.Verifier.Tests/xunit.runner.json'
+        line = b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n'
+        names = runtime.files('HEAD')
+        self.assertIn(line, runtime.blob('HEAD', runtime.TEST_PROJECT))
+        with self.subTest('missing file from names'), self.assertRaisesRegex(ValueError, '^missing content$'):
+            runtime.project_closure('HEAD', names - {config_path})
+        cases = {
+            'Content tag': (
+                b'<None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />',
+                b'<Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />',
+            ),
+            'wrong Include': (
+                b'Include="xunit.runner.json"',
+                b'Include="other.runner.json"',
+            ),
+            'wrong CopyToOutputDirectory': (
+                b'CopyToOutputDirectory="PreserveNewest"',
+                b'CopyToOutputDirectory="Always"',
+            ),
+            'extra Link attribute': (
+                b'CopyToOutputDirectory="PreserveNewest" />',
+                b'CopyToOutputDirectory="PreserveNewest" Link="xunit.runner.json" />',
+            ),
+            'wrong parent condition': (
+                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+                b'  </ItemGroup>\n  <ItemGroup Condition="\'$(ParchwellVerifierMutationOnly)\' == \'false\'">\n'
+                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+            ),
+            'unconditioned ItemGroup': (
+                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+                b'  </ItemGroup>\n  <ItemGroup>\n'
+                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+            ),
+        }
+        for label, (old, new) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(ValueError, '^unsupported content inclusion$'):
+                self.assertIn(old, runtime.blob('HEAD', runtime.TEST_PROJECT))
+                self.closure_with(lambda data: data.replace(old, new, 1))
+
     def test_pinned_full_suite_pairs_are_accepted(self):
         head = runtime.ADDITIVE_TARGET_BRIDGES[0][0]
         self.enterContext(runner_at(head))
