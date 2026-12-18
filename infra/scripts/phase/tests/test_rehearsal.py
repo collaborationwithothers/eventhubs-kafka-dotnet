@@ -91,8 +91,6 @@ STUB = textwrap.dedent('''
             (prefix / "fenced-receipt.json").write_text("{}\\n")
         if behaviour in ("sleep", "term", "ignoreterm"):
             time.sleep(60)
-        if behaviour == "brief":  # a K02 smoke member: runs long enough to be read as Running, then ends by itself with exit 0
-            time.sleep(3)
         sys.exit(1 if behaviour == "fail" else 0)
     if worker == "verifier" and os.environ["Verifier__Mode"] == "consumer-verify":
         phase = os.environ["Verifier__Phase"]
@@ -108,13 +106,15 @@ COUNTED = {'code': 0, 'root': 'complete_valid', 'consumer': 'complete_valid', 'r
 UNCOUNTED = {'code': 1, 'root': 'complete_valid', 'consumer': 'incomplete', 'reasons': ['consumer_commit_frontier_short']}
 
 
-def job_text(name, deadline, container, image, args, env, grace=None):
+def job_text(name, deadline, container, image, args, env, grace=None, resources=None):
     lines = ['apiVersion: batch/v1', 'kind: Job', 'metadata:', f'  name: "{name}"', 'spec:', f'  activeDeadlineSeconds: {deadline}', '  template:',
              '    spec:']
     if grace is not None:
         lines.append(f'      terminationGracePeriodSeconds: {grace}')
     lines += ['      containers:', f'        - name: "{container}"', f'          image: "{image}"', f'          args: {json.dumps(args)}',
               '          env:']
+    if resources is not None:
+        lines.insert(-1, f'          resources: {json.dumps(resources)}')
     for key, value in env:
         if isinstance(value, dict):
             lines += [f'            - name: {key}', f'              valueFrom: {json.dumps(value)}']
@@ -338,97 +338,134 @@ class RehearsalTests(unittest.TestCase):
         self.assertIn('C14', rehearsal.SUPPORTED)
         self.assertIn('C14', phase.SCENARIOS)
 
-    # -- K02 rehearses the CPU smoke (plan k02-cpu-smoke, 3B.6, tests S9) ----------------------------------------------------
+    # -- K02 rehearses the scenario (plan k02-run 3E.2, tests H1 and H3) ----------------------------------------------------
+    # The tests of the K02 smoke rehearsal that this replaces (plan k02-run 5, fixture rule): the four S9 tests and the real-module test are
+    # replaced by the tests below, the fake smoke's codes and evidence file having no counterpart on the scenario path (the verdict of the
+    # verify Job counts a configuration, as for C14); the unsupported-command purpose is kept for K02 repeats.
 
-    def k02_runner(self, run_code, collect_code, trials, write=True):
-        """A runner for K02 whose smoke is a fake: run and collect return the given codes, and collect writes an evidence file of `trials`."""
-        runner = self.script(members={'C0': {'subject': 'exit0', 'witness': 'exit0'}})
+    def k02_runner(self, verdict_c1=COUNTED, subject_c1='exit0'):
+        """A runner for K02 with stand-in hosts that end by themselves, and a scripted verdict per configuration."""
         os.environ['PARCHWELL_SCENARIO'] = 'K02'
+        members = {'C0': {'subject': 'exit0', 'witness': 'exit0'}, 'C1': {'subject': subject_c1, 'witness': 'exit0'}}
+        return self.script(c1=verdict_c1, members=members)
 
-        class FakeSmoke:
-            def __init__(self, instance):
-                self.p = instance
-
-            def run(self):
-                return run_code
-
-            def collect(self):
-                if write:
-                    directory = self.p.artifacts / 'k02-cpu-smoke'
-                    directory.mkdir(exist_ok=True)
-                    (directory / 'k02-cpu-smoke.json').write_text(json.dumps({'trials': trials}))
-                return collect_code
-
-        runner.smoke = FakeSmoke
-        return runner
-
-    def test_s9_k02_rehearses_the_cpu_smoke_as_one_configuration_named_c0(self):
-        runner = self.k02_runner(0, 0, [{'outcome': 'observed', 'reason': None}] * 4)
-        code, report, _ = self.rehearse(runner)
-        self.assertEqual((0, 'pass', 'K02'), (code, report['result'], report['scenario']))
-        self.assertEqual([{'configuration': 'C0', 'outcome': 'counted', 'verify_wait': None, 'root_status': None, 'consumer_status': None,
-                           'reasons': ['observed'] * 4}], report['configurations'])
-        self.assertIsNone(report['failure'])
-        state = json.loads((self.output / 'C0' / 'private' / 'phase.json').read_text())
-        self.assertEqual(('K02', 'C0', 'C0'), (state['scenario'], state['phase'], state['configuration']))
+    def test_h1_k02_rehearses_c0_and_c1_through_the_repeat_code_and_the_verifier(self):
+        runner = self.k02_runner()
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual((0, 'pass', 'K02', None), (code, report['result'], report['scenario'], report['failure']), stderr)
+        self.assertEqual([('C0', 'counted'), ('C1', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([('complete_valid', 'complete_valid')] * 2, [(item['root_status'], item['consumer_status']) for item in report['configurations']])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
+        starts = [json.loads(line) for line in (self.root / 'stub.log').read_text().splitlines()]
+        self.assertEqual(2 + 2, sum(1 for item in starts if item['args'] == ['--consumer-processing']))  # a subject and a witness per configuration
         self.assertEqual('K02', os.environ['PARCHWELL_SCENARIO'])
 
-    def test_s9_k02_with_a_failed_run_is_not_counted_and_names_the_reasons(self):
-        trials = [{'outcome': 'observed', 'reason': None}, {'outcome': 'not_attempted', 'reason': 'run_budget_exhausted'}]
-        code, report, _ = self.rehearse(self.k02_runner(1, 0, trials))
+    def test_h1_no_smoke_path_remains(self):
+        runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
+        self.assertEqual(['C0', 'C1'], runner.phases('K02'))
+        self.assertIn('K02', rehearsal.SUPPORTED)
+        for name in ('SMOKE_SCENARIO', 'SMOKE_EVIDENCE', 'smoke_module'):
+            self.assertFalse(hasattr(rehearsal, name), name)
+        for name in ('smoke', 'smoke_reasons', 'rehearse_smoke'):
+            self.assertFalse(hasattr(runner, name), name)
+
+    def test_h1_k02_with_an_invalid_verdict_is_not_counted(self):
+        invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}
+        code, report, _ = self.rehearse(self.k02_runner(verdict_c1=invalid, subject_c1='fail'))
         self.assertEqual((1, 'fail'), (code, report['result']))
-        entry = report['configurations'][0]
-        self.assertEqual(('not_counted', ['observed', 'not_attempted:run_budget_exhausted']), (entry['outcome'], entry['reasons']))
+        self.assertEqual(['counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
+        self.assertEqual(['consumer_record_invalid'], report['configurations'][1]['reasons'])
 
-    def test_k02_with_a_failed_collect_is_not_counted_and_a_missing_evidence_file_has_null_reasons(self):
-        code, report, _ = self.rehearse(self.k02_runner(0, 1, [], write=False))
-        self.assertEqual((1, 'fail'), (code, report['result']))
-        self.assertEqual(('not_counted', None), (report['configurations'][0]['outcome'], report['configurations'][0]['reasons']))
+    def test_k02_commands_are_all_emulated_forms(self):
+        """No command of one C0 repeat and one C1 repeat returns the unsupported exit code, and none is recorded as unsupported (the purpose of the removed real-module test)."""
+        runner = self.k02_runner()
+        codes = []
 
-    def test_k02_names_an_unsupported_command_and_aborts_the_smoke(self):
-        runner = self.k02_runner(0, 0, [])
+        class Recording(runner.emulator_class):
+            def dispatch(self, argv, seconds):
+                result = super().dispatch(argv, seconds)
+                codes.append((argv, result[0]))
+                return result
 
-        class Issuing:
-            def __init__(self, instance):
-                self.p = instance
+        runner.emulator_class = Recording
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual((0, None), (code, report['failure']), report)
+        self.assertTrue(codes)
+        self.assertEqual([], [argv for argv, exit_code in codes if exit_code == rehearsal.UNSUPPORTED_EXIT])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
 
-            def run(self):
-                self.p.run(['frobnicate'], 1)
-                self.p.run(['frobnicate'], 1)  # the second command after an unsupported one raises Aborted
-                return 0
+    def test_k02_names_an_unsupported_command_and_the_repeat_is_not_run_to_the_verdict(self):
+        runner = self.k02_runner()
 
-            def collect(self):
-                return 0
+        class IssuesUnsupported(runner.emulator_class):
+            first = True
 
-        runner.smoke = Issuing
+            def run(self, args, seconds, output=None, maximum=4 * 1024 * 1024):
+                if IssuesUnsupported.first:
+                    IssuesUnsupported.first = False
+                    super().run(['frobnicate'], 1)  # the next command after an unsupported one raises Aborted and unwinds the repeat
+                return super().run(args, seconds, output, maximum)
+
+        runner.emulator_class = IssuesUnsupported
         code, report, stderr = self.rehearse(runner)
         self.assertEqual((1, 'fail', 'rehearsal_command_unsupported'), (code, report['result'], report['failure']))
-        self.assertEqual('not_counted', report['configurations'][0]['outcome'])
+        self.assertEqual('not_run', report['configurations'][0]['outcome'])
         self.assertIn('rehearsal_command_unsupported: frobnicate', stderr)
 
-    def test_k02_phases_and_the_scenario_lists(self):
-        runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
-        self.assertEqual(['C0'], runner.phases('K02'))
-        self.assertEqual(['C0', 'C1'], runner.phases('C14'))  # K02 keeps rehearsing the smoke as phase C0 only until k02-rehearsal (plan k02-run 3C.6)
-        self.assertIn('K02', rehearsal.SUPPORTED)
-        self.assertEqual(rehearsal.SMOKE_SCENARIO, 'K02')
+    # -- the cgroup files of a K02 member (plan k02-run 3E.2, test H3) -------------------------------------------------------
 
-    def test_the_real_k02_smoke_module_issues_only_commands_the_emulator_handles(self):
-        """The real module, against the real emulator with scripted hosts that end by themselves, for the four trials."""
-        runner = self.script(members={'C0': {'subject': 'brief', 'witness': 'brief'}})
-        os.environ['PARCHWELL_SCENARIO'] = 'K02'
-        code, report, _ = self.rehearse(runner)
-        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
-        self.assertIsNone(report['failure'])
-        entry = report['configurations'][0]
-        self.assertEqual(('C0', 'counted', ['observed'] * 4), (entry['configuration'], entry['outcome'], entry['reasons']))
-        evidence = json.loads((self.output / 'C0' / 'artifacts' / 'k02-cpu-smoke' / 'k02-cpu-smoke.json').read_text())
-        self.assertEqual([1500, 400, 200, 100], [trial['subject_cpu_limit_millicores'] for trial in evidence['trials']])
-        # The emulator writes no pods.json, so the pod status and the load generator's times are null in a rehearsal (plan 3B.6).
-        member = evidence['trials'][0]['members']['subject']
-        self.assertEqual((None, None, None), (member['container'], member['pod_phase'], member['pod_reason']))
-        self.assertEqual({'outcome': 'complete', 'started_at': None, 'finished_at': None}, evidence['trials'][0]['loadgen'])
-        self.assertEqual(0, code)
+    def started_environment(self, directory, scenario, resources, args=('--consumer-processing',)):
+        """Applies one Job of `scenario` with the given container resources and returns the environment its host process received."""
+        dump = Path(directory) / 'environment.json'
+        script = f'import json, os; open({str(dump)!r}, "w").write(json.dumps(dict(os.environ)))'
+        emulator = self.emulator(directory, [sys.executable, '-c', script])
+        path = Path(directory) / 'j-cgroup.yaml'
+        path.write_text(job_text('j-cgroup', 60, 'enrichment-consumer', 'rehearsal.invalid/parchwell/enrichment@' + DIGEST, list(args), [],
+                                 resources=resources))
+        with patch.dict(os.environ, {'PARCHWELL_SCENARIO': scenario}):
+            try:
+                self.assertEqual(0, emulator.apply(path))
+                emulator.processes['j-cgroup'].process.wait(timeout=30)
+            finally:
+                emulator.stop_all()
+        return json.loads(dump.read_text())
+
+    def test_h3_the_runner_writes_cgroup_files_from_the_rendered_limits(self):
+        for limit, quota, subject in (('200m', '20000 100000', True), ('1500m', '150000 100000', False)):
+            with self.subTest(limit=limit), tempfile.TemporaryDirectory() as directory:
+                environment = self.started_environment(directory, 'K02', {'limits': {'cpu': limit, 'memory': '4Gi'}, 'requests': {'cpu': '100m'}})
+                cgroup = Path(environment[rehearsal.CGROUP_VARIABLE])
+                self.assertEqual(Path(directory) / 'private' / 'cgroup', cgroup.parent)
+                self.assertEqual('', (cgroup / 'cgroup.controllers').read_text())
+                self.assertEqual(quota + '\n', (cgroup / 'cpu.max').read_text())
+                self.assertEqual('4294967296\n', (cgroup / 'memory.max').read_text())
+                self.assertEqual('usage_usec 0\nnr_periods 0\nnr_throttled 0\nthrottled_usec 0\n', (cgroup / 'cpu.stat').read_text())
+
+    def test_h3_no_directory_for_a_container_without_a_readable_limit(self):
+        for resources in (None, {'requests': {'cpu': '100m'}}, {'limits': {'memory': '4Gi'}}, {'limits': {'cpu': 'x', 'memory': '4Gi'}},
+                          {'limits': {'cpu': '200m', 'memory': 'x'}}):
+            with self.subTest(resources=resources), tempfile.TemporaryDirectory() as directory:
+                environment = self.started_environment(directory, 'K02', resources)
+                self.assertNotIn(rehearsal.CGROUP_VARIABLE, environment)
+                self.assertFalse((Path(directory) / 'private' / 'cgroup').exists())
+
+    def test_h3_another_scenario_gets_no_cgroup_variable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = self.started_environment(directory, 'C14', {'limits': {'cpu': '200m', 'memory': '4Gi'}})
+            self.assertNotIn(rehearsal.CGROUP_VARIABLE, environment)
+
+    def test_h3_a_container_that_is_not_a_member_gets_no_cgroup_variable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            environment = self.started_environment(directory, 'K02', {'limits': {'cpu': '500m', 'memory': '512Mi'}}, args=('--consumer-storage-check',))
+            self.assertNotIn(rehearsal.CGROUP_VARIABLE, environment)
+
+    def test_h3_the_variable_name_is_the_one_the_rehearsal_host_reads(self):
+        host = (REPO / 'tests/Parchwell.Enrichment.Tests/Rehearsal/EnrichmentRehearsalHost.cs').read_text(encoding='utf-8')
+        self.assertIn(f'CgroupVariable = "{rehearsal.CGROUP_VARIABLE}";', host)
+
+    def test_h3_quantities(self):
+        self.assertEqual([200, 1500, 2000, 500, None, None], [rehearsal.Emulator.cpu_millicores(v) for v in ('200m', '1500m', '2', '0.5', '0m', 'x')])
+        self.assertEqual([4294967296, 536870912, 1048576, None], [rehearsal.Emulator.memory_bytes(v) for v in ('4Gi', '512Mi', '1048576', '4G')])
 
     def test_rehearse_fails_when_one_configuration_not_counted(self):
         runner = self.script(c1=UNCOUNTED)
@@ -1099,7 +1136,6 @@ class RehearsalTests(unittest.TestCase):
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
         runner.report = {'source_commit': 'a' * 40}
         for scenario in rehearsal.SUPPORTED:
-            smoke = scenario == rehearsal.SMOKE_SCENARIO  # K02 renders the Jobs of the CPU smoke only (plan k02-cpu-smoke 3B.2)
             for configuration in runner.phases(scenario):
                 with self.subTest(scenario=scenario, configuration=configuration), tempfile.TemporaryDirectory() as directory:
                     base = Path(directory)
@@ -1111,7 +1147,7 @@ class RehearsalTests(unittest.TestCase):
                         instance = phase.Phase()
                         emulator = rehearsal.Emulator(REPO, base, 'Release', '127.0.0.1:1', base / 'ca.pem')
                         instance.run = emulator.run
-                        for mode in (SMOKE_MODES if smoke else modes):
+                        for mode in modes:
                             if mode == 'consumer-overlap' and configuration not in OVERLAP_CONFIGURATIONS.get(scenario, ()):
                                 continue  # only C07 and C14 phase C1 render an overlap Job
                             if mode == 'consumer-zombie' and (scenario, configuration) != ('C14', 'C0'):
@@ -1134,7 +1170,6 @@ class RehearsalTests(unittest.TestCase):
 
 
 STOP_SCENARIOS = ('C18', 'C06', 'C02', 'C07')
-SMOKE_MODES = ('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')  # the Jobs of the K02 CPU smoke (plan 3B.3)
 OVERLAP_CONFIGURATIONS = {'C07': ('C0', 'C1'), 'C14': ('C1',)}  # the configurations that render an overlap Job and give the verify Job its overlap values
 
 

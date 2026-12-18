@@ -1,6 +1,10 @@
 using System.Text.Json;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Parchwell.Enrichment.ConsumerProcessing;
 using Xunit;
 
 namespace Parchwell.Enrichment.Tests.Rehearsal;
@@ -31,6 +35,69 @@ public sealed class EnrichmentRehearsalHostTests : IDisposable
         bool ended = await host.WaitForExitAsync(TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
         Assert.True(ended, host.StandardOutput + host.StandardError);
         Assert.Equal(code, host.ExitCode);
+    }
+
+    // Plan k02-run R5-2. The runner writes a cgroup directory for a K02 member, and the member must read its limits there, not from the host's own cgroup.
+    [Fact]
+    public void Given_CgroupDirectory_When_Registered_Then_MemberReadsLimitsThere()
+    {
+        string directory = Path.Combine(storeRoot, "cgroup");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "cgroup.controllers"), "");
+        File.WriteAllText(Path.Combine(directory, "cpu.max"), "20000 100000\n");
+        File.WriteAllText(Path.Combine(directory, "memory.max"), "4294967296\n");
+        var services = new ServiceCollection();
+        EnrichmentRehearsalHost.RegisterCgroupReader(services, directory);
+        // The production registration of Program.cs uses TryAdd and comes after, so it must not replace this one.
+        services.TryAddSingleton<ICgroupReader>(_ => new CgroupReader(CgroupReader.DefaultRoot));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        CgroupLimits limits = provider.GetRequiredService<ICgroupReader>().ReadLimits();
+        Assert.True(limits.CgroupV2);
+        Assert.Equal("20000 100000", limits.CpuMax);
+        Assert.Equal("4294967296", limits.MemoryMax);
+    }
+
+    // The host's own configuration step must make the registration, or a hosted K02 rehearsal would fail limits fidelity and no unit test would show it.
+    [Fact]
+    public void Given_CgroupRoot_When_HostConfigured_Then_ReaderResolvesFromIt()
+    {
+        string directory = Path.Combine(storeRoot, "cgroup-configured");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "cpu.max"), "150000 100000\n");
+        HostApplicationBuilder builder = Host.CreateApplicationBuilder();
+        EnrichmentRehearsalHost.Configure(builder, new RehearsalFileStore(storeRoot), "token", directory);
+        builder.Services.TryAddSingleton<ICgroupReader>(_ => new CgroupReader(CgroupReader.DefaultRoot));
+        using ServiceProvider provider = builder.Services.BuildServiceProvider();
+        Assert.Equal("150000 100000", provider.GetRequiredService<ICgroupReader>().ReadLimits().CpuMax);
+    }
+
+    // The variable the runner sets and the one the host reads are spelled in two languages; an empty value counts as unset.
+    [Fact]
+    public void Given_CgroupVariable_When_Read_Then_NullWhenUnsetOrEmpty()
+    {
+        Assert.Equal("PARCHWELL_REHEARSAL_CGROUP", EnrichmentRehearsalHost.CgroupVariable);
+        string? before = Environment.GetEnvironmentVariable(EnrichmentRehearsalHost.CgroupVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(EnrichmentRehearsalHost.CgroupVariable, "/some/dir");
+            Assert.Equal("/some/dir", EnrichmentRehearsalHost.CgroupRoot());
+            Environment.SetEnvironmentVariable(EnrichmentRehearsalHost.CgroupVariable, "");
+            Assert.Null(EnrichmentRehearsalHost.CgroupRoot());
+            Environment.SetEnvironmentVariable(EnrichmentRehearsalHost.CgroupVariable, null);
+            Assert.Null(EnrichmentRehearsalHost.CgroupRoot());
+        }
+        finally { Environment.SetEnvironmentVariable(EnrichmentRehearsalHost.CgroupVariable, before); }
+    }
+
+    // Without the variable the host registers nothing, so the production reader keeps its root.
+    [Fact]
+    public void Given_NoCgroupDirectory_When_Registered_Then_ProductionRootKept()
+    {
+        var services = new ServiceCollection();
+        EnrichmentRehearsalHost.RegisterCgroupReader(services, null);
+        Assert.Empty(services);
+        services.TryAddSingleton<ICgroupReader>(_ => new CgroupReader(CgroupReader.DefaultRoot));
+        Assert.Single(services);
     }
 
     // The storage check proves a fresh role assignment works by writing and deleting one probe blob (ConsumerStorageCheck.cs). Over the file
