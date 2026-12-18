@@ -351,7 +351,7 @@
     "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb",
     "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22",
     "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
-    "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "054ad45b2958fbfda97735a4107b3923a1cafeaa6eed61bd5537744b2a3ea4af",
+    "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77",
     "tests/Parchwell.Verifier.Tests/Phase/B10IntakeWireTests.cs": "7c4e96508b3d2ad28ca613e8bb33570b41d50082a95855cb7e57fc240743a315",
     "tests/Parchwell.Verifier.Tests/Phase/B10RegistrationTests.cs": "9027fe0c884e57baf8f46b88427af682621deebf71f34ecc76b34d0f762e6553",
     "tests/Parchwell.Verifier.Tests/Phase/B10ScientificThreeJobReceiptCodecTests.cs": "d5126ebcb07ccde23365fd8a701cec5567eeeba54b0e5d5aea5500f00bfbcb87",
@@ -409,6 +409,7 @@
     "tests/Parchwell.Verifier.Tests/Window/TokenPumpTests.cs": "44b672baffc7ee86dd2eefd45d515d3489301fe1e2dd659bf80555a9b5080b2f",
     "tests/Parchwell.Verifier.Tests/Window/WindowConsumerTests.cs": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab",
     "tests/Parchwell.Verifier.Tests/packages.lock.json": "6b08c8d420de3207678ae7338e89831ee55696be7e963c80b76c4e1a538fc335",
+    "tests/Parchwell.Verifier.Tests/xunit.runner.json": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8",
     "tests/fixtures/ProbeV2MockCluster.cs": "9acd4b0f66c3e4fd51f1c8ec4f79c1f5d644fff61512d6f9caadddb975d62c2d",
     "tests/fixtures/verifier-v1/README.md": "583e9275404bc839a0a27cfaa4545fd1f6db2a3dd68804d10904391e94f43b80",
     "tests/fixtures/verifier-v1/captured-run/capabilities.json": "38d8a1044a1d5e8042799e138d899f23bea011a8b9e1c37fea69364af1b3319a",
@@ -2729,7 +2730,20 @@
   "timing_inputs": {
     "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912": {
       "assessments": {
-        "shared_inputs": {},
+        "shared_inputs": {
+          "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
+            "basis": [
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+            ],
+            "current_sha256": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77"
+          },
+          "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
+            "basis": [
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+            ],
+            "current_sha256": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8"
+          }
+        },
         "target_sources": {}
       },
       "shared_inputs": {
@@ -3338,6 +3352,18 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
             ],
             "current_sha256": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22"
+          },
+          "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
+            "basis": [
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+            ],
+            "current_sha256": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77"
+          },
+          "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
+            "basis": [
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+            ],
+            "current_sha256": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8"
           }
         },
         "target_sources": {
@@ -3971,6 +3997,18 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
             ],
             "current_sha256": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22"
+          },
+          "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
+            "basis": [
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+            ],
+            "current_sha256": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77"
+          },
+          "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
+            "basis": [
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+            ],
+            "current_sha256": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8"
           }
         },
         "target_sources": {
