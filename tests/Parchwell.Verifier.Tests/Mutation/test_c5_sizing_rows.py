@@ -303,6 +303,15 @@ class WorkflowTextTests(unittest.TestCase):
         self.assertEqual(lines.count("      matrix: ${{ fromJSON(needs.rows.outputs.matrix) }}"), 1)
         self.assertEqual(lines.count("    needs: rows"), 1)
 
+    def test_t25_diagnostic_limits(self):
+        lines = self.lines()
+        self.assertEqual(lines.count("          timeout --signal=TERM --kill-after=10s 4540s \\"), 1)
+        self.assertEqual(sum("--timeout 4500 --suite fast" in line for line in lines), 1)
+        self.assertEqual(lines.count("    timeout-minutes: 90"), 1)
+        self.assertEqual(lines.count("    timeout-minutes: 10"), 1)
+        for stale in ("2650", "2690s", "--suite full"):
+            self.assertNotIn(stale, self.text)
+
     def test_t24_unchanged_tail(self):
         marker = "      - name: Check out diagnostic source"
         self.assertEqual(self.text[self.text.index(marker):], BASE_TAIL)
@@ -337,9 +346,9 @@ BASE_TAIL = r'''      - name: Check out diagnostic source
         shell: bash
         run: |
           set -euo pipefail
-          timeout --signal=TERM --kill-after=10s 2690s \
+          timeout --signal=TERM --kill-after=10s 4540s \
             python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py local-shard \
-            --shard "$SHARD" --output-dir "$DIAGNOSTIC_DIR/shard" --timeout 2650 --suite full \
+            --shard "$SHARD" --output-dir "$DIAGNOSTIC_DIR/shard" --timeout 4500 --suite fast \
             2>&1 | tee "$DIAGNOSTIC_DIR/launcher.log"
           printf 'completed_unverified\n' > "$DIAGNOSTIC_DIR/status.txt"
       - name: Retain diagnostic evidence

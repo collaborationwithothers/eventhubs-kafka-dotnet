@@ -77,6 +77,15 @@ internal static partial class ConsumerEvidenceRules
     /// </summary>
     private static string[] C14ReasonNames => ["consumer_fenced_receipt_invalid", "consumer_zombie_invalid"];
 
+    /// <summary>
+    /// The one key of K02, projected after the C14 or overlap group: each member's CPU limit values, CPU throttling, processing, steady-run partition events and consumer errors, and consumer group statistics (plan k02-run of issue 922, 3D.3).
+    /// It is a property for the reason <c>C14Names</c> gives, and sits after <c>C14ReasonNames</c> so that the bytes before it, which the typed mutation cohorts of this file pin, do not change.
+    /// </summary>
+    private static string[] K02Names => ["k02"];
+
+    /// <summary>True for the scenario whose complete blocks also carry <c>k02</c> after every other key: K02.</summary>
+    internal static bool CarriesK02(string? scenarioId) => scenarioId == "K02";
+
     /// <summary>True for the scenario whose complete blocks also carry the five <c>C14Names</c> keys after the C07 keys: C14.</summary>
     internal static bool CarriesC14(string? scenarioId) => scenarioId == "C14";
 
@@ -151,6 +160,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesHeartbeat(scenarioId)) expected.AddRange(HeartbeatNames);
         if (complete && CarriesOverlap(scenarioId)) expected.AddRange(OverlapNames);
         if (complete && CarriesC14(scenarioId)) expected.AddRange(C14Names.Prepend("partition_events"));
+        if (complete && CarriesK02(scenarioId)) expected.AddRange(K02Names);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -178,6 +188,7 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesHeartbeat(scenarioId) && !ValidHeartbeatKeys(e)) return null;
             if (CarriesOverlap(scenarioId) && !ValidOverlapKeys(e)) return null;
             if (CarriesC14(scenarioId) && !ValidC14Keys(e, configurationId)) return null;
+            if (CarriesK02(scenarioId) && !ValidK02Key(e.GetProperty("k02"))) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e, CarriesC14(scenarioId)));
@@ -376,6 +387,58 @@ internal static partial class ConsumerEvidenceRules
         return ValidRevokedCounts(revoked);
     }
 
+    /// <summary>
+    /// The <c>k02</c> key (plan k02-run of issue 922, 3D.3): exactly <c>subject</c> and <c>witness</c>, each a member object that is closed at every level, with nonnegative integers
+    /// and <c>codes</c> and <c>rebalance_reasons</c> sorted and unique.
+    /// </summary>
+    private static bool ValidK02Key(JsonElement e) =>
+        HasExactly(e, ["subject", "witness"]) && ValidK02Member(e.GetProperty("subject")) && ValidK02Member(e.GetProperty("witness"));
+
+    private static bool ValidK02Member(JsonElement e)
+    {
+        if (!HasExactly(e, ["cgroup_v2", "cpu_max", "memory_max", "processor_count", "thread_pool_min_worker_threads", "thread_pool_max_worker_threads", "throttling", "processing", "steady_events", "steady_errors", "statistics"])) return false;
+        JsonElement cgroup = e.GetProperty("cgroup_v2");
+        if (cgroup.ValueKind is not (JsonValueKind.True or JsonValueKind.False) || !NullOrString(e.GetProperty("cpu_max")) || !NullOrString(e.GetProperty("memory_max"))) return false;
+        if (!NonnegativeCount(e.GetProperty("processor_count")) || !NonnegativeCount(e.GetProperty("thread_pool_min_worker_threads")) || !NonnegativeCount(e.GetProperty("thread_pool_max_worker_threads"))) return false;
+        JsonElement throttling = e.GetProperty("throttling"), processing = e.GetProperty("processing"), events = e.GetProperty("steady_events"), errors = e.GetProperty("steady_errors"), statistics = e.GetProperty("statistics");
+        if (!HasExactly(throttling, ["resource_rows", "usage_usec", "nr_periods", "nr_throttled", "throttled_usec"]) || !NonnegativeCount(throttling.GetProperty("resource_rows")) ||
+            !NullOrNonnegativeCount(throttling.GetProperty("usage_usec")) || !NullOrNonnegativeCount(throttling.GetProperty("nr_periods")) ||
+            !NullOrNonnegativeCount(throttling.GetProperty("nr_throttled")) || !NullOrNonnegativeCount(throttling.GetProperty("throttled_usec"))) return false;
+        if (!HasExactly(processing, ["rows", "duration_microseconds_max"]) || !NonnegativeCount(processing.GetProperty("rows")) || !NullOrNonnegativeCount(processing.GetProperty("duration_microseconds_max"))) return false;
+        if (!ValidPartitionEventCounts(events)) return false;
+        if (!HasExactly(errors, ["rows", "fatal_rows", "codes"]) || !NonnegativeCount(errors.GetProperty("rows")) || !NonnegativeCount(errors.GetProperty("fatal_rows")) || !SortedUniqueIntegers(errors.GetProperty("codes"))) return false;
+        return HasExactly(statistics, ["rows", "last_rebalance_cnt", "rebalance_reasons"]) && NonnegativeCount(statistics.GetProperty("rows")) &&
+            NullOrNonnegativeCount(statistics.GetProperty("last_rebalance_cnt")) && SortedUniqueStrings(statistics.GetProperty("rebalance_reasons"));
+    }
+
+    private static bool NullOrString(JsonElement e) => e.ValueKind is JsonValueKind.Null or JsonValueKind.String;
+
+    private static bool NullOrNonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Null || NonnegativeCount(e);
+
+    private static bool SortedUniqueIntegers(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Array) return false;
+        long? previous = null;
+        foreach (JsonElement item in e.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt64(out long value) || previous.HasValue && value <= previous) return false;
+            previous = value;
+        }
+        return true;
+    }
+
+    private static bool SortedUniqueStrings(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Array) return false;
+        string? previous = null;
+        foreach (JsonElement item in e.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || previous is not null && string.CompareOrdinal(previous, item.GetString()) >= 0) return false;
+            previous = item.GetString();
+        }
+        return true;
+    }
+
     private static bool ValidPartitionEventCounts(JsonElement e) =>
         HasExactly(e, ["assigned", "revoked", "lost"]) && NonnegativeCount(e.GetProperty("assigned")) && NonnegativeCount(e.GetProperty("revoked")) && NonnegativeCount(e.GetProperty("lost"));
 
@@ -494,7 +557,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames))
+            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames).Concat(K02Names))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

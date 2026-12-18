@@ -297,4 +297,88 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         Assert.Equal(fenced, ConsumerPlanValidation.IsFencedScenario(scenario, configuration));
         Assert.Equal(zombie, ConsumerPlanValidation.IsZombieScenario(scenario, configuration));
     }
+
+    // k02-run of issue 922, 3D.1 and test V1: the K02 plan, held to one subject instance, the definition's window and its CPU limit.
+    [Theory]
+    [InlineData("C0", 1500)]
+    [InlineData("C1", 200)]
+    public void Given_K02_When_the_production_source_is_asked_Then_it_returns_the_cpu_plan_and_the_chart_budgets_accept_it(string phase, int limit)
+    {
+        VerifierHostOptions options = Options("K02", phase);
+        Assert.True(Source(options).TryGetPlan("K02", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal((limit, 480000, 1), (plan!.SubjectCpuLimitMillicores, plan.WindowMs, plan.SubjectInstances));
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.SlowMessageMode);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.RebalanceWindowMs);
+        Assert.Null(plan.MemberWindowMs);
+        Assert.Null(plan.OverlapConfirmed);
+        Assert.Null(plan.ZombieSettings);
+        Assert.False(plan.FencedEnding);
+        Assert.Equal(30000, plan.CompletionDeadlineMs);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_K02_When_the_settings_are_read_Then_both_members_hold_the_baseline_settings(string phase)
+    {
+        Assert.True(Source(Options("K02", phase)).TryGetPlan("K02", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal(plan!.WitnessSettings.OrderBy(pair => pair.Key, StringComparer.Ordinal), plan.SubjectSettings.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.DoesNotContain("debug", plan.SubjectSettings.Keys);
+        Assert.DoesNotContain("group.instance.id", plan.SubjectSettings.Keys);
+    }
+
+    [Fact]
+    public void Given_K02C2_When_the_production_source_is_asked_Then_it_has_no_plan()
+    {
+        Assert.False(Source(Options("K02", "C2")).TryGetPlan("K02", "C2", out ConsumerVerificationPlan? plan));
+        Assert.Null(plan);
+    }
+
+    [Fact]
+    public void Given_a_valid_cpu_plan_with_the_smallest_limit_When_validated_Then_it_is_accepted()
+    {
+        VerifierHostOptions options = Options("K02", "C1");
+        Assert.True(Source(options).TryGetPlan("K02", "C1", out ConsumerVerificationPlan? plan));
+        Assert.True(ConsumerPlanValidation.IsValid(plan! with { SubjectCpuLimitMillicores = 1 }, options));
+        Assert.False(ConsumerPlanValidation.IsValid(plan with { SubjectCpuLimitMillicores = 0 }, options));
+    }
+
+    // Each fault is planted alone, so no other field of the plan can reject it first.
+    [Theory]
+    [InlineData("slow")]
+    [InlineData("instances")]
+    [InlineData("member_window")]
+    [InlineData("zombie")]
+    [InlineData("overlap_started")]
+    [InlineData("overlap_confirmed")]
+    [InlineData("kill_count")]
+    [InlineData("shutdown")]
+    [InlineData("rebalance_window")]
+    [InlineData("fenced")]
+    [InlineData("no_limit")]
+    [InlineData("no_window")]
+    public void Given_a_cpu_plan_with_one_foreign_field_When_validated_Then_it_is_rejected(string fault)
+    {
+        VerifierHostOptions options = Options("K02", "C1");
+        Assert.True(Source(options).TryGetPlan("K02", "C1", out ConsumerVerificationPlan? plan));
+        ConsumerVerificationPlan changed = fault switch
+        {
+            "slow" => plan! with { SlowMessageMode = "inline" },
+            "instances" => plan! with { SubjectInstances = 2 },
+            "member_window" => plan! with { MemberWindowMs = 1000 },
+            "zombie" => plan! with { ZombieSettings = plan.WitnessSettings },
+            "overlap_started" => plan! with { OverlapStartedUtc = DateTimeOffset.UnixEpoch },
+            "overlap_confirmed" => plan! with { OverlapConfirmed = true },
+            "kill_count" => plan! with { KillCount = 5 },
+            "shutdown" => plan! with { ShutdownMode = "close" },
+            "rebalance_window" => plan! with { RebalanceWindowMs = 1000 },
+            "fenced" => plan! with { FencedEnding = true },
+            "no_limit" => plan! with { SubjectCpuLimitMillicores = null },
+            _ => plan! with { WindowMs = null }
+        };
+        Assert.False(ConsumerPlanValidation.IsValid(changed, options));
+    }
 }

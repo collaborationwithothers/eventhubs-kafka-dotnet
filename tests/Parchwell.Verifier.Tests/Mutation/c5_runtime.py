@@ -413,6 +413,34 @@ PERTEST_MIGRATION_SHARED_PINS = {
     RUNNER: 'b42e4ebccbbf73a1f1c24f3c29a9c7d6b43fe97602d9241af0a6ec5c1ba0f1f3',
     CAMPAIGN_VALIDATOR: '47705aa85891ed2c5f74c47c9827aecdaa4719b6fa6f50c40d7d36f260a9bc61',
 }
+# K02 rule (issue 922, items/922/plan-k02-run.md 3D.5 M6). While K02_S or K02_RECEIPTS is None the rule never applies.
+# K02_S is the source commit whose sizing run measured the three K02 targets; K02_RECEIPTS maps each of the 17 shards
+# measured there to the SHA-256 GitHub lists for its receipt artifact; K02_SHARED_PINS holds the hashes of the runner, the
+# mutation workflow and the Stryker configuration at K02_S. The layout script
+# tests/Parchwell.Verifier.Tests/Mutation/layout/922_k02_pertest_qualification.py fills all three.
+K02_S = 'ceb16ae7d988222d8616e751ece53ceee2163548'
+K02_RECEIPTS = {
+    'consumer-judgement': '7384e69264ea376c604a02101d9fadf83d487032a907c77e40e418d35def5a7d',
+    'consumer-k02': '40a07dc050de3be1103b0dd04a4dd29ac07a2a25f17d45f7387c07dab1375af2',
+    'consumer-phase-evidence-crossing': '0f1d1bf21c7becdf68d95aa0f33c53415a64e0b32ec5574815754915e00a5a5b',
+    'consumer-phase-evidence-p1-a': 'aec81266f14b1c918d69068d79e6c6c266136a46e2d6e5c7baed38cf7c92f8ce',
+    'consumer-phase-evidence-p1-b': 'c19337952824d4dbcc5f4db6e50829c7b6d39fe9cee57257a33b37bae6ae453a',
+    'consumer-phase-evidence-p1-c': 'b8becc554b9c1e05657e5a184f2f9053a74b76517c5c77ab3c2d3fbedf9cc0c7',
+    'consumer-phase-evidence-p2-a': '5f65689fa3d0402ae7fb9c26f70a9894020d46a17b2ea532e310249fafb7cc99',
+    'consumer-phase-evidence-p2-b': 'c81c6266480d7fbef2965b2a17c129fba0fc2ae3028b1274f2f789754e703b7d',
+    'consumer-phase-evidence-p2-c': 'e5d346a56db765cff082e264111be25e2858facefc4aec1c2764676bc2bc9b98',
+    'consumer-phase-evidence-p3-a': '5b4b2aeb7e5c33b19b95fd5fd9c45f9a73daf8310fd9cab54836cc221758724d',
+    'consumer-phase-evidence-p3-b': '2763c8764980222480fd0b38fbeeb2231e3270c807b5ff78b7f881eb01291cfb',
+    'consumer-phase-evidence-p4': 'd38680b8e6d2212ff92ba2154f690cd53e62f3c566bbe7c264b308d11c30cd24',
+    'consumer-phase-evidence-p5': '445c9bf1cc187adc878550ab5c267c26f2b694660b2588de4116515e67c5caee',
+    'consumer-phase-evidence-p6': '6c769e444bf3fdf27acf9b2589074283ebd632cdf69e1c3b299b6c0498dc3eea',
+    'consumer-phase-evidence-p7': '95a29e61211950e02be5e57c8f648311db054c0ef2985d199d5b0c01997c6490',
+    'consumer-phase-evidence-p8': 'b2c4cc1dc9e63533217dadbb427f431582128cda0e34289bcfc53a68badb5330',
+    'consumer-phase-evidence-p9': '9e9da83f37395be3f4b1823a5a4cc4241fe8670a7a14d522c815533ea352529f',
+}
+K02_LIMIT_SECONDS = 4500
+K02_TARGET_PATHS = ('VerifyRun/Consumer/Judgement/ConsumerJudgement.cs', 'Judge/ConsumerPhaseEvidence.cs',
+                    'VerifyRun/Consumer/Judgement/K02Judgement.cs')
 
 
 def git(*args):
@@ -422,6 +450,62 @@ def git(*args):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def k02_active(head):
+    """True when the K02 rule applies to `head`: its three constants are set and K02_S is an ancestor of `head` (or is it)."""
+    if not K02_S or not K02_RECEIPTS or not K02_SHARED_PINS or not re.fullmatch(r'[0-9a-f]{40}', head or ''):
+        return False
+    try:
+        git('merge-base', '--is-ancestor', K02_S, head)
+    except (subprocess.CalledProcessError, OSError):
+        return False
+    return True
+
+
+def pertest_measurement_commits(head=None):
+    """The commits whose hosted measurements the perTest rules admit: the two of issue 914, and K02_S at a head under the K02 rule."""
+    return PERTEST_MEASUREMENT_COMMITS | {K02_S} if k02_active(head) else PERTEST_MEASUREMENT_COMMITS
+
+
+def k02_runner_pinned(data):
+    """True when the K02 rule is set and `data` is the runner that K02_SHARED_PINS names (the runner at K02_S)."""
+    return bool(K02_S and K02_RECEIPTS and K02_SHARED_PINS) and digest(execution_runner(data)) == K02_SHARED_PINS.get(RUNNER)
+
+
+def k02_shared_pin(head, path, current):
+    """True when `current` is the hash that the K02 rule pins for the runner, the workflow or the configuration at K02_S."""
+    return k02_active(head) and K02_SHARED_PINS.get(path) is not None and K02_SHARED_PINS[path] == current
+
+
+def k02_receipt_errors(shard, path, context, timing, item, head):
+    """The K02 rule's checks (M6 (2)) for a record measured at K02_S: its receipt digest, elapsed seconds and workers."""
+    if not k02_active(head) or context.get('source_commit') != K02_S:
+        return set()
+    errors = set()
+    if K02_RECEIPTS.get(shard) != timing.get('artifact_sha256'):
+        errors.add('missing_measurement')
+    obs = timing.get('observed_seconds')
+    if (type(obs) not in (int, float) or isinstance(obs, bool) or not math.isfinite(obs)
+            or not 0 < obs <= min(K02_LIMIT_SECONDS, item['estimated_seconds'])):
+        errors.add('invalid_estimate')
+    if timing.get('observed_workers') not in (1, 2):
+        errors.add('missing_measurement')
+    return errors
+
+
+def k02_target_assessment_changes(head, config, targets):
+    """The (context binding, target) pairs of the three K02 targets whose assessment is missing or stale at `head`."""
+    if not k02_active(head) or targets is None:
+        return []
+    pending = []
+    for binding, context in config['timing_inputs'].items():
+        for rel in K02_TARGET_PATHS:
+            measured, current = context['target_sources'].get(rel), targets.get(rel)
+            item = context['assessments']['target_sources'].get(rel)
+            if (item is not None) if measured == current else (item is None or item['current_sha256'] != current):
+                pending.append((binding, rel))
+    return pending
 
 
 def canonical(value):
@@ -1113,6 +1197,12 @@ def evidence_matches_target(path, record):
 COHORT_LITERAL_NAMES = {'COHORT_BOOTSTRAP_SPANS', 'COHORT_SOURCE_SHA256',
                         'COHORT_INVENTORY_SHA256', 'COHORT_COORDINATES'}
 CONFIG_PATH = 'tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json'
+# K02 rule (see K02_S): the runner, workflow and configuration hashes at K02_S.
+K02_SHARED_PINS = {
+    RUNNER: '624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb',
+    WORKFLOW: '26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582',
+    CONFIG_PATH: 'a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22',
+}
 RUNNER_REFERENCE_COMMIT = '1e38605cceaf14c92ec9157e8eead43eedbf3a8d'
 # Reviewed transition for the retained owners in issue 494. These digests
 # exclude only the literal cuts/target tables and matrix rows.
@@ -1351,7 +1441,7 @@ def proof_tree(ref):
         raise ValueError('proof source is not a commit')
     data = blob(ref, RUNNER)
     legacy = digest(execution_runner(data)) == RUNNER_TIMING_PAIR[0]
-    c07 = (ref in PERTEST_MEASUREMENT_COMMITS
+    c07 = (ref in pertest_measurement_commits(ref) or k02_runner_pinned(data)
            or digest(execution_runner(data)) in (PERTEST_MIGRATION_SHARED_PINS[RUNNER], *PERTEST_PRIOR_RUNNER_PINS)
            or c07_runner_pinned(data) or c14_runner_pinned(data))
     declarations, code = runner_literals(data, legacy=legacy, c07=c07)
@@ -2151,7 +2241,7 @@ def pertest_static_codec_evidence_matches(path, record, pertest):
 def pertest_selection_matches(source_commit, head, owner, shard):
     """True when `head`'s target count, primary cuts, and cohort tables for `shard` match `source_commit`."""
     try:
-        if source_commit not in PERTEST_MEASUREMENT_COMMITS or not head:
+        if source_commit not in pertest_measurement_commits(head) or not head:
             return False
         old_decl = proof_tree(source_commit)[0]
         head_decl, _, _, _, head_mat = proof_tree(head)
@@ -2199,7 +2289,7 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
     """Check current assessments, using the original context for anchored selector proofs."""
     errors = set()
     current_maps = {'shared_inputs': shared, 'target_sources': targets}
-    pertest = is_pertest_single_workflow(head) and context.get('source_commit') in PERTEST_MEASUREMENT_COMMITS
+    pertest = is_pertest_single_workflow(head) and context.get('source_commit') in pertest_measurement_commits(head)
     pertest_static_codec_fix = (
         pertest and owner == VERIFIER_RESULT_CODEC_TARGET
         and targets.get(owner) == PERTEST_CODEC_STATIC_FIX_TARGET_SHA256
@@ -2225,6 +2315,11 @@ def provenance_errors(context, shared, targets, owner, shard=None, head=None, pr
             if (pertest and key == 'shared_inputs'
                     and path in PERTEST_MIGRATION_SHARED_PINS
                     and current.get(path) == PERTEST_MIGRATION_SHARED_PINS[path]):
+                continue
+            if pertest and key == 'shared_inputs' and k02_active(head) and path in K02_SHARED_PINS:
+                # At a head under the K02 rule the runner, the workflow and the configuration equal their K02_S pins, byte for byte (M6 (3)).
+                if current.get(path) != K02_SHARED_PINS[path]:
+                    errors.add('invalid_renewal')
                 continue
             if key == 'shared_inputs' and measured.get(path) != current.get(path) and (
                     path in derived or (path == CAMPAIGN_VALIDATOR
@@ -5089,11 +5184,12 @@ def validate(config, shared, targets, source, matrix, head=None):
                     elif pertest:
                         timing_row = config['timing_evidence'].get(shard, {})
                         obs = timing_row.get('observed_seconds')
-                        if (context.get('source_commit') not in PERTEST_MEASUREMENT_COMMITS
+                        if (context.get('source_commit') not in pertest_measurement_commits(head)
                                 or not committed_context_matches(context)
                                 or timing_row.get('kind') != 'measured'
                                 or timing_row.get('source_commit') != context.get('source_commit')):
-                            reasons.add('stale_inputs' if context.get('source_commit') in PERTEST_MEASUREMENT_COMMITS else 'missing_measurement')
+                            reasons.add('stale_inputs' if context.get('source_commit') in pertest_measurement_commits(head) else 'missing_measurement')
+                        reasons.update(k02_receipt_errors(shard, path, context, timing_row, item, head))
                         if (type(obs) not in (int, float) or isinstance(obs, bool)
                                 or not math.isfinite(obs) or not (0 < obs <= item['estimated_seconds'])):
                             reasons.add('invalid_estimate')
@@ -5354,7 +5450,8 @@ def renew_v2(head, path, config, shared, changed, basis, targets=None):
     old = config['shared_inputs']
     blocked = sorted(p for p in set(changed) & NON_RENEWABLE
                      if (old.get(p), shared.get(p)) not in exact_timing_pairs(p)
-                     and not c14_renewable_change(head, p, old.get(p), shared.get(p)))
+                     and not c14_renewable_change(head, p, old.get(p), shared.get(p))
+                     and not k02_shared_pin(head, p, shared.get(p)))
     if blocked:
         raise ValueError('not renewable: ' + ', '.join(blocked))
 
@@ -5363,7 +5460,7 @@ def renew_v2(head, path, config, shared, changed, basis, targets=None):
         if result['status'] == 'rejected':
             raise ValueError('qualification rejected: ' + ', '.join(sorted(result['reasons'])))
 
-    stale_targets = c06_target_assessment_changes(head, config, targets)
+    stale_targets = [*c06_target_assessment_changes(head, config, targets), *k02_target_assessment_changes(head, config, targets)]
     if not changed and not stale_targets:
         accept(path)
         return {'renewed': [], 'status': 'unchanged'}

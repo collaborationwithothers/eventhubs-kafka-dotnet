@@ -325,7 +325,7 @@ class BaselineAndGuardTests(TempGitRepoMixin, unittest.TestCase):
         self.assertEqual({'include': [{'shard': 'phase', 'target': 'Judge/PhaseJudge.cs'}]},
                          json.loads(matrix_out.read_text()))
         self.assertEqual(['phase'], ctx['selected_targets'])
-        self.assertEqual(34, len(ctx['carried_forward_targets']))
+        self.assertEqual(len(c5_workflow.TARGETS) - 1, len(ctx['carried_forward_targets']))
 
     def test_baseline_validation_rejections(self):
         root = self.init_repo()
@@ -409,23 +409,24 @@ class BaselineAndGuardTests(TempGitRepoMixin, unittest.TestCase):
         subprocess.run(['git', 'checkout', '-f', base_sha], cwd=root, check=True, stdout=subprocess.DEVNULL)
         runner_text = (root / c5_scoped.RUNNER_PATH).read_text()
         patched_runner = runner_text.replace(
-            '    "consumer-c14": ("VerifyRun/Consumer/Judgement/C14Judgement.cs", 1),\n}',
-            '    "consumer-c14": ("VerifyRun/Consumer/Judgement/C14Judgement.cs", 1),\n'
-            '    "k02": ("VerifyRun/Consumer/Judgement/K02Judgement.cs", 1),\n}',
+            '\n}\nPRIMARY_CUTS =',
+            '\n    "synthetic-target": ("VerifyRun/Consumer/Judgement/SyntheticJudgement.cs", 1),\n}\nPRIMARY_CUTS =',
+            1,
         )
+        self.assertNotEqual(runner_text, patched_runner)
         (root / c5_scoped.RUNNER_PATH).write_text(patched_runner)
         cfg = json.loads((root / c5_scoped.CONFIG_PATH).read_text())
-        cfg['stryker-config']['mutate'].append('VerifyRun/Consumer/Judgement/K02Judgement.cs')
+        cfg['stryker-config']['mutate'].append('VerifyRun/Consumer/Judgement/SyntheticJudgement.cs')
         (root / c5_scoped.CONFIG_PATH).write_text(json.dumps(cfg, indent=2))
-        new_target_file = root / 'src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/K02Judgement.cs'
-        new_target_file.write_bytes(b'class K02 {}')
-        head_sha = self.git_commit_all(root, 'declarative k02')
+        new_target_file = root / 'src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/SyntheticJudgement.cs'
+        new_target_file.write_bytes(b'class Synthetic {}')
+        head_sha = self.git_commit_all(root, 'declarative synthetic-target')
 
-        new_targets_map = {**c5_workflow.TARGETS, 'k02': ('VerifyRun/Consumer/Judgement/K02Judgement.cs', 1)}
+        new_targets_map = {**c5_workflow.TARGETS, 'synthetic-target': ('VerifyRun/Consumer/Judgement/SyntheticJudgement.cs', 1)}
         with patch.dict(c5_workflow.TARGETS, new_targets_map, clear=True):
-            with self.assertRaisesRegex(ValueError, "new target 'k02' must be included"):
+            with self.assertRaisesRegex(ValueError, "new target 'synthetic-target' must be included"):
                 c5_scoped.verify_scoped_guards(base_sha, head_sha, ['phase'], base_targets, repo_root=root)
-            c5_scoped.verify_scoped_guards(base_sha, head_sha, ['k02'], base_targets, repo_root=root)
+            c5_scoped.verify_scoped_guards(base_sha, head_sha, ['synthetic-target'], base_targets, repo_root=root)
 
 
 class ScopedAggregationTests(TempGitRepoMixin, unittest.TestCase):

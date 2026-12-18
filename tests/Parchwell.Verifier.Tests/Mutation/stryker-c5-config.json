@@ -49,7 +49,8 @@
       "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs",
       "Judge/ConsumerPhaseEvidence.cs",
       "VerifyRun/Consumer/ConsumerRepeatExtension.cs",
-      "VerifyRun/Consumer/Judgement/C14Judgement.cs"
+      "VerifyRun/Consumer/Judgement/C14Judgement.cs",
+      "VerifyRun/Consumer/Judgement/K02Judgement.cs"
     ],
     "coverage-analysis": "perTest"
   }

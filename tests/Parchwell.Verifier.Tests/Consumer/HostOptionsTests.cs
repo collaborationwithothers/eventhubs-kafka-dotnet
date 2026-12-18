@@ -426,7 +426,7 @@ public sealed class HostOptionsTests
     public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC04AndC06()
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C19", null, null));
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14 or C18.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14, C18 or K02.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -522,6 +522,47 @@ public sealed class HostOptionsTests
     {
         public bool TryGetPlan(string scenarioId, string configurationId, out ConsumerVerificationPlan? found)
         { found = scenarioId is "C01" or "C03" or "C10" && configurationId is "C0" or "C1" ? plan : null; return found is not null; }
+    }
+    // k02-run V1 (3D.1): K02 is a consumer scenario with the two configurations C0 and C1, and no stop, overlap or subject-end options.
+    private static VerifierHostOptions K02Options(string mode, string configuration)
+    {
+        VerifierHostOptions options = StopOptions(mode, "K02", null, null);
+        options.Phase = configuration; options.ConfigurationId = configuration;
+        options.RepeatPrefix = $"run-1/{configuration}/r1/"; options.PhasePrefix = $"run-1/{configuration}/"; options.ArtifactPrefix = $"run-1/{configuration}/r1/producer/";
+        options.StartLineInputName = $"run-1/{configuration}/r1/start-line.json"; options.ResultOutputName = $"run-1/{configuration}/r1/result.json";
+        options.JobName = $"run-1-{configuration.ToLowerInvariant()}-r1-verify"; options.ExpectedInstanceId = $"run-1-{configuration.ToLowerInvariant()}-r1-loadgen";
+        return options;
+    }
+
+    [Theory]
+    [InlineData("consumer-verify", "C0")]
+    [InlineData("consumer-verify", "C1")]
+    public void Given_K02ConsumerVerifyForAConfiguration_When_Validated_Then_Valid(string mode, string configuration) =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, K02Options(mode, configuration)).Succeeded);
+
+    [Fact]
+    public void Given_K02ConsumerVerifyForC2_When_Validated_Then_RejectedAsForEveryConsumerItem()
+    {
+        VerifierHostOptions options = K02Options("consumer-verify", "C2");
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    [Fact]
+    public void Given_K02ConsumerVerifyWithTheOverlapOptions_When_Validated_Then_RejectedNamingC07AndC14C1()
+    {
+        VerifierHostOptions options = K02Options("consumer-verify", "C1");
+        options.ConsumerOverlapConfirmed = true; options.ConsumerOverlapStartedUtc = "2026-12-10T10:01:00Z";
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C07 and for C14 C1.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_K02ConsumerVerifyWithTheSubjectOptions_When_Validated_Then_RejectedAsForAScenarioWithoutAStop()
+    {
+        VerifierHostOptions options = K02Options("consumer-verify", "C1");
+        options.ConsumerSubjectProcessEndUtc = "2026-11-28T10:00:02Z"; options.ConsumerSubjectPodUid = "00000000-0000-0000-0000-000000000018";
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, options).Succeeded);
     }
 }
 #pragma warning restore CA1707
