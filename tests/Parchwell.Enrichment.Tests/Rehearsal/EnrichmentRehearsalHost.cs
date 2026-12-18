@@ -34,6 +34,7 @@ namespace Parchwell.Enrichment.Tests.Rehearsal;
 /// <item>PARCHWELL_REHEARSAL_BOOTSTRAP: host:port of the local broker (B of plan section 5.1).</item>
 /// <item>PARCHWELL_REHEARSAL_CA: path of the rehearsal certificate PEM file (the source of P).</item>
 /// <item>PARCHWELL_REHEARSAL_STORE: path of the file store root.</item>
+/// <item>PARCHWELL_REHEARSAL_CGROUP: optional. A directory the member reads as its cgroup root, in place of /sys/fs/cgroup. The runner writes it for a K02 member from its rendered limits (plan k02-run 3E.2).</item>
 /// </list>
 /// The remaining variables are the ones the chart renders for the container.
 /// </remarks>
@@ -44,6 +45,7 @@ public sealed class EnrichmentRehearsalHost
     internal const string BootstrapVariable = "PARCHWELL_REHEARSAL_BOOTSTRAP";
     internal const string CaVariable = "PARCHWELL_REHEARSAL_CA";
     internal const string StoreVariable = "PARCHWELL_REHEARSAL_STORE";
+    internal const string CgroupVariable = "PARCHWELL_REHEARSAL_CGROUP";
 
     /// <summary>The args that make the host end with a given exit code and do nothing else. The exit-code test (R1.7) uses it, so it needs no broker and no Azure.</summary>
     internal const string ExitStubArgument = "--rehearsal-exit-stub";
@@ -107,7 +109,8 @@ public sealed class EnrichmentRehearsalHost
                 // An empty file: no worker reads it, because the token provider is replaced, but the production validators require a path.
                 string tokenFile = Path.Combine(files.Root, TokenFileName);
                 if (!File.Exists(tokenFile)) await File.WriteAllBytesAsync(tokenFile, [], cancellationToken).ConfigureAwait(false);
-                Action<HostApplicationBuilder> configure = builder => Configure(builder, files, tokenFile);
+                string? cgroupRoot = CgroupRoot();
+                Action<HostApplicationBuilder> configure = builder => Configure(builder, files, tokenFile, cgroupRoot);
                 // The production entry point and the production host builder, with telemetry registration replaced by none.
                 return await Program.RunAsync(args, hostFactory: () => Program.BuildConsumerProcessingHost(configure, registerTelemetry: (_, _) => { },
                     transformClientConfiguration: configuration => RehearsalTransform.Apply(configuration, bootstrap, caPem)))
@@ -126,7 +129,7 @@ public sealed class EnrichmentRehearsalHost
         }
     }
 
-    private static void Configure(HostApplicationBuilder builder, RehearsalFileStore files, string tokenFile)
+    internal static void Configure(HostApplicationBuilder builder, RehearsalFileStore files, string tokenFile, string? cgroupRoot)
     {
         // Added last, so it wins over the environment variables that a cluster would set from the workload identity webhook.
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -141,6 +144,21 @@ public sealed class EnrichmentRehearsalHost
         services.AddSingleton<IKafkaNativeMonitoringStore>(new FileNativeMonitoringStore(files));
         services.AddSingleton<Func<IConsumerRecordStore>>(provider => () => new FileConsumerRecordStore(
             files, provider.GetRequiredService<IOptions<ConsumerProcessingOptions>>().Value.Prefix));
+        // The production registration of the cgroup reader uses TryAdd, so this one wins when the runner supplies a cgroup directory.
+        RegisterCgroupReader(services, cgroupRoot);
+    }
+
+    /// <summary>Registers a <see cref="CgroupReader"/> on <paramref name="cgroupRoot"/> when it is not null, and nothing otherwise, so the production registration keeps <c>/sys/fs/cgroup</c>.</summary>
+    internal static void RegisterCgroupReader(IServiceCollection services, string? cgroupRoot)
+    {
+        if (cgroupRoot is not null) services.AddSingleton<ICgroupReader>(new CgroupReader(cgroupRoot));
+    }
+
+    /// <summary>The directory of PARCHWELL_REHEARSAL_CGROUP, or null when it is not set, so the production reader keeps <c>/sys/fs/cgroup</c>.</summary>
+    internal static string? CgroupRoot()
+    {
+        string? value = Environment.GetEnvironmentVariable(CgroupVariable);
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 
     private static string Required(string variable)

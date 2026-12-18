@@ -24,9 +24,9 @@ Trial n is repeat n of scenario K02, configuration C0. The subject's CPU limit i
 
 A trial whose steps 1 to 3 succeeded is `observed`, whatever steps 4 to 6 found. Any other trial is `not_attempted` with the reason of the step that stopped it, or `run_not_started`, `consumer_storage_access_not_ready`, `safety_stop` or `run_budget_exhausted`.
 
-The bounds are configured caps, not measurements. The worst case of one trial is 4410 s (the sum of the caps, computed by script on 2026-12-15 for the plan). It counts the member waits as 900 s in total, so it does not include the margins of step 5, which add up to about 180 s per trial. The run has a budget of 16200 s: before a trial, if the time since `run` started plus 4410 s exceeds 16200 s, that trial and every later one are `not_attempted` with reason `run_budget_exhausted` and none of their Jobs is applied. The expected time is about 10 min per trial (estimate, 2026-12-15, from the 360 s window plus readiness and collection; not measured).
+The bounds are configured caps, not measurements. The worst case of one trial is 4410 s (the sum of the caps, computed by script on 2026-12-15 for the plan). It counts the member waits as 900 s in total, so it does not include the margins of step 5, which add up to about 180 s per trial. The run has a budget of 16200 s: before a trial, if the time since `run` started plus 4410 s exceeds 16200 s, that trial and every later one are `not_attempted` with reason `run_budget_exhausted` and none of their Jobs is applied. The expected time was about 10 min per trial with the 360 s window of the 2026-12-16 runs (estimate, 2026-12-15, from that window plus readiness and collection; not measured); from pull request 1 of plan k02-run the packaged K02 window is 480 s, which adds about 2 min (estimate, 2026-12-17, from the 120 s difference).
 
-Whether the load falls inside both members' 360 s windows is not guaranteed. The windows start before readiness, and the 150 s of load lies inside both only when the time from the later member's `Subscribe` to the start of the load is at most 210 s (computed by script). The evidence records each member's first resource row, which directly precedes its `Subscribe`, and the load generator container's start and end, so a reader can tell for each trial. Such a trial still counts as `observed`.
+Whether the load falls inside both members' windows is not guaranteed. The windows start before readiness, and the 150 s of load lies inside both only when the time from the later member's `Subscribe` to the start of the load is at most the window less 150 s: 210 s with the 360 s window of the 2026-12-16 runs, and 330 s with the 480 s window that pull request 1 of plan k02-run packages (computed by script). The evidence records each member's first resource row, which directly precedes its `Subscribe`, and the load generator container's start and end, so a reader can tell for each trial. Such a trial still counts as `observed`.
 
 ## Record read
 
@@ -66,6 +66,8 @@ The counters are the kernel's cgroup v2 `cpu.stat` values for the member's own c
 ## Rehearsal
 
 `PARCHWELL_SCENARIO=K02 python3 infra/scripts/phase/phase.py rehearse` rehearses this smoke, not a scenario, against a local Apache Kafka broker; [rehearsal](rehearsal.md) describes the runner. It shows that the module's sequence, the worker's CPU-bound path, the resource rows, the registration fields and the evidence file work end to end. It cannot show a CPU limit, throttling, the `workload` pool's cgroup files, `Environment.ProcessorCount` under a limit or pod status: the members run as host processes without a limit and read the runner host's own cgroup files, and the emulator writes no `pods.json`. A rehearsal is never evidence about K02.
+
+The paragraph above describes the rehearsal until pull request 5 of plan k02-run merges. From that pull request, `Rehearsal K02` rehearses the K02 scenario, not this smoke, and its success also satisfies this smoke workflow's gate: `require_rehearsal` of `infra/scripts/phase/phase.py` matches the run title only.
 
 ## Workflow
 

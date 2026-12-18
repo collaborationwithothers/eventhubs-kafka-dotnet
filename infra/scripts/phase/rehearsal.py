@@ -1,8 +1,8 @@
 """The local rehearsal of a consumer scenario: `phase.py rehearse`.
 
-The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02, C07 or C14 with the live repeat code
-(consumer_repeat.py) and a local command emulator in place of Phase.run. K02 is the exception: it rehearses the K02 CPU smoke
-(k02_cpu_smoke.py, plan k02-cpu-smoke, 3B.6), not a scenario, as one configuration named C0 with the inputs of scenario K02, phase C0.
+The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02, C07, C14 or K02 with the live repeat code
+(consumer_repeat.py) and a local command emulator in place of Phase.run. For K02 the emulator also writes each member's cgroup files
+from its rendered limits (plan k02-run 3E.2).
 The emulator renders each Job with the real chart
 and `helm`, then starts the Job's container as a local process: a rehearsal host class of a test project (plan for issue 736,
 section 5.3) that runs the production worker against a local SASL_SSL Kafka broker, with a file store in place of Azure Blob.
@@ -29,8 +29,11 @@ from pathlib import Path
 import yaml
 
 SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02")
-SMOKE_SCENARIO = "K02"  # rehearses the CPU smoke, with the phase inputs of its own scenario K02, phase C0
-SMOKE_EVIDENCE = ("k02-cpu-smoke", "k02-cpu-smoke.json")  # under the artifact directory
+CGROUP_SCENARIO = "K02"  # the scenario whose members read their limits from a cgroup (plan k02-run 3E.2)
+CGROUP_VARIABLE = "PARCHWELL_REHEARSAL_CGROUP"  # the directory the rehearsal host's member reads as its cgroup root
+CPU_PERIOD_MICROSECONDS = 100000
+MEMORY_UNITS = {"Ki": 1024, "Mi": 1024 ** 2, "Gi": 1024 ** 3, "Ti": 1024 ** 4}
+CPU_STAT_KEYS = ("usage_usec", "nr_periods", "nr_throttled", "throttled_usec")
 BUILDS = ("Release", "Debug")
 UNSUPPORTED_EXIT = 97  # the exit code the emulator returns for an argv it does not handle (R2.3)
 # The three failure groups of section 5.5. Exit 2 stops the rehearsal before a broker starts; exit 1 is a failure during a configuration.
@@ -69,7 +72,6 @@ POD_SUFFIX_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789"
 INHERITED_ENVIRONMENT = ("PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "DOTNET_ROOT", "DOTNET_CLI_HOME", "DOTNET_NOLOGO",
                          "DOTNET_CLI_TELEMETRY_OPTOUT")
 _REPEAT_MODULE = []
-_SMOKE_MODULE = []
 
 
 def repeat_module():
@@ -80,16 +82,6 @@ def repeat_module():
         spec.loader.exec_module(module)
         _REPEAT_MODULE.append(module)
     return _REPEAT_MODULE[0]
-
-
-def smoke_module():
-    """k02_cpu_smoke.py loaded by path, as phase.py loads its smoke modules, once per process."""
-    if not _SMOKE_MODULE:
-        spec = importlib.util.spec_from_file_location("parchwell_k02_cpu_smoke", Path(__file__).with_name("k02_cpu_smoke.py"))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _SMOKE_MODULE.append(module)
-    return _SMOKE_MODULE[0]
 
 
 def pod_time():
@@ -283,6 +275,45 @@ class Emulator:
             return str(target)
         return value
 
+    @staticmethod
+    def cpu_millicores(value):
+        """The millicores of a rendered CPU quantity (`200m`, `1500m`, `2`, `0.5`), or None when it is not one."""
+        text = str(value) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
+        found = re.fullmatch(r"([0-9]+)m|([0-9]+(?:\.[0-9]+)?)", text)
+        if found is None:
+            return None
+        millicores = int(found.group(1)) if found.group(1) is not None else round(float(found.group(2)) * 1000)
+        return millicores if millicores > 0 else None
+
+    @staticmethod
+    def memory_bytes(value):
+        """The bytes of a rendered memory quantity (`4Gi`, `512Mi`, `1048576`), or None when it is not one."""
+        text = str(value) if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
+        found = re.fullmatch(r"([0-9]+)(Ki|Mi|Gi|Ti)?", text)
+        if found is None:
+            return None
+        return int(found.group(1)) * MEMORY_UNITS.get(found.group(2), 1)
+
+    def write_cgroup(self, label, container):
+        """Plan k02-run 3E.2: the cgroup files of one K02 member host (a `--consumer-processing` container), from the limits of its rendered container.
+
+        The host runs on the runner, whose own cgroup holds no limit of the member's, so the member's limits fidelity check would fail every
+        repeat. The directory holds `cgroup.controllers` (empty), `cpu.max`, `memory.max` and `cpu.stat` with every counter 0. It returns the
+        directory, or None, and writes nothing, when the container has no readable `resources.limits.cpu` or `resources.limits.memory`.
+        """
+        limits = ((container.get("resources") or {}).get("limits")) or {}
+        millicores = self.cpu_millicores(limits.get("cpu"))
+        memory = self.memory_bytes(limits.get("memory"))
+        if millicores is None or memory is None:
+            return None
+        target = self.directory / "private" / "cgroup" / label
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "cgroup.controllers").write_text("", encoding="utf-8")
+        (target / "cpu.max").write_text(f"{millicores * CPU_PERIOD_MICROSECONDS // 1000} {CPU_PERIOD_MICROSECONDS}\n", encoding="utf-8")
+        (target / "memory.max").write_text(f"{memory}\n", encoding="utf-8")
+        (target / "cpu.stat").write_text("".join(f"{key} 0\n" for key in CPU_STAT_KEYS), encoding="utf-8")
+        return target
+
     def apply(self, path):
         job = self.job_of(path)
         if job is None:
@@ -319,6 +350,10 @@ class Emulator:
             logs = self.directory / "logs"
             logs.mkdir(parents=True, exist_ok=True)
             sequence = len(list(logs.glob(f"{name}.*.stdout")))
+            if os.environ.get("PARCHWELL_SCENARIO") == CGROUP_SCENARIO and container.get("args") == ["--consumer-processing"]:
+                cgroup = self.write_cgroup(f"{name}.{sequence}", container)
+                if cgroup is not None:
+                    environment[CGROUP_VARIABLE] = str(cgroup)
             host.stdout = logs / f"{name}.{sequence}.stdout"
             host.stderr = logs / f"{name}.{sequence}.stderr"
             argv = self.host_command(worker, assembly)
@@ -699,10 +734,7 @@ class Rehearsal:
         return 0 if self.report["result"] == "pass" else EXIT_DURING
 
     def phases(self, selected):
-        """The scenario's phases in the order of SCENARIOS in phase.py, except that K02 rehearses the CPU smoke as phase C0 only until
-        `k02-rehearsal` (plan k02-run 3C.6) removes the branch."""
-        if selected == SMOKE_SCENARIO:
-            return ["C0"]
+        """The scenario's phases in the order of SCENARIOS in phase.py."""
         return list(self.scenarios[selected])
 
     @staticmethod
@@ -824,48 +856,7 @@ class Rehearsal:
         status = {"phase": phase_name, "run_id": run_id, "modes": [], "candidate": None, "safety_stop": False}
         (directory / "artifacts" / "phase-status.json").write_text(json.dumps(status) + "\n", encoding="utf-8")
 
-    def smoke(self, phase):
-        """The CPU smoke object for `phase`. A test replaces this method with a fake."""
-        return smoke_module().Smoke(phase, self.phase_class.run.__globals__["Failure"])
-
-    def smoke_reasons(self, directory):
-        """`observed` for each observed trial and `not_attempted:<reason>` for the others, read from the evidence file; None without a file."""
-        path = directory / "artifacts" / SMOKE_EVIDENCE[0] / SMOKE_EVIDENCE[1]
-        if not path.is_file():
-            return None
-        try:
-            trials = json.loads(path.read_text(encoding="utf-8"))["trials"]
-            return ["observed" if trial["outcome"] == "observed" else f"not_attempted:{trial['reason']}" for trial in trials]
-        except (OSError, ValueError, KeyError, TypeError):
-            return None
-
-    def rehearse_smoke(self, selected, phase_name, directory, run_id, emulator):
-        """Plan k02-cpu-smoke 3B.6: run and collect the CPU smoke against the emulator, with the phase inputs of K02 phase C0.
-
-        It does not call prepare. The entry is counted when run and collect both return 0. Each member runs on the runner host without a CPU
-        limit, so its resource rows and registration fields describe the host, not a pod; a rehearsal is never evidence about K02.
-        """
-        self.write_inputs(selected, phase_name, directory, run_id)
-        (directory / "private").chmod(0o700)
-        (directory / "artifacts").chmod(0o700)
-        os.environ.update(PARCHWELL_SCENARIO=selected, PARCHWELL_PRIVATE_DIRECTORY=str(directory / "private"),
-                          PARCHWELL_ARTIFACT_DIRECTORY=str(directory / "artifacts"), PARCHWELL_REPOSITORY=str(self.repo))
-        phase = self.phase_class()
-        phase.run = emulator.run  # every external command goes to the emulator, as in repeat
-        smoke = self.smoke(phase)
-        codes = []
-        for command in (smoke.run, smoke.collect):
-            try:
-                codes.append(command())
-            except Aborted:
-                codes.append(None)  # the emulator met an argv it does not handle; the failure is recorded below
-        if emulator.unsupported:
-            self.failure = "rehearsal_command_unsupported"
-        return self.entry(phase_name, "counted" if codes == [0, 0] else "not_counted", reasons=self.smoke_reasons(directory))
-
     def repeat(self, selected, phase_name, directory, run_id, emulator):
-        if selected == SMOKE_SCENARIO:
-            return self.rehearse_smoke(selected, phase_name, directory, run_id, emulator)
         self.write_inputs(selected, phase_name, directory, run_id)
         (directory / "private").chmod(0o700)
         (directory / "artifacts").chmod(0o700)
