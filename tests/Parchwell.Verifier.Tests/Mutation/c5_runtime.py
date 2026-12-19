@@ -391,6 +391,7 @@ EXCLUDED = (*LEGACY_EXCLUDED, 'ProbeGate/ProbeGateHostTests.cs')
 # Issue 602: the one item group that adds Component/MutationExcluded back in full-suite mode.
 FULL_SUITE_INCLUDE = 'Component/MutationExcluded/**/*.cs'
 FULL_SUITE_CONDITION = "'$(ParchwellVerifierMutationOnly)' == 'true' and '$(ParchwellVerifierMutationFullSuite)' == 'true'"
+XUNIT_RUNNER_CONDITION = "'$(ParchwellVerifierMutationFullSuite)' != 'true'"
 SHARED_MUTATION_EXCLUDED = 'Component/MutationExcluded/'
 LEGACY_REMOVE = 'Component/**/*.cs;Support/ComponentEvidenceBuilder.cs;Host/VerifyRunHandlerTests.cs;Host/VerifierHostTests.cs;Host/B10AbruptRejectionTests.cs'
 REMOVE = LEGACY_REMOVE + ';ProbeGate/ProbeGateHostTests.cs'
@@ -745,7 +746,8 @@ def project_closure(ref, names):
                 if project == TEST_PROJECT and include == '../fixtures/verifier-v1/**/*':
                     extra.update(p for p in names if p.startswith('tests/fixtures/verifier-v1/'))
                 elif (project == TEST_PROJECT and element.tag == 'None' and include == 'xunit.runner.json'
-                      and set(element.attrib) == {'Include', 'CopyToOutputDirectory'}
+                      and set(element.attrib) - {'Condition'} == {'Include', 'CopyToOutputDirectory'}
+                      and element.get('Condition', XUNIT_RUNNER_CONDITION) == XUNIT_RUNNER_CONDITION
                       and element.get('CopyToOutputDirectory') == 'PreserveNewest'
                       and parents[element].attrib == {'Condition': "'$(ParchwellVerifierMutationOnly)' == 'true'"}):
                     candidate = 'tests/Parchwell.Verifier.Tests/xunit.runner.json'
