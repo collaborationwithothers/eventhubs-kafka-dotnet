@@ -1,6 +1,6 @@
 # disposition-cutoff-and-disputes contract-grade plan
 
-Revision: 1
+Revision: 2
 Issue: #854
 Base commit: eb0e623cf33d4f8c08300b5214bef29829c83d84
 Implementing tool: Antigravity
@@ -11,7 +11,7 @@ This follow-up plan fixes the two plan-level concerns from [PR #941 review comme
 
 Authorities in creation order:
 
-1. Issue #854 body (`updated_at: 2026-12-15T08:06:46Z`).
+1. Issue #854 body (as read on 2026-12-19; GitHub REST updates issue `updated_at` when comments are posted).
 2. [Decision 7566034759](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7566034759): approves Phase 1 as an extension of `scripts/factory-baseline.py` with a 100-PR window upper bound.
 3. [Decision 7576637482](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7576637482) and [Decision 7577111693](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7577111693): establish script-posted cold-review records and Braintrust routing for Phase 2.
 4. [Decision 7651309876](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7651309876): assigns Antigravity as implementing tool and retains Hari's approval requirement for plans checked by an Antigravity subagent.
@@ -45,17 +45,16 @@ Merge authority: all 4 changed files are under `/scripts/` (Hari-only protected 
 
 ### E1. `scripts/factory-baseline.py` CLI flag and strict ancestry cutoff
 
-1. Constant: `DEFAULT_DISPOSITION_CUTOFF = "eb0e623cf33d4f8c08300b5214bef29829c83d84"`.
-2. New CLI flag: `--disposition-cutoff <rev>` (default `DEFAULT_DISPOSITION_CUTOFF`).
+1. New CLI flag: `--disposition-cutoff <rev>` (default `"eb0e623cf33d4f8c08300b5214bef29829c83d84"`).
    - Empty string or leading `-` raises `UsageError` (exit `2`, matching `--rev` validation in `parse_args`).
-3. Cutoff resolution (fail-closed, exit `3`):
+2. Cutoff resolution (fail-closed, exit `3`):
    - After verifying the working directory is a git repository (same `git rev-parse --git-dir` check as `resolve_revision`), resolve `--disposition-cutoff` via `git rev-parse --verify --quiet <cutoff>^{commit}`.
    - If the command exits non-zero or produces empty stdout or a non-40-hex lowercase SHA (e.g. shallow clone missing `eb0e623` or unknown commit), raise `RuntimeFailure` (exit `3`) with a message naming the missing/unresolvable cutoff commit (for example: `disposition cutoff commit is missing or unresolvable: <cutoff>`). Never exit `2` for a missing cutoff commit, and never treat a missing cutoff commit as "not an ancestor".
-4. Strict ancestry classification for each selected PR `merge_sha`:
-   - If `merge_sha == resolved_cutoff`: pre-feature (`is_post_feature = False`).
+3. Strict ancestry classification for each selected PR `merge_sha`:
+   - If `merge_sha == resolved_cutoff`: pre-feature.
    - Else run `git merge-base --is-ancestor <resolved_cutoff> <merge_sha>` (`check=False`):
-     - Exit `0`: post-feature (`is_post_feature = True`).
-     - Exit `1`: pre-feature (`is_post_feature = False`).
+     - Exit `0`: post-feature.
+     - Exit `1`: pre-feature.
      - Any other exit code (or `OSError`/timeout via `run_git`): raise `RuntimeFailure` (exit `3`).
 
 ### E2. `scripts/factory-baseline.py` JSON and Markdown contracts
@@ -79,10 +78,10 @@ Merge authority: all 4 changed files are under `/scripts/` (Hari-only protected 
    - No disposition: `disposition = None`, `valid = None`, `fix_commit = None`.
    - No field is renamed and no `disputed_unconfirmed` field is added to `cold_review_instrumentation` or `cold_review`.
    - `also_raised_by_other_layer` stays `None` and `cross_layer_reason` stays `"cold_review_record_has_no_disposition_or_cross_layer_id"`.
-6. `cold_review` row in `summary.per_layer_catch_rate.layers` (three states; `cold_review_partial` is no longer emitted because pre-feature-only windows report `unmeasured` with `cold_review_pre_feature_only` and post-feature windows always count post-feature dispositions and undisposed findings under `cold_review_dispositions_measured`):
-   - When `post_feature_instrumented_pull_requests == 0` and `instrumented_pull_requests == 0`: `measurement_status = "unmeasured"`, all five count fields `None`, `reason = LAYER_REASONS["cold_review_unmeasured"]`.
-   - When `post_feature_instrumented_pull_requests == 0` and `pre_feature_uninstrumented > 0`: `measurement_status = "unmeasured"`, all five count fields `None`, `reason = LAYER_REASONS["cold_review_pre_feature_only"]`, where `LAYER_REASONS["cold_review_pre_feature_only"]` is `"pre_feature_only_unmeasured: only pre-feature PRs before disposition_cutoff have cold-review-record-v1 comments; pre-feature counts appear in cold_review_instrumentation"`.
-   - When `post_feature_instrumented_pull_requests > 0`: `measurement_status = "partial"`, `p0_p1_total = post_feature_p0_p1_findings`, `valid_findings_raised = p0_p1_fixed`, `unique_valid_findings = None`, `not_valid_answers = p0_p1_not_valid`, `other_or_no_reply = p0_p1_undisposed`, `reason = LAYER_REASONS["cold_review_dispositions_measured"]`, where `LAYER_REASONS["cold_review_dispositions_measured"]` is `"unique_valid_findings_unmeasured: post-feature cold-review dispositions are measured from cold-review-disposition-v1 comments, author not_valid answers are unconfirmed disputes rather than confirmed false alarms, and unique_valid_findings stays null without cross-layer finding IDs"`.
+6. `cold_review` row in `summary.per_layer_catch_rate.layers` (three states; the previous `cold_review_partial` reason string is no longer emitted because pre-feature-only windows report `unmeasured` and post-feature windows always count post-feature dispositions and undisposed findings):
+   - When `post_feature_instrumented_pull_requests == 0` and `instrumented_pull_requests == 0`: `measurement_status = "unmeasured"`, all five count fields `None`, `reason = "no_instrumented_pull_requests_in_window: no PR in the window has a trusted cold-review-record-v1 comment"`.
+   - When `post_feature_instrumented_pull_requests == 0` and `pre_feature_uninstrumented > 0`: `measurement_status = "unmeasured"`, all five count fields `None`, `reason = "pre_feature_only_unmeasured: only pre-feature PRs at or before disposition_cutoff have cold-review-record-v1 comments; pre-feature counts appear in cold_review_instrumentation"`.
+   - When `post_feature_instrumented_pull_requests > 0`: `measurement_status = "partial"`, `p0_p1_total = post_feature_p0_p1_findings`, `valid_findings_raised = p0_p1_fixed`, `unique_valid_findings = None`, `not_valid_answers = p0_p1_not_valid`, `other_or_no_reply = p0_p1_undisposed`, `reason = "unique_valid_findings_unmeasured: post-feature cold-review dispositions are measured from cold-review-disposition-v1 comments, author not_valid answers are unconfirmed disputes rather than confirmed false alarms, and unique_valid_findings stays null without cross-layer finding IDs"`.
 7. Markdown output (`render_markdown`, strictly ASCII):
    - Directly after the `- Pull requests read:` line under `## Per-layer catch rate`, emit:
      ``- Cold-review disposition cutoff: `<disposition_cutoff>` ``
@@ -99,20 +98,20 @@ Merge authority: all 4 changed files are under `/scripts/` (Hari-only protected 
 
 ### E4. Pre-merge open-PR check (Decision `7864945063` point 3)
 
-Before the implementation PR merges, the implementing session runs `gh api "repos/collaborationwithothers/eventhubs-kafka-dotnet/pulls?state=open&per_page=100&page=1"` and checks that no other open pull request carries a cold-review round recorded before `eb0e623cf33d4f8c08300b5214bef29829c83d84`. If one does, the session stops and hands off to Hari before asking for merge.
+Before the implementation PR merges, the implementing session queries open pull requests via `gh api "repos/collaborationwithothers/eventhubs-kafka-dotnet/pulls?state=open&per_page=100&page=1"` (continuing with `page=2`, `page=3`, etc. if a page returns 100 items, never using `--paginate`) and checks that no other open pull request carries a cold-review round recorded before `eb0e623cf33d4f8c08300b5214bef29829c83d84`. If one does, the session stops and hands off to Hari before asking for merge.
 
 ## Numbered requirements
 
 - **R1 (Cutoff CLI validation and fail-closed resolution in `factory-baseline.py`):**
   - WHEN `--disposition-cutoff` is omitted, THEN `scripts/factory-baseline.py` defaults to `eb0e623cf33d4f8c08300b5214bef29829c83d84`.
-  - WHEN `--disposition-cutoff ""` or `--disposition-cutoff -bad` is passed, THEN `parse_args` exits `2` (`UsageError`) with `factory-baseline: error:` on stderr and empty stdout.
+  - WHEN `--disposition-cutoff=""` or `--disposition-cutoff=-bad` is passed, THEN `parse_args` exits `2` (`UsageError`) with `factory-baseline: error:` on stderr and empty stdout.
   - WHEN the resolved cutoff commit is absent from local git history (including default `eb0e623cf33d4f8c08300b5214bef29829c83d84` in a repository without it, or an unknown ref) OR `git merge-base --is-ancestor` exits outside `(0, 1)`, THEN `scripts/factory-baseline.py` exits `3` (`RuntimeFailure`) with `factory-baseline: error:` on stderr and empty stdout, without treating PRs as pre-feature.
 - **R2 (Strict ancestry classification and pre/post counts in `factory-baseline.py`):**
   - WHEN a PR's merge commit equals `resolved_cutoff`, OR `resolved_cutoff` is not an ancestor of the merge commit, THEN the PR is pre-feature: its cold-review rounds/findings contribute to `pre_feature_uninstrumented`, `pre_feature_p0_p1_findings`, and the window-wide totals, its trusted disposition comments are still validated fail-closed (`exit 3` on malformed JSON/fields), and it is excluded from `post_feature_instrumented_pull_requests`, `post_feature_p0_p1_findings`, `dispositions_recorded`, `p0_p1_fixed`, `p0_p1_not_valid`, `p0_p1_undisposed`, and the `cold_review` row counts.
   - WHEN a PR's merge commit differs from `resolved_cutoff` AND `resolved_cutoff` is an ancestor of the merge commit, THEN the PR is post-feature and contributes to both the window-wide totals and the post-feature counters.
 - **R3 (Unconfirmed author disputes and `cold_review` row invariant in `factory-baseline.py`):**
   - WHEN a cold-review finding has a trusted `not_valid` disposition, THEN its entry in `summary.per_layer_catch_rate.findings` has `disposition == "not_valid"`, `valid is None`, and `fix_commit is None`, while the post-feature finding still increments `p0_p1_not_valid` and `not_valid_answers` (no `disputed_unconfirmed` key is added to `cold_review_instrumentation`).
-  - WHEN `build_per_layer_catch_rate` builds the `cold_review` row, THEN it obeys E2.6 strictly (`p0_p1_total` is always post-feature only and `None` with `measurement_status == "unmeasured"` when `post_feature_instrumented_pull_requests == 0`; when `post_feature_instrumented_pull_requests > 0`, `p0_p1_total == valid_findings_raised + not_valid_answers + other_or_no_reply` holds and `reason` equals E2.6 `cold_review_dispositions_measured`).
+  - WHEN `build_per_layer_catch_rate` builds the `cold_review` row, THEN it obeys E2.6 strictly (`p0_p1_total` is always post-feature only and `None` with `measurement_status == "unmeasured"` when `post_feature_instrumented_pull_requests == 0`; when `post_feature_instrumented_pull_requests > 0`, `p0_p1_total == valid_findings_raised + not_valid_answers + other_or_no_reply` holds and `reason` equals E2.6's measured reason string).
 - **R4 (Cutoff and pre/post counts printed in JSON and Markdown in `factory-baseline.py`):**
   - WHEN `scripts/factory-baseline.py` outputs JSON, THEN `summary.per_layer_catch_rate.disposition_cutoff` equals the resolved lowercase 40-hex cutoff SHA.
   - WHEN `scripts/factory-baseline.py` outputs Markdown, THEN `output.isascii()` is `True`, `## Per-layer catch rate` contains the exact `- Cold-review disposition cutoff:` and `- Cold-review instrumentation:` lines from E2.7, and the `cold_review` table row prints the E2.6 values using `fmt_val`.
@@ -137,20 +136,20 @@ Before the implementation PR merges, the implementing session runs `gh api "repo
 
 | Req | Named test & file | Inputs & boundaries | Literal expected result |
 |---|---|---|---|
-| R1 | `test_cli_bounds` (`scripts/tests/test_factory_baseline.py`) | `--disposition-cutoff ""` and `--disposition-cutoff -bad` | Exit `2`, stderr starts with `factory-baseline: error:` |
+| R1 | `test_cli_bounds` (`scripts/tests/test_factory_baseline.py`) | `--disposition-cutoff=""` and `--disposition-cutoff=-bad` | Exit `2`, stderr starts with `factory-baseline: error:` |
 | R1, R7 | `test_disposition_cutoff_missing_and_git_error_fail_closed` (`scripts/tests/test_factory_baseline.py`) | (a) default flag omitted in temp repo lacking `eb0e623cf33d4f8c08300b5214bef29829c83d84` (bypassing `run_cli` default); (b) `--disposition-cutoff deadbeefdeadbeefdeadbeefdeadbeefdeadbeef`; (c) `--disposition-cutoff` naming a non-commit/missing ref | Every case exits `3`, stderr starts with `factory-baseline: error:` naming the cutoff, empty stdout |
 | R1 | `test_disposition_cutoff_is_ancestor_error_fails_closed` (`scripts/tests/test_factory_baseline.py`) | Fake `git` wrapper on `PATH` returning exit `128` for `merge-base --is-ancestor` while passing other git commands through | Exit `3`, stderr starts with `factory-baseline: error:`, empty stdout |
-| R2, R4 | `test_per_layer_disposition_cutoff_strict_ancestry_and_mixed_window` (`scripts/tests/test_factory_baseline.py`) | Repo with PR #1 (pre-feature, 1 cold-review P1 undisposed + 1 malformed test subcase), PR #2 (exact cutoff merge commit `merge_sha == cutoff`, 1 cold-review P1 undisposed), PR #3 (post-feature, 1 cold-review P0 `fixed` + 1 cold-review P1 `not_valid` + 1 cold-review P1 undisposed); run with `--limit 2` (pre-feature + cutoff only), `--limit 3` (mixed), and `--limit 3 --format markdown` | At `--limit 2`: `disposition_cutoff == cutoff_sha`, `pre_feature_uninstrumented=2`, `pre_feature_p0_p1_findings=2`, `post_feature_instrumented_pull_requests=0`, `post_feature_p0_p1_findings=0`, `dispositions_recorded=0`, `cold_review` row `("unmeasured", None, None, None, None, None)` with `cold_review_pre_feature_only` reason. At `--limit 3`: `instrumented_pull_requests=3`, `pre_feature_uninstrumented=2`, `post_feature_instrumented_pull_requests=1`, `p0_p1_findings_recorded=5`, `pre_feature_p0_p1_findings=2`, `post_feature_p0_p1_findings=3`, `dispositions_recorded=2`, `p0_p1_fixed=1`, `p0_p1_not_valid=1`, `p0_p1_undisposed=1`, `cold_review` row `("partial", 3, 1, None, 1, 1)` with E2.6 `cold_review_dispositions_measured` reason. Malformed disposition on pre-feature PR #1 exits `3`. Markdown `isascii()` is `True` and contains exact E2.7 cutoff and instrumentation lines |
-| R3, R7 | `test_per_layer_cold_review_dispositions_join_and_counts` (`scripts/tests/test_factory_baseline.py`) | Existing test updated for E2.3-E2.6 | `not_valid` finding has `("P1", "not_valid", None, None)`; `fixed` finding has `("P0", "fixed", True, fix_sha)`; `cold_review_instrumentation` includes the 4 new keys and no `disputed_unconfirmed` key; `cold_review` row uses E2.6 `cold_review_dispositions_measured` reason; clean-only post-feature PR #2 keeps `(0, 0, None, 0, 0)` |
-| R4, R7 | `test_per_layer_cold_review_records_and_validation`, `test_per_layer_summary_nulls_invariants_and_no_extra_routes`, `test_per_layer_markdown_output` (`scripts/tests/test_factory_baseline.py`) | Existing tests updated under R7 with `run_cli` default cutoff at temp repo's initial commit | Post-feature PRs with 0 dispositions report `p0_p1_total=p0_p1_findings_recorded`, `valid_findings_raised=0`, `unique_valid_findings=None`, `not_valid_answers=0`, `other_or_no_reply=p0_p1_findings_recorded`, `cold_review_dispositions_measured`; Markdown contains `- Cold-review disposition cutoff:` and updated `- Cold-review instrumentation:` line; uninstrumented Run 2 stays `unmeasured` with all `None` |
+| R2, R4 | `test_per_layer_disposition_cutoff_strict_ancestry_and_mixed_window` (`scripts/tests/test_factory_baseline.py`) | Repo with PR #1 (pre-feature, 1 cold-review P1 undisposed + 1 malformed test subcase), PR #2 (exact cutoff merge commit `merge_sha == cutoff`, 1 cold-review P1 undisposed), PR #3 (post-feature, 1 cold-review P0 `fixed` + 1 cold-review P1 `not_valid` + 1 cold-review P1 undisposed); run with `--rev <pr2_merge_sha> --limit 2` (pre-feature + cutoff only, because `select_merged_prs` walks newest-first), `--limit 3` (mixed), and `--limit 3 --format markdown` | At `--rev <pr2_merge_sha> --limit 2`: `disposition_cutoff == cutoff_sha`, `pre_feature_uninstrumented=2`, `pre_feature_p0_p1_findings=2`, `post_feature_instrumented_pull_requests=0`, `post_feature_p0_p1_findings=0`, `dispositions_recorded=0`, `cold_review` row `("unmeasured", None, None, None, None, None)` with E2.6 pre-feature-only reason (`pre_feature_only_unmeasured: only pre-feature PRs at or before disposition_cutoff have cold-review-record-v1 comments; pre-feature counts appear in cold_review_instrumentation`). At `--limit 3`: `instrumented_pull_requests=3`, `pre_feature_uninstrumented=2`, `post_feature_instrumented_pull_requests=1`, `p0_p1_findings_recorded=5`, `pre_feature_p0_p1_findings=2`, `post_feature_p0_p1_findings=3`, `dispositions_recorded=2`, `p0_p1_fixed=1`, `p0_p1_not_valid=1`, `p0_p1_undisposed=1`, `cold_review` row `("partial", 3, 1, None, 1, 1)` with E2.6 measured reason. Malformed disposition on pre-feature PR #1 exits `3`. Markdown `isascii()` is `True` and contains exact E2.7 cutoff and instrumentation lines |
+| R3, R7 | `test_per_layer_cold_review_dispositions_join_and_counts` (`scripts/tests/test_factory_baseline.py`) | Existing test updated for E2.3-E2.6 | `not_valid` finding has `("P1", "not_valid", None, None)`; `fixed` finding has `("P0", "fixed", True, fix_sha)`; `cold_review_instrumentation` includes the 4 new keys and no `disputed_unconfirmed` key; `cold_review` row uses E2.6 measured reason; clean-only post-feature PR #2 keeps `(0, 0, None, 0, 0)` |
+| R4, R7 | `test_per_layer_cold_review_records_and_validation`, `test_per_layer_summary_nulls_invariants_and_no_extra_routes`, `test_per_layer_markdown_output` (`scripts/tests/test_factory_baseline.py`) | Existing tests updated under R7 with `run_cli` default cutoff at temp repo's initial commit | Post-feature PRs with 0 dispositions report `p0_p1_total=p0_p1_findings_recorded`, `valid_findings_raised=0`, `unique_valid_findings=None`, `not_valid_answers=0`, `other_or_no_reply=p0_p1_findings_recorded`, E2.6 measured reason; Markdown contains `- Cold-review disposition cutoff:` and updated `- Cold-review instrumentation:` line; uninstrumented Run 2 stays `unmeasured` with all `None` |
 | R5 | `test_argument_bounds` (`scripts/tests/test_record_cold_review.py`) | Add `("--reviewed", REVIEWED + "\n")` and `("--comparison", COMPARISON + "\n")` | Both exit `2` with `record-cold-review: error:` on stderr and `self.calls() == []` |
-| R5 | `test_disposition_posts_and_handles_idempotency_and_conflicts` (`scripts/tests/test_record_cold_review.py`) | Add trusted non-Codex `cold-review-disposition-v1` comments with `round="1"`, `round=None`, `round=1.0`, `round=True`, `round=0`, `finding_index="1"`, `finding_index=None`, `finding_index=1.0`, `finding_index=True`, `finding_index=0` | Every case exits `3` with `record-cold-review: error:` on stderr and zero `POST` calls |
+| R5 | `test_disposition_posts_and_handles_idempotency_and_conflicts` (`scripts/tests/test_record_cold_review.py`) | Add trusted non-Codex `cold-review-disposition-v1` comments with `round="1"`, `round=None`, `round=1.0`, `round=True`, `round=0`, `round=-1`, `finding_index="1"`, `finding_index=None`, `finding_index=1.0`, `finding_index=True`, `finding_index=0`, `finding_index=-1` | Every case exits `3` with `record-cold-review: error:` on stderr and zero `POST` calls |
 
 ## Deployment assumptions and live facts
 
 - Live read on 2026-12-19: `gh api "repos/collaborationwithothers/eventhubs-kafka-dotnet/pulls?state=open&per_page=100&page=1"` returned `[]` (0 open pull requests), confirming no open pull request currently straddles `eb0e623cf33d4f8c08300b5214bef29829c83d84`. Re-verified before merge under E4 / R6.
 - Live read on 2026-12-19: `git rev-parse --verify --quiet eb0e623cf33d4f8c08300b5214bef29829c83d84^{commit}` resolved cleanly to `eb0e623cf33d4f8c08300b5214bef29829c83d84` on `origin/main` (merge commit of PR #941).
-- All unit tests run offline against temporary git repositories and fake `gh` stand-ins.
+- All unit tests run offline against temporary git repositories and fake `gh` / fake `git` stand-ins.
 
 ## Deferred work
 
@@ -172,7 +171,7 @@ Run after committing on the implementation branch:
 5. `npm run test:docs` -> all tests pass (`exit 0`).
 6. `npm run check:docs` -> zero warnings in any changed file (no docs change; `exit 0`).
 7. Live read-only sanity check: `python3 -I scripts/factory-baseline.py --limit 5 --rev origin/main --format markdown` -> exits `0`, prints ``- Cold-review disposition cutoff: `eb0e623cf33d4f8c08300b5214bef29829c83d84` ``, reports `cold_review` as `unmeasured` with all five count columns `null` (until a post-feature PR with a cold-review record merges), and shows pre-feature counts in `Cold-review instrumentation:`.
-8. Pre-merge open-PR check (E4 / R6): `gh api "repos/collaborationwithothers/eventhubs-kafka-dotnet/pulls?state=open&per_page=100&page=1"` -> confirm no other open PR carries a pre-`eb0e623` cold-review round.
+8. Pre-merge open-PR check (E4 / R6): `gh api "repos/collaborationwithothers/eventhubs-kafka-dotnet/pulls?state=open&per_page=100&page=1"` (paging further if 100 items returned) -> confirm no other open PR carries a pre-`eb0e623` cold-review round.
 
 ## Bounds and plan-check questions
 
@@ -184,8 +183,9 @@ Run after committing on the implementation branch:
   2. `.github/workflows/dotnet-verification.yml` lines 326-333: runs `test_factory_baseline.py`, `test_record_cold_review.py`, `startup-bytes.py check --rev HEAD`, and `test_startup_bytes.py`. Accepts the change when R1-R5/R7 tests pass and budgets remain exact.
   3. `scripts/startup-bytes.py` (`parse_manifest`, `budget_findings`): no counted startup document is modified, so all 15 cells remain exact.
   4. `.github/workflows/docs-advisory.yml` lines 22-23: runs `npm run test:docs` and `npm run check:docs`, verified by acceptance commands 5 and 6.
+  5. `docs/agents/pull-requests.md` rule 8 (line 30): documents calling `scripts/record-cold-review.py` with `--pr`, `--report`, `--round`, `--mode`, `--reviewed`, `--comparison`, optional `--staged`, and `--disposition`, `--finding`, `--fix-commit`, `--reason`; none are renamed or removed, and valid lowercase 40-hex SHAs pass `SHA_RE.fullmatch`.
 - **(e) Sources of inputs for every check defined by this plan:**
-  1. `scripts/factory-baseline.py` `--disposition-cutoff` resolution and strict ancestry check: reads the CLI flag (default fixed constant `DEFAULT_DISPOSITION_CUTOFF`), the local git commit database (`git rev-parse --verify --quiet`), and each selected PR's git-derived `merge_sha`. No expected commit or ancestry rule is read from GitHub comment payloads.
+  1. `scripts/factory-baseline.py` `--disposition-cutoff` resolution and strict ancestry check: reads the CLI flag (default fixed constant `"eb0e623cf33d4f8c08300b5214bef29829c83d84"`), the local git commit database (`git rev-parse --verify --quiet`), and each selected PR's git-derived `merge_sha`. No expected commit or ancestry rule is read from GitHub comment payloads.
   2. `scripts/factory-baseline.py` `extract_cold_review_records`: unchanged fixed constants (`COLD_REVIEW_MARKER`, `DISPOSITION_MARKER`, `DISPOSITION_SCHEMA`, `COLD_REVIEW_SHA_RE`, `VALID_DISPOSITIONS`) and PR-derived `pr_number` / validated `p0_p1_count`; pre-feature disposition comments remain subject to the same independent checks.
   3. `scripts/record-cold-review.py` `parse_args` (`SHA_RE.fullmatch`) and `existing_disposition` (`type(val) is int and val >= 1`): fixed constants (`SHA_RE`, `SCHEMA`, `DISPOSITION_SCHEMA`, `TRUSTED_ASSOCIATIONS`) and CLI flags (`--pr`, `--round`, `--finding`). No expected schema or integer rule comes from the comment payload being judged.
 
@@ -193,7 +193,7 @@ Run after committing on the implementation branch:
 
 - Issue #854 body and comments: Decisions [7566034759](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7566034759), [7576637482](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7576637482), [7577111693](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7577111693), [7651309876](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7651309876), Approval [7651507859](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7651507859), Decision [7728072081](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7728072081), Approval [7863985122](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7863985122), Decision [7864945063](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7864945063), Decision [7865022319](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7865022319).
 - PR #941 review comment [7864747748](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/941#issuecomment-7864747748) and merge commit `eb0e623cf33d4f8c08300b5214bef29829c83d84`.
-- Repository files at `eb0e623cf33d4f8c08300b5214bef29829c83d84`: `scripts/factory-baseline.py`, `scripts/tests/test_factory_baseline.py`, `scripts/record-cold-review.py`, `scripts/tests/test_record_cold_review.py`, `scripts/docs-skip-gate.py`, `scripts/startup-bytes.py`, `.github/workflows/dotnet-verification.yml`, `.github/workflows/docs-advisory.yml`, `docs/agents/history.md`, `docs/agents/antigravity.md`, `AGENTS.md`, `CLAUDE.md`, `docs/blueprint.md`.
+- Repository files at `eb0e623cf33d4f8c08300b5214bef29829c83d84`: `scripts/factory-baseline.py`, `scripts/tests/test_factory_baseline.py`, `scripts/record-cold-review.py`, `scripts/tests/test_record_cold_review.py`, `scripts/docs-skip-gate.py`, `scripts/startup-bytes.py`, `.github/workflows/dotnet-verification.yml`, `.github/workflows/docs-advisory.yml`, `docs/agents/pull-requests.md`, `docs/agents/history.md`, `docs/agents/antigravity.md`, `AGENTS.md`, `CLAUDE.md`, `docs/blueprint.md`.
 
 ## Reading list
 
@@ -228,6 +228,7 @@ section scripts/startup-bytes.py symbol parse_manifest
 section scripts/startup-bytes.py symbol budget_findings
 section .github/workflows/dotnet-verification.yml lines 324-335
 section .github/workflows/docs-advisory.yml lines 1-23
+section docs/agents/pull-requests.md heading Rules
 section docs/agents/history.md heading Escapes
 section docs/agents/antigravity.md heading Merging
 section AGENTS.md heading Hard safety rules
