@@ -57,6 +57,20 @@ public sealed partial class B10SweepHandlerTests
     }
 
     [Fact]
+    public async Task Given_EmptyOriginalWindow_When_Swept_Then_RepeatClassifiesFromLateWindow()
+    {
+        using PhaseFixture fixture=await PhaseFixture.Create();
+        fixture.Change(PhasePaths.Result(fixture.Options.RunId!,"C0",3),r=>r["end_line"]=r["start_line"]!.DeepClone());
+        fixture.BindResult(3);
+        int exit=await fixture.Run(TestContext.Current.CancellationToken);
+        Assert.Equal(0,exit);B10Finalization finalization=fixture.Finalization();
+        Assert.True(finalization.ScanComplete);
+        Assert.Equal(Enumerable.Range(1,5),finalization.Repeats.Select(r=>r.Repeat));
+        Assert.All(finalization.Repeats,r=>{Assert.True(r.ClassificationFinal);Assert.Equal(VerifierResultStatus.CompleteValid,r.Status);Assert.Empty(r.Reasons);Assert.Equal(new OutcomeCounts(1,0,0,0,0,0),r.Counts);});
+        Assert.Equal(15,fixture.RecordsRead);Assert.Equal(8,fixture.Assignments);
+    }
+
+    [Fact]
     public async Task ConsumedMetadata_LegacySweepActualDrainsHaveCompleteEmptyAndPartialCaptures()
     {
         using PhaseFixture fixture=await PhaseFixture.Create();
