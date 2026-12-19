@@ -145,7 +145,7 @@ def parse_args(argv):
             if args.fix_commit is None:
                 raise UsageError("--disposition fixed requires --fix-commit")
             value = args.fix_commit.lower()
-            if not SHA_RE.match(value):
+            if not SHA_RE.fullmatch(value):
                 raise UsageError("--fix-commit must be a full 40-character commit SHA, for example from git rev-parse")
             args.fix_commit = value
         elif args.fix_commit is not None:

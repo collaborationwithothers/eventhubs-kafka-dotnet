@@ -337,6 +337,7 @@ class RecordColdReviewTests(unittest.TestCase):
             "fixed without fix-commit": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1"],
             "not_valid with fix-commit": ["--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha],
             "short fix-commit": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", "abc123"],
+            "trailing newline fix-commit": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha + "\n"],
             "finding 0": ["--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "0"],
             "mixed report": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--report", "r.md"],
             "mixed mode": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--mode", "focused"],
