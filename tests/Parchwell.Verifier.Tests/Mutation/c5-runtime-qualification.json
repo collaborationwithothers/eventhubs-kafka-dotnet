@@ -298,7 +298,7 @@
     "tests/Parchwell.Verifier.Tests/Host/B10RepeatVerifyTests.cs": "f4f613f02a059203ac4f98bc9c7fd4ce7460788e82a59243cb95c72c2354aa27",
     "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobLegacyReaderTests.cs": "e5febabc6ff4cff4409b45b7d1eea4140537a8a50ece2513997c6ac5a037b4f8",
     "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobOptionsTests.cs": "c5902b41f4aa867e92a438330321b4378500a21c72aee768e43a4b89516cf87d",
-    "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa",
+    "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": "60b24c7eaa7229c11bb1d6b64d22888ca44db06164405d75fc93a7f3f62b4b17",
     "tests/Parchwell.Verifier.Tests/Host/B10SweepLineHandlerTests.cs": "e13fd5d23258c7e2a8cde6c4ce832f1755e0fd9fe59056a0dd911943b0796bea",
     "tests/Parchwell.Verifier.Tests/Host/B10SweepLineOptionsTests.cs": "68552e06ce74768e517d6c83f84d7b4310205f3f3007cb53c10b6595753d920d",
     "tests/Parchwell.Verifier.Tests/Host/B10SweepOptionsTests.cs": "881823cf46b1e7517a367b66022faddf127133458960e4f20f0920d810921211",
@@ -2731,6 +2731,12 @@
     "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912": {
       "assessments": {
         "shared_inputs": {
+          "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": {
+            "basis": [
+              "Issue 922 (items/922/plan-b10-sweep-kill.md, decision 7862099542): one fast test, Host.B10SweepHandlerTests.Given_EmptyOriginalWindow_When_Swept_Then_RepeatClassifiesFromLateWindow, added to a shared test file; no target source changes. Measured locally on 2026-12-19 at 0.085 s and 0.084 s per run (Release, mutation-only build, two runs), against 0.081 s to 0.097 s for the existing B10 sweep cases; its added shard time is not measured. The next fast run on main measures it."
+            ],
+            "current_sha256": "60b24c7eaa7229c11bb1d6b64d22888ca44db06164405d75fc93a7f3f62b4b17"
+          },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
               "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
@@ -3321,6 +3327,12 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
             ],
             "current_sha256": "7ea568c7761c25fdf9e5d0942792a266db225c03faf7bf306b8918432a13fc1e"
+          },
+          "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": {
+            "basis": [
+              "Issue 922 (items/922/plan-b10-sweep-kill.md, decision 7862099542): one fast test, Host.B10SweepHandlerTests.Given_EmptyOriginalWindow_When_Swept_Then_RepeatClassifiesFromLateWindow, added to a shared test file; no target source changes. Measured locally on 2026-12-19 at 0.085 s and 0.084 s per run (Release, mutation-only build, two runs), against 0.081 s to 0.097 s for the existing B10 sweep cases; its added shard time is not measured. The next fast run on main measures it."
+            ],
+            "current_sha256": "60b24c7eaa7229c11bb1d6b64d22888ca44db06164405d75fc93a7f3f62b4b17"
           },
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
@@ -3966,6 +3978,12 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
             ],
             "current_sha256": "7ea568c7761c25fdf9e5d0942792a266db225c03faf7bf306b8918432a13fc1e"
+          },
+          "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": {
+            "basis": [
+              "Issue 922 (items/922/plan-b10-sweep-kill.md, decision 7862099542): one fast test, Host.B10SweepHandlerTests.Given_EmptyOriginalWindow_When_Swept_Then_RepeatClassifiesFromLateWindow, added to a shared test file; no target source changes. Measured locally on 2026-12-19 at 0.085 s and 0.084 s per run (Release, mutation-only build, two runs), against 0.081 s to 0.097 s for the existing B10 sweep cases; its added shard time is not measured. The next fast run on main measures it."
+            ],
+            "current_sha256": "60b24c7eaa7229c11bb1d6b64d22888ca44db06164405d75fc93a7f3f62b4b17"
           },
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
