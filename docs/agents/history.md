@@ -87,7 +87,7 @@ An escape is a valid P0 or P1 finding that the cold review should have caught bu
 - Pre-merge escape: a valid P0 or P1 that Codex raises on a commit pushed to the pull request's branch.
 - A push that violates AGENTS.md "Before opening a pull request" rule 8 is recorded as a process breach in the pull request description, and Codex's findings on it still count as escapes.
 - Not an escape: a finding the author pushed knowingly under the escalation exception in AGENTS.md "Before opening a pull request" rule 8, listed in the pull request description.
-- Post-merge escape: a P0 or P1 defect on `main` that a cold review of its pull request should have caught. It is recorded as an issue labelled `escape` that links the pull request that introduced it. The label does not exist yet. Who applies it is open (issue #17).
+- Post-merge escape: a P0 or P1 defect on `main` that a cold review of its pull request should have caught. It is recorded as an issue labelled `escape` that links the pull request that introduced it. The `escape` label exists on the repository. Hari and agents (including control sessions) may apply it when opening an issue for a post-merge escape that links the introducing pull request ([#854 approval 7863985122](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/854#issuecomment-7863985122)).
 - Only valid findings count. An author's `Not valid:` reply makes a finding disputed, not invalid. A disputed finding counts as an escape unless Hari agrees with the dispute in the same thread.
 - P2 findings do not count.
 - A pull request's count is provisional, because post-merge escapes can appear weeks later.
