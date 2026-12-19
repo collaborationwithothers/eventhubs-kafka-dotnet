@@ -351,7 +351,7 @@
     "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb",
     "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22",
     "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
-    "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77",
+    "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66",
     "tests/Parchwell.Verifier.Tests/Phase/B10IntakeWireTests.cs": "7c4e96508b3d2ad28ca613e8bb33570b41d50082a95855cb7e57fc240743a315",
     "tests/Parchwell.Verifier.Tests/Phase/B10RegistrationTests.cs": "9027fe0c884e57baf8f46b88427af682621deebf71f34ecc76b34d0f762e6553",
     "tests/Parchwell.Verifier.Tests/Phase/B10ScientificThreeJobReceiptCodecTests.cs": "d5126ebcb07ccde23365fd8a701cec5567eeeba54b0e5d5aea5500f00bfbcb87",
@@ -2739,9 +2739,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
-              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705.",
+              "Issue 922 (items/922/plan-xunit-fast-only.md, decision 7870457037): the xunit.runner.json item of Parchwell.Verifier.Tests.csproj gains Condition=\"'$(ParchwellVerifierMutationFullSuite)' != 'true'\". The fast mutation-only build still copies the file and lists the same 2,176 test cases through Microsoft Testing Platform as before the change (local listing, 2026-12-19); only the full-suite build leaves it out. The fast run on main after the merge measures it."
             ],
-            "current_sha256": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77"
+            "current_sha256": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66"
           },
           "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
             "basis": [
@@ -3367,9 +3368,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
-              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705.",
+              "Issue 922 (items/922/plan-xunit-fast-only.md, decision 7870457037): the xunit.runner.json item of Parchwell.Verifier.Tests.csproj gains Condition=\"'$(ParchwellVerifierMutationFullSuite)' != 'true'\". The fast mutation-only build still copies the file and lists the same 2,176 test cases through Microsoft Testing Platform as before the change (local listing, 2026-12-19); only the full-suite build leaves it out. The fast run on main after the merge measures it."
             ],
-            "current_sha256": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77"
+            "current_sha256": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66"
           },
           "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
             "basis": [
@@ -4018,9 +4020,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
-              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
+              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705.",
+              "Issue 922 (items/922/plan-xunit-fast-only.md, decision 7870457037): the xunit.runner.json item of Parchwell.Verifier.Tests.csproj gains Condition=\"'$(ParchwellVerifierMutationFullSuite)' != 'true'\". The fast mutation-only build still copies the file and lists the same 2,176 test cases through Microsoft Testing Platform as before the change (local listing, 2026-12-19); only the full-suite build leaves it out. The fast run on main after the merge measures it."
             ],
-            "current_sha256": "1c20abb4a0434901079d4ac2e5ca406a92380d3d0d791d715269ab1f3d803c77"
+            "current_sha256": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66"
           },
           "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
             "basis": [
