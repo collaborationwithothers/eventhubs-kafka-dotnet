@@ -27,6 +27,7 @@ MAX_LIMIT = 200
 DEFAULT_MAX_PAGES = 20
 MAX_PAGES_BOUND = 100
 PAGE_SIZE = 100
+DEFAULT_DISPOSITION_CUTOFF = "eb0e623cf33d4f8c08300b5214bef29829c83d84"
 
 HARI_LOGIN = "haripraghash"
 BOT_LOGIN = "haripraghash-bot"
@@ -77,14 +78,14 @@ LAYER_REASONS = {
         "no_machine_readable_record: control-session check comments define no P0/P1 finding schema, "
         "Fixed-in/Not-valid disposition markers, or cross-layer finding IDs"
     ),
-    "cold_review_partial": (
-        "dispositions_and_cross_layer_unmeasured: cold-review-record-v1 records P0/P1 findings per "
-        "round on instrumented PRs but carries no Fixed/Not-valid disposition or cross-layer finding ID"
+    "cold_review_pre_feature_only": (
+        "pre_feature_only_unmeasured: only pre-feature PRs at or before disposition_cutoff have "
+        "cold-review-record-v1 comments; pre-feature counts appear in cold_review_instrumentation"
     ),
     "cold_review_dispositions_measured": (
-        "unique_valid_findings_unmeasured: cold-review dispositions are measured from "
-        "cold-review-disposition-v1 comments, while unique_valid_findings stays null without "
-        "cross-layer finding IDs"
+        "unique_valid_findings_unmeasured: post-feature cold-review dispositions are measured from "
+        "cold-review-disposition-v1 comments, author not_valid answers are unconfirmed disputes rather "
+        "than confirmed false alarms, and unique_valid_findings stays null without cross-layer finding IDs"
     ),
     "cold_review_unmeasured": (
         "no_instrumented_pull_requests_in_window: no PR in the window has a trusted "
@@ -152,6 +153,14 @@ def parse_args(argv):
     parser.add_argument("--repo", default=DEFAULT_REPO, help="GitHub repository OWNER/NAME")
     parser.add_argument("--format", choices=("json", "markdown"), default="json", help="Output format")
     parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES, help="Max REST pages (1..100, default 20)")
+    parser.add_argument(
+        "--disposition-cutoff",
+        default=DEFAULT_DISPOSITION_CUTOFF,
+        help=(
+            "Git commit separating pre-feature and post-feature PRs by strict ancestry "
+            f"(default is this repository's PR #941 merge commit {DEFAULT_DISPOSITION_CUTOFF})"
+        ),
+    )
     args = parser.parse_args(argv)
 
     if not 1 <= args.limit <= MAX_LIMIT:
@@ -165,6 +174,12 @@ def parse_args(argv):
         raise UsageError(f"invalid --repo {args.repo!r}: path traversal segments are not allowed")
     if not isinstance(args.rev, str) or not args.rev or args.rev.startswith("-"):
         raise UsageError(f"invalid --rev {args.rev!r}")
+    if (
+        not isinstance(args.disposition_cutoff, str)
+        or not args.disposition_cutoff
+        or args.disposition_cutoff.startswith("-")
+    ):
+        raise UsageError(f"invalid --disposition-cutoff {args.disposition_cutoff!r}")
     return args
 
 
@@ -191,6 +206,32 @@ def resolve_revision(rev):
     if not sha:
         raise UsageError(f"cannot resolve revision: {rev}")
     return sha
+
+
+def resolve_disposition_cutoff(cutoff):
+    git_dir = run_git(["rev-parse", "--git-dir"], check=False)
+    if git_dir.returncode != 0:
+        err = git_dir.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeFailure(f"not a git repository: {err or 'rev-parse failed'}")
+    resolved = run_git(["rev-parse", "--verify", "--quiet", f"{cutoff}^{{commit}}"], check=False)
+    sha = resolved.stdout.decode("utf-8", errors="replace").strip()
+    if resolved.returncode != 0 or not sha or not COLD_REVIEW_SHA_RE.fullmatch(sha):
+        raise RuntimeFailure(f"disposition cutoff commit is missing or unresolvable: {cutoff}")
+    return sha
+
+
+def is_post_feature_merge(resolved_cutoff, merge_sha):
+    if merge_sha == resolved_cutoff:
+        return False
+    check = run_git(["merge-base", "--is-ancestor", resolved_cutoff, merge_sha], check=False)
+    if check.returncode == 0:
+        return True
+    if check.returncode == 1:
+        return False
+    err = check.stderr.decode("utf-8", errors="replace").strip()
+    raise RuntimeFailure(
+        f"git merge-base --is-ancestor {resolved_cutoff} {merge_sha} exited {check.returncode}: {err}"
+    )
 
 
 def gh_api_json(route, *, allow_404=False, allow_422=False):
@@ -774,7 +815,7 @@ def extract_cold_review_records(pr_number, linked_issue, pr_issue_comments):
                     valid = True
                     p0_p1_fixed += 1
                 else:
-                    valid = False
+                    valid = None
                     p0_p1_not_valid += 1
             findings.append(
                 make_finding_record(
@@ -1242,6 +1283,7 @@ def build_per_layer_catch_rate(
     linked_issues_read,
     capped,
     has_older_merges_beyond_limit,
+    disposition_cutoff,
     cold_review_instrumentation,
     plan_check_rounds,
     codex_totals,
@@ -1283,25 +1325,22 @@ def build_per_layer_catch_rate(
             "other_or_no_reply": None,
             "reason": LAYER_REASONS["cold_review_unmeasured"],
         }
-    elif (
-        cold_review_instrumentation["p0_p1_findings_recorded"] > 0
-        and cold_review_instrumentation["dispositions_recorded"] == 0
-    ):
+    elif cold_review_instrumentation["post_feature_instrumented_pull_requests"] == 0:
         cold_review_row = {
             "layer": "cold_review",
-            "measurement_status": "partial",
-            "p0_p1_total": cold_review_instrumentation["p0_p1_findings_recorded"],
+            "measurement_status": "unmeasured",
+            "p0_p1_total": None,
             "valid_findings_raised": None,
             "unique_valid_findings": None,
             "not_valid_answers": None,
             "other_or_no_reply": None,
-            "reason": LAYER_REASONS["cold_review_partial"],
+            "reason": LAYER_REASONS["cold_review_pre_feature_only"],
         }
     else:
         cold_review_row = {
             "layer": "cold_review",
             "measurement_status": "partial",
-            "p0_p1_total": cold_review_instrumentation["p0_p1_findings_recorded"],
+            "p0_p1_total": cold_review_instrumentation["post_feature_p0_p1_findings"],
             "valid_findings_raised": cold_review_instrumentation["p0_p1_fixed"],
             "unique_valid_findings": None,
             "not_valid_answers": cold_review_instrumentation["p0_p1_not_valid"],
@@ -1332,6 +1371,7 @@ def build_per_layer_catch_rate(
         "linked_issues_read": linked_issues_read,
         "window_exhausted": window_exhausted,
         "window_gap_reason": window_gap_reason,
+        "disposition_cutoff": disposition_cutoff,
         "cold_review_instrumentation": cold_review_instrumentation,
         "plan_check_rounds": plan_check_rounds,
         "layers": layers,
@@ -1339,7 +1379,7 @@ def build_per_layer_catch_rate(
     }
 
 
-def build_report(args, resolved_rev):
+def build_report(args, resolved_rev, resolved_cutoff):
     selected_merges, capped, has_older_merges_beyond_limit = select_merged_prs(resolved_rev, args.limit)
     issue_cache = {}
     contents_cache = {}
@@ -1349,11 +1389,15 @@ def build_report(args, resolved_rev):
     per_layer_findings = []
     cold_inst = {
         "instrumented_pull_requests": 0,
+        "pre_feature_uninstrumented": 0,
+        "post_feature_instrumented_pull_requests": 0,
         "uninstrumented_pull_requests": 0,
         "rounds_recorded": 0,
         "rounds_with_p0_p1": 0,
         "rounds_clean": 0,
         "p0_p1_findings_recorded": 0,
+        "pre_feature_p0_p1_findings": 0,
+        "post_feature_p0_p1_findings": 0,
         "dispositions_recorded": 0,
         "p0_p1_fixed": 0,
         "p0_p1_not_valid": 0,
@@ -1361,6 +1405,7 @@ def build_report(args, resolved_rev):
     }
 
     for pr_number, merge_sha, parent1 in selected_merges:
+        post_feature = is_post_feature_merge(resolved_cutoff, merge_sha)
         pr_data = gh_api_object(f"repos/{args.repo}/pulls/{pr_number}")
         created_at = pr_data.get("created_at")
         merged_at = pr_data.get("merged_at")
@@ -1407,10 +1452,16 @@ def build_report(args, resolved_rev):
         cold_inst["rounds_with_p0_p1"] += pr_cold_inst["rounds_with_p0_p1"]
         cold_inst["rounds_clean"] += pr_cold_inst["rounds_clean"]
         cold_inst["p0_p1_findings_recorded"] += pr_cold_inst["p0_p1_findings_recorded"]
-        cold_inst["dispositions_recorded"] += pr_cold_inst["dispositions_recorded"]
-        cold_inst["p0_p1_fixed"] += pr_cold_inst["p0_p1_fixed"]
-        cold_inst["p0_p1_not_valid"] += pr_cold_inst["p0_p1_not_valid"]
-        cold_inst["p0_p1_undisposed"] += pr_cold_inst["p0_p1_undisposed"]
+        if post_feature:
+            cold_inst["post_feature_instrumented_pull_requests"] += pr_cold_inst["instrumented"]
+            cold_inst["post_feature_p0_p1_findings"] += pr_cold_inst["p0_p1_findings_recorded"]
+            cold_inst["dispositions_recorded"] += pr_cold_inst["dispositions_recorded"]
+            cold_inst["p0_p1_fixed"] += pr_cold_inst["p0_p1_fixed"]
+            cold_inst["p0_p1_not_valid"] += pr_cold_inst["p0_p1_not_valid"]
+            cold_inst["p0_p1_undisposed"] += pr_cold_inst["p0_p1_undisposed"]
+        else:
+            cold_inst["pre_feature_uninstrumented"] += pr_cold_inst["instrumented"]
+            cold_inst["pre_feature_p0_p1_findings"] += pr_cold_inst["p0_p1_findings_recorded"]
         per_layer_findings.extend(pr_cold_findings)
         per_layer_findings.extend(pr_codex_findings)
 
@@ -1562,6 +1613,7 @@ def build_report(args, resolved_rev):
         linked_issues_read=len(issues),
         capped=capped,
         has_older_merges_beyond_limit=has_older_merges_beyond_limit,
+        disposition_cutoff=resolved_cutoff,
         cold_review_instrumentation=cold_inst,
         plan_check_rounds=plan_check_rounds,
         codex_totals=codex_totals,
@@ -1743,7 +1795,8 @@ def render_markdown(report):
         "## Per-layer catch rate",
         "",
         f"- Pull requests read: `{per_layer['pull_requests_read']}` (requested `{per_layer['requested_limit']}`, linked issues `{per_layer['linked_issues_read']}`, window exhausted `{str(per_layer['window_exhausted']).lower()}`, gap `{gap_text}`)",
-        f"- Cold-review instrumentation: `{cold_inst['instrumented_pull_requests']}` instrumented PRs (`{cold_inst['uninstrumented_pull_requests']}` uninstrumented), `{cold_inst['rounds_recorded']}` rounds (`{cold_inst['rounds_with_p0_p1']}` with P0/P1, `{cold_inst['rounds_clean']}` clean), `{cold_inst['p0_p1_findings_recorded']}` P0/P1 findings, `{cold_inst['dispositions_recorded']}` dispositions (`{cold_inst['p0_p1_fixed']}` fixed, `{cold_inst['p0_p1_not_valid']}` not valid, `{cold_inst['p0_p1_undisposed']}` undisposed)",
+        f"- Cold-review disposition cutoff: `{per_layer['disposition_cutoff']}`",
+        f"- Cold-review instrumentation: `{cold_inst['instrumented_pull_requests']}` instrumented PRs (`{cold_inst['pre_feature_uninstrumented']}` pre-feature, `{cold_inst['post_feature_instrumented_pull_requests']}` post-feature, `{cold_inst['uninstrumented_pull_requests']}` uninstrumented), `{cold_inst['rounds_recorded']}` rounds (`{cold_inst['rounds_with_p0_p1']}` with P0/P1, `{cold_inst['rounds_clean']}` clean), `{cold_inst['p0_p1_findings_recorded']}` P0/P1 findings (`{cold_inst['pre_feature_p0_p1_findings']}` pre-feature, `{cold_inst['post_feature_p0_p1_findings']}` post-feature), `{cold_inst['dispositions_recorded']}` post-feature dispositions (`{cold_inst['p0_p1_fixed']}` fixed, `{cold_inst['p0_p1_not_valid']}` not valid, `{cold_inst['p0_p1_undisposed']}` undisposed)",
         f"- Plan-check rounds (linked issues): `{pc_rounds['rounds_total']}` rounds across `{pc_rounds['linked_issues_with_plan_checks']}` issues (`{pc_rounds['rounds_with_blocking_findings']}` with blocking findings, `{pc_rounds['rounds_clean']}` clean, `{pc_rounds['rounds_unclassified']}` unclassified)",
         "",
         "| Layer | Status | P0/P1 total | Valid (fixed) | Unique valid | Not valid | Other/no reply | Reason |",
@@ -1777,7 +1830,8 @@ def main(argv=None):
     try:
         args = parse_args(argv)
         resolved_rev = resolve_revision(args.rev)
-        report = build_report(args, resolved_rev)
+        resolved_cutoff = resolve_disposition_cutoff(args.disposition_cutoff)
+        report = build_report(args, resolved_rev, resolved_cutoff)
         if args.format == "json":
             sys.stdout.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
         else:

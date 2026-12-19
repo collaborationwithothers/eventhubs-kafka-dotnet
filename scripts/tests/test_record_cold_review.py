@@ -215,13 +215,16 @@ class RecordColdReviewTests(unittest.TestCase):
         cases = [
             ("--round", "0"), ("--round", "21"), ("--max-pages", "0"), ("--max-pages", "101"),
             ("--repo", "bad"), ("--reviewed", "main"), ("--reviewed", REVIEWED[:7]),
-            ("--comparison", "xyz"), ("--mode", "quick"),
+            ("--reviewed", REVIEWED + "\n"), ("--comparison", "xyz"),
+            ("--comparison", COMPARISON + "\n"), ("--mode", "quick"),
         ]
         for flag, value in cases:
             with self.subTest(flag=flag, value=value):
-                result = self.run_script(CLEAN_REPORT, flag, value, "--dry-run")
+                self.reset_calls()
+                result = self.run_script(CLEAN_REPORT, flag, value)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("record-cold-review: error:", result.stderr)
+                self.assertEqual(self.calls(), [])
 
 
     def run_raw(self, *argv):
@@ -459,17 +462,27 @@ class RecordColdReviewTests(unittest.TestCase):
         self.assertIn("raise --max-pages", res.stderr)
         del self.routes[comments_route(2)]
 
-        # (g) malformed existing trusted record or disposition exits 3
-        for name, bad_comment in (
+        # (g) malformed existing trusted record or disposition exits 3 with zero POST calls
+        bad_comments = [
             ("malformed disposition json", {"body": "<!-- cold-review-disposition:v1 -->\n```json\n{bad\n```", "author_association": "MEMBER"}),
             ("missing round p0_p1_count", {"body": f"<!-- cold-review-record:v1 -->\n```json\n{json.dumps({'schema': 'cold-review-record-v1', 'round': 1})}\n```", "author_association": "MEMBER"}),
-        ):
+        ]
+        for field in ("round", "finding_index"):
+            for bad_val in ("1", None, 1.0, True, 0, -1):
+                r_val = bad_val if field == "round" else 1
+                f_val = bad_val if field == "finding_index" else 1
+                bad_comments.append((
+                    f"disposition {field}={bad_val!r}",
+                    self.disposition_comment(r_val, f_val, "not_valid"),
+                ))
+        for name, bad_comment in bad_comments:
             with self.subTest(case=name):
                 self.reset_calls()
                 self.routes[comments_route(1)] = [round1_comment, bad_comment] if "disposition" in name else [bad_comment]
                 res = self.run_raw("--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "1")
                 self.assertEqual(res.returncode, 3, (name, res.stderr))
                 self.assertIn("record-cold-review: error:", res.stderr)
+                self.assertFalse(any("POST" in call["argv"] for call in self.calls()))
 
 
 if __name__ == "__main__":

@@ -161,7 +161,7 @@ def parse_args(argv):
             raise UsageError(f"--{name} is required when --disposition is omitted")
     for name in ("reviewed", "comparison"):
         value = getattr(args, name).lower()
-        if not SHA_RE.match(value):
+        if not SHA_RE.fullmatch(value):
             raise UsageError(f"--{name} must be a full 40-character commit SHA, for example from git rev-parse")
         setattr(args, name, value)
     return args
@@ -322,12 +322,17 @@ def existing_disposition(args):
                     round_p0_p1_count = count
             elif body.startswith(DISPOSITION_MARKER):
                 record = parse_trusted_json_comment(body, DISPOSITION_SCHEMA, "cold-review disposition")
-                if (
-                    type(record.get("round")) is int
-                    and record["round"] == args.round
-                    and type(record.get("finding_index")) is int
-                    and record["finding_index"] == args.finding
-                ):
+                rec_round = record.get("round")
+                if type(rec_round) is not int or rec_round < 1:
+                    raise RuntimeFailure(
+                        f"existing trusted cold-review disposition has invalid round {rec_round!r}"
+                    )
+                rec_finding = record.get("finding_index")
+                if type(rec_finding) is not int or rec_finding < 1:
+                    raise RuntimeFailure(
+                        f"existing trusted cold-review disposition has invalid finding_index {rec_finding!r}"
+                    )
+                if rec_round == args.round and rec_finding == args.finding:
                     url = comment.get("html_url") or "an existing comment"
                     if (
                         record.get("disposition") == args.disposition
