@@ -2428,15 +2428,17 @@ class FullSuiteQualificationTests(unittest.TestCase):
 
     def test_xunit_runner_config_invalid_variants_are_rejected(self):
         config_path = 'tests/Parchwell.Verifier.Tests/xunit.runner.json'
-        line = b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n'
+        line = (b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" '
+                b'Condition="\'$(ParchwellVerifierMutationFullSuite)\' != \'true\'" />\n')
+        element = line.strip()
         names = runtime.files('HEAD')
         self.assertIn(line, runtime.blob('HEAD', runtime.TEST_PROJECT))
         with self.subTest('missing file from names'), self.assertRaisesRegex(ValueError, '^missing content$'):
             runtime.project_closure('HEAD', names - {config_path})
         cases = {
             'Content tag': (
-                b'<None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />',
-                b'<Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />',
+                element,
+                element.replace(b'<None', b'<Content', 1),
             ),
             'wrong Include': (
                 b'Include="xunit.runner.json"',
@@ -2447,24 +2449,50 @@ class FullSuiteQualificationTests(unittest.TestCase):
                 b'CopyToOutputDirectory="Always"',
             ),
             'extra Link attribute': (
-                b'CopyToOutputDirectory="PreserveNewest" />',
-                b'CopyToOutputDirectory="PreserveNewest" Link="xunit.runner.json" />',
+                b'!= \'true\'" />',
+                b'!= \'true\'" Link="xunit.runner.json" />',
             ),
             'wrong parent condition': (
-                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+                b'    ' + element + b'\n  </ItemGroup>',
                 b'  </ItemGroup>\n  <ItemGroup Condition="\'$(ParchwellVerifierMutationOnly)\' == \'false\'">\n'
-                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+                b'    ' + element + b'\n  </ItemGroup>',
             ),
             'unconditioned ItemGroup': (
-                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+                b'    ' + element + b'\n  </ItemGroup>',
                 b'  </ItemGroup>\n  <ItemGroup>\n'
-                b'    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />\n  </ItemGroup>',
+                b'    ' + element + b'\n  </ItemGroup>',
             ),
         }
         for label, (old, new) in cases.items():
             with self.subTest(label), self.assertRaisesRegex(ValueError, '^unsupported content inclusion$'):
                 self.assertIn(old, runtime.blob('HEAD', runtime.TEST_PROJECT))
                 self.closure_with(lambda data: data.replace(old, new, 1))
+
+    def test_xunit_runner_config_other_element_conditions_are_rejected(self):
+        cases = {
+            'element condition selects the full suite': (
+                b'!= \'true\'" />',
+                b'== \'true\'" />',
+            ),
+            'element condition names another property': (
+                b'$(ParchwellVerifierMutationFullSuite)\' != \'true\'',
+                b'$(ParchwellVerifierMutationOnly)\' != \'true\'',
+            ),
+            'empty element condition': (
+                b' Condition="\'$(ParchwellVerifierMutationFullSuite)\' != \'true\'"',
+                b' Condition=""',
+            ),
+        }
+        for label, (old, new) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(ValueError, '^unsupported content inclusion$'):
+                self.assertIn(old, runtime.blob('HEAD', runtime.TEST_PROJECT))
+                self.closure_with(lambda data: data.replace(old, new, 1))
+
+    def test_xunit_runner_config_without_element_condition_is_accepted(self):
+        condition = b' Condition="\'$(ParchwellVerifierMutationFullSuite)\' != \'true\'"'
+        self.assertIn(condition, runtime.blob('HEAD', runtime.TEST_PROJECT))
+        _, extra = self.closure_with(lambda data: data.replace(condition, b'', 1))
+        self.assertIn('tests/Parchwell.Verifier.Tests/xunit.runner.json', extra)
 
     def test_pinned_full_suite_pairs_are_accepted(self):
         head = runtime.ADDITIVE_TARGET_BRIDGES[0][0]
