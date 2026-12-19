@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -209,11 +210,27 @@ class FactoryBaselineTests(unittest.TestCase):
         elif f"repos/{REPO}/labels?per_page=100&page=1" not in routes:
             routes[f"repos/{REPO}/labels?per_page=100&page=1"] = []
 
-    def run_cli(self, *args, cwd=None):
-        env = {**os.environ, "PATH": f"{self.bin_dir}:{os.environ.get('PATH', '')}"}
+    def run_cli(self, *args, cwd=None, inject_default_cutoff=True, extra_path_dir=None):
+        target_cwd = cwd or self.repo_dir
+        cli_args = list(args)
+        if inject_default_cutoff and not any(
+            a == "--disposition-cutoff" or a.startswith("--disposition-cutoff=") for a in cli_args
+        ):
+            init_sha = subprocess.run(
+                ["git", "rev-list", "--max-parents=0", "HEAD"],
+                cwd=target_cwd,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            cli_args = ["--disposition-cutoff", init_sha, *cli_args]
+        path_parts = [str(self.bin_dir), os.environ.get("PATH", "")]
+        if extra_path_dir is not None:
+            path_parts.insert(0, str(extra_path_dir))
+        env = {**os.environ, "PATH": os.pathsep.join(path_parts)}
         done = subprocess.run(
-            [sys.executable, "-I", str(SCRIPT), *args],
-            cwd=cwd or self.repo_dir,
+            [sys.executable, "-I", str(SCRIPT), *cli_args],
+            cwd=target_cwd,
             capture_output=True,
             env=env,
         )
@@ -222,6 +239,7 @@ class FactoryBaselineTests(unittest.TestCase):
     # R1: protect exact CLI bounds and revision validation with exit code 2.
     def test_cli_bounds(self):
         self.write_routes({f"repos/{REPO}/labels?per_page=100&page=1": []})
+        init_sha = self._git("rev-list", "--max-parents=0", "HEAD").stdout.strip()
         for bad_args in (
             ("--limit", "0"),
             ("--limit", "201"),
@@ -230,9 +248,13 @@ class FactoryBaselineTests(unittest.TestCase):
             ("--repo", "bad"),
             ("--repo", "../evil"),
             ("--rev", "missing"),
+            ("--disposition-cutoff=",),
+            ("--disposition-cutoff", ""),
+            ("--disposition-cutoff=-bad",),
         ):
-            code, _, err = self.run_cli(*bad_args)
+            code, out, err = self.run_cli(*bad_args)
             self.assertEqual(code, 2, bad_args)
+            self.assertEqual(out, "", bad_args)
             self.assertTrue(err.startswith("factory-baseline: error: "), err)
 
         for ok_args in (
@@ -240,6 +262,7 @@ class FactoryBaselineTests(unittest.TestCase):
             ("--limit", "200"),
             ("--max-pages", "1"),
             ("--max-pages", "100"),
+            ("--disposition-cutoff", init_sha),
         ):
             code, out, err = self.run_cli(*ok_args)
             self.assertEqual(code, 0, (ok_args, err))
@@ -1383,11 +1406,15 @@ class FactoryBaselineTests(unittest.TestCase):
             per["cold_review_instrumentation"],
             {
                 "instrumented_pull_requests": 1,
+                "pre_feature_uninstrumented": 0,
+                "post_feature_instrumented_pull_requests": 1,
                 "uninstrumented_pull_requests": 1,
                 "rounds_recorded": 2,
                 "rounds_with_p0_p1": 1,
                 "rounds_clean": 1,
                 "p0_p1_findings_recorded": 2,
+                "pre_feature_p0_p1_findings": 0,
+                "post_feature_p0_p1_findings": 2,
                 "dispositions_recorded": 0,
                 "p0_p1_fixed": 0,
                 "p0_p1_not_valid": 0,
@@ -1409,10 +1436,23 @@ class FactoryBaselineTests(unittest.TestCase):
                 ),
             )
         cold_row = {row["layer"]: row for row in per["layers"]}["cold_review"]
-        self.assertEqual(cold_row["measurement_status"], "partial")
-        self.assertEqual(cold_row["p0_p1_total"], 2)
-        for key in ("valid_findings_raised", "unique_valid_findings", "not_valid_answers", "other_or_no_reply"):
-            self.assertIsNone(cold_row[key], key)
+        self.assertEqual(
+            (
+                cold_row["measurement_status"],
+                cold_row["p0_p1_total"],
+                cold_row["valid_findings_raised"],
+                cold_row["unique_valid_findings"],
+                cold_row["not_valid_answers"],
+                cold_row["other_or_no_reply"],
+            ),
+            ("partial", 2, 0, None, 0, 2),
+        )
+        self.assertEqual(
+            cold_row["reason"],
+            "unique_valid_findings_unmeasured: post-feature cold-review dispositions are measured from "
+            "cold-review-disposition-v1 comments, author not_valid answers are unconfirmed disputes rather "
+            "than confirmed false alarms, and unique_valid_findings stays null without cross-layer finding IDs",
+        )
 
         # (b) 6 malformed cold-review-record-v1 cases.
         pr1_comments_route = f"repos/{REPO}/issues/1/comments?per_page=100&page=1"
@@ -1592,10 +1632,23 @@ class FactoryBaselineTests(unittest.TestCase):
             ["plan_check", "control_session_check", "cold_review", "codex_review", "ci", "merge_gate"],
         )
         layers_a = {row["layer"]: row for row in per_a["layers"]}
-        self.assertEqual(layers_a["cold_review"]["measurement_status"], "partial")
-        self.assertEqual(layers_a["cold_review"]["p0_p1_total"], 1)
-        for k in ("valid_findings_raised", "unique_valid_findings", "not_valid_answers", "other_or_no_reply"):
-            self.assertIsNone(layers_a["cold_review"][k])
+        self.assertEqual(
+            (
+                layers_a["cold_review"]["measurement_status"],
+                layers_a["cold_review"]["p0_p1_total"],
+                layers_a["cold_review"]["valid_findings_raised"],
+                layers_a["cold_review"]["unique_valid_findings"],
+                layers_a["cold_review"]["not_valid_answers"],
+                layers_a["cold_review"]["other_or_no_reply"],
+            ),
+            ("partial", 1, 0, None, 0, 1),
+        )
+        self.assertEqual(
+            layers_a["cold_review"]["reason"],
+            "unique_valid_findings_unmeasured: post-feature cold-review dispositions are measured from "
+            "cold-review-disposition-v1 comments, author not_valid answers are unconfirmed disputes rather "
+            "than confirmed false alarms, and unique_valid_findings stays null without cross-layer finding IDs",
+        )
         self.assertEqual(layers_a["codex_review"]["measurement_status"], "partial")
         self.assertEqual(layers_a["codex_review"]["p0_p1_total"], 3)
         self.assertEqual(layers_a["codex_review"]["valid_findings_raised"], 1)
@@ -1679,6 +1732,7 @@ class FactoryBaselineTests(unittest.TestCase):
             ],
         )
         self.write_routes(routes_1)
+        init_sha = self._git("rev-list", "--max-parents=0", "HEAD").stdout.strip()
         code, out1, err1 = self.run_cli("--limit", "1", "--format", "markdown")
         self.assertEqual(code, 0, err1)
         self.assertTrue(out1.isascii())
@@ -1686,18 +1740,19 @@ class FactoryBaselineTests(unittest.TestCase):
         self.assertGreater(idx_per_layer, out1.index("## Codex P0/P1 findings and dispositions"))
         self.assertLess(idx_per_layer, out1.index("## Repo-wide post_merge_escapes"))
         self.assertIn(
-            "- Pull requests read: `1` (requested `1`, linked issues `0`, window exhausted `true`, gap `limit_cap_reached`)",
+            "- Pull requests read: `1` (requested `1`, linked issues `0`, window exhausted `true`, gap `limit_cap_reached`)\n"
+            f"- Cold-review disposition cutoff: `{init_sha}`\n",
             out1,
         )
         self.assertIn(
-            "- Cold-review instrumentation: `1` instrumented PRs (`0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings, `0` dispositions (`0` fixed, `0` not valid, `1` undisposed)",
+            "- Cold-review instrumentation: `1` instrumented PRs (`0` pre-feature, `1` post-feature, `0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings (`0` pre-feature, `1` post-feature), `0` post-feature dispositions (`0` fixed, `0` not valid, `1` undisposed)",
             out1,
         )
         self.assertIn(
             "- Plan-check rounds (linked issues): `0` rounds across `0` issues (`0` with blocking findings, `0` clean, `0` unclassified)",
             out1,
         )
-        self.assertIn("| cold_review | partial | 1 | null | null | null | null |", out1)
+        self.assertIn("| cold_review | partial | 1 | 0 | null | 0 | 1 |", out1)
         self.assertIn("| codex_review | partial | 2 | 1 | null | 1 | 0 |", out1)
         self.assertIn("| control_session_check | unmeasured | null | null | null | null | null |", out1)
 
@@ -1723,7 +1778,12 @@ class FactoryBaselineTests(unittest.TestCase):
         self.assertEqual(code, 0, err1b)
         self.assertTrue(out1b.isascii())
         self.assertIn(
-            "- Cold-review instrumentation: `1` instrumented PRs (`0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings, `1` dispositions (`1` fixed, `0` not valid, `0` undisposed)",
+            "- Pull requests read: `1` (requested `1`, linked issues `0`, window exhausted `true`, gap `limit_cap_reached`)\n"
+            f"- Cold-review disposition cutoff: `{init_sha}`\n",
+            out1b,
+        )
+        self.assertIn(
+            "- Cold-review instrumentation: `1` instrumented PRs (`0` pre-feature, `1` post-feature, `0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings (`0` pre-feature, `1` post-feature), `1` post-feature dispositions (`1` fixed, `0` not valid, `0` undisposed)",
             out1b,
         )
         self.assertIn("| cold_review | partial | 1 | 1 | null | 0 | 0 |", out1b)
@@ -1741,6 +1801,7 @@ class FactoryBaselineTests(unittest.TestCase):
         (repo2 / "README.md").write_text("init\n", encoding="utf-8")
         git2("add", "README.md")
         git2("commit", "-m", "Initial")
+        repo2_init_sha = git2("rev-list", "--max-parents=0", "HEAD").stdout.strip()
         git2("checkout", "-b", "claude/10-a", "main")
         (repo2 / "a.txt").write_text("a\n", encoding="utf-8")
         git2("add", "a.txt")
@@ -1760,7 +1821,11 @@ class FactoryBaselineTests(unittest.TestCase):
         code, out2, err2 = self.run_cli("--limit", "1", "--format", "markdown", cwd=repo2)
         self.assertEqual(code, 0, err2)
         self.assertTrue(out2.isascii())
-        self.assertIn("window exhausted `false`, gap `none`", out2)
+        self.assertIn(
+            "- Pull requests read: `1` (requested `1`, linked issues `1`, window exhausted `false`, gap `none`)\n"
+            f"- Cold-review disposition cutoff: `{repo2_init_sha}`\n",
+            out2,
+        )
         self.assertIn("| cold_review | unmeasured | null |", out2)
         self.assertIn(
             "- Plan-check rounds (linked issues): `1` rounds across `1` issues (`0` with blocking findings, `1` clean, `0` unclassified)",
@@ -1974,21 +2039,26 @@ class FactoryBaselineTests(unittest.TestCase):
             per["cold_review_instrumentation"],
             {
                 "instrumented_pull_requests": 2,
+                "pre_feature_uninstrumented": 0,
+                "post_feature_instrumented_pull_requests": 2,
                 "uninstrumented_pull_requests": 0,
                 "rounds_recorded": 2,
                 "rounds_with_p0_p1": 1,
                 "rounds_clean": 1,
                 "p0_p1_findings_recorded": 3,
+                "pre_feature_p0_p1_findings": 0,
+                "post_feature_p0_p1_findings": 3,
                 "dispositions_recorded": 2,
                 "p0_p1_fixed": 1,
                 "p0_p1_not_valid": 1,
                 "p0_p1_undisposed": 1,
             },
         )
+        self.assertNotIn("disputed_unconfirmed", per["cold_review_instrumentation"])
         cold_findings = [f for f in per["findings"] if f["layer"] == "cold_review"]
         self.assertEqual(
             [(f["severity"], f["disposition"], f["valid"], f["fix_commit"]) for f in cold_findings],
-            [("P0", "fixed", True, fix_sha), ("P1", "not_valid", False, None), ("P1", None, None, None)],
+            [("P0", "fixed", True, fix_sha), ("P1", "not_valid", None, None), ("P1", None, None, None)],
         )
         for f in cold_findings:
             self.assertIsNone(f["also_raised_by_other_layer"])
@@ -2011,9 +2081,9 @@ class FactoryBaselineTests(unittest.TestCase):
         )
         self.assertEqual(
             cold_row["reason"],
-            "unique_valid_findings_unmeasured: cold-review dispositions are measured from "
-            "cold-review-disposition-v1 comments, while unique_valid_findings stays null without "
-            "cross-layer finding IDs",
+            "unique_valid_findings_unmeasured: post-feature cold-review dispositions are measured from "
+            "cold-review-disposition-v1 comments, author not_valid answers are unconfirmed disputes rather "
+            "than confirmed false alarms, and unique_valid_findings stays null without cross-layer finding IDs",
         )
         flat_args = [arg for call in self.calls() for arg in call]
         for forbidden in ("check-runs", "actions/runs", "graphql", "--paginate"):
@@ -2034,6 +2104,285 @@ class FactoryBaselineTests(unittest.TestCase):
             ("partial", 0, 0, None, 0, 0),
         )
         self.assertEqual(cold_clean["reason"], cold_row["reason"])
+
+    # R1, R7: fail closed with exit 3 when disposition cutoff is missing or unresolvable.
+    def test_disposition_cutoff_missing_and_git_error_fail_closed(self):
+        self.add_pr_merge(1)
+        routes = {}
+        self.setup_minimal_pr_routes(routes, 1, pr_overrides={"head_ref": "other"})
+        self.write_routes(routes)
+
+        default_cutoff = "eb0e623cf33d4f8c08300b5214bef29829c83d84"
+        tree_sha = self._git("rev-parse", "HEAD^{tree}").stdout.strip()
+        cases = (
+            ("default omitted", (), default_cutoff, False),
+            ("unknown full sha", ("--disposition-cutoff", "deadbeef" * 5), "deadbeef" * 5, True),
+            ("missing ref", ("--disposition-cutoff", "nonexistent-ref"), "nonexistent-ref", True),
+            ("non-commit tree sha", ("--disposition-cutoff", tree_sha), tree_sha, True),
+        )
+        for name, extra_args, expected_token, inject in cases:
+            with self.subTest(name=name):
+                code, out, err = self.run_cli("--limit", "1", *extra_args, inject_default_cutoff=inject)
+                self.assertEqual(code, 3, (name, err))
+                self.assertEqual(out, "")
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+                self.assertIn(expected_token, err)
+
+    # R1: fail closed with exit 3 when git merge-base --is-ancestor exits outside (0, 1).
+    def test_disposition_cutoff_is_ancestor_error_fails_closed(self):
+        self.add_pr_merge(1)
+        routes = {}
+        self.setup_minimal_pr_routes(routes, 1, pr_overrides={"head_ref": "other"})
+        self.write_routes(routes)
+
+        real_git = shutil.which("git")
+        self.assertIsNotNone(real_git)
+        fake_git_dir = self.root / "fake_git_bin"
+        fake_git_dir.mkdir()
+        fake_git = fake_git_dir / "git"
+        fake_git.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "if sys.argv[1:3] == ['merge-base', '--is-ancestor']:\n"
+            "    sys.stderr.write('fatal: simulated merge-base failure\\n')\n"
+            "    sys.exit(128)\n"
+            f"os.execv({real_git!r}, [{real_git!r}, *sys.argv[1:]])\n",
+            encoding="utf-8",
+        )
+        fake_git.chmod(0o755)
+
+        code, out, err = self.run_cli("--limit", "1", extra_path_dir=fake_git_dir)
+        self.assertEqual(code, 3, err)
+        self.assertEqual(out, "")
+        self.assertTrue(err.startswith("factory-baseline: error: "), err)
+
+    # R2, R4: strict ancestry cutoff, pre-feature dispositions, mixed window, Markdown, and SHA normalization.
+    def test_per_layer_disposition_cutoff_strict_ancestry_and_mixed_window(self):
+        self.add_pr_merge(1)
+        pr2_sha = self.add_pr_merge(2)
+        self.add_pr_merge(3)
+        rev_sha = "a" * 40
+        fix_sha = "e" * 40
+        pre_fix_sha = "f" * 40
+        pre_only_reason = (
+            "pre_feature_only_unmeasured: only pre-feature PRs at or before disposition_cutoff have "
+            "cold-review-record-v1 comments; pre-feature counts appear in cold_review_instrumentation"
+        )
+        measured_reason = (
+            "unique_valid_findings_unmeasured: post-feature cold-review dispositions are measured from "
+            "cold-review-disposition-v1 comments, author not_valid answers are unconfirmed disputes rather "
+            "than confirmed false alarms, and unique_valid_findings stays null without cross-layer finding IDs"
+        )
+
+        pr1_round = {
+            "schema": "cold-review-record-v1", "pull_request": 1, "round": 1, "mode": "comprehensive",
+            "reviewed_revision": rev_sha, "staged": False, "p0_p1_count": 1,
+            "findings": [{"severity": "P1", "path": "scripts/p1.py", "line": 1, "removed_line": False}],
+        }
+        pr2_round = {
+            "schema": "cold-review-record-v1", "pull_request": 2, "round": 1, "mode": "comprehensive",
+            "reviewed_revision": rev_sha, "staged": False, "p0_p1_count": 1,
+            "findings": [{"severity": "P1", "path": "scripts/p2.py", "line": 2, "removed_line": False}],
+        }
+        pr3_round = {
+            "schema": "cold-review-record-v1", "pull_request": 3, "round": 1, "mode": "comprehensive",
+            "reviewed_revision": rev_sha, "staged": False, "p0_p1_count": 3,
+            "findings": [
+                {"severity": "P0", "path": "scripts/a.py", "line": 1, "removed_line": False},
+                {"severity": "P1", "path": "scripts/b.py", "line": 2, "removed_line": False},
+                {"severity": "P1", "path": "scripts/c.py", "line": 3, "removed_line": False},
+            ],
+        }
+        routes = {}
+        self.setup_minimal_pr_routes(
+            routes, 1, pr_overrides={"head_ref": "other"},
+            issue_comments=[self._cold_review_comment(101, pr1_round)],
+        )
+        self.setup_minimal_pr_routes(
+            routes, 2, pr_overrides={"head_ref": "other"},
+            issue_comments=[self._cold_review_comment(201, pr2_round)],
+        )
+        self.setup_minimal_pr_routes(
+            routes, 3, pr_overrides={"head_ref": "other"},
+            issue_comments=[
+                self._cold_review_comment(301, pr3_round),
+                self._disposition_comment(302, {
+                    "schema": "cold-review-disposition-v1", "pull_request": 3, "round": 1,
+                    "finding_index": 1, "disposition": "fixed", "fix_commit": fix_sha, "reason": None,
+                }),
+                self._disposition_comment(303, {
+                    "schema": "cold-review-disposition-v1", "pull_request": 3, "round": 1,
+                    "finding_index": 2, "disposition": "not_valid", "fix_commit": None, "reason": "disputed",
+                }),
+            ],
+        )
+        self.write_routes(routes)
+
+        # Pre-feature + exact cutoff window (--rev <pr2_merge_sha> --limit 2).
+        code, out_pre, err_pre = self.run_cli("--disposition-cutoff", pr2_sha, "--rev", pr2_sha, "--limit", "2")
+        self.assertEqual(code, 0, err_pre)
+        per_pre = json.loads(out_pre)["summary"]["per_layer_catch_rate"]
+        self.assertEqual(per_pre["disposition_cutoff"], pr2_sha)
+        self.assertEqual(
+            per_pre["cold_review_instrumentation"],
+            {
+                "instrumented_pull_requests": 2,
+                "pre_feature_uninstrumented": 2,
+                "post_feature_instrumented_pull_requests": 0,
+                "uninstrumented_pull_requests": 0,
+                "rounds_recorded": 2,
+                "rounds_with_p0_p1": 2,
+                "rounds_clean": 0,
+                "p0_p1_findings_recorded": 2,
+                "pre_feature_p0_p1_findings": 2,
+                "post_feature_p0_p1_findings": 0,
+                "dispositions_recorded": 0,
+                "p0_p1_fixed": 0,
+                "p0_p1_not_valid": 0,
+                "p0_p1_undisposed": 0,
+            },
+        )
+        cold_pre = {row["layer"]: row for row in per_pre["layers"]}["cold_review"]
+        self.assertEqual(
+            (
+                cold_pre["measurement_status"], cold_pre["p0_p1_total"],
+                cold_pre["valid_findings_raised"], cold_pre["unique_valid_findings"],
+                cold_pre["not_valid_answers"], cold_pre["other_or_no_reply"],
+            ),
+            ("unmeasured", None, None, None, None, None),
+        )
+        self.assertEqual(cold_pre["reason"], pre_only_reason)
+
+        # Valid pre-feature dispositions subcase (--rev <pr2_merge_sha> --limit 2).
+        routes_pre_disp = dict(routes)
+        routes_pre_disp[f"repos/{REPO}/issues/1/comments?per_page=100&page=1"] = [
+            self._cold_review_comment(101, pr1_round),
+            self._disposition_comment(102, {
+                "schema": "cold-review-disposition-v1", "pull_request": 1, "round": 1,
+                "finding_index": 1, "disposition": "fixed", "fix_commit": pre_fix_sha, "reason": None,
+            }),
+        ]
+        routes_pre_disp[f"repos/{REPO}/issues/2/comments?per_page=100&page=1"] = [
+            self._cold_review_comment(201, pr2_round),
+            self._disposition_comment(202, {
+                "schema": "cold-review-disposition-v1", "pull_request": 2, "round": 1,
+                "finding_index": 1, "disposition": "not_valid", "fix_commit": None, "reason": "disputed",
+            }),
+        ]
+        self.write_routes(routes_pre_disp)
+        code, out_pd, err_pd = self.run_cli("--disposition-cutoff", pr2_sha, "--rev", pr2_sha, "--limit", "2")
+        self.assertEqual(code, 0, err_pd)
+        per_pd = json.loads(out_pd)["summary"]["per_layer_catch_rate"]
+        self.assertEqual(
+            per_pd["cold_review_instrumentation"],
+            {
+                "instrumented_pull_requests": 2,
+                "pre_feature_uninstrumented": 2,
+                "post_feature_instrumented_pull_requests": 0,
+                "uninstrumented_pull_requests": 0,
+                "rounds_recorded": 2,
+                "rounds_with_p0_p1": 2,
+                "rounds_clean": 0,
+                "p0_p1_findings_recorded": 2,
+                "pre_feature_p0_p1_findings": 2,
+                "post_feature_p0_p1_findings": 0,
+                "dispositions_recorded": 0,
+                "p0_p1_fixed": 0,
+                "p0_p1_not_valid": 0,
+                "p0_p1_undisposed": 0,
+            },
+        )
+        cold_pd = {row["layer"]: row for row in per_pd["layers"]}["cold_review"]
+        self.assertEqual(
+            (
+                cold_pd["measurement_status"], cold_pd["p0_p1_total"],
+                cold_pd["valid_findings_raised"], cold_pd["unique_valid_findings"],
+                cold_pd["not_valid_answers"], cold_pd["other_or_no_reply"],
+            ),
+            ("unmeasured", None, None, None, None, None),
+        )
+        self.assertEqual(cold_pd["reason"], pre_only_reason)
+        self.assertEqual(
+            [
+                (f["pull_request"], f["severity"], f["disposition"], f["valid"], f["fix_commit"])
+                for f in per_pd["findings"]
+            ],
+            [(2, "P1", "not_valid", None, None), (1, "P1", "fixed", True, pre_fix_sha)],
+        )
+
+        # Mixed window (--limit 3) with JSON output.
+        self.write_routes(routes)
+        code, out_mix, err_mix = self.run_cli("--disposition-cutoff", pr2_sha, "--limit", "3")
+        self.assertEqual(code, 0, err_mix)
+        per_mix = json.loads(out_mix)["summary"]["per_layer_catch_rate"]
+        self.assertEqual(per_mix["disposition_cutoff"], pr2_sha)
+        self.assertEqual(
+            per_mix["cold_review_instrumentation"],
+            {
+                "instrumented_pull_requests": 3,
+                "pre_feature_uninstrumented": 2,
+                "post_feature_instrumented_pull_requests": 1,
+                "uninstrumented_pull_requests": 0,
+                "rounds_recorded": 3,
+                "rounds_with_p0_p1": 3,
+                "rounds_clean": 0,
+                "p0_p1_findings_recorded": 5,
+                "pre_feature_p0_p1_findings": 2,
+                "post_feature_p0_p1_findings": 3,
+                "dispositions_recorded": 2,
+                "p0_p1_fixed": 1,
+                "p0_p1_not_valid": 1,
+                "p0_p1_undisposed": 1,
+            },
+        )
+        cold_mix = {row["layer"]: row for row in per_mix["layers"]}["cold_review"]
+        self.assertEqual(
+            (
+                cold_mix["measurement_status"], cold_mix["p0_p1_total"],
+                cold_mix["valid_findings_raised"], cold_mix["unique_valid_findings"],
+                cold_mix["not_valid_answers"], cold_mix["other_or_no_reply"],
+            ),
+            ("partial", 3, 1, None, 1, 1),
+        )
+        self.assertEqual(cold_mix["reason"], measured_reason)
+
+        # Markdown mixed window (--limit 3 --format markdown).
+        code, out_md, err_md = self.run_cli("--disposition-cutoff", pr2_sha, "--limit", "3", "--format", "markdown")
+        self.assertEqual(code, 0, err_md)
+        self.assertTrue(out_md.isascii())
+        self.assertIn(f"- Cold-review disposition cutoff: `{pr2_sha}`\n", out_md)
+        self.assertIn(
+            "- Cold-review instrumentation: `3` instrumented PRs (`2` pre-feature, `1` post-feature, `0` uninstrumented), `3` rounds (`3` with P0/P1, `0` clean), `5` P0/P1 findings (`2` pre-feature, `3` post-feature), `2` post-feature dispositions (`1` fixed, `1` not valid, `1` undisposed)",
+            out_md,
+        )
+        self.assertIn("| cold_review | partial | 3 | 1 | null | 1 | 1 |", out_md)
+
+        # Short/uppercase SHA input resolves to full lowercase 40-hex SHA in JSON and Markdown.
+        short_upper = pr2_sha[:12].upper()
+        code, out_norm_json, err_norm_json = self.run_cli("--disposition-cutoff", short_upper, "--limit", "3")
+        self.assertEqual(code, 0, err_norm_json)
+        self.assertEqual(json.loads(out_norm_json)["summary"]["per_layer_catch_rate"]["disposition_cutoff"], pr2_sha)
+        code, out_norm_md, err_norm_md = self.run_cli(
+            "--disposition-cutoff", short_upper, "--limit", "3", "--format", "markdown"
+        )
+        self.assertEqual(code, 0, err_norm_md)
+        self.assertIn(f"- Cold-review disposition cutoff: `{pr2_sha}`\n", out_norm_md)
+
+        # Malformed disposition on pre-feature PR #1 still fails closed with exit 3.
+        routes_bad = dict(routes)
+        routes_bad[f"repos/{REPO}/issues/1/comments?per_page=100&page=1"] = [
+            self._cold_review_comment(101, pr1_round),
+            {
+                "id": 199, "user": BOT_USER, "author_association": "MEMBER",
+                "created_at": "2026-12-01T11:30:00Z", "updated_at": "2026-12-01T11:30:00Z",
+                "body": "<!-- cold-review-disposition:v1 -->\n```json\n{bad\n```",
+            },
+        ]
+        self.write_routes(routes_bad)
+        code, out_bad, err_bad = self.run_cli("--disposition-cutoff", pr2_sha, "--limit", "3")
+        self.assertEqual(code, 3, err_bad)
+        self.assertEqual(out_bad, "")
+        self.assertTrue(err_bad.startswith("factory-baseline: error: "), err_bad)
 
 
 if __name__ == "__main__":
