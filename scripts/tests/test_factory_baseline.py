@@ -1388,6 +1388,10 @@ class FactoryBaselineTests(unittest.TestCase):
                 "rounds_with_p0_p1": 1,
                 "rounds_clean": 1,
                 "p0_p1_findings_recorded": 2,
+                "dispositions_recorded": 0,
+                "p0_p1_fixed": 0,
+                "p0_p1_not_valid": 0,
+                "p0_p1_undisposed": 2,
             },
         )
         self.assertEqual(len(per["findings"]), 2)
@@ -1397,11 +1401,11 @@ class FactoryBaselineTests(unittest.TestCase):
                 (
                     f["pull_request"], f["issue"], f["comment_id"], f["layer"], f["round"],
                     f["mode"], f["staged"], f["revision"], f["disposition"], f["valid"],
-                    f["also_raised_by_other_layer"], f["cross_layer_reason"],
+                    f["fix_commit"], f["also_raised_by_other_layer"], f["cross_layer_reason"],
                 ),
                 (
                     1, 10, 301, "cold_review", 1, "comprehensive", True, sha1,
-                    None, None, None, "cold_review_record_has_no_disposition_or_cross_layer_id",
+                    None, None, None, None, "cold_review_record_has_no_disposition_or_cross_layer_id",
                 ),
             )
         cold_row = {row["layer"]: row for row in per["layers"]}["cold_review"]
@@ -1686,7 +1690,7 @@ class FactoryBaselineTests(unittest.TestCase):
             out1,
         )
         self.assertIn(
-            "- Cold-review instrumentation: `1` instrumented PRs (`0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings",
+            "- Cold-review instrumentation: `1` instrumented PRs (`0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings, `0` dispositions (`0` fixed, `0` not valid, `1` undisposed)",
             out1,
         )
         self.assertIn(
@@ -1696,6 +1700,33 @@ class FactoryBaselineTests(unittest.TestCase):
         self.assertIn("| cold_review | partial | 1 | null | null | null | null |", out1)
         self.assertIn("| codex_review | partial | 2 | 1 | null | 1 | 0 |", out1)
         self.assertIn("| control_session_check | unmeasured | null | null | null | null | null |", out1)
+
+        # Run 1b: same PR #2 with 1 fixed cold-review disposition.
+        routes_1b = dict(routes_1)
+        routes_1b[f"repos/{REPO}/issues/2/comments?per_page=100&page=1"] = [
+            *routes_1[f"repos/{REPO}/issues/2/comments?per_page=100&page=1"],
+            self._disposition_comment(
+                2002,
+                {
+                    "schema": "cold-review-disposition-v1",
+                    "pull_request": 2,
+                    "round": 1,
+                    "finding_index": 1,
+                    "disposition": "fixed",
+                    "fix_commit": "e" * 40,
+                    "reason": None,
+                },
+            ),
+        ]
+        self.write_routes(routes_1b)
+        code, out1b, err1b = self.run_cli("--limit", "1", "--format", "markdown")
+        self.assertEqual(code, 0, err1b)
+        self.assertTrue(out1b.isascii())
+        self.assertIn(
+            "- Cold-review instrumentation: `1` instrumented PRs (`0` uninstrumented), `1` rounds (`1` with P0/P1, `0` clean), `1` P0/P1 findings, `1` dispositions (`1` fixed, `0` not valid, `0` undisposed)",
+            out1b,
+        )
+        self.assertIn("| cold_review | partial | 1 | 1 | null | 0 | 0 |", out1b)
 
         # Run 2: fresh repo with 1 PR linked to #10 having 1 clean ## Plan check, window_gap_reason=None, 0 instrumented PRs.
         repo2 = self.root / "md_repo2"
@@ -1735,6 +1766,274 @@ class FactoryBaselineTests(unittest.TestCase):
             "- Plan-check rounds (linked issues): `1` rounds across `1` issues (`0` with blocking findings, `1` clean, `0` unclassified)",
             out2,
         )
+
+    def _disposition_comment(self, comment_id, record, user=BOT_USER, association="MEMBER"):
+        return {
+            "id": comment_id,
+            "user": user,
+            "author_association": association,
+            "created_at": "2026-12-01T11:30:00Z",
+            "updated_at": "2026-12-01T11:30:00Z",
+            "body": f"<!-- cold-review-disposition:v1 -->\nsummary\n\n```json\n{json.dumps(record)}\n```\n",
+        }
+
+    # R3: protect fail-closed cold-review-disposition-v1 parsing and untrusted/Codex filtering.
+    def test_per_layer_cold_review_dispositions_validation(self):
+        self.add_pr_merge(1)
+        sha1 = "a" * 40
+        fix_sha = "b" * 40
+        r1_record = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 1,
+            "round": 1,
+            "mode": "comprehensive",
+            "reviewed_revision": sha1,
+            "staged": False,
+            "p0_p1_count": 2,
+            "findings": [
+                {"severity": "P0", "path": "scripts/x.py", "line": 10, "removed_line": False},
+                {"severity": "P2", "path": "scripts/z.py", "line": 20, "removed_line": False},
+                {"severity": "P1", "path": "scripts/y.py", "line": 30, "removed_line": False},
+            ],
+        }
+        r1_comment = self._cold_review_comment(301, r1_record)
+        base_disp = {
+            "schema": "cold-review-disposition-v1",
+            "pull_request": 1,
+            "round": 1,
+            "finding_index": 1,
+            "disposition": "fixed",
+            "fix_commit": fix_sha,
+            "reason": None,
+        }
+        routes = {}
+        self.setup_minimal_pr_routes(
+            routes,
+            1,
+            pr_overrides={"head_ref": "other"},
+            issue_comments=[
+                r1_comment,
+                self._disposition_comment(401, base_disp, user=UNTRUSTED_USER, association="NONE"),
+                {
+                    "id": 402,
+                    "user": CODEX_USER,
+                    "author_association": "NONE",
+                    "created_at": "2026-12-01T11:30:00Z",
+                    "updated_at": "2026-12-01T11:30:00Z",
+                    "body": "<!-- cold-review-disposition:v1 -->\nnot valid json",
+                },
+                {
+                    "id": 403,
+                    "user": CODEX_USER,
+                    "author_association": "MEMBER",
+                    "created_at": "2026-12-01T11:31:00Z",
+                    "updated_at": "2026-12-01T11:31:00Z",
+                    "body": "<!-- cold-review-disposition:v1 -->\n```json\n{bad\n```",
+                },
+            ],
+        )
+        self.write_routes(routes)
+        code, out, err = self.run_cli("--limit", "1")
+        self.assertEqual(code, 0, err)
+        per = json.loads(out)["summary"]["per_layer_catch_rate"]
+        self.assertEqual(per["cold_review_instrumentation"]["dispositions_recorded"], 0)
+        self.assertEqual(per["cold_review_instrumentation"]["p0_p1_undisposed"], 2)
+
+        pr1_comments_route = f"repos/{REPO}/issues/1/comments?per_page=100&page=1"
+        bad_json_comment = {
+            "id": 901,
+            "user": BOT_USER,
+            "author_association": "MEMBER",
+            "created_at": "2026-12-01T11:30:00Z",
+            "updated_at": "2026-12-01T11:30:00Z",
+            "body": "<!-- cold-review-disposition:v1 -->\n```json\n{not-json\n```",
+        }
+        missing_json_comment = {
+            "id": 902,
+            "user": BOT_USER,
+            "author_association": "MEMBER",
+            "created_at": "2026-12-01T11:30:00Z",
+            "updated_at": "2026-12-01T11:30:00Z",
+            "body": "<!-- cold-review-disposition:v1 -->\nno json block",
+        }
+        malformed_cases = {
+            "missing json block": [r1_comment, missing_json_comment],
+            "bad json": [r1_comment, bad_json_comment],
+            "wrong schema": [r1_comment, self._disposition_comment(903, {**base_disp, "schema": "other"})],
+            "pull_request mismatch": [r1_comment, self._disposition_comment(904, {**base_disp, "pull_request": 99})],
+            "unknown round": [r1_comment, self._disposition_comment(905, {**base_disp, "round": 2})],
+            "finding_index=0": [r1_comment, self._disposition_comment(906, {**base_disp, "finding_index": 0})],
+            "finding_index=True": [r1_comment, self._disposition_comment(907, {**base_disp, "finding_index": True})],
+            "finding_index > p0_p1_count": [r1_comment, self._disposition_comment(908, {**base_disp, "finding_index": 3})],
+            "duplicate (round, finding_index)": [
+                r1_comment,
+                self._disposition_comment(909, base_disp),
+                self._disposition_comment(910, {**base_disp, "disposition": "not_valid", "fix_commit": None}),
+            ],
+            "invalid disposition": [r1_comment, self._disposition_comment(911, {**base_disp, "disposition": "deferred"})],
+            "fixed non-40-hex fix_commit": [r1_comment, self._disposition_comment(912, {**base_disp, "fix_commit": "abc123"})],
+            "fixed uppercase fix_commit": [r1_comment, self._disposition_comment(913, {**base_disp, "fix_commit": "B" * 40})],
+            "not_valid non-null fix_commit": [
+                r1_comment,
+                self._disposition_comment(914, {**base_disp, "disposition": "not_valid", "fix_commit": fix_sha}),
+            ],
+            "non-string reason": [r1_comment, self._disposition_comment(915, {**base_disp, "reason": 123})],
+        }
+        for name, bad_comments in malformed_cases.items():
+            with self.subTest(name=name):
+                self.write_routes({**routes, pr1_comments_route: bad_comments})
+                code, out, err = self.run_cli("--limit", "1")
+                self.assertEqual(code, 3, (name, err))
+                self.assertTrue(err.startswith("factory-baseline: error: "), err)
+                self.assertEqual(out, "")
+
+    # R4, R7: protect 1-based P0/P1 disposition join, fix_commit, summary counts, and clean-round behavior.
+    def test_per_layer_cold_review_dispositions_join_and_counts(self):
+        self.add_pr_merge(1)
+        self.add_pr_merge(2)
+        sha1 = "a" * 40
+        sha2 = "b" * 40
+        fix_sha = "c" * 40
+        r1_record = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 1,
+            "round": 1,
+            "mode": "comprehensive",
+            "reviewed_revision": sha1,
+            "staged": False,
+            "p0_p1_count": 3,
+            "findings": [
+                {"severity": "P0", "path": "scripts/a.py", "line": 1, "removed_line": False},
+                {"severity": "P2", "path": "scripts/p2.py", "line": 2, "removed_line": False},
+                {"severity": "P1", "path": "scripts/b.py", "line": 3, "removed_line": False},
+                {"severity": "P1", "path": "scripts/c.py", "line": 4, "removed_line": False},
+            ],
+        }
+        clean_record = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 2,
+            "round": 1,
+            "mode": "comprehensive",
+            "reviewed_revision": sha2,
+            "staged": False,
+            "p0_p1_count": 0,
+            "findings": [],
+        }
+        routes = {}
+        self.setup_minimal_pr_routes(
+            routes,
+            1,
+            pr_overrides={"head_ref": "other"},
+            issue_comments=[
+                # Place dispositions before the round record to verify order independence.
+                self._disposition_comment(
+                    502,
+                    {
+                        "schema": "cold-review-disposition-v1",
+                        "pull_request": 1,
+                        "round": 1,
+                        "finding_index": 2,
+                        "disposition": "not_valid",
+                        "fix_commit": None,
+                        "reason": "intentional",
+                    },
+                ),
+                self._disposition_comment(
+                    501,
+                    {
+                        "schema": "cold-review-disposition-v1",
+                        "pull_request": 1,
+                        "round": 1,
+                        "finding_index": 1,
+                        "disposition": "fixed",
+                        "fix_commit": fix_sha,
+                        "reason": None,
+                    },
+                ),
+                self._cold_review_comment(301, r1_record),
+            ],
+            review_comments=[
+                {
+                    "id": 701, "in_reply_to_id": None, "user": CODEX_USER,
+                    "author_association": "NONE", "created_at": "2026-12-01T01:00:00Z",
+                    "body": "![P1 Badge] Codex finding",
+                },
+            ],
+        )
+        self.setup_minimal_pr_routes(
+            routes,
+            2,
+            pr_overrides={"head_ref": "other"},
+            issue_comments=[self._cold_review_comment(302, clean_record)],
+        )
+        self.write_routes(routes)
+
+        rep = self.run_report(2)
+        per = rep["summary"]["per_layer_catch_rate"]
+        self.assertEqual(
+            per["cold_review_instrumentation"],
+            {
+                "instrumented_pull_requests": 2,
+                "uninstrumented_pull_requests": 0,
+                "rounds_recorded": 2,
+                "rounds_with_p0_p1": 1,
+                "rounds_clean": 1,
+                "p0_p1_findings_recorded": 3,
+                "dispositions_recorded": 2,
+                "p0_p1_fixed": 1,
+                "p0_p1_not_valid": 1,
+                "p0_p1_undisposed": 1,
+            },
+        )
+        cold_findings = [f for f in per["findings"] if f["layer"] == "cold_review"]
+        self.assertEqual(
+            [(f["severity"], f["disposition"], f["valid"], f["fix_commit"]) for f in cold_findings],
+            [("P0", "fixed", True, fix_sha), ("P1", "not_valid", False, None), ("P1", None, None, None)],
+        )
+        for f in cold_findings:
+            self.assertIsNone(f["also_raised_by_other_layer"])
+            self.assertEqual(f["cross_layer_reason"], "cold_review_record_has_no_disposition_or_cross_layer_id")
+        codex_findings = [f for f in per["findings"] if f["layer"] == "codex_review"]
+        self.assertEqual(len(codex_findings), 1)
+        self.assertIsNone(codex_findings[0]["fix_commit"])
+
+        cold_row = {row["layer"]: row for row in per["layers"]}["cold_review"]
+        self.assertEqual(
+            (
+                cold_row["measurement_status"],
+                cold_row["p0_p1_total"],
+                cold_row["valid_findings_raised"],
+                cold_row["unique_valid_findings"],
+                cold_row["not_valid_answers"],
+                cold_row["other_or_no_reply"],
+            ),
+            ("partial", 3, 1, None, 1, 1),
+        )
+        self.assertEqual(
+            cold_row["reason"],
+            "unique_valid_findings_unmeasured: cold-review dispositions are measured from "
+            "cold-review-disposition-v1 comments, while unique_valid_findings stays null without "
+            "cross-layer finding IDs",
+        )
+        flat_args = [arg for call in self.calls() for arg in call]
+        for forbidden in ("check-runs", "actions/runs", "graphql", "--paginate"):
+            self.assertFalse(any(forbidden in arg for arg in flat_args), forbidden)
+
+        # Clean-only instrumented window (PR #2 only): populates 0 counts rather than null.
+        rep_clean = self.run_report(1)
+        cold_clean = {row["layer"]: row for row in rep_clean["summary"]["per_layer_catch_rate"]["layers"]}["cold_review"]
+        self.assertEqual(
+            (
+                cold_clean["measurement_status"],
+                cold_clean["p0_p1_total"],
+                cold_clean["valid_findings_raised"],
+                cold_clean["unique_valid_findings"],
+                cold_clean["not_valid_answers"],
+                cold_clean["other_or_no_reply"],
+            ),
+            ("partial", 0, 0, None, 0, 0),
+        )
+        self.assertEqual(cold_clean["reason"], cold_row["reason"])
 
 
 if __name__ == "__main__":

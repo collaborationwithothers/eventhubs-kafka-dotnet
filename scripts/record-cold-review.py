@@ -28,6 +28,11 @@ MAX_FINDING_TEXT = 500
 
 MARKER = "<!-- cold-review-record:v1 -->"
 SCHEMA = "cold-review-record-v1"
+DISPOSITION_MARKER = "<!-- cold-review-disposition:v1 -->"
+DISPOSITION_SCHEMA = "cold-review-disposition-v1"
+DISPOSITIONS = ("fixed", "not_valid")
+CODEX_ID = 199175422
+CODEX_TYPE = "Bot"
 MODES = ("comprehensive", "focused")
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
@@ -45,7 +50,12 @@ ROW_RE = re.compile(
 # Matches the restricted mention the way scripts/codex-mention-guard.py does:
 # any at-sign directly before "codex", in any case, with no word boundary.
 MENTION_RE = re.compile(r"@(?=codex)", re.IGNORECASE)
-RECORD_JSON_RE = re.compile(r"```json\n(.*?)\n```", re.DOTALL)
+RECORD_JSON_RE = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)
+
+
+def is_codex_user(comment):
+    user = comment.get("user")
+    return isinstance(user, dict) and user.get("id") == CODEX_ID and user.get("type") == CODEX_TYPE
 
 
 class UsageError(Exception):
@@ -66,28 +76,46 @@ class RecordArgumentParser(argparse.ArgumentParser):
 def parse_args(argv):
     parser = RecordArgumentParser(
         prog="record-cold-review.py",
-        description="Post one cold-review round as a machine-readable pull request comment.",
+        description="Post one cold-review round or finding disposition as a machine-readable pull request comment.",
     )
     parser.add_argument("--pr", type=int, required=True, help="pull request number")
-    parser.add_argument("--report", required=True, help="path of the saved cold-review report")
+    parser.add_argument("--report", default=None, help="path of the saved cold-review report")
     parser.add_argument(
         "--round",
         type=int,
         required=True,
         help="round number from 1, counted across all cold-review rounds of the pull request, both modes together",
     )
-    parser.add_argument("--mode", required=True, choices=MODES, help="review mode")
+    parser.add_argument("--mode", default=None, choices=MODES, help="review mode")
     parser.add_argument(
         "--reviewed",
-        required=True,
+        default=None,
         help="full SHA of HEAD when the round ran; with --staged, the staged index on top of it was reviewed",
     )
     parser.add_argument("--staged", action="store_true", help="the round reviewed the staged index on top of --reviewed")
     parser.add_argument(
         "--comparison",
-        required=True,
+        default=None,
         help="comparison revision: the merge base with main, or the last reviewed commit for a focused round",
     )
+    parser.add_argument(
+        "--disposition",
+        default=None,
+        choices=DISPOSITIONS,
+        help="disposition of one P0 or P1 finding from the round",
+    )
+    parser.add_argument(
+        "--finding",
+        type=int,
+        default=None,
+        help="1-based index into the round's P0 and P1 findings (excluding P2)",
+    )
+    parser.add_argument(
+        "--fix-commit",
+        default=None,
+        help="full 40-character SHA of the fixing commit (required for fixed, forbidden for not_valid)",
+    )
+    parser.add_argument("--reason", default=None, help="optional disposition reason text")
     parser.add_argument("--repo", default=DEFAULT_REPO, help="OWNER/NAME")
     parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES, help="comment pages to read, 1 to 100")
     parser.add_argument("--dry-run", action="store_true", help="print the comment and post nothing")
@@ -100,6 +128,37 @@ def parse_args(argv):
         raise UsageError("--repo must be OWNER/NAME")
     if not 1 <= args.max_pages <= MAX_PAGES_BOUND:
         raise UsageError(f"--max-pages must be from 1 to {MAX_PAGES_BOUND}")
+    if args.disposition is not None:
+        if any(
+            (
+                args.report is not None,
+                args.mode is not None,
+                args.reviewed is not None,
+                args.staged,
+                args.comparison is not None,
+            )
+        ):
+            raise UsageError("round-recording flags cannot be combined with --disposition")
+        if args.finding is None or args.finding < 1:
+            raise UsageError("--finding must be a positive finding index")
+        if args.disposition == "fixed":
+            if args.fix_commit is None:
+                raise UsageError("--disposition fixed requires --fix-commit")
+            value = args.fix_commit.lower()
+            if not SHA_RE.fullmatch(value):
+                raise UsageError("--fix-commit must be a full 40-character commit SHA, for example from git rev-parse")
+            args.fix_commit = value
+        elif args.fix_commit is not None:
+            raise UsageError("--disposition not_valid cannot be combined with --fix-commit")
+        if args.reason is not None:
+            args.reason = clean_text(args.reason)
+        return args
+
+    if any((args.finding is not None, args.fix_commit is not None, args.reason is not None)):
+        raise UsageError("--finding, --fix-commit, and --reason require --disposition")
+    for name in ("report", "mode", "reviewed", "comparison"):
+        if getattr(args, name) is None:
+            raise UsageError(f"--{name} is required when --disposition is omitted")
     for name in ("reviewed", "comparison"):
         value = getattr(args, name).lower()
         if not SHA_RE.match(value):
@@ -190,6 +249,8 @@ def existing_record(args):
         if not isinstance(comments, list):
             raise RuntimeFailure("the comments route returned a non-list payload")
         for comment in comments:
+            if is_codex_user(comment):
+                continue
             body = comment.get("body") or ""
             if not body.startswith(MARKER):
                 continue
@@ -220,6 +281,75 @@ def existing_record(args):
     raise RuntimeFailure(f"more than {max_pages} pages of comments; raise --max-pages")
 
 
+def parse_trusted_json_comment(body, expected_schema, label):
+    found = RECORD_JSON_RE.search(body)
+    if not found:
+        raise RuntimeFailure(f"existing trusted {label} is missing a fenced JSON block")
+    try:
+        record = json.loads(found.group(1))
+    except json.JSONDecodeError as error:
+        raise RuntimeFailure(f"existing trusted {label} contains invalid JSON") from error
+    if not isinstance(record, dict):
+        raise RuntimeFailure(f"existing trusted {label} JSON payload must be an object")
+    if record.get("schema") != expected_schema:
+        raise RuntimeFailure(f"existing trusted {label} has unexpected schema {record.get('schema')!r}")
+    return record
+
+
+def existing_disposition(args):
+    """Validate target round/finding against trusted records and return existing matching URL or None."""
+    repo, pr, max_pages = args.repo, args.pr, args.max_pages
+    round_p0_p1_count = None
+    existing_url = None
+    for page in range(1, max_pages + 1):
+        comments = gh_json(["api", f"repos/{repo}/issues/{pr}/comments?per_page={PAGE_SIZE}&page={page}"])
+        if not isinstance(comments, list):
+            raise RuntimeFailure("the comments route returned a non-list payload")
+        for comment in comments:
+            if comment.get("author_association") not in TRUSTED_ASSOCIATIONS:
+                continue
+            if is_codex_user(comment):
+                continue
+            body = comment.get("body") or ""
+            if body.startswith(MARKER):
+                record = parse_trusted_json_comment(body, SCHEMA, "cold-review record")
+                if type(record.get("round")) is int and record["round"] == args.round:
+                    count = record.get("p0_p1_count")
+                    if type(count) is not int or count < 0:
+                        raise RuntimeFailure(
+                            f"existing trusted cold-review record for round {args.round} has invalid p0_p1_count"
+                        )
+                    round_p0_p1_count = count
+            elif body.startswith(DISPOSITION_MARKER):
+                record = parse_trusted_json_comment(body, DISPOSITION_SCHEMA, "cold-review disposition")
+                if (
+                    type(record.get("round")) is int
+                    and record["round"] == args.round
+                    and type(record.get("finding_index")) is int
+                    and record["finding_index"] == args.finding
+                ):
+                    url = comment.get("html_url") or "an existing comment"
+                    if (
+                        record.get("disposition") == args.disposition
+                        and record.get("fix_commit") == args.fix_commit
+                        and record.get("reason") == args.reason
+                    ):
+                        existing_url = url
+                    else:
+                        raise UsageError(
+                            f"round {args.round} finding {args.finding} disposition is already recorded with different values ({url})"
+                        )
+        if len(comments) < PAGE_SIZE:
+            if round_p0_p1_count is None:
+                raise UsageError(f"round {args.round} has no trusted cold-review record on pull request {pr}")
+            if args.finding > round_p0_p1_count:
+                raise UsageError(
+                    f"--finding {args.finding} is out of range for round {args.round} (p0_p1_count={round_p0_p1_count})"
+                )
+            return existing_url
+    raise RuntimeFailure(f"more than {max_pages} pages of comments; raise --max-pages")
+
+
 def build_body(args, count, complete, findings):
     record = {
         "schema": SCHEMA,
@@ -247,8 +377,53 @@ def build_body(args, count, complete, findings):
     return body
 
 
+def build_disposition_body(args):
+    record = {
+        "schema": DISPOSITION_SCHEMA,
+        "pull_request": args.pr,
+        "round": args.round,
+        "finding_index": args.finding,
+        "disposition": args.disposition,
+        "fix_commit": args.fix_commit,
+        "reason": args.reason,
+    }
+    if args.disposition == "fixed":
+        summary = f"Cold review round {args.round} finding {args.finding} disposition: fixed in `{args.fix_commit[:12]}`."
+    else:
+        summary = f"Cold review round {args.round} finding {args.finding} disposition: not_valid."
+    body = (
+        f"{DISPOSITION_MARKER}\n"
+        f"{summary}\n\n"
+        "<details><summary>Machine-readable record</summary>\n\n"
+        f"```json\n{json.dumps(record, indent=2, ensure_ascii=True)}\n```\n\n"
+        "</details>\n"
+    )
+    if MENTION_RE.search(body):
+        raise UsageError("the record would contain a restricted mention; edit the reason")
+    return body
+
+
 def run(argv):
     args = parse_args(argv)
+    if args.disposition is not None:
+        body = build_disposition_body(args)
+        if args.dry_run:
+            sys.stdout.write(body)
+            return 0
+        pull = gh_json(["api", f"repos/{args.repo}/pulls/{args.pr}"])
+        if not isinstance(pull, dict) or pull.get("number") != args.pr:
+            raise RuntimeFailure(f"pull request {args.pr} was not found")
+        url = existing_disposition(args)
+        if url:
+            print(f"record-cold-review: already recorded: {url}")
+            return 0
+        created = gh_json(
+            ["api", "--method", "POST", f"repos/{args.repo}/issues/{args.pr}/comments", "--input", "-"],
+            stdin=json.dumps({"body": body}).encode("utf-8"),
+        )
+        print(f"record-cold-review: recorded: {created.get('html_url', 'comment created')}")
+        return 0
+
     count, complete, findings = parse_report(read_report(args.report))
     body = build_body(args, count, complete, findings)
     if args.dry_run:

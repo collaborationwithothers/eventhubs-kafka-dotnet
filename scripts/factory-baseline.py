@@ -37,6 +37,9 @@ CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
 SECURITY_MARKER = "<!-- codex-security-review-finding:v1 -->"
 COLD_REVIEW_MARKER = "<!-- cold-review-record:v1 -->"
 COLD_REVIEW_SCHEMA = "cold-review-record-v1"
+DISPOSITION_MARKER = "<!-- cold-review-disposition:v1 -->"
+DISPOSITION_SCHEMA = "cold-review-disposition-v1"
+VALID_DISPOSITIONS = ("fixed", "not_valid")
 VENDOR_SPLIT_KEYS = ("hari_only", "cross_vendor", "same_vendor_or_untrailed")
 
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -77,6 +80,11 @@ LAYER_REASONS = {
     "cold_review_partial": (
         "dispositions_and_cross_layer_unmeasured: cold-review-record-v1 records P0/P1 findings per "
         "round on instrumented PRs but carries no Fixed/Not-valid disposition or cross-layer finding ID"
+    ),
+    "cold_review_dispositions_measured": (
+        "unique_valid_findings_unmeasured: cold-review dispositions are measured from "
+        "cold-review-disposition-v1 comments, while unique_valid_findings stays null without "
+        "cross-layer finding IDs"
     ),
     "cold_review_unmeasured": (
         "no_instrumented_pull_requests_in_window: no PR in the window has a trusted "
@@ -593,6 +601,7 @@ def make_finding_record(
     removed_line=None,
     disposition=None,
     valid=None,
+    fix_commit=None,
     cross_layer_reason,
 ):
     return {
@@ -610,19 +619,25 @@ def make_finding_record(
         "removed_line": removed_line,
         "disposition": disposition,
         "valid": valid,
+        "fix_commit": fix_commit,
         "also_raised_by_other_layer": None,
         "cross_layer_reason": cross_layer_reason,
     }
 
 
 def extract_cold_review_records(pr_number, linked_issue, pr_issue_comments):
-    """Parse and validate trusted cold-review-record-v1 comments for one PR."""
+    """Parse and validate trusted cold-review-record-v1 and disposition comments for one PR."""
     parsed_rounds = []
     seen_rounds = set()
+    round_p0_p1_counts = {}
+    disposition_comments = []
     for comment in pr_issue_comments:
         if is_codex_user(comment):
             continue
         body = require_optional_str(comment, "body", f"PR #{pr_number} comment")
+        if body.startswith(DISPOSITION_MARKER):
+            disposition_comments.append((comment, body))
+            continue
         if not body.startswith(COLD_REVIEW_MARKER):
             continue
         comment_id = require_int(comment, "id", f"PR #{pr_number} cold-review comment")
@@ -682,22 +697,85 @@ def extract_cold_review_records(pr_number, linked_issue, pr_issue_comments):
         if actual_p0_p1 != p0_p1_count:
             raise RuntimeFailure(f"{ctx} p0_p1_count {p0_p1_count} != actual {actual_p0_p1}")
 
+        round_p0_p1_counts[round_num] = p0_p1_count
         parsed_rounds.append((round_num, comment_id, record))
+
+    dispositions_by_key = {}
+    for comment, body in disposition_comments:
+        comment_id = require_int(comment, "id", f"PR #{pr_number} cold-review disposition comment")
+        ctx = f"PR #{pr_number} cold-review disposition comment {comment_id}"
+        match = COLD_REVIEW_JSON_RE.search(body)
+        if not match:
+            raise RuntimeFailure(f"{ctx} missing fenced JSON block")
+        try:
+            record = json.loads(match.group(1))
+        except ValueError as exc:
+            raise RuntimeFailure(f"{ctx} invalid JSON: {exc}") from exc
+        if not isinstance(record, dict):
+            raise RuntimeFailure(f"{ctx} JSON payload must be an object")
+
+        if record.get("schema") != DISPOSITION_SCHEMA:
+            raise RuntimeFailure(f"{ctx} invalid schema {record.get('schema')!r}")
+        if type(record.get("pull_request")) is not int or record["pull_request"] != pr_number:
+            raise RuntimeFailure(f"{ctx} pull_request mismatch: {record.get('pull_request')!r}")
+        round_num = record.get("round")
+        if type(round_num) is not int or round_num not in round_p0_p1_counts:
+            raise RuntimeFailure(f"{ctx} unknown or invalid round {round_num!r}")
+        finding_index = record.get("finding_index")
+        if type(finding_index) is not int or not 1 <= finding_index <= round_p0_p1_counts[round_num]:
+            raise RuntimeFailure(
+                f"{ctx} invalid finding_index {finding_index!r} for round {round_num}"
+            )
+        key = (round_num, finding_index)
+        if key in dispositions_by_key:
+            raise RuntimeFailure(f"{ctx} duplicate disposition for round {round_num} finding {finding_index}")
+        disp = record.get("disposition")
+        if disp not in VALID_DISPOSITIONS:
+            raise RuntimeFailure(f"{ctx} invalid disposition {disp!r}")
+        fix_commit = record.get("fix_commit")
+        if disp == "fixed":
+            if not isinstance(fix_commit, str) or not COLD_REVIEW_SHA_RE.fullmatch(fix_commit):
+                raise RuntimeFailure(f"{ctx} invalid fix_commit {fix_commit!r} for fixed disposition")
+        elif fix_commit is not None:
+            raise RuntimeFailure(f"{ctx} fix_commit must be null for not_valid disposition")
+        reason = record.get("reason")
+        if reason is not None and not isinstance(reason, str):
+            raise RuntimeFailure(f"{ctx} reason must be string or null")
+        dispositions_by_key[key] = (disp, fix_commit)
 
     parsed_rounds.sort(key=lambda entry: (entry[0], entry[1]))
     findings = []
     rounds_with_p0_p1 = 0
     rounds_clean = 0
     p0_p1_recorded = 0
+    dispositions_recorded = 0
+    p0_p1_fixed = 0
+    p0_p1_not_valid = 0
     for round_num, comment_id, record in parsed_rounds:
         if record["p0_p1_count"] > 0:
             rounds_with_p0_p1 += 1
         else:
             rounds_clean += 1
         p0_p1_recorded += record["p0_p1_count"]
+        finding_idx = 0
         for item in record["findings"]:
             if item["severity"] not in ("P0", "P1"):
                 continue
+            finding_idx += 1
+            disp_entry = dispositions_by_key.get((round_num, finding_idx))
+            if disp_entry is None:
+                disposition = None
+                valid = None
+                fix_commit = None
+            else:
+                disposition, fix_commit = disp_entry
+                dispositions_recorded += 1
+                if disposition == "fixed":
+                    valid = True
+                    p0_p1_fixed += 1
+                else:
+                    valid = False
+                    p0_p1_not_valid += 1
             findings.append(
                 make_finding_record(
                     pull_request=pr_number,
@@ -712,6 +790,9 @@ def extract_cold_review_records(pr_number, linked_issue, pr_issue_comments):
                     path=item["path"],
                     line=item["line"],
                     removed_line=item["removed_line"],
+                    disposition=disposition,
+                    valid=valid,
+                    fix_commit=fix_commit,
                     cross_layer_reason=COLD_REVIEW_CROSS_LAYER_REASON,
                 )
             )
@@ -721,6 +802,10 @@ def extract_cold_review_records(pr_number, linked_issue, pr_issue_comments):
         "rounds_with_p0_p1": rounds_with_p0_p1,
         "rounds_clean": rounds_clean,
         "p0_p1_findings_recorded": p0_p1_recorded,
+        "dispositions_recorded": dispositions_recorded,
+        "p0_p1_fixed": p0_p1_fixed,
+        "p0_p1_not_valid": p0_p1_not_valid,
+        "p0_p1_undisposed": p0_p1_recorded - dispositions_recorded,
     }
     return instrumentation, findings
 
@@ -1187,7 +1272,21 @@ def build_per_layer_catch_rate(
             "reason": LAYER_REASONS[layer_name],
         }
 
-    if cold_review_instrumentation["instrumented_pull_requests"] > 0:
+    if cold_review_instrumentation["instrumented_pull_requests"] == 0:
+        cold_review_row = {
+            "layer": "cold_review",
+            "measurement_status": "unmeasured",
+            "p0_p1_total": None,
+            "valid_findings_raised": None,
+            "unique_valid_findings": None,
+            "not_valid_answers": None,
+            "other_or_no_reply": None,
+            "reason": LAYER_REASONS["cold_review_unmeasured"],
+        }
+    elif (
+        cold_review_instrumentation["p0_p1_findings_recorded"] > 0
+        and cold_review_instrumentation["dispositions_recorded"] == 0
+    ):
         cold_review_row = {
             "layer": "cold_review",
             "measurement_status": "partial",
@@ -1201,13 +1300,13 @@ def build_per_layer_catch_rate(
     else:
         cold_review_row = {
             "layer": "cold_review",
-            "measurement_status": "unmeasured",
-            "p0_p1_total": None,
-            "valid_findings_raised": None,
+            "measurement_status": "partial",
+            "p0_p1_total": cold_review_instrumentation["p0_p1_findings_recorded"],
+            "valid_findings_raised": cold_review_instrumentation["p0_p1_fixed"],
             "unique_valid_findings": None,
-            "not_valid_answers": None,
-            "other_or_no_reply": None,
-            "reason": LAYER_REASONS["cold_review_unmeasured"],
+            "not_valid_answers": cold_review_instrumentation["p0_p1_not_valid"],
+            "other_or_no_reply": cold_review_instrumentation["p0_p1_undisposed"],
+            "reason": LAYER_REASONS["cold_review_dispositions_measured"],
         }
 
     layers = [
@@ -1255,6 +1354,10 @@ def build_report(args, resolved_rev):
         "rounds_with_p0_p1": 0,
         "rounds_clean": 0,
         "p0_p1_findings_recorded": 0,
+        "dispositions_recorded": 0,
+        "p0_p1_fixed": 0,
+        "p0_p1_not_valid": 0,
+        "p0_p1_undisposed": 0,
     }
 
     for pr_number, merge_sha, parent1 in selected_merges:
@@ -1304,6 +1407,10 @@ def build_report(args, resolved_rev):
         cold_inst["rounds_with_p0_p1"] += pr_cold_inst["rounds_with_p0_p1"]
         cold_inst["rounds_clean"] += pr_cold_inst["rounds_clean"]
         cold_inst["p0_p1_findings_recorded"] += pr_cold_inst["p0_p1_findings_recorded"]
+        cold_inst["dispositions_recorded"] += pr_cold_inst["dispositions_recorded"]
+        cold_inst["p0_p1_fixed"] += pr_cold_inst["p0_p1_fixed"]
+        cold_inst["p0_p1_not_valid"] += pr_cold_inst["p0_p1_not_valid"]
+        cold_inst["p0_p1_undisposed"] += pr_cold_inst["p0_p1_undisposed"]
         per_layer_findings.extend(pr_cold_findings)
         per_layer_findings.extend(pr_codex_findings)
 
@@ -1636,7 +1743,7 @@ def render_markdown(report):
         "## Per-layer catch rate",
         "",
         f"- Pull requests read: `{per_layer['pull_requests_read']}` (requested `{per_layer['requested_limit']}`, linked issues `{per_layer['linked_issues_read']}`, window exhausted `{str(per_layer['window_exhausted']).lower()}`, gap `{gap_text}`)",
-        f"- Cold-review instrumentation: `{cold_inst['instrumented_pull_requests']}` instrumented PRs (`{cold_inst['uninstrumented_pull_requests']}` uninstrumented), `{cold_inst['rounds_recorded']}` rounds (`{cold_inst['rounds_with_p0_p1']}` with P0/P1, `{cold_inst['rounds_clean']}` clean), `{cold_inst['p0_p1_findings_recorded']}` P0/P1 findings",
+        f"- Cold-review instrumentation: `{cold_inst['instrumented_pull_requests']}` instrumented PRs (`{cold_inst['uninstrumented_pull_requests']}` uninstrumented), `{cold_inst['rounds_recorded']}` rounds (`{cold_inst['rounds_with_p0_p1']}` with P0/P1, `{cold_inst['rounds_clean']}` clean), `{cold_inst['p0_p1_findings_recorded']}` P0/P1 findings, `{cold_inst['dispositions_recorded']}` dispositions (`{cold_inst['p0_p1_fixed']}` fixed, `{cold_inst['p0_p1_not_valid']}` not valid, `{cold_inst['p0_p1_undisposed']}` undisposed)",
         f"- Plan-check rounds (linked issues): `{pc_rounds['rounds_total']}` rounds across `{pc_rounds['linked_issues_with_plan_checks']}` issues (`{pc_rounds['rounds_with_blocking_findings']}` with blocking findings, `{pc_rounds['rounds_clean']}` clean, `{pc_rounds['rounds_unclassified']}` unclassified)",
         "",
         "| Layer | Status | P0/P1 total | Valid (fixed) | Unique valid | Not valid | Other/no reply | Reason |",

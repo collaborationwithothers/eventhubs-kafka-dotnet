@@ -224,5 +224,253 @@ class RecordColdReviewTests(unittest.TestCase):
                 self.assertIn("record-cold-review: error:", result.stderr)
 
 
+    def run_raw(self, *argv):
+        (self.bin / "routes.json").write_text(json.dumps(self.routes), encoding="utf-8")
+        env = dict(os.environ, PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}")
+        return subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), *argv],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=60,
+        )
+
+    def reset_calls(self):
+        path = self.bin / "calls.jsonl"
+        if path.exists():
+            path.unlink()
+
+    def disposition_comment(
+        self,
+        round_number,
+        finding_index,
+        disposition,
+        fix_commit=None,
+        reason=None,
+        association="MEMBER",
+        user=None,
+        html_url="https://example.invalid/disposition/existing",
+    ):
+        record = {
+            "schema": "cold-review-disposition-v1",
+            "pull_request": 851,
+            "round": round_number,
+            "finding_index": finding_index,
+            "disposition": disposition,
+            "fix_commit": fix_commit,
+            "reason": reason,
+        }
+        comment = {
+            "body": f"<!-- cold-review-disposition:v1 -->\nsummary\n\n```json\n{json.dumps(record)}\n```\n",
+            "author_association": association,
+            "html_url": html_url,
+        }
+        if user is not None:
+            comment["user"] = user
+        return comment
+
+    def test_disposition_dry_run_and_reason_sanitization(self):
+        upper_sha = "8D8C0F4" + "A" * 33
+        lower_sha = upper_sha.lower()
+
+        res_fixed = self.run_raw(
+            "--disposition", "fixed", "--pr", "851", "--round", "1",
+            "--finding", "1", "--fix-commit", upper_sha, "--dry-run",
+        )
+        self.assertEqual(res_fixed.returncode, 0, res_fixed.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(res_fixed.stdout.startswith("<!-- cold-review-disposition:v1 -->\n"))
+        self.assertIn(
+            f"Cold review round 1 finding 1 disposition: fixed in `{lower_sha[:12]}`.",
+            res_fixed.stdout,
+        )
+        fixed_json = json.loads(res_fixed.stdout.split("```json\n", 1)[1].split("\n```", 1)[0])
+        self.assertEqual(
+            fixed_json,
+            {
+                "schema": "cold-review-disposition-v1",
+                "pull_request": 851,
+                "round": 1,
+                "finding_index": 1,
+                "disposition": "fixed",
+                "fix_commit": lower_sha,
+                "reason": None,
+            },
+        )
+
+        res_nv = self.run_raw(
+            "--disposition", "not_valid", "--pr", "851", "--round", "1",
+            "--finding", "2", "--reason", "see @codex `rule`", "--dry-run",
+        )
+        self.assertEqual(res_nv.returncode, 0, res_nv.stderr)
+        self.assertEqual(self.calls(), [])
+        self.assertNotIn("@codex", res_nv.stdout.lower())
+        self.assertIn("Cold review round 1 finding 2 disposition: not_valid.", res_nv.stdout)
+        nv_json = json.loads(res_nv.stdout.split("```json\n", 1)[1].split("\n```", 1)[0])
+        self.assertEqual(
+            nv_json,
+            {
+                "schema": "cold-review-disposition-v1",
+                "pull_request": 851,
+                "round": 1,
+                "finding_index": 2,
+                "disposition": "not_valid",
+                "fix_commit": None,
+                "reason": "see codex 'rule'",
+            },
+        )
+
+        res_long = self.run_raw(
+            "--disposition", "not_valid", "--pr", "851", "--round", "1",
+            "--finding", "1", "--reason", "x" * 501, "--dry-run",
+        )
+        self.assertEqual(res_long.returncode, 0, res_long.stderr)
+        self.assertEqual(self.calls(), [])
+        long_json = json.loads(res_long.stdout.split("```json\n", 1)[1].split("\n```", 1)[0])
+        self.assertEqual(len(long_json["reason"]), 500)
+        self.assertTrue(long_json["reason"].endswith("..."))
+        self.assertEqual(long_json["reason"], "x" * 497 + "...")
+
+    def test_disposition_argument_validation_and_conflicts(self):
+        sha = "8d8c0f4" + "0" * 33
+        cases = {
+            "fixed without fix-commit": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1"],
+            "not_valid with fix-commit": ["--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha],
+            "short fix-commit": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", "abc123"],
+            "trailing newline fix-commit": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha + "\n"],
+            "finding 0": ["--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "0"],
+            "mixed report": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--report", "r.md"],
+            "mixed mode": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--mode", "focused"],
+            "mixed reviewed": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--reviewed", sha],
+            "mixed staged": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--staged"],
+            "mixed comparison": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--comparison", sha],
+            "finding without disposition": ["--pr", "851", "--round", "1", "--finding", "1", "--report", "r.md", "--mode", "focused", "--reviewed", sha, "--comparison", sha],
+            "fix-commit without disposition": ["--pr", "851", "--round", "1", "--fix-commit", sha, "--report", "r.md", "--mode", "focused", "--reviewed", sha, "--comparison", sha],
+            "reason without disposition": ["--pr", "851", "--round", "1", "--reason", "note", "--report", "r.md", "--mode", "focused", "--reviewed", sha, "--comparison", sha],
+        }
+        for name, argv in cases.items():
+            with self.subTest(name=name):
+                self.reset_calls()
+                result = self.run_raw(*argv)
+                self.assertEqual(result.returncode, 2, (name, result.stderr))
+                self.assertIn("record-cold-review: error:", result.stderr)
+                self.assertEqual(self.calls(), [])
+
+    def test_disposition_posts_and_handles_idempotency_and_conflicts(self):
+        sha = "8d8c0f4" + "0" * 33
+        other_sha = "1111111" + "0" * 33
+        codex_user = {"id": 199175422, "type": "Bot"}
+        round1 = {
+            "schema": "cold-review-record-v1",
+            "pull_request": 851,
+            "round": 1,
+            "mode": "comprehensive",
+            "reviewed_revision": REVIEWED,
+            "staged": False,
+            "p0_p1_count": 2,
+            "findings": [
+                {"severity": "P0", "path": "scripts/a.py", "line": 1, "removed_line": False, "text": "p0"},
+                {"severity": "P2", "path": "scripts/b.py", "line": 2, "removed_line": False, "text": "p2"},
+                {"severity": "P1", "path": "scripts/c.py", "line": 3, "removed_line": False, "text": "p1"},
+            ],
+        }
+        round1_comment = {
+            "body": f"<!-- cold-review-record:v1 -->\nsummary\n\n```json\n{json.dumps(round1)}\n```\n",
+            "author_association": "MEMBER",
+            "html_url": "https://example.invalid/round/1",
+        }
+
+        # (a) fresh --finding 2 (not_valid)
+        self.reset_calls()
+        self.routes[comments_route(1)] = [round1_comment]
+        res = self.run_raw("--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "2")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        posts = [call for call in self.calls() if "POST" in call["argv"]]
+        self.assertEqual(len(posts), 1)
+        body = json.loads(posts[0]["stdin"])["body"]
+        self.assertTrue(body.startswith("<!-- cold-review-disposition:v1 -->\n"))
+        payload = json.loads(body.split("```json\n", 1)[1].split("\n```", 1)[0])
+        self.assertEqual(payload["finding_index"], 2)
+        self.assertEqual(payload["disposition"], "not_valid")
+        self.assertIsNone(payload["fix_commit"])
+        self.assertIsNone(payload["reason"])
+
+        # (b) untrusted and Codex disposition comments are ignored
+        self.reset_calls()
+        self.routes[comments_route(1)] = [
+            round1_comment,
+            self.disposition_comment(1, 2, "fixed", fix_commit=sha, association="NONE"),
+            self.disposition_comment(1, 2, "fixed", fix_commit=sha, association="MEMBER", user=codex_user),
+        ]
+        res = self.run_raw("--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "2")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        posts = [call for call in self.calls() if "POST" in call["argv"]]
+        self.assertEqual(len(posts), 1)
+
+        # (c) identical trusted disposition is idempotent (no POST)
+        self.reset_calls()
+        self.routes[comments_route(1)] = [
+            round1_comment,
+            self.disposition_comment(1, 1, "fixed", fix_commit=sha, reason="patched"),
+        ]
+        res = self.run_raw(
+            "--disposition", "fixed", "--pr", "851", "--round", "1",
+            "--finding", "1", "--fix-commit", sha, "--reason", "patched",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("already recorded", res.stdout)
+        self.assertFalse(any("POST" in call["argv"] for call in self.calls()))
+
+        # (d) conflicting disposition, fix_commit, or reason exits 2 with no POST
+        conflicts = {
+            "disposition": ["--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "1", "--reason", "patched"],
+            "fix_commit": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", other_sha, "--reason", "patched"],
+            "reason": ["--disposition", "fixed", "--pr", "851", "--round", "1", "--finding", "1", "--fix-commit", sha, "--reason", "other"],
+        }
+        for name, argv in conflicts.items():
+            with self.subTest(conflict=name):
+                self.reset_calls()
+                res = self.run_raw(*argv)
+                self.assertEqual(res.returncode, 2, (name, res.stderr))
+                self.assertIn("record-cold-review: error:", res.stderr)
+                self.assertFalse(any("POST" in call["argv"] for call in self.calls()))
+
+        # (e) missing round 2 or out-of-range --finding 3 exits 2 with no POST
+        for name, argv in (
+            ("missing round 2", ["--disposition", "not_valid", "--pr", "851", "--round", "2", "--finding", "1"]),
+            ("finding 3 out of range", ["--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "3"]),
+        ):
+            with self.subTest(case=name):
+                self.reset_calls()
+                self.routes[comments_route(1)] = [round1_comment]
+                res = self.run_raw(*argv)
+                self.assertEqual(res.returncode, 2, (name, res.stderr))
+                self.assertFalse(any("POST" in call["argv"] for call in self.calls()))
+
+        # (f) pagination > --max-pages 1 exits 3
+        self.reset_calls()
+        self.routes[comments_route(1)] = [{"body": "x", "author_association": "MEMBER"}] * 100
+        self.routes[comments_route(2)] = [round1_comment]
+        res = self.run_raw(
+            "--disposition", "not_valid", "--pr", "851", "--round", "1",
+            "--finding", "1", "--max-pages", "1",
+        )
+        self.assertEqual(res.returncode, 3, res.stderr)
+        self.assertIn("raise --max-pages", res.stderr)
+        del self.routes[comments_route(2)]
+
+        # (g) malformed existing trusted record or disposition exits 3
+        for name, bad_comment in (
+            ("malformed disposition json", {"body": "<!-- cold-review-disposition:v1 -->\n```json\n{bad\n```", "author_association": "MEMBER"}),
+            ("missing round p0_p1_count", {"body": f"<!-- cold-review-record:v1 -->\n```json\n{json.dumps({'schema': 'cold-review-record-v1', 'round': 1})}\n```", "author_association": "MEMBER"}),
+        ):
+            with self.subTest(case=name):
+                self.reset_calls()
+                self.routes[comments_route(1)] = [round1_comment, bad_comment] if "disposition" in name else [bad_comment]
+                res = self.run_raw("--disposition", "not_valid", "--pr", "851", "--round", "1", "--finding", "1")
+                self.assertEqual(res.returncode, 3, (name, res.stderr))
+                self.assertIn("record-cold-review: error:", res.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
