@@ -1,4 +1,4 @@
-"""Estimates for plan k03-run (issue 946). Inputs: the smoke artifact (path argument), the profile values below. Not measurements."""
+"""Estimates for plan k03-run (issue 946). Inputs: the first smoke artifact (path argument 1), the confirmation smoke artifact (optional path argument 2), the profile values below. Not measurements."""
 import json, sys, datetime as dt
 MiB = 1048576
 def P(s): return dt.datetime.fromisoformat(s.replace('Z', '+00:00'))
@@ -59,6 +59,31 @@ print(f"K03 scenario run (same window, shape and repeat count): environment abou
 longer = (1400 - 480) * 10  # Q2 (B): a 1400 s window instead of 480 s, ten repeats
 print(f"Q2 (B): {longer} s more, about {longer/3600:.2f} h more environment time; about {(sum(k02_jobs)+longer)/3600:.2f} h in all")
 smoke_job = seconds('2026-12-20T14:53:57Z', '2026-12-20T15:45:02Z') + seconds('2026-12-20T15:45:07Z', '2026-12-20T15:46:00Z')  # run 50638086005: smoke, stop
-shorter = (240 - 90) * 4  # the new load is 150 s shorter in each of four trials
-print(f"K03 smoke run 50638086005: jobs {smoke_job:.0f} s ({smoke_job/3600:.2f} h); confirmation smoke with the new load about {(smoke_job-shorter)/3600:.2f} h")
+print(f"K03 smoke run 50638086005: jobs {smoke_job:.0f} s ({smoke_job/3600:.2f} h); confirmation smoke with the new load about {smoke_job/3600:.2f} h (each trial waits for both members' 480 s windows, which the load does not shorten)")
 print(f"Q4 (A): the latest repeat start moves from {7200-5100} s to {7500-5100} s of a phase; K02's fifth starts were {2400-2035} s (C0) and {2400-2064} s (C1) below 2400")
+
+# Plan k03-run revision 3 (decision 7894102036): the basis of the candidate limits of the limit smoke (3G).
+# Inputs: both smoke artifacts, read as data; job records of run 50668005092 read through the GitHub REST API on 2026-12-20.
+if len(sys.argv) > 2:
+    runs = {'50638086005': d, '50668005092': json.load(open(sys.argv[2]))}
+    idle, floor = [], []
+    for run, doc in runs.items():
+        for t in doc['trials']:
+            for role in ('subject', 'witness'):
+                m = t['members'][role]
+                idle.append(m['resource']['first']['memory_current'])
+            s = t['members']['subject']; mx = s['resource']['maximum']
+            print(f"run {run} trial {t['trial']} limit {t['subject_memory_limit_mib']} MiB: subject {s['container']['reason']} {s['container']['exit_code']},"
+                  f" processed {s['processed']['rows']}, memory_current max {mx['memory_current']/MiB:.1f} MiB, memory_peak max {mx['memory_peak']/MiB:.1f} MiB,"
+                  f" gc_committed max {mx['gc_committed_bytes']/MiB:.1f} MiB, margin to limit {t['subject_memory_limit_mib'] - mx['memory_peak']/MiB:.1f} MiB")
+            if t['subject_memory_limit_mib'] == 256:
+                floor.append(mx['gc_committed_bytes'])
+    print(f"first-row memory_current of every member, both runs: {min(idle)/MiB:.1f} to {max(idle)/MiB:.1f} MiB")
+    gc_floor = max(floor) / MiB
+    print(f"GC floor: largest gc_committed_bytes max of a 256 MiB subject, both runs: {gc_floor:.1f} MiB;"
+          f" the smallest limit whose 75 percent exceeds it: {gc_floor/0.75:.1f} MiB")
+    for limit in (240, 224, 208, 192):
+        print(f"candidate {limit} MiB: GC heap hard limit default {0.75*limit:.0f} MiB ({0.75*limit - gc_floor:.1f} MiB above the GC floor);"
+              f" {limit/(max(idle)/MiB):.1f} times the largest first-row memory_current")
+    confirm = seconds('2026-12-20T19:32:49Z', '2026-12-20T20:22:08Z') + seconds('2026-12-20T20:22:12Z', '2026-12-20T20:23:04Z')  # run 50668005092: smoke, stop
+    print(f"K03 confirmation smoke run 50668005092: jobs {confirm:.0f} s ({confirm/3600:.2f} h); limit smoke (same trials, windows and load) about {confirm/3600:.2f} h")
