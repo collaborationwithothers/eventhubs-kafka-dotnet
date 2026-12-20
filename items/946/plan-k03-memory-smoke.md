@@ -1,4 +1,12 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`8509f3000d2a836d4a0406a8f0ce3cad5384ff39`), for [plan check 7882946091](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/946#issuecomment-7882946091):
+- Finding 1: pull request 1 puts the new memory and GC reads on new interfaces, so `ICgroupReader`, `IProcessRuntime` and their test doubles are unchanged (3A.5). Pull request 2 adds `test_c06_static_smoke.py` line 411 and `test_k02_cpu_smoke.py` line 336 to its scope with their exact new assertions, and drops the `CONSUMER_SCENARIOS` pin that `test_phase.py` does not hold (2.2, 6.2).
+- Finding 2: 3B.6 names the K03 smoke path and states what `test_h1_no_smoke_path_remains` asserts after this plan; Q7 asks Hari to approve that change of an existing test.
+- Finding 3: the plan-check answer (e) is replaced by the check's literal text (8a).
+- The check's corrections: three line numbers (57, 75, 353); the `git grep K03` claim; the new profile as a mutation shared input (3A.8); the mutation acceptance on `main` in deferred row 2; the plan-local source labels renamed L1 and L2 so they cannot collide with the next row of the blueprint's sources table, S72; the note that a subject ending before readiness has no recorded container reason (3B.3); six files added to the reading list.
+
+This revision changes the scope (findings 1 and 2), so it gets one fresh check (docs/agents/factory-planning.md step 1).
 
 # Plan: K03 consumer memory smoke (k03-memory-smoke)
 
@@ -15,7 +23,7 @@ Goal. After the three pull requests merge, one `Rehearsal K03` run passes on a `
 - which of the cgroup files `memory.current`, `memory.peak` and `memory.events` the `workload` pool's containers expose, and what the GC figures read at start.
 
 Today none of this runs:
-- No `scenarios/K03/` exists, and the loader, worker, load generator, chart and phase scripts admit no K03 (`git grep -n K03` at the base commit outside `docs/`, `items/` and `results/` finds only `FrozenInventory.cs` line 26 and the K03-tagged baseline settings in `BaselineSettingsCatalog.cs` lines 121 to 124 and 157 to 166).
+- No `scenarios/K03/` exists, and the loader, worker, load generator, chart and phase scripts admit no K03 (`git grep -n K03` at the base commit outside `docs/`, `items/` and `results/` finds the inventory entry in `FrozenInventory.cs` line 26, the K03-tagged settings in `BaselineSettingsCatalog.cs` and `KafkaSettingKeys.cs`, two approved-configuration contract tests, `README.md` and one verifier fixture; none of them admits K03 as a consumer scenario).
 - The member's cgroup reader reads `cgroup.controllers`, `cpu.max`, `memory.max` and `cpu.stat` only (`src/Parchwell.Enrichment/ConsumerProcessing/CgroupReader.cs` lines 27 to 44). Registration facts and resource rows are written for K02 only (`ConsumerProcessingWorker.cs` lines 64 to 72; `ConsumerRecordCodec.cs` lines 34 to 43 and 76 to 81).
 - The chart fixes every member's memory limit at `4Gi` and request at `1Gi` (`charts/parchwell/templates/_consumer.tpl` lines 71 and 74).
 
@@ -65,7 +73,7 @@ Three pull requests, merged in this order: `k03-member` (2.1), `k03-smoke-script
 Files allowed to change:
 1. `scenarios/K03/scenario.yaml` (new; 3A.1 byte for byte) and `scenarios/profiles/k03-consumer.yaml` (new; 3A.2 byte for byte).
 2. `src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs` and `src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs` (doc comments only) (3A.3).
-3. `src/Parchwell.Enrichment/ConsumerProcessing/`: `ConsumerProcessingOptions.cs`, `ScenarioConsumerProcessingPlanSource.cs`, `ConsumerProcessingPlan.cs` (comments only, unless the implementer needs a field), `ConsumerProcessingWorker.cs`, `ConsumerRecordCodec.cs`, `CgroupReader.cs`, `ProcessRuntime.cs` (3A.4, 3A.5), and `src/Parchwell.Enrichment/Program.cs` only if a new injectable read needs registering.
+3. `src/Parchwell.Enrichment/ConsumerProcessing/`: `ConsumerProcessingOptions.cs`, `ScenarioConsumerProcessingPlanSource.cs`, `ConsumerProcessingPlan.cs` (comments only, unless the implementer needs a field), `ConsumerProcessingWorker.cs`, `ConsumerRecordCodec.cs`, `CgroupReader.cs`, `ProcessRuntime.cs` (3A.4, 3A.5), and `src/Parchwell.Enrichment/Program.cs` only if a new injectable read needs registering. A new file in that folder for the new interfaces and their production classes is allowed.
 4. `src/Parchwell.Enrichment/Parchwell.Enrichment.csproj` and `src/Parchwell.LoadGen/Parchwell.LoadGen.csproj`: two `Content` lines each, for `scenarios/K03/scenario.yaml` and `scenarios/profiles/k03-consumer.yaml`, in the form of the K02 and `c07-consumer` lines (Enrichment lines 21 and 24; LoadGen lines 38 and 41).
 5. `src/Parchwell.LoadGen/Run/Input/LoadGenHostOptions.cs`: `IsAcceptedPair` and its summary comment admit K03 as they admit K02 (line 67).
 6. `charts/parchwell/templates/_consumer.tpl`, `charts/parchwell/values.schema.json`, `charts/parchwell/tests/test_consumer_chart.py` (3A.6).
@@ -79,7 +87,10 @@ Files allowed to change:
 1. `infra/scripts/phase/k03_memory_smoke.py` (new; 3B.2 to 3B.6).
 2. `infra/scripts/phase/phase.py`: `SCENARIOS`, `CONSUMER_SCENARIOS`, `Phase.values` and `Phase.render` (3B.1), and the `smoke` table in `main` (the three commands of 3B.2). Nothing else.
 3. `infra/scripts/phase/rehearsal.py` (3B.6).
-4. `infra/scripts/phase/tests/test_k03_memory_smoke.py` (new), `test_rehearsal.py` (K03 cases), `test_phase.py` (the `CONSUMER_SCENARIOS` pin and the cases of 6.2), `test_workflow.py` (only the `sorted(phase.SCENARIOS)` assertion at line 138 gains `'K03'` after `'K02'`, under the fixture rule of section 5).
+4. `infra/scripts/phase/tests/test_k03_memory_smoke.py` (new); `test_rehearsal.py` (K03 cases, and `test_h1_no_smoke_path_remains` exactly as 3B.6 sets); `test_phase.py` (the cases of 6.2 S2); and three existing assertions, each changed exactly as follows and nothing else in their files:
+   - `test_workflow.py` line 138: the `sorted(phase.SCENARIOS)` list gains `'K03'` after `'K02'`;
+   - `test_c06_static_smoke.py` line 411: the `CONSUMER_SCENARIOS` tuple gains `'K03'` after `'K02'`;
+   - `test_k02_cpu_smoke.py` line 336: `self.assertEqual('K02', phase.CONSUMER_SCENARIOS[-1])` becomes `self.assertEqual(('K02', 'K03'), phase.CONSUMER_SCENARIOS[-2:])`.
 5. `docs/operations/k03-memory-smoke.md` (new; 3B.8) and `docs/operations/rehearsal.md` (3B.6).
 
 ### 2.3 Pull request 3: `k03-smoke-workflow`
@@ -150,8 +161,8 @@ consumer_processing:
 Why these values:
 - C0 and C1 differ in nothing yet. The difference between them is the subject's memory limit, which the K03-consumer scenario plan adds once the smoke has shown which C1 to choose (section 11), as plan k02-run added `subject_cpu_limit_millicores` to K02. `C0: {}` with `C1: {}` is the form K02 used before its run plan (plan k02-cpu-smoke 3A.1).
 - The fixed-experiment check of the loader requires repeats 5, no fault, no gate, the three roles and the eight measures (`ConsumerProcessingDefinitionReader.cs` lines 150 to 154), so those are copied from K02.
-- The window is K02's 480000 ms, so a 240 s load (3A.2) can fall inside both members' windows (3B.3). The deadline is the 30000 ms every consumer item uses (line 74).
-- `resource_interval_ms` 1000 is the interval ADR-022 Amendment 3 "Resource rows" leaves to the item plan, as in K02. With a 480000 ms window it gives about 480 rows per member, far below the 40000 rows per record blob (`ConsumerRecordCodec.cs` line 52, `record_blobs = (rows + 39999) / 40000`). Estimate from the configured values, 2026-12-20.
+- The window is K02's 480000 ms, so a 240 s load (3A.2) can fall inside both members' windows (3B.3). The deadline is the 30000 ms every consumer item uses (line 75).
+- `resource_interval_ms` 1000 is the interval ADR-022 Amendment 3 "Resource rows" leaves to the item plan, as in K02. With a 480000 ms window it gives about 480 rows per member, far below the 40000 rows per record blob (`ConsumerRecordCodec.cs` line 57, `record_blobs = (rows + 39999) / 40000`). Estimate from the configured values, 2026-12-20.
 - Scenario ID `K03`: the loader admits only an exact frozen inventory ID (`src/Parchwell.Scenarios/Loading/ScenarioLoader.cs` lines 31 to 38), so the consumer dispatch uses `K03`. How K03's later producer-subject dispatches are identified is for their plans (section 11).
 
 #### 3A.2 Exact content of `scenarios/profiles/k03-consumer.yaml`
@@ -205,17 +216,19 @@ It is `c01-consumer.yaml`'s payloads with `c07-consumer.yaml`'s rate and duratio
 
 #### 3A.5 Worker: cgroup reads, registration fields and resource rows
 
-Reads. `CgroupReader` gains three reads of the member's own cgroup, under the same rules as today (missing, unreadable or larger than 4096 bytes reads as null; no read throws; the root is a constructor parameter):
-- `memory.current`: "The total amount of memory currently being used by the cgroup and its descendants" (S61a, lines 1328 to 1333). Its value is the integer of the file's single line, or null when the text is not a nonnegative integer that fits 64 bits.
-- `memory.peak`: "The max memory usage recorded for the cgroup and its descendants since either the creation of the cgroup or the most recent reset for that FD" (S61a, lines 1471 to 1478). Read as `memory.current`. Its kernel availability on the `workload` pool is not known (D1); a missing file reads as null.
-- `memory.events`: the integer values of the flat keys `max`, `oom` and `oom_kill`, as `cpu.stat` is read today (`CgroupReader.cs` lines 31 to 44). `max` is "The number of times the cgroup's memory usage was about to go over the max boundary"; `oom` "The number of time the cgroup's memory usage was reached the limit and allocation was about to fail"; `oom_kill` "The number of processes belonging to this cgroup killed by any kind of OOM killer"; "all fields in this file are hierarchical" (S61a, lines 1499 to 1539).
+Interfaces. The new reads go on new interfaces in the `ConsumerProcessing` folder (one for the cgroup memory files, one for the GC figures; names are the implementer's), injected into the worker as optional constructor parameters with production defaults, as `ICgroupReader` and `IProcessRuntime` are today (`ConsumerProcessingWorker.cs` line 11). `ICgroupReader` and `IProcessRuntime` gain no member, so the test doubles that implement them (`K02CpuBoundProcessingTests.cs` lines 171 and 196, `K02StatisticsRowTests.cs` line 169) are unchanged. `CgroupReader` may implement the new cgroup interface as well.
 
-Runtime reads. `IProcessRuntime` (or a new injectable interface in the same folder; the implementer's choice) gains:
-- `GCSettings.IsServerGC`: "`true` if server garbage collection is enabled; otherwise, `false`" (S72).
-- `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`: "the total available memory for the garbage collector to use when the last garbage collection occurred"; "If the program is run in a container, this value is an implementation-defined fraction of the container's size" (S72).
-- `GC.GetTotalMemory(false)`: "the heap size, in bytes, excluding fragmentation" (S72).
-- `GC.GetGCMemoryInfo().HeapSizeBytes`: "The total heap size, in bytes, when the last garbage collection occurred" (S72).
-- `GC.GetGCMemoryInfo().TotalCommittedBytes`: "the total committed bytes of the managed heap"; on Linux "bytes are committed when the page mapping is changed to `PROT_WRITE | PROT_READ`" (S72).
+Reads. The cgroup reader gains three reads of the member's own cgroup, under the same rules as today (missing, unreadable or larger than 4096 bytes reads as null; no read throws; the root is a constructor parameter):
+- `memory.current`: "The total amount of memory currently being used by the cgroup and its descendants" (L1, lines 1328 to 1333). Its value is the integer of the file's single line, or null when the text is not a nonnegative integer that fits 64 bits.
+- `memory.peak`: "The max memory usage recorded for the cgroup and its descendants since either the creation of the cgroup or the most recent reset for that FD" (L1, lines 1471 to 1478). Read as `memory.current`. Its kernel availability on the `workload` pool is not known (D1); a missing file reads as null.
+- `memory.events`: the integer values of the flat keys `max`, `oom` and `oom_kill`, as `cpu.stat` is read today (`CgroupReader.cs` lines 31 to 44). `max` is "The number of times the cgroup's memory usage was about to go over the max boundary"; `oom` "The number of time the cgroup's memory usage was reached the limit and allocation was about to fail"; `oom_kill` "The number of processes belonging to this cgroup killed by any kind of OOM killer"; "all fields in this file are hierarchical" (L1, lines 1499 to 1539).
+
+Runtime reads. The new GC interface reads:
+- `GCSettings.IsServerGC`: "`true` if server garbage collection is enabled; otherwise, `false`" (L2).
+- `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes`: "the total available memory for the garbage collector to use when the last garbage collection occurred"; "If the program is run in a container, this value is an implementation-defined fraction of the container's size" (L2).
+- `GC.GetTotalMemory(false)`: "the heap size, in bytes, excluding fragmentation" (L2).
+- `GC.GetGCMemoryInfo().HeapSizeBytes`: "The total heap size, in bytes, when the last garbage collection occurred" (L2).
+- `GC.GetGCMemoryInfo().TotalCommittedBytes`: "the total committed bytes of the managed heap"; on Linux "bytes are committed when the page mapping is changed to `PROT_WRITE | PROT_READ`" (L2).
 Tests inject fixed values; production uses the calls above. No read forces a collection (`GetTotalMemory` is called with `false`).
 
 Registration fields. WHEN the scenario is K03, THEN the registration marker carries five more keys, inserted after `group_id` and before `effective_settings`, in this order:
@@ -228,7 +241,7 @@ Registration fields. WHEN the scenario is K03, THEN the registration marker carr
 | `server_gc` | `GCSettings.IsServerGC` |
 | `gc_total_available_memory_bytes` | `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes` |
 
-All five are read once, before the marker is written, so before the consumer is constructed. The K02 marker keeps its six keys byte for byte, and every other scenario's marker is byte-equal to today's. The key set and order of a K03 marker are pinned by a test (6.1 M3). Whether `TotalAvailableMemoryBytes` read before the first collection reflects the container limit is not stated by S72 (D2); the value is recorded, not judged.
+All five are read once, before the marker is written, so before the consumer is constructed. The K02 marker keeps its six keys byte for byte, and every other scenario's marker is byte-equal to today's. The key set and order of a K03 marker are pinned by a test (6.1 M3). Whether `TotalAvailableMemoryBytes` read before the first collection reflects the container limit is not stated by L2 (D2); the value is recorded, not judged.
 
 Resource rows. WHEN the scenario is K03 and the plan's resource interval is set, THEN the member appends rows of kind `resource` with the common fields (`schema_version` 1, `kind` `"resource"`, `instance_id`, `row_sequence`) and then, in this order:
 
@@ -261,7 +274,7 @@ The ADR names `memory.current` and "the GC's heap size". The other six values ar
 
 #### 3A.8 Mutation runtime qualification
 
-`k03-member` changes `src/Parchwell.Scenarios/` (the loader and the contracts' doc comment), which the verifier's mutation qualification hashes as shared inputs, and no mutation target. After the cold review clears the pull request, the implementer runs acceptance command A3 at the head. WHEN it reports only shared inputs, THEN the implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."` and commits what it writes, and A3 then reports `qualified`. WHEN A3 reports a target re-measurement, THEN the implementer stops (section 12). This is the route plan k02-cpu-smoke 3A.8 used.
+`k03-member` changes `src/Parchwell.Scenarios/` (the loader and the contracts' doc comment), and adds `scenarios/profiles/k03-consumer.yaml`, which the verifier's mutation qualification hashes as shared inputs (`c5_runtime.py` line 797 selects every `scenarios/profiles/*.yaml`; `renew` accepts an added path), and no mutation target. After the cold review clears the pull request, the implementer runs acceptance command A3 at the head. WHEN it reports only shared inputs, THEN the implementer runs `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head HEAD_SHA --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."` and commits what it writes, and A3 then reports `qualified`. WHEN A3 reports a target re-measurement, THEN the implementer stops (section 12). This is the route plan k02-cpu-smoke 3A.8 used.
 
 ### 3B. `k03-smoke-script`
 
@@ -299,7 +312,7 @@ Timeline (one trial). The bounds are configured caps, not measurements:
 
 Whether the load falls inside both windows. The 240 s of load lies inside both 480 s windows only when the time from the later member's `Subscribe` to the start of the load is at most 240 s (computed by script). The evidence records each member's first resource row, which directly precedes its `Subscribe`, and the load generator container's start and end, so a reader can tell for each trial; such a trial still counts as `observed`.
 
-What the limits may show. Each estimate below is labelled and decides nothing; the smoke measures what they assume. The GC heap hard limit defaults to the larger of 20 MB and 75 % of the container limit (S62), so 192 MiB at 256 MiB (computed). The consumer queue may hold up to 64 MiB (S6) outside the GC heap. A trial can therefore end in three ways the evidence distinguishes by the subject container's `reason` and `exit_code`: the kernel kills the container (`OOMKilled`, S59), the runtime raises a managed out-of-memory exception that ends the process with another non-zero exit code (inference; no source read states the exit code), or the subject completes.
+What the limits may show. Each estimate below is labelled and decides nothing; the smoke measures what they assume. The GC heap hard limit defaults to the larger of 20 MB and 75 % of the container limit (S62), so 192 MiB at 256 MiB (computed). The consumer queue may hold up to 64 MiB (S6) outside the GC heap. A trial can therefore end in three ways the evidence distinguishes by the subject container's `reason` and `exit_code`: the kernel kills the container (`OOMKilled`, S59), the runtime raises a managed out-of-memory exception that ends the process with another non-zero exit code (inference; no source read states the exit code), or the subject completes. That holds only for trials whose steps 1 to 3 succeeded: a subject that ends before readiness gives `readiness_not_observed` with `members` null, so its container reason is not recorded. Before the load this is unlikely, because each trial has its own consumer group (`ConsumerProcessingOptions.cs` line 21) and the baseline `auto.offset.reset` is `latest` (`BaselineSettingsCatalog.cs` line 185), so no earlier backlog is fetched; whether .NET starts under 256 MiB is not measured (Q2).
 
 #### 3B.4 Evidence file
 
@@ -325,8 +338,9 @@ Every other member key (`pod`, `pod_uid`, `node`, `record_read`, `processed`, `p
 
 `rehearsal.py`:
 - `SUPPORTED` gains `"K03"`; the module docstring names it.
-- A rehearsal of `K03` rehearses the memory smoke, not a scenario, in the form commit `70ffd62` (the merge of pull request 926) used for the K02 smoke and pull request 938 later replaced: one configuration named `C0`, for which the runner writes the phase inputs of scenario K03, phase C0, configuration C0, builds the smoke from `k03_memory_smoke.py` with `phase.run` replaced by the emulator as `repeat` does, and calls `run` and then `collect`. It does not call `prepare`. The report entry is `{"configuration": "C0", "outcome": <o>, "verify_wait": null, "root_status": null, "consumer_status": null, "reasons": <r>}`, with `<o>` and `<r>` as plan k02-cpu-smoke 3B.6 sets them. Every other scenario's rehearsal path, K02's included, is unchanged.
-- The emulator writes the cgroup files of a K03 member host as it writes K02's (`Emulator.write_cgroup`, lines 297 to 315), and in addition `memory.current` and `memory.peak` each holding `0` and a newline, and `memory.events` holding the lines `low 0`, `high 0`, `max 0`, `oom 0`, `oom_kill 0` and `oom_group_kill 0`. The condition at line 352 admits K03 as well as K02 (for example a tuple in place of `CGROUP_SCENARIO`); for K02 the written files are unchanged byte for byte.
+- A rehearsal of `K03` rehearses the memory smoke, not a scenario, in the form commit `70ffd62` (the merge of pull request 926) used for the K02 smoke and pull request 938 later replaced. The module constant is `SMOKE_SCENARIOS = {"K03": ("k03_memory_smoke.py", "k03-memory-smoke", "k03-memory-smoke.json")}`: scenario to module file, evidence directory and evidence file. The runner methods `smoke`, `smoke_reasons` and `rehearse_smoke` return, taking the scenario from that map; `repeat` takes the smoke path only when the scenario is a key of `SMOKE_SCENARIOS`. The K02 names `SMOKE_SCENARIO`, `SMOKE_EVIDENCE` and `smoke_module` stay absent. The path has one configuration named `C0`, for which the runner writes the phase inputs of scenario K03, phase C0, configuration C0, builds the smoke from `k03_memory_smoke.py` with `phase.run` replaced by the emulator as `repeat` does, and calls `run` and then `collect`. It does not call `prepare`. The report entry is `{"configuration": "C0", "outcome": <o>, "verify_wait": null, "root_status": null, "consumer_status": null, "reasons": <r>}`, with `<o>` and `<r>` as plan k02-cpu-smoke 3B.6 sets them. Every other scenario's rehearsal path, K02's included, is unchanged.
+- `test_h1_no_smoke_path_remains` (`test_rehearsal.py` lines 363 to 370) keeps its first three assertions (K02's phases are `['C0', 'C1']`; K02 is in `SUPPORTED`; `rehearsal` has no `SMOKE_SCENARIO`, `SMOKE_EVIDENCE` or `smoke_module`). Its second loop, which asserts the runner has no `smoke`, `smoke_reasons` or `rehearse_smoke`, is replaced by `self.assertEqual(['K03'], list(rehearsal.SMOKE_SCENARIOS))`, and one assertion that a K02 rehearsal with a fake `rehearse_smoke` that records its calls never calls it. So the test still fails if K02 regains a smoke path, and it pins that K03 alone has one. This changes an existing test's assertions, which section 5's rule does not permit on its own; Q7 asks Hari to approve it. The K03-consumer scenario plan removes the K03 smoke path when it makes `Rehearsal K03` rehearse the scenario, as pull request 938 did for K02 (section 11).
+- The emulator writes the cgroup files of a K03 member host as it writes K02's (`Emulator.write_cgroup`, lines 297 to 315), and in addition `memory.current` and `memory.peak` each holding `0` and a newline, and `memory.events` holding the lines `low 0`, `high 0`, `max 0`, `oom 0`, `oom_kill 0` and `oom_group_kill 0`. The condition at line 353 admits K03 as well as K02 (for example a tuple in place of `CGROUP_SCENARIO`); for K02 the written files are unchanged byte for byte.
 - The emulator gains a command form only when the module issues one no existing form matches; each added form gets a row in docs/operations/rehearsal.md and a test (6.2). The implementation notes state which, if any, was added.
 
 What a K03 rehearsal can and cannot show (the issue's live-fact question, answered from the source). The runner starts `containers[0]` of each rendered Job as a host process with `subprocess.Popen` and no resource limit (`rehearsal.py` `Emulator.apply`, lines 317 to 368: no `prlimit`, `ulimit`, `systemd-run` or cgroup write other than the synthetic files of `write_cgroup`). The cgroup files it writes are static text that the member reads as its cgroup, and the pods it reports end with reason `Completed` or `Error` only (`Emulator.pod_object`, lines 428 to 448). So the rehearsal shows that the module's sequence, the K03 registration fields, the memory resource rows, the cgroup file parsing and the evidence file work end to end. It cannot show a memory limit, memory growth, an OOM kill, an `OOMKilled` reason, a managed out-of-memory exit under a limit, or the `workload` pool's cgroup files. A rehearsal is never evidence about K03.
@@ -339,7 +353,7 @@ The smoke is a diagnostic. It writes nothing under `results/`, has no `expected.
 
 #### 3B.8 Operations page
 
-`docs/operations/k03-memory-smoke.md` states, citing this plan: the purpose; the trial steps and bounds of 3B.3; the evidence keys of 3B.4; the exit status; what the rehearsal shows (3B.6); that the smoke is not scientific; and what each counter means, from S61a and S72 (not as a result). It states that `memory.events` counts are hierarchical and that `memory.peak` may be absent, and that the GC figures from `GetGCMemoryInfo` describe the last collection.
+`docs/operations/k03-memory-smoke.md` states, citing this plan: the purpose; the trial steps and bounds of 3B.3; the evidence keys of 3B.4; the exit status; what the rehearsal shows (3B.6); that the smoke is not scientific; and what each counter means, from L1 and L2 (not as a result). It states that `memory.events` counts are hierarchical and that `memory.peak` may be absent, and that the GC figures from `GetGCMemoryInfo` describe the last collection.
 
 ### 3C. `k03-smoke-workflow`
 
@@ -422,11 +436,11 @@ Exhaustion action for both caps: `push -wip and hand off to the next session`. N
 
 `test_k03_memory_smoke.py`, against stub commands and a fake clock, in the form of `test_k02_cpu_smoke.py`:
 - S1: the rendered subject values carry `consumer_memory_limit_mib` 4096, 1024, 512 and 256 in trials 1 to 4; the witness's carry none.
-- S2: `test_phase.py` cases: the keyword with `consumer-witness`, with `loadgen`, and with scenario K02 each raise `subject_memory_limit_unsupported` with no command run; with K03 `consumer-subject` the value reaches `runtime`. `CONSUMER_SCENARIOS` pin gains K03.
+- S2: `test_phase.py` cases: the keyword with `consumer-witness`, with `loadgen`, and with scenario K02 each raise `subject_memory_limit_unsupported` with no command run; with K03 `consumer-subject` the value reaches `runtime`. `test_k03_memory_smoke.py` asserts `('K02', 'K03') == phase.CONSUMER_SCENARIOS[-2:]` and `{'C0': 'C0'} == phase.SCENARIOS['K03']`.
 - S3: the written file's top-level, bounds, trial and member key sets equal 3B.4's exactly.
 - S4: rows `first`, `last` and `maximum` for three rows with `memory_current` 1, 3, 2 give `maximum.memory_current` 3; all-null `memory_peak` gives `maximum.memory_peak` null; a row with `memory_current` `"1"` gives `row_invalid`; a `statistics` row is ignored.
 - S5: a `pods.json` with `state.terminated` `{"reason": "OOMKilled", "exitCode": 137}` for the subject gives S5's `container`; the trial is `observed` and `run` returns 0 when the other trials are observed.
-- S6: `test_rehearsal.py`: a K03 rehearsal with a fake smoke reports one `C0` entry; the K03 member host's directory holds the six files with the 3B.6 text; the K02 host's directory holds exactly its four existing files with unchanged text.
+- S6: `test_rehearsal.py`: a K03 rehearsal with a fake smoke reports one `C0` entry; the K03 member host's directory holds the six files with the 3B.6 text; the K02 host's directory holds exactly its four existing files with unchanged text; `test_h1_no_smoke_path_remains` as 3B.6 sets it.
 
 ### 6.3 `k03-smoke-workflow`
 
@@ -440,7 +454,7 @@ Live facts read for this plan (docs/agents/factory-planning.md "Live facts"):
 
 Assumptions no test covers and no read shows, for Hari to accept by name (Q5):
 - D1. `memory.peak` exists in the `workload` pool's container cgroups. Not shown: the K02 smoke did not read it. If it does not, the field is null in every row (M5) and the smoke shows it; nothing in this plan depends on it.
-- D2. `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes` read before the first collection reflects the container limit. S72 describes it "when the last garbage collection occurred". If it does not, the registration value is 0 or another value and is recorded only.
+- D2. `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes` read before the first collection reflects the container limit. L2 describes it "when the last garbage collection occurred". If it does not, the registration value is 0 or another value and is recorded only.
 - D3. A container the kernel kills for memory is reported in the pod JSON that `lifecycle.sh collect-job` writes with `state.terminated.reason` `OOMKilled`. S59 and S67's sources state the reason; the K02 smoke showed `terminated` states with reason `Completed` in the same file (the read above), not an `OOMKilled` one. The smoke shows it; if it does not, the K03-consumer plan cannot use Amendment 3's "OOM ending" as written, and its planning session raises that to Hari.
 - D4. Event Hubs accepts the `k03-consumer` load (about 0.97 MB per second, estimate, 3A.2) from one load generator. If it does not, the `loadgen` outcome or the trial's processed counts show it, and the K03-consumer plan picks another load.
 
@@ -462,14 +476,14 @@ The hosted `.NET verification` check on each final head is the pre-merge gate (d
 - (b) Stricter than the parent: none. ADR-022 Amendment 3 names `memory.current` and the GC heap size; this plan records six more values (Q4), which decide nothing.
 - (c) Tests that depend on code, data or behaviour neither on `main` nor in the pull requests: none. The smoke's live observations are D1 to D4, which no test depends on.
 - (d) Routes: (1) the hosted `.NET verification` check (`.github/workflows/dotnet-verification.yml`) runs every test of pull request 1, including the architecture tests and the packaging tests that the new `Content` lines satisfy; (2) `infra/scripts/lifecycle/check-offline.sh`, which pull request 3 extends at lines 54, 161 and 164, and which runs the chart tests of A2 in the hosted check (`.github/workflows/dotnet-verification.yml` line 416); (3) the C5 runtime qualification (A3), cleared by the `renew` of 3A.8; (4) `scenario-rehearsal.yml` and `require_rehearsal` (`phase.py` lines 1837 to 1860), extended by 2.3; (5) `dispatch-state.py` `WORKFLOWS` for the sweeper, extended by 2.3; (6) the `parchwell-scenarios` environment, which admits only `main` (docs/adr/ADR-023.md). Later steps the goal depends on: none beyond the smoke run; the K03-consumer scenario plan is a separate plan (section 11).
-- (e) Inputs of each check this plan defines: check 1 (loader) reads its expected key set and value 1000 from reader constants, independent of the entry; check 2 (chart schema) reads its bounds and the `K03`/`consumer-subject` condition from the schema file; check 3 (phase.py) reads the scenario from `phase.json` written by `prepare`, and the mode from the caller's argument, not from the rendered values it would produce.
+- (e) Inputs of each check this plan defines: check 1 (loader) reads its expected key set, the value 1000 and its K03 rule from reader constants and from the requested inventory ID, which the file's `id` must equal (`DefinitionReader.cs` line 34). It reads the set of configurations it expects from the same scenario file (`ConsumerProcessingDefinitionReader.cs` lines 77 to 82), so a K03 file without C1 in either place would load. That cannot reach a member: the only K03 file a worker reads is the packaged `scenarios/K03/scenario.yaml`, and test M1 (6.1) asserts that its definition holds C0 and C1. Check 2 (chart schema) reads its bounds from the schema file and selects its rule from `scenario_id` and `runtime.mode` in the values document it judges. `Phase.values` writes those two values, with the scenario from `phase.json` and the mode from its caller, and check 3 refuses the limit for any other pair before a values file is written; the M8 refusals (K03 `consumer-witness`, K02 `consumer-subject`) and S2 show it. Check 3 (phase.py) reads the scenario from `phase.json` written by `prepare`, and the mode from the caller's argument, not from the rendered values it would produce. The smoke's `resource` row check (3B.4) reads its key set and types from module constants (3A.5), not from the rows it judges; S4's row with `memory_current` `"1"` shows it.
 
 ## 9. Sources
 
-Rule 1 tool: the planning session read S61a and S72 on 2026-12-20, S61a with `curl` of the raw file at the pinned commit and line numbers counted by `grep -n` and `sed -n`, S72 through a web-fetch subagent whose quotes are given verbatim above.
+Rule 1 tool: the planning session read L1 and L2 on 2026-12-20, L1 with `curl` of the raw file at the pinned commit and line numbers counted by `grep -n` and `sed -n`, L2 through a web-fetch subagent whose quotes are given verbatim above.
 - S6, S59, S61, S62, S67: docs/blueprint.md sources table (lines 867, 924, 926, 927, 932).
-- S61a: Linux kernel documentation, [Control Group v2](https://github.com/torvalds/linux/blob/e1a93c1918306748a44cba93fdb3acc0cbfc2c68/Documentation/admin-guide/cgroup-v2.rst), at commit `e1a93c1918306748a44cba93fdb3acc0cbfc2c68` (the S61 commit), `memory.current` lines 1328 to 1333, `memory.max` lines 1407 to 1412, `memory.peak` lines 1471 to 1478, `memory.events` lines 1499 to 1539. Read 2026-12-20. This plan adds no row to the blueprint's table, which is Hari-only; the K03-consumer scenario plan proposes the row if its decision rules rely on these files.
-- S72: .NET API documentation, read 2026-12-20: [GCSettings.IsServerGC](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.gcsettings.isservergc) ("Value"); [GCMemoryInfo.TotalAvailableMemoryBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalavailablememorybytes) (summary and "Remarks"); [GC.GetTotalMemory](https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalmemory) (summary and "Returns"); [GCMemoryInfo.HeapSizeBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.heapsizebytes) ("Value"); [GCMemoryInfo.TotalCommittedBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalcommittedbytes) (summary and "Remarks"). The `GC.GetGCMemoryInfo()` page states only "Gets garbage collection memory information"; that its properties describe the last collection comes from the property pages.
+- L1: Linux kernel documentation, [Control Group v2](https://github.com/torvalds/linux/blob/e1a93c1918306748a44cba93fdb3acc0cbfc2c68/Documentation/admin-guide/cgroup-v2.rst), at commit `e1a93c1918306748a44cba93fdb3acc0cbfc2c68` (the S61 commit), `memory.current` lines 1328 to 1333, `memory.max` lines 1407 to 1412, `memory.peak` lines 1471 to 1478, `memory.events` lines 1499 to 1539. Read 2026-12-20. This plan adds no row to the blueprint's table, which is Hari-only; the K03-consumer scenario plan proposes the row if its decision rules rely on these files.
+- L2: .NET API documentation, read 2026-12-20: [GCSettings.IsServerGC](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.gcsettings.isservergc) ("Value"); [GCMemoryInfo.TotalAvailableMemoryBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalavailablememorybytes) (summary and "Remarks"); [GC.GetTotalMemory](https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalmemory) (summary and "Returns"); [GCMemoryInfo.HeapSizeBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.heapsizebytes) ("Value"); [GCMemoryInfo.TotalCommittedBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalcommittedbytes) (summary and "Remarks"). The `GC.GetGCMemoryInfo()` page states only "Gets garbage collection memory information"; that its properties describe the last collection comes from the property pages.
 
 ## 10. Open questions for Hari
 
@@ -482,14 +496,17 @@ Each names the recommended answer, which the literal text above already carries,
 5. Deployment assumptions D1 to D4 (section 7): accept each by name for the smoke, which observes each.
 6. Dispatches. Recommended: approve the 3D runs (up to 2 `Rehearsal K03` runs and 1 `k03-memory-smoke.yml` run, on `main`, after pull request 3 merges), with the thumbs-up docs/agents/factory.md "Item lifecycle" step 3 requires. Estimated environment time: about 1 to 1.5 h (estimate, 2026-12-20, from the K02 smoke's 42.4 min `smoke` job plus the apply and destroy of run 49924099533; not measured).
 
+7. The rehearsal requirement test. Recommended: change `test_h1_no_smoke_path_remains` as 3B.6 sets, so it still forbids a K02 smoke path and pins that K03 alone has one, until the K03-consumer scenario plan replaces the K03 smoke path with the scenario rehearsal. Alternative: gate the smoke workflow on a rehearsal of something other than the smoke, which no runner path offers today, or dispatch the smoke without a rehearsal, which #736 forbids.
+
 ## 11. Deferred work
 
 | Item | On the verdict path? | Responsible step | Stage and prerequisites | Completion evidence | Gate it blocks |
 |---|---|---|---|---|---|
 | K03-consumer scenario plan: C1, the load, hypotheses, decision rules, expected outcome, subject memory limit per configuration, workflow admission, verifier, rehearsal of the scenario | Yes | A planning session of #946 (`plan-pr`), after the smoke's evidence exists | After pull request 3 merges and the 3D smoke run completes; deferral is required because C1 comes from the smoke (decision 7680251244 point 5) | An approved contract-grade plan on #946 | The K03-consumer dispatch |
-| C5 mutation sizing, acceptance on `main` and a full-suite campaign on which `prove` reports `equivalent`, for the K03 verifier target (docs/operations/verifier-mutation.md "Full-suite check before publication"; #922 control actions 7854544764 and 7877787448) | Yes | The K03-consumer scenario plan budgets each run; its implementation runs them | After the K03 verifier pull request; the plan's caps and exhaustion actions apply | Passing runs on `main` linked in the evidence pack | K03-consumer publication |
+| C5 mutation sizing, acceptance on `main` and a full-suite campaign on which `prove` reports `equivalent`, for the K03 verifier target (docs/operations/verifier-mutation.md "Full-suite check before publication"; #922 control actions 7854544764 and 7877787448) | Yes | The K03-consumer scenario plan budgets each run; its implementation runs them | After the K03 verifier pull request; the plan's caps and exhaustion actions apply. That acceptance run's commit includes pull request 1 of this plan, whose mutation shared inputs (3A.8) need a passing applicable run on `main` before any evidence pack is published (docs/agents/factory-scenarios.md "Evidence pack") | Passing runs on `main` linked in the evidence pack | K03-consumer publication |
 | The definition of the GC heap size and the outside-heap difference (ADR-022 Amendment 3 consequence) | Yes | The K03-consumer scenario plan, from the smoke's values (Q4) | After the smoke | The plan's decision rules | That plan's approval |
 | How K03's producer, heap and GC mode dispatches are identified as scenarios: the loader admits only `K03` (`ScenarioLoader.cs` lines 31 to 38), which this plan uses for the consumer dispatch | Yes, for those dispatches | The K03-producer plan | Before its first pull request | That plan's scenario layout, approved by Hari | K03-producer plan approval |
+| Removal of the K03 smoke rehearsal path, and `test_h1_no_smoke_path_remains` extended to forbid it, when `Rehearsal K03` rehearses the K03 scenario (Q7) | Yes | The K03-consumer scenario plan, as plan k02-run pull request 5 did for K02 | Before that plan's first scenario dispatch | `test_h1_no_smoke_path_remains` asserting no smoke path for K02 or K03 | That dispatch's rehearsal gate |
 | Whether an `OOMKilled` reason appears in our pod evidence (D3) | Yes | This smoke | The 3D run | The subject's `container` in the evidence of any trial whose subject was killed | K03-consumer plan approval |
 
 ## 12. Stop rule
@@ -606,4 +623,16 @@ section src/Parchwell.Enrichment/Program.cs lines 1-60
 section .github/workflows/dotnet-verification.yml lines 404-420
 section docs/operations/verifier-mutation.md heading Full-suite check before publication
 section docs/adr/ADR-023.md lines 1-16
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 790-800
+section charts/parchwell/tests/check.sh lines 1-16
+section src/Parchwell.Kafka/Configuration/FrozenInventory.cs lines 20-34
+section tests/Parchwell.Enrichment.Tests/ConsumerProcessing/K02CgroupAndResourceRowTests.cs lines 1-60
+section tests/Parchwell.Enrichment.Tests/ConsumerProcessing/K02CpuBoundProcessingTests.cs lines 165-215
+section tests/Parchwell.Enrichment.Tests/ConsumerProcessing/K02StatisticsRowTests.cs lines 165-175
+section infra/scripts/tests/test_k02_cpu_smoke_workflow.py lines 1-40
+section infra/scripts/phase/tests/test_rehearsal.py lines 360-372
+section infra/scripts/phase/tests/test_c06_static_smoke.py lines 408-412
+section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingOptions.cs lines 15-35
+change infra/scripts/phase/tests/test_k02_cpu_smoke.py
+change infra/scripts/phase/tests/test_c06_static_smoke.py
 ```
