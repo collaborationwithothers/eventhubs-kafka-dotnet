@@ -150,6 +150,38 @@ public sealed class K03CgroupAndResourceRowTests
     }
 
     [Fact]
+    public async Task Given_a_worker_given_only_a_cgroup_reader_When_a_K03_member_runs_Then_it_writes_memory_rows_from_that_reader_root()
+    {
+        using var root = new TemporaryRoot();
+        root.Write("cgroup.controllers", "cpu memory\n");
+        root.Write("memory.max", "268435456\n");
+        root.Write("memory.current", "777\n");
+        root.Write("memory.peak", "888\n");
+        root.Write("memory.events", "max 1\noom 2\noom_kill 3\n");
+        using var harness = K03Harness(1000);
+        var worker = new ConsumerProcessingWorker(Microsoft.Extensions.Options.Options.Create(harness.Options),
+            new ConsumerTestHarness.PlanSource(harness.Plan), harness.CreateBaseline, () => harness.Store, harness.CreateConsumer,
+            harness.Clock, code => harness.ExitCodes.Add(code), harness.SendSignal, harness.Error, cgroupReader: new CgroupReader(root.Path),
+            processRuntime: new FakeRuntime(), gcRuntime: new FakeGc());
+        Task<int> execution = Task.Run(() => worker.ExecuteAsync(harness.StopSource.Token));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!execution.IsCompleted)
+        {
+            await Task.Delay(1, deadline.Token);
+            if (execution.IsCompleted) break;
+            harness.Clock.AdvanceProcessingTimer();
+        }
+        Assert.Equal(0, await execution);
+        Assert.Equal("268435456", harness.Store.Registration!.Value.GetProperty("memory_max").GetString());
+        JsonElement first = harness.Store.Rows.First(row => row.GetProperty("kind").GetString() == "resource");
+        Assert.Equal(777, first.GetProperty("memory_current").GetInt64());
+        Assert.Equal(888, first.GetProperty("memory_peak").GetInt64());
+        Assert.Equal(1, first.GetProperty("memory_events_max").GetInt64());
+        Assert.Equal(2, first.GetProperty("memory_events_oom").GetInt64());
+        Assert.Equal(3, first.GetProperty("memory_events_oom_kill").GetInt64());
+    }
+
+    [Fact]
     public async Task Given_null_memory_values_When_a_row_is_written_Then_the_keys_are_present_with_null()
     {
         using var harness = K03Harness(1000);

@@ -36,7 +36,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         bool closeReturned = false;
         ICgroupReader cgroup = cgroupReader ?? new CgroupReader(CgroupReader.DefaultRoot);
         IProcessRuntime runtime = processRuntime ?? new ProcessRuntime();
-        ICgroupMemoryReader memoryCgroup = memoryReader ?? new CgroupReader(CgroupReader.DefaultRoot);
+        // The memory reads follow an injected cgroup reader that has them, so a caller that points the cgroup reader at another directory points the memory reads there too (decision 7884381404).
+        ICgroupMemoryReader memoryCgroup = memoryReader ?? cgroup as ICgroupMemoryReader ?? new CgroupReader(CgroupReader.DefaultRoot);
         IGcMemoryRuntime gc = gcRuntime ?? new GcMemoryRuntime();
         var stop = new StopObservation();
         CancellationTokenRegistration stopRegistration = default;
