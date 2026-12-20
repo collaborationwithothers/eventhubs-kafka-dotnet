@@ -77,6 +77,14 @@ It cannot show a memory limit, memory growth, an OOM kill, an `OOMKilled` reason
 
 A rehearsal of K03 is the only rehearsal that runs a smoke. `test_h1_no_smoke_path_remains` in `infra/scripts/phase/tests/test_rehearsal.py` forbids a smoke path for K02 and pins K03 as the only one, until the K03-consumer scenario plan makes `Rehearsal K03` rehearse the scenario.
 
+## Workflow
+
+`.github/workflows/k03-memory-smoke.yml` runs the smoke. It is the [K02 CPU smoke](k02-cpu-smoke.md) workflow with the K03 names. Its only trigger is `workflow_dispatch`, with one input, `confirm_memory_smoke`, a boolean that must be true. Its `guard` step refuses a run that is not on `main`, without the confirmation or with a malformed Azure identifier. Its `smoke` job uses the `parchwell-scenarios` environment, and both jobs run in the `parchwell-ephemeral` concurrency group, so at most one ephemeral environment exists. The `prepare`, `smoke_run` and `collect` steps run `prepare-k03-memory-smoke`, `run-k03-memory-smoke` and `collect-k03-memory-smoke`, and the evidence directory is uploaded as artifact `k03-memory-smoke-<run id>-<attempt>`.
+
+The rehearsal gate runs as step `rehearsal` of the `smoke` job, before any step that installs a tool, logs in or applies infrastructure. It passes only when a `scenario-rehearsal.yml` run titled `Rehearsal K03` concluded `success` on the dispatched commit (`REHEARSAL_GATED` holds K03; [rehearsal](rehearsal.md#the-gate)). What an operator must do: dispatch `scenario-rehearsal.yml` with `scenario` K03 on `main`, wait for `success`, then dispatch this workflow on `main` at the same commit. After any merge to `main` the rehearsal is repeated.
+
+`dispatch-state.py` lists `k03-memory-smoke.yml` in `WORKFLOWS`, so the sweeper waits for a running smoke before it destroys the ephemeral layer. Only a merged workflow on `main` is dispatched, and only as AGENTS.md hard safety rule 8 allows.
+
 ## Offline checks
 
 `infra/scripts/phase/tests/test_k03_memory_smoke.py` runs the module against stub commands and a fake clock, and `infra/scripts/phase/tests/test_rehearsal.py` covers the rehearsal of K03.
