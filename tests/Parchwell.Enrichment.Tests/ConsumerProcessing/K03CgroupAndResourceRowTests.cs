@@ -143,9 +143,9 @@ public sealed class K03CgroupAndResourceRowTests
         Assert.Equal(67108864, first.GetProperty("gc_heap_size_bytes").GetInt64());
         Assert.Equal(83886080, first.GetProperty("gc_committed_bytes").GetInt64());
         Assert.Equal(Enumerable.Range(0, harness.Store.Rows.Count).Select(index => (long)index), harness.Store.Rows.Select(row => row.GetProperty("row_sequence").GetInt64()));
-        // One read of each source per row, and the cpu.stat of K02 is never read.
+        // One read of each source per row; the garbage collector is also read once for the registration marker. The cpu.stat of K02 is never read.
         Assert.Equal(5, memory.Reads);
-        Assert.Equal(5, gc.Reads);
+        Assert.Equal(6, gc.Reads);
         Assert.DoesNotContain(harness.Store.Rows, row => row.GetProperty("kind").GetString() == "resource" && row.TryGetProperty("usage_usec", out _));
     }
 
