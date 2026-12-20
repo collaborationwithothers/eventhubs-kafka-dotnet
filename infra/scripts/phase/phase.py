@@ -35,9 +35,10 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C02": {"C0": "C0", "C1": "C1"},
              "C07": {"C0": "C0", "C1": "C1"},
              "C14": {"C0": "C0", "C1": "C1"},
-             "K02": {"C0": "C0", "C1": "C1"}}
+             "K02": {"C0": "C0", "C1": "C1"},
+             "K03": {"C0": "C0"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02")
+CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -696,9 +697,12 @@ class Phase:
             raise Failure(phase["scenario"] + " overlap evidence incomplete: " + path.name)
         return {"consumer_overlap_confirmed": "true" if confirmed else "false", "consumer_overlap_started_utc": started}
 
-    def values(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None):
+    def values(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None,
+               subject_memory_limit_mib=None):
         if subject_cpu_limit_millicores is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K02"):
             raise Failure("subject_cpu_limit_unsupported")
+        if subject_memory_limit_mib is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K03"):
+            raise Failure("subject_memory_limit_unsupported")
         if mode == IDLE_JUDGE_MODE:
             return self.idle_observation().judge_values()
         if mode == IDLE_MODE:
@@ -735,6 +739,8 @@ class Phase:
             runtime.update(phase["b10_lifecycle_inputs"])
         if subject_cpu_limit_millicores is not None:
             runtime["consumer_cpu_limit_millicores"] = subject_cpu_limit_millicores
+        if subject_memory_limit_mib is not None:
+            runtime["consumer_memory_limit_mib"] = subject_memory_limit_mib
         if consumer and phase["scenario"] in ("C18", "C06", "C02", "C07") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
         if consumer and (phase["scenario"] == "C07" or phase["scenario"] == "C14" and phase["phase"] == "C1") and mode == "verify":
@@ -742,13 +748,15 @@ class Phase:
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
 
-    def render(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None):
+    def render(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None,
+               subject_memory_limit_mib=None):
         phase = self.read("phase.json")
         job = self.mode_job(phase, mode, repeat, item, configuration, action_role)
         values = self.private / f"values-{job}.json"
         rendered = self.private / f"rendered-{job}.yaml"
         try:
-            value_set = self.values(mode, repeat, item, configuration, action_role, subject_cpu_limit_millicores)
+            value_set = self.values(mode, repeat, item, configuration, action_role, subject_cpu_limit_millicores,
+                                     subject_memory_limit_mib)
         except Failure as error:
             if mode != "verify" or not (phase["scenario"] in ("C18", "C06", "C02", "C07") or phase["scenario"] == "C14" and phase["phase"] == "C1"):
                 raise
@@ -1904,7 +1912,9 @@ def main(argv):
                  "prepare-c14-fencing-smoke": ("c14_fencing_smoke.py", "prepare"), "run-c14-fencing-smoke": ("c14_fencing_smoke.py", "run"),
                  "collect-c14-fencing-smoke": ("c14_fencing_smoke.py", "collect"),
                  "prepare-k02-cpu-smoke": ("k02_cpu_smoke.py", "prepare"), "run-k02-cpu-smoke": ("k02_cpu_smoke.py", "run"),
-                 "collect-k02-cpu-smoke": ("k02_cpu_smoke.py", "collect")}
+                 "collect-k02-cpu-smoke": ("k02_cpu_smoke.py", "collect"),
+                 "prepare-k03-memory-smoke": ("k03_memory_smoke.py", "prepare"), "run-k03-memory-smoke": ("k03_memory_smoke.py", "run"),
+                 "collect-k03-memory-smoke": ("k03_memory_smoke.py", "collect")}
         if len(argv) == 1 and argv[0] in smoke:
             file, function = smoke[argv[0]]
             source = Path(__file__).with_name(file)
