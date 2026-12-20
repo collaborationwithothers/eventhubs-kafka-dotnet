@@ -48,3 +48,17 @@ be=(10-rate)*90*Pnew; full=queue/((10-rate)*Pnew); print(f'A: queue full from {f
 # K02 phase budget margin
 print('K02 repeat 5 start minus repeat 1 start: C0 2035 s, C1 2064 s; threshold CONSUMER_PHASE_SECONDS - RESERVE =', 7200-5100)
 print('proposed K03 phase budget 5100 + 4*600 =', 5100 + 4*600, '; threshold', 5100 + 4*600 - 5100)
+print('witness alone with the C1 lead of 38 s:', round(1800 / rate + 38), 's')
+# Environment-time estimates (plan k03-run, Q2, Q3, Q7). Inputs: job records read through the GitHub REST API on 2026-12-20.
+# Each workflow job applies and destroys its own ephemeral layer (AGENTS.md hard safety rule 6), so environment time is the sum of job durations.
+def seconds(a, b): return (P(b) - P(a)).total_seconds()
+k02_jobs = [seconds('2026-12-18T07:54:35Z', '2026-12-18T09:11:16Z'), seconds('2026-12-18T09:31:21Z', '2026-12-18T10:41:10Z')]  # run 50249211496: probe (C0), full-C3 (C1)
+k02_wall = seconds('2026-12-18T07:34:21Z', '2026-12-18T10:41:11Z')
+print(f"K02 scenario run 50249211496: jobs {k02_jobs} s, environment {sum(k02_jobs)/3600:.2f} h, wall {k02_wall/3600:.2f} h")
+print(f"K03 scenario run (same window, shape and repeat count): environment about {sum(k02_jobs)/3600:.2f} h, wall about {k02_wall/3600:.2f} h")
+longer = (1400 - 480) * 10  # Q2 (B): a 1400 s window instead of 480 s, ten repeats
+print(f"Q2 (B): {longer} s more, about {longer/3600:.2f} h more environment time; about {(sum(k02_jobs)+longer)/3600:.2f} h in all")
+smoke_job = seconds('2026-12-20T14:53:57Z', '2026-12-20T15:45:02Z') + seconds('2026-12-20T15:45:07Z', '2026-12-20T15:46:00Z')  # run 50638086005: smoke, stop
+shorter = (240 - 90) * 4  # the new load is 150 s shorter in each of four trials
+print(f"K03 smoke run 50638086005: jobs {smoke_job:.0f} s ({smoke_job/3600:.2f} h); confirmation smoke with the new load about {(smoke_job-shorter)/3600:.2f} h")
+print(f"Q4 (A): the latest repeat start moves from {7200-5100} s to {7500-5100} s of a phase; K02's fifth starts were {2400-2035} s (C0) and {2400-2064} s (C1) below 2400")
