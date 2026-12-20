@@ -1680,6 +1680,31 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                                                         'subject': 'system:serviceaccount:parchwell:enrichment-consumer'}}
         (self.private / 'cluster-output.json').write_text(json.dumps({'workload_identity': {'value': {'namespace': 'parchwell', 'service_accounts': accounts}}}))
 
+    # Plan k03-memory-smoke 3B.1 and S2: the subject memory limit reaches runtime for K03 consumer-subject only, and is refused elsewhere
+    # before any command runs.
+    def test_subject_memory_limit_reaches_runtime_for_the_k03_subject_only(self):
+        self.prepare_consumer_values('K03')
+        self.assertEqual(256, phase.Phase().values('consumer-subject', 1, subject_memory_limit_mib=256)['runtime']['consumer_memory_limit_mib'])
+        self.assertNotIn('consumer_memory_limit_mib', phase.Phase().values('consumer-subject', 1)['runtime'])
+        for mode in ('consumer-witness', 'loadgen'):
+            with self.subTest(mode=mode), patch.object(phase.Phase, 'run', side_effect=AssertionError('no command may run')):
+                with self.assertRaises(phase.Failure) as caught:
+                    phase.Phase().values(mode, 1, subject_memory_limit_mib=256)
+                self.assertEqual('subject_memory_limit_unsupported', str(caught.exception))
+                with self.assertRaises(phase.Failure) as caught:
+                    phase.Phase().render(mode, 1, subject_memory_limit_mib=256)
+                self.assertEqual('subject_memory_limit_unsupported', str(caught.exception))
+
+    def test_subject_memory_limit_is_refused_for_another_consumer_scenario(self):
+        for selected in ('K02', 'C02'):
+            with self.subTest(scenario=selected), patch.object(phase.Phase, 'run', side_effect=AssertionError('no command may run')):
+                self.prepare_consumer_values(selected)
+                with self.assertRaises(phase.Failure) as caught:
+                    phase.Phase().values('consumer-subject', 1, subject_memory_limit_mib=256)
+                self.assertEqual('subject_memory_limit_unsupported', str(caught.exception))
+                with self.assertRaises(phase.Failure):
+                    phase.Phase().render('consumer-subject', 1, subject_memory_limit_mib=256)
+
     # Plan c18-workflow R11, with c18-verifier V13 for the C18 verify Job, and c06-run 3C.1 for the C06 verify Job
     def test_consumer_values_carry_no_consumer_subject_keys(self):
         for selected in ('C01', 'C03', 'C10', 'C18', 'C06', 'C02', 'C07', 'C14'):
