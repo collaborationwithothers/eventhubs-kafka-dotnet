@@ -49,7 +49,7 @@ internal sealed class CgroupReader(string root) : ICgroupReader, ICgroupMemoryRe
 
     public CgroupMemoryStat ReadMemory()
     {
-        // memory.current and memory.peak hold one nonnegative integer (S61). Text that is not one reads as null.
+        // memory.current and memory.peak hold one nonnegative integer (plan k03-memory-smoke 3A.5, source L1). Text that is not one reads as null.
         long? ReadSingle(string name) => ReadText(name) is { } text && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long value) ? value : null;
         long? current = ReadSingle("memory.current");
         long? peak = ReadSingle("memory.peak");
@@ -60,7 +60,7 @@ internal sealed class CgroupReader(string root) : ICgroupReader, ICgroupMemoryRe
             foreach (string line in text.Split('\n'))
             {
                 string[] parts = line.Split(' ');
-                // Only a flat key and a nonnegative integer that fits 64 bits read as a value (S61, "memory.events").
+                // Only a flat key and a nonnegative integer that fits 64 bits read as a value (plan k03-memory-smoke 3A.5, source L1, "memory.events").
                 if (parts.Length == 2 && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out long value))
                     values.TryAdd(parts[0], value);
             }

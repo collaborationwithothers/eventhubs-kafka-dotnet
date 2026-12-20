@@ -3,7 +3,7 @@ using System.Runtime;
 namespace Parchwell.Enrichment.ConsumerProcessing;
 
 /// <summary>
-/// The counters of the member's cgroup memory files (plan k03-memory-smoke 3A.5; S61 "memory.current", "memory.peak" and "memory.events").
+/// The counters of the member's cgroup memory files (plan k03-memory-smoke 3A.5, source L1: the kernel documentation of cgroup v2, "memory.current", "memory.peak" and "memory.events").
 /// A value is null when its file or key cannot be read. The <c>memory.events</c> counts are hierarchical.
 /// </summary>
 internal sealed record CgroupMemoryStat(long? Current, long? Peak, long? EventsMax, long? EventsOom, long? EventsOomKill);

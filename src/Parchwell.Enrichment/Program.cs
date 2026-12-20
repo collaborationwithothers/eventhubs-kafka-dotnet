@@ -304,7 +304,7 @@ internal static class Program
         builder.Services.TryAddSingleton<ICgroupReader>(_ => new CgroupReader(CgroupReader.DefaultRoot));
         builder.Services.TryAddSingleton<IProcessRuntime>(_ => new ProcessRuntime());
         // The memory reads follow the registered cgroup reader, so a host that points that reader at another directory points them there too (plan k03-memory-smoke 3A.5).
-        builder.Services.TryAddSingleton<ICgroupMemoryReader>(services => services.GetRequiredService<ICgroupReader>() as ICgroupMemoryReader ?? new CgroupReader(CgroupReader.DefaultRoot));
+        builder.Services.TryAddSingleton<ICgroupMemoryReader>(services => services.GetRequiredService<ICgroupReader>() as ICgroupMemoryReader ?? throw new InvalidOperationException("consumer_memory_reader_unavailable"));
         builder.Services.TryAddSingleton<IGcMemoryRuntime>(_ => new GcMemoryRuntime());
         builder.Services.TryAddSingleton<Action<int>>(_ => Environment.Exit);
         builder.Services.TryAddSingleton<ConsumerSignalSender>(_ => ConsumerSelfSignal.Send);

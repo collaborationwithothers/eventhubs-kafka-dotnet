@@ -205,6 +205,23 @@ public sealed class K03CgroupAndResourceRowTests
         Assert.Same(host.Services.GetRequiredService<ICgroupReader>(), host.Services.GetRequiredService<ICgroupMemoryReader>());
     }
 
+    [Theory]
+    [InlineData("subject")]
+    [InlineData("witness")]
+    public async Task Given_a_K03_member_When_it_processes_a_message_Then_it_waits_and_never_reads_cpu_time(string role)
+    {
+        using var harness = K03Harness(1000);
+        harness.Options.Role = role;
+        harness.Options.JobName = $"run1-c0-r2-consumer-{role}";
+        harness.Options.PodName = harness.Options.JobName + "-abcde";
+        harness.Recorded.Polls.Enqueue(() => ConsumerTestHarness.Message(5));
+        harness.Clock.ExpectProcessingTimers(3); // The resource timer is 1 and the watchdog is 2; the processing delay is timer 3.
+        var runtime = new FakeRuntime { Step = TimeSpan.FromMilliseconds(1) };
+        Assert.Equal(0, await K03Run.RunAsync(harness, new FakeCgroup(), new FakeMemoryCgroup(), new FakeGc(), runtime));
+        Assert.Single(harness.Store.Processed);
+        Assert.Equal(0, runtime.CpuReads);
+    }
+
     private static Task<int> Run(ConsumerTestHarness harness, ICgroupReader cgroup, ICgroupMemoryReader memory, IGcMemoryRuntime gc) =>
         K03Run.RunAsync(harness, cgroup, memory, gc);
 
@@ -249,13 +266,13 @@ internal sealed class FakeGc : IGcMemoryRuntime
 // Runs the worker as K02Run does, with the K03 memory reads injected.
 internal static class K03Run
 {
-    internal static async Task<int> RunAsync(ConsumerTestHarness harness, ICgroupReader cgroup, ICgroupMemoryReader memory, IGcMemoryRuntime gc)
+    internal static async Task<int> RunAsync(ConsumerTestHarness harness, ICgroupReader cgroup, ICgroupMemoryReader memory, IGcMemoryRuntime gc, FakeRuntime? runtime = null)
     {
         var worker = new ConsumerProcessingWorker(Microsoft.Extensions.Options.Options.Create(harness.Options),
             new ConsumerTestHarness.PlanSource(harness.Plan), harness.CreateBaseline,
             () => { return harness.Store; },
             harness.CreateConsumer,
-            harness.Clock, code => harness.ExitCodes.Add(code), harness.SendSignal, harness.Error, cgroupReader: cgroup, processRuntime: new FakeRuntime(),
+            harness.Clock, code => harness.ExitCodes.Add(code), harness.SendSignal, harness.Error, cgroupReader: cgroup, processRuntime: runtime ?? new FakeRuntime(),
             memoryReader: memory, gcRuntime: gc);
         Task<int> execution = Task.Run(() => worker.ExecuteAsync(harness.StopSource.Token));
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -266,5 +283,63 @@ internal static class K03Run
             harness.Clock.AdvanceProcessingTimer();
         }
         return await execution;
+    }
+}
+
+// Plan k03-memory-smoke 6.1, test M7: the production plan source and the options admit K03 with C0 or C1, and refuse any other configuration.
+public sealed class K03PlanSourceTests
+{
+    [Theory]
+    [InlineData("C0", "subject")]
+    [InlineData("C0", "witness")]
+    [InlineData("C1", "subject")]
+    [InlineData("C1", "witness")]
+    public void Given_K03_When_asked_for_the_plan_Then_both_members_record_errors_and_resource_rows_and_wait(string phase, string role)
+    {
+        ConsumerProcessingOptions options = ScenarioPlanSourceTests.Options("K03", phase, role);
+        var source = new ScenarioConsumerProcessingPlanSource(Microsoft.Extensions.Options.Options.Create(options), AppContext.BaseDirectory);
+        ConsumerProcessingPlan plan = source.GetPlan("K03", phase)!;
+        Assert.Equal(phase, plan.ConfigurationId);
+        Assert.Equal(200, plan.ProcessingDelayMs);
+        Assert.Equal(480000, plan.WindowMs);
+        Assert.Equal(1000, plan.ResourceIntervalMs);
+        Assert.True(plan.RecordsConsumerErrors);
+        Assert.False(plan.CpuBound);
+        Assert.Null(plan.SlowMessage);
+        Assert.Null(plan.KillCount);
+        Assert.False(plan.StopConfigured);
+        Assert.Null(plan.GroupInstanceId);
+        Assert.Empty(plan.ConsumerSettings);
+    }
+
+    [Theory]
+    [InlineData("C2")]
+    [InlineData("probe")]
+    public void Given_K03_with_another_configuration_When_asked_for_the_plan_Then_it_is_refused(string phase)
+    {
+        ConsumerProcessingOptions options = ScenarioPlanSourceTests.Options("K03", "C0", "subject");
+        var source = new ScenarioConsumerProcessingPlanSource(Microsoft.Extensions.Options.Options.Create(options), AppContext.BaseDirectory);
+        Assert.Null(source.GetPlan("K03", phase));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_K03_options_When_validated_Then_they_are_accepted(string phase)
+    {
+        Assert.Null(Record.Exception(ScenarioPlanSourceTests.Options("K03", phase, "subject").Validate));
+    }
+
+    [Fact]
+    public void Given_K03_phase_C2_When_validated_Then_identity_is_invalid()
+    {
+        ConsumerProcessingOptions options = ScenarioPlanSourceTests.Options("K03", "C2", "subject");
+        Assert.Equal("consumer_identity_invalid", Assert.Throws<InvalidOperationException>(options.Validate).Message);
+    }
+
+    [Fact]
+    public void Given_the_K03_zombie_role_When_validated_Then_the_options_are_refused()
+    {
+        Assert.Equal("consumer_identity_invalid", Assert.Throws<InvalidOperationException>(ScenarioPlanSourceTests.Options("K03", "C0", "zombie").Validate).Message);
     }
 }
