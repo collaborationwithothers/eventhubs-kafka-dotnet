@@ -19,14 +19,14 @@ Trial n is repeat n of scenario K03, configuration C0. The subject's memory limi
 The steps are those of [K02 CPU smoke "Trials and bounds"](k02-cpu-smoke.md#trials-and-bounds) steps 1 to 7, with these changes only:
 
 - Step 1 renders the subject with `consumer_memory_limit_mib` set to the trial's limit.
-- Step 4 runs the load generator with the K03 scenario's profile, `k03-consumer`: 30 offered attempts per second for 240 s, with the `c01-consumer` payloads.
+- Step 4 runs the load generator with the K03 scenario's profile, `k03-consumer`: 30 offered attempts per second for 240 s, with the `c01-consumer` payloads (the profile as of run 50638086005; from pull request 1 of plan k03-run the profile offers 20 attempts per second for 90 s with 300000-byte payloads).
 - In step 5 a subject whose container the kernel killed ends its Job as failed (`backoffLimit: 0` and `restartPolicy: Never`), so its `job_end` is `failed`. The trial goes on to the witness as for any other end.
 
 A trial whose steps 1 to 3 succeeded is `observed`, whatever steps 4 to 6 found. Any other trial is `not_attempted` with the reason of the step that stopped it, or `run_not_started`, `consumer_storage_access_not_ready`, `safety_stop` or `run_budget_exhausted`. A subject that ends before readiness gives `readiness_not_observed` with no member objects, so its container reason is not recorded.
 
 The bounds are configured caps, not measurements, and the K02 module's values: readiness 300 s, polls 5 s apart, member waits ending 900 s after the witness apply, a final read of 300 s, a worst case of 4410 s per trial and a run budget of 16200 s. Before a trial, if the time since `run` started plus 4410 s exceeds 16200 s, that trial and every later one are `not_attempted` with reason `run_budget_exhausted` and none of their Jobs is applied. The expected time is about 12 min per trial and about 45 to 60 min for the `smoke` job (estimate, 2026-12-20, from K02 smoke run 49924099533 plus the 90 s by which this load is longer; not measured).
 
-Whether the load falls inside both members' windows is not guaranteed. The 240 s of load lies inside both 480 s windows only when the time from the later member's `Subscribe` to the start of the load is at most 240 s. The evidence records each member's first resource row, which directly precedes its `Subscribe`, and the load generator container's start and end, so a reader can tell for each trial. Such a trial still counts as `observed`.
+Whether the load falls inside both members' windows is not guaranteed. The load lies inside both 480 s windows only when the time from the later member's `Subscribe` to the start of the load is at most 480 s less the load's duration: 240 s for the 240 s load of run 50638086005, and 390 s for the 90 s load from pull request 1 of plan k03-run. The evidence records each member's first resource row, which directly precedes its `Subscribe`, and the load generator container's start and end, so a reader can tell for each trial. Such a trial still counts as `observed`.
 
 ## Evidence file
 
@@ -63,7 +63,7 @@ The smoke observes four assumptions that no test covers (plan section 7, accepte
 - `memory.peak` exists in the `workload` pool's container cgroups.
 - `GC.GetGCMemoryInfo().TotalAvailableMemoryBytes` read before the first collection reflects the container limit.
 - A container the kernel kills for memory appears in the `pods.json` of `collect-job` with `state.terminated.reason` `OOMKilled`. The Kubernetes documentation states the reason: "The `OOMKilled` reason shows that the container tried to use more memory than its limit" (`manage-resources-containers.md` line 749 at kubernetes/website commit `9ae9a382993e4ff3809b32d7882189455fd7ec24`, read 2026-12-20). The AKS memory-usage article that the blueprint's S67 row cites does not mention it (`aks-increased-memory-usage-cgroup-v2.md` at commit `023c03f599c73bfcf4c16da482d74b84c8e603fb` holds no "oom", counted 2026-12-20), so only the Kubernetes page supports the reason. The K02 smoke showed `terminated` states with reason `Completed` in the same file, not an `OOMKilled` one.
-- Event Hubs accepts the `k03-consumer` load, about 0.97 MB per second from one load generator (estimate, 2026-12-20, from the profile's configured values; not measured). The `loadgen` outcome and the processed counts of each trial show it.
+- Event Hubs accepts the `k03-consumer` load, about 0.97 MB per second from one load generator (estimate, 2026-12-20, from the profile's configured values; not measured). From pull request 1 of plan k03-run the profile offers about 6.0 MB per second (estimate, 2026-12-20, from the profile's configured values; not measured). The `loadgen` outcome and the processed counts of each trial show it.
 
 ## Exit status
 

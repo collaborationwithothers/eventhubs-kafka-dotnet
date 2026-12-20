@@ -6,17 +6,16 @@ tenants:
 documents_per_burst: 2000
 payloads:
   uploaded:
-    - {size_bytes: 1024, weight: 1}
+    - {size_bytes: 300000, weight: 1}
   ocr-started:
-    - {size_bytes: 1024, weight: 1}
+    - {size_bytes: 300000, weight: 1}
   ocr-finished:
-    - {size_bytes: 150000, weight: 99}
-    - {size_bytes: 900000, weight: 1}
+    - {size_bytes: 300000, weight: 1}
   classified:
-    - {size_bytes: 1024, weight: 1}
+    - {size_bytes: 300000, weight: 1}
   indexed:
-    - {size_bytes: 1024, weight: 1}
+    - {size_bytes: 300000, weight: 1}
 stages:
-  - {id: backlog30, offered_attempts_per_second: 30, duration_seconds: 240}
+  - {id: backlog20, offered_attempts_per_second: 20, duration_seconds: 90}
 consumer:
   processing_delay_ms: 200
