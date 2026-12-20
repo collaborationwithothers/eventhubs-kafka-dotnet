@@ -334,6 +334,7 @@ class ReviewReadingTests(unittest.TestCase):
         self.assertNotIn("DIRTY_WORKTREE_SENTINEL", docs_text)
         self.assertIn("docs/engineering/new-doc.md", warnings_text)
         self.assertIn("staged index", warnings_text)
+        self.assertIn('SKILL.md "Steps" step 2', warnings_text)
 
     def test_governance_read_set_grep(self):
         # Branch modifies a ## section in docs/agents/factory-planning.md, adds a new heading
@@ -370,7 +371,7 @@ class ReviewReadingTests(unittest.TestCase):
         # Check 2 Finding 6: file exists at --main-rev and new heading cannot be located there -> full file from --main-rev.
         warnings_text = "\n".join(found["== warnings =="])
         self.assertIn("docs/agents/factory-planning.md", warnings_text)
-        self.assertIn("SKILL.md line 47", warnings_text)
+        self.assertIn('SKILL.md "Governance read set"', warnings_text)
         self.assertIn(f"--- docs/agents/factory-planning.md ({self.base}) ---", docs_text)
         self.assertNotIn("brand new branch text", docs_text)
 
@@ -385,6 +386,29 @@ class ReviewReadingTests(unittest.TestCase):
         # Zero-match key produces "0 matches" with no grep warning.
         self.assertIn("0 matches", grep_text)
         self.assertNotIn("git grep failed", warnings_text)
+
+    def test_governance_preamble_fallback_warning(self):
+        reviewed = self.commit({
+            "docs/agents/factory-planning.md": (
+                "# Planning\n"
+                "PREAMBLE_BRANCH_SENTINEL\n"
+                "## Contract-grade plans\n"
+                "planning text citing \"Item lifecycle\", #item-lifecycle, \"Notes\", and #notes.\n"
+                "Also cites safety rule and \"Before opening a pull request\".\n"
+            ),
+        })
+        diff_text = self.git("diff", f"{self.base}..{reviewed}").stdout
+        diff = self.write_diff("gov_preamble.patch", diff_text)
+        res = self.run_script("--diff", str(diff), "--comparison", self.base, "--reviewed", reviewed)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        docs_text = "\n".join(found["== rubric documents =="])
+        warnings_text = "\n".join(found["== warnings =="])
+        self.assertIn("docs/agents/factory-planning.md", warnings_text)
+        self.assertIn("preamble touched", warnings_text)
+        self.assertIn('SKILL.md "Governance read set"', warnings_text)
+        self.assertIn(f"--- docs/agents/factory-planning.md ({self.base}) ---", docs_text)
+        self.assertNotIn("PREAMBLE_BRANCH_SENTINEL", docs_text)
 
     def test_governance_grep_error_warning(self):
         real_git = shutil.which("git")
@@ -415,7 +439,7 @@ class ReviewReadingTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         _, found = self.sections(res.stdout.decode("utf-8"))
         warnings_text = "\n".join(found["== warnings =="])
-        self.assertIn("SKILL.md line 47", warnings_text)
+        self.assertIn('SKILL.md "Governance read set"', warnings_text)
         self.assertIn("git grep failed (exit 2)", warnings_text)
 
     def test_pins_and_new_file_warning(self):
