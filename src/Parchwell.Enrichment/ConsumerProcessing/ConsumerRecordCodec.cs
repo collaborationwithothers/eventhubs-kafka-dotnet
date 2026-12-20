@@ -8,6 +8,9 @@ namespace Parchwell.Enrichment.ConsumerProcessing;
 /// <summary>The six values K02's registration marker adds, read once before the consumer is built (ADR-022 Amendment 3, "Resource rows").</summary>
 internal sealed record RuntimeFacts(bool CgroupV2, string? CpuMax, string? MemoryMax, int ProcessorCount, int ThreadPoolMinWorkerThreads, int ThreadPoolMaxWorkerThreads);
 
+/// <summary>The five values K03's registration marker adds, read once before the consumer is built (plan k03-memory-smoke 3A.5).</summary>
+internal sealed record MemoryRuntimeFacts(bool CgroupV2, string? CpuMax, string? MemoryMax, bool ServerGc, long GcTotalAvailableMemoryBytes);
+
 internal static class ConsumerRecordCodec
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -16,7 +19,7 @@ internal static class ConsumerRecordCodec
     private const int MaximumRebalanceReasonLength = 256;
 
     public static byte[] Registration(ConsumerProcessingOptions options, ConsumerProcessingPlan plan,
-        ConsumerConfig configuration, DateTimeOffset registered, RuntimeFacts? runtime = null)
+        ConsumerConfig configuration, DateTimeOffset registered, RuntimeFacts? runtime = null, MemoryRuntimeFacts? memory = null)
     {
         var effectiveSettings = new SortedDictionary<string, string>(configuration.ToDictionary(
             pair => pair.Key, pair => pair.Value, StringComparer.Ordinal), StringComparer.Ordinal);
@@ -40,6 +43,15 @@ internal static class ConsumerRecordCodec
             registration["processor_count"] = runtime.ProcessorCount;
             registration["thread_pool_min_worker_threads"] = runtime.ThreadPoolMinWorkerThreads;
             registration["thread_pool_max_worker_threads"] = runtime.ThreadPoolMaxWorkerThreads;
+        }
+        // K03 only (plan k03-memory-smoke 3A.5): what the member read from its own cgroup and garbage collector before it built its consumer.
+        if (memory is not null)
+        {
+            registration["cgroup_v2"] = memory.CgroupV2;
+            registration["cpu_max"] = memory.CpuMax;
+            registration["memory_max"] = memory.MemoryMax;
+            registration["server_gc"] = memory.ServerGc;
+            registration["gc_total_available_memory_bytes"] = memory.GcTotalAvailableMemoryBytes;
         }
         registration["effective_settings"] = effectiveSettings;
         registration["registered_utc"] = Time(registered);
@@ -78,6 +90,15 @@ internal static class ConsumerRecordCodec
         schema_version = 1, kind = "resource", instance_id = instanceId, row_sequence = rowSequence,
         usage_usec = stat.UsageUsec, nr_periods = stat.NrPeriods, nr_throttled = stat.NrThrottled, throttled_usec = stat.ThrottledUsec,
         event_utc = Time(time)
+    });
+
+    // One read of the member's cgroup memory files and of the garbage collector, at the time of those reads (plan k03-memory-smoke 3A.5).
+    public static byte[] MemoryResource(string instanceId, long rowSequence, CgroupMemoryStat stat, GcMemoryFigures gc, DateTimeOffset time) => Line(new
+    {
+        schema_version = 1, kind = "resource", instance_id = instanceId, row_sequence = rowSequence,
+        memory_current = stat.Current, memory_peak = stat.Peak, memory_events_max = stat.EventsMax, memory_events_oom = stat.EventsOom,
+        memory_events_oom_kill = stat.EventsOomKill, gc_total_memory_bytes = gc.TotalMemory, gc_heap_size_bytes = gc.HeapSizeBytes,
+        gc_committed_bytes = gc.TotalCommittedBytes, event_utc = Time(time)
     });
 
     // A message that a zombie member consumed and did not process (ADR-022 Amendment 2, "Zombie").

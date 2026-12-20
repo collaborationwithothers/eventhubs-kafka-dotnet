@@ -7,12 +7,13 @@ using Parchwell.Scenarios;
 namespace Parchwell.Enrichment.ConsumerProcessing;
 
 /// <summary>
-/// Builds the worker's plan for C03, C10, C01, C18, C02, C07, C06, C04, C14 or K02 from the packaged scenario files. The subject gets C03's slow message, the kill count
+/// Builds the worker's plan for C03, C10, C01, C18, C02, C07, C06, C04, C14, K02 or K03 from the packaged scenario files. The subject gets C03's slow message, the kill count
 /// of C10, C01 and C04 (C0), or the stop and shutdown mode of C18, C02, C07 and C06, and the configuration's replaced settings; the witness gets the same window and delay
 /// and runs the baseline, except in C02 and C07, where the witness runs the configuration's replaced settings too (ADR-022 Amendment 2, "Group settings"). In C18, C02, C07, C06 and C04 both members record consumer errors, and in C14 every member does. In a C06 configuration that declares static membership, the subject
 /// and the witness each get their own group.instance.id, as in C14's C1; there the subject also ends as a fenced instance on a fatal error. C14's C0 adds a zombie member, which runs the baseline with no group.instance.id.
 /// C06 and C04 also give every member the debug contexts of their declarations. In K02 both members record consumer errors and resource rows, and the subject computes on the CPU for each message's processing time instead of waiting
-/// (ADR-022 Amendment 3, "CPU-bound processing" and "Resource rows").
+/// (ADR-022 Amendment 3, "CPU-bound processing" and "Resource rows"). In K03 both members record consumer errors and memory resource rows, and both process by waiting, as every item but K02 does
+/// (plan k03-memory-smoke 3A.4).
 /// </summary>
 internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProcessingOptions> options, string root) : IConsumerProcessingPlanSource
 {
@@ -25,7 +26,7 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
 
     public ConsumerProcessingPlan? GetPlan(string scenarioId, string configurationId)
     {
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04" or "C14" or "K02") || configurationId is not ("C0" or "C1")) return null;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04" or "C14" or "K02" or "K03") || configurationId is not ("C0" or "C1")) return null;
         try
         {
             ConsumerProcessingOptions identity = options.Value;
@@ -48,7 +49,7 @@ internal sealed class ScenarioConsumerProcessingPlanSource(IOptions<ConsumerProc
                 KillCount = subject ? killCount : null,
                 StopConfigured = stop is not null,
                 ShutdownMode = stop?.ShutdownMode,
-                RecordsConsumerErrors = scenarioId is "C18" or "C02" or "C07" or "C06" or "C04" or "C14" or "K02",
+                RecordsConsumerErrors = scenarioId is "C18" or "C02" or "C07" or "C06" or "C04" or "C14" or "K02" or "K03",
                 Zombie = identity.Role == "zombie" && processing.Zombies.Contains(configurationId),
                 FencedEnding = scenarioId == "C14" && subject && processing.StaticMemberships.ContainsKey(configurationId),
                 // The zombie never holds a group.instance.id, whatever the scenario declares (ADR-022 Amendment 2, "Zombie").

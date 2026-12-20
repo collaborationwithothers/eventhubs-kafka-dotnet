@@ -560,11 +560,62 @@ def k02_checks(directory):
         assert not jobs_of(rendered.stdout), index
 
 
+def k03_case(mode, limit=None, scenario='K03'):
+    values = case(scenario, 'C0', mode)
+    if limit is not None:
+        values['runtime']['consumer_memory_limit_mib'] = limit
+    return values
+
+
+def k03_checks(directory):
+    """k03-memory-smoke M8: K03 renders in every mode the smoke uses, and the subject memory limit shapes only the subject's memory resources."""
+    schema = json.loads((CHART / 'values.schema.json').read_text())
+    assert 'K03' in schema['properties']['scenario_id']['enum']
+    runtime_schema = schema['properties']['runtime']['properties']['consumer_memory_limit_mib']
+    assert runtime_schema == {'type': 'integer', 'minimum': 128, 'maximum': 4096}
+    for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')):
+        values = k03_case(mode)
+        rendered = render(directory, f'k03-{index}', values)
+        assert rendered.returncode == 0, (mode, rendered.stderr)
+        if mode in ('consumer-subject', 'consumer-witness'):
+            verify_member(rendered.stdout, values)
+        output = directory / f'k03-{index}.rendered.yaml'
+        output.write_text(rendered.stdout)
+        checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+    # The request is the lower of 1024 MiB and the value, so it never exceeds the limit; CPU is unchanged.
+    for limit, request in ((4096, '1024Mi'), (1024, '1024Mi'), (1023, '1023Mi'), (512, '512Mi'), (256, '256Mi'), (128, '128Mi')):
+        values = k03_case('consumer-subject', limit)
+        rendered = render(directory, f'k03-limit-{limit}', values)
+        assert rendered.returncode == 0, (limit, rendered.stderr)
+        container = jobs_of(rendered.stdout)[0]['spec']['template']['spec']['containers'][0]
+        assert container['resources'] == {'requests': {'cpu': '500m', 'memory': request},
+                                          'limits': {'cpu': '1500m', 'memory': f'{limit}Mi'}}, (limit, container['resources'])
+        output = directory / f'k03-limit-{limit}.rendered.yaml'
+        output.write_text(rendered.stdout)
+        checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+    # Without the value the member's resources are byte-equal to the chart's own.
+    unset = jobs_of(render(directory, 'k03-unset', k03_case('consumer-subject')).stdout)[0]['spec']['template']['spec']['containers'][0]
+    assert unset['resources'] == {'requests': {'cpu': '500m', 'memory': '1Gi'}, 'limits': {'cpu': '1500m', 'memory': '4Gi'}}
+    # The value is rejected for the witness, for the storage check, for the load generator, for K02 and another scenario, and outside 128 to 4096.
+    for index, values in enumerate((k03_case('consumer-witness', 512), k03_case('consumer-subject', 512, 'K02'), k03_case('consumer-subject', 512, 'C02'),
+                                    k03_case('consumer-subject', 127), k03_case('consumer-subject', 4097), k03_case('consumer-storage-check', 512),
+                                    k03_case('loadgen', 512))):
+        rendered = render(directory, f'k03-negative-{index}', values)
+        assert rendered.returncode != 0, index
+        assert not jobs_of(rendered.stdout), index
+    # The K02 CPU limit stays K02-only: K03 does not accept it.
+    values = k03_case('consumer-subject')
+    values['runtime']['consumer_cpu_limit_millicores'] = 400
+    assert render(directory, 'k03-cpu-negative', values).returncode != 0
+
+
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
     assert execution['consumer_job_seconds'] == 1800 == DEFAULTS['execution']['consumer_job_seconds']
-    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02'} <= set(schema['properties']['scenario_id']['enum'])
+    assert {'C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02', 'K03'} <= set(schema['properties']['scenario_id']['enum'])
     worker_names = worker_option_check()
     assert worker_names == set(WORKER_NAMES), worker_names ^ set(WORKER_NAMES)
     members = list(member_cases())
@@ -601,6 +652,7 @@ def main():
         c14_zombie_render(directory)
         c14_overlap_render(directory)
         k02_checks(directory)
+        k03_checks(directory)
         for index, values in enumerate(storage_check_cases()):
             rendered = render(directory, f'storage-check-{index}', values)
             assert rendered.returncode == 0, (index, rendered.stderr)

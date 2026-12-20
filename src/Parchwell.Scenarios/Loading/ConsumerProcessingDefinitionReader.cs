@@ -19,6 +19,7 @@ internal static class ConsumerProcessingDefinitionReader
     private const int C07OverlapAfterStartLineMs = 60000;
     private const int C07WindowMs = 900000;
     private const int K02WindowMs = 480000;
+    private const int K03WindowMs = 480000;
     private const int C14OverlapAfterStartLineMs = 60000;
     private const string C14SubjectInstanceId = "c14-subject";
     private const string C14WitnessInstanceId = "c14-witness";
@@ -32,11 +33,12 @@ internal static class ConsumerProcessingDefinitionReader
     private const int K02ResourceIntervalMs = 1000;
     private const int K02C0SubjectCpuLimitMillicores = 1500;
     private const int K02C1SubjectCpuLimitMillicores = 200;
+    private const int K03ResourceIntervalMs = 1000;
     private static readonly int[] PauseStartsMs = [60000, 150000];
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
     {
-        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval).
+        // The items that declare a consumer experiment: C03 (slow message), C10 and C01 (kill count), C18 and C02 (stop), C07 (stop, overlap and subject instances), and C06 (stop, subject instances and static membership), and C04 (kill count, subject instances, debug contexts and, in C1, the pause), and C14 (in C0 a zombie member; in C1 an overlap, subject instances and static membership), and K02 (CPU-bound processing and a resource interval), and K03 (a resource interval).
         var isKillItem = definition.Id is "C10" or "C01";
         var isStopItem = definition.Id is "C18" or "C02";
         var isOverlapItem = definition.Id == "C07";
@@ -44,8 +46,9 @@ internal static class ConsumerProcessingDefinitionReader
         var isCrashLoopItem = definition.Id == "C04";
         var isZombieItem = definition.Id == "C14";
         var isCpuItem = definition.Id == "K02";
+        var isMemoryItem = definition.Id == "K03";
         var modes = Modes(definition.Id);
-        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || isCpuItem || modes.Count != 0;
+        var declares = isKillItem || isStopItem || isOverlapItem || isStaticItem || isCrashLoopItem || isZombieItem || isCpuItem || isMemoryItem || modes.Count != 0;
         if (node is null)
         {
             if (declares)
@@ -69,7 +72,7 @@ internal static class ConsumerProcessingDefinitionReader
             validation.Error(node, Root, "consumer_processing_shape", "Expected exactly the window_ms, completion_deadline_ms and configurations fields.");
             return null;
         }
-        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : isCpuItem ? K02WindowMs : WindowMs;
+        var windowMs = isCrashLoopItem ? C04WindowMs : isOverlapItem ? C07WindowMs : isCpuItem ? K02WindowMs : isMemoryItem ? K03WindowMs : WindowMs;
         if (windowNode is not ScalarNode { IsPlain: true } window || window.Value != windowMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(windowNode, Root + ".window_ms", "consumer_processing_literal", $"The window must be {windowMs} milliseconds.");
         if (deadlineNode is not ScalarNode { IsPlain: true, Value: "30000" })
@@ -123,6 +126,11 @@ internal static class ConsumerProcessingDefinitionReader
             if (isCpuItem)
             {
                 ReadCpuEntry(validation, id, entry, path, cpuBound, resourceIntervals, subjectCpuLimits);
+                continue;
+            }
+            if (isMemoryItem)
+            {
+                ReadMemoryEntry(validation, id, entry, path, resourceIntervals);
                 continue;
             }
             if (isStaticItem)
@@ -287,6 +295,21 @@ internal static class ConsumerProcessingDefinitionReader
         cpuBound.Add(id);
         resourceIntervals[id] = K02ResourceIntervalMs;
         subjectCpuLimits[id] = expectedLimit;
+    }
+
+    // K03: an entry holds exactly resource_interval_ms, the plain integer 1000 (ADR-022 Amendment 3, "Resource rows"; plan k03-memory-smoke 3A.3). The expected value is a constant of the reader, not read from the entry it judges.
+    private static void ReadMemoryEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, int>.Builder resourceIntervals)
+    {
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 1 ||
+            !entryMap.Fields.TryGetValue("resource_interval_ms", out var intervalNode) || intervalNode is not ScalarNode { IsPlain: true } interval ||
+            !System.Text.RegularExpressions.Regex.IsMatch(interval.Value, @"\A-?[0-9]+\z"))
+        {
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the resource_interval_ms field, an integer.");
+            return;
+        }
+        if (interval.Value != K03ResourceIntervalMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            validation.Error(intervalNode, path + ".resource_interval_ms", "consumer_processing_literal", $"The resource interval must be {K03ResourceIntervalMs} milliseconds.");
+        resourceIntervals[id] = K03ResourceIntervalMs;
     }
 
     // A plain scalar that YAML reads as a null, a boolean or a number is not a string, so it is the wrong type, not the wrong value.

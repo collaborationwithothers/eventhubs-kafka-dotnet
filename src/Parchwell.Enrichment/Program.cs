@@ -303,6 +303,9 @@ internal static class Program
         });
         builder.Services.TryAddSingleton<ICgroupReader>(_ => new CgroupReader(CgroupReader.DefaultRoot));
         builder.Services.TryAddSingleton<IProcessRuntime>(_ => new ProcessRuntime());
+        // The memory reads follow the registered cgroup reader, so a host that points that reader at another directory points them there too (plan k03-memory-smoke 3A.5).
+        builder.Services.TryAddSingleton<ICgroupMemoryReader>(services => services.GetRequiredService<ICgroupReader>() as ICgroupMemoryReader ?? throw new InvalidOperationException("consumer_memory_reader_unavailable"));
+        builder.Services.TryAddSingleton<IGcMemoryRuntime>(_ => new GcMemoryRuntime());
         builder.Services.TryAddSingleton<Action<int>>(_ => Environment.Exit);
         builder.Services.TryAddSingleton<ConsumerSignalSender>(_ => ConsumerSelfSignal.Send);
         builder.Services.AddSingleton(services => new ConsumerProcessingWorker(
@@ -310,7 +313,8 @@ internal static class Program
             services.GetRequiredService<Func<ConsumerConfig>>(), services.GetRequiredService<Func<IConsumerRecordStore>>(),
             services.GetRequiredService<ConsumerProcessingConsumerFactory>(), services.GetRequiredService<TimeProvider>(),
             services.GetRequiredService<Action<int>>(), services.GetRequiredService<ConsumerSignalSender>(), monitoring: services.GetRequiredService<NativeClientCapture>(),
-            cgroupReader: services.GetRequiredService<ICgroupReader>(), processRuntime: services.GetRequiredService<IProcessRuntime>()));
+            cgroupReader: services.GetRequiredService<ICgroupReader>(), processRuntime: services.GetRequiredService<IProcessRuntime>(),
+            memoryReader: services.GetRequiredService<ICgroupMemoryReader>(), gcRuntime: services.GetRequiredService<IGcMemoryRuntime>()));
         return builder.Build();
     }
 

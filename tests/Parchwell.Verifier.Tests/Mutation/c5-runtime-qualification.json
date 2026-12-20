@@ -40,6 +40,7 @@
     "scenarios/profiles/c03-consumer.yaml": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65",
     "scenarios/profiles/c04-consumer.yaml": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b",
     "scenarios/profiles/c07-consumer.yaml": "0316298385b47b12dea10858cc3545e6efdc31438f8f6000519149f30ffb51fc",
+    "scenarios/profiles/k03-consumer.yaml": "19227a5914379f2f7914e6dbc0012bde446732ec59237605a55f2894428ed38a",
     "scenarios/profiles/saturation-ramp.yaml": "20627a8282fd81730867fb2d10bca8a6d4198cb59d6dc70aab8eebd22528c215",
     "src/Parchwell.Enrichment/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
     "src/Parchwell.Kafka/Authentication/IKafkaTokenProvider.cs": "ac09c1464f9df6c704dd70a9e56ce8a35377abe51c30339dc4568802f6081325",
@@ -106,11 +107,11 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "241105378443bacca8951134e2e3708e3f26b34d1a5a7fb70503a0c942549ee0",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "25cace66af12ea3171272924a6d1af81a9a62b211f484a3aa03a89e791326e05",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
-    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "9917da791741adb6c9b95557efc922b6cfc36b7a603367e52973a3d747d5b531",
+    "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "e423781655e6af197150141ee2cb4a0e4a050b0169c4d30414f6203089bb5004",
     "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
@@ -2731,6 +2732,24 @@
     "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912": {
       "assessments": {
         "shared_inputs": {
+          "scenarios/profiles/k03-consumer.yaml": {
+            "basis": [
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
+            ],
+            "current_sha256": "19227a5914379f2f7914e6dbc0012bde446732ec59237605a55f2894428ed38a"
+          },
+          "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
+            "basis": [
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
+            ],
+            "current_sha256": "25cace66af12ea3171272924a6d1af81a9a62b211f484a3aa03a89e791326e05"
+          },
+          "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
+            "basis": [
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
+            ],
+            "current_sha256": "e423781655e6af197150141ee2cb4a0e4a050b0169c4d30414f6203089bb5004"
+          },
           "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": {
             "basis": [
               "Issue 922 (items/922/plan-b10-sweep-kill.md, decision 7862099542): one fast test, Host.B10SweepHandlerTests.Given_EmptyOriginalWindow_When_Swept_Then_RepeatClassifiesFromLateWindow, added to a shared test file; no target source changes. Measured locally on 2026-12-19 at 0.085 s and 0.084 s per run (Release, mutation-only build, two runs), against 0.081 s to 0.097 s for the existing B10 sweep cases; its added shard time is not measured. The next fast run on main measures it."
@@ -3237,19 +3256,27 @@
             ],
             "current_sha256": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761"
           },
+          "scenarios/profiles/k03-consumer.yaml": {
+            "basis": [
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
+            ],
+            "current_sha256": "19227a5914379f2f7914e6dbc0012bde446732ec59237605a55f2894428ed38a"
+          },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
               "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
-              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes.",
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "241105378443bacca8951134e2e3708e3f26b34d1a5a7fb70503a0c942549ee0"
+            "current_sha256": "25cace66af12ea3171272924a6d1af81a9a62b211f484a3aa03a89e791326e05"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
               "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
-              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes.",
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "9917da791741adb6c9b95557efc922b6cfc36b7a603367e52973a3d747d5b531"
+            "current_sha256": "e423781655e6af197150141ee2cb4a0e4a050b0169c4d30414f6203089bb5004"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -3889,19 +3916,27 @@
             ],
             "current_sha256": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761"
           },
+          "scenarios/profiles/k03-consumer.yaml": {
+            "basis": [
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
+            ],
+            "current_sha256": "19227a5914379f2f7914e6dbc0012bde446732ec59237605a55f2894428ed38a"
+          },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
               "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
-              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes.",
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "241105378443bacca8951134e2e3708e3f26b34d1a5a7fb70503a0c942549ee0"
+            "current_sha256": "25cace66af12ea3171272924a6d1af81a9a62b211f484a3aa03a89e791326e05"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
               "K02 member (issue #922, items/922/plan-k02-cpu-smoke.md, PR #925 commit 573d8eb1): shared scenario contract/loader inputs only; no verifier mutation target changed.",
-              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes."
+              "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes.",
+              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes."
             ],
-            "current_sha256": "9917da791741adb6c9b95557efc922b6cfc36b7a603367e52973a3d747d5b531"
+            "current_sha256": "e423781655e6af197150141ee2cb4a0e4a050b0169c4d30414f6203089bb5004"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
