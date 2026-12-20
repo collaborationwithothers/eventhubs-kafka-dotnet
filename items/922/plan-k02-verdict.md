@@ -1,4 +1,11 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`dddb3029aac155ff9dbdfcd72ce560d059d80125`), applying [plan check 7878031745](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7878031745):
+- Finding 2: the false sentence "Only the subject was limited" is replaced with the check's text in 3.1, 3.3.1 and 3.3.2 item 11. The witness ran at 1500 millicores in every repeat.
+- Finding 3: the 3.3.1 title ends "no member's partitions were assigned, revoked or lost during the steady run", as the check suggests.
+- Finding 4: a stop when `main` changes a mutation input after `998ccc67` (section 12, R10, A4).
+- Finding 5 (`apply in revision`): section 1 says 16 paths.
+Findings 2 to 4 change pinned wording and a stop, so this revision gets one fresh check. Q1 stays open for Hari.
 
 # k02-verdict: K02 evidence pack and proposed verdict for scenario.yml run 50249211496
 
@@ -28,7 +35,7 @@ Both candidates have `status` `complete_valid`, `gate` null, `synthetic` true, `
 The mutation gates of this publication, each read by this session on 2026-12-20:
 - Acceptance: `verifier-c5-mutation.yml` run 50537578198, `suite: fast`, on `998ccc67`, concluded `success`; artifact 17331327595 `c5-summary-50537578198-1`, ZIP SHA-256 `1804231049a06ddcbe1529950c5fcd39e8a82ce7191e9bf001fb3220e6d68ca3` (equal to GitHub's digest), `summary.json`: `commit` `998ccc67...`, `suite` `fast`, `measurement_complete` true, `break_passed` true, `incomplete_reasons` empty, 12383 of 15854.
 - Full-suite check: run 50543786091, `suite: full`, on `998ccc67`, concluded `success`; artifact 17338247323 `c5-summary-50543786091-1`, ZIP SHA-256 `a864965bb470a519b0c54680eb5ea39f44459e9224cb9f083afcd9599a414de3` (equal to GitHub's digest), `summary.json`: `commit` `998ccc67...`, `suite` `full`, `measurement_complete` true, `break_passed` true, `incomplete_reasons` empty, 12382 of 15854. `prove` reported `equivalent` (`lost` 0), as [control action 7877787448](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7877787448) records; no artifact holds the `prove` output, so the report cites that comment for it.
-- `git diff --name-only 05cca2dd 998ccc67` lists 15 paths, none under `src/`, `scenarios/`, `infra/`, `charts/` or `.github/` (run by this session on 2026-12-20). So the verifier, the scenario files and the workflow that produced the run are unchanged between the run head and the acceptance commit.
+- `git diff --name-only 05cca2dd 998ccc67` lists 16 paths, none under `src/`, `scenarios/`, `infra/`, `charts/` or `.github/` (run by this session on 2026-12-20). So the verifier, the scenario files and the workflow that produced the run are unchanged between the run head and the acceptance commit.
 
 `scenarios/K02/expected.yaml` on `main` has SHA-256 `c2fc103f87f3992b0645d1137ce67fe97a94c46fee555bbd2c2c415858e29eb3`, equal to the hash of the block of run plan 3B.1 at `3678db47` (computed by script on 2026-12-20), which approval 7797303466 approved "as the plan pins it" and approval 7799938092 kept. `scenarios/K02/scenario.yaml` has SHA-256 `182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761`. Neither changed between `05cca2dd` and `998ccc67`.
 
@@ -73,7 +80,7 @@ Everything else, in particular `scenarios/K02/expected.yaml` and `scenarios/K02/
 The row becomes exactly this line (one line in the file):
 
 ```
-| K02 | CPU limits and client behaviour | At a 200 millicore CPU limit, a consumer whose processing spent 200 ms of CPU time per message was throttled in 50.2 % to 78.2 % of its CPU periods in all five repeats, and `Environment.ProcessorCount` read 1 there and 2 at the chart's 1500 millicores: the CPU limit rounded up, as Microsoft documents for a CPU utilization limit. Neither member's partitions were assigned, revoked or lost during the steady run at either limit, and no member recorded a consumer error; missed heartbeats are not observed directly. Only the subject was limited, and only at 1500 and 200 millicores. Five repeats each; synthetic workload. | confirmed | [Report](results/K02/2026-12-18.md) |
+| K02 | CPU limits and client behaviour | At a 200 millicore CPU limit, a consumer whose processing spent 200 ms of CPU time per message was throttled in 50.2 % to 78.2 % of its CPU periods in all five repeats, and `Environment.ProcessorCount` read 1 there and 2 at the chart's 1500 millicores: the CPU limit rounded up, as Microsoft documents for a CPU utilization limit. Neither member's partitions were assigned, revoked or lost during the steady run at either limit, and no member recorded a consumer error; missed heartbeats are not observed directly. Only the subject's limit was lowered, from 1500 to 200 millicores; the witness kept 1500 millicores, and no other limit was tested. Five repeats each; synthetic workload. | confirmed | [Report](results/K02/2026-12-18.md) |
 ```
 
 The generator writes it, with the two percentages computed as in 3.3.3. Every other line of README.md is unchanged.
@@ -110,13 +117,13 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline, ke
 The first line is exactly:
 
 ```
-# K02: at a 200 millicore CPU limit the consumer was throttled in every repeat and `Environment.ProcessorCount` followed the limit; the group did not rebalance during the steady run
+# K02: at a 200 millicore CPU limit the consumer was throttled in every repeat and `Environment.ProcessorCount` followed the limit; no member's partitions were assigned, revoked or lost during the steady run
 ```
 
 Then one empty line and exactly this paragraph (three sentences, docs/agents/factory-scenarios.md "Evidence pack" and AGENTS.md "Writing standards"), with the percentages computed as in 3.3.3:
 
 ```
-In run 50249211496 on Event Hubs Premium, a consumer whose processing spent 200 ms of CPU time per message was throttled in 50.2 % to 78.2 % of its CPU periods at a 200 millicore limit in all five repeats, and `Environment.ProcessorCount` read 1 there and 2 at 1500 millicores, the limit rounded up, so the proposed verdict is `confirmed`. Neither member's partitions were assigned, revoked or lost during the steady run in any of the ten repeats, and no member recorded a consumer error, so H2 is contradicted and H3 is not tested; missed heartbeats are not observed directly. Only the subject was limited, at 1500 and 200 millicores, and the workload is synthetic.
+In run 50249211496 on Event Hubs Premium, a consumer whose processing spent 200 ms of CPU time per message was throttled in 50.2 % to 78.2 % of its CPU periods at a 200 millicore limit in all five repeats, and `Environment.ProcessorCount` read 1 there and 2 at 1500 millicores, the limit rounded up, so the proposed verdict is `confirmed`. Neither member's partitions were assigned, revoked or lost during the steady run in any of the ten repeats, and no member recorded a consumer error, so H2 is contradicted and H3 is not tested; missed heartbeats are not observed directly. Only the subject's limit was lowered, from 1500 to 200 millicores, with the witness kept at 1500 millicores, and the workload is synthetic.
 ```
 
 Then one empty line and `Proposed verdict: \`confirmed\`.` on its own line.
@@ -133,7 +140,7 @@ Then one empty line and `Proposed verdict: \`confirmed\`.` on its own line.
 8. `## Run validity and evidence`: per repeat validity; links to the six artifacts and two job logs of section 1, by URL; each member's pod JSON and log path inside the pods artifact; that the 20 consumer container logs are empty files and the exit outcomes come from the pod JSON.
 9. `## Environment and versions`: the values of 3.2 items 13 and 14, with the node size stated as inferred, not captured.
 10. `## Mutation acceptance`: the fast and full-suite runs of section 1, the `prove` result with its source comment, and the relevance check.
-11. `## Not tested`: every CPU limit other than 1500 and 200 millicores; production-shaped CPU load; a throttled witness or a throttled group (only the subject was limited); missed heartbeats directly (no librdkafka statistic counts them).
+11. `## Not tested`: every CPU limit other than 1500 and 200 millicores; production-shaped CPU load; a throttled witness or a throttled group (only the subject's limit was lowered); missed heartbeats directly (no librdkafka statistic counts them).
 12. `## Sources`.
 
 #### 3.3.3 Required statements
@@ -182,6 +189,7 @@ As the C14 precedent's receipt: how the evidence was produced; the inputs with t
 - R6 Outputs. The generator writes 3.1, 3.2 and 3.3 exactly. The numbers in the README row and the report are formatted from computed values, not typed in; the literal sentences of 3.1 and 3.3.1 are templates whose only variable parts are the two percentages.
 - R7 Outcome for this run. WHEN the computed verdict is `confirmed` and the hypotheses are H1 `holds`, H2 `contradicted`, H3 `not_tested`, H5 `holds`, THEN the generator writes the outputs. WHEN any differs, THEN it exits 1 and the implementer stops (section 11): the literal text of 3.1 and 3.3.1 assumes these outcomes.
 - R8 Unreachable cases, stated in the receipt: a candidate changed after the run that still hashes to its pin; the `prove` output (held from control action 7877787448, not recomputed); the artifact expiry dates and the cited source line numbers (recorded from reads, not recomputed except the job log and `aks.tf` tokens); anything only the Azure archive holds.
+- R10 Mutation inputs on `main`. WHEN the implementer starts building, and again before it marks the pull request ready, `git diff --name-only 998ccc67fc0bf087a90bef60d337e6f0f41a97f2 origin/main` lists a mutation input, THEN it stops (section 12). A mutation input here is any path or file that [decision 7873957938](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/922#issuecomment-7873957938) lists, or that docs/agents/factory-scenarios.md "Evidence pack" (line 20 at the base commit) names as a mutation input. Basis: that paragraph requires "a later passing applicable run" after such a change, and docs/operations/verifier-mutation.md line 839 places the full-suite check on the acceptance campaign's commit.
 - R9 Pull request. The description follows the template and docs/agents/pull-requests.md rule 7, links this plan revision and its approval, and lists under "Least sure about" at least: the H1 margin of 7 periods in C1 repeat 1; the inference of 3.4; that the node size is inferred, not captured. It asks for the `verdict` label (the session applies it when creating the pull request) and leaves the merge to Hari.
 
 ## 5. Invariants and safety rules
@@ -240,7 +248,7 @@ None. Every fact the pull request publishes is read from pinned run artifacts, `
 - A1. `python3 -I docs/operations/evidence/issue-922-k02-verdict/make_results.py --inputs "$IN"`, then `--check --inputs "$IN"` and `--self-test`. Evidence: `PASS check`; `PASS self-test: <n> predicate checks` with n at least 29 (the rows of section 6); exit 0 each.
 - A2. `python3 -m json.tool results/K02/2026-12-18.json > /dev/null`. Evidence: exit 0.
 - A3. `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base $(git merge-base origin/main HEAD) --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`. Evidence: `"status": "not_applicable"` (the pull request changes no mutation input).
-- A4. `git diff --name-only $(git merge-base origin/main HEAD) HEAD` lists exactly the files of 2.1 items 1 to 5 (and item 6 under Q1 (B)); `sha256sum scenarios/K02/expected.yaml` prints the hash of section 1. Evidence: the outputs.
+- A4. `git diff --name-only $(git merge-base origin/main HEAD) HEAD` lists exactly the files of 2.1 items 1 to 5 (and item 6 under Q1 (B)); `sha256sum scenarios/K02/expected.yaml` prints the hash of section 1; `git diff --name-only 998ccc67fc0bf087a90bef60d337e6f0f41a97f2 origin/main`, run at the start of the build and before marking the pull request ready, lists no mutation input (R10). Evidence: the outputs.
 - A5. `npm run check:docs` (docs/agents/pull-requests.md rule 8). Evidence: no warning in a changed file, or each explained in the pull request.
 - A6. `grep -c '^| K02 |' README.md` prints 1, and `sed -n 80p README.md` equals 3.1. Evidence: the outputs.
 
@@ -279,7 +287,7 @@ Read on 2026-12-20 with `curl` by this session (no Context7 or other documentati
 
 ## 12. Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope: any file outside 2.1, any literal of 3.1 or 3.3.1, any key or order of 3.2, any predicate or verdict rule of R3 and R4, any pinned hash of section 1. It also stops when R1 to R5 fail on the downloaded inputs, when R7 finds another outcome, when a source of section 9 no longer says what this plan quotes, and when `main` has changed `scenarios/K02/`, `results/K02/` or README.md line 80 since the base commit.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope: any file outside 2.1, any literal of 3.1 or 3.3.1, any key or order of 3.2, any predicate or verdict rule of R3 and R4, any pinned hash of section 1. It also stops when R1 to R5 fail on the downloaded inputs, when R7 finds another outcome, when a source of section 9 no longer says what this plan quotes, and when `main` has changed `scenarios/K02/`, `results/K02/` or README.md line 80 since the base commit. It also stops when R10 finds a mutation input changed on `main` since `998ccc67`: the publication then needs a later passing acceptance run and full-suite check, which the control session dispatches only under a new decision, and the generator's pinned mutation inputs change.
 
 ## 13. Size estimate
 
