@@ -57,3 +57,12 @@ A value that cannot be read counts as a failed condition. The message names the 
 The reused session runs the `plan-pr` skill again. It refreshes authority from its saved snapshot under "Authority reads". When its context no longer holds that snapshot and the text it read, for example after compaction, it performs the catch-up of a fresh session and reads again on `main` every file the plan will change. Otherwise it reads again on `main` each file the plan will change that differs between the plan's base commit and the current `main`, and reads on `main` each file the plan will change that it has not read in this session. Either way it names the current `main` as the plan's new base commit. The plan check of the revision is still a new fresh-context subagent under "Item lifecycle" step 3.
 
 The 50 percent and the cap of 5 pages of 100 events are governance policy choices, not measurements. The field names and values are those the tools returned in one cloud session on 2026-12-04; they are tool output, not official documentation.
+
+### Scenario workflow dispatch
+
+A workflow with a job that uses the `parchwell-scenarios` environment is dispatched only in two ways (AGENTS.md hard safety rule 8):
+
+1. The control session of an issue dispatches a run that an approved plan of that issue names, within the plan's cap on runs, and records each dispatch in a `## Control action` comment with the run link.
+2. Any other such run needs a `## Decision` or `## Approval` comment, recognized under `docs/agents/factory.md` "Item lifecycle" step 3, that names the workflow, its inputs, and the number of runs. That covers a run no approved plan names, a run beyond a plan's cap, a re-run of any job, and a second attempt after a failed run. That decision or approval also needs Hari's thumbs-up under `docs/agents/factory.md` "Item lifecycle" step 3.
+
+The approved plan or that decision is the gate for the run. The environment admits only `main`; a required reviewer, where Hari keeps one, approves in addition (`docs/adr/ADR-023.md`). A workflow with such a job triggers only on `workflow_dispatch`. Basis and decision history: [history.md](history.md#hard-safety-rule-8-basis-and-decision-history).
