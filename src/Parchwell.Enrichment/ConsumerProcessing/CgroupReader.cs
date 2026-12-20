@@ -20,7 +20,7 @@ internal interface ICgroupReader
 /// Reads the cgroup v2 files of the member's own cgroup under <paramref name="root"/>, which is <c>/sys/fs/cgroup</c> in a container (plan k02-cpu-smoke, deployment assumption D1).
 /// A file that does not exist, cannot be read or is larger than 4096 bytes reads as null, and no read throws.
 /// </summary>
-internal sealed class CgroupReader(string root) : ICgroupReader
+internal sealed class CgroupReader(string root) : ICgroupReader, ICgroupMemoryReader
 {
     public const string DefaultRoot = "/sys/fs/cgroup";
 
@@ -43,6 +43,29 @@ internal sealed class CgroupReader(string root) : ICgroupReader
             }
         }
         return new CgroupCpuStat(Get("usage_usec"), Get("nr_periods"), Get("nr_throttled"), Get("throttled_usec"));
+
+        long? Get(string key) => values.TryGetValue(key, out long value) ? value : null;
+    }
+
+    public CgroupMemoryStat ReadMemory()
+    {
+        // memory.current and memory.peak hold one nonnegative integer (S61). Text that is not one reads as null.
+        long? ReadSingle(string name) => ReadText(name) is { } text && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long value) ? value : null;
+        long? current = ReadSingle("memory.current");
+        long? peak = ReadSingle("memory.peak");
+        string? text = ReadText("memory.events", trimNewline: false);
+        var values = new Dictionary<string, long>(StringComparer.Ordinal);
+        if (text is not null)
+        {
+            foreach (string line in text.Split('\n'))
+            {
+                string[] parts = line.Split(' ');
+                // Only a flat key and a nonnegative integer that fits 64 bits read as a value (S61, "memory.events").
+                if (parts.Length == 2 && long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out long value))
+                    values.TryAdd(parts[0], value);
+            }
+        }
+        return new CgroupMemoryStat(current, peak, Get("max"), Get("oom"), Get("oom_kill"));
 
         long? Get(string key) => values.TryGetValue(key, out long value) ? value : null;
     }

@@ -152,7 +152,7 @@ public sealed record ProbeV2Configuration(string Action, KafkaClientRole Role, s
 public sealed record IdleObservationDefinition(string Action, KafkaClientRole Role, int IdleSeconds, int StatisticsIntervalMs, int MaxStatisticsReports);
 
 /// <summary>
-/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04, C14 or K02, with its fixed literals; owning checks are in
+/// The validated consumer-processing declaration of C03, C10, C01, C18, C02, C07, C06, C04, C14, K02 or K03, with its fixed literals; owning checks are in
 /// scenario-contract.md, "Consumer processing declarations". <c>Configurations</c> holds C03's slow messages and is empty
 /// for C10, C01, C18, C02, C07, C06 and C04; <c>KillCounts</c> holds the subject's kill count of each configuration of C10, C01 and C04 (C0 only) and is empty
 /// for C03, C18, C02, C07 and C06; <c>Stops</c> holds the stop of each configuration of C18, C02, C07 and C06 and is empty for C03, C10, C01 and C04;
@@ -176,7 +176,7 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     /// <summary>The IDs of the configurations whose subject spends each message's processing time computing on the CPU instead of waiting (ADR-022 Amendment 3, "CPU-bound processing"). Holds K02's C0 and C1 and is empty for every other item.</summary>
     public ImmutableHashSet<string> CpuBound { get; init; } = ImmutableHashSet<string>.Empty;
 
-    /// <summary>The interval in milliseconds at which every member of a configuration appends a resource row (ADR-022 Amendment 3, "Resource rows"). Holds K02's C0 and C1 and is empty for every other item.</summary>
+    /// <summary>The interval in milliseconds at which every member of a configuration appends a resource row (ADR-022 Amendment 3, "Resource rows"). Holds K02's and K03's C0 and C1 and is empty for every other item.</summary>
     public ImmutableDictionary<string, int> ResourceIntervalsMs { get; init; } = ImmutableDictionary<string, int>.Empty;
 
     /// <summary>The CPU limit in millicores of the subject of each configuration (ADR-022 Amendment 3, "Subject resources"; plan k02-run of issue 922). Holds K02's C0 (1500) and C1 (200) and is empty for every other item.</summary>
