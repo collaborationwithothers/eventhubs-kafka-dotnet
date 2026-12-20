@@ -4,16 +4,18 @@ namespace Parchwell.Scenarios.Tests;
 
 #pragma warning disable CA1707 // Binding engineering standards require Given_When_Then names.
 
-// Protects scenario-contract.md, "Consumer processing declarations", for K03 (plan k03-memory-smoke 3A.3 and 6.1, tests M1 and M2): the committed file, the resource interval of C0 and C1, and the closed entry shape.
+// Protects scenario-contract.md, "Consumer processing declarations", for K03 (plans k03-memory-smoke 3A.3 and k03-run 3A.3 and 6.1, tests M1 to M4): the committed file, the resource interval and subject memory limit of C0 and C1, the closed entry shape, and the committed profile.
 [Trait("Category", "Unit")]
 public sealed class K03ConsumerProcessingDefinitionTests
 {
     private const string Profile = "k03-consumer";
     private const string Path = "scenarios/K03/scenario.yaml";
-    private const string Both = "  configurations:\n    C0:\n      resource_interval_ms: 1000\n    C1:\n      resource_interval_ms: 1000\n";
+    private const string Both = "  configurations:\n    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n";
+    private const string C0Entry = "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n";
+    private const string C1Entry = "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n";
 
     [Fact]
-    public async Task Given_CommittedK03File_When_Loading_Then_ExposesTheResourceIntervalsAndNoCpuDeclarations()
+    public async Task Given_CommittedK03File_When_Loading_Then_ExposesTheResourceIntervalsAndSubjectMemoryLimitsAndNoCpuDeclarations()
     {
         var loaded = await Load(Text(Path));
         var processing = loaded.Definition.ConsumerProcessing!;
@@ -22,6 +24,7 @@ public sealed class K03ConsumerProcessingDefinitionTests
         Assert.Equal(new Dictionary<string, int> { ["C0"] = 1000, ["C1"] = 1000 }, processing.ResourceIntervalsMs);
         Assert.Empty(processing.CpuBound);
         Assert.Empty(processing.SubjectCpuLimitsMillicores);
+        Assert.Equal(new Dictionary<string, int> { ["C0"] = 4096, ["C1"] = 256 }, processing.SubjectMemoryLimitsMib);
         Assert.False(processing.EveryMemberSettings);
         Assert.Empty(processing.Zombies);
         Assert.Empty(processing.Stops);
@@ -49,17 +52,26 @@ public sealed class K03ConsumerProcessingDefinitionTests
 
     public static TheoryData<string, string, string, string> BadEntries() => new()
     {
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "    C0:\n      resource_interval_ms: 1000\n", "    C0: {}\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "    C0:\n      resource_interval_ms: 1000\n", "    C0:\n      resource_interval_ms: 1000\n      processing: cpu_bound\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "    C0:\n      resource_interval_ms: 1000\n", "    C0:\n      resource_interval_ms: \"1000\"\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "    C0:\n      resource_interval_ms: 1000\n", "    C0:\n      resource_interval_ms: abc\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "    C0:\n      resource_interval_ms: 1000\n", "    C0:\n      resource_interval_ms: 1000.5\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C0", "    C0:\n      resource_interval_ms: 1000\n", "    C0:\n      resource_interval_ms: true\n" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", "    C0:\n      resource_interval_ms: 1000\n", "    C0:\n      resource_interval_ms: 999\n" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", "    C0:\n      resource_interval_ms: 1000\n", "    C0:\n      resource_interval_ms: 1001\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C1", "    C1:\n      resource_interval_ms: 1000\n", "    C1: {}\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C1", "    C1:\n      resource_interval_ms: 1000\n", "    C1:\n      resource_interval_ms: 1000\n      subject_cpu_limit_millicores: 200\n" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C1.resource_interval_ms", "    C1:\n      resource_interval_ms: 1000\n", "    C1:\n      resource_interval_ms: 1001\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0: {}\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n      processing: cpu_bound\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0:\n      resource_interval_ms: \"1000\"\n      subject_memory_limit_mib: 4096\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0:\n      resource_interval_ms: abc\n      subject_memory_limit_mib: 4096\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0:\n      resource_interval_ms: 1000.5\n      subject_memory_limit_mib: 4096\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0:\n      resource_interval_ms: true\n      subject_memory_limit_mib: 4096\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", C0Entry, "    C0:\n      resource_interval_ms: 999\n      subject_memory_limit_mib: 4096\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", C0Entry, "    C0:\n      resource_interval_ms: 1001\n      subject_memory_limit_mib: 4096\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1: {}\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n      subject_cpu_limit_millicores: 200\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.resource_interval_ms", C1Entry, "    C1:\n      resource_interval_ms: 1001\n      subject_memory_limit_mib: 256\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0:\n      resource_interval_ms: 1000\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: \"256\"\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256.5\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 255\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 257\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.subject_memory_limit_mib", C0Entry, "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4095\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.subject_memory_limit_mib", C0Entry, "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n" },
         { "consumer_processing_literal", "consumer_processing.window_ms", "  window_ms: 480000\n", "  window_ms: 360000\n" },
         { "consumer_processing_literal", "consumer_processing.completion_deadline_ms", "  completion_deadline_ms: 30000\n", "  completion_deadline_ms: 30001\n" }
     };
@@ -72,9 +84,53 @@ public sealed class K03ConsumerProcessingDefinitionTests
     }
 
     [Fact]
+    public async Task Given_CommittedK03Profile_When_Loading_Then_OffersTwentyPerSecondForNinetySecondsOfThreeHundredKilobytePayloads()
+    {
+        var loaded = await Load(Text(Path));
+        var stage = Assert.Single(loaded.Profile.Stages);
+        Assert.Equal(("backlog20", 20, 90), (stage.Id, stage.OfferedAttemptsPerSecond, stage.DurationSeconds));
+        Assert.Equal(5, loaded.Profile.Payloads.Count);
+        Assert.All(loaded.Profile.Payloads.Values, buckets =>
+        {
+            var bucket = Assert.Single(buckets);
+            Assert.Equal((300000, 1), (bucket.SizeBytes, bucket.Weight));
+        });
+        Assert.Equal(200, loaded.Profile.Consumer!.ProcessingDelayMs);
+    }
+
+    [Theory]
+    [InlineData("docs/operations/scenario-contract.md", "| `subject_memory_limit_mib`, K03, C0 | `4096` |")]
+    [InlineData("docs/operations/scenario-contract.md", "| `subject_memory_limit_mib`, K03, C1 | `256` |")]
+    [InlineData("docs/operations/k03-memory-smoke.md", "(the profile as of run 50638086005; from pull request 1 of plan k03-run the profile offers 20 attempts per second for 90 s with 300000-byte payloads).")]
+    [InlineData("docs/operations/k03-memory-smoke.md", "From pull request 1 of plan k03-run the profile offers about 6.0 MB per second (estimate, 2026-12-20, from the profile's configured values; not measured).")]
+    public void Given_TheDocumentationSentence_When_Searching_Then_ExactlyOneLineHoldsIt(string file, string sentence)
+    {
+        Assert.Equal(1, Text(file).Split('\n').Count(line => line.Contains(sentence, StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("C01", "c01-consumer")]
+    [InlineData("C02", "c01-consumer")]
+    [InlineData("C03", "c03-consumer")]
+    [InlineData("C04", "c04-consumer")]
+    [InlineData("C06", "c01-consumer")]
+    [InlineData("C07", "c07-consumer")]
+    [InlineData("C10", "c03-consumer")]
+    [InlineData("C14", "c01-consumer")]
+    [InlineData("C18", "c01-consumer")]
+    [InlineData("K02", "c01-consumer")]
+    public async Task Given_AnotherConsumerItem_When_Loading_Then_TheSubjectMemoryLimitsAreEmpty(string item, string profile)
+    {
+        var source = new InMemoryScenarioSource(($"scenarios/{item}/scenario.yaml", Text($"scenarios/{item}/scenario.yaml")),
+            ($"scenarios/profiles/{profile}.yaml", Text($"scenarios/profiles/{profile}.yaml")));
+        var loaded = await ScenarioTestData.Loader(source).LoadAsync(item, TestContext.Current.CancellationToken);
+        Assert.Empty(loaded.Definition.ConsumerProcessing!.SubjectMemoryLimitsMib);
+    }
+
+    [Fact]
     public async Task Given_C1RemovedFromTheDeclaration_When_Loading_Then_ConfigurationsMustEqualTheScenarios()
     {
-        string yaml = Replace(Text(Path), "    C1:\n      resource_interval_ms: 1000\n", "");
+        string yaml = Replace(Text(Path), C1Entry, "");
         await AssertOnly("consumer_processing_configurations", "consumer_processing.configurations", yaml);
     }
 

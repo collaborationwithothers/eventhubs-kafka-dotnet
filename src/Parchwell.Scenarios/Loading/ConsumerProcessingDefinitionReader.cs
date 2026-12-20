@@ -34,6 +34,8 @@ internal static class ConsumerProcessingDefinitionReader
     private const int K02C0SubjectCpuLimitMillicores = 1500;
     private const int K02C1SubjectCpuLimitMillicores = 200;
     private const int K03ResourceIntervalMs = 1000;
+    private const int K03C0SubjectMemoryLimitMib = 4096;
+    private const int K03C1SubjectMemoryLimitMib = 256;
     private static readonly int[] PauseStartsMs = [60000, 150000];
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)
@@ -95,6 +97,7 @@ internal static class ConsumerProcessingDefinitionReader
         var cpuBound = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
         var resourceIntervals = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         var subjectCpuLimits = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
+        var subjectMemoryLimits = ImmutableDictionary.CreateBuilder<string, int>(StringComparer.Ordinal);
         foreach (var (id, entry) in configurationsMap.Fields)
         {
             var path = Root + ".configurations." + id;
@@ -130,7 +133,7 @@ internal static class ConsumerProcessingDefinitionReader
             }
             if (isMemoryItem)
             {
-                ReadMemoryEntry(validation, id, entry, path, resourceIntervals);
+                ReadMemoryEntry(validation, id, entry, path, resourceIntervals, subjectMemoryLimits);
                 continue;
             }
             if (isStaticItem)
@@ -172,7 +175,8 @@ internal static class ConsumerProcessingDefinitionReader
             Zombies = zombies.ToImmutable(),
             CpuBound = cpuBound.ToImmutable(),
             ResourceIntervalsMs = resourceIntervals.ToImmutable(),
-            SubjectCpuLimitsMillicores = subjectCpuLimits.ToImmutable()
+            SubjectCpuLimitsMillicores = subjectCpuLimits.ToImmutable(),
+            SubjectMemoryLimitsMib = subjectMemoryLimits.ToImmutable()
         };
     }
 
@@ -297,19 +301,26 @@ internal static class ConsumerProcessingDefinitionReader
         subjectCpuLimits[id] = expectedLimit;
     }
 
-    // K03: an entry holds exactly resource_interval_ms, the plain integer 1000 (ADR-022 Amendment 3, "Resource rows"; plan k03-memory-smoke 3A.3). The expected value is a constant of the reader, not read from the entry it judges.
-    private static void ReadMemoryEntry(NodeValidation validation, string id, InputNode entry, string path, ImmutableDictionary<string, int>.Builder resourceIntervals)
+    // K03: an entry holds exactly resource_interval_ms, the plain integer 1000, and subject_memory_limit_mib, a plain integer (ADR-022 Amendment 3, "Resource rows" and "Subject resources"; plan k03-run 3A.3). The expected values are constants of the reader keyed by configuration ID, not read from the entry they judge.
+    private static void ReadMemoryEntry(NodeValidation validation, string id, InputNode entry, string path,
+        ImmutableDictionary<string, int>.Builder resourceIntervals, ImmutableDictionary<string, int>.Builder subjectMemoryLimits)
     {
-        if (entry is not MapNode entryMap || entryMap.Fields.Count != 1 ||
+        if (entry is not MapNode entryMap || entryMap.Fields.Count != 2 ||
             !entryMap.Fields.TryGetValue("resource_interval_ms", out var intervalNode) || intervalNode is not ScalarNode { IsPlain: true } interval ||
-            !System.Text.RegularExpressions.Regex.IsMatch(interval.Value, @"\A-?[0-9]+\z"))
+            !System.Text.RegularExpressions.Regex.IsMatch(interval.Value, @"\A-?[0-9]+\z") ||
+            !entryMap.Fields.TryGetValue("subject_memory_limit_mib", out var limitNode) || limitNode is not ScalarNode { IsPlain: true } limit ||
+            !System.Text.RegularExpressions.Regex.IsMatch(limit.Value, @"\A-?[0-9]+\z"))
         {
-            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the resource_interval_ms field, an integer.");
+            validation.Error(entry, path, "consumer_processing_shape", "Expected exactly the resource_interval_ms and subject_memory_limit_mib fields, integers.");
             return;
         }
         if (interval.Value != K03ResourceIntervalMs.ToString(System.Globalization.CultureInfo.InvariantCulture))
             validation.Error(intervalNode, path + ".resource_interval_ms", "consumer_processing_literal", $"The resource interval must be {K03ResourceIntervalMs} milliseconds.");
+        var expectedLimit = id == "C0" ? K03C0SubjectMemoryLimitMib : K03C1SubjectMemoryLimitMib;
+        if (limit.Value != expectedLimit.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            validation.Error(limitNode, path + ".subject_memory_limit_mib", "consumer_processing_literal", $"The subject memory limit must be {expectedLimit} MiB.");
         resourceIntervals[id] = K03ResourceIntervalMs;
+        subjectMemoryLimits[id] = expectedLimit;
     }
 
     // A plain scalar that YAML reads as a null, a boolean or a number is not a string, so it is the wrong type, not the wrong value.
