@@ -357,7 +357,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           }
         ],
-        "budget": 55455
+        "budget": 55480
       },
       "codex": {
         "reads": [
@@ -377,7 +377,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 54649
+        "budget": 54674
       },
       "antigravity": {
         "reads": [
@@ -397,7 +397,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 54649
+        "budget": 54674
       }
     },
     "control-session": {
