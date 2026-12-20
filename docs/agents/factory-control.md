@@ -1,6 +1,6 @@
 # Factory: control rules
 
-This file holds the factory rules for the control role: "Control session" ("Engineering choices", "Plan approval", "Plan revisions"). The shared core rules stay in [factory.md](factory.md). Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
+This file holds the factory rules for the control role: "Control session" ("Engineering choices", "Plan approval", "Plan revisions", "Scenario workflow dispatch"). The shared core rules stay in [factory.md](factory.md). Wherever a rule names `docs/agents/factory.md` as a whole, this file counts as part of it.
 
 ## Control session
 

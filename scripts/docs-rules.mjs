@@ -4,7 +4,7 @@ import {visit, SKIP} from 'unist-util-visit';
 
 const blueprintPath = 'docs/blueprint.md';
 const agentsPath = 'AGENTS.md';
-const agentsMaxBytes = 13425;
+const agentsMaxBytes = 14085;
 
 // Rule pointers: ruleId -> [path, heading, qualifier, fix]. scripts/check-docs.mjs
 // prints the rule and the fix for each rule id that a scan reports. The ids are
