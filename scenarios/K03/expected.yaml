@@ -1,0 +1,155 @@
+schema_version: 1
+id: K03
+subject: >-
+  Kubernetes enforces a container's memory limit with an out-of-memory kill,
+  reported with the reason OOMKilled. In a container with a memory limit, the
+  .NET garbage collector's heap hard limit defaults to the larger of 20 MB
+  and 75 percent of that limit. librdkafka keeps fetched messages in a consumer queue whose size,
+  queued.max.messages.kbytes, defaults to 65536 kilobytes. The research
+  catalogue infers that this queue is a native allocation outside the GC heap,
+  so that the two together can exceed the container limit. K03-consumer asks,
+  for a consumer with a backlog and slow processing: is it killed for memory
+  before it records any client error, and how much of its memory is outside
+  the GC heap?
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The verifier consumer block of each repeat: status, counts and k03
+    (docs/operations/verifier-contract.md). For the subject and the witness,
+    k03 holds what the member's registration recorded at start (cgroup_v2,
+    cpu_max, memory_max, server_gc and gc_total_available_memory_bytes); its
+    ending, completion_receipt or oom_killed; its processed rows; its
+    consumer_error rows over its whole record; and from its resource rows the
+    largest memory_current, memory_peak, gc_committed_bytes,
+    gc_heap_size_bytes and gc_total_memory_bytes, the memory.events counts of
+    its last row, and outside_gc_bytes, memory_current minus
+    gc_committed_bytes at the first row with the largest memory_current.
+  subject_limit: >-
+    The subject's memory limit is 4096 MiB in C0, the chart's limit, and 192
+    MiB in C1. The witness keeps 4096 MiB in both. Every member has a CPU limit
+    of 1500 millicores. A repeat in which a member's registration does not
+    record cgroup v2, a cpu.max of 150000 100000 and the memory.max of its
+    configured limit is invalid, and a repeat in which a member's pod was
+    evicted is invalid (ADR-022 Amendment 3, "Invalid run"); the workflow
+    records it with no verifier result, reason consumer_pod_evicted.
+  oom_ending: >-
+    A subject whose container the workflow's pod evidence shows terminated
+    with reason OOMKilled ends with an OOM ending: it has no completion
+    receipt, its rows up to the kill are evidence, and the witness takes over
+    its partitions. A subject that ends without its completion receipt and
+    without that pod evidence, or a witness whose pod evidence shows
+    OOMKilled, makes the repeat invalid (ADR-022 Amendment 3).
+  outside_gc_heap: >-
+    outside_gc_bytes is memory_current, the cgroup's total memory use, minus
+    gc_committed_bytes, the committed bytes of the managed heap. The cgroup
+    counts page cache, kernel data structures and TCP socket buffers as well
+    as process memory, so outside_gc_bytes is not librdkafka's memory alone.
+  load: >-
+    One load generator offers 20 messages per second for 90 s, 1800 messages
+    of 300000 bytes each. Each member processes one message at a time with a
+    200 ms delay.
+  window_policy: >-
+    The 480000 ms member window and the 30000 ms completion deadline are
+    policy values, not measurements.
+
+configurations:
+  C1:
+    H1_subject_oom_killed:
+      question: >-
+        Is the subject killed for memory at 192 MiB under this backlog, when
+        it is not at 4096 MiB?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 counted; in each C0 repeat
+        k03.subject.ending is completion_receipt, and in each C1 repeat
+        k03.subject.ending is oom_killed and k03.subject.processed_rows is at
+        least 1.
+      contradicted_when: >-
+        All 5 repeats of C1 counted, and in at least one C1 repeat
+        k03.subject.ending is completion_receipt.
+      otherwise: inconclusive
+    H2_no_client_error_before_kill:
+      question: >-
+        Does the subject record no consumer error before it is killed?
+      holds_when: >-
+        H1 holds, and in each C1 repeat k03.subject.consumer_errors.rows is 0.
+      contradicted_when: >-
+        H1 holds, and in at least one C1 repeat k03.subject.consumer_errors.rows
+        is at least 1.
+      otherwise: not_tested
+  both:
+    outside_gc_heap:
+      mode: recorded_only
+      value: >-
+        Per repeat and member, k03 memory: outside_gc_bytes,
+        memory_current_max, gc_committed_bytes_max, gc_heap_size_bytes_max,
+        gc_total_memory_bytes_max and memory_peak_max.
+    memory_events:
+      mode: recorded_only
+      value: Per repeat and member, k03 memory.events_last.
+    gc_settings:
+      mode: recorded_only
+      value: >-
+        Per repeat and member, k03 server_gc and
+        gc_total_available_memory_bytes.
+    witness_errors:
+      mode: recorded_only
+      value: Per repeat, k03.witness.consumer_errors.
+    committed_never_processed:
+      mode: finding
+      when: >-
+        In at least one counted repeat, counts.committed_never_processed >= 1.
+      text: >-
+        A message was marked done without being processed. It is reported on
+        its own line, with the partitions concerned, and does not change the
+        verdict.
+    processed_again:
+      mode: recorded_only
+      value: >-
+        counts.processed_again per repeat; after an OOM ending the witness may
+        process again messages the subject processed but had not committed.
+
+verdict:
+  confirmed_when: H1 holds and H2 holds.
+  contradicted_when: H1 holds and H2 is contradicted.
+  untestable_when: >-
+    H1 is contradicted, because the subject was not killed at 192 MiB under
+    this load.
+  no_verdict_when: >-
+    fewer than 5 repeats of either configuration are counted, or H1 is
+    inconclusive; the run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    The memory outside the GC heap, the memory.events counts, the GC
+    settings, the witness's errors, the committed_never_processed finding and
+    processed_again are published on their own lines and do not change the
+    verdict.
+  text_must_state:
+    - The subject limits, the OOM ending, the outside-GC-heap definition, the load and the window policy in assessment_rules.
+    - >-
+      An OOM ending shows that the kernel killed the subject's container, not
+      which allocation caused it. That librdkafka's queue is outside the GC
+      heap is inference; outside_gc_bytes also counts page cache, kernel data
+      structures and socket buffers.
+    - >-
+      Only 4096 and 192 MiB are tested on the subject; every other memory
+      limit is not tested (docs/blueprint.md section 12, K03 note). The
+      witness keeps 4096 MiB.
+    - >-
+      The workload is synthetic, with 300000-byte payloads at one rate;
+      other payload sizes and rates, and consumer prefetch settings other
+      than the baseline, are not tested (docs/blueprint.md section 12, K03
+      note).
+    - >-
+      The members run workstation GC with no GC setting; the GC heap hard
+      limit and GC mode are tested by K03's later dispatches on the producer
+      subject, not here.
+
+sources:
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  - https://github.com/torvalds/linux/blob/e1a93c1918306748a44cba93fdb3acc0cbfc2c68/Documentation/admin-guide/cgroup-v2.rst
+  - https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector
+  - https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalcommittedbytes
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md

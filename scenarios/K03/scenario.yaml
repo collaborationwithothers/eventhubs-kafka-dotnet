@@ -38,4 +38,4 @@ consumer_processing:
       subject_memory_limit_mib: 4096
     C1:
       resource_interval_ms: 1000
-      subject_memory_limit_mib: 256
+      subject_memory_limit_mib: 192
