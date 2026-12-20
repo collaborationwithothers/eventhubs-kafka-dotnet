@@ -284,7 +284,7 @@ section docs/engineering/dotnet.md lines 1-10
 section docs/engineering/terraform.md lines 1-10
 section docs/adr/ADR-011.md lines 1-10
 section docs/adr/ADR-001.md lines 1-10
-section .editorconfig lines 1-10
+section .editorconfig lines 1-7
 section docs/agents/pull-requests.md heading Rules
 section AGENTS.md heading Hard safety rules
 section CLAUDE.md lines 1-10
