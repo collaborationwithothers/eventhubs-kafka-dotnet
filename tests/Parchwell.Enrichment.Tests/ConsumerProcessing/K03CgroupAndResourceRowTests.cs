@@ -205,6 +205,22 @@ public sealed class K03CgroupAndResourceRowTests
         Assert.Same(host.Services.GetRequiredService<ICgroupReader>(), host.Services.GetRequiredService<ICgroupMemoryReader>());
     }
 
+    [Fact]
+    public void Given_a_registered_cgroup_reader_without_memory_reads_When_the_production_host_resolves_the_memory_reader_Then_it_fails_closed()
+    {
+        using var harness = new ConsumerTestHarness();
+        harness.Options.ScenarioId = "K03";
+        Dictionary<string, string?> configuration = ConsumerProcessingHostTests.HostConfiguration(harness.Options);
+        using var host = Program.BuildConsumerProcessingHost(builder =>
+        {
+            builder.Configuration.Sources.Clear();
+            builder.Configuration.AddInMemoryCollection(configuration);
+            builder.Services.AddSingleton<ICgroupReader>(new FakeCgroup());
+        });
+        Assert.Equal("consumer_memory_reader_unavailable",
+            Assert.Throws<InvalidOperationException>(() => host.Services.GetRequiredService<ICgroupMemoryReader>()).Message);
+    }
+
     [Theory]
     [InlineData("subject")]
     [InlineData("witness")]
