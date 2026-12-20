@@ -14,7 +14,9 @@ AGENTS.md "Implementer and reviewer" defines the commit trailer and bans session
 
 ## Merging
 
-Antigravity has no GitHub MCP `enable_pr_auto_merge` tool. For pull requests that touch no Hari-only path and satisfy AGENTS.md GOVERNANCE "Merge rule", Antigravity uses the REST `merge-async` route in [merge-procedure.md](merge-procedure.md#merge-queue-rest-procedure). A pull request that touches a Hari-only path waits for Hari to approve and merge it.
+For pull requests that touch no Hari-only path and satisfy AGENTS.md GOVERNANCE "Merge rule", Antigravity uses the REST `merge-async` route in [merge-procedure.md](merge-procedure.md#merge-queue-rest-procedure).
+
+For pull requests that touch a Hari-only path, once every other condition in [merge-procedure.md "Merge rule"](merge-procedure.md#merge-rule) holds on the recorded head, Antigravity may enable auto-merge in local sessions authenticated as `haripraghash-bot` using `gh api graphql` (`enablePullRequestAutoMerge` with `expectedHeadOid` set to the recorded head SHA) and disable it with `disablePullRequestAutoMerge`. On `main`, the merge queue configuration sets the merge method (currently merge commit; [factory-implementation.md "Ruleset"](factory-implementation.md#ruleset)), regardless of any `mergeMethod` input. The ruleset's required reviewers rule holds the merge until Hari approves. If a configured GitHub MCP server exposes an auto-merge tool, Antigravity verifies the exact tool name from that server's live metadata before using it; the official remote GitHub MCP server's auto-merge tool names are not verified in this file (the `enable_pr_auto_merge` and `disable_pr_auto_merge` names in `CLAUDE.md` come from Claude Code's connector metadata). If `gh api graphql` is unavailable or fails, the pull request waits for Hari to approve and merge it.
 
 ## Before opening a pull request
 
