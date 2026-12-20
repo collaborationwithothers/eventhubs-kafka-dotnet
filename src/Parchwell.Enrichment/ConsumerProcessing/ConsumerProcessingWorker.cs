@@ -8,7 +8,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
     IConsumerProcessingPlanSource? planSource, Func<ConsumerConfig> baselineFactory,
     Func<IConsumerRecordStore> storeFactory, ConsumerProcessingConsumerFactory consumerFactory,
     TimeProvider clock, Action<int> exitProcess, ConsumerSignalSender signal, TextWriter? error = null, NativeClientCapture? monitoring = null,
-    ICgroupReader? cgroupReader = null, IProcessRuntime? processRuntime = null)
+    ICgroupReader? cgroupReader = null, IProcessRuntime? processRuntime = null,
+    ICgroupMemoryReader? memoryReader = null, IGcMemoryRuntime? gcRuntime = null)
 {
     public async Task<int> ExecuteAsync(CancellationToken cancellationToken)
     {
@@ -35,6 +36,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         bool closeReturned = false;
         ICgroupReader cgroup = cgroupReader ?? new CgroupReader(CgroupReader.DefaultRoot);
         IProcessRuntime runtime = processRuntime ?? new ProcessRuntime();
+        ICgroupMemoryReader memoryCgroup = memoryReader ?? new CgroupReader(CgroupReader.DefaultRoot);
+        IGcMemoryRuntime gc = gcRuntime ?? new GcMemoryRuntime();
         var stop = new StopObservation();
         CancellationTokenRegistration stopRegistration = default;
         bool stopArmed = false;
@@ -68,7 +71,15 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 CgroupLimits limits = cgroup.ReadLimits();
                 facts = new RuntimeFacts(limits.CgroupV2, limits.CpuMax, limits.MemoryMax, runtime.ProcessorCount, runtime.MinWorkerThreads, runtime.MaxWorkerThreads);
             }
-            await store.RegisterAsync(ConsumerRecordCodec.Registration(identity, plan, configuration, clock.GetUtcNow(), facts), cancellationToken).ConfigureAwait(false);
+            // K03 records five values the same way: the cgroup limits and the garbage collector's mode and total available memory, all read before the marker is written.
+            MemoryRuntimeFacts? memoryFacts = null;
+            if (identity.ScenarioId == "K03")
+            {
+                CgroupLimits limits = cgroup.ReadLimits();
+                GcMemoryFigures figures = gc.Read();
+                memoryFacts = new MemoryRuntimeFacts(limits.CgroupV2, limits.CpuMax, limits.MemoryMax, figures.ServerGc, figures.TotalAvailableMemoryBytes);
+            }
+            await store.RegisterAsync(ConsumerRecordCodec.Registration(identity, plan, configuration, clock.GetUtcNow(), facts, memoryFacts), cancellationToken).ConfigureAwait(false);
             if (plan.ResourceIntervalMs is not null) AppendResource();
             failure = "consumer_fatal_error";
             var handlers = new ConsumerProcessingHandlers(
@@ -77,7 +88,8 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 (_, partitions) => PartitionEvent("lost", partitions),
                 (_, committed) => Append(() => ConsumerRecordCodec.Commit(identity.PodName, rows, committed, clock.GetUtcNow())),
                 plan.RecordsConsumerErrors ? (_, error) => RecordConsumerError("error_handler", error) : null,
-                plan.ResourceIntervalMs is not null ? (_, raw) => RecordStatistics(raw) : null);
+                // Only K02 records statistics rows; K03's resource rows read the cgroup and the garbage collector on the timer.
+                plan.ResourceIntervalMs is not null && identity.ScenarioId == "K02" ? (_, raw) => RecordStatistics(raw) : null);
             consumer = consumerFactory(configuration, handlers);
             consumer.Subscribe("document-events");
             if (plan.ResourceIntervalMs is { } resourceInterval)
@@ -308,9 +320,11 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
             catch (Exception) { }
         }
 
-        // One resource row: the cgroup's cpu.stat read under the append lock, so row_sequence follows the order of the reads (ADR-022 Amendment 3, "Resource rows").
+        // One resource row: the cgroup's cpu.stat (K02) or memory files and the garbage collector's figures (K03), read under the append lock, so row_sequence follows the order of the reads (ADR-022 Amendment 3, "Resource rows").
         void AppendResource() =>
-            Append(() => ConsumerRecordCodec.Resource(identity!.PodName, rows, cgroup.ReadCpuStat(), clock.GetUtcNow()));
+            Append(() => identity!.ScenarioId == "K03"
+                ? ConsumerRecordCodec.MemoryResource(identity.PodName, rows, memoryCgroup.ReadMemory(), gc.Read(), clock.GetUtcNow())
+                : ConsumerRecordCodec.Resource(identity.PodName, rows, cgroup.ReadCpuStat(), clock.GetUtcNow()));
 
         void PartitionEvent(string name, List<TopicPartition> partitions)
         {
