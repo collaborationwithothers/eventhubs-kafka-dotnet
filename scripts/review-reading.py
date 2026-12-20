@@ -522,7 +522,7 @@ class DocCollector:
             self.seen.add(key)
             self.warnings.append(
                 f"{path}: absent at {self.main_sha}; falling back to {self.reviewed_label()} "
-                "(.agents/skills/repo-review/SKILL.md line 13)"
+                '(.agents/skills/repo-review/SKILL.md "Steps" step 2)'
             )
             self.blocks.append(f"--- {path} ({self.reviewed_label()}) ---\n{rev_text.rstrip()}")
             return
@@ -550,7 +550,7 @@ class DocCollector:
                 fallback_reason=(
                     f"{path}: section {heading!r} cannot be located at {self.main_sha}; "
                     f"printing full file from {self.main_sha} "
-                    "(.agents/skills/repo-review/SKILL.md line 47)"
+                    '(.agents/skills/repo-review/SKILL.md "Governance read set")'
                 ),
             )
             return
@@ -634,13 +634,13 @@ def build_governance_read_set(root, touched, hunks, comp_sha, reviewed_sha, stag
                             path,
                             fallback_reason=(
                                 f"{path}: preamble touched; printing full file from {main_sha} "
-                                "(.agents/skills/repo-review/SKILL.md line 47)"
+                                '(.agents/skills/repo-review/SKILL.md "Governance read set")'
                             ),
                         )
                     else:
                         docs.add_full_file(path)
 
-            # Search keys per .agents/skills/repo-review/SKILL.md line 45 (preambles have none).
+            # Search keys per .agents/skills/repo-review/SKILL.md "Governance read set" (preambles have none).
             for heading in touched_h2 + touched_h3:
                 cut = cut_heading(heading)
                 if not cut:
@@ -688,7 +688,7 @@ def build_governance_read_set(root, touched, hunks, comp_sha, reviewed_sha, stag
                 grep_blocks.append(f"{shown_cmd}\nerror: {err}")
                 warnings.append(
                     f"git grep failed (exit {run.returncode}) for {shown_cmd}: {err}; "
-                    ".agents/skills/repo-review/SKILL.md line 47 full read-set fallback applies"
+                    '.agents/skills/repo-review/SKILL.md "Governance read set" full read-set fallback applies'
                 )
     return grep_blocks, grep_commands
 
