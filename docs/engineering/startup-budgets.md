@@ -61,7 +61,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "SKILL.md content enters the conversation when invoked (code.claude.com/docs/en/skills, read 2026-12-10)"
           }
         ],
-        "budget": 119066
+        "budget": 119166
       },
       "codex": {
         "reads": [
@@ -91,7 +91,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 110614
+        "budget": 110714
       },
       "antigravity": {
         "reads": [
@@ -126,7 +126,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 116180
+        "budget": 116280
       }
     },
     "plan-check": {
@@ -163,7 +163,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           }
         ],
-        "budget": 108824
+        "budget": 108924
       },
       "codex": {
         "reads": [
@@ -198,7 +198,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 108976
+        "budget": 109076
       },
       "antigravity": {
         "reads": [
@@ -228,7 +228,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 107777
+        "budget": 107877
       }
     },
     "implementation": {
@@ -265,7 +265,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "SKILL.md content enters the conversation when invoked (code.claude.com/docs/en/skills, read 2026-12-10)"
           }
         ],
-        "budget": 109933
+        "budget": 110033
       },
       "codex": {
         "reads": [
@@ -295,7 +295,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 101481
+        "budget": 101581
       },
       "antigravity": {
         "reads": [
@@ -330,7 +330,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 107047
+        "budget": 107147
       }
     },
     "cold-review": {
@@ -434,7 +434,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "SKILL.md content enters the conversation when invoked (code.claude.com/docs/en/skills, read 2026-12-10)"
           }
         ],
-        "budget": 110208
+        "budget": 110308
       },
       "codex": {
         "reads": [
@@ -464,7 +464,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 101756
+        "budget": 101856
       },
       "antigravity": {
         "reads": [
@@ -499,7 +499,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 107322
+        "budget": 107422
       }
     }
   }
