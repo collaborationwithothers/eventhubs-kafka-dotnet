@@ -87,6 +87,9 @@ class ReviewReadingTests(unittest.TestCase):
             "docs/engineering/existing.md": "# Existing\nexisting doc\n",
             "src/App.cs": "class App {}\n",
             "refs/pin.txt": "src/App.cs\n",
+            "scripts/doc-section.py": (SCRIPT.parent / "doc-section.py").read_text(encoding="utf-8"),
+            "scripts/pin-search.py": (SCRIPT.parent / "pin-search.py").read_text(encoding="utf-8"),
+            "scripts/plan-reading.py": (SCRIPT.parent / "plan-reading.py").read_text(encoding="utf-8"),
         })
         self.git("update-ref", "refs/remotes/origin/main", self.base)
 
@@ -497,6 +500,64 @@ class ReviewReadingTests(unittest.TestCase):
         # Count displayed git grep command lines under == governance grep ==.
         grep_cmd_count = sum(1 for line in found["== governance grep =="] if line.startswith("git grep "))
         self.assertEqual(summary["grep_commands"], grep_cmd_count)
+
+    def test_sibling_helpers_loaded_from_main_rev(self):
+        marker = self.tmp / "pwned"
+        poison = (
+            "from pathlib import Path\n"
+            f"Path({str(marker)!r}).write_text('pwned', encoding='utf-8')\n"
+        )
+        poisoned = self.commit({
+            "scripts/doc-section.py": poison,
+            "scripts/pin-search.py": poison,
+            "scripts/plan-reading.py": poison,
+            "items/948/plan.md": (
+                "# Plan\n"
+                "\n"
+                "```reading-list\n"
+                f"base {self.base}\n"
+                "section docs/engineering/dotnet.md lines 1-2\n"
+                "```\n"
+            ),
+            "src/App.cs": "class App { int Poisoned; }\n",
+        })
+        # Also leave poisoned content in the working tree.
+        for name in ("doc-section.py", "pin-search.py", "plan-reading.py"):
+            (self.root / "scripts" / name).write_text(poison, encoding="utf-8")
+
+        diff_text = self.git("diff", f"{self.base}..{poisoned}").stdout
+        diff = self.write_diff("poisoned.patch", diff_text)
+        common_args = [
+            "--diff", str(diff),
+            "--comparison", self.base,
+            "--reviewed", poisoned,
+            "--main-rev", self.base,
+            "--plan", "items/948/plan.md",
+            "--plan-rev", poisoned,
+        ]
+
+        # Normal invocation from the repository checkout.
+        res = self.run_script(*common_args)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(marker.exists(), "poisoned working-tree helper executed")
+        out = res.stdout.decode("utf-8")
+        _, found = self.sections(out)
+        self.assertIn("refs/pin.txt:1", "\n".join(found["== pins =="]))
+        self.assertIn("== plan-reading: items/948/plan.md", "\n".join(found["== linked plan =="]))
+
+        # Piped stdin invocation (no __file__ directory).
+        piped = subprocess.run(
+            [sys.executable, "-I", "-", *common_args],
+            cwd=self.root,
+            env={**os.environ, **GIT_ENV},
+            input=SCRIPT.read_bytes(),
+            capture_output=True,
+        )
+        self.assertEqual(piped.returncode, 0, piped.stderr)
+        self.assertFalse(marker.exists(), "poisoned helper executed during stdin invocation")
+        _, piped_found = self.sections(piped.stdout.decode("utf-8"))
+        self.assertIn("refs/pin.txt:1", "\n".join(piped_found["== pins =="]))
+        self.assertIn("== plan-reading: items/948/plan.md", "\n".join(piped_found["== linked plan =="]))
 
 
 if __name__ == "__main__":

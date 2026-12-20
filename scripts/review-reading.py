@@ -18,10 +18,10 @@ import posixpath
 import re
 import subprocess
 import sys
+import tempfile
 
 
 PREFIX = "review-reading: error: "
-HERE = Path(__file__).resolve().parent
 MAX_LINES_LIMIT = 10000
 DEFAULT_MAX_LINES = 200
 DEFAULT_MAIN_REV = "origin/main"
@@ -357,8 +357,54 @@ def match_rubric(touched):
     return rows
 
 
-def run_sibling(root, script, args):
-    return subprocess.run([sys.executable, "-I", str(HERE / script), *args], cwd=root, capture_output=True)
+class TrustedHelpers:
+    """Extracts and runs sibling helper scripts exclusively from --main-rev."""
+
+    def __init__(self, root, main_sha, tmp_dir):
+        self.root = root
+        self.main_sha = main_sha
+        self.tmp_dir = Path(tmp_dir)
+        self.extracted = {}
+
+    def extract(self, script_name):
+        if script_name in self.extracted:
+            return self.extracted[script_name]
+        spec = f"{self.main_sha}:scripts/{script_name}"
+        if not blob_exists(self.root, spec):
+            self.extracted[script_name] = None
+            return None
+        shown = git(["show", "--end-of-options", spec], self.root)
+        if shown.returncode != 0:
+            self.extracted[script_name] = None
+            return None
+        target = self.tmp_dir / script_name
+        target.write_bytes(shown.stdout)
+        self.extracted[script_name] = target
+        return target
+
+    def run(self, script_name, args):
+        if script_name == "plan-reading.py":
+            for dep in ("doc-section.py", "pin-search.py"):
+                if self.extract(dep) is None:
+                    return subprocess.CompletedProcess(
+                        args=[script_name],
+                        returncode=3,
+                        stdout=b"",
+                        stderr=f"trusted helper scripts/{dep} absent at {self.main_sha}\n".encode("utf-8"),
+                    )
+        helper_path = self.extract(script_name)
+        if helper_path is None:
+            return subprocess.CompletedProcess(
+                args=[script_name],
+                returncode=3,
+                stdout=b"",
+                stderr=f"trusted helper scripts/{script_name} absent at {self.main_sha}\n".encode("utf-8"),
+            )
+        return subprocess.run(
+            [sys.executable, "-I", str(helper_path), *args],
+            cwd=self.root,
+            capture_output=True,
+        )
 
 
 def first_stderr_line(completed, fallback):
@@ -442,12 +488,13 @@ def format_grep_cmd(key, ignore_case, rev_arg):
 class DocCollector:
     """Collects deduplicated document/section/index/list blocks for == rubric documents ==."""
 
-    def __init__(self, root, main_sha, reviewed_sha, staged, warnings):
+    def __init__(self, root, main_sha, reviewed_sha, staged, warnings, helpers):
         self.root = root
         self.main_sha = main_sha
         self.reviewed_sha = reviewed_sha
         self.staged = staged
         self.warnings = warnings
+        self.helpers = helpers
         self.seen = set()
         self.blocks = []
 
@@ -490,8 +537,8 @@ class DocCollector:
             # File absent at --main-rev: fall back to reviewed revision or staged index only.
             self.add_full_file(path)
             return
-        run = run_sibling(
-            self.root, "doc-section.py", [f"--heading={heading}", f"--rev={self.main_sha}", "--", path]
+        run = self.helpers.run(
+            "doc-section.py", [f"--heading={heading}", f"--rev={self.main_sha}", "--", path]
         )
         if run.returncode == 0:
             self.seen.add(key)
@@ -672,64 +719,66 @@ def render(args):
     rubric = match_rubric(touched)
     row_ids = [row_id for row_id, _ in rubric]
     warnings = []
-    docs = DocCollector(root, main_sha, reviewed_sha, args.staged, warnings)
+    with tempfile.TemporaryDirectory(prefix="review-reading-helpers-") as tmp_dir:
+        helpers = TrustedHelpers(root, main_sha, tmp_dir)
+        docs = DocCollector(root, main_sha, reviewed_sha, args.staged, warnings, helpers)
 
-    if "governance" in row_ids:
-        docs.add_full_file("CLAUDE.md")
-    if "items" in row_ids:
-        for heading in ("Outcome responsibility", "Authority reads", "Decision log", "Item lifecycle"):
-            docs.add_section("docs/agents/factory.md", heading)
-        docs.add_full_file("docs/agents/factory-planning.md")
-        docs.add_section("docs/agents/factory-control.md", "Engineering choices")
-        docs.add_section("docs/agents/factory-implementation.md", "Standing approval")
-        docs.add_section(".agents/skills/plan-pr/SKILL.md", "Plan rules")
-    if "docs/engineering" in row_ids:
+        if "governance" in row_ids:
+            docs.add_full_file("CLAUDE.md")
+        if "items" in row_ids:
+            for heading in ("Outcome responsibility", "Authority reads", "Decision log", "Item lifecycle"):
+                docs.add_section("docs/agents/factory.md", heading)
+            docs.add_full_file("docs/agents/factory-planning.md")
+            docs.add_section("docs/agents/factory-control.md", "Engineering choices")
+            docs.add_section("docs/agents/factory-implementation.md", "Standing approval")
+            docs.add_section(".agents/skills/plan-pr/SKILL.md", "Plan rules")
+        if "docs/engineering" in row_ids:
+            for path in touched:
+                if path.startswith("docs/engineering/"):
+                    docs.add_full_file(path)
+        if "dotnet" in row_ids:
+            docs.add_full_file("docs/engineering/dotnet.md")
+            docs.add_adr_summary()
+        if "terraform" in row_ids:
+            docs.add_full_file("docs/engineering/terraform.md")
+            docs.add_full_file("docs/adr/ADR-011.md")
+            docs.add_adr_summary()
+        if "scenarios" in row_ids or "workflows" in row_ids or "scripts" in row_ids:
+            docs.add_adr_summary()
+        if "adr" in row_ids:
+            docs.add_adr_index()
+
+        grep_blocks = []
+        grep_commands = 0
+        if "governance" in row_ids:
+            grep_blocks, grep_commands = build_governance_read_set(
+                root, touched, hunks, comp_sha, reviewed_sha, args.staged, main_sha, args.max_lines, docs, warnings
+            )
+
+        pin_outputs = []
         for path in touched:
-            if path.startswith("docs/engineering/"):
-                docs.add_full_file(path)
-    if "dotnet" in row_ids:
-        docs.add_full_file("docs/engineering/dotnet.md")
-        docs.add_adr_summary()
-    if "terraform" in row_ids:
-        docs.add_full_file("docs/engineering/terraform.md")
-        docs.add_full_file("docs/adr/ADR-011.md")
-        docs.add_adr_summary()
-    if "scenarios" in row_ids or "workflows" in row_ids or "scripts" in row_ids:
-        docs.add_adr_summary()
-    if "adr" in row_ids:
-        docs.add_adr_index()
+            run = helpers.run("pin-search.py", [f"--rev={main_sha}", f"--max-lines={args.max_lines}", "--", path])
+            if run.returncode == 0:
+                text = run.stdout.decode("utf-8", "replace").rstrip("\n")
+                if text:
+                    pin_outputs.append(text)
+                if "\tsummary\tabsent\t" in text:
+                    warnings.append(f"{path}: absent at {main_sha} (pin-search reported absent)")
+            else:
+                err = first_stderr_line(run, f"pin-search.py exited {run.returncode}")
+                warnings.append(f"{path}: pin-search exited {run.returncode}: {err}")
 
-    grep_blocks = []
-    grep_commands = 0
-    if "governance" in row_ids:
-        grep_blocks, grep_commands = build_governance_read_set(
-            root, touched, hunks, comp_sha, reviewed_sha, args.staged, main_sha, args.max_lines, docs, warnings
-        )
-
-    pin_outputs = []
-    for path in touched:
-        run = run_sibling(root, "pin-search.py", [f"--rev={main_sha}", f"--max-lines={args.max_lines}", "--", path])
-        if run.returncode == 0:
-            text = run.stdout.decode("utf-8", "replace").rstrip("\n")
-            if text:
-                pin_outputs.append(text)
-            if "\tsummary\tabsent\t" in text:
-                warnings.append(f"{path}: absent at {main_sha} (pin-search reported absent)")
-        else:
-            err = first_stderr_line(run, f"pin-search.py exited {run.returncode}")
-            warnings.append(f"{path}: pin-search exited {run.returncode}: {err}")
-
-    plan_output = None
-    if args.plan is not None:
-        run = run_sibling(
-            root, "plan-reading.py",
-            [f"--plan-rev={args.plan_rev}", f"--rev={main_sha}", f"--max-lines={args.max_lines}", "--", args.plan],
-        )
-        if run.returncode == 0:
-            plan_output = run.stdout.decode("utf-8", "replace").rstrip("\n")
-        else:
-            err = first_stderr_line(run, f"plan-reading.py exited {run.returncode}")
-            warnings.append(f"linked plan {args.plan} at {args.plan_rev}: {err}")
+        plan_output = None
+        if args.plan is not None:
+            run = helpers.run(
+                "plan-reading.py",
+                [f"--plan-rev={args.plan_rev}", f"--rev={main_sha}", f"--max-lines={args.max_lines}", "--", args.plan],
+            )
+            if run.returncode == 0:
+                plan_output = run.stdout.decode("utf-8", "replace").rstrip("\n")
+            else:
+                err = first_stderr_line(run, f"plan-reading.py exited {run.returncode}")
+                warnings.append(f"linked plan {args.plan} at {args.plan_rev}: {err}")
 
     reviewed_header = "staged" if args.staged else reviewed_sha
     lines = [
