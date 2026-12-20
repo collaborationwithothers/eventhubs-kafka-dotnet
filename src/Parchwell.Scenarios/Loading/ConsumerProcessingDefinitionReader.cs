@@ -35,7 +35,7 @@ internal static class ConsumerProcessingDefinitionReader
     private const int K02C1SubjectCpuLimitMillicores = 200;
     private const int K03ResourceIntervalMs = 1000;
     private const int K03C0SubjectMemoryLimitMib = 4096;
-    private const int K03C1SubjectMemoryLimitMib = 256;
+    private const int K03C1SubjectMemoryLimitMib = 192;
     private static readonly int[] PauseStartsMs = [60000, 150000];
 
     internal static ConsumerProcessingDefinition? Read(NodeValidation validation, InputNode? node, ScenarioDefinition definition, bool combined)

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Xunit;
 
 namespace Parchwell.Scenarios.Tests;
@@ -10,9 +11,9 @@ public sealed class K03ConsumerProcessingDefinitionTests
 {
     private const string Profile = "k03-consumer";
     private const string Path = "scenarios/K03/scenario.yaml";
-    private const string Both = "  configurations:\n    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n";
+    private const string Both = "  configurations:\n    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 192\n";
     private const string C0Entry = "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n";
-    private const string C1Entry = "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n";
+    private const string C1Entry = "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 192\n";
 
     [Fact]
     public async Task Given_CommittedK03File_When_Loading_Then_ExposesTheResourceIntervalsAndSubjectMemoryLimitsAndNoCpuDeclarations()
@@ -24,7 +25,7 @@ public sealed class K03ConsumerProcessingDefinitionTests
         Assert.Equal(new Dictionary<string, int> { ["C0"] = 1000, ["C1"] = 1000 }, processing.ResourceIntervalsMs);
         Assert.Empty(processing.CpuBound);
         Assert.Empty(processing.SubjectCpuLimitsMillicores);
-        Assert.Equal(new Dictionary<string, int> { ["C0"] = 4096, ["C1"] = 256 }, processing.SubjectMemoryLimitsMib);
+        Assert.Equal(new Dictionary<string, int> { ["C0"] = 4096, ["C1"] = 192 }, processing.SubjectMemoryLimitsMib);
         Assert.False(processing.EveryMemberSettings);
         Assert.Empty(processing.Zombies);
         Assert.Empty(processing.Stops);
@@ -61,17 +62,17 @@ public sealed class K03ConsumerProcessingDefinitionTests
         { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", C0Entry, "    C0:\n      resource_interval_ms: 999\n      subject_memory_limit_mib: 4096\n" },
         { "consumer_processing_literal", "consumer_processing.configurations.C0.resource_interval_ms", C0Entry, "    C0:\n      resource_interval_ms: 1001\n      subject_memory_limit_mib: 4096\n" },
         { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1: {}\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n      subject_cpu_limit_millicores: 200\n" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C1.resource_interval_ms", C1Entry, "    C1:\n      resource_interval_ms: 1001\n      subject_memory_limit_mib: 256\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 192\n      subject_cpu_limit_millicores: 200\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.resource_interval_ms", C1Entry, "    C1:\n      resource_interval_ms: 1001\n      subject_memory_limit_mib: 192\n" },
         { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n" },
         { "consumer_processing_shape", "consumer_processing.configurations.C0", C0Entry, "    C0:\n      resource_interval_ms: 1000\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: \"256\"\n" },
-        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256.5\n" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 255\n" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 257\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: \"192\"\n" },
+        { "consumer_processing_shape", "consumer_processing.configurations.C1", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 192.5\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 191\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 193\n" },
         { "consumer_processing_literal", "consumer_processing.configurations.C1.subject_memory_limit_mib", C1Entry, "    C1:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4096\n" },
         { "consumer_processing_literal", "consumer_processing.configurations.C0.subject_memory_limit_mib", C0Entry, "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 4095\n" },
-        { "consumer_processing_literal", "consumer_processing.configurations.C0.subject_memory_limit_mib", C0Entry, "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 256\n" },
+        { "consumer_processing_literal", "consumer_processing.configurations.C0.subject_memory_limit_mib", C0Entry, "    C0:\n      resource_interval_ms: 1000\n      subject_memory_limit_mib: 192\n" },
         { "consumer_processing_literal", "consumer_processing.window_ms", "  window_ms: 480000\n", "  window_ms: 360000\n" },
         { "consumer_processing_literal", "consumer_processing.completion_deadline_ms", "  completion_deadline_ms: 30000\n", "  completion_deadline_ms: 30001\n" }
     };
@@ -100,7 +101,7 @@ public sealed class K03ConsumerProcessingDefinitionTests
 
     [Theory]
     [InlineData("docs/operations/scenario-contract.md", "| `subject_memory_limit_mib`, K03, C0 | `4096` |")]
-    [InlineData("docs/operations/scenario-contract.md", "| `subject_memory_limit_mib`, K03, C1 | `256` |")]
+    [InlineData("docs/operations/scenario-contract.md", "| `subject_memory_limit_mib`, K03, C1 | `192` |")]
     [InlineData("docs/operations/k03-memory-smoke.md", "(the profile as of run 50638086005; from pull request 1 of plan k03-run the profile offers 20 attempts per second for 90 s with 300000-byte payloads).")]
     [InlineData("docs/operations/k03-memory-smoke.md", "From pull request 1 of plan k03-run the profile offers about 6.0 MB per second (estimate, 2026-12-20, from the profile's configured values; not measured).")]
     public void Given_TheDocumentationSentence_When_Searching_Then_ExactlyOneLineHoldsIt(string file, string sentence)
@@ -146,6 +147,16 @@ public sealed class K03ConsumerProcessingDefinitionTests
     {
         // Guards the replacement strings above against a change of the committed layout.
         Assert.Contains(Both, Text(Path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Given_ApprovedExpectedOutcome_When_ReadingTheCommittedFile_Then_BytesEqualTheApprovedText()
+    {
+        // The hash is of the section 3B.1 block of the approved k03-run plan (revision 3), with C1 192 as approval 7895222114 sets it, LF endings and a final newline.
+        var bytes = File.ReadAllBytes(System.IO.Path.Combine(Root(), "scenarios", "K03", "expected.yaml"));
+        Assert.DoesNotContain((byte)'\r', bytes);
+        Assert.Equal((byte)'\n', bytes[^1]);
+        Assert.Equal("403f66ad1b7658c701aea748650473c137f9860e65cf2d1af24ff29e14f68eb0", Convert.ToHexStringLower(SHA256.HashData(bytes)));
     }
 
     private static async Task AssertOnly(string code, string path, string yaml)
