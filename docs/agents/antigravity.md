@@ -20,7 +20,7 @@ For pull requests that touch a Hari-only path, once every other condition in [me
 
 ## Before opening a pull request
 
-AGENTS.md "Before opening a pull request" applies in full, including [docs/agents/pull-requests.md](pull-requests.md), which holds that section's rules 1 to 13. In addition:
+AGENTS.md "Before opening a pull request" applies in full, including [docs/agents/session-rules.md](session-rules.md) (rules 1, 2, 4, and 11 to 13) and [docs/agents/pull-requests.md](pull-requests.md) (rules 3 and 5 to 10). In addition:
 
 1. Run the cold review (AGENTS.md "Before opening a pull request" rule 8) with a fresh-context subagent as follows:
    - Stage exactly the files you intend to commit with `git add <paths>`. Never use `git add -A`.

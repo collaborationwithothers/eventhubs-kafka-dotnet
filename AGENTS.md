@@ -12,10 +12,10 @@ Load only what your role or task triggers:
 
 | When | Read |
 |---|---|
-| `plan-pr`, `plan-check` | [factory.md](docs/agents/factory.md), [factory-planning.md](docs/agents/factory-planning.md), [pull-requests.md](docs/agents/pull-requests.md#rules) (rules 1, 2, 4, 11-13) |
-| `implement-plan` | [factory.md](docs/agents/factory.md), [factory-implementation.md](docs/agents/factory-implementation.md), [pull-requests.md](docs/agents/pull-requests.md) |
-| `control-session` | [factory.md](docs/agents/factory.md), [factory-control.md](docs/agents/factory-control.md), [pull-requests.md](docs/agents/pull-requests.md#rules) (rules 11-13) |
-| `repo-review` | [pull-requests.md](docs/agents/pull-requests.md), `.agents/skills/repo-review/SKILL.md` |
+| `plan-pr`, `plan-check` | [factory.md](docs/agents/factory.md), [factory-planning.md](docs/agents/factory-planning.md), [session-rules.md](docs/agents/session-rules.md) |
+| `implement-plan` | [factory.md](docs/agents/factory.md), [factory-implementation.md](docs/agents/factory-implementation.md), [session-rules.md](docs/agents/session-rules.md), [pull-requests.md](docs/agents/pull-requests.md) |
+| `control-session` | [factory.md](docs/agents/factory.md), [factory-control.md](docs/agents/factory-control.md), [session-rules.md](docs/agents/session-rules.md) |
+| `repo-review` | [session-rules.md](docs/agents/session-rules.md), [pull-requests.md](docs/agents/pull-requests.md), `.agents/skills/repo-review/SKILL.md` |
 | Merging or requesting merge | [merge-procedure.md](docs/agents/merge-procedure.md) |
 | `stacked` | [factory-stacked.md](docs/agents/factory-stacked.md) |
 | `scenarios/`, `results/`, `verdict`, mutation | [factory-scenarios.md](docs/agents/factory-scenarios.md) |
@@ -40,6 +40,9 @@ Public portfolio repo testing Microsoft's Kafka guidance on Azure Event Hubs (Co
 1. Never run `terraform apply` or `terraform destroy` against `infra/persistent`. Only Hari applies it.
 2. Agent sessions never apply or destroy `infra/ephemeral`; only this repository's workflows, or Hari by hand, do.
 3. Agent sessions never hold Azure credentials; Azure is reached only through the scenario workflow's OIDC identity.
+
+<!-- -->
+
 5. At most one ephemeral environment exists at a time.
 6. Each job destroys its ephemeral layer on exit (pass or fail); AKS stops once when the whole dispatch ends (pass or fail). When no dispatch is active, the sweeper destroys leftovers on its first sweep and stops AKS 60 minutes after the last dispatch ended, reading completion from the GitHub Actions runs and jobs APIs (bounded lookup defined by the lifecycle implementation). Basis: [history.md](docs/agents/history.md#hard-safety-rules-and-identity-basis).
 7. Never commit secrets, keys, connection strings, tenant IDs, or subscription IDs.
@@ -108,7 +111,7 @@ Five repo-owned skills are excluded from `skills-lock.json` and change only via 
 
 ## Before opening a pull request
 
-Read [pull-requests.md](docs/agents/pull-requests.md) in full before PR work or cold review. Non-PR sessions (planning, plan-check, control) read rules 11-13; planning and plan-check also read rules 1, 2, and 4. It holds rules 1-13 and verification-gate order, and counts as part of this file.
+All roles read [session-rules.md](docs/agents/session-rules.md). PR work and cold review also read [pull-requests.md](docs/agents/pull-requests.md) in full. Both count as part of AGENTS.md.
 
 ## Code Review Rules
 

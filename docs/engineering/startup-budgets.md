@@ -51,7 +51,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
+            "path": "docs/agents/session-rules.md",
             "loading": "verified",
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           },
@@ -61,7 +61,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "SKILL.md content enters the conversation when invoked (code.claude.com/docs/en/skills, read 2026-12-10)"
           }
         ],
-        "budget": 113580
+        "budget": 95556
       },
       "codex": {
         "reads": [
@@ -81,9 +81,9 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
+            "path": "docs/agents/session-rules.md",
             "loading": "assumption",
-            "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
           {
             "path": ".agents/skills/plan-pr/SKILL.md",
@@ -91,7 +91,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 105128
+        "budget": 86800
       },
       "antigravity": {
         "reads": [
@@ -116,9 +116,9 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
-            "loading": "verified",
-            "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
+            "path": "docs/agents/session-rules.md",
+            "loading": "assumption",
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
           {
             "path": ".agents/skills/plan-pr/SKILL.md",
@@ -126,7 +126,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 110694
+        "budget": 92429
       }
     },
     "plan-check": {
@@ -153,7 +153,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
+            "path": "docs/agents/session-rules.md",
             "loading": "verified",
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           },
@@ -163,7 +163,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           }
         ],
-        "budget": 103338
+        "budget": 85010
       },
       "codex": {
         "reads": [
@@ -188,9 +188,9 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
+            "path": "docs/agents/session-rules.md",
             "loading": "assumption",
-            "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
           {
             "path": ".agents/skills/plan-check/SKILL.md",
@@ -198,7 +198,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 103490
+        "budget": 85162
       },
       "antigravity": {
         "reads": [
@@ -218,9 +218,9 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
-            "loading": "verified",
-            "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
+            "path": "docs/agents/session-rules.md",
+            "loading": "assumption",
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
           {
             "path": ".agents/skills/plan-check/SKILL.md",
@@ -228,7 +228,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 102291
+        "budget": 83963
       }
     },
     "implementation": {
@@ -255,6 +255,11 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           },
           {
+            "path": "docs/agents/session-rules.md",
+            "loading": "verified",
+            "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
+          },
+          {
             "path": "docs/agents/pull-requests.md",
             "loading": "verified",
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
@@ -265,7 +270,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "SKILL.md content enters the conversation when invoked (code.claude.com/docs/en/skills, read 2026-12-10)"
           }
         ],
-        "budget": 104447
+        "budget": 105086
       },
       "codex": {
         "reads": [
@@ -285,6 +290,11 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
+            "path": "docs/agents/session-rules.md",
+            "loading": "assumption",
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
+          },
+          {
             "path": "docs/agents/pull-requests.md",
             "loading": "assumption",
             "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
@@ -295,7 +305,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 95995
+        "budget": 96330
       },
       "antigravity": {
         "reads": [
@@ -320,6 +330,11 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
+            "path": "docs/agents/session-rules.md",
+            "loading": "assumption",
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
+          },
+          {
             "path": "docs/agents/pull-requests.md",
             "loading": "verified",
             "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
@@ -330,7 +345,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 101561
+        "budget": 101959
       }
     },
     "cold-review": {
@@ -347,6 +362,11 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Subagent definition counted whole (#826 decision 7580792334 point 4)"
           },
           {
+            "path": "docs/agents/session-rules.md",
+            "loading": "verified",
+            "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
+          },
+          {
             "path": "docs/agents/pull-requests.md",
             "loading": "verified",
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
@@ -357,12 +377,17 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           }
         ],
-        "budget": 50360
+        "budget": 50791
       },
       "codex": {
         "reads": [
           {
             "path": "AGENTS.md",
+            "loading": "assumption",
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
+          },
+          {
+            "path": "docs/agents/session-rules.md",
             "loading": "assumption",
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
@@ -377,7 +402,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 49554
+        "budget": 49985
       },
       "antigravity": {
         "reads": [
@@ -385,6 +410,11 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "path": "AGENTS.md",
             "loading": "verified",
             "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
+          },
+          {
+            "path": "docs/agents/session-rules.md",
+            "loading": "assumption",
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
           {
             "path": "docs/agents/pull-requests.md",
@@ -397,7 +427,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 49554
+        "budget": 49985
       }
     },
     "control-session": {
@@ -424,7 +454,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
+            "path": "docs/agents/session-rules.md",
             "loading": "verified",
             "basis": "Whole file: verified for Claude Code's Read tool for files under 2,000 lines (#826 decision 7580792334 point 2) and 25,000 tokens (code.claude.com/docs/en/tools-reference, read 2026-12-10)"
           },
@@ -434,7 +464,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "SKILL.md content enters the conversation when invoked (code.claude.com/docs/en/skills, read 2026-12-10)"
           }
         ],
-        "budget": 105913
+        "budget": 87933
       },
       "codex": {
         "reads": [
@@ -454,9 +484,9 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
+            "path": "docs/agents/session-rules.md",
             "loading": "assumption",
-            "basis": "Partial read reported by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
           {
             "path": ".agents/skills/control-session/SKILL.md",
@@ -464,7 +494,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Codex loads the full SKILL.md when the skill is used (learn.chatgpt.com/docs/build-skills, read 2026-12-10, from a page summary); assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 97461
+        "budget": 79177
       },
       "antigravity": {
         "reads": [
@@ -489,9 +519,9 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
           },
           {
-            "path": "docs/agents/pull-requests.md",
-            "loading": "verified",
-            "basis": "Verified by the #826 decision 7580792334 point 8 probe on 2026-12-10 (pull request record)"
+            "path": "docs/agents/session-rules.md",
+            "loading": "assumption",
+            "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           },
           {
             "path": ".agents/skills/control-session/SKILL.md",
@@ -499,7 +529,7 @@ How the check works, and what `loading` and `basis` mean: [Documentation checks,
             "basis": "Whole file: assumption until the #826 decision 7580792334 point 8 probe"
           }
         ],
-        "budget": 103027
+        "budget": 84806
       }
     }
   }
