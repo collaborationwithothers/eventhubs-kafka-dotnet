@@ -343,19 +343,19 @@ test('ADR files under docs/adr resolve through the blueprint index and define no
   assert.doesNotMatch(result.output, /Duplicate definition|missing-file|missing-heading/);
 });
 
-test('AGENTS.md size check stays quiet at 20480 bytes and warns at 20481 bytes', t => {
+test('AGENTS.md size check stays quiet at 14085 bytes and warns at 14086 bytes', t => {
   const prefix = '# AGENTS.md\n\n';
-  const atLimit = prefix + 'a'.repeat(20480 - Buffer.byteLength(prefix, 'utf8'));
+  const atLimit = prefix + 'a'.repeat(14085 - Buffer.byteLength(prefix, 'utf8'));
   const overLimit = atLimit + 'b';
-  assert.equal(Buffer.byteLength(atLimit, 'utf8'), 20480);
-  assert.equal(Buffer.byteLength(overLimit, 'utf8'), 20481);
+  assert.equal(Buffer.byteLength(atLimit, 'utf8'), 14085);
+  assert.equal(Buffer.byteLength(overLimit, 'utf8'), 14086);
 
   const ok = fixture(t, {'AGENTS.md': atLimit}).run();
   assert.equal(ok.status, 0, ok.output);
-  assert.doesNotMatch(ok.output, /agents-size|exceeding the 20480-byte limit/);
+  assert.doesNotMatch(ok.output, /agents-size|exceeding the 14085-byte limit/);
 
   const warn = fixture(t, {'AGENTS.md': overLimit}).run();
   assert.equal(warn.status, 0, warn.output);
-  assert.match(warn.output, /AGENTS\.md is 20481 bytes, exceeding the 20480-byte limit/);
+  assert.match(warn.output, /AGENTS\.md is 14086 bytes, exceeding the 14085-byte limit/);
   assert.match(warn.output, /Documentation scan completed/);
 });
