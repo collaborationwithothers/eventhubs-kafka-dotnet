@@ -281,7 +281,7 @@
     "tests/Parchwell.Verifier.Tests/Consumer/K02ArtifactCodecTests.cs": "935fae5b2116cf719c7bc2b4c30ffeb9e56de9899a9756a73851ea8d2ef20ad6",
     "tests/Parchwell.Verifier.Tests/Consumer/K02JudgementTests.cs": "4668caa5f42824ee0447c4ef05efec971936b59a02a91ac16867d57a3e47cbd6",
     "tests/Parchwell.Verifier.Tests/Consumer/K03ArtifactCodecTests.cs": "6de03319e4a0d21a96aa3f6df2a40216c26c4f2ea5bdc7506d4783a0d31e0c8b",
-    "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": "8ce61c9d75355f8c395e712a39309364a70a0cd189d56fda72cd7491ff23428b",
+    "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883",
     "tests/Parchwell.Verifier.Tests/Consumer/MalformedRecordPublicationTests.cs": "302b81bdaa39f91a681353d37e823e529fde3073d9c559ad3f4a39fc304a7a77",
     "tests/Parchwell.Verifier.Tests/Consumer/OffsetAuthenticationTests.cs": "a2e7e35192bfe38a580530f2871108b1f8881940c0cc5f0c54de956aa760a3d2",
     "tests/Parchwell.Verifier.Tests/Consumer/OffsetReaderTests.cs": "c0fa74c0345d036f3f2be9bec030929f0aa729a6204d21e43944372d9c147fba",
@@ -2768,7 +2768,14 @@
   "timing_inputs": {
     "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4": {
       "assessments": {
-        "shared_inputs": {},
+        "shared_inputs": {
+          "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883"
+          }
+        },
         "target_sources": {}
       },
       "shared_inputs": {
@@ -3383,9 +3390,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": {
             "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "8ce61c9d75355f8c395e712a39309364a70a0cd189d56fda72cd7491ff23428b"
+            "current_sha256": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
@@ -4097,9 +4105,10 @@
           },
           "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": {
             "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "8ce61c9d75355f8c395e712a39309364a70a0cd189d56fda72cd7491ff23428b"
+            "current_sha256": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
