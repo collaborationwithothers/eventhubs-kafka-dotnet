@@ -376,6 +376,13 @@ class RehearsalTests(unittest.TestCase):
         code, report, stderr = self.rehearse(k02)
         self.assertEqual((0, 'pass', []), (code, report['result'], calls), stderr)
 
+    def test_phases_of_k03_stay_the_smoke_phase_until_the_rehearsal_pull_request(self):
+        """Plan k03-run 3C.7 and test W7: SCENARIOS["K03"] has two phases, and a K03 rehearsal still rehearses the smoke as phase C0 only."""
+        runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03'])
+        self.assertEqual(['C0'], runner.phases('K03'))
+        self.assertEqual(['C0', 'C1'], runner.phases('K02'))
+
     def test_h1_k02_with_an_invalid_verdict_is_not_counted(self):
         invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}
         code, report, _ = self.rehearse(self.k02_runner(verdict_c1=invalid, subject_c1='fail'))

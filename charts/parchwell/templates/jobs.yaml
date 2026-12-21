@@ -202,6 +202,12 @@ spec:
             - name: Verifier__ConsumerOverlapStartedUtc
               value: {{ $r.consumer_overlap_started_utc | quote }}
             {{- end }}
+            {{- if and $consumer (eq $mode "verify") (eq $.Values.scenario_id "K03") }}
+            - name: Verifier__ConsumerSubjectOomKilled
+              value: {{ $r.consumer_subject_oom_killed | quote }}
+            - name: Verifier__ConsumerWitnessOomKilled
+              value: {{ $r.consumer_witness_oom_killed | quote }}
+            {{- end }}
             - name: Verifier__VerifierClientId
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             {{- if ne $mode "judge" }}

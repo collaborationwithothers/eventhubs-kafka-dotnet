@@ -1807,6 +1807,66 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
         runtime = phase.Phase().values('verify', 1)['runtime']
         self.assertEqual([], [key for key in runtime if key.startswith('consumer_overlap') or key.startswith('consumer_subject')])
 
+    def write_pods(self, role, document):
+        job = phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), role, 1)
+        directory = self.artifacts / job
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'pods.json').write_text(document if isinstance(document, str) else json.dumps(document))
+
+    @staticmethod
+    def container_status(name, reason, exit_code=137):
+        return {'status': {'containerStatuses': [{'name': name, 'state': {'terminated': {'reason': reason, 'exitCode': exit_code}}}]}}
+
+    # Plan k03-run 3C.4 and test W4: the K03 verify Job carries the two OOM values from the members' pods.json, and no other mode does
+    def test_k03_verify_values_carry_the_two_oom_values(self):
+        for configuration in ('C0', 'C1'):
+            self.prepare_consumer_values('K03', configuration)
+            killed = {'items': [self.container_status('enrichment-consumer', 'OOMKilled')]}
+            completed = {'items': [self.container_status('enrichment-consumer', 'Completed', 0)]}
+            for subject, witness, expected in ((killed, completed, ('true', 'false')), (completed, killed, ('false', 'true')),
+                                               (completed, completed, ('false', 'false')), (killed, killed, ('true', 'true'))):
+                with self.subTest(configuration=configuration, expected=expected):
+                    self.write_pods('consumer-subject', subject)
+                    self.write_pods('consumer-witness', witness)
+                    runtime = phase.Phase().values('verify', 1)['runtime']
+                    self.assertEqual({'consumer_subject_oom_killed': expected[0], 'consumer_witness_oom_killed': expected[1]},
+                                     {key: value for key, value in runtime.items() if 'oom_killed' in key})
+            for mode in ('start-line', 'loadgen', 'consumer-subject', 'consumer-witness'):
+                self.assertEqual([], [key for key in phase.Phase().values(mode, 1)['runtime'] if 'oom_killed' in key])
+
+    def test_k03_oom_values_read_the_killed_container_only(self):
+        self.prepare_consumer_values('K03', 'C1')
+        two = {'items': [{'status': {'phase': 'Failed'}}, self.container_status('enrichment-consumer', 'OOMKilled')]}
+        cases = (('other container', {'items': [self.container_status('other', 'OOMKilled')]}, 'false'),
+                 ('reason Error', {'items': [self.container_status('enrichment-consumer', 'Error', 1)]}, 'false'),
+                 ('running', {'items': [{'status': {'containerStatuses': [{'name': 'enrichment-consumer', 'state': {'running': {}}}]}}]}, 'false'),
+                 ('a pod without statuses before the killed one', two, 'true'),
+                 ('items not a list', {'items': 'x'}, 'false'), ('no items', {}, 'false'), ('not json', 'not json', 'false'),
+                 ('duplicate key', '{"items": [], "items": []}', 'false'), ('nesting too deep', '[' * 200000 + ']' * 200000, 'false'), ('non-finite number', '{"items": [], "x": NaN}', 'false'))
+        for label, document, expected in cases:
+            with self.subTest(label):
+                self.write_pods('consumer-subject', document)
+                self.write_pods('consumer-witness', {'items': []})
+                runtime = phase.Phase().values('verify', 1)['runtime']
+                self.assertEqual((expected, 'false'), (runtime['consumer_subject_oom_killed'], runtime['consumer_witness_oom_killed']))
+        directory = self.artifacts / phase.Phase().mode_job(json.loads((self.private / 'phase.json').read_text()), 'consumer-subject', 1)
+        (directory / 'pods.json').unlink()
+        runtime = phase.Phase().values('verify', 1)['runtime']
+        self.assertEqual(('false', 'false'), (runtime['consumer_subject_oom_killed'], runtime['consumer_witness_oom_killed']))
+
+    def test_other_verify_values_carry_no_oom_values(self):
+        for selected in ('K02', 'C01', 'C07'):
+            with self.subTest(selected):
+                self.prepare_consumer_values(selected)
+                if selected == 'C07':
+                    self.write_pod_stop({'pod_uid': '00000000-0000-0000-0000-000000000007',
+                                         'terminated': {'exit_code': 1, 'finished_at': '2026-11-28T10:00:02Z'}})
+                    self.write_overlap_start({'confirmed': True, 'apply_started_at': '2026-11-28T10:02:40.0000000Z',
+                                              'scheduled_at': '2026-11-28T10:02:40.0000000Z'})
+                self.write_pods('consumer-subject', {'items': [self.container_status('enrichment-consumer', 'OOMKilled')]})
+                runtime = phase.Phase().values('verify', 1)['runtime']
+                self.assertEqual([], [key for key in runtime if 'oom_killed' in key])
+
     # Plan c18-verifier V13
     def test_c18_verify_values_carry_the_subject_stop(self):
         self.prepare_consumer_values('C18')

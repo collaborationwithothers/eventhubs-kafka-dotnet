@@ -1,4 +1,4 @@
-"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18, K02) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
+"""Run the five repeats of a consumer scenario (C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03) with a subject and a witness member Job per repeat (and a zombie member Job in phase C0 of C14).
 
 Each repeat starts the two consumer members, polls their records until both hold an assignment, then runs the
 start line, the load generator, the member waits and the verifier. The workflow alone creates, waits for and
@@ -59,6 +59,9 @@ PARTITIONS = 32  # infra/ephemeral/eventhubs.tf, document-events partition_count
 # The subject CPU limit in millicores that a (scenario, phase) renders with, where the chart default does not apply. K02 C1 is the
 # `subject_cpu_limit_millicores` of scenarios/K02/scenario.yaml consumer_processing.configurations.C1 (plan k02-run 3A.1); a test compares the two.
 SUBJECT_CPU_LIMITS = {("K02", "C1"): 200}
+# The subject memory limit in MiB that a (scenario, phase) renders with, where the chart default does not apply. K03 C1 is the
+# `subject_memory_limit_mib` of scenarios/K03/scenario.yaml consumer_processing.configurations.C1 (plan k03-run 3B.0, 3C.3); a test compares the two.
+SUBJECT_MEMORY_LIMITS = {("K03", "C1"): 192}
 RECORD_BLOB_MAXIMUM = 65536 * 40000  # the worker's row cap times rows per blob (ConsumerRecordLimits.cs)
 LIST_LIMIT = 1000
 WAIT_MARGIN_SECONDS = 90
@@ -128,8 +131,8 @@ PAUSE_EXEC_SECONDS = 60  # the command bound of one exec
 PAUSE_CONT_RETRIES = 2  # a failed CONT is retried at most this many times, PAUSE_CONT_RETRY_SECONDS apart
 PAUSE_CONT_RETRY_SECONDS = 5
 PAUSE_FAILED = "consumer_pause_failed"
-EVICTION_SCENARIOS = ("K02",)
-POD_EVICTED = "consumer_pod_evicted"  # a K02 member's pod was evicted from its node: the repeat is invalid and is not verified (plan k02-run 3C.3)
+EVICTION_SCENARIOS = ("K02", "K03")
+POD_EVICTED = "consumer_pod_evicted"  # a K02 or K03 member's pod was evicted from its node: the repeat is invalid and is not verified (plan k02-run 3C.3)
 PAUSE_DIALECT = "c04_pause"
 PAUSE_PROGRAM = "Parchwell.Enrichment"
 # Run inside the subject's container by `bash -c`. A process matches when its program (first `cmdline` field) has the basename of the worker, or
@@ -268,6 +271,10 @@ C07_PHASE_SECONDS = 11800
 # C14, both phases (plan c14-run Q3, decision 7580778876 point 7), policy values, not measurements: the values C07 has, as a decided choice of its own.
 C14_REPEAT_RESERVE_SECONDS = 6600
 C14_PHASE_SECONDS = 11800
+# K03, both phases (plan k03-run Q4 (A)), policy values of plan k03-run Q4, not measurements: the default reserve, and a phase budget that starts a repeat
+# while at most 2400 s of the phase have passed.
+K03_REPEAT_RESERVE_SECONDS = 5100
+K03_PHASE_SECONDS = K03_REPEAT_RESERVE_SECONDS + 4 * 600
 
 
 def budget(scenario, phase="C0"):
@@ -280,6 +287,8 @@ def budget(scenario, phase="C0"):
         return C07_PHASE_SECONDS, C07_REPEAT_RESERVE_SECONDS
     if scenario in INSTANCE_SCENARIOS and phase == INSTANCE_PHASE:
         return C04_PHASE_SECONDS, C04_REPEAT_RESERVE_SECONDS
+    if scenario == "K03":
+        return K03_PHASE_SECONDS, K03_REPEAT_RESERVE_SECONDS
     return CONSUMER_PHASE_SECONDS, CONSUMER_REPEAT_RESERVE_SECONDS
 
 
@@ -1368,8 +1377,15 @@ class ConsumerRepeats:
     def start_member(self, role, mode, repeat, applied_at):
         record = self.blank(mode, repeat, self.job(mode, repeat))
         member = {"role": role, "mode": mode, "record": record, "index": self.append(record)}
-        limit = SUBJECT_CPU_LIMITS.get((self.scenario(), self.p.read("phase.json")["phase"])) if mode == "consumer-subject" else None
-        deadline = self.p.render(mode, repeat) if limit is None else self.p.render(mode, repeat, subject_cpu_limit_millicores=limit)
+        key = (self.scenario(), self.p.read("phase.json")["phase"])
+        limit = SUBJECT_CPU_LIMITS.get(key) if mode == "consumer-subject" else None
+        memory = SUBJECT_MEMORY_LIMITS.get(key) if mode == "consumer-subject" else None
+        if limit is not None:
+            deadline = self.p.render(mode, repeat, subject_cpu_limit_millicores=limit)
+        elif memory is not None:
+            deadline = self.p.render(mode, repeat, subject_memory_limit_mib=memory)
+        else:
+            deadline = self.p.render(mode, repeat)
         record["render"] = self.p.render_code
         record["deadline"] = deadline
         if deadline is None:
@@ -1605,7 +1621,7 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02"):
+    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02", "K03"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
     for phase_name in ("C0", "C1"):
         print(f"C14 {phase_name} worst_case_seconds={worst_case_seconds('C14', phase=phase_name)}")

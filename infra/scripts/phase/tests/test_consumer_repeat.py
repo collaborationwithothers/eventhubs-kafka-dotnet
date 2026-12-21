@@ -2820,5 +2820,59 @@ class K02WorkflowConstantsTests(unittest.TestCase):
         self.assertLessEqual(consumer_repeat.worst_case_seconds('K02'), consumer_repeat.CONSUMER_REPEAT_RESERVE_SECONDS)
 
 
+class K03Tests(K02Tests):
+    """Plan k03-run 3C.3 and 6.3 W2, W3: the subject memory limit at render, and the eviction rule that K03 shares with K02."""
+    SCENARIO = 'K03'
+    PHASE = 'C1'
+
+    def test_c1_subject_renders_with_the_limit_and_nothing_else_does(self):
+        self.assertEqual(0, self.run_repeats())
+        subject = [kw for mode, repeat, kw in self.renders if mode == 'consumer-subject']
+        others = [kw for mode, repeat, kw in self.renders if mode != 'consumer-subject']
+        self.assertEqual([{'subject_memory_limit_mib': 192}] * 5, subject)
+        self.assertEqual([{}] * len(others), others)
+        self.assertTrue(others)
+
+    def test_c0_subject_and_other_scenarios_render_without_the_keyword(self):
+        for scenario, phase_name in (('K03', 'C0'), ('K02', 'C0'), ('C01', 'C1')):
+            with self.subTest(scenario=scenario, phase=phase_name):
+                state = json.loads((self.private / 'phase.json').read_text())
+                state['scenario'], state['phase'] = scenario, phase_name
+                (self.private / 'phase.json').write_text(json.dumps(state))
+                self.renders.clear()
+                self.assertEqual(0, self.run_repeats())
+                self.assertTrue(all(kw == {} for _, _, kw in self.renders))
+
+    def test_k02_c1_still_renders_the_cpu_limit(self):
+        state = json.loads((self.private / 'phase.json').read_text())
+        state['scenario'], state['phase'] = 'K02', 'C1'
+        (self.private / 'phase.json').write_text(json.dumps(state))
+        self.assertEqual(0, self.run_repeats())
+        self.assertEqual([{'subject_cpu_limit_millicores': 200}] * 5, [kw for mode, _, kw in self.renders if mode == 'consumer-subject'])
+
+    def test_the_limit_constant_equals_the_scenario_file(self):
+        text = (REPO / 'scenarios/K03/scenario.yaml').read_text()
+        values = dict(re.findall(r'^\s*(C[01]):\s*\n(?:.*\n)*?\s*subject_memory_limit_mib:\s*(\d+)', text, re.M))
+        self.assertEqual({'C0': '4096', 'C1': str(consumer_repeat.SUBJECT_MEMORY_LIMITS[('K03', 'C1')])}, values)
+        self.assertEqual({('K03', 'C1'): 192}, consumer_repeat.SUBJECT_MEMORY_LIMITS)
+
+    def test_the_keyword_is_refused_outside_k03_subjects(self):
+        self.assertEqual(('K02', 'K03'), consumer_repeat.EVICTION_SCENARIOS)
+        self.assertEqual({'K03'}, {scenario for scenario, _ in consumer_repeat.SUBJECT_MEMORY_LIMITS})
+        self.assertFalse({scenario for scenario, _ in consumer_repeat.SUBJECT_MEMORY_LIMITS} & {scenario for scenario, _ in consumer_repeat.SUBJECT_CPU_LIMITS})
+
+
+class K03WorkflowConstantsTests(unittest.TestCase):
+    """Plan k03-run 6.3 W5: the phases and the budget."""
+    def test_scenarios_phases_and_budget(self):
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03'])
+        self.assertEqual(consumer_repeat.worst_case_seconds('C01'), consumer_repeat.worst_case_seconds('K03'))
+        self.assertEqual(5042, consumer_repeat.worst_case_seconds('K03'))
+        self.assertEqual((7500, 5100), consumer_repeat.budget('K03'))
+        self.assertEqual((7500, 5100), consumer_repeat.budget('K03', 'C1'))
+        self.assertEqual((7200, 5100), consumer_repeat.budget('K02'))
+        self.assertLessEqual(consumer_repeat.worst_case_seconds('K03'), consumer_repeat.CONSUMER_REPEAT_RESERVE_SECONDS)
+
+
 if __name__ == '__main__':
     unittest.main()

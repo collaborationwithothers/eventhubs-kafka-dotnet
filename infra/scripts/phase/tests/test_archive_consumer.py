@@ -1119,6 +1119,116 @@ class K02ArchiveTests(unittest.TestCase):
                 self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
 
 
+class K03ArchiveTests(unittest.TestCase):
+    """Plan k03-run 3C.5, 3C.6 and test W6: K03 is admitted with its five registration keys and its resource rows, and an OOM-killed subject's missing
+    native-monitoring index is the expected absence `subject_oom_killed`."""
+    KEYS = {'cgroup_v2': True, 'cpu_max': '150000 100000', 'memory_max': '201326592', 'server_gc': False,
+            'gc_total_available_memory_bytes': 150994944}
+    kill = SelfKillArchiveTests.kill
+    index_name = SelfKillArchiveTests.index_name
+    index_of = SelfKillArchiveTests.index_of
+    gap_set = SelfKillArchiveTests.gap_set
+
+    def phase(self, selected='C1'):
+        fixture = Phase('K03', selected)
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def put_pods(self, fixture, repeat, mode, document):
+        folder = fixture.h.artifacts / fixture.job(repeat, mode)
+        (folder / 'pods.json').write_bytes(encoded(document))
+
+    def oom_pods(self, fixture, repeat, mode, name='enrichment-consumer', reason='OOMKilled'):
+        folder = fixture.h.artifacts / fixture.job(repeat, mode)
+        document = json.loads((folder / 'pods.json').read_bytes())
+        document['items'][0]['status']['containerStatuses'] = [
+            {'name': name, 'state': {'terminated': {'reason': reason, 'exitCode': 137}}}]
+        self.put_pods(fixture, repeat, mode, document)
+
+    def test_constants(self):
+        self.assertIn('K03', archive.CONSUMER_SCENARIOS)
+        for name in ('STOP_SCENARIOS', 'OVERLAP_SCENARIOS'):
+            self.assertNotIn('K03', getattr(archive, name))
+        self.assertNotIn('subject_oom_killed', archive.GAP_CODES)
+
+    def test_a_k03_phase_with_memory_rows_and_the_five_keys_has_no_gap(self):
+        for selected in ('C0', 'C1'):
+            with self.subTest(phase=selected):
+                fixture = self.phase(selected)
+                for repeat in range(1, 6):
+                    for mode in MEMBERS:
+                        pod = fixture.pods[(repeat, mode)]
+                        fixture.h.cli.put('consumer-record', fixture.root(repeat, mode) + 'registration.json',
+                                          {'schema_version': 1, 'kind': 'consumer_registration', **fixture.identity(repeat, mode), 'pod_name': pod,
+                                           'node_name': 'node', 'group_id': 'group', **self.KEYS, 'effective_settings': {},
+                                           'registered_utc': '2026-11-17T00:00:00Z'})
+                        row = {'schema_version': 1, 'kind': 'resource', 'instance_id': pod, 'row_sequence': 1, 'memory_current': 1, 'memory_peak': 2,
+                               'memory_events_max': 0, 'memory_events_oom': 0, 'memory_events_oom_kill': 0, 'gc_total_memory_bytes': 1,
+                               'gc_heap_size_bytes': 1, 'gc_committed_bytes': 1, 'event_utc': '2026-11-17T00:00:00Z'}
+                        fixture.h.cli.put('consumer-record', fixture.blob_name(repeat, mode, 0), json.dumps(row).encode() + b'\n')
+                code, manifest, _ = fixture.run_archive()
+                self.assertEqual(([], 0), (manifest['gaps'], code))
+                self.assertEqual(('K03', 'k03-42-1'), (manifest['run']['scenario_id'], manifest['run']['run_id']))
+                self.assertEqual({'loadgen', 'verifier', 'probe', 'enrichment'}, set(manifest['run']['images']))
+
+    def assert_oom_absence(self, fixture, manifest, repeat):
+        name = self.index_name(fixture, repeat, 'consumer-subject')
+        index = self.index_of(manifest, name)
+        self.assertEqual((False, 'missing', 'subject_oom_killed', None, None, None),
+                         (index['required'], index['state'], index['gap_code'], index['bytes'], index['sha256'], index['destination_etag']))
+        self.assertEqual({'kind': 'native_monitoring_index', 'source': {'container': 'native-monitoring', 'name': name, 'etag': None}},
+                         {key: index[key] for key in ('kind', 'source')})
+
+    def test_an_oom_killed_subject_has_the_expected_absence_and_no_gap(self):
+        fixture = self.phase()
+        for repeat in range(1, 6):
+            self.kill(fixture, repeat, PROCESSED)
+            self.oom_pods(fixture, repeat, 'consumer-subject')
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual((0, []), (code, manifest['gaps']))
+        for repeat in range(1, 6):
+            self.assert_oom_absence(fixture, manifest, repeat)
+
+    def test_each_unmet_condition_keeps_the_gap(self):
+        cases = {
+            'reason Error': lambda f: self.oom_pods(f, 1, 'consumer-subject', reason='Error'),
+            'another container': lambda f: self.oom_pods(f, 1, 'consumer-subject', name='other'),
+            'no pods file': lambda f: (f.h.artifacts / f.job(1, 'consumer-subject') / 'pods.json').unlink(),
+            'malformed pods file': lambda f: (f.h.artifacts / f.job(1, 'consumer-subject') / 'pods.json').write_bytes(b'{"items": "x"}'),
+            'a completion receipt': lambda f: f.member(1, 'consumer-subject', blobs=1, completion=True),
+        }
+        for label, change in cases.items():
+            with self.subTest(label):
+                fixture = self.phase()
+                self.kill(fixture, 1, PROCESSED)
+                self.oom_pods(fixture, 1, 'consumer-subject')
+                change(fixture)
+                if label == 'a completion receipt':
+                    fixture.h.cli.blobs.pop(('source123', 'native-monitoring', self.index_name(fixture, 1, 'consumer-subject')), None)
+                code, manifest, _ = fixture.run_archive()
+                name = self.index_name(fixture, 1, 'consumer-subject')
+                self.assertEqual(1, code)
+                self.assertEqual([], [o for o in manifest['objects'] if o['gap_code'] == 'subject_oom_killed'])
+                if label in ('reason Error', 'another container', 'a completion receipt'):
+                    self.assertEqual({'source_missing'}, {g[0] for g in self.gap_set(manifest) if g[2] == name})
+
+    def test_an_oom_status_on_the_witness_or_another_scenario_keeps_the_gap(self):
+        fixture = self.phase()
+        self.oom_pods(fixture, 1, 'consumer-witness')
+        fixture.h.cli.blobs.pop(('source123', 'native-monitoring', self.index_name(fixture, 1, 'consumer-witness')), None)
+        code, manifest, _ = fixture.run_archive()
+        self.assertEqual(1, code)
+        self.assertIn(('source_missing', 'source properties', self.index_name(fixture, 1, 'consumer-witness'), None), self.gap_set(manifest))
+        other = Phase('C02', 'C1')
+        self.addCleanup(other.close)
+        self.kill(other, 1, PROCESSED)
+        self.oom_pods(other, 1, 'consumer-subject')
+        code, manifest, _ = other.run_archive()
+        name = self.index_name(other, 1, 'consumer-subject')
+        self.assertIn(('source_missing', 'source properties', name, None), self.gap_set(manifest))
+        self.assertNotEqual('subject_oom_killed', self.index_of(manifest, name)['gap_code'])
+
+
 class C14ArchiveTests(unittest.TestCase):
     """Plan c14-run 3C.4 and test T3-8: C14 is admitted with its zombie member in phase C0 and the no-stop overlap in phase C1."""
     names = StopArchiveTests.names

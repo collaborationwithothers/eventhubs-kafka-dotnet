@@ -309,7 +309,7 @@ class Transfer:
             source.unlink(missing_ok=True)
             back.unlink(missing_ok=True)
 
-CONSUMER_SCENARIOS = ('C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02')
+CONSUMER_SCENARIOS = ('C01', 'C02', 'C03', 'C04', 'C06', 'C07', 'C10', 'C14', 'C18', 'K02', 'K03')
 # C18 and C06 stop their subject by deleting its pod. C06 then replaces it by a successor Job with the same name (plan c06-run 3B.6): the successor
 # has its own `consumer-successor` record, whose Job is the subject Job, and its evidence is collected into "<subject job>.successor".
 STOP_SCENARIOS = ('C02', 'C06', 'C07', 'C18')
@@ -723,8 +723,8 @@ def validate_manifest(value):
         elif obj['state'] == 'not_started':
             if obj['required'] or any(obj[key] is not None for key in ('bytes', 'sha256', 'destination_etag', 'gap_code')):
                 raise InvalidArchiveConfig()
-        elif obj['gap_code'] == 'configured_self_kill':
-            # The expected absence of a self-killed C10 or C01 subject's native-monitoring index (issue 510 plan, section 16.2).
+        elif obj['gap_code'] in ('configured_self_kill', 'subject_oom_killed'):
+            # The expected absence of a self-killed C10 or C01 subject's native-monitoring index (issue 510 plan, section 16.2), and of an OOM-killed K03 subject's (plan k03-run 3C.6).
             if (obj['kind'] != 'native_monitoring_index' or obj['source']['container'] != 'native-monitoring' or obj['required']
                     or obj['state'] != 'missing' or obj['source']['etag'] is not None
                     or any(obj[key] is not None for key in ('bytes', 'sha256', 'destination_etag'))):
@@ -1403,13 +1403,47 @@ class Collector:
         except InvalidArchiveConfig: return False
         return isinstance(row, dict) and row.get('kind') == 'kill_intent'
 
-    def expect_self_kill_absence(self, obj):
-        """Turn a missing native-monitoring index of a self-killed subject from a gap into an expected absence."""
+    def subject_oom_killed(self, phase, unit, artifacts):
+        """True when a K03 subject ended by an OOM kill that left no completion (plan k03-run 3C.6).
+
+        The member's consumer objects hold no completion and at least one record, every record is verified, no gap names an object under the member's
+        root, and the Job's pods.json in `artifacts` shows a container `enrichment-consumer` terminated with the reason `OOMKilled` (3C.4's condition).
+        """
+        if (phase['scenario'] != 'K03' or artifacts is None or unit['mode'] != 'consumer-subject' or unit['state'] != 'started'
+                or not unit['pod_uid'] or not unit['pod_name']):
+            return False
+        root = f"{phase['run_id']}/{phase['phase']}/r{unit['repeat']}/consumer/{unit['pod_name']}/"
+        members = [obj for obj in self.objects if obj['source']['container'] == 'consumer-record' and obj['source']['name'].startswith(root)]
+        records = [obj for obj in members if obj['kind'] == 'consumer_record']
+        if (any(obj['kind'] == 'consumer_completion' for obj in members) or not records
+                or any(obj['state'] != 'verified' for obj in records)
+                or any((gap['object_name'] or '').startswith(root) for gap in self.gaps)):
+            return False
+        try:
+            fd = os.open(Path(artifacts) / unit['job_name'] / 'pods.json', os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, 'rb') as stream:
+                data = stream.read(4 * 1048576 + 1)
+            items = strict_control(data, 4 * 1048576)['items']
+        except (OSError, KeyError, TypeError, ValueError, InvalidArchiveConfig):
+            return False
+        if not isinstance(items, list):
+            return False
+        for item in items:
+            try:
+                if any(status['name'] == 'enrichment-consumer' and status['state']['terminated']['reason'] == 'OOMKilled'
+                       for status in item['status']['containerStatuses']):
+                    return True
+            except (KeyError, TypeError):
+                continue
+        return False
+
+    def expect_self_kill_absence(self, obj, code='configured_self_kill'):
+        """Turn a missing native-monitoring index of a self-killed subject from a gap into an expected absence (`code` names the cause)."""
         name = obj['source']['name']
         recorded = {'code': 'source_missing', 'boundary': 'source properties', 'object_name': name, 'expected_unit': None}
         if recorded not in self.gaps: return False
         self.gaps.remove(recorded)
-        obj.update(required=False, gap_code='configured_self_kill')
+        obj.update(required=False, gap_code=code)
         return True
 
     def runner(self, name, source_path, kind):
@@ -2300,7 +2334,7 @@ NATIVE_MONITORING_MODES = frozenset((
 ))
 
 
-def collect_native_monitoring(collector, phase, status, units):
+def collect_native_monitoring(collector, phase, status, units, artifacts=None):
     """Read native-host indexes from recorded starts; never list storage."""
     spec = importlib.util.spec_from_file_location('parchwell_archive_native', Path(__file__).with_name('archive_native_monitoring.py'))
     native = importlib.util.module_from_spec(spec); spec.loader.exec_module(native)
@@ -2346,6 +2380,8 @@ def collect_native_monitoring(collector, phase, status, units):
                            and item['source']['name'] == prefix + 'index.json'
                            and item['state'] == 'missing' and item['gap_code'] == 'source_missing'), None)
             if absent is not None and collector.configured_self_kill(phase, unit) and collector.expect_self_kill_absence(absent):
+                continue
+            if absent is not None and collector.subject_oom_killed(phase, unit, artifacts) and collector.expect_self_kill_absence(absent, 'subject_oom_killed'):
                 continue
             boundary = f"native index failed: {failed['gap_code']}" if failed else 'native index unavailable'
             collector.gap('monitoring_incomplete', boundary, unit=job)
@@ -2409,7 +2445,7 @@ def manifest_run(phase, identity):
     """Use the frozen phase identifier for batch-wide configuration identity."""
     scenario = phase.get('scenario')
     allowed = {'A01': ('probe', 'C0', 'C3'), 'B04': ('C0', 'C1'), 'B10': ('C0', 'C1'),
-               'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'K02': ('C0', 'C1'),
+               'C01': ('C0', 'C1'), 'C02': ('C0', 'C1'), 'C03': ('C0', 'C1'), 'C04': ('C0', 'C1'), 'C06': ('C0', 'C1'), 'C07': ('C0', 'C1'), 'C10': ('C0', 'C1'), 'C14': ('C0', 'C1'), 'C18': ('C0', 'C1'), 'K02': ('C0', 'C1'), 'K03': ('C0', 'C1'),
                'probe-batch': ('single-action',), 'probe-batch-2': ('single-action',),
                'idle-observation': ('idle-observation',), 'ledger-batch': ('ledger-batch',)}
     if scenario not in allowed or phase.get('phase') not in allowed[scenario] or phase['phase'] != identity['phase']:
@@ -2418,7 +2454,7 @@ def manifest_run(phase, identity):
     if diagnostic and (scenario != 'B10' or phase['phase'] != 'C1' or phase.get('purpose') != 'diagnostic_trial' or phase.get('run_kind') != 'smoke'):
         raise InvalidArchiveConfig()
     prefix = ('b10d' if diagnostic else {'A01': 'a01', 'B04': 'b04', 'B10': 'b10',
-              'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C07': 'c07', 'C10': 'c10', 'C14': 'c14', 'C18': 'c18', 'K02': 'k02', 'probe-batch': 'probe',
+              'C01': 'c01', 'C02': 'c02', 'C03': 'c03', 'C04': 'c04', 'C06': 'c06', 'C07': 'c07', 'C10': 'c10', 'C14': 'c14', 'C18': 'c18', 'K02': 'k02', 'K03': 'k03', 'probe-batch': 'probe',
               'probe-batch-2': 'probe', 'idle-observation': 'idle', 'ledger-batch': 'ledger'}[scenario])
     if identity['run_id'] != f"{prefix}-{identity['github_run_id']}-{identity['github_run_attempt']}":
         raise InvalidArchiveConfig()
@@ -2544,7 +2580,7 @@ def execute(phase_instance, environ, deadline=None):
                                   v2=phase['scenario'] == 'probe-batch-2')
             else:
                 units = collect_ordinary(collector, phase, status, containers, artifacts, phase_instance.mode_job)
-            collect_native_monitoring(collector, phase, status, units)
+            collect_native_monitoring(collector, phase, status, units, artifacts)
             # Cross-check the adapters against the independently derived fixed paths;
             # this never discovers objects by listing or starts a second transfer.
             if phase['scenario'] in ('probe-batch', 'probe-batch-2', 'idle-observation', 'ledger-batch'):

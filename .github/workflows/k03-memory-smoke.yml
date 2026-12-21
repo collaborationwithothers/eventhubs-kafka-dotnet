@@ -160,16 +160,16 @@ jobs:
         id: namespace
         shell: bash
         run: bash infra/scripts/lifecycle/lifecycle.sh reset-namespace
-      - name: Run the four CPU trials
+      - name: Run the four memory trials
         id: smoke_run
         shell: bash
         run: bash infra/scripts/phase/phase.sh run-k03-memory-smoke
-      - name: Collect the CPU smoke evidence
+      - name: Collect the memory smoke evidence
         id: collect
         if: always() && steps.prepare.outcome == 'success'
         shell: bash
         run: bash infra/scripts/phase/phase.sh collect-k03-memory-smoke
-      - name: Upload the CPU smoke evidence
+      - name: Upload the memory smoke evidence
         id: upload_smoke
         if: always() && steps.prepare.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

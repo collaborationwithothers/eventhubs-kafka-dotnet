@@ -36,7 +36,7 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C07": {"C0": "C0", "C1": "C1"},
              "C14": {"C0": "C0", "C1": "C1"},
              "K02": {"C0": "C0", "C1": "C1"},
-             "K03": {"C0": "C0"}}
+             "K03": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
 CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03")
 MODES = ("start-line", "loadgen", "verify")
@@ -697,6 +697,31 @@ class Phase:
             raise Failure(phase["scenario"] + " overlap evidence incomplete: " + path.name)
         return {"consumer_overlap_confirmed": "true" if confirmed else "false", "consumer_overlap_started_utc": started}
 
+    def consumer_oom_endings(self, phase, repeat):
+        """The K03 verify Job's two OOM values, from the members' pods.json (plan k03-run 3C.4).
+
+        Each is "true" when that member's Job pod list holds a container named `enrichment-consumer` whose terminated state has the
+        reason `OOMKilled`, and "false" otherwise, including a missing, unreadable or malformed file. It never raises.
+        """
+        def killed(role):
+            path = self.artifacts / self.mode_job(phase, role, repeat) / "pods.json"
+            try:
+                items = strict_json(path.read_bytes())["items"]
+            except (OSError, KeyError, TypeError, ValueError, RecursionError, Failure):
+                return "false"
+            if not isinstance(items, list):
+                return "false"
+            for item in items:
+                try:
+                    statuses = item["status"]["containerStatuses"]
+                    if any(status["name"] == "enrichment-consumer" and status["state"]["terminated"]["reason"] == "OOMKilled"
+                           for status in statuses):
+                        return "true"
+                except (KeyError, TypeError):
+                    continue
+            return "false"
+        return {"consumer_subject_oom_killed": killed("consumer-subject"), "consumer_witness_oom_killed": killed("consumer-witness")}
+
     def values(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None,
                subject_memory_limit_mib=None):
         if subject_cpu_limit_millicores is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K02"):
@@ -745,6 +770,8 @@ class Phase:
             runtime.update(self.consumer_subject_stop(phase, repeat))
         if consumer and (phase["scenario"] == "C07" or phase["scenario"] == "C14" and phase["phase"] == "C1") and mode == "verify":
             runtime.update(self.consumer_overlap_start(phase, repeat))
+        if consumer and phase["scenario"] == "K03" and mode == "verify":
+            runtime.update(self.consumer_oom_endings(phase, repeat))
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
 

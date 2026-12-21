@@ -26,6 +26,9 @@ OVERLAP_STARTED_UTC = '2026-12-07T10:01:00Z'
 OVERLAP_VALUES = {'consumer_overlap_confirmed': 'true', 'consumer_overlap_started_utc': OVERLAP_STARTED_UTC}
 OVERLAP_ENV = {'Verifier__ConsumerOverlapConfirmed': ('value', 'true'),
                'Verifier__ConsumerOverlapStartedUtc': ('value', OVERLAP_STARTED_UTC)}
+# Runtime values of the K03 verify Job only (plan k03-run 3C.4), from the members' pods.json: whether each member's container ended OOMKilled.
+OOM_VALUES = {'consumer_subject_oom_killed': 'true', 'consumer_witness_oom_killed': 'false'}
+OOM_ENV = {'Verifier__ConsumerSubjectOomKilled': ('value', 'true'), 'Verifier__ConsumerWitnessOomKilled': ('value', 'false')}
 OPTIONS_FILE = 'src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingOptions.cs'
 PROGRAM_FILE = 'src/Parchwell.Enrichment/Program.cs'
 # Names the worker reads, in the order of plan section 3.4 rule 5.
@@ -66,6 +69,8 @@ def case(item, configuration, mode, repeat=1):
         runtime.update(SUBJECT_VALUES)
     if (item == 'C07' or (item, configuration) == ('C14', 'C1')) and mode == 'verify':
         runtime.update(OVERLAP_VALUES)
+    if item == 'K03' and mode == 'verify':
+        runtime.update(OOM_VALUES)
     return values
 
 
@@ -229,6 +234,8 @@ def verify_verifier(document, values):
                 expected.update(SUBJECT_ENV)
             if values['scenario_id'] == 'C07' or (values['scenario_id'], values['configuration_id']) == ('C14', 'C1'):
                 expected.update(OVERLAP_ENV)
+            if values['scenario_id'] == 'K03':
+                expected.update(OOM_ENV)
     assert set(env) == set(expected), set(env) ^ set(expected)
     for name, entry in env.items():
         kind, value = expected[name]
@@ -611,6 +618,45 @@ def k03_checks(directory):
     assert render(directory, 'k03-cpu-negative', values).returncode != 0
 
 
+def k03_oom_checks(directory):
+    """k03-run W4: a K03 verify Job gets the two OOM values as env values, and the schema refuses every other shape."""
+    schema = json.loads((CHART / 'values.schema.json').read_text())
+    runtime_schema = schema['properties']['runtime']['properties']
+    assert runtime_schema['consumer_subject_oom_killed'] == {'enum': ['true', 'false']}
+    assert runtime_schema['consumer_witness_oom_killed'] == {'enum': ['true', 'false']}
+    for configuration in ('C0', 'C1'):
+        for subject, witness in (('true', 'false'), ('false', 'true'), ('false', 'false')):
+            values = case('K03', configuration, 'verify')
+            values['runtime'].update(consumer_subject_oom_killed=subject, consumer_witness_oom_killed=witness)
+            rendered = render(directory, f'k03-oom-{configuration}-{subject}-{witness}', values)
+            assert rendered.returncode == 0, (configuration, rendered.stderr)
+            env = {e['name']: e.get('value') for e in jobs_of(rendered.stdout)[0]['spec']['template']['spec']['containers'][0]['env']}
+            assert env['Verifier__ConsumerSubjectOomKilled'] == subject and env['Verifier__ConsumerWitnessOomKilled'] == witness
+            output = directory / f'k03-oom-{configuration}-{subject}-{witness}.rendered.yaml'
+            output.write_text(rendered.stdout)
+            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            assert checked.returncode == 0, checked.stdout + checked.stderr
+    def mutate(base, change):
+        bad = deepcopy(base)
+        change(bad)
+        return bad
+
+    k03_verify = case('K03', 'C0', 'verify')
+    bad_cases = [mutate(k03_verify, lambda d, key=key: d['runtime'].pop(key)) for key in OOM_VALUES]
+    bad_cases.append(mutate(k03_verify, lambda d: [d['runtime'].pop(key) for key in OOM_VALUES]))
+    bad_cases.append(mutate(k03_verify, lambda d: d['runtime'].update(consumer_subject_oom_killed='maybe')))
+    bad_cases.append(mutate(k03_verify, lambda d: d['runtime'].update(consumer_witness_oom_killed='maybe')))
+    for item, configuration, mode in (('K02', 'C0', 'verify'), ('K03', 'C0', 'consumer-subject'), ('K03', 'C1', 'consumer-witness'),
+                                      ('K03', 'C0', 'start-line'), ('K03', 'C0', 'judge'), ('C07', 'C0', 'verify')):
+        bad_cases.append(mutate(case(item, configuration, mode), lambda d: d['runtime'].update(OOM_VALUES)))
+        for key, value in OOM_VALUES.items():
+            bad_cases.append(mutate(case(item, configuration, mode), lambda d, key=key, value=value: d['runtime'].update({key: value})))
+    for index, values in enumerate(bad_cases):
+        rendered = render(directory, f'k03-oom-negative-{index}', values)
+        assert rendered.returncode != 0, index
+        assert not jobs_of(rendered.stdout), index
+
+
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
@@ -653,6 +699,7 @@ def main():
         c14_overlap_render(directory)
         k02_checks(directory)
         k03_checks(directory)
+        k03_oom_checks(directory)
         for index, values in enumerate(storage_check_cases()):
             rendered = render(directory, f'storage-check-{index}', values)
             assert rendered.returncode == 0, (index, rendered.stderr)

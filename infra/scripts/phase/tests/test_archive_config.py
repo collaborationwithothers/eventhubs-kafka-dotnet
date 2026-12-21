@@ -350,6 +350,7 @@ class RunIdentityTests(unittest.TestCase):
             'C10': ('c10', {'C0': 'C0', 'C1': 'C1'}),
             'C14': ('c14', {'C0': 'C0', 'C1': 'C1'}),
             'K02': ('k02', {'C0': 'C0', 'C1': 'C1'}),
+            'K03': ('k03', {'C0': 'C0', 'C1': 'C1'}),
             'C18': ('c18', {'C0': 'C0', 'C1': 'C1'}),
             'probe-batch': ('probe', {'single-action': None}),
             'probe-batch-2': ('probe', {'single-action': None}),
@@ -380,6 +381,12 @@ class RunIdentityTests(unittest.TestCase):
                     if configuration is not None:
                         with self.assertRaises(archive.InvalidArchiveConfig):
                             archive.manifest_run({**phase, 'configuration': 'wrong'}, identity)
+
+    def test_k03_admits_only_its_two_phases(self):
+        """Plan k03-run test W6: K03 phases C0 and C1 are admitted with prefix k03, and phase C2 is not."""
+        identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'k03-42-1', 'phase': 'C2', 'source_commit': 'a' * 40}
+        with self.assertRaises(archive.InvalidArchiveConfig):
+            archive.manifest_run({'scenario': 'K03', 'phase': 'C2', 'configuration': 'C2'}, identity)
 
     def test_b10_diagnostic_trial_is_not_scientifically_admissible(self):
         identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'b10d-42-1', 'phase': 'C1', 'source_commit': 'a' * 40}
