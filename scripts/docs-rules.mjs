@@ -18,6 +18,7 @@ export const rulePointers = {
   'missing-file': [...contract, 'correct the link to a file that exists'],
   'missing-heading': [...contract, 'correct the link to a heading that exists in this file'],
   'missing-heading-in-file': [...contract, 'correct the link to a heading that exists in the target file'],
+  'ordered-list-numbering': [...contract, 'start a new list with an HTML comment (<!-- -->) before a skipped item number, or renumber items sequentially'],
 };
 
 function text(node) {
@@ -107,6 +108,21 @@ export default function repositoryRules() {
         const id = match[0];
         const known = id.startsWith('ADR-') ? blueprint.adrs : sources;
         if (!known.has(id)) report(`Undefined identifier: ${id}`, node, 'undefined-id');
+      }
+    });
+    const source = String(file);
+    visit(tree, 'list', node => {
+      if (!node.ordered || node.start == null) return;
+      for (const [index, item] of node.children.entries()) {
+        const offset = item.position?.start?.offset;
+        if (offset == null) continue;
+        const match = /^(\d+)[.)]/.exec(source.slice(offset));
+        if (!match) continue;
+        const written = Number(match[1]);
+        const rendered = node.start + index;
+        if (written !== rendered) {
+          report(`Ordered list item is numbered ${written} in source but renders as ${rendered}`, item, 'ordered-list-numbering');
+        }
       }
     });
   };

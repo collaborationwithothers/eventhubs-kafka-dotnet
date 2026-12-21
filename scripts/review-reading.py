@@ -319,7 +319,7 @@ def parse_diff(diff_text):
 
 def match_rubric(touched):
     """Return ordered list of (row_id, detail_note) matching E4."""
-    rows = [("anything", "AGENTS.md and docs/agents/pull-requests.md are in cold-review startup reads")]
+    rows = [("anything", "AGENTS.md, docs/agents/session-rules.md, and docs/agents/pull-requests.md are in cold-review startup reads")]
     has_governance = any(
         p in ("AGENTS.md", "CLAUDE.md")
         or p.startswith(("docs/agents/", ".agents/skills/", ".claude/", ".codex/"))
@@ -651,7 +651,7 @@ def build_governance_read_set(root, touched, hunks, comp_sha, reviewed_sha, stag
                     add_key(anchor, False)
                 if path == "AGENTS.md" and cut == "Hard safety rules":
                     add_key("safety rule", True)
-                if path == "docs/agents/pull-requests.md" and cut == "Rules":
+                if path in ("docs/agents/pull-requests.md", "docs/agents/session-rules.md") and cut == "Rules":
                     add_key('"Before opening a pull request"', False)
 
         elif path.startswith((".agents/skills/", ".claude/", ".codex/")):

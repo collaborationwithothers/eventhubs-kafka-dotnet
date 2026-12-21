@@ -583,6 +583,68 @@ class ReviewReadingTests(unittest.TestCase):
         self.assertIn("refs/pin.txt:1", "\n".join(piped_found["== pins =="]))
         self.assertIn("== plan-reading: items/948/plan.md", "\n".join(piped_found["== linked plan =="]))
 
+    def test_session_rules_section_grep_key(self):
+        base_with_session = self.commit({
+            "docs/agents/session-rules.md": (
+                "# Session rules\n"
+                "\n"
+                "## Rules\n"
+                "rule one\n"
+                "\n"
+                "## Other section\n"
+                "other text\n"
+            ),
+        })
+        rules_rev = self.commit({
+            "docs/agents/session-rules.md": (
+                "# Session rules\n"
+                "\n"
+                "## Rules\n"
+                "rule one updated\n"
+                "\n"
+                "## Other section\n"
+                "other text\n"
+            ),
+        })
+        rules_diff = self.write_diff(
+            "session_rules.patch",
+            self.git("diff", f"{base_with_session}..{rules_rev}").stdout,
+        )
+        res_rules = self.run_script(
+            "--diff", str(rules_diff),
+            "--comparison", base_with_session,
+            "--reviewed", rules_rev,
+            "--main-rev", base_with_session,
+        )
+        self.assertEqual(res_rules.returncode, 0, res_rules.stderr)
+        _, found_rules = self.sections(res_rules.stdout.decode("utf-8"))
+        self.assertIn('"Before opening a pull request"', "\n".join(found_rules["== governance grep =="]))
+
+        other_rev = self.commit({
+            "docs/agents/session-rules.md": (
+                "# Session rules\n"
+                "\n"
+                "## Rules\n"
+                "rule one updated\n"
+                "\n"
+                "## Other section\n"
+                "other text updated\n"
+            ),
+        })
+        other_diff = self.write_diff(
+            "session_other.patch",
+            self.git("diff", f"{rules_rev}..{other_rev}").stdout,
+        )
+        res_other = self.run_script(
+            "--diff", str(other_diff),
+            "--comparison", rules_rev,
+            "--reviewed", other_rev,
+            "--main-rev", base_with_session,
+        )
+        self.assertEqual(res_other.returncode, 0, res_other.stderr)
+        _, found_other = self.sections(res_other.stdout.decode("utf-8"))
+        self.assertNotIn('"Before opening a pull request"', "\n".join(found_other["== governance grep =="]))
+
 
 if __name__ == "__main__":
     unittest.main()

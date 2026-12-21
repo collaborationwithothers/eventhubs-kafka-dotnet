@@ -88,7 +88,7 @@ test('no pointer on a clean scan', t => {
 test('rulePointers covers the known rule ids', async () => {
   const {rulePointers} = await import(pathToFileURL(join(root, 'scripts/docs-rules.mjs')).href);
   assert.deepEqual(Object.keys(rulePointers).sort(), ['agents-size', 'duplicate-id', 'missing-file', 'missing-heading',
-    'missing-heading-in-file', 'punctuation', 'undefined-id']);
+    'missing-heading-in-file', 'ordered-list-numbering', 'punctuation', 'undefined-id']);
 });
 
 test('recorded mistake classes are reported in an advisory scan', t => {
@@ -358,4 +358,52 @@ test('AGENTS.md size check stays quiet at 14085 bytes and warns at 14086 bytes',
   assert.equal(warn.status, 0, warn.output);
   assert.match(warn.output, /AGENTS\.md is 14086 bytes, exceeding the 14085-byte limit/);
   assert.match(warn.output, /Documentation scan completed/);
+});
+
+test('ordered-list-numbering stays quiet for contiguous lists and comment-separated runs', t => {
+  const {run} = fixture(t, {
+    'README.md': `# Readme
+
+## Contiguous
+
+1. First
+2. Second
+3. Third
+
+## Separated
+
+1. One
+2. Two
+
+<!-- -->
+
+4. Four
+
+<!-- -->
+
+11. Eleven
+12. Twelve
+13. Thirteen
+`,
+  });
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  assert.doesNotMatch(result.output, /ordered-list-numbering|Ordered list item is numbered/);
+});
+
+test('ordered-list-numbering reports skipped numbers with rule and fix pointers', t => {
+  const {run} = fixture(t, {'README.md': '# Readme\n\n1. First\n2. Second\n4. Fourth\n'});
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /Ordered list item is numbered 4 in source but renders as 3/, result.output);
+  assert.match(result.output, /check-docs: rule ordered-list-numbering: docs\/engineering\/documentation-checks\.md "Contract"/, result.output);
+  assert.match(result.output, /check-docs: fix ordered-list-numbering: start a new list with an HTML comment \(<!-- -->\) before a skipped item number, or renumber items sequentially/, result.output);
+});
+
+test('ordered-list-numbering checks ) delimiters and ignores unordered lists', t => {
+  const {run} = fixture(t, {'README.md': '# Readme\n\n1) First\n3) Third\n\n- Alpha\n* Beta\n'});
+  const result = run();
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /Ordered list item is numbered 3 in source but renders as 2/, result.output);
+  assert.equal((result.output.match(/Ordered list item is numbered/g) ?? []).length, 1, result.output);
 });
