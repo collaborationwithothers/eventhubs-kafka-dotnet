@@ -46,6 +46,10 @@ internal sealed class VerifierHostOptions
     public bool? ConsumerOverlapConfirmed { get; set; }
     /// <summary>C07 and C14 C1 consumer-verify only: when the workflow applied the second subject instance's Job, or the time it scheduled the apply when it applied nothing. Recorded evidence only.</summary>
     public string? ConsumerOverlapStartedUtc { get; set; }
+    /// <summary>K03 consumer-verify only: whether the workflow read the subject's container as OOM killed (<c>OOMKilled</c> in the pod's terminated state).</summary>
+    public bool? ConsumerSubjectOomKilled { get; set; }
+    /// <summary>K03 consumer-verify only: whether the workflow read the witness's container as OOM killed.</summary>
+    public bool? ConsumerWitnessOomKilled { get; set; }
     public long? B10SettleIntervalMilliseconds { get; set; }
     public long? MaxOutputBytes { get; set; }
     public int? MaxDiagnosticsPerCheck { get; set; }

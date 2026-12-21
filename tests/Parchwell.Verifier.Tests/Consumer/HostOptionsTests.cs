@@ -426,7 +426,7 @@ public sealed class HostOptionsTests
     public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC04AndC06()
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C19", null, null));
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14, C18 or K02.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14, C18, K02 or K03.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -561,6 +561,89 @@ public sealed class HostOptionsTests
     public void Given_K02ConsumerVerifyWithTheSubjectOptions_When_Validated_Then_RejectedAsForAScenarioWithoutAStop()
     {
         VerifierHostOptions options = K02Options("consumer-verify", "C1");
+        options.ConsumerSubjectProcessEndUtc = "2026-11-28T10:00:02Z"; options.ConsumerSubjectPodUid = "00000000-0000-0000-0000-000000000018";
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    // k03-run V1 (3D.1): K03 is a consumer scenario with the two configurations C0 and C1 and the two OOM values of its verify run, and no stop, overlap or subject-end options.
+    private static VerifierHostOptions K03Options(string mode, string configuration, bool? subjectOom = true, bool? witnessOom = false)
+    {
+        VerifierHostOptions options = StopOptions(mode, "K03", null, null);
+        options.Phase = configuration; options.ConfigurationId = configuration;
+        options.RepeatPrefix = $"run-1/{configuration}/r1/"; options.PhasePrefix = $"run-1/{configuration}/"; options.ArtifactPrefix = $"run-1/{configuration}/r1/producer/";
+        options.StartLineInputName = $"run-1/{configuration}/r1/start-line.json"; options.ResultOutputName = $"run-1/{configuration}/r1/result.json";
+        options.JobName = $"run-1-{configuration.ToLowerInvariant()}-r1-verify"; options.ExpectedInstanceId = $"run-1-{configuration.ToLowerInvariant()}-r1-loadgen";
+        if (mode == "consumer-verify") { options.ConsumerSubjectOomKilled = subjectOom; options.ConsumerWitnessOomKilled = witnessOom; }
+        return options;
+    }
+
+    [Theory]
+    [InlineData("C0", false, false)]
+    [InlineData("C1", true, false)]
+    public void Given_K03ConsumerVerifyWithBothOomValues_When_Validated_Then_Valid(string configuration, bool subjectOom, bool witnessOom) =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, K03Options("consumer-verify", configuration, subjectOom, witnessOom)).Succeeded);
+
+    [Fact]
+    public void Given_K03ConsumerVerifyWithoutTheSubjectOomValue_When_Validated_Then_RejectedNamingIt()
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, K03Options("consumer-verify", "C1", subjectOom: null));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Verifier:ConsumerSubjectOomKilled must be true or false.", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Failures ?? [], failure => failure.Contains("ConsumerWitnessOomKilled", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_K03ConsumerVerifyWithoutTheWitnessOomValue_When_Validated_Then_RejectedNamingIt()
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, K03Options("consumer-verify", "C1", witnessOom: null));
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Verifier:ConsumerWitnessOomKilled must be true or false.", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Failures ?? [], failure => failure.Contains("ConsumerSubjectOomKilled", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_K03ConsumerVerifyForC2_When_Validated_Then_RejectedAsForEveryConsumerItem() =>
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, K03Options("consumer-verify", "C2")).Succeeded);
+
+    [Theory]
+    [InlineData("start-line")]
+    [InlineData("judge")]
+    public void Given_K03InAnotherModeWithAnOomValue_When_Validated_Then_RejectedNamingK03(string mode)
+    {
+        VerifierHostOptions options = K03Options(mode, "C1");
+        options.ConsumerSubjectOomKilled = true;
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("are for a K03 consumer verify only.", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("K02")]
+    [InlineData("C03")]
+    [InlineData("C10")]
+    public void Given_AnotherScenariosConsumerVerifyWithAnOomValue_When_Validated_Then_RejectedNamingK03(string scenario)
+    {
+        VerifierHostOptions options = scenario == "K02" ? K02Options("consumer-verify", "C1") : StopOptions("consumer-verify", scenario, null, null);
+        options.ConsumerWitnessOomKilled = false;
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Verifier:ConsumerSubjectOomKilled and Verifier:ConsumerWitnessOomKilled are for a K03 consumer verify only.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_K03ConsumerVerifyWithTheOverlapOptions_When_Validated_Then_RejectedNamingC07AndC14C1()
+    {
+        VerifierHostOptions options = K03Options("consumer-verify", "C1");
+        options.ConsumerOverlapConfirmed = true; options.ConsumerOverlapStartedUtc = "2026-12-10T10:01:00Z";
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("only accepted by consumer-verify mode for C07 and for C14 C1.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Given_K03ConsumerVerifyWithTheSubjectOptions_When_Validated_Then_RejectedAsForAScenarioWithoutAStop()
+    {
+        VerifierHostOptions options = K03Options("consumer-verify", "C1");
         options.ConsumerSubjectProcessEndUtc = "2026-11-28T10:00:02Z"; options.ConsumerSubjectPodUid = "00000000-0000-0000-0000-000000000018";
         Assert.False(new VerifierHostOptionsValidator().Validate(null, options).Succeeded);
     }

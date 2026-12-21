@@ -12,19 +12,22 @@ internal static class ConsumerArtifactCodec
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
         // shutdown_mode is a stop scenario's (C18, C02, C06 or C07), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
-        // C04 and K02 may also carry the key so that the reader can name it consumer_record_invalid, as the plans set (c04-run 3D.3; k02-run 3D.2 R2).
-        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsCpuScenario(scenarioElement.GetString()));
-        // K02 alone adds the six runtime values its member read before it built its consumer (ADR-022 Amendment 3, "Resource rows"); every other scenario's registration with one fails the closed shape.
+        // C04, K02 and K03 may also carry the key so that the reader can name it consumer_record_invalid, as the plans set (c04-run 3D.3; k02-run 3D.2 R2; k03-run 3D.2 R2).
+        bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsCpuScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsMemoryScenario(scenarioElement.GetString()));
+        // K02 adds the six runtime values its member read before it built its consumer (ADR-022 Amendment 3, "Resource rows"); K03 shares only the three cgroup keys, so a registration with a key its scenario does not add fails the closed shape.
         bool cpuScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement cpuElement) && cpuElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsCpuScenario(cpuElement.GetString());
+        // K03 adds the five values its member read from its cgroup and garbage collector before it built its consumer (plan k03-run of issue 946, 3D.2 R1): the three cgroup keys K02 also carries, and the two collector keys.
+        bool memoryScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement memoryElement) && memoryElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsMemoryScenario(memoryElement.GetString());
         bool hasMode = stopScenario && x.TryGetProperty("shutdown_mode", out _);
-        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : "") + (cpuScenario ? " cgroup_v2 cpu_max memory_max processor_count thread_pool_min_worker_threads thread_pool_max_worker_threads" : ""));
+        Shape(x, "schema_version kind run_id scenario_id configuration_id phase repeat_number role instance_id job_name pod_name pod_uid node_name source_commit group_id effective_settings registered_utc" + (hasMode ? " shutdown_mode" : "") + (cpuScenario ? " cgroup_v2 cpu_max memory_max processor_count thread_pool_min_worker_threads thread_pool_max_worker_threads" : "") + (memoryScenario ? " cgroup_v2 cpu_max memory_max server_gc gc_total_available_memory_bytes" : ""));
         Version(x, "consumer_registration"); string role = Role(x, AdmitsZombie(x));
         JsonElement settings = x.GetProperty("effective_settings"); Require(settings.ValueKind == JsonValueKind.Object);
         var map = new Dictionary<string,string>(StringComparer.Ordinal); string? previous = null;
         foreach (JsonProperty p in settings.EnumerateObject()) { Require(previous is null || StringComparer.Ordinal.Compare(previous,p.Name)<0); map.Add(p.Name, String(p.Value)); previous = p.Name; }
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),role,S(x,"instance_id"),S(x,"job_name"),S(x,"pod_name"),S(x,"pod_uid"),S(x,"node_name"),S(x,"source_commit"),S(x,"group_id"),map,Time(x,"registered_utc"),hasMode?S(x,"shutdown_mode"):null,
-            cpuScenario?Bool(x,"cgroup_v2"):null,cpuScenario?NullableString(x,"cpu_max"):null,cpuScenario?NullableString(x,"memory_max"):null,
-            cpuScenario?PositiveInt(x,"processor_count"):null,cpuScenario?PositiveInt(x,"thread_pool_min_worker_threads"):null,cpuScenario?PositiveInt(x,"thread_pool_max_worker_threads"):null);
+            cpuScenario||memoryScenario?Bool(x,"cgroup_v2"):null,cpuScenario||memoryScenario?NullableString(x,"cpu_max"):null,cpuScenario||memoryScenario?NullableString(x,"memory_max"):null,
+            cpuScenario?PositiveInt(x,"processor_count"):null,cpuScenario?PositiveInt(x,"thread_pool_min_worker_threads"):null,cpuScenario?PositiveInt(x,"thread_pool_max_worker_threads"):null,
+            memoryScenario?Bool(x,"server_gc"):null,memoryScenario?NonnegativeLong(x,"gc_total_available_memory_bytes"):null);
     }
     private const int MaximumReasonUnits = 1024;
     /// <summary>True for a scenario whose records may carry the stop rows and a stop receipt: C18, C02, C06 and C07.</summary>
@@ -57,7 +60,7 @@ internal static class ConsumerArtifactCodec
         return new(S(x,"run_id"),S(x,"scenario_id"),S(x,"configuration_id"),S(x,"phase"),Int(x,"repeat_number"),Role(x,AdmitsZombie(x)),S(x,"instance_id"),S(x,"job_name"),S(x,"pod_uid"),S(x,"source_commit"),rows,blobs,processed,Int(x,"error_code"),reason,Time(x,"fatal_utc"),Time(x,"receipt_written_utc"));
     }
     /// <summary><paramref name="errorRows"/> admits <c>consumer_error</c> rows without the stop rows: C04 records errors and has no stop.</summary>
-    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false,bool cpuRows=false)
+    internal static ConsumerRow ReadRow(ReadOnlyMemory<byte> bytes,bool stopRows=false,bool errorRows=false,bool zombieRows=false,bool cpuRows=false,bool memoryRows=false)
     {
         Require(bytes.Length+1<=ConsumerRecordLimits.MaximumRowBytes); using JsonDocument doc=Document(bytes,ConsumerRecordLimits.MaximumRowBytes-1);JsonElement x=doc.RootElement;
         string kind=S(x,"kind"), instance=S(x,"instance_id");long seq=Long(x,"row_sequence");Require(seq>=0);Version(x,kind);
@@ -91,6 +94,12 @@ internal static class ConsumerArtifactCodec
                 // The keys of the member's resource row (ADR-022 Amendment 3, "Resource rows"): each counter is a nonnegative integer or null.
                 Shape(x,common+"usage_usec nr_periods nr_throttled throttled_usec event_utc");
                 return new(kind,instance,seq,Time(x,"event_utc"),UsageUsec:NullableNonnegativeLong(x,"usage_usec"),NrPeriods:NullableNonnegativeLong(x,"nr_periods"),NrThrottled:NullableNonnegativeLong(x,"nr_throttled"),ThrottledUsec:NullableNonnegativeLong(x,"throttled_usec"));
+            case "resource" when memoryRows:
+                // The keys of the K03 member's memory resource row (plan k03-run of issue 946, 3D.2 R2): each cgroup value is a nonnegative integer or null, each garbage collector value a nonnegative integer.
+                Shape(x,common+"memory_current memory_peak memory_events_max memory_events_oom memory_events_oom_kill gc_total_memory_bytes gc_heap_size_bytes gc_committed_bytes event_utc");
+                return new(kind,instance,seq,Time(x,"event_utc"),MemoryCurrent:NullableNonnegativeLong(x,"memory_current"),MemoryPeak:NullableNonnegativeLong(x,"memory_peak"),MemoryEventsMax:NullableNonnegativeLong(x,"memory_events_max"),
+                    MemoryEventsOom:NullableNonnegativeLong(x,"memory_events_oom"),MemoryEventsOomKill:NullableNonnegativeLong(x,"memory_events_oom_kill"),
+                    GcTotalMemoryBytes:NonnegativeLong(x,"gc_total_memory_bytes"),GcHeapSizeBytes:NonnegativeLong(x,"gc_heap_size_bytes"),GcCommittedBytes:NonnegativeLong(x,"gc_committed_bytes"));
             case "statistics" when cpuRows:
                 // The seven consumer group fields of one librdkafka statistics callback (plan k02-run of issue 922, 3A.3), each of its type or null.
                 Shape(x,common+"cgrp_state cgrp_join_state cgrp_stateage_ms cgrp_rebalance_cnt cgrp_rebalance_age_ms cgrp_rebalance_reason cgrp_assignment_size event_utc");

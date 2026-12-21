@@ -65,6 +65,7 @@ internal static class ConsumerJudgement
                     CheckSettings(member);
                     if(request.ScenarioId=="C14")foreach(string reason in C14Judgement.MemberReasons(member,fencedScenario))Add(reason,member);
                     if(request.ScenarioId=="K02")foreach(string field in K02Judgement.MemberMismatches(member,request.Plan)){invalid.Add("consumer_configuration_mismatch");diagnostics.Add(new("consumer_configuration_mismatch",member.Registration!.InstanceId,member.Prefix,Detail:"Field:"+field));}
+                    if(request.ScenarioId=="K03")foreach(string field in K03Judgement.MemberMismatches(member,request.Plan)){invalid.Add("consumer_configuration_mismatch");diagnostics.Add(new("consumer_configuration_mismatch",member.Registration!.InstanceId,member.Prefix,Detail:"Field:"+field));}
                     foreach(ConsumerRow row in member.Rows.Where(r=>r.Kind=="processed"))
                     {
                         PartitionWindow? window=request.Window.Partitions.FirstOrDefault(p=>p.Partition==row.Partition);
@@ -82,6 +83,8 @@ internal static class ConsumerJudgement
                         else if(subject&&member.StopReceipt is null)incomplete="consumer_stop_receipt_missing";
                         continue;
                     }
+                    // K03 only: a subject an out-of-memory kill ended has no completion receipt, and the plan's OOM values say which ending each member must have (ADR-022 Amendment 3, "OOM ending").
+                    if(request.ScenarioId=="K03"){if(!K03Judgement.EndingValid(member,subject,request.Plan))Add("consumer_stop_invalid",member);continue;}
                     bool stopped=subject&&request.Plan.KillCount is int n?member.Rows.Count>0&&member.Rows[^1].Kind=="kill_intent"&&kills==1&&member.Completion is null&&member.Rows.Count(r=>r.Kind=="processed")==n-1:kills==0&&member.Completion is not null;
                     if(!stopped)Add("consumer_stop_invalid",member);
                 }
@@ -148,6 +151,7 @@ internal static class ConsumerJudgement
             else if(twoSubjects)SuccessorBlock(block,request,first!,successor!,members.Single(m=>m.Registration!.Role=="witness"));
             else if(stopScenario)StopBlock(block,request,members);
             if(request.ScenarioId=="K02")K02Judgement.Block(block,request,members);
+            if(request.ScenarioId=="K03")K03Judgement.Block(block,request,members);
             if(request.Plan.KillCount is not null&&request.ScenarioId=="C10")block["subject_commit_coverage"]=SubjectCommitCoverage(request,members);
             if(rebalance)RebalanceBlock(block,request,members,instances);
         }
