@@ -355,8 +355,8 @@ class ValuesTests(SmokeTestCase):
                 self.assertEqual(plain, phase.Phase().values(mode, 1, subject_memory_limit_mib=None))
                 self.assertNotIn('consumer_memory_limit_mib', plain['runtime'])
 
-    def test_s2_k03_is_a_consumer_scenario_with_one_phase(self):
-        self.assertEqual({'C0': 'C0'}, phase.SCENARIOS['K03'])
+    def test_s2_k03_is_a_consumer_scenario_with_two_phases(self):
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03'])
         self.assertEqual(('K02', 'K03'), phase.CONSUMER_SCENARIOS[-2:])
         self.assertIn('enrichment', phase.Phase().values('consumer-subject', 1)['runtime']['enrichment_image'])
 

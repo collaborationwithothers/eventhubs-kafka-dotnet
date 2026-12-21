@@ -70,6 +70,9 @@ class ShapeTests(unittest.TestCase):
         steps['collect']['run'] = 'bash infra/scripts/phase/phase.sh collect-k03-memory-smoke'
         steps['upload_smoke']['with']['name'] = 'k03-memory-smoke-${{ github.run_id }}-${{ github.run_attempt }}'
         steps['upload_smoke']['with']['path'] = '${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}/k03-memory-smoke'
+        steps['smoke_run']['name'] = 'Run the four memory trials'
+        steps['collect']['name'] = 'Collect the memory smoke evidence'
+        steps['upload_smoke']['name'] = 'Upload the memory smoke evidence'
         expected['jobs']['stop']['env']['PARCHWELL_SCENARIO'] = 'K03'
         self.assertEqual(expected, self.document)
         self.assertEqual(SMOKE_STEPS, [step.get('id', '-') for step in self.smoke['steps']])

@@ -146,6 +146,7 @@ The gate checks that a rehearsal ran and concluded `success`; it does not read t
 - A C07 rehearsal runs its members against Apache Kafka; its revoked counts and pauses are not evidence about Event Hubs.
 - A C14 rehearsal runs its members against Apache Kafka; which instance it fences is not evidence about Event Hubs.
 - From pull request 3 of plan k02-run, `scenario.yml` offers K02 and the existing K02 gate applies to it; from pull request 5, a `Rehearsal K02` run rehearses the scenario, not the CPU smoke.
+- From pull request 3 of plan k03-run, `scenario.yml` offers K03 and the existing K03 gate applies to it; until pull request 5 merges, a `Rehearsal K03` run rehearses the memory smoke, phase C0 only, not the scenario.
 - A K02 rehearsal writes each member's cgroup files from its rendered limits, with zero counters; it shows the scenario's path, not throttling or `ProcessorCount` under a limit.
 - A K03 rehearsal runs the memory smoke without memory limits; its memory files are static and no member is killed for memory. It shows the smoke's sequence, the K03 registration fields, the memory resource rows and the evidence file, not a memory limit, an OOM kill or the `workload` pool's cgroup files.
 - A C02 rehearsal sends SIGTERM to a local test-host process, not to a container's main process, and its broker is Apache Kafka, so its takeover timings are not evidence about Event Hubs.

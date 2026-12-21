@@ -141,6 +141,8 @@
         "consumer_subject_pod_uid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
         "consumer_overlap_confirmed": { "enum": ["true", "false"] },
         "consumer_overlap_started_utc": { "type": "string", "format": "date-time", "minLength": 1 },
+        "consumer_subject_oom_killed": { "enum": ["true", "false"] },
+        "consumer_witness_oom_killed": { "enum": ["true", "false"] },
         "loadgen_job_name": {
           "type": "string",
           "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
@@ -1258,6 +1260,12 @@
       },
       "then": { "properties": { "runtime": { "required": ["consumer_overlap_confirmed", "consumer_overlap_started_utc"] } } },
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_overlap_confirmed"] }, { "required": ["consumer_overlap_started_utc"] }] } } } }
+    },
+    {
+      "$comment": "The two OOM values belong to the verify Jobs of K03 only; the workflow reads them from the members' pod evidence (plan k03-run 3C.4).",
+      "if": { "properties": { "scenario_id": { "const": "K03" }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
+      "then": { "properties": { "runtime": { "required": ["consumer_subject_oom_killed", "consumer_witness_oom_killed"] } } },
+      "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_subject_oom_killed"] }, { "required": ["consumer_witness_oom_killed"] }] } } } }
     },
     {
       "$comment": "consumer-overlap is the second subject instance of C07, of C14 configuration C1, and of C06 configuration C1 for the C14 fencing smoke only (plan c14-fencing-smoke 3A.2; plan c14-run 3A.5).",
