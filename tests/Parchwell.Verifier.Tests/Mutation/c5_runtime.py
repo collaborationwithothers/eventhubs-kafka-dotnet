@@ -513,26 +513,26 @@ def active_rule(head):
 
 
 def pertest_measurement_commits(head=None):
-    """The commits whose hosted measurements the perTest rules admit: the two of issue 914, and K02_S at a head under the K02 rule."""
+    """The commits whose hosted measurements the perTest rules admit: the two of issue 914, and the S of the K02 or K03 rule that applies to `head` (K03_S under the K03 rule; K02_S under the K02 rule)."""
     rule = active_rule(head)
     return PERTEST_MEASUREMENT_COMMITS | {rule[0]} if rule else PERTEST_MEASUREMENT_COMMITS
 
 
 def k02_runner_pinned(data):
-    """True when the K02 rule is set and `data` is the runner that K02_SHARED_PINS names (the runner at K02_S)."""
+    """True when `data` is the runner that K02_SHARED_PINS or K03_SHARED_PINS names (the runner at K02_S or at K03_S), whichever rules are set, at any head."""
     runner = digest(execution_runner(data))
     return any(bool(commit and receipts and pins) and runner == pins.get(RUNNER)
                for commit, receipts, pins in ((K02_S, K02_RECEIPTS, K02_SHARED_PINS), (K03_S, K03_RECEIPTS, K03_SHARED_PINS)))
 
 
 def k02_shared_pin(head, path, current):
-    """True when `current` is the hash that the K02 rule pins for the runner, the workflow or the configuration at K02_S."""
+    """True when `current` is the hash that the rule applying to `head` pins for the runner, the workflow or the configuration (at K03_S, or at K02_S under the K02 rule)."""
     rule = active_rule(head)
     return bool(rule) and rule[2].get(path) is not None and rule[2][path] == current
 
 
 def k02_receipt_errors(shard, path, context, timing, item, head):
-    """The K02 rule's checks (M6 (2)) for a record measured at K02_S: its receipt digest, elapsed seconds and workers."""
+    """The checks of the rule applying to `head` (M6 (2)) for a record measured at its S (K03_S, or K02_S under the K02 rule): its receipt digest, elapsed seconds and workers."""
     rule = active_rule(head)
     if not rule or context.get('source_commit') != rule[0]:
         return set()
@@ -549,7 +549,7 @@ def k02_receipt_errors(shard, path, context, timing, item, head):
 
 
 def k02_target_assessment_changes(head, config, targets):
-    """The (context binding, target) pairs of the three K02 targets whose assessment is missing or stale at `head`."""
+    """The (context binding, target) pairs of the targets of the rule applying to `head` (the four K03 targets, or the three K02 targets under the K02 rule) whose assessment is missing or stale."""
     rule = active_rule(head)
     if not rule or targets is None:
         return []

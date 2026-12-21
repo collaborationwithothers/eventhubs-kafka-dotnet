@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Layout script of the K03 verifier mutation route (issue 946, items/946/plan-k03-run.md 3D.5 M1a, M2 and M3).
 
-Two commands. Both read the target sources from git objects at the commit they name; `TARGETS` and `SHARDS` come from the working tree's `c5_workflow`, which the checkout's clean state makes the commit's own:
+Four commands. `rows` and `pins` read the target sources from git objects at the commit they name; `records` and `constants` read the sizing run's artifacts. `TARGETS` and `SHARDS` come from the working tree's `c5_workflow`, which the checkout's clean state makes the commit's own:
 
   rows   Print the sizing rows of M2: the shards of `consumer-judgement`, `consumer-phase-evidence`,
          `consumer-k02` and `consumer-k03`, in SHARDS order, each with its target and the target's SHA-256 at the commit.
