@@ -140,14 +140,18 @@ public sealed class K03JudgementTests
         Assert.Equal("""{"rows":3,"fatal_rows":1,"codes":[-185,25]}""", errors.GetRawText());
     }
 
-    [Fact]
-    public void Given_ADistinctCodeBeyondTheSixtyFourthSmallest_When_Judged_Then_OnlySixtyFourCodesAreListed()
+    [Theory]
+    [InlineData(63, 63)]
+    [InlineData(64, 64)]
+    [InlineData(65, 64)]
+    [InlineData(70, 64)]
+    public void Given_DistinctErrorCodesAroundTheCap_When_Judged_Then_OnlyTheSixtyFourSmallestAreListedAndEveryRowIsCounted(int distinct, int listed)
     {
         List<ConsumerRow> rows = WitnessRows();
-        rows.InsertRange(1, Enumerable.Range(1, 70).Select(code => Error("witness", code)));
+        rows.InsertRange(1, Enumerable.Range(1, distinct).Select(code => Error("witness", code)));
         JsonElement errors = Member(Judge(Build(witnessRows: rows)), "witness").GetProperty("consumer_errors");
-        Assert.Equal(70, errors.GetProperty("rows").GetInt64());
-        Assert.Equal(Enumerable.Range(1, 64).Select(c => (long)c), errors.GetProperty("codes").EnumerateArray().Select(c => c.GetInt64()));
+        Assert.Equal(distinct, errors.GetProperty("rows").GetInt64());
+        Assert.Equal(Enumerable.Range(1, listed).Select(c => (long)c), errors.GetProperty("codes").EnumerateArray().Select(c => c.GetInt64()));
     }
 
     [Fact]
