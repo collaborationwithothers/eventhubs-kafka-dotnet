@@ -90,7 +90,7 @@ def apply_pins(source_sha256: str, inventory_sha256: str) -> None:
     WORKFLOW_FILE.write_text(text, encoding="utf-8")
     pins = PINS_TEST.read_text(encoding="utf-8")
     marker = "}\n\n\ndef native_inventory_digest"
-    addition = (f"    # K03 verifier (issue 946): the new file's bootstrap report on Stryker 5.2.0 (items/946/plan-k03-run.md 3D.5 M1a).\n"
+    addition = (f"    # K03 verifier (issue 946): local bootstrap run on Stryker 5.2.0 (source byte-identical to this pair's file), 1,327 native mutants, as recorded in handoff 7907809479 of issue 946 (items/946/plan-k03-run.md 3D.5 M1a).\n"
                 f"    '{source_sha256}':\n        '{inventory_sha256}',\n")
     pins = replace_once_per_cohort(pins, marker, addition + marker, 1)
     PINS_TEST.write_text(pins, encoding="utf-8")

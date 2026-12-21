@@ -8976,9 +8976,10 @@ class K02RuleTests(unittest.TestCase):
     """Issue 922 K02 rule (items/922/plan-k02-run.md 3D.5 M6): still live at a head that descends from K02_S and not from K03_S.
 
     `check` refuses a head whose runner is not the one running (c5_workflow.py), so a K02 head cannot be checked end to end by the
-    runner of the K03 head. These tests run the rule's own functions at K02_HEAD, the last such head: main at the merge of issue 922's pull request.
+    runner of the K03 head. These tests run the rule's own functions at K02_HEAD, a head under the K02 rule.
     """
 
+    # Main at a6666104 (the merge of pull request 962), a head that descends from K02_S and not from K03_S.
     K02_HEAD = 'a6666104626b7e6e092a406b76e900387dedcd96'
     SHARD = 'consumer-k02'
 
@@ -9001,7 +9002,7 @@ class K02RuleTests(unittest.TestCase):
         for name in ('K02_S', 'K02_RECEIPTS', 'K02_SHARED_PINS'):
             with self.subTest(name), mock.patch.object(runtime, name, None):
                 self.assertFalse(runtime.k02_active(self.K02_HEAD))
-                self.assertEqual(set(), self.errors() if name != 'K02_RECEIPTS' else set())
+                self.assertNotIn(runtime.K02_S, runtime.pertest_measurement_commits(self.K02_HEAD))
 
     def test_a_receipt_of_4500_seconds_is_accepted_and_one_millisecond_more_is_rejected(self):
         self.assertEqual(set(), self.errors(observed=4500.0, estimated=4500))
@@ -9032,6 +9033,26 @@ class K02RuleTests(unittest.TestCase):
                 self.assertFalse(runtime.k02_shared_pin(self.K02_HEAD, path, '0' + pin[1:]))
                 if runtime.K03_SHARED_PINS[path] != pin:
                     self.assertFalse(runtime.k02_shared_pin(runtime.K03_S, path, pin))
+
+    def test_a_head_that_differs_from_a_pin_by_one_byte_is_rejected(self):
+        head = self.K02_HEAD
+        # The K02-era target set and ledger: the K03 target and records do not exist at this head.
+        declared = {key: value for key, value in runtime.workflow.TARGETS.items() if 'K03' not in value[0]}
+        shared, targets = runtime.input_maps(head, declared)
+        ledger = json.loads(runtime.blob(head, 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'))
+        context = next(c for c in ledger['timing_inputs'].values() if c['source_commit'] in runtime.PERTEST_MEASUREMENT_COMMITS)
+        shard, owner = next((s, o) for s, o in runtime.workflow.SHARDS.items()
+                            if s in ledger['targets'].get(o, {}).get('shards', {})
+                            and ledger['timing_inputs'][ledger['targets'][o]['shards'][s]['timing_inputs_sha256']] is context)
+        self.assertEqual(set(), runtime.provenance_errors(context, shared, targets, owner, shard, head))
+        for path in (runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH):
+            with self.subTest(path=path):
+                tampered = copy.deepcopy(context)
+                tampered['assessments']['shared_inputs'][path] = {'current_sha256': '0' * 64, 'basis': ['synthetic']}
+                self.assertIn('invalid_renewal', runtime.provenance_errors(tampered, {**shared, path: '0' * 64}, targets, owner, shard, head))
+        with self.subTest('the pin is what admits the runner'), mock.patch.object(
+                runtime, 'K02_SHARED_PINS', {**runtime.K02_SHARED_PINS, runtime.RUNNER: '0' * 64}):
+            self.assertIn('invalid_renewal', runtime.provenance_errors(context, shared, targets, owner, shard, head))
 
     def test_the_runner_at_k02_s_is_still_recognised(self):
         self.assertTrue(runtime.k02_runner_pinned(runtime.blob(self.K02_HEAD, runtime.RUNNER)))
