@@ -5,7 +5,7 @@ Split `docs/agents/pull-requests.md` (21,937 UTF-8 bytes on `origin/main` at `11
 ## Goal and authority
 
 - **PR name:** `pr-rules-split`
-- **Revision:** `r2`
+- **Revision:** `r3`
 - **Issue:** #826 (`https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826`)
 - **Base commit:** `1130d926bdd3f0bc57b7c0f3bf8ab631215fb537` (`origin/main`)
 - **Plan branch:** `antigravity/826-plan`
@@ -67,7 +67,7 @@ Estimate, 2026-12-21, basis: 19 files (1 new, 18 modified) and roughly 240 to 33
 - **`docs/agents/pull-requests.md`:**
   - Preserves `# Before opening a pull request`, `## Rules` (keeping lines 9 and 11 and verbatim rules `3.`, `5.`, `6.`, `7.`, `8.`, `9.`, and `10.`), and `## Verification gates` (lines 51 to 63 verbatim).
   - Intro cites `[session-rules.md](session-rules.md)` for rules 1, 2, 4, and 11 to 13, preserves bare-rule-number semantics (rules 1 to 13 across the two files), and keeps the rule that both files count as part of `AGENTS.md`.
-  - CommonMark ordered-list break: `<!-- -->` on its own line separated by blank lines sits between rule `3.` and rule `5.`, so `remark` + `remark-gfm` parses two ordered lists with `(start, itemCount)` pairs `[(3, 1), (5, 6)]`.
+  - CommonMark ordered-list break: `<!-- -->` on its own line separated by blank lines sits between rule `3.` and rule `5.`, so `remark` + `remark-gfm` parses two ordered lists under `## Rules` with `(start, itemCount)` pairs `[(3, 1), (5, 6)]`, plus the unchanged `(1, 3)` ordered list under `## Verification gates` (lines 55 to 57), giving full-file tuples `[(3, 1), (5, 6), (1, 3)]`.
   - Preserves the external rule references in `scripts/codex-review-gate.py:58` (`docs/agents/pull-requests.md "Rules" rule 10`) and `scripts/record-cold-review.py:4` (`docs/agents/pull-requests.md rule 8`).
 - **`AGENTS.md`:**
   - Preserves all 17 existing headings verbatim.
@@ -102,7 +102,7 @@ Estimate, 2026-12-21, basis: 19 files (1 new, 18 modified) and roughly 240 to 33
   - WHEN the split is performed, THEN:
     1. `docs/agents/session-rules.md` uses `# Session rules` as its level-1 heading, a concise two-sentence intro (External contracts), and `## Rules`.
     2. Rules `1.`, `2.`, `4.`, `11.`, `12.`, and `13.` move verbatim from `docs/agents/pull-requests.md` lines 13, 14, 16, 47, 48, and 49 (`3,417` UTF-8 bytes total, measured by script on `origin/main`) into `docs/agents/session-rules.md` under `## Rules`, keeping their original numbers unchanged, with `<!-- -->` on its own line separated by blank lines between `2.` and `4.` and between `4.` and `11.` (`[(1, 2), (4, 1), (11, 3)]`).
-    3. Lines 9 and 11, rules `3.`, `5.`, `6.`, `7.`, `8.`, `9.`, and `10.`, and `## Verification gates` (lines 51 to 63) stay verbatim in `docs/agents/pull-requests.md`, with `<!-- -->` on its own line separated by blank lines between `3.` and `5.` (`[(3, 1), (5, 6)]`).
+    3. Lines 9 and 11, rules `3.`, `5.`, `6.`, `7.`, `8.`, `9.`, and `10.`, and `## Verification gates` (lines 51 to 63, keeping its `(1, 3)` ordered list) stay verbatim in `docs/agents/pull-requests.md`, with `<!-- -->` on its own line separated by blank lines between `3.` and `5.` (full-file ordered lists `[(3, 1), (5, 6), (1, 3)]`).
     4. Both file intros cross-link each other and preserve bare-rule-number semantics and "counts as part of `AGENTS.md`" wording.
   - **Failure path:** If any rule line would be altered, dropped, or renumbered, or if `remark` parses any ordered list with a wrong `(start, itemCount)` tuple, stop and hand off under the stop rule.
 
@@ -124,15 +124,15 @@ Estimate, 2026-12-21, basis: 19 files (1 new, 18 modified) and roughly 240 to 33
     2. `AGENTS.md:16` (`implement-plan`) and `AGENTS.md:18` (`repo-review`) cite both `[session-rules.md](docs/agents/session-rules.md)` and `[pull-requests.md](docs/agents/pull-requests.md)`.
     3. `AGENTS.md:111` is shortened to state that all roles read `[session-rules.md](docs/agents/session-rules.md)` (rules 1, 2, 4, 11-13) and PR work or cold review also reads `[pull-requests.md](docs/agents/pull-requests.md)`, and that both count as part of `AGENTS.md`.
     4. `AGENTS.md` inserts `<!-- -->` on its own line separated by blank lines between hard safety rules `3.` and `5.` (lines 42-43 on `origin/main`), so `### Hard safety rules` renders `[(1, 3), (5, 8)]`.
-    5. `AGENTS.md` preserves all 17 existing headings verbatim and measures `<= 14060` UTF-8 bytes (at least 25 bytes headroom below `14085`). Draft math on `origin/main` with the shortened line 111 and the 11-byte list break is `14,058` bytes (27 bytes headroom); trimming the rule-number parenthetical yields `14,022` bytes (63 bytes headroom).
+    5. `AGENTS.md` preserves all 17 existing headings verbatim and measures `<= 14060` UTF-8 bytes (at least 25 bytes headroom below `14085`). Draft math on `origin/main` with the shortened line 111 and the 11-byte list break is `14,058` bytes (27 bytes headroom); omitting ` (rules 1, 2, 4, 11-13)` (23 bytes) yields `14,035` bytes (50 bytes headroom).
     6. `docs/agents/factory.md:81-82` replace `[pull-requests.md "Rules"](pull-requests.md#rules) (rules 1, 2, 4, and 11 to 13)` with `[session-rules.md](session-rules.md)`; `docs/agents/factory.md:83` cites both `[session-rules.md](session-rules.md)` and `[pull-requests.md](pull-requests.md)`.
-    7. `docs/agents/antigravity.md:23` cites both `[docs/agents/session-rules.md](session-rules.md)` and `[docs/agents/pull-requests.md](pull-requests.md)` for rules 1 to 13.
+    7. `docs/agents/antigravity.md:23` cites `[docs/agents/session-rules.md](session-rules.md)` for rules 1, 2, 4, and 11 to 13 and `[docs/agents/pull-requests.md](pull-requests.md)` for rules 3 and 5 to 10 (listing `session-rules.md` before `pull-requests.md`, with each file paired with its own rule range).
     8. `docs/agents/factory-edge-cases.md:33` updates `docs/agents/pull-requests.md rule 4` to `docs/agents/session-rules.md rule 4`.
   - **Failure path:** If `AGENTS.md` exceeds `14060` UTF-8 bytes without weakening a rule, stop and hand off rather than changing `agentsMaxBytes`.
 
 - **R4 (`CLAUDE.md` pointer update and `#893` decision `7668403439` `omitClaudeMd` wording):**
   - WHEN `CLAUDE.md` and `docs/agents/history.md` are updated, THEN:
-    1. `CLAUDE.md:38` cites both `[docs/agents/session-rules.md](docs/agents/session-rules.md)` and `[docs/agents/pull-requests.md](docs/agents/pull-requests.md)` for rules 1 to 13.
+    1. `CLAUDE.md:38` cites `[docs/agents/session-rules.md](docs/agents/session-rules.md)` for rules 1, 2, 4, and 11 to 13 and `[docs/agents/pull-requests.md](docs/agents/pull-requests.md)` for rules 3 and 5 to 10 (listing `session-rules.md` before `pull-requests.md`, with each file paired with its own rule range).
     2. `CLAUDE.md:43` replaces the parenthetical `(not yet verified in this repository)` on `omitClaudeMd: true` with wording stating that `omitClaudeMd` took effect for `plan-checker` in the Claude desktop Code tab on 2026-12-13 (`#893` comment `7668367698`), without claiming the same for `repo-reviewer`, whose runs have not been captured.
     3. `docs/agents/history.md:42` replaces `whether it takes effect in this repository's sessions is not verified` with wording stating that `omitClaudeMd` took effect for `plan-checker` in the Claude desktop Code tab on 2026-12-13 (`#893` comment `7668367698`), without claiming the same for `repo-reviewer`, whose runs have not been captured.
   - **Failure path:** If wording claims `omitClaudeMd` is verified for `repo-reviewer`, fix it before proceeding.
@@ -161,7 +161,7 @@ Estimate, 2026-12-21, basis: 19 files (1 new, 18 modified) and roughly 240 to 33
        - (b) a skipped number inside one ordered list (`1.`, `2.`, `4.`) emits `Ordered list item is numbered 4 in source but renders as 3` with `check-docs: rule ordered-list-numbering` and `check-docs: fix ordered-list-numbering`;
        - (c) skipped runs separated by `<!-- -->` (`1.`, `2.` / `4.` / `11.`, `12.`, `13.`) emit 0 `ordered-list-numbering` warnings;
        - (d) `)` delimiters are checked consistently (`1)`, `3)` warns `numbered 3 in source but renders as 2`) and unordered lists (`-`, `*`) are ignored;
-       - (e) parsing the repository's actual `docs/agents/session-rules.md`, `docs/agents/pull-requests.md`, and `AGENTS.md` with `remark` + `remark-gfm` yields ordered-list `(start, itemCount)` tuples `[(1, 2), (4, 1), (11, 3)]` in `docs/agents/session-rules.md`, `[(3, 1), (5, 6)]` in `docs/agents/pull-requests.md`, and `[(1, 3), (5, 8)]` under `### Hard safety rules` in `AGENTS.md`.
+       - (e) parsing the repository's actual `docs/agents/session-rules.md`, `docs/agents/pull-requests.md`, and `AGENTS.md` with `remark` + `remark-gfm` yields ordered-list `(start, itemCount)` tuples `[(1, 2), (4, 1), (11, 3)]` in `docs/agents/session-rules.md`, `[(3, 1), (5, 6), (1, 3)]` across the full `docs/agents/pull-requests.md` (`[(3, 1), (5, 6)]` under `## Rules` plus `(1, 3)` under `## Verification gates`), and `[(1, 3), (5, 8)]` under `### Hard safety rules` in `AGENTS.md`.
   - **Failure path:** If `npm run check:docs` reports `ordered-list-numbering` warnings in unchanged files outside the 19 allowed files, leave those unchanged files untouched and record one blanket line in the PR description under `docs/agents/pull-requests.md` rule 8.
 
 ## Invariants and safety rules
@@ -200,13 +200,13 @@ Measured with `python3 -I scripts/startup-bytes.py measure --rev origin/main`:
 | Requirement | Test / Command | Inputs and literal expected result / boundary |
 |---|---|---|
 | R1 | Verbatim move check (Python script comparing `origin/main:docs/agents/pull-requests.md` lines 13, 14, 16, 47, 48, 49 against `docs/agents/session-rules.md`, and lines 9, 11, 15, 17-44, 51-63 against `docs/agents/pull-requests.md`) | Every moved rule line appears byte-for-byte in `docs/agents/session-rules.md`; every kept rule line and `## Verification gates` line appears byte-for-byte in `docs/agents/pull-requests.md`; exit 0. |
-| R1, R3, R7 | `npm run test:docs` | Exit 0; all existing tests pass with the 8-key `rulePointers` list; new tests cover contiguous lists (0 warnings), skipped list (`1., 2., 4.` -> `numbered 4 in source but renders as 3` + pointer block), `<!-- -->`-separated runs (0 warnings), `)` delimiter (`1), 3)` -> `numbered 3 in source but renders as 2`), unordered lists ignored, and live `remark` + `remark-gfm` AST checks for `session-rules.md` (`[(1, 2), (4, 1), (11, 3)]`), `pull-requests.md` (`[(3, 1), (5, 6)]`), and `AGENTS.md` Hard safety rules (`[(1, 3), (5, 8)]`). |
+| R1, R3, R7 | `npm run test:docs` | Exit 0; all existing tests pass with the 8-key `rulePointers` list; new tests cover contiguous lists (0 warnings), skipped list (`1., 2., 4.` -> `numbered 4 in source but renders as 3` + pointer block), `<!-- -->`-separated runs (0 warnings), `)` delimiter (`1), 3)` -> `numbered 3 in source but renders as 2`), unordered lists ignored, and live `remark` + `remark-gfm` AST checks for `session-rules.md` (`[(1, 2), (4, 1), (11, 3)]`), `pull-requests.md` full file (`[(3, 1), (5, 6), (1, 3)]`), and `AGENTS.md` Hard safety rules (`[(1, 3), (5, 8)]`). |
 | R2, R6 | `python3 -I scripts/startup-bytes.py check --rev HEAD` | Exit 0; stdout ends with `startup-bytes: PASS 15 cells` (0 `undeclared-read`, 0 `over-budget`, 0 `under-budget`). |
 | R6 | `python3 -I scripts/startup-bytes.py measure --rev HEAD` + delta check vs `1130d926bdd3f0bc57b7c0f3bf8ab631215fb537` | Exit 0; every one of the 9 non-PR cells has `baseline - measured >= 15000`. |
 | R6 | `python3 -I -m unittest discover -s scripts/tests -p test_startup_bytes.py -v` | Exit 0; all existing tests pass. |
 | R5 | `python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v` | Exit 0; all existing tests pass, plus the new test asserting `'"Before opening a pull request"'` grep key is emitted when a line under `docs/agents/session-rules.md` `## Rules` is touched and not emitted when another `##` heading in `docs/agents/session-rules.md` is touched. |
 | R3, R4, R7 | `npm run check:docs` (with `docs/agents/session-rules.md` staged) and `wc -c AGENTS.md` | Exit 0; `AGENTS.md` is `<= 14060` bytes (no `agents-size` warning); 0 new warnings (`ordered-list-numbering`, broken links, undefined IDs, or non-ASCII punctuation) in any of the 19 changed files. Unchanged-file warnings, if any, take one blanket line in the PR description. |
-| R2, R3, R4 | `git grep -n -E 'pull-requests\.md[^.;]*\brules? ([0-9, ]\|and \|to \|-)*(1\|2\|4\|11\|12\|13)\b' HEAD -- AGENTS.md CLAUDE.md docs/agents/ .agents/skills/ .claude/ .codex/ scripts/ ':!docs/agents/history.md'` | Exit 1 (0 matches). |
+| R2, R3, R4 | `git grep -n -E 'pull-requests\.md' HEAD -- AGENTS.md CLAUDE.md docs/agents/ .agents/skills/ .claude/ .codex/ scripts/ ':!docs/agents/history.md' \| python3 -c 'import re,sys; p=re.compile(r"pull-requests\.md(?:(?!session-rules\.md)[^;])*?\brules?\s+(?:(?:[0-9, ]\|and \|to \|-)*\b(?:1\|2\|4\|11\|12\|13)\b)"); hits=[l.rstrip() for l in sys.stdin if p.search(l)]; print(f"stale_hits={len(hits)}"); print("\n".join(hits)) if hits else None; sys.exit(1 if hits else 0)'` | Exit 0; stdout is `stale_hits=0`. (Baseline on `origin/main` exits 1 with `stale_hits=16`, catching cross-period references such as `AGENTS.md:111` and multi-rule clauses such as `control-session/SKILL.md:26`.) |
 | R2, R3, R4 | `python3 -I scripts/pin-search.py --rev HEAD docs/agents/pull-requests.md` | Recorded output confirms no remaining active non-historical reference sends a non-PR role to `docs/agents/pull-requests.md`. |
 
 Note on `scripts/docs-rules.mjs` and `scripts/check-docs.mjs`: `docs/agents/session-rules.md` is tracked once staged before running `npm run check:docs`, matching `docs/engineering/documentation-checks.md:7`.
@@ -236,7 +236,7 @@ None. All checks run offline against git objects and the local working tree.
 6. `python3 -I scripts/startup-bytes.py measure --rev HEAD` -> exit 0; verify all 9 non-PR cells drop by `>= 15,000` bytes from `1130d926bdd3f0bc57b7c0f3bf8ab631215fb537`.
 7. `python3 -I -m unittest discover -s scripts/tests -p test_startup_bytes.py -v` -> exit 0.
 8. `python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v` -> exit 0.
-9. `git grep -n -E 'pull-requests\.md[^.;]*\brules? ([0-9, ]|and |to |-)*(1|2|4|11|12|13)\b' HEAD -- AGENTS.md CLAUDE.md docs/agents/ .agents/skills/ .claude/ .codex/ scripts/ ':!docs/agents/history.md'` -> exit 1 (0 matches).
+9. `git grep -n -E 'pull-requests\.md' HEAD -- AGENTS.md CLAUDE.md docs/agents/ .agents/skills/ .claude/ .codex/ scripts/ ':!docs/agents/history.md' | python3 -c 'import re,sys; p=re.compile(r"pull-requests\.md(?:(?!session-rules\.md)[^;])*?\brules?\s+(?:(?:[0-9, ]|and |to |-)*\b(?:1|2|4|11|12|13)\b)"); hits=[l.rstrip() for l in sys.stdin if p.search(l)]; print(f"stale_hits={len(hits)}"); print("\n".join(hits)) if hits else None; sys.exit(1 if hits else 0)'` -> exit 0, `stale_hits=0`.
 10. `python3 -I scripts/pin-search.py --rev HEAD docs/agents/pull-requests.md` -> recorded output inspected.
 
 ## Plan-check questions
