@@ -8999,10 +8999,11 @@ class K02RuleTests(unittest.TestCase):
         self.assertNotIn(runtime.K02_S, runtime.pertest_measurement_commits(PRE_PERTEST_HEAD))
 
     def test_the_rule_never_applies_while_a_constant_is_none(self):
+        k02_s = runtime.K02_S
         for name in ('K02_S', 'K02_RECEIPTS', 'K02_SHARED_PINS'):
             with self.subTest(name), mock.patch.object(runtime, name, None):
                 self.assertFalse(runtime.k02_active(self.K02_HEAD))
-                self.assertNotIn(runtime.K02_S, runtime.pertest_measurement_commits(self.K02_HEAD))
+                self.assertNotIn(k02_s, runtime.pertest_measurement_commits(self.K02_HEAD))
 
     def test_a_receipt_of_4500_seconds_is_accepted_and_one_millisecond_more_is_rejected(self):
         self.assertEqual(set(), self.errors(observed=4500.0, estimated=4500))
