@@ -8972,11 +8972,11 @@ class PerTestSingleWorkflowTests(unittest.TestCase):
         self.assertTrue({'stale_inputs', 'invalid_renewal', 'missing_measurement'} <= reasons)
 
 
-class K02RuleTests(unittest.TestCase):
-    """Issue 922 K02 rule (items/922/plan-k02-run.md 3D.5 M6): the 17 receipts of K02_S, their limit and the three pins."""
+class K03RuleTests(unittest.TestCase):
+    """Issue 946 K03 rule (items/946/plan-k03-run.md 3D.5 M6): the 18 receipts of K03_S, their limit and the three pins."""
 
     QUALIFICATION = ROOT / 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'
-    SHARD = 'consumer-k02'
+    SHARD = 'consumer-k03'
 
     @classmethod
     def head(cls):
@@ -8996,26 +8996,26 @@ class K02RuleTests(unittest.TestCase):
         ledger['timing_evidence'][self.SHARD]['observed_seconds'] = observed
         return ledger
 
-    def test_the_rule_is_set_and_applies_to_a_head_that_descends_from_k02_s(self):
-        self.assertRegex(runtime.K02_S, r'^[0-9a-f]{40}$')
-        self.assertEqual(17, len(runtime.K02_RECEIPTS))
-        self.assertEqual({runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH}, set(runtime.K02_SHARED_PINS))
-        self.assertTrue(runtime.k02_active(self.head()))
-        self.assertFalse(runtime.k02_active(PRE_PERTEST_HEAD))
-        self.assertFalse(runtime.k02_active(''))
-        self.assertIn(runtime.K02_S, runtime.pertest_measurement_commits(self.head()))
-        self.assertNotIn(runtime.K02_S, runtime.pertest_measurement_commits(PRE_PERTEST_HEAD))
+    def test_the_rule_is_set_and_applies_to_a_head_that_descends_from_k03_s(self):
+        self.assertRegex(runtime.K03_S, r'^[0-9a-f]{40}$')
+        self.assertEqual(18, len(runtime.K03_RECEIPTS))
+        self.assertEqual({runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH}, set(runtime.K03_SHARED_PINS))
+        self.assertTrue(runtime.k03_active(self.head()))
+        self.assertFalse(runtime.k03_active(PRE_PERTEST_HEAD))
+        self.assertFalse(runtime.k03_active(''))
+        self.assertIn(runtime.K03_S, runtime.pertest_measurement_commits(self.head()))
+        self.assertNotIn(runtime.K03_S, runtime.pertest_measurement_commits(PRE_PERTEST_HEAD))
 
-    def test_the_committed_qualification_is_qualified_with_the_k02_records(self):
+    def test_the_committed_qualification_is_qualified_with_the_k03_records(self):
         result = runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)
         self.assertEqual('qualified', result['status'], result)
         ledger = json.loads(self.QUALIFICATION.read_text())
-        self.assertEqual(set(runtime.K02_RECEIPTS), {s for s, e in ledger['timing_evidence'].items() if e['source_commit'] == runtime.K02_S})
+        self.assertEqual(set(runtime.K03_RECEIPTS), {s for s, e in ledger['timing_evidence'].items() if e['source_commit'] == runtime.K03_S})
 
     def test_the_rule_never_applies_while_a_constant_is_none(self):
-        for name in ('K02_S', 'K02_RECEIPTS', 'K02_SHARED_PINS'):
+        for name in ('K03_S', 'K03_RECEIPTS', 'K03_SHARED_PINS'):
             with self.subTest(name), mock.patch.object(runtime, name, None):
-                self.assertFalse(runtime.k02_active(self.head()))
+                self.assertFalse(runtime.k03_active(self.head()))
                 self.assertEqual('rejected', runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)['status'])
 
     def test_a_receipt_of_4500_seconds_is_accepted_and_one_millisecond_more_is_rejected(self):
@@ -9026,14 +9026,14 @@ class K02RuleTests(unittest.TestCase):
 
     def test_the_limit_is_the_rules_own_and_not_only_the_estimate(self):
         ledger = json.loads(self.QUALIFICATION.read_text())
-        with mock.patch.object(runtime, 'K02_LIMIT_SECONDS', 100):
+        with mock.patch.object(runtime, 'K03_LIMIT_SECONDS', 100):
             result = self.check(ledger)
         self.assertEqual('rejected', result['status'])
         self.assertIn('invalid_estimate', result['reasons'])
 
-    def test_a_receipt_digest_outside_k02_receipts_is_not_admitted(self):
-        altered = {**runtime.K02_RECEIPTS, self.SHARD: '0' * 64}
-        with mock.patch.object(runtime, 'K02_RECEIPTS', altered):
+    def test_a_receipt_digest_outside_k03_receipts_is_not_admitted(self):
+        altered = {**runtime.K03_RECEIPTS, self.SHARD: '0' * 64}
+        with mock.patch.object(runtime, 'K03_RECEIPTS', altered):
             result = runtime.check(PRE_PERTEST_HEAD, 'HEAD', self.QUALIFICATION)
         self.assertEqual('rejected', result['status'])
         self.assertIn('missing_measurement', result['reasons'])
@@ -9059,5 +9059,21 @@ class K02RuleTests(unittest.TestCase):
                 tampered_ctx['assessments']['shared_inputs'][path] = {'current_sha256': '0' * 64, 'basis': ['synthetic']}
                 self.assertIn('invalid_renewal', runtime.provenance_errors(tampered_ctx, {**shared, path: '0' * 64}, targets, owner, shard, head))
         with self.subTest('the pin is what admits the runner'), mock.patch.object(
-                runtime, 'K02_SHARED_PINS', {**runtime.K02_SHARED_PINS, runtime.RUNNER: '0' * 64}):
+                runtime, 'K03_SHARED_PINS', {**runtime.K03_SHARED_PINS, runtime.RUNNER: '0' * 64}):
             self.assertIn('invalid_renewal', runtime.provenance_errors(context, shared, targets, owner, shard, head))
+
+    def test_the_k02_rule_does_not_apply_at_a_head_under_the_k03_rule(self):
+        head = self.head()
+        self.assertTrue(runtime.k03_active(head))
+        self.assertFalse(runtime.k02_active(head))
+        self.assertTrue(runtime.k02_active(runtime.K02_S))
+        self.assertFalse(runtime.k03_active(runtime.K02_S))
+        self.assertNotIn(runtime.K02_S, runtime.pertest_measurement_commits(head))
+        self.assertIn(runtime.K02_S, runtime.pertest_measurement_commits(runtime.K02_S))
+
+    def test_a_record_that_names_k02_s_is_not_admitted_at_a_k03_head(self):
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        context = next(c for c in ledger['timing_inputs'].values() if c['source_commit'] == runtime.K03_S)
+        ledger['timing_inputs'][next(k for k, v in ledger['timing_inputs'].items() if v is context)]['source_commit'] = runtime.K02_S
+        ledger['timing_evidence'][self.SHARD]['source_commit'] = runtime.K02_S
+        self.assertEqual('rejected', self.check(ledger)['status'])
