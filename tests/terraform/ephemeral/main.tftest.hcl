@@ -543,6 +543,11 @@ run "foundation" {
   }
 
   assert {
+    condition     = var.k03_producer_topic_enabled == false && !contains(keys(local.eventhubs_config.event_hubs), "k03-producer") && length(azurerm_role_assignment.k03_producer_sender) == 0
+    error_message = "The K03 producer topic and its send grant must not exist unless the switch is on."
+  }
+
+  assert {
     condition     = azurerm_monitor_diagnostic_setting.eventhubs.target_resource_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-parchwell-eph/providers/Microsoft.EventHub/namespaces/eh-parchwell-offline1" && azurerm_monitor_diagnostic_setting.eventhubs.log_analytics_workspace_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-parchwell-persist/providers/Microsoft.OperationalInsights/workspaces/law-parchwell-offline1" && azurerm_monitor_diagnostic_setting.eventhubs.log_analytics_destination_type == "Dedicated" && length(azurerm_monitor_diagnostic_setting.eventhubs.enabled_log) == 1 && one(azurerm_monitor_diagnostic_setting.eventhubs.enabled_log).category_group == "allLogs" && length(azurerm_monitor_diagnostic_setting.eventhubs.enabled_metric) == 1 && one(azurerm_monitor_diagnostic_setting.eventhubs.enabled_metric).category == "AllMetrics"
     error_message = "Diagnostics must target Event Hubs and the persistent workspace using allLogs/AllMetrics."
   }
@@ -833,5 +838,41 @@ run "archive_smoke_source" {
   assert {
     condition     = module.storage.containers.archive_smoke_source.id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-parchwell-eph/providers/Microsoft.Storage/storageAccounts/stparchwelloffline1x7k2q/blobServices/default/containers/archive-smoke-source" && jsonencode(output.probe_v2_role_scope.assignments) == jsonencode(run.foundation.probe_v2_role_scope.assignments)
     error_message = "Smoke grant is scoped to the source container and preserves workload roles."
+  }
+}
+
+# ADR-024 gives K03's producer dispatches their own topic. The switch must add that topic and one
+# loadgen send grant on it, and nothing else, so no other workload or topic gains access.
+run "k03_producer_topic" {
+  command = plan
+  variables {
+    k03_producer_topic_enabled = true
+  }
+  override_resource {
+    target          = module.eventhubs.azurerm_eventhub.this["k03-producer"]
+    override_during = plan
+    values = {
+      "id"            = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-parchwell-eph/providers/Microsoft.EventHub/namespaces/eh-parchwell-offline1/eventhubs/k03-producer"
+      "partition_ids" = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"]
+    }
+  }
+  assert {
+    condition = jsonencode(local.eventhubs_config.event_hubs["k03-producer"]) == jsonencode({
+      "namespace_name"      = "eh-parchwell-offline1"
+      "resource_group_name" = "rg-parchwell-eph"
+      "partition_count"     = 32
+      "message_retention"   = 1
+      "status"              = "Active"
+      "role_assignments"    = {}
+    }) && toset(keys(local.eventhubs_config.event_hubs)) == toset(["document-events", "document-events-dlq", "k03-producer"])
+    error_message = "The switch must add exactly the 32-partition, one-day K03 producer topic."
+  }
+  assert {
+    condition     = length(azurerm_role_assignment.k03_producer_sender) == 1 && azurerm_role_assignment.k03_producer_sender[0].principal_id == "00000000-0000-0000-0000-000000000004" && azurerm_role_assignment.k03_producer_sender[0].role_definition_name == "Azure Event Hubs Data Sender" && azurerm_role_assignment.k03_producer_sender[0].scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-parchwell-eph/providers/Microsoft.EventHub/namespaces/eh-parchwell-offline1/eventhubs/k03-producer" && azurerm_role_assignment.k03_producer_sender[0].principal_type == "ServicePrincipal" && azurerm_role_assignment.k03_producer_sender[0].skip_service_principal_aad_check
+    error_message = "The switch must add one loadgen Data Sender grant, scoped to the K03 producer topic only."
+  }
+  assert {
+    condition     = length(output.probe_v2_role_scope.assignments) == 12 && jsonencode(output.probe_v2_role_scope.assignments) == jsonencode(run.foundation.probe_v2_role_scope.assignments) && length(azurerm_role_assignment.workload) == 12
+    error_message = "The K03 producer grant must stay out of the probe V2 role scope, which keeps its twelve entries."
   }
 }

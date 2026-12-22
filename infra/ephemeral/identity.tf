@@ -36,6 +36,17 @@ resource "azurerm_role_assignment" "workload" {
   skip_service_principal_aad_check = true
 }
 
+# ADR-003 and ADR-024: loadgen may send to the dedicated K03 producer topic, and only while that topic exists.
+# This grant stays out of local.workload_roles because the probe_v2_role_scope output reports every entry of that map.
+resource "azurerm_role_assignment" "k03_producer_sender" {
+  count                            = var.k03_producer_topic_enabled ? 1 : 0
+  role_definition_name             = "Azure Event Hubs Data Sender"
+  principal_id                     = local.persistent.workload_identities["loadgen"].principal_id
+  scope                            = module.eventhubs.resource_eventhubs["k03-producer"].id
+  principal_type                   = "ServicePrincipal"
+  skip_service_principal_aad_check = true
+}
+
 resource "azurerm_role_assignment" "native_monitoring" {
   for_each                         = local.native_monitoring_roles
   role_definition_name             = each.value.role_definition_name

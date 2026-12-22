@@ -80,3 +80,9 @@ variable "archive_smoke_enabled" {
   default     = false
   description = "Create the temporary source container and workflow grant for the archive smoke."
 }
+
+variable "k03_producer_topic_enabled" {
+  type        = bool
+  default     = false
+  description = "Create the dedicated K03 producer topic and the load generator's send grant on it (ADR-024)."
+}
