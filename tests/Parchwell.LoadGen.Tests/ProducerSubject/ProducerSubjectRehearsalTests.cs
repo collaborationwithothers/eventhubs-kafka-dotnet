@@ -82,6 +82,13 @@ public sealed class ProducerSubjectRehearsalTests : IDisposable
         LoadGenRehearsalProcessTests.ChildResult publisher = await RunAsync(Variables("publisher").Concat(ProducerSubjectFixture.Environment("publisher", "after_warmup")));
 
         Assert.True(producer.ExitCode == 3, producer.Output);
+        // The broker is unreachable, so the client logs. Pod logs are published: no line may be the client's own,
+        // and each of ours names the scenario and run.
+        Assert.DoesNotContain("[thrd:", producer.Output, StringComparison.Ordinal);
+        string[] clientLines = [.. producer.Output.Split('\n')
+            .Where(line => line.StartsWith("k03_producer_subject_client_log:", StringComparison.Ordinal))];
+        Assert.NotEmpty(clientLines);
+        Assert.All(clientLines, line => Assert.EndsWith(" scenario_id=K03-producer run_id=k03p-1-1", line.TrimEnd('\r'), StringComparison.Ordinal));
         Assert.True(publisher.ExitCode == 0, publisher.Output);
         string published = Path.Combine(directory, "store", "ledger", "k03p-1-1", "C0", "r2", "producer-subject");
         string pod = Assert.Single(Directory.GetDirectories(published));

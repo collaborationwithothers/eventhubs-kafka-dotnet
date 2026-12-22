@@ -238,7 +238,7 @@ def producer_subject_host_acceptance(td, loadgen_publish):
             broken = broken or rendered
     del broken['ProducerSubject__PodUid']
     proc = bounded(60, library, td / 'subject-missing.host.out', host_environment(broken, td))
-    assert proc.returncode == 1 and 'k03_producer_subject_configuration_invalid:InvalidOperationException:k03_producer_subject_configuration_invalid:PodUid' in proc.stderr, proc.stderr
+    assert proc.returncode == 1 and 'k03_producer_subject_configuration_invalid:InvalidOperationException:k03_producer_subject_configuration_invalid:PodUid scenario_id=unknown run_id=unknown' in proc.stderr, proc.stderr
     print('producer subject host checks passed: 4 rendered container environments, 1 missing-setting regression')
 
 

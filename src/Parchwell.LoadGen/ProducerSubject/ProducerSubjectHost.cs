@@ -112,6 +112,9 @@ internal static class ProducerSubjectHost
             provider.GetRequiredService<KafkaAuthenticationFactory>().CreateProducerBuilder<byte[], byte[]>(configuration, session)
                 .SetStatisticsHandler((_, report) => callbacks.OnStatistics(report))
                 .SetErrorHandler((_, error) => callbacks.OnError(error))
+                // Without a handler the client writes its own lines, with broker host names, to the pod log.
+                .SetLogHandler((_, message) => Console.Error.WriteLine(
+                    $"k03_producer_subject_client_log:{message.Facility}:{message.Level} scenario_id={options.ScenarioId} run_id={options.RunId}"))
                 .Build());
         builder.Services.AddSingleton<IProducerProcessTable>(new ProcProducerProcessTable(ProcProducerProcessTable.ProducerExecutable));
         builder.Services.AddSingleton<IProducerSubjectStore>(_ =>
