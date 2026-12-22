@@ -241,6 +241,7 @@ section scripts/startup-bytes.py lines 29-48
 section docs/engineering/startup-budgets.md lines 355-431
 section AGENTS.md heading Hard safety rules
 section CLAUDE.md lines 1-20
+section docs/agents/claude-operations.md lines 1-10
 section scripts/issue-context.py lines 1-20
 ```
 
