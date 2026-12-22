@@ -1,6 +1,9 @@
 # Contract-grade plan: review-reading-bound-pins (issue #948)
 
-Revision 2. Changes since Revision 1 (from [plan check 7949658629](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949658629)):
+Revision 3. Changes since Revision 2 (`cc0f4ddecb0d3e227bba9a27d15fd08721c8f7e8`, from [plan check 7949828473](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949828473) and [Decision 7949933293](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949933293)):
+- Resolved blocking finding 1: excluded `"omitted"` alongside `"truncated"` in E3 so E2's `basename\tomitted` metadata row is never clipped at small `--pin-snippet-chars`.
+
+Changes since Revision 1 (`c778018d617590c4887ff571496962fd67feb790`, from [plan check 7949658629](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949658629)):
 - Resolved blocking finding 1: aligned R2, plan-check question (a), and the K03 simulated measurements with E4 and T5 so hash hits (`sha256`, `git-blob`) are always emitted and count against `--pin-total-lines` (`remaining = max(0, pin_total_lines - hash_hits_emitted)`). Corrected the K03 run-verifier line to `75` hits (`75` hash + `0` non-hash, `333` non-hash hits omitted).
 - Addressed non-blocking findings 1 to 7: specified `line.split("\t", 3)` in E3 and E5; avoided leading `...` when `pos == 0` or `start == 0` in E3 and clarified R5 for long needles (`len(needle) > limit - 6`); stated `--main-rev <commit>^1` and default `--max-lines 200` on baseline measurements; stated the all-3-pass rule explicitly in `## Deferred work`; noted the 8-second ordering between `ready-for-agent` and `Tool: Antigravity`; widened `docs/engineering/startup-budgets.md` in `## Reading list` to `lines 1-537`; and included updating `EPILOG` and `--max-lines` help text in E1.
 
@@ -21,6 +24,7 @@ This follow-up plan bounds the `== pins ==` section of `scripts/review-reading.p
      - K03 run-workflow, round 1 (`2026-12-21T06:15:31Z`): `34` requests / `226720` newly cached / `5256846` cache-read (fail newly cached and cache-read).
      - K03 run-verifier, round 1 (`2026-12-21T08:53:58Z`): `65` requests / `324414` newly cached / `14433431` cache-read (fail all 3).
   7. [Decision 7949508259](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949508259) (`haripraghash-bot`, `MEMBER`, `2026-12-22`): Hari's chat decision (`"yes draft the pln"`) directing not to revert pull requests 1 and 2 and to draft this follow-up plan to bound `== pins ==` in `scripts/review-reading.py` (and deduplicate/clip pins in `== linked plan ==`), then re-run the pass-mark measurement.
+  8. [Decision 7949933293](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949933293) (`haripraghash-bot`, `MEMBER`, `2026-12-22`): Hari's chat decision (`"make the changeand do another plan check"`) directing Revision 3 to apply the E3 finding from [plan check 7949828473](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949828473) and authorizing one additional fresh independent plan check on Revision 3.
 
 - **Measured root cause (verified on 2026-12-22 by running `scripts/review-reading.py` with `--main-rev <commit>^1` and default `--max-lines 200` against the merged diffs of the three measured pull requests):**
   - K03 run-scenario (merge `4694d3ad` vs `4694d3ad^1`): `260180` bytes total (`790` lines); `== pins ==` was `246541` bytes (`554` lines, `94.8%`), max pin line `6047` chars, `419/554` pin lines over `200` chars.
@@ -74,7 +78,7 @@ Existing `--max-lines` (default `200`, valid `1` to `10000`) continues to govern
 
 ### E3. Snippet clipping
 
-Parse each pin row with `line.split("\t", 3)` so literal tab characters inside `<TEXT>` stay intact. For every emitted 4-column pin hit row (`<PATH>\t<KIND>\t<LOC>\t<TEXT>`) where `<KIND>` is in `("path", "basename", "sha256", "git-blob")` and `<LOC>` is not `"truncated"`, clip `<TEXT>` to at most `limit = args.pin_snippet_chars` characters:
+Parse each pin row with `line.split("\t", 3)` so literal tab characters inside `<TEXT>` stay intact. For every emitted 4-column pin hit row (`<PATH>\t<KIND>\t<LOC>\t<TEXT>`) where `<KIND>` is in `("path", "basename", "sha256", "git-blob")` and `<LOC>` is not `"truncated"` or `"omitted"`, clip `<TEXT>` to at most `limit = args.pin_snippet_chars` characters:
 
 1. If `len(text) <= limit`: return `text` unchanged.
 2. Let `needle` be `<PATH>` when `<KIND> == "path"`, `posixpath.basename(<PATH>)` when `<KIND> == "basename"`, or `None` when `<KIND>` is `"sha256"` or `"git-blob"`.
@@ -218,7 +222,7 @@ section scripts/issue-context.py lines 1-20
 
 ## Sources
 
-- Issue #948 body, comments `7884477894`, `7884517977`, `7885401560`, `7887510813`, `7949264369`, and `7949508259`.
+- Issue #948 body, comments `7884477894`, `7884517977`, `7885401560`, `7887510813`, `7949264369`, `7949508259`, `7949658629`, `7949828473`, and `7949933293`.
 - Repository files at `3705a8f2ab8dc0f434364c31af5f1abb55d736d1` listed in `## Reading list`.
 - Local profiling and simulation runs on 2026-12-22 against merged commits `4694d3ad`, `a6666104`, and `e4be2509`.
 
