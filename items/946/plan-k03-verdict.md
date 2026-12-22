@@ -212,7 +212,7 @@ As the K02 precedent's receipt: how the evidence was produced; the inputs with t
 - R7 Outcome for this run. WHEN the computed verdict is `confirmed`, H1 and H2 hold, `committed_never_processed` `present` is true with C0 0, 0, 0, 0, 0 and C1 39, 36, 38, 0, 0, and every C1 subject pod ended `OOMKilled`, THEN the generator writes the outputs. WHEN any differs, THEN it exits 1 and the implementer stops (section 13): the literal text of 3.1 and 3.3.1 assumes these outcomes.
 - R8 Partition rows (Q1 (A)). The generator holds, as typed constants, the rows of the P2 control action: per C1 repeat 1 to 3, a mapping of partition number to count. WHEN a repeat's counts do not sum to its candidate `committed_never_processed`, a partition number is outside 0 to 31, or a count is below 1, THEN it exits 1. Under Q1 (B) there are no constants and `partitions` is `"not extracted"`.
 - R9 Unreachable cases, stated in the receipt: a candidate changed after the run that still hashes to its pin; the `prove` output (held from the P1 control action, not recomputed); under Q1 (A), the archive objects (read by Hari and the control session, not by this pull request); the artifact expiry dates and the cited source line numbers (recorded from reads, not recomputed except the job log and `aks.tf` tokens); anything only the Azure archive holds.
-- R10 Mutation inputs on `main`. WHEN the implementer starts building, and again before it marks the pull request ready, `git diff --name-only fd1084d1623f31835d7d8e13dc4f641b7911d38f origin/main` lists a mutation input, THEN it stops (section 13). A mutation input here is any path that docs/agents/factory-scenarios.md "Evidence pack" (line 20 at the base commit) names as one, or any path under `src/Parchwell.Verifier/`, `tests/Parchwell.Verifier.Tests/`, `src/Parchwell.Kafka/` or `src/Parchwell.Scenarios/`, `scenarios/`, or a `.csproj`, `.props`, `.targets`, `Directory.*`, `global.json` or `.config/` file. Basis: decision 7952368404 point 1 rests on "No verifier source, test-project file or other mutation input changed", and that paragraph requires "a later passing applicable run" after such a change.
+- R10 Mutation inputs on `main`. WHEN the implementer starts building, and again before it marks the pull request ready, `git diff --name-only fd1084d1623f31835d7d8e13dc4f641b7911d38f origin/main` lists a mutation input, THEN it stops (section 13). A mutation input here is any path that docs/agents/factory-scenarios.md "Evidence pack" (line 20 at the base commit) names as one, or any path under `src/Parchwell.Verifier/`, `tests/Parchwell.Verifier.Tests/`, `src/Parchwell.Kafka/` or `src/Parchwell.Scenarios/`, `scenarios/`, or a `.csproj`, `.props`, `.targets` or `Directory.*` file, `global.json`, or a file under `.config/`. Basis: decision 7952368404 point 1 rests on "No verifier source, test-project file or other mutation input changed", and that paragraph requires "a later passing applicable run" after such a change.
 - R11 Pull request. The description follows the template and docs/agents/pull-requests.md rule 7, links this plan revision and its approval, and lists under "Least sure about" at least: the inference of the `committed_never_processed` cause; that `outside_gc_bytes` mixes a cgroup reading with a GC figure from an earlier collection and is not librdkafka's memory alone; that the kill came after the last sample; that the node size is inferred, not captured. It asks for the `verdict` label (the session applies it when creating the pull request) and leaves the merge to Hari.
 
 ## 5. Invariants and safety rules
@@ -354,7 +354,7 @@ section src/Parchwell.Verifier/VerifyRun/Consumer/Judgement/ConsumerJudgement.cs
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 418-432
 section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 175-188
 section infra/cluster/aks.tf lines 43-49
-section .github/workflows/scenario.yml line 548
+section .github/workflows/scenario.yml lines 548-548
 section .github/workflows/dotnet-verification.yml lines 15-38
 section scripts/docs-skip-gate.py lines 130-140
 section scripts/gate-route.py lines 80-83
@@ -365,5 +365,8 @@ section results/C04/2026-12-06.md lines 74-98
 section AGENTS.md heading Verdict integrity
 section docs/blueprint.md line 735
 section docs/blueprint.md line 750
-section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 5973-5990
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 5293-5340
+section tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json lines 1-10
+section scripts/decision-log.py lines 1-20
+section scripts/issue-context.py lines 1-20
 ```
