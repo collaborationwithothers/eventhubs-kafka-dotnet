@@ -1,4 +1,4 @@
-Revision: 1
+Revision: 2
 
 # plan-check-semantic: plan checks catch broadened authority and rules moved out of startup files
 
@@ -18,7 +18,7 @@ Approval route. This plan is reserved to Hari under docs/agents/factory-control.
 
 Where the rule text goes. The issue names both `docs/agents/factory-planning.md:7` and `.agents/skills/plan-check/SKILL.md:19-21`. docs/agents/factory-planning.md "Contract-grade plans and plan-check subagents" requires a changed rule to be stated once, in the file that owns it, with other files citing it, and AGENTS.md "Skills" bars repo-owned skills from paraphrasing a gate rule. Questions (a) to (e) are owned by factory-planning.md step 1. So both changes are stated there (C1 to C3), and the skill gains only the reads that question (f) needs (C4). Step 4 of the skill already answers every question of step 1 without naming a count (`.agents/skills/plan-check/SKILL.md:21`), so it needs no change.
 
-Cost, stated so Hari can weigh it. factory-planning.md is a startup read of the planning and plan-check roles in all three tools, so this pull request adds 2,574 bytes (option A of Q1) or 2,443 bytes (option B) to each of those six cells, and 220 more bytes to the three plan-check cells (section 3, C5; measured by `scripts/startup-bytes.py measure` on a scratch commit, 2026-12-22). Putting question (f) in an on-demand file instead would save most of that, but the issue names factory-planning.md, and this plan follows it.
+Cost, stated so Hari can weigh it. factory-planning.md is a startup read of the planning and plan-check roles in all three tools, so this pull request adds 2,760 bytes (option A of Q1) or 2,629 bytes (option B) to each of those six cells, and 220 more bytes to the three plan-check cells (section 3, C5; measured by `scripts/startup-bytes.py measure` on a scratch commit, 2026-12-22). Putting question (f) in an on-demand file instead would save most of that, but the issue names factory-planning.md, and this plan follows it.
 
 ## 1a. Plan template
 
@@ -45,7 +45,7 @@ Files allowed to change (exactly these three):
 
 Paths that must not change: everything else, in particular `.agents/skills/plan-pr/SKILL.md`, `.claude/agents/plan-checker.md`, `.codex/agents/plan-checker.toml`, `docs/agents/antigravity.md`, `docs/agents/factory.md`, `scripts/`, `.github/`, AGENTS.md and CLAUDE.md, and every `reads` list and `basis` string in `docs/engineering/startup-budgets.md`.
 
-Size estimate (an estimate, 2026-12-22, from the scratch application in section 6): 3 files; 8 changed lines (1 in factory-planning.md, 1 in the skill, 6 budget lines); about 2,800 bytes added. Size is reported, not enforced.
+Size estimate (an estimate, 2026-12-22, from the scratch application in section 6): 3 files; 8 changed lines (1 in factory-planning.md, 1 in the skill, 6 budget lines); about 2,980 bytes added. Size is reported, not enforced.
 
 ## 3. External contracts
 
@@ -86,7 +86,7 @@ point 1. A plan check reads every file the plan changes
 ```
 NEW:
 ```
-point 1. Question (f) is: which rule text does the plan move out of a file that a session reads at startup? Take each cell of the `json` block in docs/engineering/startup-budgets.md, read on `main` at the plan's base commit and not as the plan changes it. Rule text moves for a cell when the plan deletes it from a file that the cell lists under `reads` and states it, in the same or other words, or points to it, in a file that the cell does not list and that the plan does not add to the cell's `reads`. For each moved rule, the answer states two things. First, whether a session can still obey the rule when it learns the rule only by reading the new file, at the point its role reads that file. A rule that a session must apply before or while it reads that file, such as a rule on which tool call comes first, is a blocking finding, because that read breaks it. Second, which of the cells the rule moves out of belong to a role that needs the rule, each named by role and tool with the reason, judged from the role's skill and the files its cell lists at the base commit. For each such cell, the answer gives, computed by script, the cell's bytes at the base commit, its bytes after the plan, those bytes plus the whole new file after the plan, and the number of reads the move adds. It states each added read and each net increase over the base commit, which `scripts/startup-bytes.py` does not count. The script takes whole-file sizes, as that block counts them, from the files at the base commit and from the text or sizes the plan pins; where those do not settle a value, the answer says so and names the missing input. Reading file sizes with git and summing them by a script that reads no repository code is a read, not a run of code. A plan that moves no rule text answers `none`. Basis: [#966](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/966) proposed change 2, from [#826 plan check 7926688033](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7926688033) findings 1 and 2. A plan check reads every file the plan changes
+point 1. Question (f) is: which rule text does the plan move out of a file that a session reads at startup? Take each cell of the `json` block in docs/engineering/startup-budgets.md, read on `main` at the plan's base commit and not as the plan changes it. Rule text moves for a cell when the plan deletes it from a file that the cell lists under `reads` and, after the plan, the rule is stated, in the same or other words, or pointed to, only in files that the cell does not list at the base commit. For each moved rule, the answer states two things. First, whether a session can still obey the rule when it learns the rule only by reading the new file, at the point its role reads that file. A rule that a session must apply before or while it reads that file, such as a rule on which tool call comes first, is a blocking finding, because that read breaks it. Second, which of the cells the rule moves out of belong to a role that needs the rule, each named by role and tool with the reason, judged from the role's skill and the files its cell lists at the base commit. For each such cell whose `reads` the plan does not extend with a file that states the rule, the answer gives, computed by script, the cell's bytes at the base commit, its bytes after the plan, those bytes plus the whole new file after the plan, and the number of reads the move adds. It states each added read and each net increase over the base commit, which `scripts/startup-bytes.py` does not count. The script takes whole-file sizes, as that block counts them, from the files at the base commit and from the text or sizes the plan pins; where those do not settle a value, the answer says so and names the missing input. Reading file sizes with git and summing them by a script that reads no repository code is a read, not a run of code. A plan that moves no rule text answers `none`. A check posted before question (f) was added, or before question (b) was widened, keeps counting under the rules above. Basis: [#966](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/966) proposed change 2, from [#826 plan check 7926688033](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/826#issuecomment-7926688033) findings 1 and 2. A plan check reads every file the plan changes
 ```
 
 ### C4. Plan-check skill step 2 (`.agents/skills/plan-check/SKILL.md` line 19)
@@ -106,12 +106,12 @@ Only the `budget` value of each cell below changes. The literal values are the o
 
 | Cell | Base | Option A | Option B |
 |---|---|---|---|
-| planning, claude-code | 95556 | 98130 | 97999 |
-| planning, codex | 86800 | 89374 | 89243 |
-| planning, antigravity | 92429 | 95003 | 94872 |
-| plan-check, claude-code | 85010 | 87804 | 87673 |
-| plan-check, codex | 85162 | 87956 | 87825 |
-| plan-check, antigravity | 83963 | 86757 | 86626 |
+| planning, claude-code | 95556 | 98316 | 98185 |
+| planning, codex | 86800 | 89560 | 89429 |
+| planning, antigravity | 92429 | 95189 | 95058 |
+| plan-check, claude-code | 85010 | 87990 | 87859 |
+| plan-check, codex | 85162 | 88142 | 88011 |
+| plan-check, antigravity | 83963 | 86943 | 86812 |
 
 The other nine cells keep their budgets: none of them lists `docs/agents/factory-planning.md` or `.agents/skills/plan-check/SKILL.md` under `reads` (`docs/engineering/startup-budgets.md` lines 7 to 537 at the base commit).
 
@@ -179,7 +179,7 @@ No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour is relied on
 
 (d) Routes, at `e4be250988e60da288126555f4ea6423b6d3fadc`:
 1. `.NET verification`, job `dotnet-verification`, step "Check startup read budgets" (`.github/workflows/dotnet-verification.yml` lines 332 to 333): accepts the change only with C5, which the plan sets from `measure` output on the applied text (T2, T3). Its read-sentence check (`scripts/startup-bytes.py` lines 295 to 333) scans only a skill's first body line; C4 changes line 19.
-2. `.NET verification`, other steps: the scope gate (`scripts/docs-skip-gate.py`, lines 28 to 34) classifies the files; on `main` every other step passes, and the pull request changes no code they read.
+2. `.NET verification`, other steps: the scope gate (job `scope-gate`, `.github/workflows/dotnet-verification.yml` lines 15 to 34) runs `scripts/docs-skip-gate.py`, which counts only root docs and `docs/**/*.md` as documentation (lines 137 to 138), so `.agents/skills/plan-check/SKILL.md` makes this pull request not docs-only and every job runs. The pull request changes no file those jobs read besides the startup check of route 1, and run 50982816529 on base `e4be250988e60da288126555f4ea6423b6d3fadc` concluded `success`.
 3. `Lifecycle verification` (line 349): the pull request changes nothing under `infra/` or the lifecycle scripts.
 4. `Codex review gate`: accepts once no unresolved P0 or P1 finding remains (docs/agents/factory-implementation.md line 18); a judgement route only in what Codex finds.
 5. `docs-advisory.yml` (`npm run check:docs`): advisory; T6 shows no issue in the three files.
@@ -187,7 +187,7 @@ No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour is relied on
 
 (e) Inputs of each check the plan defines. The plan changes two rule-text checks.
 - Question (b): the plan (the data judged) against its parent plan and the authority of factory.md "Item lifecycle" step 3, and under option A the routes of question (d) and the Outcome responsibility rule. All of those are comments and files fixed apart from the plan.
-- Question (f): which files each cell reads, from `docs/engineering/startup-budgets.md` on `main` at the plan's base commit and "not as the plan changes it", so a plan that edits a `reads` list cannot select the cells it is judged against; the one plan-sourced input there is whether the plan adds the new file to a cell's `reads`, which the startup check of route (d)1 then measures. File sizes come from git at the base commit; sizes after the plan come from the plan's own pinned text, which is the data measured, not a rule chosen from it. Which roles need a rule is judged from each role's skill and cell reads at the base commit.
+- Question (f): which files each cell reads, from `docs/engineering/startup-budgets.md` on `main` at the plan's base commit and "not as the plan changes it", so a plan that edits a `reads` list cannot select the cells it is judged against. Whether a rule moved, and so whether the operability test applies, is judged against the cell's `reads` at the base commit only; a `reads` entry the plan adds cannot take a rule out of that test. The one plan-sourced input is whether the plan extends a cell's `reads` with a file that states the rule, and it only exempts that cell from the byte comparison, because route (d)1 then counts that file in the cell's budget. File sizes come from git at the base commit; sizes after the plan come from the plan's own pinned text, which is the data measured, not a rule chosen from it. Which roles need a rule is judged from each role's skill and cell reads at the base commit.
 
 (f) (applied to this plan in advance): the plan moves no rule text out of a startup file. `none`.
 
@@ -206,6 +206,16 @@ None.
 ## 14. Stop rule
 
 The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan. In particular it stops when: an OLD string of C1 to C4 does not occur exactly once on `main`; Hari's approval names neither option of C2; `measure` gives a C5 value other than the approved column (R4); or any test of section 6 gives a value other than its literal expected value.
+
+## Changes since revision 1
+
+Applied from [plan check 7939559378](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/966#issuecomment-7939559378):
+- Finding 2: C3 gains the sentence "A check posted before question (f) was added, or before question (b) was widened, keeps counting under the rules above.", matching questions (d) and (e).
+- Finding 3: C3's test for a move no longer requires the plan itself to restate the rule; a rule moves when, after the plan, it is stated or pointed to only in files the cell does not list at the base commit.
+- Finding 4: a `reads` entry the plan adds no longer takes a rule out of the operability test; it only exempts that cell from the byte comparison. Section 10 (e) updated.
+- Finding 5 (`apply in revision`): section 10 (d)2 replaced with the check's literal text.
+- C5 and the cost and size figures remeasured on a scratch application of the revised C1 to C4 (2026-12-22).
+- Finding 1 (Q1) stays open for Hari.
 
 ## Reading list
 
@@ -229,6 +239,6 @@ section docs/agents/factory.md heading Outcome responsibility
 section AGENTS.md heading Skills
 section scripts/tests/test_review_reading.py lines 60-80
 section scripts/tests/test_startup_bytes.py lines 100-110
-section scripts/docs-skip-gate.py lines 1-20
+section scripts/docs-skip-gate.py lines 130-145
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 ```
