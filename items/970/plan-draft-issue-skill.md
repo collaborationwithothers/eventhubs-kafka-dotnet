@@ -1,4 +1,4 @@
-Revision: 3
+Revision: 4
 
 # draft-issue-skill: read only an issue's Outcome and Acceptance criteria as binding, and give issues one shape
 
@@ -287,7 +287,7 @@ Repository sources, at base `3705a8f2ab8dc0f434364c31af5f1abb55d736d1`:
 (b) Stricter or broader than the authority. The binding authority is the #970 `Outcome` and `Acceptance criteria` (section 1).
 - Broader in one place: `docs/engineering/startup-budgets.md` changes, which no outcome names, because route (d)1 fails without it.
 - C2 (plan-check question (b) checks a read outcome) is not named by the outcome. It serves outcome 2: "approval of the plan confirms that reading" needs a reading an approver can trust, and the plan check is the existing independent step before approval. It adds a blocking finding only for a plan with a read outcome. If Hari reads it as a broadening, it can be dropped without touching the rest; Q3 asks.
-- C1's heading recognition (case ignored; a section runs to the next heading of its level or higher) and the child-issue sentence are precision the outcome leaves open, not new scope. The child-issue sentence keeps step 3's existing rules working.
+- C1's heading recognition (case ignored; a section runs to the next heading of its level or higher) and the child-issue sentence are precision the outcome leaves open, not new scope. One choice in it: a body with only one of the two headings has that section bind and the rest as context, and is not read as all context; the plan then quotes that one section and states no read outcome. Outcome 2 covers a body "without a labelled Outcome and Acceptance criteria", which can also be read as a body missing either one; this plan reads it as missing both, because a section the author labelled should bind. Hari can choose the other reading at approval, which would change C1's sentence "A body with neither heading is all context". The child-issue sentence keeps step 3's existing rules working.
 - The skill (C5) and its AGENTS.md list entry (C6) are the agent half of AC4's "same source"; the template (C4) is that source.
 - Narrower: none. Outcome 2's "approval of the plan confirms that reading" is applied to every approval route as written; whether a control-session approval may confirm a reading is Q1.
 
@@ -308,9 +308,9 @@ Repository sources, at base `3705a8f2ab8dc0f434364c31af5f1abb55d736d1`:
 
 ## 11. Open questions for Hari
 
-- Q1. May the control session's approval confirm an outcome a plan read from an issue with no `Outcome` or `Acceptance criteria` heading? Outcome 2 says "approval of the plan confirms that reading" without naming who approves. Today the control session may approve a plan that docs/agents/factory-control.md "Plan approval" does not reserve to Hari.
-  - Option A (recommended; this plan as written): yes, unchanged. Any approval that the existing rules allow confirms the reading. C2 makes the independent plan check compare the reading with the body first, and the control session approves only with `Blocking findings: none`.
-  - Option B: reserve to Hari every plan revision that carries `Outcome read from the issue:`. This adds a reserved item to docs/agents/factory-control.md "Plan approval" (a new file in scope, and one more Hari touchpoint per such plan). Its case: #970 exists because a planning session misread an issue; under option A one agent (the control session) confirms another agent's reading of what Hari meant, and every issue opened before this change has no headings.
+- Q1. May an approval other than Hari's confirm an outcome a plan read from an issue with no `Outcome` or `Acceptance criteria` heading? Outcome 2 says "approval of the plan confirms that reading" without naming who approves. Today two approvals other than Hari's exist for a plan that docs/agents/factory-control.md "Plan approval" does not reserve to Hari: the control session's, under that section, and standing approval under docs/agents/factory-implementation.md "Standing approval", where a check subagent's `Blocking findings: none` approves the plan with no `## Approval` comment.
+  - Option A (recommended; this plan as written): yes, unchanged. Any approval that the existing rules allow confirms the reading. C2 makes the independent plan check compare the reading with the body first, and the control session and standing approval both approve only with `Blocking findings: none`; under standing approval that check is the only reader of the reading before implementation.
+  - Option B: reserve to Hari every plan revision that carries `Outcome read from the issue:`. This adds a reserved item to docs/agents/factory-control.md "Plan approval" (a new file in scope, and one more Hari touchpoint per such plan). Standing approval never approves a reserved plan (docs/agents/factory-implementation.md "Standing approval"), so B closes both routes. Its case: #970 exists because a planning session misread an issue; under option A an agent (the control session, or the plan check under standing approval) confirms another agent's reading of what Hari meant, and every issue opened before this change has no headings.
   Recommendation: option A, because C2 puts an independent check on every reading, and existing issues are mostly planned already. B is the safer choice if Hari wants every inferred outcome in front of him.
 - Q2. How do agents find the shared shape? AC4 needs "the same source"; the authorities leave the route open.
   - Option A (recommended; this plan as written): the `draft-issue` skill pointing at the template, plus the 14-byte list edit C6, inside the AGENTS.md limit. Weakness (section 1): no always-loaded rule names the skill; under Codex defaults only its name is listed, and Antigravity's matching is not verified. The reading side does not depend on it.
@@ -334,6 +334,13 @@ None.
 ## 14. Stop rule
 
 The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan. In particular it stops when: an OLD string of C1, C2, C3 or C6 does not occur exactly once on `main`; AGENTS.md after C6 would exceed the limit in `scripts/docs-rules.mjs`; any cell differs from its merge-base budget by other than its C7 delta (R7); any test of section 6 gives a value other than its literal expected value; or a required check fails for a cause the plan does not cover.
+
+## Changes since revision 3
+
+Applied from [plan check 7947586065](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/970#issuecomment-7947586065); none is design-changing under docs/agents/factory-planning.md step 1, so that check still covers this revision:
+- Finding 4 (`apply in revision`): Q1 in section 11 now names standing approval as well as the control session, with the check's four literal replacements. Q1 keeps its options and recommendation; no gate, contract, requirement, scope or policy value changes.
+- Non-blocking finding: the reading list adds `.agents/skills/plan-pr/SKILL.md` "Plan rules" and `.github/workflows/docs-advisory.yml`. `.claude/skills/plan-pr` is a symlink that `scripts/doc-section.py` cannot print; its mode and target are cited in section 2.
+- Question (b) note: section 10 (b) now names the one-heading choice of C1 as a choice for Hari to see. C1's text is unchanged.
 
 ## Changes since revision 2
 
@@ -374,6 +381,8 @@ section .github/workflows/dotnet-verification.yml lines 330-335
 section .github/workflows/dotnet-verification.yml lines 423-430
 section scripts/docs-skip-gate.py lines 130-140
 section docs/agents/antigravity.md line 32
+section .agents/skills/plan-pr/SKILL.md heading Plan rules
+section .github/workflows/docs-advisory.yml lines 1-40
 section scripts/startup-bytes.py lines 1-20
 section docs/engineering/documentation-checks.md heading Contract
 section scripts/decision-log.py lines 1-30
