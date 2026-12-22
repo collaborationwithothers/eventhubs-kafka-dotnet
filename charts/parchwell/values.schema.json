@@ -37,7 +37,8 @@
         "C14",
         "C18",
         "K02",
-        "K03"
+        "K03",
+        "K03-producer"
       ]
     },
     "configuration_id": {
@@ -127,7 +128,8 @@
             "consumer-witness",
             "consumer-zombie",
             "consumer-overlap",
-            "consumer-storage-check"
+            "consumer-storage-check",
+            "producer-subject"
           ]
         },
         "repeat": {
@@ -369,6 +371,7 @@
             "single_action_judge"
           ],
           "properties": {
+            "producer_subject": {"type": "object", "const": {"PayloadBytes": 65536, "RatePerSecond": 200, "WindowSeconds": 120, "WarmupCapSeconds": 45, "WindowDelaySeconds": 150, "MemoryIntervalMs": 1000, "PartitionCount": 32, "MaxJournalBytes": 67108864, "MaxRecordBytes": 262144, "ProducerProcessLifetimeSeconds": 600, "PublisherProcessLifetimeSeconds": 840}},
             "b10_abrupt": { "type": "object", "const": {"MaxRecordBytes": 65536, "QueueCapacity": 256, "MaxJournalBytes": 16777216, "MaxJournalEntries": 4096, "MaxAuxiliaryBytes": 65536, "MaxJsonDepth": 32, "ReleaseDelaySeconds": 120, "ProbeRate": 100, "CutOrdinal": 4} },
             "b10_capture": { "type": "object", "const": { "B10SettleIntervalMilliseconds": 60000 } },
             "consumed_metadata": { "type": "object", "const": { "Enabled": true, "MaxRowBytes": 1048576, "MaxChunkBytes": 134217728, "MaxBytes": 17179869184 } },
@@ -673,6 +676,15 @@
           "type": "string",
           "minLength": 1
         },
+        "producer_subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["memory_limit_mib", "stall_mode"],
+          "properties": {
+            "memory_limit_mib": { "type": "integer", "minimum": 256, "maximum": 8192 },
+            "stall_mode": { "enum": ["after_warmup", "from_start"] }
+          }
+        },
         "judge_items": {
           "enum": ["A02", "A03", "A04", "A02,A03", "A02,A04", "A03,A04", "A02,A03,A04"]
         }
@@ -965,6 +977,28 @@
   },
   "allOf": [
     {
+      "$comment": "Scenario K03-producer, mode producer-subject and runtime.producer_subject hold together or not at all (plan k03-producer-smoke 3B.7).",
+      "if": {
+        "anyOf": [
+          { "properties": { "scenario_id": { "const": "K03-producer" } }, "required": ["scenario_id"] },
+          { "properties": { "runtime": { "anyOf": [ { "properties": { "mode": { "const": "producer-subject" } }, "required": ["mode"] }, { "required": ["producer_subject"] } ] } }, "required": ["runtime"] }
+        ]
+      },
+      "then": {
+        "properties": {
+          "scenario_id": { "const": "K03-producer" },
+          "runtime": {
+            "required": ["mode", "producer_subject", "repeat", "bounds", "service_accounts"],
+            "properties": { "mode": { "const": "producer-subject" }, "bounds": { "required": ["producer_subject"] } }
+          }
+        },
+        "oneOf": [
+          { "properties": { "configuration_id": { "const": "C0" }, "runtime": { "properties": { "phase": { "const": "C0" } } } } },
+          { "properties": { "configuration_id": { "const": "C1" }, "runtime": { "properties": { "phase": { "const": "C1" } } } } }
+        ]
+      }
+    },
+    {
       "if": {"properties": {"runtime": {"properties": {"mode": {"const": "b10-final-sweep"}}, "required": ["mode"]}}, "required": ["runtime"]},
       "then": {"properties": {"scenario_id": {"const": "B10"}, "configuration_id": {"enum": ["C0", "C1"]}, "runtime": {"properties": {"run_id": {"pattern": "^b10-[0-9]+-[0-9]+$"}, "phase": {"enum": ["C0", "C1"]}}}}}
     },
@@ -1213,7 +1247,8 @@
                       "C14",
                       "C18",
                       "K02",
-                      "K03"
+                      "K03",
+                      "K03-producer"
                     ]
                   },
                   "configuration_id": {

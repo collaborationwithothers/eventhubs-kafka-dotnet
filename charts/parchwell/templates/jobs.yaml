@@ -6,6 +6,8 @@
 {{- include "parchwell.probeV2Job" . -}}
 {{- else if has .Values.runtime.mode (list "consumer-subject" "consumer-witness" "consumer-zombie" "consumer-overlap") -}}
 {{- include "parchwell.consumerJob" . -}}
+{{- else if eq .Values.runtime.mode "producer-subject" -}}
+{{- include "parchwell.producerSubjectJob" . -}}
 {{- else if eq .Values.runtime.mode "consumer-storage-check" -}}
 {{- include "parchwell.consumerStorageCheckJob" . -}}
 {{- else -}}

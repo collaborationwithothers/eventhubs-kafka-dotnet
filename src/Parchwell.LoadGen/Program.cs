@@ -54,6 +54,9 @@ internal static class Program
             return 1;
         }
         if (args.Length == 1 && args[0] == "--image-smoke") return ImageSmoke();
+        if (args.Length == 1 && args[0] == "--k03-producer") return await ProducerSubject.ProducerSubjectHost.RunProducerAsync(configureTestServices).ConfigureAwait(false);
+        if (args.Length == 1 && args[0] == "--k03-publisher") return await ProducerSubject.ProducerSubjectHost.RunPublisherAsync(configureTestServices).ConfigureAwait(false);
+        if (args.Length == 1 && args[0] == "--validate-k03-producer-subject-configuration") return ProducerSubject.ProducerSubjectHost.ValidateConfiguration();
         if (args.Length == 1 && args[0] == "--single-action-v2") return await SingleActionV2.ProbeV2Host.RunAsync(configureTestServices, hostFactory, completionOutput).ConfigureAwait(false);
         if (args.Length == 1 && args[0] == "--validate-single-action-v2-configuration") return SingleActionV2.ProbeV2Host.ValidateConfiguration();
         if (args.Length == 1 && args[0] == "--single-action") return await SingleAction.SingleActionHost.RunAsync(configureTestServices, hostFactory).ConfigureAwait(false);

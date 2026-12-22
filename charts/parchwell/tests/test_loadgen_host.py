@@ -214,6 +214,34 @@ def idle_observation_judge_host_acceptance(td, verifier_publish):
     print('idle-observation judge host checks passed: 3 rendered environments, 5 rejected input regressions')
 
 
+def producer_subject_host_acceptance(td, loadgen_publish):
+    # Both containers' rendered settings pass the worker's own check, started as the chart starts each of them.
+    from test_producer_subject_chart import case
+    executable = [str(loadgen_publish / 'Parchwell.LoadGen'), '--validate-k03-producer-subject-configuration']
+    library = ['dotnet', str(loadgen_publish / 'Parchwell.LoadGen.dll'), '--validate-k03-producer-subject-configuration']
+    expected = b'{"k03_producer_subject_configuration_valid":true}\n'
+    broken = None
+    for index, values in enumerate((case(512, 'after_warmup', 'C0'), case(4096, 'from_start', 'C1'))):
+        fixture = td / f'subject-{index}.yaml'
+        with_case(values, fixture)
+        out = td / f'subject-{index}.rendered.yaml'
+        proc = bounded(120, ['helm', 'template', 'synthetic', str(CHART), '--namespace', 'parchwell', '-f', str(fixture)], out)
+        assert proc.returncode == 0, proc.stderr
+        job = next(o for o in yaml.safe_load_all(out.read_text()) if o and o['kind'] == 'Job')
+        fields = {'metadata.name': job['metadata']['name'] + '-x7k2p', 'metadata.uid': POD_UID}
+        for container in job['spec']['template']['spec']['containers']:
+            rendered = {e['name']: e['value'] if 'value' in e else fields[e['valueFrom']['fieldRef']['fieldPath']] for e in container['env']}
+            host = executable if container['name'] == 'producer' else library
+            output = td / f"subject-{index}-{container['name']}.host.out"
+            proc = bounded(60, host, output, host_environment(rendered, td))
+            assert proc.returncode == 0 and output.read_bytes() == expected, (index, container['name'], proc.stderr, output.read_bytes())
+            broken = broken or rendered
+    del broken['ProducerSubject__PodUid']
+    proc = bounded(60, library, td / 'subject-missing.host.out', host_environment(broken, td))
+    assert proc.returncode == 1 and 'k03_producer_subject_configuration_invalid:InvalidOperationException:k03_producer_subject_configuration_invalid:PodUid' in proc.stderr, proc.stderr
+    print('producer subject host checks passed: 4 rendered container environments, 1 missing-setting regression')
+
+
 def main():
     from test_b10_abrupt_host import b10_abrupt_host_acceptance
     with tempfile.TemporaryDirectory(prefix='parchwell-loadgen-host-') as name:
@@ -263,5 +291,6 @@ def main():
         publish_worker('Verifier', verifier_publish)
         idle_observation_judge_host_acceptance(td, verifier_publish)
         b10_abrupt_host_acceptance(td, publish)
+        producer_subject_host_acceptance(td, publish)
 
 if __name__=='__main__': main()

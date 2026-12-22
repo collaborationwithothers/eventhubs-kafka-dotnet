@@ -177,3 +177,30 @@ Mode `consumer-overlap` renders the second subject instance of C07, of C14 confi
 ### Consumer storage check Job
 
 Mode `consumer-storage-check` renders one short Job before the consumer repeats, for scenarios C01, C02, C03, C04, C06, C07, C10, C14, C18, K02 and K03 and configurations C0 and C1 with `phase` equal to the configuration. It needs `enrichment_image` and the `enrichment-consumer` service account, and it takes `repeat` as the attempt number, 1 to 31; every other mode keeps `repeat` 1 to 5. The Job is `<run_id>-<lowercase phase>-storage-check-a<attempt>`. It has one container named `enrichment-consumer` with the enrichment image and the argument `--consumer-storage-check`, the `enrichment-consumer` service account, workload identity, the `workload` node pool and no restart. Its environment is exactly `ConsumerStorageCheck__RunId`, `ConsumerStorageCheck__Phase`, `ConsumerStorageCheck__JobName`, `ConsumerStorageCheck__BlobEndpoint` and `PARCHWELL_JOB_NAME`; it has no Kafka, telemetry or monitoring settings. Its `activeDeadlineSeconds` is 120, written in the template and not in `bounds.execution`; this is a policy value, not a measurement. The behaviour is in [Consumer workflow](consumer-workflow.md#storage-write-check).
+
+## Producer subject Job
+
+Scenario `K03-producer` renders one Job that runs the [K03 producer subject](k03-producer-subject.md) and its publisher in one pod.
+`K03-producer` is the harness name for the producer half of inventory item K03, not a new inventory item.
+The published `K03` scenario keeps its own name and rules.
+
+The scenario `K03-producer`, the mode `producer-subject` and the value `runtime.producer_subject` are accepted only together.
+`configuration_id` and `phase` are both `C0` or both `C1`, and `repeat` is required.
+`runtime.producer_subject` has exactly two required keys: `memory_limit_mib`, an integer from 256 to 8192, and `stall_mode`, `after_warmup` or `from_start`.
+`bounds.producer_subject` holds the worker's fixed settings and the two process lifetimes, and the schema accepts only the values in `values.yaml`.
+
+The Job is `<run_id>-<lowercase phase>-r<repeat>-producer-subject`.
+It has `backoffLimit: 0`, `restartPolicy: Never`, `podReplacementPolicy: Failed` and `activeDeadlineSeconds: 900`.
+The pod sets `shareProcessNamespace: true`, so the publisher can see the producer's process.
+It uses the `loadgen` service account, node selector and toleration, and the load generator Job's security settings.
+
+| Container, in this order | Command and argument | Requests | Limits |
+|---|---|---|---|
+| `publisher` | `dotnet /app/Parchwell.LoadGen.dll`, `--k03-publisher` | 500m CPU, 1Gi | 1 CPU, 1Gi |
+| `producer` | `/app/Parchwell.LoadGen`, `--k03-producer` | 1 CPU, `<memory_limit_mib>Mi` | 2 CPU, `<memory_limit_mib>Mi` |
+
+The producer's memory request equals its limit, so the node reserves what the trial may use.
+The publisher recognises the producer by its command, so that command is fixed.
+Both containers mount one `emptyDir` at `/work` (limit 1Gi) and another at `/tmp`.
+`charts/parchwell/tests/test_producer_subject_chart.py` checks this section.
+
