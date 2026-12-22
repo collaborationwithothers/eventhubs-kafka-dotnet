@@ -47,9 +47,7 @@ When docs/agents/factory-stacked.md "Stacked pull requests" item 2 lets a stacke
 
 ## Deferred work in plans
 
-Before a plan reaches Hari, read its `Deferred work` section and anything else the plan defers: to a post-merge run, a follow-up issue, a cap exhaustion action `record the gap and continue`, or anything known only after merge. Classify each item under docs/agents/factory.md "Outcome responsibility", including its "Deferred work in plans":
-
-Classify each item as that section defines it, then act: send the plan back to resolve preparation on the path to the verdict, with a measured cost or a cap, without asking Hari; leave execution that existing rules allow only after merge at that stage; list an item not on the path in one line in the approval request.
+Before a plan reaches Hari, read its `Deferred work` section and anything else the plan defers: to a post-merge run, a follow-up issue, a cap exhaustion action `record the gap and continue`, or anything known only after merge. Classify each item under docs/agents/factory.md "Outcome responsibility", including its "Deferred work in plans", then act: send the plan back to resolve preparation on the path to the verdict, with a measured cost or a cap, without asking Hari; leave execution that existing rules allow only after merge at that stage; list an item not on the path in one line in the approval request.
 
 This catches no item you cannot see.
 
