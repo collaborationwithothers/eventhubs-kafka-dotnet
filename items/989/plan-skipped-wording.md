@@ -265,13 +265,16 @@ section docs/operations/evidence/issue-946-k03-verdict/make_results.py line 677
 section docs/operations/evidence/issue-946-k03-verdict/make_results.py symbol main
 section docs/operations/evidence/issue-782-c04-verdict/receipt.md heading Limits
 section docs/operations/evidence/issue-946-k03-verdict/receipt.md heading Unreachable cases
-section infra/scripts/lifecycle/lifecycle.sh line 18
-section infra/scripts/lifecycle/lifecycle.sh line 354
+section infra/scripts/lifecycle/lifecycle.sh lines 18-18
+section infra/scripts/lifecycle/lifecycle.sh lines 354-354
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 418-432
+section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 185-185
+section docs/operations/verifier-contract.md line 128
+section AGENTS.md heading Verdict integrity
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
-section .github/workflows/dotnet-verification.yml line 235
-section .github/workflows/dotnet-verification.yml line 349
-section .github/workflows/dotnet-verification.yml line 424
+section .github/workflows/dotnet-verification.yml lines 235-235
+section .github/workflows/dotnet-verification.yml lines 349-349
+section .github/workflows/dotnet-verification.yml lines 424-424
 section docs/agents/factory-implementation.md heading Ruleset
 section docs/agents/merge-procedure.md heading Merge rule
 section docs/agents/pull-requests.md heading Rules
