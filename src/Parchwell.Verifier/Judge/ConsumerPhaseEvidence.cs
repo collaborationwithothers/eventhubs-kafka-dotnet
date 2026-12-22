@@ -83,6 +83,15 @@ internal static partial class ConsumerEvidenceRules
     /// </summary>
     private static string[] K02Names => ["k02"];
 
+    /// <summary>
+    /// The one key of K03, projected after <c>k02</c>: each member's registration values, ending, processed rows, consumer errors, and memory readings with the memory outside the garbage collector heap (plan k03-run of issue 946, 3D.3).
+    /// It is a property for the reason <c>C14Names</c> gives, and is declared after <c>K02Names</c> so that every byte before it, which the typed mutation cohorts of this file pin, does not change.
+    /// </summary>
+    private static string[] K03Names => ["k03"];
+
+    /// <summary>True for the scenario whose complete blocks also carry <c>k03</c> after every other key: K03.</summary>
+    internal static bool CarriesK03(string? scenarioId) => scenarioId == "K03";
+
     /// <summary>True for the scenario whose complete blocks also carry <c>k02</c> after every other key: K02.</summary>
     internal static bool CarriesK02(string? scenarioId) => scenarioId == "K02";
 
@@ -161,6 +170,7 @@ internal static partial class ConsumerEvidenceRules
         if (complete && CarriesOverlap(scenarioId)) expected.AddRange(OverlapNames);
         if (complete && CarriesC14(scenarioId)) expected.AddRange(C14Names.Prepend("partition_events"));
         if (complete && CarriesK02(scenarioId)) expected.AddRange(K02Names);
+        if (complete && CarriesK03(scenarioId)) expected.AddRange(K03Names);
         if (!HasExactly(e, expected.ToArray())) return null;
         if (fullBlock)
         {
@@ -189,6 +199,7 @@ internal static partial class ConsumerEvidenceRules
             if (CarriesOverlap(scenarioId) && !ValidOverlapKeys(e)) return null;
             if (CarriesC14(scenarioId) && !ValidC14Keys(e, configurationId)) return null;
             if (CarriesK02(scenarioId) && !ValidK02Key(e.GetProperty("k02"))) return null;
+            if (CarriesK03(scenarioId) && !ValidK03Key(e.GetProperty("k03"))) return null;
         }
         if (!ValidOffsetRead(e.GetProperty("offset_read"))) return null;
         return new(status, reasons, counts, Project(e, CarriesC14(scenarioId)));
@@ -411,6 +422,32 @@ internal static partial class ConsumerEvidenceRules
             NullOrNonnegativeCount(statistics.GetProperty("last_rebalance_cnt")) && SortedUniqueStrings(statistics.GetProperty("rebalance_reasons"));
     }
 
+    /// <summary>
+    /// The <c>k03</c> key (plan k03-run of issue 946, 3D.3): exactly <c>subject</c> and <c>witness</c>, each a member object that is closed at every level, with nonnegative counts,
+    /// <c>outside_gc_bytes</c> any integer or null, <c>ending</c> one of two strings, and <c>codes</c> sorted and unique.
+    /// </summary>
+    private static bool ValidK03Key(JsonElement e) =>
+        HasExactly(e, ["subject", "witness"]) && ValidK03Member(e.GetProperty("subject")) && ValidK03Member(e.GetProperty("witness"));
+
+    private static bool ValidK03Member(JsonElement e)
+    {
+        if (!HasExactly(e, ["cgroup_v2", "cpu_max", "memory_max", "server_gc", "gc_total_available_memory_bytes", "ending", "processed_rows", "consumer_errors", "memory"])) return false;
+        if (e.GetProperty("cgroup_v2").ValueKind is not (JsonValueKind.True or JsonValueKind.False) || e.GetProperty("server_gc").ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        if (!NullOrString(e.GetProperty("cpu_max")) || !NullOrString(e.GetProperty("memory_max"))) return false;
+        if (!NonnegativeCount(e.GetProperty("gc_total_available_memory_bytes")) || !NonnegativeCount(e.GetProperty("processed_rows"))) return false;
+        JsonElement ending = e.GetProperty("ending");
+        if (ending.ValueKind != JsonValueKind.String || ending.GetString() is not ("completion_receipt" or "oom_killed")) return false;
+        JsonElement errors = e.GetProperty("consumer_errors"), memory = e.GetProperty("memory");
+        if (!HasExactly(errors, ["rows", "fatal_rows", "codes"]) || !NonnegativeCount(errors.GetProperty("rows")) || !NonnegativeCount(errors.GetProperty("fatal_rows")) || !SortedUniqueIntegers(errors.GetProperty("codes"))) return false;
+        if (!HasExactly(memory, ["resource_rows", "memory_current_max", "memory_peak_max", "gc_committed_bytes_max", "gc_heap_size_bytes_max", "gc_total_memory_bytes_max", "outside_gc_bytes", "events_last"]) ||
+            !NonnegativeCount(memory.GetProperty("resource_rows")) || !NullOrNonnegativeCount(memory.GetProperty("memory_current_max")) || !NullOrNonnegativeCount(memory.GetProperty("memory_peak_max")) ||
+            !NullOrNonnegativeCount(memory.GetProperty("gc_committed_bytes_max")) || !NullOrNonnegativeCount(memory.GetProperty("gc_heap_size_bytes_max")) || !NullOrNonnegativeCount(memory.GetProperty("gc_total_memory_bytes_max"))) return false;
+        JsonElement outside = memory.GetProperty("outside_gc_bytes");
+        if (outside.ValueKind != JsonValueKind.Null && (outside.ValueKind != JsonValueKind.Number || !outside.TryGetInt64(out _))) return false;
+        JsonElement events = memory.GetProperty("events_last");
+        return HasExactly(events, ["max", "oom", "oom_kill"]) && NullOrNonnegativeCount(events.GetProperty("max")) && NullOrNonnegativeCount(events.GetProperty("oom")) && NullOrNonnegativeCount(events.GetProperty("oom_kill"));
+    }
+
     private static bool NullOrString(JsonElement e) => e.ValueKind is JsonValueKind.Null or JsonValueKind.String;
 
     private static bool NullOrNonnegativeCount(JsonElement e) => e.ValueKind == JsonValueKind.Null || NonnegativeCount(e);
@@ -557,7 +594,7 @@ internal static partial class ConsumerEvidenceRules
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
-            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames).Concat(K02Names))
+            foreach (string name in ProjectedNames.Concat(RebalanceNames).Concat(HeartbeatNames).Concat(c14 ? C14Names : OverlapNames).Concat(K02Names).Concat(K03Names))
                 if (source.TryGetProperty(name, out JsonElement value))
                 {
                     writer.WritePropertyName(name);

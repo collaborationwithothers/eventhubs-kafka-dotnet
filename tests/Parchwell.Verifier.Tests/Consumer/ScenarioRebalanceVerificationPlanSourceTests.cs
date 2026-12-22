@@ -381,4 +381,120 @@ public sealed class ScenarioRebalanceVerificationPlanSourceTests
         };
         Assert.False(ConsumerPlanValidation.IsValid(changed, options));
     }
+
+    private static VerifierHostOptions K03Options(string phase, bool? subjectOom = true, bool? witnessOom = false)
+    {
+        VerifierHostOptions options = Options("K03", phase);
+        options.ConsumerSubjectOomKilled = subjectOom; options.ConsumerWitnessOomKilled = witnessOom;
+        return options;
+    }
+
+    // k03-run of issue 946, 3D.1 and test V1: the K03 plan, held to one subject instance, the definition's window and its memory limit, and the OOM values of the options.
+    [Theory]
+    [InlineData("C0", 4096, false, false)]
+    [InlineData("C1", 192, true, false)]
+    public void Given_K03_When_the_production_source_is_asked_Then_it_returns_the_memory_plan_and_the_chart_budgets_accept_it(string phase, int limit, bool subjectOom, bool witnessOom)
+    {
+        VerifierHostOptions options = K03Options(phase, subjectOom, witnessOom);
+        Assert.True(Source(options).TryGetPlan("K03", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal((limit, 480000, 1, subjectOom, witnessOom), (plan!.SubjectMemoryLimitMib, plan.WindowMs, plan.SubjectInstances, plan.SubjectOomKilled, plan.WitnessOomKilled));
+        Assert.Null(plan.SubjectCpuLimitMillicores);
+        Assert.Null(plan.KillCount);
+        Assert.Null(plan.SlowMessageMode);
+        Assert.Null(plan.ShutdownMode);
+        Assert.Null(plan.RebalanceWindowMs);
+        Assert.Null(plan.MemberWindowMs);
+        Assert.Null(plan.OverlapConfirmed);
+        Assert.Null(plan.ZombieSettings);
+        Assert.False(plan.FencedEnding);
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_K03_When_the_settings_are_read_Then_both_members_hold_the_baseline_settings(string phase)
+    {
+        Assert.True(Source(K03Options(phase)).TryGetPlan("K03", phase, out ConsumerVerificationPlan? plan));
+        Assert.Equal(plan!.WitnessSettings.OrderBy(pair => pair.Key, StringComparer.Ordinal), plan.SubjectSettings.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.DoesNotContain("debug", plan.SubjectSettings.Keys);
+        Assert.DoesNotContain("group.instance.id", plan.SubjectSettings.Keys);
+    }
+
+    [Fact]
+    public void Given_K03C2_When_the_production_source_is_asked_Then_it_has_no_plan()
+    {
+        Assert.False(Source(K03Options("C2")).TryGetPlan("K03", "C2", out ConsumerVerificationPlan? plan));
+        Assert.Null(plan);
+    }
+
+    [Fact]
+    public void Given_K03_without_the_oom_values_When_the_plan_is_validated_Then_it_is_rejected_and_the_values_without_a_limit_are_too()
+    {
+        VerifierHostOptions options = K03Options("C1");
+        Assert.True(Source(options).TryGetPlan("K03", "C1", out ConsumerVerificationPlan? plan));
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+        Assert.False(ConsumerPlanValidation.IsValid(plan! with { SubjectOomKilled = null }, options));
+        Assert.False(ConsumerPlanValidation.IsValid(plan with { WitnessOomKilled = null }, options));
+        Assert.False(ConsumerPlanValidation.IsValid(plan with { SubjectMemoryLimitMib = null }, options));
+        Assert.True(ConsumerPlanValidation.IsValid(plan with { SubjectMemoryLimitMib = 1 }, options));
+        Assert.False(ConsumerPlanValidation.IsValid(plan with { SubjectMemoryLimitMib = 0 }, options));
+    }
+
+    [Fact]
+    public void Given_a_K02_plan_with_an_oom_value_When_validated_Then_it_is_rejected()
+    {
+        VerifierHostOptions options = Options("K02", "C1");
+        Assert.True(Source(options).TryGetPlan("K02", "C1", out ConsumerVerificationPlan? plan));
+        Assert.True(ConsumerPlanValidation.IsValid(plan, options));
+        Assert.False(ConsumerPlanValidation.IsValid(plan! with { SubjectOomKilled = true }, options));
+        Assert.False(ConsumerPlanValidation.IsValid(plan with { WitnessOomKilled = false }, options));
+    }
+
+    // Each fault is planted alone, so no other field of the plan can reject it first.
+    [Theory]
+    [InlineData("slow")]
+    [InlineData("instances")]
+    [InlineData("member_window")]
+    [InlineData("zombie")]
+    [InlineData("overlap_started")]
+    [InlineData("overlap_confirmed")]
+    [InlineData("kill_count")]
+    [InlineData("shutdown")]
+    [InlineData("rebalance_window")]
+    [InlineData("fenced")]
+    [InlineData("cpu_limit")]
+    [InlineData("no_window")]
+    public void Given_a_memory_plan_with_one_foreign_field_When_validated_Then_it_is_rejected(string fault)
+    {
+        VerifierHostOptions options = K03Options("C1");
+        Assert.True(Source(options).TryGetPlan("K03", "C1", out ConsumerVerificationPlan? plan));
+        ConsumerVerificationPlan changed = fault switch
+        {
+            "slow" => plan! with { SlowMessageMode = "inline" },
+            "instances" => plan! with { SubjectInstances = 2 },
+            "member_window" => plan! with { MemberWindowMs = 1000 },
+            "zombie" => plan! with { ZombieSettings = plan.WitnessSettings },
+            "overlap_started" => plan! with { OverlapStartedUtc = DateTimeOffset.UnixEpoch },
+            "overlap_confirmed" => plan! with { OverlapConfirmed = true },
+            "kill_count" => plan! with { KillCount = 5 },
+            "shutdown" => plan! with { ShutdownMode = "close" },
+            "rebalance_window" => plan! with { RebalanceWindowMs = 1000 },
+            "fenced" => plan! with { FencedEnding = true },
+            "cpu_limit" => plan! with { SubjectCpuLimitMillicores = 200 },
+            _ => plan! with { WindowMs = null }
+        };
+        Assert.False(ConsumerPlanValidation.IsValid(changed, options));
+    }
+
+    [Theory]
+    [InlineData("K03", true, false)]
+    [InlineData("K02", false, true)]
+    [InlineData("C04", false, false)]
+    public void Given_a_scenario_When_asked_Then_only_K03_is_a_memory_scenario(string scenario, bool memory, bool cpu)
+    {
+        Assert.Equal(memory, ConsumerPlanValidation.IsMemoryScenario(scenario));
+        Assert.Equal(cpu, ConsumerPlanValidation.IsCpuScenario(scenario));
+        Assert.True(ConsumerPlanValidation.IsConsumerScenario(scenario));
+    }
 }

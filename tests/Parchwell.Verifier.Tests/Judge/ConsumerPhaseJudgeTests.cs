@@ -1300,6 +1300,161 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.False(RepeatOf(with, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // k03-run R4-5 and R4-6 (plan 3D.3): the one key of K03, after every other key and in the projection.
+    private const string K03SubjectObject = """{"cgroup_v2":true,"cpu_max":"150000 100000","memory_max":"201326592","server_gc":false,"gc_total_available_memory_bytes":150994944,"ending":"oom_killed","processed_rows":1083,"consumer_errors":{"rows":0,"fatal_rows":0,"codes":[]},"memory":{"resource_rows":3,"memory_current_max":253202432,"memory_peak_max":null,"gc_committed_bytes_max":133222400,"gc_heap_size_bytes_max":108617608,"gc_total_memory_bytes_max":133375720,"outside_gc_bytes":119980032,"events_last":{"max":2,"oom":1,"oom_kill":0}}}""";
+    private const string K03WitnessObject = """{"cgroup_v2":true,"cpu_max":"150000 100000","memory_max":"4294967296","server_gc":false,"gc_total_available_memory_bytes":3221225472,"ending":"completion_receipt","processed_rows":7,"consumer_errors":{"rows":3,"fatal_rows":1,"codes":[-185,25]},"memory":{"resource_rows":1,"memory_current_max":100,"memory_peak_max":null,"gc_committed_bytes_max":101,"gc_heap_size_bytes_max":90,"gc_total_memory_bytes_max":95,"outside_gc_bytes":-1,"events_last":{"max":0,"oom":0,"oom_kill":0}}}""";
+
+    private static JsonObject K03Block(int repeat, string phase, bool withKey = true)
+    {
+        JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+        if (withKey) block["k03"] = JsonNode.Parse($$"""{"subject":{{K03SubjectObject}},"witness":{{K03WitnessObject}}}""");
+        return block;
+    }
+
+    private static async Task<(int Exit, JsonNode Candidate)> JudgeK03(string phase, Action<JsonObject>? change = null, string scenario = "K03", bool withKey = true, int? secondExit = null)
+    {
+        Stores stores = await BuildAsync(scenario, phase, addConsumer: false, sourceId: scenario);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, phase, repeat, result =>
+            {
+                JsonObject block = K03Block(repeat, phase, withKey);
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            }, repeat == 2 ? secondExit : null);
+        (int exit, byte[] bytes) = await JudgeAsync(stores, scenario, phase);
+        return (exit, Parse(bytes));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_ValidK03Blocks_When_Judged_Then_J3PassesAndTheProjectionEndsWithK03(string phase)
+    {
+        (int exit, JsonNode candidate) = await JudgeK03(phase);
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(candidate, 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "k03"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+    }
+
+    [Theory]
+    [InlineData("missing_k03")]
+    [InlineData("missing_subject")]
+    [InlineData("extra_member")]
+    [InlineData("missing_memory")]
+    [InlineData("extra_events_last_key")]
+    [InlineData("extra_member_key")]
+    [InlineData("ending_none")]
+    [InlineData("ending_not_string")]
+    [InlineData("codes_unsorted")]
+    [InlineData("codes_duplicate")]
+    [InlineData("processed_rows_negative")]
+    [InlineData("resource_rows_negative")]
+    [InlineData("memory_current_max_negative")]
+    [InlineData("events_oom_negative")]
+    [InlineData("gc_total_available_negative")]
+    [InlineData("server_gc_string")]
+    [InlineData("outside_gc_string")]
+    [InlineData("cpu_max_number")]
+    [InlineData("memory_max_number")]
+    [InlineData("cgroup_v2_string")]
+    [InlineData("fatal_rows_negative")]
+    [InlineData("errors_rows_negative")]
+    [InlineData("memory_peak_negative")]
+    [InlineData("gc_committed_negative")]
+    [InlineData("gc_heap_negative")]
+    [InlineData("gc_total_negative")]
+    [InlineData("events_max_negative")]
+    [InlineData("events_oom_kill_negative")]
+    public async Task Given_AK03BlockOutsideTheShape_When_Judged_Then_J3FailsForThatSlot(string fault)
+    {
+        (_, JsonNode candidate) = await JudgeK03("C1", block =>
+        {
+            JsonObject k03 = block["k03"]!.AsObject();
+            JsonObject subject = k03["subject"]!.AsObject();
+            switch (fault)
+            {
+                case "missing_k03": block.Remove("k03"); break;
+                case "missing_subject": k03.Remove("subject"); break;
+                case "extra_member": k03["overlap"] = k03["witness"]!.DeepClone(); break;
+                case "missing_memory": subject.Remove("memory"); break;
+                case "extra_events_last_key": subject["memory"]!["events_last"]!["extra"] = 1; break;
+                case "extra_member_key": subject["extra"] = 1; break;
+                case "ending_none": subject["ending"] = "none"; break;
+                case "ending_not_string": subject["ending"] = 1; break;
+                case "codes_unsorted": k03["witness"]!["consumer_errors"]!["codes"] = JsonNode.Parse("[25,-185]"); break;
+                case "codes_duplicate": k03["witness"]!["consumer_errors"]!["codes"] = JsonNode.Parse("[25,25]"); break;
+                case "processed_rows_negative": subject["processed_rows"] = -1; break;
+                case "resource_rows_negative": subject["memory"]!["resource_rows"] = -1; break;
+                case "memory_current_max_negative": subject["memory"]!["memory_current_max"] = -1; break;
+                case "events_oom_negative": subject["memory"]!["events_last"]!["oom"] = -1; break;
+                case "gc_total_available_negative": subject["gc_total_available_memory_bytes"] = -1; break;
+                case "server_gc_string": subject["server_gc"] = "false"; break;
+                case "cpu_max_number": subject["cpu_max"] = 1; break;
+                case "memory_max_number": subject["memory_max"] = 1; break;
+                case "cgroup_v2_string": subject["cgroup_v2"] = "true"; break;
+                case "fatal_rows_negative": subject["consumer_errors"]!["fatal_rows"] = -1; break;
+                case "errors_rows_negative": subject["consumer_errors"]!["rows"] = -1; break;
+                case "memory_peak_negative": subject["memory"]!["memory_peak_max"] = -1; break;
+                case "gc_committed_negative": subject["memory"]!["gc_committed_bytes_max"] = -1; break;
+                case "gc_heap_negative": subject["memory"]!["gc_heap_size_bytes_max"] = -1; break;
+                case "gc_total_negative": subject["memory"]!["gc_total_memory_bytes_max"] = -1; break;
+                case "events_max_negative": subject["memory"]!["events_last"]!["max"] = -1; break;
+                case "events_oom_kill_negative": subject["memory"]!["events_last"]!["oom_kill"] = -1; break;
+                default: subject["memory"]!["outside_gc_bytes"] = "1"; break;
+            }
+        });
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AK03MemberWithNoResourceRow_When_Judged_Then_J3AcceptsTheNullsAndZeroRows()
+    {
+        (_, JsonNode candidate) = await JudgeK03("C1", block =>
+        {
+            JsonObject witness = block["k03"]!["witness"]!.AsObject();
+            witness["memory"] = JsonNode.Parse("""{"resource_rows":0,"memory_current_max":null,"memory_peak_max":null,"gc_committed_bytes_max":null,"gc_heap_size_bytes_max":null,"gc_total_memory_bytes_max":null,"outside_gc_bytes":null,"events_last":{"max":null,"oom":null,"oom_kill":null}}""");
+        });
+        Assert.True(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("invalid", "consumer_record_invalid")]
+    [InlineData("incomplete", "consumer_completion_deadline")]
+    public async Task Given_AK03BlockThatIsNotComplete_When_Judged_Then_ItCarriesNoK03KeyAndJ3AcceptsThat(string status, string reason)
+    {
+        (_, JsonNode without) = await JudgeK03("C1", block => { block["status"] = status; block["reasons"] = new JsonArray(reason); block.Remove("counts"); block.Remove("k03"); }, secondExit: 1);
+        (_, JsonNode with) = await JudgeK03("C1", block => { block["status"] = status; block["reasons"] = new JsonArray(reason); block.Remove("counts"); }, secondExit: 1);
+        Assert.True(RepeatOf(without, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.False(RepeatOf(with, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AK03BlockWithoutTheKey_When_Judged_Then_J3FailsForEveryRepeat()
+    {
+        (_, JsonNode candidate) = await JudgeK03("C1", withKey: false);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Assert.False(RepeatOf(candidate, repeat)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AnotherScenariosBlockWithAK03Key_When_Judged_Then_OnlyTheKeyMakesJ3FailForThatSlot()
+    {
+        // C10 without a kill count has no extra key, so the same block passes without k03 and fails with it.
+        (_, JsonNode with) = await JudgeK03("C1", scenario: "C10");
+        (_, JsonNode without) = await JudgeK03("C1", scenario: "C10", withKey: false);
+        Assert.True(RepeatOf(without, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.False(RepeatOf(with, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AK02BlockCarryingAK03Key_When_Judged_Then_J3FailsForThatSlot()
+    {
+        (_, JsonNode candidate) = await JudgeK02("C1", block => block["k03"] = JsonNode.Parse($$"""{"subject":{{K03SubjectObject}},"witness":{{K03WitnessObject}}}"""));
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
     // R4-5
     [Theory]
     [InlineData("C0", C14ZombieObject, C14ZombieErrors)]

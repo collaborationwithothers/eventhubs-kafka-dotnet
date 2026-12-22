@@ -35,6 +35,7 @@
     "scenarios/F04/scenario.yaml": "11409c59fd070b08473522d80ccee73a0c76fc9d83e0d4d79d2e2104ac9ceedb",
     "scenarios/F06/scenario.yaml": "3ca313515ec897c487a71c86e7e6bb2d3dbfdc6c63577726929b3509428133b0",
     "scenarios/K02/scenario.yaml": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761",
+    "scenarios/K03/scenario.yaml": "a2d38ca828e6ed56e130475d5faa6b162c91aac555c8c29da3826de2c34adac5",
     "scenarios/profiles/b10-timeout.yaml": "39daef3f0b5df87fd8de5efc17304d249bc6eb1df281e76686bf0d637d0ee802",
     "scenarios/profiles/c01-consumer.yaml": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02",
     "scenarios/profiles/c03-consumer.yaml": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65",
@@ -126,12 +127,12 @@
     "src/Parchwell.Scenarios/ScenarioServiceCollectionExtensions.cs": "549ad00e7882df296c8110016f6b4d4c7a1ffb3e72730362f1d079276f40155b",
     "src/Parchwell.Scenarios/packages.lock.json": "dfa542e0f44824734c5a13615d1afbdc34a69da040edaeb9d9bec9e7a16533b4",
     "src/Parchwell.Verifier/AssemblyInfo.cs": "6e4b9fa6a51796a8cfbf259852e73263bf241b124c1cd504344c023f2a392978",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "24e8de0f55786b5c19ba0823d3bb8caf7d2479ebb256a327fdcb0919b947d644",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "003f44459e65f498b09bdeee56b9236db3a7443d4deef894f783c3fcc60034b9",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "fc3786b1059634bc5213d0ed84ff9678f4684ac4bb3ce1b0699ba689a08fb388",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "a129c852bd3488fd5a1821bd6d34a90f1be2812340ed29df942171dab3f119d7",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "3b021d8fda8608c30ca88362521ddd10f07b95de77bca3a26b3ed1771c245230",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "50f1dd96f76ed60fb1bdca98732280292563069a3a75ad1d10af1973e897475e",
     "src/Parchwell.Verifier/Common/Consumer/ConsumerRecordLimits.cs": "7e772a07fcc98dc19a3524d82f7e3bd37467009d7f46fa9b05b503311d78a16c",
-    "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "c5b58dad4849c389cbadf8fc22312140ba12da3c25f47fb53735ff2c91366e1d",
-    "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": "e461fcb51dd4fc4c62a6bc19a1156a8e1b6bb140ef82818357ec4bd446bc00ca",
+    "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "a467d9cda27a2a602f0f6164c730c33f95d157be352c793945a73aa0441184c1",
+    "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": "d3549f560298da4b873f99fa55e968437cae0a4628c6c510b3b9c17ecb012a95",
     "src/Parchwell.Verifier/Common/Contracts/CheckAssessment.cs": "954935825eb8acf1f92c912c19afdbc0e140b272504d63d2c71fcc4b4e193edc",
     "src/Parchwell.Verifier/Common/Contracts/RunIdentity.cs": "53b552ed4a123fbcb128a20715225a4efc778e464df52e2fb951bd4bf76cd019",
     "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaSession.cs": "77aa05942c72fd527ad74685c011dbddc7d1a60494b464a7990f8c7eeb3d523a",
@@ -141,7 +142,7 @@
     "src/Parchwell.Verifier/Common/Phase/B10SweepEvidence.cs": "e5a4fb09fc63ec53cbb08694d3d38b3d26b59377d894505aad238ee45b356b80",
     "src/Parchwell.Verifier/Common/Phase/PhaseIdentity.cs": "f9a5baf696556088f72d8891a8da83348eb72a4fa944c5d7c61b3c4d6d06941b",
     "src/Parchwell.Verifier/Common/Phase/PhasePaths.cs": "4d22f738676b82048a4b1b9feccfeceb01427a2802c1e6f147102861551e93c1",
-    "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": "03fae5cbd706bdaff5436495a59ee4dd96d8a08f0b0a42f05914e7d35558fa5f",
+    "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": "6eb645329e04197b48cb5ebd2ecd3c171ab30da509624f4e5fe87d2920db5260",
     "src/Parchwell.Verifier/Common/Phase/ProducerRegistration.cs": "2a4dda01365845fd94ae48aa3d77f0561e6aebf81957a5b26c530571855b3068",
     "src/Parchwell.Verifier/Common/Results/B10ProducerObservationsCodec.cs": "173cec5ddafd634b54270548fd8b7127ff12f6c1d8ae3c6bd1d9831f4dc998ff",
     "src/Parchwell.Verifier/Common/Results/VerifierResult.cs": "f7015c332757eddc2522a1f443bb2e299ef149fa165441cff5bb82b1f097e298",
@@ -162,7 +163,7 @@
     "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
     "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "b418e488ac4ca6ad902ccc17709413bfcb19476424d5292cfb178336af325d06",
     "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
-    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "ef5c3f17b88b4eb3f2d3b64ebc718b18d8beaeb70f83756d387c46be9e93b108",
+    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "befb924d5979e955c4adec5786cbb60171d33c7dcb993e71eecbabea1edc81f7",
     "src/Parchwell.Verifier/ProbeGate/IProbeGateFileStore.cs": "7b0b302f3603dee035bb377eabc59d5a6299d3e96764df7a41b1e154789d3f0b",
     "src/Parchwell.Verifier/ProbeGate/LocalProbeGateFileStore.cs": "2e24e4d97767d598f227bc71ceb369351535668e9008f0b21dd61b6e45a03e1a",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateEvaluator.cs": "f86cf11307e7e80c11733b391a764b72b6611a2482bc4db1774a9465ebba2d5e",
@@ -174,8 +175,8 @@
     "src/Parchwell.Verifier/StartLine/BrokerInventoryCodec.cs": "4d3095eba706234f73739afb2c6b4b5d4b4a67b3a42e619b4f3476c0c1092041",
     "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": "d9b11257f06b305d3397a3899af365ee18c1038b577d72ca9667bbed03e285d7",
     "src/Parchwell.Verifier/VerifierCompletionState.cs": "87bb1a0cf9c156777c5cab123dd09e8a95b494e9040954797b68ee37010a6ad6",
-    "src/Parchwell.Verifier/VerifierHostOptions.cs": "96270035997224f2a7d8175ae2883a71ca8275851f61ef576eab8859c6441310",
-    "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": "68007fbfde1513c8ddc7fdba3bfbc822cd3247a8ed8b70818d5921c70f4683fb",
+    "src/Parchwell.Verifier/VerifierHostOptions.cs": "9a94181f43e0974b37218f0d4e215274bdad8009428780834227b44873a4ca98",
+    "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": "e19cfe53237279893537eb87b758a5b299348d0814fbbc91b48a3115daec8b5d",
     "src/Parchwell.Verifier/VerifierWorker.cs": "1ad54c9ff68f5cc35a28076cfd075098c0521854074db7107bdc282f4e3a47cc",
     "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptDiagnostics.cs": "a3c787c0101ead81ceef9099d4af2f482a10d9740a818bb5d23ff8e4fa5ab146",
     "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptEvidenceCodec.cs": "0645267ceaffa9a173fdaaf3d29c73ac72e78f856d8e75d45a01b32899a6d9cf",
@@ -274,19 +275,21 @@
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": "3eb6be4374b4b9b7a4f724cd95d8a5d09a3bf3c885f1478c1879cbe0b71fe1a9",
     "tests/Parchwell.Verifier.Tests/Consumer/ConsumerZombieJudgementTests.cs": "184e13730db2a1729e5cf3dbd2b79be96cc99d6884bc82d5ddeebc413ede2cba",
-    "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "83c2271ad81d6fbfb59272f68872430e24219d88c7a1428636f89ca91f07802b",
+    "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "a332a95748413c2fe98fc0f48cdc35a4f7cd5c911dfd29402ccbe3b45b5e38d8",
     "tests/Parchwell.Verifier.Tests/Consumer/IntegrationB04BaseFixtures.cs": "99592df6b0f7ff05dda41faa8d3cb3f1f6eb6b0a83d183af0512f0cb0ceb8d02",
     "tests/Parchwell.Verifier.Tests/Consumer/IntegrationConsumerHostTests.cs": "9c9778d93f17b3954d131e1f1f0af6cc6fdee8dfa88f2ac8d752769517f0481b",
     "tests/Parchwell.Verifier.Tests/Consumer/K02ArtifactCodecTests.cs": "935fae5b2116cf719c7bc2b4c30ffeb9e56de9899a9756a73851ea8d2ef20ad6",
     "tests/Parchwell.Verifier.Tests/Consumer/K02JudgementTests.cs": "4668caa5f42824ee0447c4ef05efec971936b59a02a91ac16867d57a3e47cbd6",
+    "tests/Parchwell.Verifier.Tests/Consumer/K03ArtifactCodecTests.cs": "6de03319e4a0d21a96aa3f6df2a40216c26c4f2ea5bdc7506d4783a0d31e0c8b",
+    "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883",
     "tests/Parchwell.Verifier.Tests/Consumer/MalformedRecordPublicationTests.cs": "302b81bdaa39f91a681353d37e823e529fde3073d9c559ad3f4a39fc304a7a77",
     "tests/Parchwell.Verifier.Tests/Consumer/OffsetAuthenticationTests.cs": "a2e7e35192bfe38a580530f2871108b1f8881940c0cc5f0c54de956aa760a3d2",
     "tests/Parchwell.Verifier.Tests/Consumer/OffsetReaderTests.cs": "c0fa74c0345d036f3f2be9bec030929f0aa729a6204d21e43944372d9c147fba",
     "tests/Parchwell.Verifier.Tests/Consumer/OffsetSetupDeadlineTests.cs": "759ca209a9b45ec9a0c6a22741eb319ca2faf6b1d6d3e5eb83f6ed1e4a635515",
     "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireBaseFixtures.cs": "f98cd76eb2b6fbb4c54db0e8977265d2fb7a4f1acfc9725333d70fb611c13b6e",
-    "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": "a6be3fe42682d37c367f3ac68123e04405897c6dbb823dae4ba9bc824b17a307",
+    "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": "a8479efc274030a569d35ea1be4b7e635cdac1400ccdc08187f48b47014cde72",
     "tests/Parchwell.Verifier.Tests/Consumer/ScenarioKillVerificationPlanSourceTests.cs": "7cd5823d93641a69749442472b45f409d39d01fefd60cd7c00a5f7e7efae9a51",
-    "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "7ea568c7761c25fdf9e5d0942792a266db225c03faf7bf306b8918432a13fc1e",
+    "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "2f9bb57e4c76b1fefe136515eaf4803eb4a92bfa734fe85720859a351ca4e2dd",
     "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": "08852c126128e7a7cd5b2a900317b6acfee9b4295d94a43a54837dbbddc25598",
     "tests/Parchwell.Verifier.Tests/Consumer/ScenarioVerificationPlanSourceTests.cs": "9fa59549b29a2d4f520cec886580b5771e349f2570829f7f1e3eef6c9d9d069e",
     "tests/Parchwell.Verifier.Tests/Consumer/StartSnapshotTests.cs": "1fda577ec439430c8b010c40c54c0517adb9b7e9e9ad9bf1bb08b8f470a62369",
@@ -308,7 +311,7 @@
     "tests/Parchwell.Verifier.Tests/Host/BrokerInventoryTests.cs": "e2ec290b2450ec05986765f7995df6703e1ba1aea0d31f72bb9282056099bc92",
     "tests/Parchwell.Verifier.Tests/Host/C3HandlerTests.cs": "cc7daabb792a37e7da99a05d32768fd83815be2fa227e094fa38c4b3d40f26b8",
     "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b",
-    "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "32c7d2386b6baae9a96b39498fe87ea0ccc8f4c082d072580e7ba63585a5d145",
+    "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "79822f0416ae2d97bc93d134ff85c73b7e5f878c31660f96c47155d4c99f9098",
     "tests/Parchwell.Verifier.Tests/Host/ImageSmokeTests.cs": "be613a4b55103a0538dddee591e47c26b10033fc972c0b56710ca18eb4a101e4",
     "tests/Parchwell.Verifier.Tests/Host/StartLineHandlerTests.cs": "0255aff534a2ae853ae813dfa1f424d69b6ea82752da1d65bf1b114f3264741a",
     "tests/Parchwell.Verifier.Tests/Host/TelemetryWiringTests.cs": "ecfc325e82f9b8c787a158eede69ebb44188082d2ddcd29e3d7465568d474262",
@@ -328,7 +331,7 @@
     "tests/Parchwell.Verifier.Tests/Judge/B10FinalProjectionCodecTests.cs": "8952edd137efaf1aa186b986d57d5ffed5f0c15fd636ed40d437027779d67ca9",
     "tests/Parchwell.Verifier.Tests/Judge/B10JudgeChecksTests.cs": "2d3d34d268659aa4c036127dcdb855a93afdb31093613dc1d8a7617a6c7114e2",
     "tests/Parchwell.Verifier.Tests/Judge/B10SweepChecksTests.cs": "dc01315c1ab165c4ee0927481fe5dacb1506603c8c3e2b354326eff742349739",
-    "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "312273e56c76e9112fba971ee29df42b94cb02632fc0b3991b7e5fd56f733b94",
+    "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "d52d919f84716f509d6b694e0579f485fc4c7d7585177dbafcbafb822aeaf123",
     "tests/Parchwell.Verifier.Tests/Judge/JudgeHandlerTests.cs": "b008e9ae2993b2701413e6a363a9f247c81f5456b9cbb38435198af93ebff115",
     "tests/Parchwell.Verifier.Tests/Judge/PhaseCandidateCodecTests.cs": "b0c4abb2fd21de8d3af442119709af238834b6de8aa172082673d7f8e33f1638",
     "tests/Parchwell.Verifier.Tests/Judge/PhaseJudgeTests.cs": "91e652585a67723c588b424b237449257345864f4898cfd64bc50c4fc0d73833",
@@ -349,8 +352,8 @@
     "tests/Parchwell.Verifier.Tests/LedgerBatch/BatchingEvidenceRecorderTests.cs": "6294256abac200355df5fe228a5fd7578d3fffdcd251f31031228366ea27a244",
     "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": "47705aa85891ed2c5f74c47c9827aecdaa4719b6fa6f50c40d7d36f260a9bc61",
     "tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py": "3771b676b8d5856eb34705dcaa3e9c34ffd8184dd514179a1bf85ee7535fb16f",
-    "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb",
-    "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22",
+    "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "0e368a2b4885e15e552f7ab12cbf93dc4f96da90955f1f6acf88c74740f8023b",
+    "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "00afc6be4c9b4e8161bdfd57024888d0729faebbf2b51dfbbeae7b34061a49d0",
     "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
     "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66",
     "tests/Parchwell.Verifier.Tests/Phase/B10IntakeWireTests.cs": "7c4e96508b3d2ad28ca613e8bb33570b41d50082a95855cb7e57fc240743a315",
@@ -920,278 +923,278 @@
       "evidence": [
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17155994390",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-crossing (run 50139238750, elapsed 146.7s, observed_workers=2).",
-          "sha256": "0f1d1bf21c7becdf68d95aa0f33c53415a64e0b32ec5574815754915e00a5a5b",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464357744",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-crossing (run 50862787659, elapsed 127.0s, observed_workers=2).",
+          "sha256": "908bcaf32903ef3a7f6af13f071552fba9648cf22c4e3bc51efe954ef318c7a2",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17156261807",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p1-a (run 50139238750, elapsed 796.5s, observed_workers=2).",
-          "sha256": "aec81266f14b1c918d69068d79e6c6c266136a46e2d6e5c7baed38cf7c92f8ce",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17466195647",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p1-a (run 50862787659, elapsed 717.3s, observed_workers=2).",
+          "sha256": "a6d862d89ed77f1a681ba64b2049f482154fc2b089e554974db12b999208a77b",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17157867711",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p1-b (run 50139238750, elapsed 867.6s, observed_workers=2).",
-          "sha256": "c19337952824d4dbcc5f4db6e50829c7b6d39fe9cee57257a33b37bae6ae453a",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17466041861",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p1-b (run 50862787659, elapsed 755.3s, observed_workers=2).",
+          "sha256": "c61d2e8cfc06d80c6e359016b24be89a14354d3b251975c666afb5f4ed7004d4",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17157241020",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p1-c (run 50139238750, elapsed 638.3s, observed_workers=2).",
-          "sha256": "b8becc554b9c1e05657e5a184f2f9053a74b76517c5c77ab3c2d3fbedf9cc0c7",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464987926",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p1-c (run 50862787659, elapsed 586.3s, observed_workers=2).",
+          "sha256": "ef8df80cbe3e7c10c3fef963f7c28a3664612dff35521ee63257a49fe1b9e4cc",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17158140490",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p2-a (run 50139238750, elapsed 827.1s, observed_workers=2).",
-          "sha256": "5f65689fa3d0402ae7fb9c26f70a9894020d46a17b2ea532e310249fafb7cc99",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464544621",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p2-a (run 50862787659, elapsed 480.0s, observed_workers=2).",
+          "sha256": "580334b037f4f74cb7fc285eb6f6174c6829b19185528efcca1d9806b2c1afe0",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17156108079",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p2-b (run 50139238750, elapsed 582.5s, observed_workers=2).",
-          "sha256": "c81c6266480d7fbef2965b2a17c129fba0fc2ae3028b1274f2f789754e703b7d",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17465662449",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p2-b (run 50862787659, elapsed 760.7s, observed_workers=2).",
+          "sha256": "2c62f116519ecfad758fa72c321f021644e48f087b6cee51a378067ef8cd3a8f",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17156588907",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p2-c (run 50139238750, elapsed 748.2s, observed_workers=2).",
-          "sha256": "e5d346a56db765cff082e264111be25e2858facefc4aec1c2764676bc2bc9b98",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17466121894",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p2-c (run 50862787659, elapsed 796.5s, observed_workers=2).",
+          "sha256": "3785cbb71b080c350aa5c86c7df6be7fb842922fac66358c5593846c7ec443ed",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17157735295",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p3-a (run 50139238750, elapsed 486.8s, observed_workers=2).",
-          "sha256": "5b4b2aeb7e5c33b19b95fd5fd9c45f9a73daf8310fd9cab54836cc221758724d",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17465032193",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p3-a (run 50862787659, elapsed 451.4s, observed_workers=2).",
+          "sha256": "9bd686afd4889797278ab97865edf0063043e72f4d01e23d865b5d9fd0b08ccd",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17157097451",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p3-b (run 50139238750, elapsed 680.9s, observed_workers=2).",
-          "sha256": "2763c8764980222480fd0b38fbeeb2231e3270c807b5ff78b7f881eb01291cfb",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464727713",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p3-b (run 50862787659, elapsed 375.1s, observed_workers=2).",
+          "sha256": "32e39465f31749cb6610c4c80be18c80da2db5edbe5832ec2cc359f4eb757c19",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17159102588",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p4 (run 50139238750, elapsed 2356.8s, observed_workers=2).",
-          "sha256": "d38680b8e6d2212ff92ba2154f690cd53e62f3c566bbe7c264b308d11c30cd24",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464894394",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p4 (run 50862787659, elapsed 510.4s, observed_workers=2).",
+          "sha256": "256066d082f73df4a4fe8173f8c510ea9330af2cdb5f49be617bf0e9a960026d",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17156254547",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p5 (run 50139238750, elapsed 1433.0s, observed_workers=2).",
-          "sha256": "445c9bf1cc187adc878550ab5c267c26f2b694660b2588de4116515e67c5caee",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17465507286",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p5 (run 50862787659, elapsed 500.7s, observed_workers=2).",
+          "sha256": "dd21cf8b54e14abf51f6df5395681634a576c280825cce87829691b400899253",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17160135705",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p6 (run 50139238750, elapsed 2479.8s, observed_workers=2).",
-          "sha256": "6c769e444bf3fdf27acf9b2589074283ebd632cdf69e1c3b299b6c0498dc3eea",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17465079893",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p6 (run 50862787659, elapsed 739.6s, observed_workers=2).",
+          "sha256": "2caa8c8ad8de8c52d144cb89c1ddf58a3e00c19daf6a81caf23c39eaaaa29db6",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17159665585",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p7 (run 50139238750, elapsed 2326.1s, observed_workers=2).",
-          "sha256": "95a29e61211950e02be5e57c8f648311db054c0ef2985d199d5b0c01997c6490",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17465467873",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p7 (run 50862787659, elapsed 726.9s, observed_workers=2).",
+          "sha256": "03db245743e2a2d45bf2e5b8b9ec423a6d698625364b3d2d66aabe5f91c87403",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17157653463",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p8 (run 50139238750, elapsed 1621.8s, observed_workers=2).",
-          "sha256": "b2c4cc1dc9e63533217dadbb427f431582128cda0e34289bcfc53a68badb5330",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464847354",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p8 (run 50862787659, elapsed 359.2s, observed_workers=2).",
+          "sha256": "786ee0fa6b2b4e869bd95f7eb01e129e5e767e7c047f5f6eef6107d2873ab045",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         },
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17159662913",
-          "note": "Hosted perTest sizing shard consumer-phase-evidence-p9 (run 50139238750, elapsed 3186.4s, observed_workers=2).",
-          "sha256": "9e9da83f37395be3f4b1823a5a4cc4241fe8670a7a14d522c815533ea352529f",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464964832",
+          "note": "Hosted perTest sizing shard consumer-phase-evidence-p9 (run 50862787659, elapsed 1414.3s, observed_workers=2).",
+          "sha256": "3326f9861eeab405c466cc55d61f2b53747d7add1e80ac79bc370236b247ccdf",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         }
       ],
       "shards": {
         "consumer-phase-evidence-crossing": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (146.7s wall, observed_workers=2).",
-          "estimated_seconds": 147,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (127.0s wall, observed_workers=2).",
+          "estimated_seconds": 127,
           "isolated_seconds": 0,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
-          "selection_sha256": "cab4ba95b08d676768d83e11d7218df96d6e3e7f70ec30715fc3c182b002318b",
-          "setup_seconds": 146.675,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "selection_sha256": "a315ca879e0e8794d2d04c59e04f9bc79780b2cf74be98933b8f21cbe12bf6ad",
+          "setup_seconds": 126.983,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p1-a": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (796.5s wall, observed_workers=2).",
-          "estimated_seconds": 797,
-          "isolated_seconds": 795.128,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (717.3s wall, observed_workers=2).",
+          "estimated_seconds": 718,
+          "isolated_seconds": 716.062,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "ecadf4baa25548f662579d5bb28323883145d3aa78f5ecd7e8ee85f3c86aaaa3",
-          "setup_seconds": 1.409,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 1.262,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p1-b": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (867.6s wall, observed_workers=2).",
-          "estimated_seconds": 868,
-          "isolated_seconds": 866.064,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (755.3s wall, observed_workers=2).",
+          "estimated_seconds": 756,
+          "isolated_seconds": 753.755,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "ecadf4baa25548f662579d5bb28323883145d3aa78f5ecd7e8ee85f3c86aaaa3",
-          "setup_seconds": 1.533,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 1.502,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p1-c": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (638.3s wall, observed_workers=2).",
-          "estimated_seconds": 639,
-          "isolated_seconds": 637.107,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (586.3s wall, observed_workers=2).",
+          "estimated_seconds": 587,
+          "isolated_seconds": 585.012,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "ecadf4baa25548f662579d5bb28323883145d3aa78f5ecd7e8ee85f3c86aaaa3",
-          "setup_seconds": 1.239,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 1.33,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p2-a": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (827.1s wall, observed_workers=2).",
-          "estimated_seconds": 828,
-          "isolated_seconds": 825.604,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (480.0s wall, observed_workers=2).",
+          "estimated_seconds": 481,
+          "isolated_seconds": 478.888,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "f3a10cb409b7a483c720bdaec0760a0ff0bec3a770b2a0c2d10c720a6efd7f0b",
-          "setup_seconds": 1.511,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 1.135,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p2-b": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (582.5s wall, observed_workers=2).",
-          "estimated_seconds": 583,
-          "isolated_seconds": 581.439,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (760.7s wall, observed_workers=2).",
+          "estimated_seconds": 761,
+          "isolated_seconds": 759.233,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "f3a10cb409b7a483c720bdaec0760a0ff0bec3a770b2a0c2d10c720a6efd7f0b",
-          "setup_seconds": 1.097,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 1.493,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p2-c": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (748.2s wall, observed_workers=2).",
-          "estimated_seconds": 749,
-          "isolated_seconds": 746.96,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (796.5s wall, observed_workers=2).",
+          "estimated_seconds": 797,
+          "isolated_seconds": 795.044,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "f3a10cb409b7a483c720bdaec0760a0ff0bec3a770b2a0c2d10c720a6efd7f0b",
-          "setup_seconds": 1.248,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 1.506,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p3-a": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (486.8s wall, observed_workers=2).",
-          "estimated_seconds": 487,
-          "isolated_seconds": 485.726,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (451.4s wall, observed_workers=2).",
+          "estimated_seconds": 452,
+          "isolated_seconds": 450.308,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "d9b7e1f1f6e1b7751dfd7a32fa921379c10147724b834efb35877b7b368fc598",
-          "setup_seconds": 1.078,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 1.052,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p3-b": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (680.9s wall, observed_workers=2).",
-          "estimated_seconds": 681,
-          "isolated_seconds": 679.661,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (375.1s wall, observed_workers=2).",
+          "estimated_seconds": 376,
+          "isolated_seconds": 374.109,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "d9b7e1f1f6e1b7751dfd7a32fa921379c10147724b834efb35877b7b368fc598",
-          "setup_seconds": 1.253,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 0.997,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p4": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (2356.8s wall, observed_workers=2).",
-          "estimated_seconds": 2357,
-          "isolated_seconds": 508.651,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (510.4s wall, observed_workers=2).",
+          "estimated_seconds": 511,
+          "isolated_seconds": 265.852,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "2cbae9164e4ae003677a7eb015cf1aa3959733d5799dac1d152d6f7c123b3436",
-          "setup_seconds": 1848.099,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 244.552,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p5": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (1433.0s wall, observed_workers=2).",
-          "estimated_seconds": 1433,
-          "isolated_seconds": 221.341,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (500.7s wall, observed_workers=2).",
+          "estimated_seconds": 501,
+          "isolated_seconds": 219.777,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "a1cd92a6dfe91f0c6ecb17ce89a8f8c57cc7f42022a6dbae551fda3cbf6ac2ec",
-          "setup_seconds": 1211.644,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 280.898,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p6": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (2479.8s wall, observed_workers=2).",
-          "estimated_seconds": 2480,
-          "isolated_seconds": 666.37,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (739.6s wall, observed_workers=2).",
+          "estimated_seconds": 740,
+          "isolated_seconds": 445.976,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "731a6cddd543b1e9640a521e8557cf98df5f89c254277a02d0bd2bd76eaa1705",
-          "setup_seconds": 1813.476,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 293.659,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p7": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (2326.1s wall, observed_workers=2).",
-          "estimated_seconds": 2327,
-          "isolated_seconds": 593.636,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (726.9s wall, observed_workers=2).",
+          "estimated_seconds": 727,
+          "isolated_seconds": 435.329,
           "main_mutants": 0,
           "main_work_seconds": 0.0,
           "parallelism": 2,
           "selection_sha256": "26a303e67357b0a242849fa1cedffaf34bf2ae08103d87c0853e7d74609ecc6a",
-          "setup_seconds": 1732.451,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 291.61,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p8": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (1621.8s wall, observed_workers=2).",
-          "estimated_seconds": 1622,
-          "isolated_seconds": 148.688,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (359.2s wall, observed_workers=2).",
+          "estimated_seconds": 360,
+          "isolated_seconds": 95.926,
           "main_mutants": 5,
-          "main_work_seconds": 32.0,
+          "main_work_seconds": 22.0,
           "parallelism": 2,
           "selection_sha256": "d256ca7706097f9a140f82472329a8be8095a835fca9cc9b4d3b3525e5d4fa98",
-          "setup_seconds": 1457.136,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 252.254,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         },
         "consumer-phase-evidence-p9": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (3186.4s wall, observed_workers=2).",
-          "estimated_seconds": 3187,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (1414.3s wall, observed_workers=2).",
+          "estimated_seconds": 1415,
           "isolated_seconds": 0,
-          "main_mutants": 1054,
-          "main_work_seconds": 2894.0,
+          "main_mutants": 1178,
+          "main_work_seconds": 2356.0,
           "parallelism": 2,
           "selection_sha256": "750bfe01412b0cbc305810e0f112db4b5c18daf9610984a2aae8a853c0b85d7c",
-          "setup_seconds": 1739.38,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 236.337,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         }
       },
-      "source_sha256": "339f7b577b56827171f5db6a3cfcca570285d3963b0616957abd1efea46b10fd"
+      "source_sha256": "3b613a68f0f71abc1b597647de46284c43f400452903d764242e6eac6488e52e"
     },
     "Judge/PhaseCandidateCodec.cs": {
       "evidence": [
@@ -1544,51 +1547,76 @@
       "evidence": [
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17158289292",
-          "note": "Hosted perTest sizing shard consumer-judgement (run 50139238750, elapsed 2116.9s, observed_workers=2).",
-          "sha256": "7384e69264ea376c604a02101d9fadf83d487032a907c77e40e418d35def5a7d",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17463599205",
+          "note": "Hosted perTest sizing shard consumer-judgement (run 50862787659, elapsed 419.2s, observed_workers=2).",
+          "sha256": "46ad9db4df8f7a6a3beddd913443ef6ad322ca202244fb0c56e1c78e9a8e24cc",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         }
       ],
       "shards": {
         "consumer-judgement": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (2116.9s wall, observed_workers=2).",
-          "estimated_seconds": 2117,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (419.2s wall, observed_workers=2).",
+          "estimated_seconds": 420,
           "isolated_seconds": 0,
-          "main_mutants": 1257,
-          "main_work_seconds": 554.0,
+          "main_mutants": 1273,
+          "main_work_seconds": 276.0,
           "parallelism": 2,
           "selection_sha256": "b4f60aa70063ae0523ecdd030039c5df5c80c65a37e48478a67fd285c3156151",
-          "setup_seconds": 1839.918,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 281.243,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         }
       },
-      "source_sha256": "2be8d879c24e869451b853d7bd1a5426fc3d54cf1a47802bcc09ac29283d6679"
+      "source_sha256": "5963d907b1ea9d4e0db4e8731288d971c0730886b5c3f36608e9fcf8fd7c59cb"
     },
     "VerifyRun/Consumer/Judgement/K02Judgement.cs": {
       "evidence": [
         {
           "kind": "hosted_complete",
-          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50139238750/artifacts/17156994473",
-          "note": "Hosted perTest sizing shard consumer-k02 (run 50139238750, elapsed 1788.2s, observed_workers=2).",
-          "sha256": "40a07dc050de3be1103b0dd04a4dd29ac07a2a25f17d45f7387c07dab1375af2",
-          "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548"
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17464319974",
+          "note": "Hosted perTest sizing shard consumer-k02 (run 50862787659, elapsed 272.2s, observed_workers=2).",
+          "sha256": "38fe81075019abb8ab051c88a032a07f71f9a418554a5c6af96efae0991637e8",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
         }
       ],
       "shards": {
         "consumer-k02": {
-          "basis": "Hosted sizing run 50139238750 on ceb16ae7d988 (1788.2s wall, observed_workers=2).",
-          "estimated_seconds": 1789,
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (272.2s wall, observed_workers=2).",
+          "estimated_seconds": 273,
           "isolated_seconds": 0,
           "main_mutants": 113,
-          "main_work_seconds": 62.0,
+          "main_work_seconds": 28.0,
           "parallelism": 2,
           "selection_sha256": "002f9bb286014b3ce71d9596df1b5559073888f539e65ba8a2f39553e38f4336",
-          "setup_seconds": 1757.151,
-          "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+          "setup_seconds": 258.197,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
         }
       },
       "source_sha256": "760694626bafbc5c7933ec8a8d25bdcb66513163ff2d5ad259688366a06191e8"
+    },
+    "VerifyRun/Consumer/Judgement/K03Judgement.cs": {
+      "evidence": [
+        {
+          "kind": "hosted_complete",
+          "locator": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/50862787659/artifacts/17465295859",
+          "note": "Hosted perTest sizing shard consumer-k03 (run 50862787659, elapsed 250.2s, observed_workers=2).",
+          "sha256": "4bfa98beaa592a00e2d6af9c27a8b9091070de764ee0d11fb71b0c62a5bf4fb5",
+          "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96"
+        }
+      ],
+      "shards": {
+        "consumer-k03": {
+          "basis": "Hosted sizing run 50862787659 on e1e5178f625d (250.2s wall, observed_workers=2).",
+          "estimated_seconds": 251,
+          "isolated_seconds": 0,
+          "main_mutants": 101,
+          "main_work_seconds": 26.0,
+          "parallelism": 2,
+          "selection_sha256": "ee7645c665c733b255dde98bee02ff97ec5c39b4a7de3e514fb1abfa4777a885",
+          "setup_seconds": 237.179,
+          "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
+        }
+      },
+      "source_sha256": "401ec40c13d293332fa9d4214f2a807e133c63f1f3e69143d249bc26826799b5"
     },
     "VerifyRun/IdleObservation/IdleObservationJudgement.cs": {
       "evidence": [
@@ -2305,157 +2333,166 @@
       "timing_inputs_sha256": "be178b4a378d3f76eae6888422275fb124107579672984b034c191d71e2a15bd"
     },
     "consumer-judgement": {
-      "artifact_sha256": "7384e69264ea376c604a02101d9fadf83d487032a907c77e40e418d35def5a7d",
+      "artifact_sha256": "46ad9db4df8f7a6a3beddd913443ef6ad322ca202244fb0c56e1c78e9a8e24cc",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 2116.918,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 419.243,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-k02": {
-      "artifact_sha256": "40a07dc050de3be1103b0dd04a4dd29ac07a2a25f17d45f7387c07dab1375af2",
+      "artifact_sha256": "38fe81075019abb8ab051c88a032a07f71f9a418554a5c6af96efae0991637e8",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 1788.151,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 272.197,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
+    },
+    "consumer-k03": {
+      "artifact_sha256": "4bfa98beaa592a00e2d6af9c27a8b9091070de764ee0d11fb71b0c62a5bf4fb5",
+      "kind": "measured",
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 250.179,
+      "observed_workers": 2,
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-crossing": {
-      "artifact_sha256": "0f1d1bf21c7becdf68d95aa0f33c53415a64e0b32ec5574815754915e00a5a5b",
+      "artifact_sha256": "908bcaf32903ef3a7f6af13f071552fba9648cf22c4e3bc51efe954ef318c7a2",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 146.675,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 126.983,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p1-a": {
-      "artifact_sha256": "aec81266f14b1c918d69068d79e6c6c266136a46e2d6e5c7baed38cf7c92f8ce",
+      "artifact_sha256": "a6d862d89ed77f1a681ba64b2049f482154fc2b089e554974db12b999208a77b",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 796.537,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 717.324,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p1-b": {
-      "artifact_sha256": "c19337952824d4dbcc5f4db6e50829c7b6d39fe9cee57257a33b37bae6ae453a",
+      "artifact_sha256": "c61d2e8cfc06d80c6e359016b24be89a14354d3b251975c666afb5f4ed7004d4",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 867.597,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 755.257,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p1-c": {
-      "artifact_sha256": "b8becc554b9c1e05657e5a184f2f9053a74b76517c5c77ab3c2d3fbedf9cc0c7",
+      "artifact_sha256": "ef8df80cbe3e7c10c3fef963f7c28a3664612dff35521ee63257a49fe1b9e4cc",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 638.346,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 586.342,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p2-a": {
-      "artifact_sha256": "5f65689fa3d0402ae7fb9c26f70a9894020d46a17b2ea532e310249fafb7cc99",
+      "artifact_sha256": "580334b037f4f74cb7fc285eb6f6174c6829b19185528efcca1d9806b2c1afe0",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 827.115,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 480.023,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p2-b": {
-      "artifact_sha256": "c81c6266480d7fbef2965b2a17c129fba0fc2ae3028b1274f2f789754e703b7d",
+      "artifact_sha256": "2c62f116519ecfad758fa72c321f021644e48f087b6cee51a378067ef8cd3a8f",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 582.536,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 760.726,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p2-c": {
-      "artifact_sha256": "e5d346a56db765cff082e264111be25e2858facefc4aec1c2764676bc2bc9b98",
+      "artifact_sha256": "3785cbb71b080c350aa5c86c7df6be7fb842922fac66358c5593846c7ec443ed",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 748.208,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 796.55,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p3-a": {
-      "artifact_sha256": "5b4b2aeb7e5c33b19b95fd5fd9c45f9a73daf8310fd9cab54836cc221758724d",
+      "artifact_sha256": "9bd686afd4889797278ab97865edf0063043e72f4d01e23d865b5d9fd0b08ccd",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 486.804,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 451.36,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p3-b": {
-      "artifact_sha256": "2763c8764980222480fd0b38fbeeb2231e3270c807b5ff78b7f881eb01291cfb",
+      "artifact_sha256": "32e39465f31749cb6610c4c80be18c80da2db5edbe5832ec2cc359f4eb757c19",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 680.914,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 375.106,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p4": {
-      "artifact_sha256": "d38680b8e6d2212ff92ba2154f690cd53e62f3c566bbe7c264b308d11c30cd24",
+      "artifact_sha256": "256066d082f73df4a4fe8173f8c510ea9330af2cdb5f49be617bf0e9a960026d",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 2356.75,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 510.404,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p5": {
-      "artifact_sha256": "445c9bf1cc187adc878550ab5c267c26f2b694660b2588de4116515e67c5caee",
+      "artifact_sha256": "dd21cf8b54e14abf51f6df5395681634a576c280825cce87829691b400899253",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 1432.985,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 500.675,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p6": {
-      "artifact_sha256": "6c769e444bf3fdf27acf9b2589074283ebd632cdf69e1c3b299b6c0498dc3eea",
+      "artifact_sha256": "2caa8c8ad8de8c52d144cb89c1ddf58a3e00c19daf6a81caf23c39eaaaa29db6",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 2479.846,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 739.635,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p7": {
-      "artifact_sha256": "95a29e61211950e02be5e57c8f648311db054c0ef2985d199d5b0c01997c6490",
+      "artifact_sha256": "03db245743e2a2d45bf2e5b8b9ec423a6d698625364b3d2d66aabe5f91c87403",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 2326.087,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 726.939,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p8": {
-      "artifact_sha256": "b2c4cc1dc9e63533217dadbb427f431582128cda0e34289bcfc53a68badb5330",
+      "artifact_sha256": "786ee0fa6b2b4e869bd95f7eb01e129e5e767e7c047f5f6eef6107d2873ab045",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 1621.824,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 359.18,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-phase-evidence-p9": {
-      "artifact_sha256": "9e9da83f37395be3f4b1823a5a4cc4241fe8670a7a14d522c815533ea352529f",
+      "artifact_sha256": "3326f9861eeab405c466cc55d61f2b53747d7add1e80ac79bc370236b247ccdf",
       "kind": "measured",
-      "method": "Hosted verifier-c5-sizing.yml run 50139238750 local-shard measurement on ubuntu-24.04",
-      "observed_seconds": 3186.38,
+      "method": "Hosted verifier-c5-sizing.yml run 50862787659 local-shard measurement on ubuntu-24.04",
+      "observed_seconds": 1414.337,
       "observed_workers": 2,
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
-      "timing_inputs_sha256": "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912"
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
+      "timing_inputs_sha256": "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4"
     },
     "consumer-repeat-extension": {
       "artifact_sha256": "934a1d2b713bad98be83081292862fcdce08c2a653cb4a737a2d53d1ba92e8dd",
@@ -2729,50 +2766,14 @@
     }
   },
   "timing_inputs": {
-    "0a3c4e96294219169dc4ccce3781a09269dcd9f0da3968429146d7da1daad912": {
+    "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4": {
       "assessments": {
         "shared_inputs": {
-          "scenarios/profiles/k03-consumer.yaml": {
+          "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": {
             "basis": [
-              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes.",
-              "K03 subject limit and load (issue 946, items/946/plan-k03-run.md): shared inputs only; no consumer target changes."
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d"
-          },
-          "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
-            "basis": [
-              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes.",
-              "K03 subject limit and load (issue 946, items/946/plan-k03-run.md): shared inputs only; no consumer target changes.",
-              "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
-            ],
-            "current_sha256": "2aa0565c3ea4f0fba9a87a3ceb32bb242e78c8de3fcf5f6ba76a59bee7f625a1"
-          },
-          "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
-            "basis": [
-              "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes.",
-              "K03 subject limit and load (issue 946, items/946/plan-k03-run.md): shared inputs only; no consumer target changes.",
-              "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
-            ],
-            "current_sha256": "a22bdbd1b48cb91dfc2ad126c8cb437cf8f34aec38bd040e99e1cbc8fd89b40c"
-          },
-          "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": {
-            "basis": [
-              "Issue 922 (items/922/plan-b10-sweep-kill.md, decision 7862099542): one fast test, Host.B10SweepHandlerTests.Given_EmptyOriginalWindow_When_Swept_Then_RepeatClassifiesFromLateWindow, added to a shared test file; no target source changes. Measured locally on 2026-12-19 at 0.085 s and 0.084 s per run (Release, mutation-only build, two runs), against 0.081 s to 0.097 s for the existing B10 sweep cases; its added shard time is not measured. The next fast run on main measures it."
-            ],
-            "current_sha256": "60b24c7eaa7229c11bb1d6b64d22888ca44db06164405d75fc93a7f3f62b4b17"
-          },
-          "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
-            "basis": [
-              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705.",
-              "Issue 922 (items/922/plan-xunit-fast-only.md, decision 7870457037): the xunit.runner.json item of Parchwell.Verifier.Tests.csproj gains Condition=\"'$(ParchwellVerifierMutationFullSuite)' != 'true'\". The fast mutation-only build still copies the file and lists the same 2,176 test cases through Microsoft Testing Platform as before the change (local listing, 2026-12-19); only the full-suite build leaves it out. The fast run on main after the merge measures it."
-            ],
-            "current_sha256": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66"
-          },
-          "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
-            "basis": [
-              "Issue #914 Option B: add tests/Parchwell.Verifier.Tests/xunit.runner.json (preEnumerateTheories: false) gated on ParchwellVerifierMutationOnly==true in Parchwell.Verifier.Tests.csproj; hosted sizing run 50338204007 (S1, concurrency 2) measured 0/1,013 disagreements and 5.66x-9.48x faster coverage capture (phase-candidate-codec-p2 4,029.0 s -> 2,311.6 s), while run 50338209297 (S2, concurrency 4) was rejected; recorded in issue #914 comment 7847902854 and approved in comment 7851310705."
-            ],
-            "current_sha256": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8"
+            "current_sha256": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883"
           }
         },
         "target_sources": {}
@@ -2811,11 +2812,13 @@
         "scenarios/F04/scenario.yaml": "11409c59fd070b08473522d80ccee73a0c76fc9d83e0d4d79d2e2104ac9ceedb",
         "scenarios/F06/scenario.yaml": "3ca313515ec897c487a71c86e7e6bb2d3dbfdc6c63577726929b3509428133b0",
         "scenarios/K02/scenario.yaml": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761",
+        "scenarios/K03/scenario.yaml": "a2d38ca828e6ed56e130475d5faa6b162c91aac555c8c29da3826de2c34adac5",
         "scenarios/profiles/b10-timeout.yaml": "39daef3f0b5df87fd8de5efc17304d249bc6eb1df281e76686bf0d637d0ee802",
         "scenarios/profiles/c01-consumer.yaml": "d36530d2cf026b1c7519241f9d613878b9506e20eaecb0d54f36a2be0da67b02",
         "scenarios/profiles/c03-consumer.yaml": "721d5f2fec07a066581ffa21ad3925dfba824457e805f59a3a1b6a0d7483fa65",
         "scenarios/profiles/c04-consumer.yaml": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b",
         "scenarios/profiles/c07-consumer.yaml": "0316298385b47b12dea10858cc3545e6efdc31438f8f6000519149f30ffb51fc",
+        "scenarios/profiles/k03-consumer.yaml": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d",
         "scenarios/profiles/saturation-ramp.yaml": "20627a8282fd81730867fb2d10bca8a6d4198cb59d6dc70aab8eebd22528c215",
         "src/Parchwell.Enrichment/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
         "src/Parchwell.Kafka/Authentication/IKafkaTokenProvider.cs": "ac09c1464f9df6c704dd70a9e56ce8a35377abe51c30339dc4568802f6081325",
@@ -2882,11 +2885,11 @@
         "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
         "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
         "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-        "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "241105378443bacca8951134e2e3708e3f26b34d1a5a7fb70503a0c942549ee0",
+        "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "2aa0565c3ea4f0fba9a87a3ceb32bb242e78c8de3fcf5f6ba76a59bee7f625a1",
         "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
         "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
         "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
-        "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "9917da791741adb6c9b95557efc922b6cfc36b7a603367e52973a3d747d5b531",
+        "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "a22bdbd1b48cb91dfc2ad126c8cb437cf8f34aec38bd040e99e1cbc8fd89b40c",
         "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
         "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
         "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
@@ -2901,12 +2904,12 @@
         "src/Parchwell.Scenarios/ScenarioServiceCollectionExtensions.cs": "549ad00e7882df296c8110016f6b4d4c7a1ffb3e72730362f1d079276f40155b",
         "src/Parchwell.Scenarios/packages.lock.json": "dfa542e0f44824734c5a13615d1afbdc34a69da040edaeb9d9bec9e7a16533b4",
         "src/Parchwell.Verifier/AssemblyInfo.cs": "6e4b9fa6a51796a8cfbf259852e73263bf241b124c1cd504344c023f2a392978",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "24e8de0f55786b5c19ba0823d3bb8caf7d2479ebb256a327fdcb0919b947d644",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "003f44459e65f498b09bdeee56b9236db3a7443d4deef894f783c3fcc60034b9",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "fc3786b1059634bc5213d0ed84ff9678f4684ac4bb3ce1b0699ba689a08fb388",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "a129c852bd3488fd5a1821bd6d34a90f1be2812340ed29df942171dab3f119d7",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "3b021d8fda8608c30ca88362521ddd10f07b95de77bca3a26b3ed1771c245230",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": "50f1dd96f76ed60fb1bdca98732280292563069a3a75ad1d10af1973e897475e",
         "src/Parchwell.Verifier/Common/Consumer/ConsumerRecordLimits.cs": "7e772a07fcc98dc19a3524d82f7e3bd37467009d7f46fa9b05b503311d78a16c",
-        "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "c5b58dad4849c389cbadf8fc22312140ba12da3c25f47fb53735ff2c91366e1d",
-        "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": "e461fcb51dd4fc4c62a6bc19a1156a8e1b6bb140ef82818357ec4bd446bc00ca",
+        "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": "a467d9cda27a2a602f0f6164c730c33f95d157be352c793945a73aa0441184c1",
+        "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": "d3549f560298da4b873f99fa55e968437cae0a4628c6c510b3b9c17ecb012a95",
         "src/Parchwell.Verifier/Common/Contracts/CheckAssessment.cs": "954935825eb8acf1f92c912c19afdbc0e140b272504d63d2c71fcc4b4e193edc",
         "src/Parchwell.Verifier/Common/Contracts/RunIdentity.cs": "53b552ed4a123fbcb128a20715225a4efc778e464df52e2fb951bd4bf76cd019",
         "src/Parchwell.Verifier/Common/Kafka/VerifierKafkaSession.cs": "77aa05942c72fd527ad74685c011dbddc7d1a60494b464a7990f8c7eeb3d523a",
@@ -2916,7 +2919,7 @@
         "src/Parchwell.Verifier/Common/Phase/B10SweepEvidence.cs": "e5a4fb09fc63ec53cbb08694d3d38b3d26b59377d894505aad238ee45b356b80",
         "src/Parchwell.Verifier/Common/Phase/PhaseIdentity.cs": "f9a5baf696556088f72d8891a8da83348eb72a4fa944c5d7c61b3c4d6d06941b",
         "src/Parchwell.Verifier/Common/Phase/PhasePaths.cs": "4d22f738676b82048a4b1b9feccfeceb01427a2802c1e6f147102861551e93c1",
-        "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": "03fae5cbd706bdaff5436495a59ee4dd96d8a08f0b0a42f05914e7d35558fa5f",
+        "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": "6eb645329e04197b48cb5ebd2ecd3c171ab30da509624f4e5fe87d2920db5260",
         "src/Parchwell.Verifier/Common/Phase/ProducerRegistration.cs": "2a4dda01365845fd94ae48aa3d77f0561e6aebf81957a5b26c530571855b3068",
         "src/Parchwell.Verifier/Common/Results/B10ProducerObservationsCodec.cs": "173cec5ddafd634b54270548fd8b7127ff12f6c1d8ae3c6bd1d9831f4dc998ff",
         "src/Parchwell.Verifier/Common/Results/VerifierResult.cs": "f7015c332757eddc2522a1f443bb2e299ef149fa165441cff5bb82b1f097e298",
@@ -2937,7 +2940,7 @@
         "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
         "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "b418e488ac4ca6ad902ccc17709413bfcb19476424d5292cfb178336af325d06",
         "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
-        "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "ef5c3f17b88b4eb3f2d3b64ebc718b18d8beaeb70f83756d387c46be9e93b108",
+        "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "befb924d5979e955c4adec5786cbb60171d33c7dcb993e71eecbabea1edc81f7",
         "src/Parchwell.Verifier/ProbeGate/IProbeGateFileStore.cs": "7b0b302f3603dee035bb377eabc59d5a6299d3e96764df7a41b1e154789d3f0b",
         "src/Parchwell.Verifier/ProbeGate/LocalProbeGateFileStore.cs": "2e24e4d97767d598f227bc71ceb369351535668e9008f0b21dd61b6e45a03e1a",
         "src/Parchwell.Verifier/ProbeGate/ProbeGateEvaluator.cs": "f86cf11307e7e80c11733b391a764b72b6611a2482bc4db1774a9465ebba2d5e",
@@ -2949,8 +2952,8 @@
         "src/Parchwell.Verifier/StartLine/BrokerInventoryCodec.cs": "4d3095eba706234f73739afb2c6b4b5d4b4a67b3a42e619b4f3476c0c1092041",
         "src/Parchwell.Verifier/StartLine/StartLineHandler.cs": "d9b11257f06b305d3397a3899af365ee18c1038b577d72ca9667bbed03e285d7",
         "src/Parchwell.Verifier/VerifierCompletionState.cs": "87bb1a0cf9c156777c5cab123dd09e8a95b494e9040954797b68ee37010a6ad6",
-        "src/Parchwell.Verifier/VerifierHostOptions.cs": "96270035997224f2a7d8175ae2883a71ca8275851f61ef576eab8859c6441310",
-        "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": "68007fbfde1513c8ddc7fdba3bfbc822cd3247a8ed8b70818d5921c70f4683fb",
+        "src/Parchwell.Verifier/VerifierHostOptions.cs": "9a94181f43e0974b37218f0d4e215274bdad8009428780834227b44873a4ca98",
+        "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": "e19cfe53237279893537eb87b758a5b299348d0814fbbc91b48a3115daec8b5d",
         "src/Parchwell.Verifier/VerifierWorker.cs": "1ad54c9ff68f5cc35a28076cfd075098c0521854074db7107bdc282f4e3a47cc",
         "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptDiagnostics.cs": "a3c787c0101ead81ceef9099d4af2f482a10d9740a818bb5d23ff8e4fa5ab146",
         "src/Parchwell.Verifier/VerifyRun/Abrupt/AbruptEvidenceCodec.cs": "0645267ceaffa9a173fdaaf3d29c73ac72e78f856d8e75d45a01b32899a6d9cf",
@@ -3049,19 +3052,21 @@
         "tests/Parchwell.Verifier.Tests/Consumer/ConsumerSuccessorJudgementTests.cs": "5748d6a51c51b1a5150e3cbd1b54ea053bdee49d49cc44aad5ed9d3ce0871c23",
         "tests/Parchwell.Verifier.Tests/Consumer/ConsumerWireFixture.cs": "3eb6be4374b4b9b7a4f724cd95d8a5d09a3bf3c885f1478c1879cbe0b71fe1a9",
         "tests/Parchwell.Verifier.Tests/Consumer/ConsumerZombieJudgementTests.cs": "184e13730db2a1729e5cf3dbd2b79be96cc99d6884bc82d5ddeebc413ede2cba",
-        "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "83c2271ad81d6fbfb59272f68872430e24219d88c7a1428636f89ca91f07802b",
+        "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": "a332a95748413c2fe98fc0f48cdc35a4f7cd5c911dfd29402ccbe3b45b5e38d8",
         "tests/Parchwell.Verifier.Tests/Consumer/IntegrationB04BaseFixtures.cs": "99592df6b0f7ff05dda41faa8d3cb3f1f6eb6b0a83d183af0512f0cb0ceb8d02",
         "tests/Parchwell.Verifier.Tests/Consumer/IntegrationConsumerHostTests.cs": "9c9778d93f17b3954d131e1f1f0af6cc6fdee8dfa88f2ac8d752769517f0481b",
         "tests/Parchwell.Verifier.Tests/Consumer/K02ArtifactCodecTests.cs": "935fae5b2116cf719c7bc2b4c30ffeb9e56de9899a9756a73851ea8d2ef20ad6",
         "tests/Parchwell.Verifier.Tests/Consumer/K02JudgementTests.cs": "4668caa5f42824ee0447c4ef05efec971936b59a02a91ac16867d57a3e47cbd6",
+        "tests/Parchwell.Verifier.Tests/Consumer/K03ArtifactCodecTests.cs": "6de03319e4a0d21a96aa3f6df2a40216c26c4f2ea5bdc7506d4783a0d31e0c8b",
+        "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": "8ce61c9d75355f8c395e712a39309364a70a0cd189d56fda72cd7491ff23428b",
         "tests/Parchwell.Verifier.Tests/Consumer/MalformedRecordPublicationTests.cs": "302b81bdaa39f91a681353d37e823e529fde3073d9c559ad3f4a39fc304a7a77",
         "tests/Parchwell.Verifier.Tests/Consumer/OffsetAuthenticationTests.cs": "a2e7e35192bfe38a580530f2871108b1f8881940c0cc5f0c54de956aa760a3d2",
         "tests/Parchwell.Verifier.Tests/Consumer/OffsetReaderTests.cs": "c0fa74c0345d036f3f2be9bec030929f0aa729a6204d21e43944372d9c147fba",
         "tests/Parchwell.Verifier.Tests/Consumer/OffsetSetupDeadlineTests.cs": "759ca209a9b45ec9a0c6a22741eb319ca2faf6b1d6d3e5eb83f6ed1e4a635515",
         "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireBaseFixtures.cs": "f98cd76eb2b6fbb4c54db0e8977265d2fb7a4f1acfc9725333d70fb611c13b6e",
-        "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": "a6be3fe42682d37c367f3ac68123e04405897c6dbb823dae4ba9bc824b17a307",
+        "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": "a8479efc274030a569d35ea1be4b7e635cdac1400ccdc08187f48b47014cde72",
         "tests/Parchwell.Verifier.Tests/Consumer/ScenarioKillVerificationPlanSourceTests.cs": "7cd5823d93641a69749442472b45f409d39d01fefd60cd7c00a5f7e7efae9a51",
-        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "7ea568c7761c25fdf9e5d0942792a266db225c03faf7bf306b8918432a13fc1e",
+        "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": "2f9bb57e4c76b1fefe136515eaf4803eb4a92bfa734fe85720859a351ca4e2dd",
         "tests/Parchwell.Verifier.Tests/Consumer/ScenarioSuccessorVerificationPlanSourceTests.cs": "08852c126128e7a7cd5b2a900317b6acfee9b4295d94a43a54837dbbddc25598",
         "tests/Parchwell.Verifier.Tests/Consumer/ScenarioVerificationPlanSourceTests.cs": "9fa59549b29a2d4f520cec886580b5771e349f2570829f7f1e3eef6c9d9d069e",
         "tests/Parchwell.Verifier.Tests/Consumer/StartSnapshotTests.cs": "1fda577ec439430c8b010c40c54c0517adb9b7e9e9ad9bf1bb08b8f470a62369",
@@ -3074,7 +3079,7 @@
         "tests/Parchwell.Verifier.Tests/Host/B10RepeatVerifyTests.cs": "f4f613f02a059203ac4f98bc9c7fd4ce7460788e82a59243cb95c72c2354aa27",
         "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobLegacyReaderTests.cs": "e5febabc6ff4cff4409b45b7d1eea4140537a8a50ece2513997c6ac5a037b4f8",
         "tests/Parchwell.Verifier.Tests/Host/B10ScientificThreeJobOptionsTests.cs": "c5902b41f4aa867e92a438330321b4378500a21c72aee768e43a4b89516cf87d",
-        "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": "724575142b83d593d2dab2c2f449f3d828e638eac0fe49d23ebca1dc2ae4d3fa",
+        "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": "60b24c7eaa7229c11bb1d6b64d22888ca44db06164405d75fc93a7f3f62b4b17",
         "tests/Parchwell.Verifier.Tests/Host/B10SweepLineHandlerTests.cs": "e13fd5d23258c7e2a8cde6c4ce832f1755e0fd9fe59056a0dd911943b0796bea",
         "tests/Parchwell.Verifier.Tests/Host/B10SweepLineOptionsTests.cs": "68552e06ce74768e517d6c83f84d7b4310205f3f3007cb53c10b6595753d920d",
         "tests/Parchwell.Verifier.Tests/Host/B10SweepOptionsTests.cs": "881823cf46b1e7517a367b66022faddf127133458960e4f20f0920d810921211",
@@ -3083,7 +3088,7 @@
         "tests/Parchwell.Verifier.Tests/Host/BrokerInventoryTests.cs": "e2ec290b2450ec05986765f7995df6703e1ba1aea0d31f72bb9282056099bc92",
         "tests/Parchwell.Verifier.Tests/Host/C3HandlerTests.cs": "cc7daabb792a37e7da99a05d32768fd83815be2fa227e094fa38c4b3d40f26b8",
         "tests/Parchwell.Verifier.Tests/Host/ChartEnvironmentVerifierHostTests.cs": "056e41a80fd712dfb0f24aa7d17584e8ea8ec1ddffa23bec3f2ccf74d9895c3b",
-        "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "32c7d2386b6baae9a96b39498fe87ea0ccc8f4c082d072580e7ba63585a5d145",
+        "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": "79822f0416ae2d97bc93d134ff85c73b7e5f878c31660f96c47155d4c99f9098",
         "tests/Parchwell.Verifier.Tests/Host/ImageSmokeTests.cs": "be613a4b55103a0538dddee591e47c26b10033fc972c0b56710ca18eb4a101e4",
         "tests/Parchwell.Verifier.Tests/Host/StartLineHandlerTests.cs": "0255aff534a2ae853ae813dfa1f424d69b6ea82752da1d65bf1b114f3264741a",
         "tests/Parchwell.Verifier.Tests/Host/TelemetryWiringTests.cs": "ecfc325e82f9b8c787a158eede69ebb44188082d2ddcd29e3d7465568d474262",
@@ -3103,7 +3108,7 @@
         "tests/Parchwell.Verifier.Tests/Judge/B10FinalProjectionCodecTests.cs": "8952edd137efaf1aa186b986d57d5ffed5f0c15fd636ed40d437027779d67ca9",
         "tests/Parchwell.Verifier.Tests/Judge/B10JudgeChecksTests.cs": "2d3d34d268659aa4c036127dcdb855a93afdb31093613dc1d8a7617a6c7114e2",
         "tests/Parchwell.Verifier.Tests/Judge/B10SweepChecksTests.cs": "dc01315c1ab165c4ee0927481fe5dacb1506603c8c3e2b354326eff742349739",
-        "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "312273e56c76e9112fba971ee29df42b94cb02632fc0b3991b7e5fd56f733b94",
+        "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": "d52d919f84716f509d6b694e0579f485fc4c7d7585177dbafcbafb822aeaf123",
         "tests/Parchwell.Verifier.Tests/Judge/JudgeHandlerTests.cs": "b008e9ae2993b2701413e6a363a9f247c81f5456b9cbb38435198af93ebff115",
         "tests/Parchwell.Verifier.Tests/Judge/PhaseCandidateCodecTests.cs": "b0c4abb2fd21de8d3af442119709af238834b6de8aa172082673d7f8e33f1638",
         "tests/Parchwell.Verifier.Tests/Judge/PhaseJudgeTests.cs": "91e652585a67723c588b424b237449257345864f4898cfd64bc50c4fc0d73833",
@@ -3124,10 +3129,10 @@
         "tests/Parchwell.Verifier.Tests/LedgerBatch/BatchingEvidenceRecorderTests.cs": "6294256abac200355df5fe228a5fd7578d3fffdcd251f31031228366ea27a244",
         "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": "47705aa85891ed2c5f74c47c9827aecdaa4719b6fa6f50c40d7d36f260a9bc61",
         "tests/Parchwell.Verifier.Tests/Mutation/c5_projection.py": "3771b676b8d5856eb34705dcaa3e9c34ffd8184dd514179a1bf85ee7535fb16f",
-        "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb",
-        "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22",
+        "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": "0e368a2b4885e15e552f7ab12cbf93dc4f96da90955f1f6acf88c74740f8023b",
+        "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": "00afc6be4c9b4e8161bdfd57024888d0729faebbf2b51dfbbeae7b34061a49d0",
         "tests/Parchwell.Verifier.Tests/NativeMonitoring/VerifierNativeMonitoringTests.cs": "4d907495debffed9b44a282f817286b63bf0a8882330f3453717a11679e30221",
-        "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "054ad45b2958fbfda97735a4107b3923a1cafeaa6eed61bd5537744b2a3ea4af",
+        "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66",
         "tests/Parchwell.Verifier.Tests/Phase/B10IntakeWireTests.cs": "7c4e96508b3d2ad28ca613e8bb33570b41d50082a95855cb7e57fc240743a315",
         "tests/Parchwell.Verifier.Tests/Phase/B10RegistrationTests.cs": "9027fe0c884e57baf8f46b88427af682621deebf71f34ecc76b34d0f762e6553",
         "tests/Parchwell.Verifier.Tests/Phase/B10ScientificThreeJobReceiptCodecTests.cs": "d5126ebcb07ccde23365fd8a701cec5567eeeba54b0e5d5aea5500f00bfbcb87",
@@ -3185,6 +3190,7 @@
         "tests/Parchwell.Verifier.Tests/Window/TokenPumpTests.cs": "44b672baffc7ee86dd2eefd45d515d3489301fe1e2dd659bf80555a9b5080b2f",
         "tests/Parchwell.Verifier.Tests/Window/WindowConsumerTests.cs": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab",
         "tests/Parchwell.Verifier.Tests/packages.lock.json": "6b08c8d420de3207678ae7338e89831ee55696be7e963c80b76c4e1a538fc335",
+        "tests/Parchwell.Verifier.Tests/xunit.runner.json": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8",
         "tests/fixtures/ProbeV2MockCluster.cs": "9acd4b0f66c3e4fd51f1c8ec4f79c1f5d644fff61512d6f9caadddb975d62c2d",
         "tests/fixtures/verifier-v1/README.md": "583e9275404bc839a0a27cfaa4545fd1f6db2a3dd68804d10904391e94f43b80",
         "tests/fixtures/verifier-v1/captured-run/capabilities.json": "38d8a1044a1d5e8042799e138d899f23bea011a8b9e1c37fea69364af1b3319a",
@@ -3194,7 +3200,7 @@
         "tests/fixtures/verifier-v1/captured-run/request-lifecycle.jsonl": "d63c6cc78d2b49be59975bd3c61e53bd660c8f5b7c2981a79f5cd2b1c5bf1db2",
         "tests/fixtures/verifier-v1/captured-run/statistics.jsonl": "b50c6a5688dba643f47e2aff4fb44a2ff4159c2b65d130aa752ba6674ac34988"
       },
-      "source_commit": "ceb16ae7d988222d8616e751ece53ceee2163548",
+      "source_commit": "e1e5178f625d1e6c11dc6718c5ba44cd3207ea96",
       "target_sources": {
         "Common/Phase/B10FinalProjection.cs": "5dace8b426012e1db4d91471c38a7dc38d1b6efbfd8a68f3e14dd8c67365741c",
         "Common/Phase/B10FinalProjectionCodec.cs": "43b65bb7b91010a7bf1b97343ce8c134c686ea9c2d4d973f8e284fa4bcfdcf4f",
@@ -3205,7 +3211,7 @@
         "Judge/B10FinalJudge.cs": "e37f0604e2483e2c54f73006dca1e6fc68f5ee5e422a660ecd18f94f0240967a",
         "Judge/B10JudgeChecks.cs": "b365656c412f8415f760af8256bcb23c755d340cff843e288d730c18f07c44da",
         "Judge/B10SweepChecks.cs": "04e7a081d442d0990bb66e112ed4c6643a4689ad35c8dfd30b79194fdd1aacaa",
-        "Judge/ConsumerPhaseEvidence.cs": "339f7b577b56827171f5db6a3cfcca570285d3963b0616957abd1efea46b10fd",
+        "Judge/ConsumerPhaseEvidence.cs": "3b613a68f0f71abc1b597647de46284c43f400452903d764242e6eac6488e52e",
         "Judge/PhaseCandidateCodec.cs": "02c1dd85b444bdb0b8e33027e4d8f6af178a85363a7e184199ead304d18b8905",
         "Judge/PhaseJudge.cs": "2630e0ac839f97a9cfd33e24c06ed6f85c1383beba925739cac45177166fffc9",
         "VerifyRun/A01/A01EvidenceRecorder.cs": "d01f8995692a84cd8bfd908b9874bd72eba08d2f737529c05c1a5d8973780806",
@@ -3217,8 +3223,9 @@
         "VerifyRun/B10SweepHandler.cs": "cdce9430f112c04311cb524a8a95a10ef91c304ef6228c878e428ec84fcca4ba",
         "VerifyRun/Consumer/ConsumerRepeatExtension.cs": "cd384d0373d29d93ab4c945580c394bd7462501f25b3741a541fa02219276882",
         "VerifyRun/Consumer/Judgement/C14Judgement.cs": "692cfa4fc9dabb5db6df04435d3ea6aa060a399f56815a957c8c96a52d3e1715",
-        "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": "2be8d879c24e869451b853d7bd1a5426fc3d54cf1a47802bcc09ac29283d6679",
+        "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": "5963d907b1ea9d4e0db4e8731288d971c0730886b5c3f36608e9fcf8fd7c59cb",
         "VerifyRun/Consumer/Judgement/K02Judgement.cs": "760694626bafbc5c7933ec8a8d25bdcb66513163ff2d5ad259688366a06191e8",
+        "VerifyRun/Consumer/Judgement/K03Judgement.cs": "401ec40c13d293332fa9d4214f2a807e133c63f1f3e69143d249bc26826799b5",
         "VerifyRun/IdleObservation/IdleObservationJudgement.cs": "53f985dbeb9664775180d8b12bf3b42c6c0895ace9e1990d3b56bf3dc280e475",
         "VerifyRun/Input/B10PhaseRegistrationReader.cs": "e73faee335b336fb7d06590fa6d0c7f22f0c188dbcce3495b673c839fbe1c5c0",
         "VerifyRun/Input/RestartManifestReader.cs": "d48a59bcbe7af3a60b00555b2b34f0faf40c671dbbfbce951ad835cc17000598",
@@ -3261,6 +3268,12 @@
             ],
             "current_sha256": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761"
           },
+          "scenarios/K03/scenario.yaml": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "a2d38ca828e6ed56e130475d5faa6b162c91aac555c8c29da3826de2c34adac5"
+          },
           "scenarios/profiles/k03-consumer.yaml": {
             "basis": [
               "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes.",
@@ -3290,57 +3303,72 @@
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "24e8de0f55786b5c19ba0823d3bb8caf7d2479ebb256a327fdcb0919b947d644"
+            "current_sha256": "a129c852bd3488fd5a1821bd6d34a90f1be2812340ed29df942171dab3f119d7"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "003f44459e65f498b09bdeee56b9236db3a7443d4deef894f783c3fcc60034b9"
+            "current_sha256": "3b021d8fda8608c30ca88362521ddd10f07b95de77bca3a26b3ed1771c245230"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "fc3786b1059634bc5213d0ed84ff9678f4684ac4bb3ce1b0699ba689a08fb388"
+            "current_sha256": "50f1dd96f76ed60fb1bdca98732280292563069a3a75ad1d10af1973e897475e"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "c5b58dad4849c389cbadf8fc22312140ba12da3c25f47fb53735ff2c91366e1d"
+            "current_sha256": "a467d9cda27a2a602f0f6164c730c33f95d157be352c793945a73aa0441184c1"
           },
           "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "e461fcb51dd4fc4c62a6bc19a1156a8e1b6bb140ef82818357ec4bd446bc00ca"
+            "current_sha256": "d3549f560298da4b873f99fa55e968437cae0a4628c6c510b3b9c17ecb012a95"
           },
           "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "03fae5cbd706bdaff5436495a59ee4dd96d8a08f0b0a42f05914e7d35558fa5f"
+            "current_sha256": "6eb645329e04197b48cb5ebd2ecd3c171ab30da509624f4e5fe87d2920db5260"
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "ef5c3f17b88b4eb3f2d3b64ebc718b18d8beaeb70f83756d387c46be9e93b108"
+            "current_sha256": "befb924d5979e955c4adec5786cbb60171d33c7dcb993e71eecbabea1edc81f7"
+          },
+          "src/Parchwell.Verifier/VerifierHostOptions.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "9a94181f43e0974b37218f0d4e215274bdad8009428780834227b44873a4ca98"
           },
           "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "68007fbfde1513c8ddc7fdba3bfbc822cd3247a8ed8b70818d5921c70f4683fb"
+            "current_sha256": "e19cfe53237279893537eb87b758a5b299348d0814fbbc91b48a3115daec8b5d"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "83c2271ad81d6fbfb59272f68872430e24219d88c7a1428636f89ca91f07802b"
+            "current_sha256": "a332a95748413c2fe98fc0f48cdc35a4f7cd5c911dfd29402ccbe3b45b5e38d8"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/K02ArtifactCodecTests.cs": {
             "basis": [
@@ -3354,17 +3382,32 @@
             ],
             "current_sha256": "4668caa5f42824ee0447c4ef05efec971936b59a02a91ac16867d57a3e47cbd6"
           },
+          "tests/Parchwell.Verifier.Tests/Consumer/K03ArtifactCodecTests.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "6de03319e4a0d21a96aa3f6df2a40216c26c4f2ea5bdc7506d4783a0d31e0c8b"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "a6be3fe42682d37c367f3ac68123e04405897c6dbb823dae4ba9bc824b17a307"
+            "current_sha256": "a8479efc274030a569d35ea1be4b7e635cdac1400ccdc08187f48b47014cde72"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "7ea568c7761c25fdf9e5d0942792a266db225c03faf7bf306b8918432a13fc1e"
+            "current_sha256": "2f9bb57e4c76b1fefe136515eaf4803eb4a92bfa734fe85720859a351ca4e2dd"
           },
           "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": {
             "basis": [
@@ -3374,15 +3417,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "32c7d2386b6baae9a96b39498fe87ea0ccc8f4c082d072580e7ba63585a5d145"
+            "current_sha256": "79822f0416ae2d97bc93d134ff85c73b7e5f878c31660f96c47155d4c99f9098"
           },
           "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "312273e56c76e9112fba971ee29df42b94cb02632fc0b3991b7e5fd56f733b94"
+            "current_sha256": "d52d919f84716f509d6b694e0579f485fc4c7d7585177dbafcbafb822aeaf123"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
@@ -3393,15 +3438,17 @@
           "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": {
             "basis": [
               "Issue #914 single-workflow perTest migration (items/914/plan-c5-pertest-migration.md Revision 3, commit 8eec93594ee5d8add3d3b2ebe3158c38771aa4bd; approval comment 7760364104; budget_seconds=4500 approved 2026-12-16): retires companion workflows and updates coordinator workflow/runner/campaign validator without altering shard execution behavior.",
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb"
+            "current_sha256": "0e368a2b4885e15e552f7ab12cbf93dc4f96da90955f1f6acf88c74740f8023b"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22"
+            "current_sha256": "00afc6be4c9b4e8161bdfd57024888d0729faebbf2b51dfbbeae7b34061a49d0"
           },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
@@ -3426,21 +3473,31 @@
           },
           "Judge/ConsumerPhaseEvidence.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "339f7b577b56827171f5db6a3cfcca570285d3963b0616957abd1efea46b10fd"
+            "current_sha256": "3b613a68f0f71abc1b597647de46284c43f400452903d764242e6eac6488e52e"
           },
           "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "2be8d879c24e869451b853d7bd1a5426fc3d54cf1a47802bcc09ac29283d6679"
+            "current_sha256": "5963d907b1ea9d4e0db4e8731288d971c0730886b5c3f36608e9fcf8fd7c59cb"
           },
           "VerifyRun/Consumer/Judgement/K02Judgement.cs": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
             ],
             "current_sha256": "760694626bafbc5c7933ec8a8d25bdcb66513163ff2d5ad259688366a06191e8"
+          },
+          "VerifyRun/Consumer/Judgement/K03Judgement.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "401ec40c13d293332fa9d4214f2a807e133c63f1f3e69143d249bc26826799b5"
           }
         }
       },
@@ -3926,6 +3983,12 @@
             ],
             "current_sha256": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761"
           },
+          "scenarios/K03/scenario.yaml": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "a2d38ca828e6ed56e130475d5faa6b162c91aac555c8c29da3826de2c34adac5"
+          },
           "scenarios/profiles/k03-consumer.yaml": {
             "basis": [
               "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes.",
@@ -3955,57 +4018,72 @@
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "24e8de0f55786b5c19ba0823d3bb8caf7d2479ebb256a327fdcb0919b947d644"
+            "current_sha256": "a129c852bd3488fd5a1821bd6d34a90f1be2812340ed29df942171dab3f119d7"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "003f44459e65f498b09bdeee56b9236db3a7443d4deef894f783c3fcc60034b9"
+            "current_sha256": "3b021d8fda8608c30ca88362521ddd10f07b95de77bca3a26b3ed1771c245230"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifacts.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "fc3786b1059634bc5213d0ed84ff9678f4684ac4bb3ce1b0699ba689a08fb388"
+            "current_sha256": "50f1dd96f76ed60fb1bdca98732280292563069a3a75ad1d10af1973e897475e"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerVerificationPlan.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "c5b58dad4849c389cbadf8fc22312140ba12da3c25f47fb53735ff2c91366e1d"
+            "current_sha256": "a467d9cda27a2a602f0f6164c730c33f95d157be352c793945a73aa0441184c1"
           },
           "src/Parchwell.Verifier/Common/Consumer/ScenarioConsumerVerificationPlanSource.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "e461fcb51dd4fc4c62a6bc19a1156a8e1b6bb140ef82818357ec4bd446bc00ca"
+            "current_sha256": "d3549f560298da4b873f99fa55e968437cae0a4628c6c510b3b9c17ecb012a95"
           },
           "src/Parchwell.Verifier/Common/Phase/PhaseWireCodec.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "03fae5cbd706bdaff5436495a59ee4dd96d8a08f0b0a42f05914e7d35558fa5f"
+            "current_sha256": "6eb645329e04197b48cb5ebd2ecd3c171ab30da509624f4e5fe87d2920db5260"
           },
           "src/Parchwell.Verifier/Parchwell.Verifier.csproj": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "ef5c3f17b88b4eb3f2d3b64ebc718b18d8beaeb70f83756d387c46be9e93b108"
+            "current_sha256": "befb924d5979e955c4adec5786cbb60171d33c7dcb993e71eecbabea1edc81f7"
+          },
+          "src/Parchwell.Verifier/VerifierHostOptions.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "9a94181f43e0974b37218f0d4e215274bdad8009428780834227b44873a4ca98"
           },
           "src/Parchwell.Verifier/VerifierHostOptionsValidator.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "68007fbfde1513c8ddc7fdba3bfbc822cd3247a8ed8b70818d5921c70f4683fb"
+            "current_sha256": "e19cfe53237279893537eb87b758a5b299348d0814fbbc91b48a3115daec8b5d"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "83c2271ad81d6fbfb59272f68872430e24219d88c7a1428636f89ca91f07802b"
+            "current_sha256": "a332a95748413c2fe98fc0f48cdc35a4f7cd5c911dfd29402ccbe3b45b5e38d8"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/K02ArtifactCodecTests.cs": {
             "basis": [
@@ -4019,17 +4097,32 @@
             ],
             "current_sha256": "4668caa5f42824ee0447c4ef05efec971936b59a02a91ac16867d57a3e47cbd6"
           },
+          "tests/Parchwell.Verifier.Tests/Consumer/K03ArtifactCodecTests.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "6de03319e4a0d21a96aa3f6df2a40216c26c4f2ea5bdc7506d4783a0d31e0c8b"
+          },
+          "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/PhaseWireConsumerTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "a6be3fe42682d37c367f3ac68123e04405897c6dbb823dae4ba9bc824b17a307"
+            "current_sha256": "a8479efc274030a569d35ea1be4b7e635cdac1400ccdc08187f48b47014cde72"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/ScenarioRebalanceVerificationPlanSourceTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "7ea568c7761c25fdf9e5d0942792a266db225c03faf7bf306b8918432a13fc1e"
+            "current_sha256": "2f9bb57e4c76b1fefe136515eaf4803eb4a92bfa734fe85720859a351ca4e2dd"
           },
           "tests/Parchwell.Verifier.Tests/Host/B10SweepHandlerTests.cs": {
             "basis": [
@@ -4039,15 +4132,17 @@
           },
           "tests/Parchwell.Verifier.Tests/Host/ConsumerJudgeOptionsTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "32c7d2386b6baae9a96b39498fe87ea0ccc8f4c082d072580e7ba63585a5d145"
+            "current_sha256": "79822f0416ae2d97bc93d134ff85c73b7e5f878c31660f96c47155d4c99f9098"
           },
           "tests/Parchwell.Verifier.Tests/Judge/ConsumerPhaseJudgeTests.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "312273e56c76e9112fba971ee29df42b94cb02632fc0b3991b7e5fd56f733b94"
+            "current_sha256": "d52d919f84716f509d6b694e0579f485fc4c7d7585177dbafcbafb822aeaf123"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/c5_campaign.py": {
             "basis": [
@@ -4058,15 +4153,17 @@
           "tests/Parchwell.Verifier.Tests/Mutation/c5_workflow.py": {
             "basis": [
               "Issue #914 single-workflow perTest migration (items/914/plan-c5-pertest-migration.md Revision 3, commit 8eec93594ee5d8add3d3b2ebe3158c38771aa4bd; approval comment 7760364104; budget_seconds=4500 approved 2026-12-16): retires companion workflows and updates coordinator workflow/runner/campaign validator without altering shard execution behavior.",
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "624bc45441444df23e0406c2d1831e3faa3ab35ef40170150549984a8f9150bb"
+            "current_sha256": "0e368a2b4885e15e552f7ab12cbf93dc4f96da90955f1f6acf88c74740f8023b"
           },
           "tests/Parchwell.Verifier.Tests/Mutation/stryker-c5-config.json": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "a41ab5c9036ece0195313a4d8e7d4c8d8df6455214c12056bff83a33e8dacc22"
+            "current_sha256": "00afc6be4c9b4e8161bdfd57024888d0729faebbf2b51dfbbeae7b34061a49d0"
           },
           "tests/Parchwell.Verifier.Tests/Parchwell.Verifier.Tests.csproj": {
             "basis": [
@@ -4091,21 +4188,31 @@
           },
           "Judge/ConsumerPhaseEvidence.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "339f7b577b56827171f5db6a3cfcca570285d3963b0616957abd1efea46b10fd"
+            "current_sha256": "3b613a68f0f71abc1b597647de46284c43f400452903d764242e6eac6488e52e"
           },
           "VerifyRun/Consumer/Judgement/ConsumerJudgement.cs": {
             "basis": [
-              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
+              "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
-            "current_sha256": "2be8d879c24e869451b853d7bd1a5426fc3d54cf1a47802bcc09ac29283d6679"
+            "current_sha256": "5963d907b1ea9d4e0db4e8731288d971c0730886b5c3f36608e9fcf8fd7c59cb"
           },
           "VerifyRun/Consumer/Judgement/K02Judgement.cs": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
             ],
             "current_sha256": "760694626bafbc5c7933ec8a8d25bdcb66513163ff2d5ad259688366a06191e8"
+          },
+          "VerifyRun/Consumer/Judgement/K03Judgement.cs": {
+            "basis": [
+              "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
+            ],
+            "current_sha256": "401ec40c13d293332fa9d4214f2a807e133c63f1f3e69143d249bc26826799b5"
           }
         }
       },
