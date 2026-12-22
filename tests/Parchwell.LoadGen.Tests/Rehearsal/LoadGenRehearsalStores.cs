@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using Parchwell.Kafka.Statistics;
+using Parchwell.LoadGen.ProducerSubject;
 using Parchwell.LoadGen.Run.Contracts;
 using Parchwell.LoadGen.Run.Execution;
 using Parchwell.LoadGen.Run.Ledger;
@@ -247,4 +249,25 @@ internal sealed class RehearsalNativeMonitoringStore(RehearsalFileStore store) :
 {
     public Task CreateAsync(string path, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
         store.UploadAsync("native-monitoring", path, content, ifNoneMatch: true, cancellationToken);
+}
+
+/// <summary>Creates the producer subject's objects under <c>ledger/</c>, failing when one exists.</summary>
+internal sealed class RehearsalProducerSubjectStore(RehearsalFileStore store) : IProducerSubjectStore
+{
+    public Task CreateAsync(string name, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
+        store.UploadAsync("ledger", name, content, ifNoneMatch: true, cancellationToken);
+}
+
+/// <summary>
+/// Stands in for the pod's shared process namespace: the producer's process ID is read from a file that the
+/// rehearsal writes, and its state from the machine's own <c>/proc</c>.
+/// </summary>
+internal sealed class RehearsalProducerProcessTable(string pidFile) : IProducerProcessTable
+{
+    private readonly ProcProducerProcessTable processes = new(ProcProducerProcessTable.ProducerExecutable);
+
+    public int? FindProducer() => File.Exists(pidFile) &&
+        int.TryParse(File.ReadAllText(pidFile).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int pid) ? pid : null;
+
+    public ProducerProcessStatus? Read(int pid) => processes.Read(pid);
 }

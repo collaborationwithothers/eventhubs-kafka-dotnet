@@ -24,6 +24,12 @@ internal static class RehearsalEnvironment
     internal const string StoreVariable = "PARCHWELL_REHEARSAL_STORE";
     internal const string ArgumentsVariable = "PARCHWELL_REHEARSAL_ARGS";
 
+    // The producer subject's two roles also need these: the directory in place of /work/producer-subject, the
+    // directory in place of /sys/fs/cgroup, and, for the publisher, a file holding the producer's process ID.
+    internal const string OutputRootVariable = "PARCHWELL_REHEARSAL_OUTPUT_ROOT";
+    internal const string CgroupVariable = "PARCHWELL_REHEARSAL_CGROUP";
+    internal const string ProducerPidFileVariable = "PARCHWELL_REHEARSAL_PRODUCER_PID_FILE";
+
     /// <summary>Gets whether the host is asked to start the role. Any other value makes the host test return at once.</summary>
     internal static bool IsHostEnabled => string.Equals(Environment.GetEnvironmentVariable(HostVariable), "1", StringComparison.Ordinal);
 

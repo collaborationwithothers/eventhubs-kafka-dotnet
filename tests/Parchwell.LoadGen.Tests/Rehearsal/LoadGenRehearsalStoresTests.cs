@@ -44,6 +44,19 @@ public sealed class LoadGenRehearsalStoresTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => lifecycle.WriteCompletionAsync(context, Options(_output), TestContext.Current.CancellationToken));
     }
 
+    // The publisher's uploads are create-only in Azure, so the rehearsal's store must refuse a second one too.
+    [Fact]
+    public async Task Given_APublishedSubjectObject_When_CreatedAgain_Then_TheLedgerStoreRefuses()
+    {
+        var store = new RehearsalProducerSubjectStore(new RehearsalFileStore(_root));
+
+        await store.CreateAsync("run-1/C0/r1/producer-subject/pod-1/manifest.json", "{}"u8.ToArray(), TestContext.Current.CancellationToken);
+
+        Assert.True(File.Exists(Path.Combine(_root, "ledger", "run-1", "C0", "r1", "producer-subject", "pod-1", "manifest.json")));
+        await Assert.ThrowsAsync<IOException>(() => store.CreateAsync("run-1/C0/r1/producer-subject/pod-1/manifest.json",
+            "{}"u8.ToArray(), TestContext.Current.CancellationToken));
+    }
+
     // A second host lists and reads the first host's objects through the predecessor source, as B10's second Job does.
     [Fact]
     public async Task Given_RegisteredProducer_When_PredecessorSourceListsAndReads_Then_SeesTheSameObjectsInOrder()

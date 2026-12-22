@@ -1,0 +1,256 @@
+using System.Text.Json;
+using Confluent.Kafka;
+using Parchwell.LoadGen.ProducerSubject;
+using Xunit;
+
+namespace Parchwell.LoadGen.Tests.ProducerSubject;
+
+#pragma warning disable CA1707 // Binding engineering standards require Given_When_Then names.
+public sealed class ProducerSubjectRunTests : IDisposable
+{
+    private readonly string directory = ProducerSubjectFixture.TemporaryDirectory();
+    private readonly ManualClock clock = new();
+
+    public void Dispose() => Directory.Delete(directory, recursive: true);
+
+    private string Journal => Path.Combine(directory, "journal.jsonl");
+
+    // Three messages: 200 per second over 15 ms.
+    private static ProducerSubjectLoad Load(int milliseconds = 15) => new(64, 200, TimeSpan.FromMilliseconds(milliseconds),
+        TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(150), TimeSpan.FromSeconds(1), 32);
+
+    private (int Exit, FakeProducer Producer) Execute(string stallMode = "from_start", ProducerSubjectLoad? load = null,
+        Action<FakeProducer>? arrange = null, Action<FakeProducer>? onSleep = null)
+    {
+        ProducerSubjectOptions options = ProducerSubjectFixture.Options(stallMode: stallMode);
+        using var journal = new ProducerSubjectJournal(Journal, clock, options.MaxRecordBytes, options.MaxJournalBytes, _ => { });
+        (IProducer<byte[], byte[]> client, FakeProducer producer) = FakeProducer.Create(clock);
+        arrange?.Invoke(producer);
+        var run = new ProducerSubjectRun(options, load ?? Load(), journal, new ProducerSubjectCgroup(directory), clock, wait =>
+        {
+            clock.Advance(wait);
+            onSleep?.Invoke(producer);
+        });
+        return (run.Execute(_ => client, json => json.WriteString("run_id", options.RunId), clock.GetTimestamp()), producer);
+    }
+
+    private List<JsonElement> Main() => [.. ProducerSubjectFixture.Records(Journal).Where(record => record.Text("writer") == "main")];
+
+    private string[] MainKinds() => [.. Main().Select(record => record.TryGetProperty("index", out JsonElement index)
+        ? record.Text("kind") + " " + index.GetInt64() : record.Text("kind"))];
+
+    // The journal's order is what a reader of a killed producer relies on: prepared before the call, accepted after it.
+    [Fact]
+    public void Given_ThreeMessages_When_WindowRuns_Then_EachCallIsJournaledAroundItAndTheProducerEnds()
+    {
+        (int exit, FakeProducer producer) = Execute();
+
+        Assert.Equal(0, exit);
+        Assert.True(producer.Disposed);
+        Assert.Equal(["registration", "window_start", "prepared 0", "accepted 0", "prepared 1", "accepted 1", "prepared 2", "accepted 2",
+            "window_end", "producer_end"], MainKinds());
+        Assert.Equal([TimeSpan.Zero, TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(10)], producer.Calls.Select(call => call.At));
+        Assert.Equal(Enumerable.Range(1, 10).Select(number => (long)number), Main().Select(record => record.Number("sequence")));
+        List<JsonElement> all = ProducerSubjectFixture.Records(Journal);
+        Assert.Equal("producer_end", all[^1].Text("kind"));
+        Assert.Contains(all, record => record.Text("kind") == "memory" && record.Text("writer") == "sampler");
+    }
+
+    // A full queue is the outcome under study, so the producer records it and keeps to the schedule.
+    [Fact]
+    public void Given_ProduceThrowsQueueFull_When_WindowRuns_Then_CodeIsJournaledAndTheNextCallKeepsItsTime()
+    {
+        (int exit, FakeProducer producer) = Execute(arrange: fake => fake.OnProduce = call =>
+        {
+            if (call == 1) throw new ProduceException<byte[], byte[]>(new Error(ErrorCode.Local_QueueFull), new DeliveryResult<byte[], byte[]>());
+        });
+
+        Assert.Equal(0, exit);
+        JsonElement rejection = Assert.Single(Main(), record => record.Text("kind") == "synchronous_rejection");
+        Assert.Equal(1, rejection.Number("index"));
+        Assert.Equal("Local_QueueFull", rejection.Text("error_code"));
+        Assert.Equal(TimeSpan.FromMilliseconds(10), producer.Calls[2].At);
+    }
+
+    // Every call position in both stall modes (100 and 101 of them): the record must be in the journal, and the exit
+    // code given, before the client is shut down.
+    [Fact]
+    public void Given_OutOfMemoryAtAnyCall_When_Run_Then_TheRecordPrecedesTheClientShutdown()
+    {
+        int checkedCalls = 0;
+        foreach ((string stallMode, int calls) in new[] { ("from_start", 100), ("after_warmup", 101) })
+            for (int failing = 0; failing < calls; failing++)
+            {
+                File.Delete(Journal);
+                var exits = new List<int>();
+                bool recordedFirst = false;
+                ProducerSubjectOptions options = ProducerSubjectFixture.Options(stallMode: stallMode);
+                using var journal = new ProducerSubjectJournal(Journal, clock, options.MaxRecordBytes, options.MaxJournalBytes, exits.Add);
+                (IProducer<byte[], byte[]> client, FakeProducer producer) = FakeProducer.Create(clock);
+                int failingCall = failing;
+#pragma warning disable CA2201 // The failure under test is exactly this runtime exception.
+                producer.OnProduce = call => { if (call == failingCall) throw new OutOfMemoryException(); };
+#pragma warning restore CA2201
+                producer.OnDispose = () => recordedFirst = exits.Count == 1 &&
+                    File.ReadAllText(Journal).Contains("managed_out_of_memory", StringComparison.Ordinal);
+                bool delivered = stallMode != "after_warmup";
+                var run = new ProducerSubjectRun(options, Load(500), journal, new ProducerSubjectCgroup(directory), clock, wait =>
+                {
+                    clock.Advance(wait);
+                    if (!delivered && producer.Calls.Count == 1)
+                    {
+                        delivered = true;
+                        producer.Deliver(0);
+                    }
+                });
+
+                Assert.Equal(70, run.Execute(_ => client, _ => { }, clock.GetTimestamp()));
+                Assert.True(recordedFirst, $"{stallMode} call {failing}");
+                checkedCalls++;
+            }
+
+        Assert.Equal(201, checkedCalls);
+    }
+
+    // The warm-up limit counts from the process start, and a delivery after it is too late.
+    [Fact]
+    public void Given_WarmupDeliveredAfterTheLimit_When_Run_Then_WarmupFailed()
+    {
+        bool delivered = false;
+        (int exit, _) = Execute("after_warmup", onSleep: producer =>
+        {
+            if (delivered || clock.Elapsed < TimeSpan.FromSeconds(44.99)) return;
+            delivered = true;
+            clock.Advance(TimeSpan.FromSeconds(1));
+            producer.Deliver(0);
+        });
+
+        Assert.Equal(3, exit);
+        Assert.Contains("warmup_failed", MainKinds());
+    }
+
+    // Partitions go round robin, so the stalled queue spreads over all 32.
+    [Fact]
+    public void Given_ThirtyFourMessages_When_WindowRuns_Then_PartitionsAreRoundRobin()
+    {
+        (_, FakeProducer producer) = Execute(load: Load(170));
+
+        Assert.Equal(34, producer.Calls.Count);
+        Assert.Equal(31, producer.Calls[31].Partition);
+        Assert.Equal(1, producer.Calls[33].Partition);
+    }
+
+    // Skipping a late call would lower the offered rate exactly when the producer is under memory pressure.
+    [Fact]
+    public void Given_ACallTwelveMillisecondsLate_When_WindowRuns_Then_TheDueCallsAreMadeAtOnce()
+    {
+        (_, FakeProducer producer) = Execute(load: Load(25), arrange: fake => fake.OnProduce = call =>
+        {
+            if (call == 0) clock.Advance(TimeSpan.FromMilliseconds(12));
+        });
+
+        Assert.Equal([0, 12, 12, 15, 20], producer.Calls.Select(call => (int)call.At.TotalMilliseconds));
+    }
+
+    // Delivery reports are journaled by their own thread, with the persistence status.
+    [Fact]
+    public void Given_Deliveries_When_WindowRuns_Then_TerminalRecordsCarryTheirOutcome()
+    {
+        ProducerSubjectLoad load = Load();
+        FakeProducer? fake = null;
+        Execute(load: load, arrange: producer => fake = producer, onSleep: producer =>
+        {
+            if (producer.Calls.Count == 2) { producer.Deliver(0); producer.Deliver(1, ErrorCode.Local_MsgTimedOut); }
+        });
+
+        List<JsonElement> terminals = [.. ProducerSubjectFixture.Records(Journal).Where(record => record.Text("kind") == "terminal")];
+        Assert.Equal([0L, 1L], terminals.Select(record => record.Number("index")));
+        Assert.Equal(["NoError", "Local_MsgTimedOut"], terminals.Select(record => record.Text("error_code")));
+        Assert.All(terminals, record => Assert.Equal("delivery", record.Text("writer")));
+        Assert.Equal("Persisted", terminals[0].Text("persistence_status"));
+    }
+
+    // In after_warmup the window is timed from the warm-up's delivery, so the policy has time to be applied.
+    [Fact]
+    public void Given_WarmupDeliveredAt44Point9Seconds_When_Run_Then_WindowStarts150SecondsLater()
+    {
+        bool delivered = false;
+        (int exit, FakeProducer producer) = Execute("after_warmup", onSleep: fake =>
+        {
+            if (!delivered && clock.Elapsed >= TimeSpan.FromSeconds(44.9)) { delivered = true; fake.Deliver(0); }
+        });
+
+        Assert.Equal(0, exit);
+        Assert.Equal(TimeSpan.FromSeconds(194.9), producer.Calls[1].At);
+        Assert.Equal(["registration", "prepared -1", "accepted -1", "window_start"], MainKinds().Take(4));
+    }
+
+    // A warm-up that fails or never arrives means no connection to stall, so no window starts.
+    [Theory]
+    [InlineData(null, 45)]
+    [InlineData(ErrorCode.Local_MsgTimedOut, 1)]
+    public void Given_NoSuccessfulWarmup_When_Run_Then_ExitsThreeWithoutAWindow(ErrorCode? failure, int endsBySeconds)
+    {
+        (int exit, FakeProducer producer) = Execute("after_warmup", onSleep: fake =>
+        {
+            if (failure is { } code && clock.Elapsed == TimeSpan.FromSeconds(1)) fake.Deliver(0, code);
+        });
+
+        Assert.Equal(3, exit);
+        Assert.Single(producer.Calls);
+        Assert.Equal(["registration", "prepared -1", "accepted -1", "warmup_failed"], MainKinds());
+        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(endsBySeconds), TimeSpan.FromSeconds(endsBySeconds + 0.1));
+        Assert.True(producer.Disposed);
+    }
+
+    // Statistics and client errors arrive on the client's thread and are journaled by the sampler.
+    [Fact]
+    public void Given_CallbacksFromTheClient_When_Run_Then_SamplerJournalsThemAndTheQueueSizes()
+    {
+        ProducerSubjectOptions options = ProducerSubjectFixture.Options();
+        using var journal = new ProducerSubjectJournal(Journal, clock, options.MaxRecordBytes, options.MaxJournalBytes, _ => { });
+        (IProducer<byte[], byte[]> client, _) = FakeProducer.Create(clock);
+        var run = new ProducerSubjectRun(options, Load(), journal, new ProducerSubjectCgroup(directory), clock, clock.Advance);
+
+        run.Execute(callbacks =>
+        {
+            callbacks.OnStatistics("{\"msg_cnt\":7,\n\"msg_size\":448}");
+            callbacks.OnError(new Error(ErrorCode.Local_Transport));
+            return client;
+        }, _ => { }, clock.GetTimestamp());
+
+        List<JsonElement> records = ProducerSubjectFixture.Records(Journal);
+        Assert.Equal(7, Assert.Single(records, record => record.Text("kind") == "statistics").GetProperty("report").Number("msg_cnt"));
+        Assert.Equal("Local_Transport", Assert.Single(records, record => record.Text("kind") == "client_error").Text("error_code"));
+        Assert.Contains(records, record => record.Text("kind") == "memory" &&
+            record.GetProperty("msg_cnt").ValueKind == JsonValueKind.Number && record.Number("msg_size") == 448);
+    }
+
+    // The registration record is what the smoke compares with the baseline, without any authentication value.
+    [Fact]
+    public void Given_Registration_When_Written_Then_KeysFollowTheContractAndAuthenticationIsLeftOut()
+    {
+        File.WriteAllText(Path.Combine(directory, "cgroup.controllers"), "memory cpu\n");
+        File.WriteAllText(Path.Combine(directory, "memory.max"), "536870912\n");
+        File.WriteAllText(Path.Combine(directory, "cpu.max"), "200000 100000\n");
+        var environment = new System.Collections.Hashtable { ["DOTNET_gcServer"] = "1", ["PATH"] = "/bin" };
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            ProducerSubjectRun.WriteRegistration(json, ProducerSubjectFixture.Options(), new ProducerSubjectCgroup(directory), environment,
+                new Dictionary<string, string> { ["sasl.mechanism"] = "OAUTHBEARER", ["queue.buffering.max.kbytes"] = "1048576" });
+            json.WriteEndObject();
+        }
+
+        JsonElement record = JsonDocument.Parse(stream.ToArray()).RootElement;
+        Assert.Equal(["run_id", "scenario_id", "configuration_id", "phase", "repeat", "job_name", "pod_name", "pod_uid", "instance_id",
+            "source_commit", "topic", "stall_mode", "configured_memory_limit_mib", "cgroup_v2", "memory_max", "cpu_max", "server_gc",
+            "gc_total_available_memory_bytes", "gc_environment", "effective_settings"], record.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(536870912, record.Number("memory_max"));
+        Assert.Equal("200000 100000", record.Text("cpu_max"));
+        Assert.Equal("1", record.GetProperty("gc_environment").Text("DOTNET_gcServer"));
+        Assert.Equal(["queue.buffering.max.kbytes"], record.GetProperty("effective_settings").EnumerateObject().Select(property => property.Name));
+    }
+}
+#pragma warning restore CA1707

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Parchwell.Kafka.Authentication;
 using Parchwell.Kafka.Statistics;
 using Parchwell.Kafka.Telemetry;
+using Parchwell.LoadGen.ProducerSubject;
 using Parchwell.LoadGen.Run.Evidence;
 using Parchwell.LoadGen.Run.Execution;
 using Parchwell.LoadGen.Run.Publication;
@@ -41,6 +42,7 @@ public sealed class LoadGenRehearsalHost
     internal static async Task<int> RunRoleAsync()
     {
         string[] args = RehearsalEnvironment.ReadArguments();
+        if (args is ["--k03-producer" or "--k03-publisher"]) return await RunProducerSubjectAsync(args);
         string bootstrap = RehearsalEnvironment.Required(RehearsalEnvironment.BootstrapVariable);
         string caPem = await File.ReadAllTextAsync(RehearsalEnvironment.Required(RehearsalEnvironment.CaVariable));
         string storeRoot = RehearsalEnvironment.Required(RehearsalEnvironment.StoreVariable);
@@ -48,6 +50,48 @@ public sealed class LoadGenRehearsalHost
         var store = new RehearsalFileStore(storeRoot);
         return await Program.RunAsync(args, hostFactory: () => Program.BuildHostCore(args,
             services => ReplaceServices(services, store, bootstrap, caPem), RegisterNoAzureMonitor));
+    }
+
+    // The producer subject (docs/operations/k03-producer-subject.md). Every variable is read before the role starts,
+    // so a rehearsal that forgets one fails at once rather than after a trial.
+    private static async Task<int> RunProducerSubjectAsync(string[] args)
+    {
+        bool producer = args[0] == "--k03-producer";
+        string storeRoot = RehearsalEnvironment.Required(RehearsalEnvironment.StoreVariable);
+        var paths = new ProducerSubjectPaths(RehearsalEnvironment.Required(RehearsalEnvironment.OutputRootVariable),
+            RehearsalEnvironment.Required(RehearsalEnvironment.CgroupVariable));
+        string? bootstrap = producer ? RehearsalEnvironment.Required(RehearsalEnvironment.BootstrapVariable) : null;
+        string? caPem = producer ? await File.ReadAllTextAsync(RehearsalEnvironment.Required(RehearsalEnvironment.CaVariable)) : null;
+        string? pidFile = producer ? null : RehearsalEnvironment.Required(RehearsalEnvironment.ProducerPidFileVariable);
+        RehearsalEnvironment.ApplySyntheticWorkloadIdentity(storeRoot);
+        var store = new RehearsalFileStore(storeRoot);
+        return await Program.RunAsync(args, services =>
+        {
+            services.RemoveAll<IKafkaTokenProvider>();
+            services.AddSingleton<IKafkaTokenProvider>(provider => new RehearsalTokenProvider(provider.GetRequiredService<TimeProvider>()));
+            services.RemoveAll<ProducerSubjectPaths>();
+            services.AddSingleton(paths);
+            services.RemoveAll<IProducerSubjectStore>();
+            services.AddSingleton<IProducerSubjectStore>(new RehearsalProducerSubjectStore(store));
+            if (producer) ReplaceProducerSubjectClient(services, bootstrap!, caPem!);
+            else
+            {
+                services.RemoveAll<IProducerProcessTable>();
+                services.AddSingleton<IProducerProcessTable>(new RehearsalProducerProcessTable(pidFile!));
+            }
+        });
+    }
+
+    private static void ReplaceProducerSubjectClient(IServiceCollection services, string bootstrap, string caPem)
+    {
+        Func<IServiceProvider, object> production = services.Last(descriptor => descriptor.ServiceType == typeof(ProducerSubjectClientFactory))
+            .ImplementationFactory ?? throw new InvalidOperationException("rehearsal_producer_factory_registration_changed");
+        services.AddSingleton<ProducerSubjectClientFactory>(provider =>
+        {
+            var inner = (ProducerSubjectClientFactory)production(provider);
+            return (configuration, authentication, callbacks) =>
+                inner(RehearsalKafka.Apply(configuration, bootstrap, caPem), authentication, callbacks);
+        });
     }
 
     /// <summary>Applies the replacements of plan section 5.3 after the production registrations, so each one wins.</summary>

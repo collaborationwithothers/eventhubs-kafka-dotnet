@@ -46,6 +46,18 @@ runtime:
       ScenarioSourceRoot: /app
       OutputRoot: /work/loadgen
       EnrichmentGroupId: a01-unused-enrichment
+    producer_subject:
+      PayloadBytes: 65536
+      RatePerSecond: 200
+      WindowSeconds: 120
+      WarmupCapSeconds: 45
+      WindowDelaySeconds: 150
+      MemoryIntervalMs: 1000
+      PartitionCount: 32
+      MaxJournalBytes: 67108864
+      MaxRecordBytes: 262144
+      ProducerProcessLifetimeSeconds: 600
+      PublisherProcessLifetimeSeconds: 840
     b10_capture:
       B10SettleIntervalMilliseconds: 60000
     consumed_metadata:
