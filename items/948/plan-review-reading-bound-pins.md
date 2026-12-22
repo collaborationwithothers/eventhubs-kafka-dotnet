@@ -1,15 +1,15 @@
 # Contract-grade plan: review-reading-bound-pins (issue #948)
 
-Revision 5. This plan strips `scripts/review-reading.py` down to what cold reviews actually benefit from: matched rubric rules, byte-bounded rubric documents and governance `git grep` output, and one per-file pin-count summary line split by kind (`hash`, `path`, `basename`). It removes `scripts/plan-reading.py` integration completely (no heading-index replacement) and drops full pin hit dumps, while keeping `scripts/pin-search.py` and `scripts/plan-reading.py` unchanged for standalone use. It also updates `.agents/skills/repo-review/SKILL.md` line 14 and the three `cold-review` startup budgets in `docs/engineering/startup-budgets.md` in the same pull request, and resets the deferred pass-mark re-measurement to compare like with like on factory, docs, or governance pull requests.
+Revision 6. This plan strips `scripts/review-reading.py` down to what cold reviews actually benefit from: matched rubric rules, byte-bounded rubric documents and governance `git grep` output, one per-file pin-count summary line split by kind (`hash`, `path`, `basename`), and a runtime warning whenever total output exceeds `30000` bytes. It removes `scripts/plan-reading.py` integration completely (no heading-index replacement) and drops full pin hit dumps, while keeping `scripts/pin-search.py` and `scripts/plan-reading.py` unchanged for standalone use. It also updates `.agents/skills/repo-review/SKILL.md` line 14 (invoking `pin-search.py` from `origin/main` per Decision `7887510813`) and the three `cold-review` startup budgets in `docs/engineering/startup-budgets.md` in the same pull request, and resets the deferred pass-mark re-measurement to compare like with like on pull requests whose touched files are all in the factory, docs, or governance allowlist.
 
-Changes since Revision 4 (`05abdb101e070a0cb9d19a452ff3c234a5f96aa2`, from [comment 7954870103](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7954870103) and [Decision 7955183948](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955183948)):
-- Replaced Revision 4's pin-budgeting machinery (`--pin-max-lines`, `--pin-total-lines`, `--pin-max-bytes`, `--pin-snippet-chars`, ambiguous-basename suppression, and E5 linked-plan index) with a simpler strip-down: remove `--plan`, `--plan-rev`, and `== linked plan ==` completely, and print one kind-count pin summary row per touched file (`hash`, `path`, `basename`, total files/hits).
-- Added a combined `--max-bytes` budget (default `25000`, valid `1000` to `1000000`) across `== rubric documents ==` and `== governance grep ==`, with heading-list fallback for documents that do not fit and 160-character line clipping plus truncation for grep lines.
-- Added `.agents/skills/repo-review/SKILL.md` line 14 (`R-1`) and the three `cold-review` budget updates in `docs/engineering/startup-budgets.md` (`B-1`) to scope.
-- Added governance PR #952 (`8d91138a` vs `8d91138a^1`) alongside the three K03 code pull requests in root-cause measurements and `## Acceptance commands`, all verified under `30000` bytes.
-- Updated `## Deferred work` to re-measure like for like on 3 comprehensive `repo-reviewer` cold reviews of factory, docs, or governance pull requests on `claude-opus-5-5`.
+Changes since Revision 5 (`5f1e6d326b17b95b7bfc36a39210d2ba9c7fb79b`, from [Plan check 5](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955359561), [comment 7955495721](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955495721), and [Decision 7955574911](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955574911)):
+- Resolved blocking finding 1: updated `R-1` (`.agents/skills/repo-review/SKILL.md` line 14) to run `pin-search.py` from `origin/main` (`git show origin/main:scripts/pin-search.py | python3 -I - --rev origin/main -- <path>`) per Decision `7887510813`, noted `basename`-only hits are skipped by default, and recomputed `B-1` (`+239` B -> `51159` / `50353` / `50353`).
+- Resolved blocking finding 2: tightened `## Deferred work` so **every** touched file must be in the factory/docs/governance allowlist (excluding `docs/operations/`, `src/`, `tests/`, `infra/`, `scenarios/`, `charts/`, and `.github/workflows/`), verified against negative (`4694d3ad`, `a6666104`, `e4be2509`) and positive (`8d91138a`, `98de1552`) commits.
+- Added E3.3 and R9: runtime warning in `== warnings ==` whenever final stdout exceeds `30000` bytes (rebuilding `== warnings ==` and `== summary ==` once so `warnings` counts match).
+- Tightened T1 (literal `3 files`, both `sha256` and `git-blob`), T2 (`(no headings)` and `> 50` headings truncation), T3 (`160`/`161` boundary and combined `--max-lines` + `--max-bytes` truncation), and added T6 (`test_runtime_output_ceiling_warning`).
+- Fixed `.claude/agents/repo-reviewer.md` line 5 citation in `## Deferred work`, added route (d)(8) (`package.json` + `scripts/check-docs.mjs`), cited `scripts/startup-bytes.py` lines 290-355 in route (d)(7), and added the 7 missing `## Reading list` entries.
 
-Earlier changes: Revision 4 (`05abdb10`) corrected the linked-plan root-cause attribution (comment `7950547192`); Revision 3 (`16298d6f`) excluded `"omitted"` in E3 (plan check `7949828473`); Revision 2 (`cc0f4dde`) aligned E4/R2/simulations (plan check `7949658629`).
+Earlier changes: Revision 5 (`5f1e6d32`) stripped down the wrapper and reset the pass mark (Decision `7955183948`); Revision 4 (`05abdb10`) corrected linked-plan attribution (comment `7950547192`); Revision 3 (`16298d6f`) excluded `"omitted"` in E3 (plan check `7949828473`); Revision 2 (`cc0f4dde`) aligned E4/R2/simulations (plan check `7949658629`).
 
 ## Goal and authority
 
@@ -28,6 +28,8 @@ Earlier changes: Revision 4 (`05abdb10`) corrected the linked-plan root-cause at
   10. [Decision 7954630921](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7954630921) (`haripraghash-bot`, `MEMBER`, `2026-12-22`): earlier Revision 4 direction (point 1 superseded by Decision `7955183948`).
   11. [Comment 7954870103](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7954870103) (`haripraghash-bot`, `MEMBER`, `2026-12-22`): showed output reading was only 3 to 9 tool calls in the three K03 code reviews, and baseline reviews were factory/docs/governance pull requests.
   12. [Decision 7955183948](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955183948) (`haripraghash-bot`, `MEMBER`, `2026-12-22`): Hari's chat decision (`"ok"`) amending Decision `7884517977` point 1 and superseding Decision `7954630921` point 1: drop `scripts/plan-reading.py` integration completely, print one pin-count row per touched file by kind (`hash`, `path`, `basename`), add combined `--max-bytes` budget (default `25000`) across `== rubric documents ==` and `== governance grep ==` verified on PR #952 and the 3 K03 pull requests, update `.agents/skills/repo-review/SKILL.md` line 14 and `docs/engineering/startup-budgets.md`, re-measure like for like on 3 factory/docs/governance pull requests, and authorize one fresh independent plan check on Revision 5.
+  13. [Comment 7955495721](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955495721) (`haripraghash-bot`, `MEMBER`, `2026-12-22`): Claude Code review of Revision 5 confirming both blocking findings of [Plan check 5](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955359561), noting the `30000`-byte ceiling lacked runtime enforcement, and noting one passing factory review on `claude-opus-5-5`.
+  14. [Decision 7955574911](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7955574911) (`haripraghash-bot`, `MEMBER`, `2026-12-22`): Hari's chat decision (`"A"`) directing Revision 6 to fix both blocking findings of Plan check 5, add a runtime warning over `30000` bytes, address the non-blocking reading-list/citation/test notes, and authorize one fresh independent plan check on Revision 6.
 
 - **Measured before and simulated after (2026-12-22, `--main-rev <commit>^1`, no `--plan`):**
 
@@ -97,6 +99,10 @@ Initialize `remaining = args.max_bytes` (shared across both sections in output o
    - Emit match lines in order while `line_bytes = len(line.encode("utf-8")) + 1 <= remaining` (deducting `line_bytes` each time). On the first line where `line_bytes > remaining`, stop admitting lines for that block, set `remaining = 0`, and append `... truncated <omitted> lines (--max-bytes budget)` where `<omitted>` is the count of remaining unemitted match lines plus `tail_trunc`.
    - If every match line fit and `tail_trunc > 0`, emit `... truncated <tail_trunc> lines` and deduct its bytes (clamped at `0`).
 
+3. **Runtime output ceiling warning:**
+   - After assembling the output lines, compute `total_bytes = len(("\n".join(lines) + "\n").encode("utf-8", "replace"))`.
+   - If `total_bytes > 30000`, append `f"output size {total_bytes} bytes exceeds 30000-byte target ceiling"` to `warnings`, rebuild `== warnings ==` and `== summary ==` once (so `== summary ==` `warnings` equals `len(warnings)`), and return the rebuilt output.
+
 ### E4. Unchanged contracts
 
 - Section order (`== touched files ==`, `== rubric matches ==`, `== rubric documents ==`, optional `== governance grep ==`, `== pins ==`, `== warnings ==`, `== summary ==`) remains unchanged except for removing `== linked plan ==`.
@@ -109,18 +115,18 @@ Initialize `remaining = args.max_bytes` (shared across both sections in output o
 Replace line 14 verbatim with:
 
 ```text
-   For a review with a frozen diff file, start step 2 with one run of `git show origin/main:scripts/review-reading.py | python3 -I - --diff <diff file> --comparison <comparison revision> (--reviewed <reviewed revision> | --staged)` (when the reviewing subagent has no shell tool, the calling session runs this first and passes its output file). That output is starting reading, not a ceiling: it covers the rubric sections, `CLAUDE.md` and `docs/agents/claude-operations.md` when `governance` matches, the ADR index plus filename list (not full ADR texts), touched-section governance `git grep` hits (bounded with rubric documents by `--max-bytes`, falling back to a heading list for documents that do not fit), and per-file pin counts by kind (run `scripts/pin-search.py` on files with `hash` or `path` hits); `Cited sections` in "Governance read set" item 2 stays a manual read, and the reviewer opens the linked plan and any other file, ADR, or section a finding needs. If the script fails, fall back to the manual reads in steps 2 to 4.
+   For a review with a frozen diff file, start step 2 with one run of `git show origin/main:scripts/review-reading.py | python3 -I - --diff <diff file> --comparison <comparison revision> (--reviewed <reviewed revision> | --staged)` (when the reviewing subagent has no shell tool, the calling session runs this first and passes its output file). That output is starting reading, not a ceiling: it covers the rubric sections, `CLAUDE.md` and `docs/agents/claude-operations.md` when `governance` matches, the ADR index plus filename list (not full ADR texts), touched-section governance `git grep` hits (bounded with rubric documents by `--max-bytes`, falling back to a heading list for documents that do not fit), and per-file pin counts by kind (run `git show origin/main:scripts/pin-search.py | python3 -I - --rev origin/main -- <path>` on files with `hash` or `path` hits; `basename`-only hits are skipped by default); `Cited sections` in "Governance read set" item 2 stays a manual read, and the reviewer opens the linked plan and any other file, ADR, or section a finding needs. If the script fails, fall back to the manual reads in steps 2 to 4.
 ```
 
-Verified UTF-8 byte delta on `fd1084d1623f31835d7d8e13dc4f641b7911d38f`: `910` B -> `1040` B (`+130` B). Verified `scripts/startup-bytes.py` `READ_PATH_RE` matches are unchanged (`['CLAUDE.md', 'docs/agents/claude-operations.md']`).
+Verified UTF-8 byte delta on `fd1084d1623f31835d7d8e13dc4f641b7911d38f`: `910` B -> `1149` B (`+239` B). Verified `scripts/startup-bytes.py` `READ_PATH_RE` matches are unchanged (`['CLAUDE.md', 'docs/agents/claude-operations.md']`).
 
 ### B-1. `docs/engineering/startup-budgets.md` (`cold-review` budgets)
 
-Update the three `cold-review` cell budgets by `+130` B:
+Update the three `cold-review` cell budgets by `+239` B:
 
-- Line 380 (`claude-code`): `50920` -> `51050`
-- Line 405 (`codex`): `50114` -> `50244`
-- Line 430 (`antigravity`): `50114` -> `50244`
+- Line 380 (`claude-code`): `50920` -> `51159`
+- Line 405 (`codex`): `50114` -> `50353`
+- Line 430 (`antigravity`): `50114` -> `50353`
 
 ## Requirements
 
@@ -132,6 +138,7 @@ Update the three `cold-review` cell budgets by `+130` B:
 - **R6.** WHEN `.agents/skills/repo-review/SKILL.md` line 14 is updated per R-1 and `docs/engineering/startup-budgets.md` per B-1, THEN `python3 -I scripts/startup-bytes.py check --rev HEAD` reports `startup-bytes: PASS 15 cells`.
 - **R7.** WHEN `scripts/review-reading.py` runs on existing non-`--plan` invocations, THEN section order (minus `== linked plan ==`), exit codes, `== summary ==` fields, and trusted helper loading from `--main-rev` for `doc-section.py` and `pin-search.py` remain unchanged.
 - **R8.** WHEN `scripts/review-reading.py` runs on governance PR #952 (`8d91138a`) and the three K03 code PRs (`4694d3ad`, `a6666104`, `e4be2509`), THEN every run exits `0` and produces total stdout `<= 30000` bytes.
+- **R9.** WHEN the assembled stdout of `scripts/review-reading.py` exceeds `30000` bytes, THEN E3.3 appends `output size <total_bytes> bytes exceeds 30000-byte target ceiling` to `== warnings ==` and rebuilds `== summary ==` once so `warnings` equals `len(warnings)`.
 
 ## Invariants and safety rules
 
@@ -153,15 +160,16 @@ Update the three `cold-review` cell budgets by `+130` B:
 
 All other existing tests in `scripts/tests/test_review_reading.py` remain unchanged and must pass.
 
-### New tests (T1 to T5)
+### New tests (T1 to T6)
 
 | ID | Test name | Inputs and setup | Literal expected output / assertion |
 |---|---|---|---|
-| T1 | `test_pin_counts_by_kind_with_truncation` | touched file with 2 `sha256` hits, 3 `path` hits, and 4 `basename` hits (exceeding `--max-lines=1` passed to `pin-search.py`) | exit `0`; exact single row `<path>\tpresent\thash 2\tpath 3\tbasename 4\t<N> files\t9 hits` in `== pins ==` |
-| T2 | `test_rubric_docs_max_bytes_heading_fallback` | governance diff with a rubric document exceeding `--max-bytes 1500` | exit `0`; emits document header, indented Markdown headings (skipping fenced `#` comments), and `[omitted: ... bytes exceeds remaining --max-bytes budget (...) bytes left; read directly if needed]` instead of full body |
-| T3 | `test_governance_grep_max_bytes_and_line_clipping` | governance diff with >200-char grep match lines and tight `--max-bytes` | exit `0`; keeps 2-line header, clips match lines to `<= 160` chars (ending with `...`), and emits `... truncated <N> lines (--max-bytes budget)` |
+| T1 | `test_pin_counts_by_kind_with_truncation` | touched file with 1 `sha256` hit, 1 `git-blob` hit, 3 `path` hits, and 4 `basename` hits across 3 distinct files (exceeding `--max-lines=1` passed to `pin-search.py`) | exit `0`; exact single row `<path>\tpresent\thash 2\tpath 3\tbasename 4\t3 files\t9 hits` in `== pins ==` |
+| T2 | `test_rubric_docs_max_bytes_heading_fallback` | governance diff with (a) a rubric doc exceeding `--max-bytes 1500` containing fenced `#` comments, (b) a doc with no headings exceeding `--max-bytes`, and (c) a doc with `55` headings exceeding `--max-bytes` | exit `0`; (a) emits header + indented headings skipping fenced `#` + `[omitted: ... bytes exceeds remaining --max-bytes budget (...) bytes left; read directly if needed]`; (b) emits `  (no headings)`; (c) emits `50` headings plus `  ... truncated 5 headings` |
+| T3 | `test_governance_grep_max_bytes_and_line_clipping` | governance diff with a `160`-char grep match line, a `161`-char grep match line, and enough hits to trigger both `--max-lines` (`tail_trunc > 0`) and `--max-bytes` | exit `0`; keeps 2-line header; `160`-char line unclipped; `161`-char line clipped to `157` chars + `...`; combined truncation emits `... truncated <remaining + tail_trunc> lines (--max-bytes budget)` |
 | T4 | `test_doc_section_heading_extraction_in_fallback` | `doc-section.py` block (lines prefixed with `<digits>\t`) exceeding remaining `--max-bytes` | exit `0`; fallback strips `<digits>\t` before matching headings and emits indented `##` / `###` heading lines |
 | T5 | `test_plan_flags_rejected` | `--plan items/948/plan.md --plan-rev <base>` | exit `2`, empty stdout, single-line stderr starting with `review-reading: error: ` |
+| T6 | `test_runtime_output_ceiling_warning` | diff whose rubric document exceeds `30000` bytes run with `--max-bytes 40000` | exit `0`; `== warnings ==` contains `exceeds 30000-byte target ceiling`; `== summary ==` `warnings` equals `len(found["== warnings =="])` |
 
 ## Plan-check questions (a) to (f)
 
@@ -175,12 +183,13 @@ All other existing tests in `scripts/tests/test_review_reading.py` remain unchan
 - **(c) External dependencies not on `main` or in the PR:** None. Only Python standard library, `git`, and the existing `scripts/doc-section.py` and `scripts/pin-search.py` on `main`.
 - **(d) Routes on `origin/main` at `fd1084d1623f31835d7d8e13dc4f641b7911d38f`:**
   1. `.github/workflows/dotnet-verification.yml` lines 316-317: runs `python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v` directly; accepts the change.
-  2. `.github/workflows/dotnet-verification.yml` line 333: runs `python3 -I scripts/startup-bytes.py check --rev HEAD`; accepts the change because B-1 updates all three `cold-review` budgets by exact `+130` B delta.
+  2. `.github/workflows/dotnet-verification.yml` line 333: runs `python3 -I scripts/startup-bytes.py check --rev HEAD`; accepts the change because B-1 updates all three `cold-review` budgets by exact `+239` B delta.
   3. `scripts/docs-skip-gate.py` lines 136-138 and 164-165: classifies `scripts/` and `.agents/` changes as `docs_only=false`, so full verification runs.
   4. `.agents/skills/repo-review/SKILL.md` line 14: updated in this PR (R-1) to remove `[--plan <plan path> --plan-rev <plan commit>]` and match the stripped-down output.
   5. `scripts/pin-search.py` lines 24, 33-36, 63-66, and 176-186: accepts `--max-lines=1` and emits the exact tab-separated rows parsed by E2.
   6. `scripts/plan-reading.py` lines 88-94 and 270-273: no longer invoked by `scripts/review-reading.py`; remains unchanged for standalone plan-check use.
-  7. `scripts/startup-bytes.py` lines 29-48 and `docs/engineering/startup-budgets.md` lines 355-431: `READ_PATH_RE` matches on the new line 14 are unchanged (`CLAUDE.md`, `docs/agents/claude-operations.md`), and all three `cold-review` budgets are updated in B-1.
+  7. `scripts/startup-bytes.py` lines 29-48, 290-315 (`extraction_text`), 318-333 (`undeclared_reads`), and 336-355 (`budget_findings`), plus `docs/engineering/startup-budgets.md` lines 355-431: `READ_PATH_RE` matches on the new line 14 are unchanged (`CLAUDE.md`, `docs/agents/claude-operations.md`), and all three `cold-review` budgets are updated in B-1.
+  8. `package.json` lines 1-18 and `scripts/check-docs.mjs` lines 1-50: back `npm run check:docs` in `## Acceptance commands`.
 - **(e) Inputs of checks defined by the plan:** `none`. `scripts/review-reading.py` is a read helper that prints context; it does not judge data validity or gate merges.
 - **(f) Rule text moved out of startup files:** `none`. `.agents/skills/repo-review/SKILL.md` line 14 is updated in place to match the stripped-down wrapper; no rule text is deleted from a startup file and moved to an uncounted file.
 
@@ -192,7 +201,7 @@ None. All changes run offline with Python standard library, `git`, and existing 
 
 Each result is recorded in the pull request description against the final head SHA:
 
-- `python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v`: all updated existing tests and new tests (T1 to T5) pass.
+- `python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v`: all updated existing tests and new tests (T1 to T6) pass.
 - `python3 -I scripts/startup-bytes.py check --rev HEAD`: `startup-bytes: PASS 15 cells`.
 - `npm run check:docs`: 0 warnings in changed files.
 - Smoke runs of `python3 -I scripts/review-reading.py` on governance PR #952 (`8d91138a`) and the three K03 code PRs (`4694d3ad`, `a6666104`, `e4be2509`), each compared against `^1` with `--main-rev` at `^1`:
@@ -204,7 +213,7 @@ Each result is recorded in the pull request description against the final head S
 
 - **Like-for-like cold-review pass-mark re-measurement.** Not on the verdict path.
   - Who: the session Hari directs after `review-reading-bound-pins` merges.
-  - Stage: after the first 3 measurable comprehensive `repo-reviewer` cold reviews on `claude-opus-5-5` (spawned without a model override, per `CLAUDE.md`) of **factory, docs, or governance pull requests** (touching `AGENTS.md`, `CLAUDE.md`, `docs/`, `.agents/`, `.claude/`, `.codex/`, `scripts/`, or `items/`), posted after the merge commit time. Code-only pull requests are logged as context only.
+  - Stage: after the first 3 measurable comprehensive `repo-reviewer` cold reviews on `claude-opus-5-5` (the model pinned by `.claude/agents/repo-reviewer.md` line 5 when spawned without a model override) of **factory, docs, or governance pull requests**, posted after the merge commit time. A pull request is eligible if and only if **every** file it touches matches: `AGENTS.md`, `CLAUDE.md`, `docs/` excluding `docs/operations/`, `.agents/`, `.claude/`, `.codex/`, `scripts/`, `items/`, or `.github/ISSUE_TEMPLATE/`. Verified on 2026-12-22: excludes `4694d3ad` (K03 run-scenario), `a6666104` (K03 run-workflow), and `e4be2509` (K03 run-verifier); includes `8d91138a` (PR #952) and `98de1552` (PR #971, issue 968). Code, infra, scenario, workflow, and `docs/operations/` pull requests are logged as context only.
   - Thresholds and pass rule: same thresholds adopted in [Approval 7885401560](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7885401560) (below `40` API requests, `136096` newly cached tokens, and `3568287` cache-read tokens). Passes only when all 3 measured comprehensive cold reviews are below all three thresholds (matching [measurement report 7949264369](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/948#issuecomment-7949264369)).
   - Cap and exhaustion: 3 measured reviews, examining at most 6 comprehensive factory/docs/governance reviews; exhaustion action is `record the gap and continue`.
   - Completion evidence: one comment on #948 with per-review aggregate numbers and pass or fail, no private paths or session IDs.
@@ -229,6 +238,7 @@ section scripts/tests/test_review_reading.py lines 58-100
 section scripts/tests/test_review_reading.py lines 167-190
 section scripts/tests/test_review_reading.py lines 517-660
 section scripts/doc-section.py lines 1-20
+section scripts/doc-section.py lines 250-270
 section scripts/pin-search.py lines 20-40
 section scripts/pin-search.py lines 60-70
 section scripts/pin-search.py lines 170-190
@@ -238,16 +248,22 @@ section .github/workflows/dotnet-verification.yml lines 310-335
 section scripts/docs-skip-gate.py lines 133-168
 section .agents/skills/repo-review/SKILL.md lines 12-16
 section scripts/startup-bytes.py lines 29-48
+section scripts/startup-bytes.py lines 290-355
 section docs/engineering/startup-budgets.md lines 355-431
 section AGENTS.md heading Hard safety rules
+section AGENTS.md heading Merge rule
+section AGENTS.md heading Handoffs
 section CLAUDE.md lines 1-20
+section .claude/agents/repo-reviewer.md lines 1-11
 section docs/agents/claude-operations.md lines 1-10
+section package.json lines 1-18
+section scripts/check-docs.mjs lines 1-50
 section scripts/issue-context.py lines 1-20
 ```
 
 ## Sources
 
-- Issue #948 body, comments `7884477894`, `7884517977`, `7885401560`, `7887510813`, `7949264369`, `7949508259`, `7949658629`, `7949828473`, `7949933293`, `7950547192`, `7954630921`, `7954870103`, and `7955183948`.
+- Issue #948 body, comments `7884477894`, `7884517977`, `7885401560`, `7887510813`, `7949264369`, `7949508259`, `7949658629`, `7949828473`, `7949933293`, `7950547192`, `7954630921`, `7954870103`, `7955183948`, `7955359561`, `7955495721`, and `7955574911`.
 - Repository files at `fd1084d1623f31835d7d8e13dc4f641b7911d38f` listed in `## Reading list`.
 - Local profiling and simulation runs on 2026-12-22 against merged commits `8d91138a`, `4694d3ad`, `a6666104`, and `e4be2509`.
 
@@ -257,4 +273,4 @@ None.
 
 ## Stop rule
 
-The implementer stops and hands off under `AGENTS.md` GOVERNANCE "Handoffs" when it needs to change a contract (E1 to E4, R-1, B-1), a requirement (R1 to R8), an invariant, or the scope above, including any file outside the four allowed files.
+The implementer stops and hands off under `AGENTS.md` GOVERNANCE "Handoffs" when it needs to change a contract (E1 to E4, R-1, B-1), a requirement (R1 to R9), an invariant, or the scope above, including any file outside the four allowed files.
