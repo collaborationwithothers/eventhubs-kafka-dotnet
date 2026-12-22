@@ -252,6 +252,7 @@ section scripts/review-reading.py lines 364-412
 section scripts/review-reading.py lines 755-830
 section scripts/tests/test_review_reading.py lines 167-190
 section scripts/tests/test_review_reading.py lines 517-660
+section scripts/doc-section.py lines 1-20
 section scripts/pin-search.py lines 20-40
 section scripts/pin-search.py lines 60-70
 section scripts/pin-search.py lines 170-190
