@@ -10,18 +10,18 @@ Status: approved by Hari on 2026-10-12 (amendment history: [docs/agents/history.
 
 | Role | Model |
 |---|---|
-| Plan drafting | `claude-opus-5-5` |
-| Implementation | `claude-sonnet-5-5` |
-| Self-review against docs/engineering/ before opening a pull request | `claude-opus-5-5` |
-| Control session | `claude-opus-5-5` |
-| Code-location work (definition below) | `claude-sonnet-5-5` |
+| Plan drafting | `claude-opus-5-6` |
+| Implementation | `claude-sonnet-5-6` |
+| Self-review against docs/engineering/ before opening a pull request | `claude-opus-5-6` |
+| Control session | `claude-opus-5-6` |
+| Code-location work (definition below) | `claude-sonnet-5-6` |
 | Tool-verified mechanical work (task list below) | `claude-haiku-5-5` |
 
 The Haiku row covers only these tasks, and only when a deterministic tool or script verifies the output afterwards: running the repository's checks and reporting their output; ASCII and punctuation scans; counts and totals computed by script; fetching run logs and artifacts; polling run status. Work that needs judgement, or whose output no tool verifies, stays on Sonnet or Opus under the other rows.
 
-The Control session row is `claude-opus-5-5` because the role makes judgement calls (`control-session` "Act or ask" and "Deferred work in plans"). Polling run status, fetching run logs and comparing heads go to `claude-haiku-5-5` subagents only as the Haiku row allows. Whether a cheaper model would do the judgement well enough is not measured.
+The Control session row is `claude-opus-5-6` because the role makes judgement calls (`control-session` "Act or ask" and "Deferred work in plans"). Polling run status, fetching run logs and comparing heads go to `claude-haiku-5-5` subagents only as the Haiku row allows. Whether a cheaper model would do the judgement well enough is not measured.
 
-The Code-location row covers finding files, symbols and call sites for a caller who verifies each located file, symbol or call site by reading it before relying on it. Extracting decisions from issue comments and writing control records stay on `claude-opus-5-5`. A Sonnet search result is a lead, not proof of completeness; a complete search uses a deterministic tool (`git grep` or a script) with its command recorded.
+The Code-location row covers finding files, symbols and call sites for a caller who verifies each located file, symbol or call site by reading it before relying on it. Extracting decisions from issue comments and writing control records stay on `claude-opus-5-6`. A Sonnet search result is a lead, not proof of completeness; a complete search uses a deterministic tool (`git grep` or a script) with its command recorded.
 
 A session started with `create_session` sets `model` to the identifier in this table for its role; without `model`, `create_session` defaults to the calling session's model. Codex's review model is set in Codex's own settings, not in this repository.
 
@@ -31,7 +31,7 @@ In hosted interactive sessions, Claude acts as `haripraghash-bot` (AGENTS.md "Im
 
 ## Subagents
 
-- Research and design subagents run on Opus. Code-location subagents and mechanical work that needs judgement or that no tool verifies (bulk edits, renames) run on Sonnet. Mechanical work in the Haiku row's task list, verified by a tool afterwards, runs on Haiku. Pin exact identifiers (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`) wherever a full ID is accepted (`--model`, a subagent definition's `model` frontmatter, or `CLAUDE_CODE_SUBAGENT_MODEL`). An Agent tool call cannot pass a full ID (https://code.claude.com/docs/en/sub-agents, "Choose a model"); pass an explicit alias (`sonnet`, `opus`, `haiku` or `fable`). An alias resolves to the version it points to, except when the main conversation's model belongs to the same family: then the subagent runs on the main conversation's exact model (same page; an Opus session passing `opus` gets its own Opus version). Set one explicitly on every spawn and record the resolved model when reported.
+- Research and design subagents run on Opus. Code-location subagents and mechanical work that needs judgement or that no tool verifies (bulk edits, renames) run on Sonnet. Mechanical work in the Haiku row's task list, verified by a tool afterwards, runs on Haiku. Pin exact identifiers (`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`) wherever a full ID is accepted (`--model`, a subagent definition's `model` frontmatter, or `CLAUDE_CODE_SUBAGENT_MODEL`). An Agent tool call cannot pass a full ID (https://code.claude.com/docs/en/sub-agents, "Choose a model"); pass an explicit alias (`sonnet`, `opus`, `haiku` or `fable`). An alias resolves to the version it points to, except when the main conversation's model belongs to the same family: then the subagent runs on the main conversation's exact model (same page; an Opus session passing `opus` gets its own Opus version). Set one explicitly on every spawn and record the resolved model when reported.
 - A subagent's output is unverified input. Check its claims against their sources before anything built on them is committed.
 
 ## Task tracking
