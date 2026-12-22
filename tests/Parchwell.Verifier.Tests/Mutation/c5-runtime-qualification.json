@@ -5,7 +5,7 @@
     ".config/dotnet-tools.json": "b6c0e37efbc57503ccf8d1ac7b8132e36ad376759fa2ac55bffb8cd4ee5d8c12",
     ".github/workflows/verifier-c5-mutation.yml": "26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582",
     "Directory.Build.props": "da23174e8d1ba562fc1e5fe99518e2bc54473c4c48b7744b84da1232588b8cb1",
-    "Directory.Packages.props": "9b61ecb44bf2297db16699cbac097f4576ba34d0ae624edff4d34f1d48caca05",
+    "Directory.Packages.props": "c1e582a7c214d38b5405c14f7336007fd1bc5cf04242dd6b103f6049b4804159",
     "docs/operations/a01-runtime-limits.json": "246f5b871bbc1a07209998a2e162b2d1593de9146fb3cae5a613ac8709950437",
     "global.json": "ab4eed8da9aaee0671a10b49fe4ff1b27b3341b264f317ee88785607c0711e9a",
     "scenarios/A01/scenario.yaml": "00b54054031ec6f80e864616852e2a96ef817effeefa17556093bf11a900fcfc",
@@ -43,7 +43,7 @@
     "scenarios/profiles/c07-consumer.yaml": "0316298385b47b12dea10858cc3545e6efdc31438f8f6000519149f30ffb51fc",
     "scenarios/profiles/k03-consumer.yaml": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d",
     "scenarios/profiles/saturation-ramp.yaml": "20627a8282fd81730867fb2d10bca8a6d4198cb59d6dc70aab8eebd22528c215",
-    "src/Parchwell.Enrichment/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
+    "src/Parchwell.Enrichment/packages.lock.json": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271",
     "src/Parchwell.Kafka/Authentication/IKafkaTokenProvider.cs": "ac09c1464f9df6c704dd70a9e56ce8a35377abe51c30339dc4568802f6081325",
     "src/Parchwell.Kafka/Authentication/IObservedKafkaTokenProvider.cs": "7ac8afe8bc16f35d2a8c60e0fc6bdf0758463b9fd9bec58ac0ede4f1350c8862",
     "src/Parchwell.Kafka/Authentication/KafkaAuthenticationConfiguration.cs": "70a441daf0648bd73b6c632a37396d762808ac9c1346115d3b943386c874ec17",
@@ -104,7 +104,7 @@
     "src/Parchwell.Kafka/Telemetry/ParchwellTelemetryServiceCollectionExtensions.cs": "112270d3cd426c8f091cd10d776c1635f71d41d7712742d2fba8cd777164d991",
     "src/Parchwell.Kafka/Telemetry/ParchwellTelemetrySources.cs": "2fd20d5f737c0d476427535d8a6c90a4aa97c81ab45b267ab882a64341d4fbcc",
     "src/Parchwell.Kafka/packages.lock.json": "c59708b937db00f9e3aec0ef5a7fde689a6218645a4158fb49d6a5bddc717f98",
-    "src/Parchwell.LoadGen/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
+    "src/Parchwell.LoadGen/packages.lock.json": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271",
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
@@ -120,12 +120,12 @@
     "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "6d64f24a6e063d98531b7d819521e2be5250bb2c2e4c46ef5ecd5fc536525a49",
     "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0397b71d9bf22327ee0d4babf6360dad31cda60d286c69a3b3747c12f5cb8acc",
     "src/Parchwell.Scenarios/Loading/SingleActionDefinitionReader.cs": "6398490b00cb855877de3a53437d348468327e0d66c5a85d6400c492dc8f0958",
-    "src/Parchwell.Scenarios/Loading/YamlInput.cs": "5d71b5c818ded0211f2eb841d65954e970ac6655d8ed9305b1d30d73528be79a",
+    "src/Parchwell.Scenarios/Loading/YamlInput.cs": "66ff5388db93785432bf24c82c6722f10fff5e113951b87bfe3619472ea7e998",
     "src/Parchwell.Scenarios/Parchwell.Scenarios.csproj": "2430b704445cd856081232b12b34bdd40edca0c8d4602ba130497a8bcc522f8e",
     "src/Parchwell.Scenarios/Properties/AssemblyInfo.cs": "7f00132f475aaacbda4e45214cf7b25e577b9b183f61ff9b6c42460beb022f53",
     "src/Parchwell.Scenarios/Resolution/ScenarioResolver.cs": "bf7a89e93d59e276c0827e9f41ab3f238f8623859182765f7266211169ebb827",
     "src/Parchwell.Scenarios/ScenarioServiceCollectionExtensions.cs": "549ad00e7882df296c8110016f6b4d4c7a1ffb3e72730362f1d079276f40155b",
-    "src/Parchwell.Scenarios/packages.lock.json": "dfa542e0f44824734c5a13615d1afbdc34a69da040edaeb9d9bec9e7a16533b4",
+    "src/Parchwell.Scenarios/packages.lock.json": "23aef185931057444f6ff49f3a74306f44dd7e50ca6de44565d5361e76449ba3",
     "src/Parchwell.Verifier/AssemblyInfo.cs": "6e4b9fa6a51796a8cfbf259852e73263bf241b124c1cd504344c023f2a392978",
     "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": "a129c852bd3488fd5a1821bd6d34a90f1be2812340ed29df942171dab3f119d7",
     "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactReader.cs": "3b021d8fda8608c30ca88362521ddd10f07b95de77bca3a26b3ed1771c245230",
@@ -231,12 +231,12 @@
     "src/Parchwell.Verifier/VerifyRun/Window/MessageIdentityReader.cs": "b2012594b326ea2afd577d123867af37e0078e0f1da961a9dda5d2555aaefcca",
     "src/Parchwell.Verifier/VerifyRun/Window/RunWindow.cs": "87d5e8057535d0a2895d19c0a45fdc90df491787869ade1dfb08a2c6c0695c98",
     "src/Parchwell.Verifier/VerifyRun/Window/WindowConsumer.cs": "a0eb99569dfaf7389399d6b293ad46743ab6780fb84d5e1d048b2ed04dcb9e21",
-    "src/Parchwell.Verifier/packages.lock.json": "c9c2f3096cba8a0c3dc705fd2c9c5f0404ebf5a173837b5ffd9c0f73ba7d4e26",
-    "tests/Parchwell.ArchitectureTests/packages.lock.json": "34a6ea41cfff3aef85ef7748fd20fdac0a8480a53d1047c34de5683fd927ecfe",
-    "tests/Parchwell.Enrichment.Tests/packages.lock.json": "1378e0c4323a993d167d1fd3d3c30b65539d46bcdf8e1fd352622da80c9e7e8a",
-    "tests/Parchwell.Kafka.Tests/packages.lock.json": "55d6914e6eeaeb987f0db833e3366f57820aa0b8ff3411660828c90131ef0327",
-    "tests/Parchwell.LoadGen.Tests/packages.lock.json": "d15af1ddbb1f8fad55a20f7804e4c849cd03028c2de09df424b3b72e4c5bd26d",
-    "tests/Parchwell.Scenarios.Tests/packages.lock.json": "be591ff559bdfccfb49704ebaa0a726650b5e7ad31346b5d77e88f7d046181f4",
+    "src/Parchwell.Verifier/packages.lock.json": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271",
+    "tests/Parchwell.ArchitectureTests/packages.lock.json": "9590ec582bd587ec797d4f7cd214edea1487585a699d4f2fa1c8170543d317a0",
+    "tests/Parchwell.Enrichment.Tests/packages.lock.json": "537acb42230c0cfde8aff8796ad1cf6f9a425155a665386cdf2087847558bb91",
+    "tests/Parchwell.Kafka.Tests/packages.lock.json": "7d6e20bc1fb870668b7eed5fac4abb78a0969ef72fa96e88e388899b797bbe55",
+    "tests/Parchwell.LoadGen.Tests/packages.lock.json": "58740df36473bef6f669f43d0c51c001be4d2ef612d843dbddf725b5616c9838",
+    "tests/Parchwell.Scenarios.Tests/packages.lock.json": "ac9136d7b31557d6584f83c13ab9b2da2b3150661ddf57af7a5995a8b29678be",
     "tests/Parchwell.Verifier.Tests/A01/A01C3EvidenceRecorderTests.cs": "cf850b729c3889a7d6e1ddfde08d3ffd2411126973df581f04690d4ecd0d7e15",
     "tests/Parchwell.Verifier.Tests/A01/A01EvidenceRecorderTests.cs": "87f2be41c3a1b95ad17fb1cbe375d4fc18e4fda8597da07d3a22e9a6a9f60e04",
     "tests/Parchwell.Verifier.Tests/A01/WorkloadRecorderTests.cs": "e4555eeba7bee230f47f4e1ddb97338d81bf9fee640db453a082db3fac198e43",
@@ -412,7 +412,7 @@
     "tests/Parchwell.Verifier.Tests/Window/RunWindowTests.cs": "c571be0a01efd0f523a727774ba5a6e517719dfb0d6c42c620cdb2be5a97d508",
     "tests/Parchwell.Verifier.Tests/Window/TokenPumpTests.cs": "44b672baffc7ee86dd2eefd45d515d3489301fe1e2dd659bf80555a9b5080b2f",
     "tests/Parchwell.Verifier.Tests/Window/WindowConsumerTests.cs": "015af932321bd1b0638ead26e982434eb976b2fc2472ebc8120a32d5279644ab",
-    "tests/Parchwell.Verifier.Tests/packages.lock.json": "6b08c8d420de3207678ae7338e89831ee55696be7e963c80b76c4e1a538fc335",
+    "tests/Parchwell.Verifier.Tests/packages.lock.json": "988366813c6529a87f6552ec6b32a1b2894cbf9430038d8a6d46da11dfadd27c",
     "tests/Parchwell.Verifier.Tests/xunit.runner.json": "0cf32a28f768af1b700ec7ec77ab1411c69dec8e98de36ccfaa5ec55fc550cc8",
     "tests/fixtures/ProbeV2MockCluster.cs": "9acd4b0f66c3e4fd51f1c8ec4f79c1f5d644fff61512d6f9caadddb975d62c2d",
     "tests/fixtures/verifier-v1/README.md": "583e9275404bc839a0a27cfaa4545fd1f6db2a3dd68804d10904391e94f43b80",
@@ -2769,11 +2769,83 @@
     "425cefea95bf938d138bbca5f06f706087138f1be881295824312264fda6f6c4": {
       "assessments": {
         "shared_inputs": {
+          "Directory.Packages.props": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "c1e582a7c214d38b5405c14f7336007fd1bc5cf04242dd6b103f6049b4804159"
+          },
+          "src/Parchwell.Enrichment/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "src/Parchwell.LoadGen/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "66ff5388db93785432bf24c82c6722f10fff5e113951b87bfe3619472ea7e998"
+          },
+          "src/Parchwell.Scenarios/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "23aef185931057444f6ff49f3a74306f44dd7e50ca6de44565d5361e76449ba3"
+          },
+          "src/Parchwell.Verifier/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "tests/Parchwell.ArchitectureTests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "9590ec582bd587ec797d4f7cd214edea1487585a699d4f2fa1c8170543d317a0"
+          },
+          "tests/Parchwell.Enrichment.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "537acb42230c0cfde8aff8796ad1cf6f9a425155a665386cdf2087847558bb91"
+          },
+          "tests/Parchwell.Kafka.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "7d6e20bc1fb870668b7eed5fac4abb78a0969ef72fa96e88e388899b797bbe55"
+          },
+          "tests/Parchwell.LoadGen.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "58740df36473bef6f669f43d0c51c001be4d2ef612d843dbddf725b5616c9838"
+          },
+          "tests/Parchwell.Scenarios.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "ac9136d7b31557d6584f83c13ab9b2da2b3150661ddf57af7a5995a8b29678be"
+          },
           "tests/Parchwell.Verifier.Tests/Consumer/K03JudgementTests.cs": {
             "basis": [
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
             "current_sha256": "33ce0c73705edda988cfd37a7fbbd3d2ecfc7cbc442b70d3ef032da80aa1d883"
+          },
+          "tests/Parchwell.Verifier.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "988366813c6529a87f6552ec6b32a1b2894cbf9430038d8a6d46da11dfadd27c"
           }
         },
         "target_sources": {}
@@ -3262,6 +3334,12 @@
             ],
             "current_sha256": "26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582"
           },
+          "Directory.Packages.props": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "c1e582a7c214d38b5405c14f7336007fd1bc5cf04242dd6b103f6049b4804159"
+          },
           "scenarios/K02/scenario.yaml": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
@@ -3280,6 +3358,18 @@
               "K03 subject limit and load (issue 946, items/946/plan-k03-run.md): shared inputs only; no consumer target changes."
             ],
             "current_sha256": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d"
+          },
+          "src/Parchwell.Enrichment/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "src/Parchwell.LoadGen/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
@@ -3300,6 +3390,18 @@
               "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
             ],
             "current_sha256": "a22bdbd1b48cb91dfc2ad126c8cb437cf8f34aec38bd040e99e1cbc8fd89b40c"
+          },
+          "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "66ff5388db93785432bf24c82c6722f10fff5e113951b87bfe3619472ea7e998"
+          },
+          "src/Parchwell.Scenarios/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "23aef185931057444f6ff49f3a74306f44dd7e50ca6de44565d5361e76449ba3"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -3362,6 +3464,42 @@
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
             "current_sha256": "e19cfe53237279893537eb87b758a5b299348d0814fbbc91b48a3115daec8b5d"
+          },
+          "src/Parchwell.Verifier/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "tests/Parchwell.ArchitectureTests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "9590ec582bd587ec797d4f7cd214edea1487585a699d4f2fa1c8170543d317a0"
+          },
+          "tests/Parchwell.Enrichment.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "537acb42230c0cfde8aff8796ad1cf6f9a425155a665386cdf2087847558bb91"
+          },
+          "tests/Parchwell.Kafka.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "7d6e20bc1fb870668b7eed5fac4abb78a0969ef72fa96e88e388899b797bbe55"
+          },
+          "tests/Parchwell.LoadGen.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "58740df36473bef6f669f43d0c51c001be4d2ef612d843dbddf725b5616c9838"
+          },
+          "tests/Parchwell.Scenarios.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "ac9136d7b31557d6584f83c13ab9b2da2b3150661ddf57af7a5995a8b29678be"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
@@ -3456,6 +3594,12 @@
               "Issue 922 (items/922/plan-xunit-fast-only.md, decision 7870457037): the xunit.runner.json item of Parchwell.Verifier.Tests.csproj gains Condition=\"'$(ParchwellVerifierMutationFullSuite)' != 'true'\". The fast mutation-only build still copies the file and lists the same 2,176 test cases through Microsoft Testing Platform as before the change (local listing, 2026-12-19); only the full-suite build leaves it out. The fast run on main after the merge measures it."
             ],
             "current_sha256": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66"
+          },
+          "tests/Parchwell.Verifier.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "988366813c6529a87f6552ec6b32a1b2894cbf9430038d8a6d46da11dfadd27c"
           },
           "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
             "basis": [
@@ -3977,6 +4121,12 @@
             ],
             "current_sha256": "26d438de31b1cb7a3de474f5c2d7c0d35b642e43403c27a678f6b0f3bfe7c582"
           },
+          "Directory.Packages.props": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "c1e582a7c214d38b5405c14f7336007fd1bc5cf04242dd6b103f6049b4804159"
+          },
           "scenarios/K02/scenario.yaml": {
             "basis": [
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S."
@@ -3995,6 +4145,18 @@
               "K03 subject limit and load (issue 946, items/946/plan-k03-run.md): shared inputs only; no consumer target changes."
             ],
             "current_sha256": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d"
+          },
+          "src/Parchwell.Enrichment/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "src/Parchwell.LoadGen/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
           },
           "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
             "basis": [
@@ -4015,6 +4177,18 @@
               "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
             ],
             "current_sha256": "a22bdbd1b48cb91dfc2ad126c8cb437cf8f34aec38bd040e99e1cbc8fd89b40c"
+          },
+          "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "66ff5388db93785432bf24c82c6722f10fff5e113951b87bfe3619472ea7e998"
+          },
+          "src/Parchwell.Scenarios/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "23aef185931057444f6ff49f3a74306f44dd7e50ca6de44565d5361e76449ba3"
           },
           "src/Parchwell.Verifier/Common/Consumer/ConsumerArtifactCodec.cs": {
             "basis": [
@@ -4077,6 +4251,42 @@
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S."
             ],
             "current_sha256": "e19cfe53237279893537eb87b758a5b299348d0814fbbc91b48a3115daec8b5d"
+          },
+          "src/Parchwell.Verifier/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "tests/Parchwell.ArchitectureTests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "9590ec582bd587ec797d4f7cd214edea1487585a699d4f2fa1c8170543d317a0"
+          },
+          "tests/Parchwell.Enrichment.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "537acb42230c0cfde8aff8796ad1cf6f9a425155a665386cdf2087847558bb91"
+          },
+          "tests/Parchwell.Kafka.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "7d6e20bc1fb870668b7eed5fac4abb78a0969ef72fa96e88e388899b797bbe55"
+          },
+          "tests/Parchwell.LoadGen.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "58740df36473bef6f669f43d0c51c001be4d2ef612d843dbddf725b5616c9838"
+          },
+          "tests/Parchwell.Scenarios.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "ac9136d7b31557d6584f83c13ab9b2da2b3150661ddf57af7a5995a8b29678be"
           },
           "tests/Parchwell.Verifier.Tests/Consumer/HostOptionsTests.cs": {
             "basis": [
@@ -4171,6 +4381,12 @@
               "Issue 922 (items/922/plan-xunit-fast-only.md, decision 7870457037): the xunit.runner.json item of Parchwell.Verifier.Tests.csproj gains Condition=\"'$(ParchwellVerifierMutationFullSuite)' != 'true'\". The fast mutation-only build still copies the file and lists the same 2,176 test cases through Microsoft Testing Platform as before the change (local listing, 2026-12-19); only the full-suite build leaves it out. The fast run on main after the merge measures it."
             ],
             "current_sha256": "b675f6750d4c0c82fc35e63ed3fca824f6a311e5e64bc7301f5625fa9464cc66"
+          },
+          "tests/Parchwell.Verifier.Tests/packages.lock.json": {
+            "basis": [
+              "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
+            ],
+            "current_sha256": "988366813c6529a87f6552ec6b32a1b2894cbf9430038d8a6d46da11dfadd27c"
           },
           "tests/Parchwell.Verifier.Tests/xunit.runner.json": {
             "basis": [
