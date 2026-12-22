@@ -41,6 +41,9 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 # The repo-review skill's single result line, allowing Markdown emphasis or code
 # marks around it.
 RESULT_RE = re.compile(r"^[\s>*_`-]*Findings: (none|\d+) at P0 or P1[\s*_`.]*$")
+# The repo-review skill's completeness line, allowing a Markdown list bullet or
+# blockquote prefix and emphasis/code marks, matching ROW_RE and RESULT_RE.
+COMPLETE_RE = re.compile(r"^\s*(?:[-*+>]\s+)?[*_`]*Report:\s*complete[*_`.\s]*$")
 # A finding row in the repo-review "Report" format, `P0|P1|P2  path:line  ...`,
 # allowing a list bullet and Markdown emphasis or code marks around the parts.
 # A removed line is written `path:-N`, numbered on the comparison revision.
@@ -221,7 +224,12 @@ def parse_report(text):
             f"the result line reports {count} at P0 or P1, but {listed} P0 or P1 rows in the form "
             f"`P0  path:line  rule  what is wrong  evidence` appear above it; correct the layout of the rows, never their findings"
         )
-    complete = any(line.strip().strip("*_`").startswith("Report: complete") for line in lines)
+    complete = any(COMPLETE_RE.match(line) for line in lines)
+    if not complete:
+        raise UsageError(
+            "the report does not state `Report: complete`; finish the review scope or correct only "
+            "the report's layout (docs/agents/pull-requests.md rule 8; .agents/skills/repo-review/SKILL.md \"Report\")"
+        )
     return count, complete, findings
 
 
