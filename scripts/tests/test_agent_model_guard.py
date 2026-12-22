@@ -22,7 +22,7 @@ class AgentModelGuardTests(unittest.TestCase):
     def agent(self, **tool_input):
         return self.run_guard(json.dumps({"tool_name": "Agent", "tool_input": tool_input}))
 
-    # Any `model` value, even an empty one, replaces the definition's pin.
+    # The hook treats any `model` value, even an empty one, as an override.
     def test_pinned_agent_with_model_is_blocked(self):
         for name in ("repo-reviewer", "plan-checker"):
             for model in ("opus", "sonnet", "claude-opus-5-6", ""):
