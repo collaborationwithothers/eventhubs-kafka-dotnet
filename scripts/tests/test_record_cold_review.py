@@ -154,6 +154,42 @@ class RecordColdReviewTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("exactly one result line", result.stderr)
 
+    def test_complete_line_is_parsed_in_several_markdown_forms(self):
+        forms = (
+            "Report: complete",
+            "- Report: complete",
+            "* Report: complete",
+            "+ Report: complete",
+            "> Report: complete",
+            "**Report: complete**",
+            "- `Report: complete`.",
+        )
+        for form in forms:
+            with self.subTest(form=form):
+                self.reset_calls()
+                report = CLEAN_REPORT.replace("Report: complete", form)
+                result = self.run_script(report)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                _, record = self.posted_record()
+                self.assertIs(record["report_complete"], True)
+
+    def test_missing_or_incomplete_report_line_is_rejected_before_any_github_call(self):
+        cases = (
+            CLEAN_REPORT.replace("Report: complete\n", ""),
+            CLEAN_REPORT.replace("Report: complete", "Report: incomplete"),
+            CLEAN_REPORT.replace("Report: complete", "Report: complete (partial)"),
+            CLEAN_REPORT.replace("Report: complete", "Note: Report: complete"),
+        )
+        for report in cases:
+            with self.subTest(tail=report.splitlines()[-1]):
+                self.reset_calls()
+                result = self.run_script(report)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("record-cold-review: error:", result.stderr)
+                self.assertIn("docs/agents/pull-requests.md rule 8", result.stderr)
+                self.assertIn(".agents/skills/repo-review/SKILL.md", result.stderr)
+                self.assertEqual(self.calls(), [])
+
     def test_same_round_already_recorded_posts_nothing(self):
         self.routes[comments_route(1)] = [record_comment(1, "focused", REVIEWED)]
         result = self.run_script(CLEAN_REPORT)
