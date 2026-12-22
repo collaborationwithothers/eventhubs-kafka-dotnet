@@ -42,6 +42,11 @@ GIT_ENV = {
 }
 
 
+CLAUDE_OPS_TEXT = "# Claude operations\nCLAUDE_OPERATIONS_SENTINEL\n## Handoffs\nhandoff text\n"
+CLAUDE_OPS_PATH = "docs/agents/claude-operations.md"
+HOOK_PATH = ".claude/hooks/handoff-lib.sh"
+
+
 class ReviewReadingTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -61,6 +66,7 @@ class ReviewReadingTests(unittest.TestCase):
                 "other text\n"
             ),
             "CLAUDE.md": "# CLAUDE\nclaude intro\n## Notes (extra)\nnotes text\n",
+            "docs/agents/claude-operations.md": CLAUDE_OPS_TEXT,
             "docs/agents/factory.md": (
                 "# Factory\n"
                 "## Outcome responsibility\noutcome text\n"
@@ -386,6 +392,72 @@ class ReviewReadingTests(unittest.TestCase):
         # Zero-match key produces "0 matches" with no grep warning.
         self.assertIn("0 matches", grep_text)
         self.assertNotIn("git grep failed", warnings_text)
+
+    def run_hook_diff(self):
+        reviewed = self.commit({HOOK_PATH: "handoff_enforced() { :; }\n"})
+        diff = self.write_diff("hook.patch", self.git("diff", f"{self.base}..{reviewed}").stdout)
+        res = self.run_script("--diff", str(diff), "--comparison", self.base, "--reviewed", reviewed)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        return reviewed, found
+
+    def test_governance_reads_claude_operations_in_full(self):
+        _, found = self.run_hook_diff()
+        docs_lines = found["== rubric documents =="]
+        claude_header = f"--- CLAUDE.md ({self.base}) ---"
+        ops_header = f"--- {CLAUDE_OPS_PATH} ({self.base}) ---"
+        self.assertIn(claude_header, docs_lines)
+        self.assertIn(ops_header, docs_lines)
+        self.assertIn("CLAUDE_OPERATIONS_SENTINEL", docs_lines)
+        self.assertLess(docs_lines.index(claude_header), docs_lines.index(ops_header))
+        self.assertIn(
+            "governance\tprints CLAUDE.md and docs/agents/claude-operations.md from --main-rev and runs E5 governance read set",
+            found["== rubric matches =="],
+        )
+        self.assertFalse([w for w in found["== warnings =="] if "claude-operations.md" in w])
+
+    def test_governance_claude_operations_absent_warns_once(self):
+        self.base = self.commit({}, deleted=(CLAUDE_OPS_PATH,))
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
+        reviewed, found = self.run_hook_diff()
+        warnings = [w for w in found["== warnings =="] if "claude-operations.md" in w]
+        self.assertEqual(warnings, [f"{CLAUDE_OPS_PATH}: absent at {self.base} and {reviewed}"])
+        self.assertIn(f"--- CLAUDE.md ({self.base}) ---", found["== rubric documents =="])
+        printed = [w for w in found["== warnings =="] if w]
+        self.assertEqual(self.parse_summary(found["== summary =="])["warnings"], len(printed))
+
+    def test_skill_and_script_agree_on_governance_full_reads(self):
+        skill = Path(__file__).resolve().parents[2] / ".agents/skills/repo-review/SKILL.md"
+        rows = [l for l in skill.read_text(encoding="utf-8").splitlines() if l.startswith("| `AGENTS.md`, `CLAUDE.md`, ")]
+        self.assertEqual(len(rows), 1)
+        cell = rows[0].split("|")[2]
+        named = set()
+        for item in cell.split("; "):
+            item = item.strip()
+            if item.endswith(" in full") and " " not in item[: -len(" in full")]:
+                named.add(item[: -len(" in full")])
+        named.discard("AGENTS.md")
+        self.assertEqual(named, {"CLAUDE.md", CLAUDE_OPS_PATH})
+        _, found = self.run_hook_diff()
+        printed = set()
+        for line in found["== rubric documents =="]:
+            if line.startswith("--- ") and line.endswith(") ---"):
+                printed.add(line[4:].rsplit(" (", 1)[0])
+        printed.discard(HOOK_PATH)
+        self.assertEqual(printed, named)
+
+    def test_governance_touched_claude_operations_section_prints_file_once(self):
+        reviewed = self.commit({CLAUDE_OPS_PATH: CLAUDE_OPS_TEXT.replace("handoff text", "handoff text updated")})
+        diff = self.write_diff("ops.patch", self.git("diff", f"{self.base}..{reviewed}").stdout)
+        res = self.run_script("--diff", str(diff), "--comparison", self.base, "--reviewed", reviewed)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        docs_lines = found["== rubric documents =="]
+        self.assertEqual(len([l for l in docs_lines if l.startswith(f"--- {CLAUDE_OPS_PATH}")]), 1)
+        self.assertFalse([l for l in docs_lines if l.startswith(f"== {CLAUDE_OPS_PATH} lines ")])
+        grep_text = "\n".join(found["== governance grep =="])
+        self.assertIn('-e "Handoffs"', grep_text)
+        self.assertIn("-e #handoffs", grep_text)
 
     def test_governance_preamble_fallback_warning(self):
         reviewed = self.commit({
