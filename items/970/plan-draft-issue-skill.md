@@ -299,6 +299,7 @@ section .github/workflows/dotnet-verification.yml lines 15-34
 section .github/workflows/dotnet-verification.yml lines 320-340
 section scripts/docs-skip-gate.py lines 130-145
 section docs/agents/factory.md heading Item lifecycle
+section docs/agents/factory-planning.md heading Contract-grade plans and plan-check subagents
 section docs/agents/factory-control.md heading Plan approval
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 section docs/agents/antigravity.md line 32
