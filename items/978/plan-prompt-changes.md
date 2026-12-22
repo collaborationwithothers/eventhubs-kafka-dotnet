@@ -2,7 +2,7 @@
 
 This plan makes the prompt-audit changes that Hari accepted, in two pull requests. The first, `prompt-rules`, corrects rule text in four files and adds a hook that blocks a spawn that would override a pinned reviewer model. The second, `reviewer-settings`, sets the cold reviewer's effort and corrects one sentence of its skill; it waits for two events on issue 948. Both change only Hari-only paths, so Hari merges both.
 
-Revision: r2
+Revision: r3
 Base commit: `0e062ad127cc2e04dbc21197e98e64689de2a0ae` (`main`, 2026-12-22)
 Plan branch: `claude/978-plan`
 Set name: prompt-changes. Pull requests, in order: `prompt-rules`, then `reviewer-settings` (docs/agents/factory.md "Item lifecycle" step 3 "Split by scope").
@@ -88,7 +88,7 @@ Each stderr message ends with one newline. The implementer starts from the repor
 }
 ```
 
-Finding 2 says to match the file's existing command style, because the audit did not read the file. The existing PreToolUse entry (`.claude/settings.json` lines 85 to 95 on the base) quotes only the variable and sets `"onFailure": "block"`, so this entry does the same. Effect to know before approving: if the script is missing, crashes or times out, every Agent call is blocked, not only a pinned one. Without the field, such a failure would let the overriding call through. This removes the report's limit "A hook that times out does not block the call".
+Finding 2 says to match the file's existing command style, because the audit did not read the file. The existing PreToolUse entry (`.claude/settings.json` lines 85 to 95 on the base) quotes only the variable and sets `"onFailure": "block"`, so this entry does the same. Effect to know before approving: if the script is missing, crashes or times out, every Agent call is blocked, not only a pinned one. Without the field, a crash or a timeout would let the overriding call through; a missing script blocks either way, because `python3` then exits 2. This removes the report's limit "A hook that times out does not block the call".
 
 ### C5. Text and settings of `reviewer-settings`
 
@@ -148,7 +148,7 @@ Finding 2 says to match the file's existing command style, because the audit did
 | R1 | `git rev-parse HEAD:<path>` for each C1 file | PR head | the "Blob after" values, or R6's record |
 | R2 | `test_pinned_agent_with_model_is_blocked` | both names, each with `model` `opus`, `sonnet`, `claude-opus-5-6` and `""` (8 cases) | exit 2; stderr equals the first C3 message with that name and a newline |
 | R2 | `test_spelling_variants_are_blocked` | `subagent_type` ` repo-reviewer` (leading space), `Plan-Checker`, `repo_reviewer`, and `plan checker` followed by a newline, each with `model` `opus` | exit 2; stderr equals the first C3 message with `repo-reviewer`, `plan-checker`, `repo-reviewer`, `plan-checker` in that order |
-| R2 | `test_pinned_agent_without_model_is_allowed` | both names, no `model` key | exit 0, empty stderr |
+| R2 | `test_pinned_agent_without_model_is_allowed` | both names, each with no `model` key and with `"model": null` (4 cases) | exit 0, empty stderr |
 | R2 | `test_other_agents_keep_their_model` | `general-purpose` with `sonnet`; `x:repo-reviewer` with `opus`; no `subagent_type`, `model` `sonnet`, `prompt` `repo-reviewer` | exit 0, empty stderr for all three |
 | R2 | `test_unreadable_input` | `{`; `{"subagent_type": "plan-checker"`; `{"tool_name": "Agent", "tool_input": {"subagent_type": ["plan-checker"], "model": "opus"}}` | exit 0, empty stderr; then exit 2 with the second C3 message and a newline for the other two |
 | R3 | The C4 command, read from `.claude/settings.json` and run with `/bin/sh -c`, `CLAUDE_PROJECT_DIR` set to the repository root | `{"tool_name":"Agent","tool_input":{"subagent_type":"plan-checker","model":"opus","prompt":"x"}}`; the same without `model`; `general-purpose` with `sonnet` | exit 2 with the first C3 message for `plan-checker`; exit 0; exit 0 |
@@ -226,7 +226,7 @@ Estimate, 2026-12-22, from the scratch-clone diff. `prompt-rules`: 9 files, abou
 
 - D1. Live check of the hook.
   - Evidence: A1. Not on the verdict path.
-  - Why after merge: a desktop worktree session loads hooks from the main checkout's root (worktrees page), and on 2026-12-22 that checkout was on another session's branch ([control action 7959656837](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/978#issuecomment-7959656837)). A test before merge would mean switching it under that session.
+  - Why after merge: a desktop worktree session loads hooks from the main checkout's root (worktrees page), and on 2026-12-22 that checkout was on another session's branch ([control action 7959656837](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/978#issuecomment-7959656837)). A desktop test before merge would mean switching it under that session. A terminal session started in the pull request's worktree could test it earlier; that is optional.
   - Responsible: the control session of issue 978, once the main checkout holds the merged `prompt-rules`, from a session started after that.
   - Action: spawn `repo-reviewer` once with `model` `opus` and a one-word prompt, then once without `model`. It posts nothing by its instructions, unlike `plan-checker`. Bound: these two spawns. Exhaustion action: `record the gap and continue`.
   - Completion evidence: a comment on issue 978 with both results. Expected: the first is refused with the C3 message; the second runs. If the first runs, the control session brings a fix or a revert to Hari.
@@ -263,21 +263,21 @@ section docs/agents/claude-operations.md heading Before opening a pull request
 section docs/agents/antigravity.md heading Before opening a pull request
 section docs/agents/history.md heading CLAUDE.md amendment and tool-metadata history
 section docs/engineering/startup-budgets.md lines 1-28
-section docs/engineering/startup-budgets.md line 64
-section docs/engineering/startup-budgets.md line 94
-section docs/engineering/startup-budgets.md line 129
-section docs/engineering/startup-budgets.md line 166
-section docs/engineering/startup-budgets.md line 201
-section docs/engineering/startup-budgets.md line 231
-section docs/engineering/startup-budgets.md line 273
-section docs/engineering/startup-budgets.md line 308
-section docs/engineering/startup-budgets.md line 348
-section docs/engineering/startup-budgets.md line 380
-section docs/engineering/startup-budgets.md line 405
-section docs/engineering/startup-budgets.md line 430
-section docs/engineering/startup-budgets.md line 467
-section docs/engineering/startup-budgets.md line 497
-section docs/engineering/startup-budgets.md line 532
+section docs/engineering/startup-budgets.md lines 64-64
+section docs/engineering/startup-budgets.md lines 94-94
+section docs/engineering/startup-budgets.md lines 129-129
+section docs/engineering/startup-budgets.md lines 166-166
+section docs/engineering/startup-budgets.md lines 201-201
+section docs/engineering/startup-budgets.md lines 231-231
+section docs/engineering/startup-budgets.md lines 273-273
+section docs/engineering/startup-budgets.md lines 308-308
+section docs/engineering/startup-budgets.md lines 348-348
+section docs/engineering/startup-budgets.md lines 380-380
+section docs/engineering/startup-budgets.md lines 405-405
+section docs/engineering/startup-budgets.md lines 430-430
+section docs/engineering/startup-budgets.md lines 467-467
+section docs/engineering/startup-budgets.md lines 497-497
+section docs/engineering/startup-budgets.md lines 532-532
 section .agents/skills/control-session/SKILL.md heading Deferred work in plans
 section .agents/skills/repo-review/SKILL.md lines 12-16
 section .claude/settings.json lines 82-98
