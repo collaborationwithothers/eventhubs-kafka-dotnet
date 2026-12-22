@@ -9,6 +9,7 @@ The script never posts or edits anything. Its only network call is one
 read-only `gh api` lookup that tells an issue from a pull request.
 
 Issue 646 holds the plan: failure names, forms covered and known gaps.
+Issue 658 holds the plan for how mentions in a Bash command are counted.
 """
 import json
 import os
@@ -48,6 +49,7 @@ PR_ROUTES = (
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 GH_WORD = re.compile(r"(?<![\w-])gh(?![\w-])")
 SAFE_NAME = re.compile(r"^[A-Za-z0-9._{}-]+$")
+JSON_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')  # one string literal of a valid JSON text
 
 API_VALUED_FLAGS = ("-H", "--header", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview")
 
@@ -82,11 +84,12 @@ def mentions(text):
 
 
 class Word:
-    def __init__(self, value, expands, quoted, subs=()):
+    def __init__(self, value, expands, quoted, subs=(), joined=0):
         self.value = value
         self.expands = expands
         self.quoted = quoted
         self.subs = list(subs)  # texts of $(...) and backtick substitutions, run as commands
+        self.joined = joined  # mentions that show only after quote removal, such as '@co''dex'
 
 
 class Heredoc:
@@ -184,6 +187,7 @@ def substitution_text(text, i, j):
 
 def read_word(text, i):
     n = len(text)
+    start = i
     buf = []
     subs = []
     expands = False
@@ -245,7 +249,11 @@ def read_word(text, i):
                 continue
         buf.append(c)
         i += 1
-    return Word("".join(buf), expands, quoted, subs), i
+    value = "".join(buf)
+    # Compare with the text this word was read from. Inside `bash -c` that is the inner string,
+    # so a mention that the outer quotes joined is already written in full here and adds nothing.
+    joined = mentions(value) - mentions(text[start:i])
+    return Word(value, expands, quoted, subs, joined), i
 
 
 def read_heredoc(text, i, heredoc):
@@ -521,6 +529,7 @@ class Scan:
         self.writes = []
         self.prefixed_gh = False
         self.moved = False
+        self.joined = 0  # Word.joined, summed over the words of writes and of `bash -c` strings that hold one
 
 
 def heredoc_substitutions(content):
@@ -560,7 +569,10 @@ def scan_command(text, outer, scan):
             scan.moved = True
             continue
         if first in SHELLS and len(words) >= 3 and words[1].value in SHELL_FLAGS:
+            writes_before = len(scan.writes)
             scan_command(words[2].value, outer or words[2].expands, scan)
+            if len(scan.writes) > writes_before:
+                scan.joined += words[2].joined
             continue
         if first == "gh":
             write = None
@@ -577,6 +589,7 @@ def scan_command(text, outer, scan):
                 write = parse_group(simple, words, outer, scan.moved)
             if write is not None:
                 scan.writes.append(write)
+                scan.joined += sum(word.joined for word in simple.words)
             continue
         for idx in range(1, len(words) - 1):
             if base_name(words[idx].value) == "gh" and words[idx + 1].value in ("api", "issue", "pr"):
@@ -608,13 +621,17 @@ def json_body(content):
     return content
 
 
-def decoded_mentions(content):
-    """Mentions in every string value of a JSON text, after escapes are decoded. 0 if not JSON."""
+def escaped_mentions(content):
+    """Mentions of a JSON text that show only after its escapes are decoded. 0 if not JSON.
+
+    Each string literal is compared with its own decoded value. Reading the literals, not the
+    parsed object, keeps property names and every value of a repeated name.
+    """
     try:
-        data = json.loads(content)
+        json.loads(content)
     except ValueError:
         return 0
-    return sum(mentions(text) for text in strings_in(data))
+    return sum(mentions(json.loads(literal)) - mentions(literal) for literal in JSON_STRING.findall(content))
 
 
 def resolve_write(write, cwd):
@@ -639,7 +656,7 @@ def resolve_write(write, cwd):
                 raise Block("codex-mention-unreadable")
             files.append(content)
             if kind == "inputfile":
-                extra += max(0, decoded_mentions(content) - mentions(content))
+                extra += escaped_mentions(content)
             body = content if kind == "file" else json_body(content)
         else:
             heredocs = write.simple.heredocs
@@ -649,7 +666,7 @@ def resolve_write(write, cwd):
             if not heredoc.quoted and ("$" in heredoc.content or "`" in heredoc.content):
                 raise Block("codex-mention-unreadable")
             if kind == "stdinjson":
-                extra += max(0, decoded_mentions(heredoc.content) - mentions(heredoc.content))
+                extra += escaped_mentions(heredoc.content)
             body = heredoc.content if kind == "stdin" else json_body(heredoc.content)
     return body, files, extra
 
@@ -780,10 +797,11 @@ def decide_bash(tool_input, cwd):
     resolved = [resolve_write(write, cwd) for write in scan.writes]
     if scan.prefixed_gh and mentions(text):
         raise Block("codex-mention-unreadable")
-    # Word values have their quotes removed, so a mention split across adjacent quotes shows here.
-    unquoted = sum(mentions(word.value) for write in scan.writes for word in write.simple.words)
+    # Count every mention as written, then add only those that quote removal or JSON decoding
+    # newly reveals. No occurrence is in two parts, so separate ones never merge into one.
     count = (
-        max(mentions(text), unquoted)
+        mentions(text)
+        + scan.joined
         + sum(mentions(content) for _, files, _ in resolved for content in files)
         + sum(extra for _, _, extra in resolved)
     )
