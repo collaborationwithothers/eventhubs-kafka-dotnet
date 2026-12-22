@@ -2,7 +2,7 @@
 name: repo-reviewer
 description: Cold reviewer for this repository. Give it the review-diff paths and direct task inputs under AGENTS.md "Before opening a pull request" rule 8; it applies the repo-review skill and reports findings by severity.
 tools: Read, Grep, Glob, WebFetch, Bash
-model: claude-opus-5-5
+model: claude-opus-5-6
 omitClaudeMd: true
 ---
 

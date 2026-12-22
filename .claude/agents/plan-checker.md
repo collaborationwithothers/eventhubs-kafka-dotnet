@@ -2,7 +2,7 @@
 name: plan-checker
 description: Fresh-context plan check for this repository. Give it only the issue number, the plan file path and the commit SHA under docs/agents/factory.md "Item lifecycle" step 3; it applies the plan-check skill and posts one check comment.
 tools: Read, Grep, Glob, WebFetch, Bash
-model: claude-opus-5-5
+model: claude-opus-5-6
 omitClaudeMd: true
 ---
 
