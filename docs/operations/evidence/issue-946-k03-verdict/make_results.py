@@ -12,8 +12,9 @@ names the files).
 
 Every measured number in the files is computed here from the pinned inputs and the rules of scenarios/K03/expected.yaml.
 Typed values are not guarded by --check: the job windows, the cited line numbers of the sources, the mutation relevance
-result, the `prove` result, and the partition rows that the control session derived from objects Hari downloaded from
-the Azure archive. Each was read by hand and is recorded in receipt.md. A failure prints `FAIL <check>: <reason>` and
+result, the `prove` result, and two values that the control session derived from objects Hari downloaded from the
+Azure archive: the partition rows, and the 40 messages between the window start and the witness's first message on
+partition 12. Each was read by hand and is recorded in receipt.md. A failure prints `FAIL <check>: <reason>` and
 exits 1. The generator reads no network and holds no secret.
 """
 
@@ -640,7 +641,7 @@ An OOM ending shows that the kernel killed the subject's container, not which al
 
 ## Memory outside the GC heap (recorded only)
 
-`outside_gc_bytes` is `memory_current`, the cgroup's total memory use, minus `gc_committed_bytes`, the committed bytes of the managed heap, at the first sample with the largest `memory_current` (`scenarios/K03/expected.yaml` `assessment_rules.outside_gc_heap`; docs/operations/verifier-contract.md line 128). The cgroup counts page cache, kernel data structures and TCP socket buffers as well as process memory, so `outside_gc_bytes` is not librdkafka's memory alone. That librdkafka's queue is outside the GC heap is inference.
+`outside_gc_bytes` is `memory_current`, the cgroup's total memory use, minus `gc_committed_bytes`, the committed bytes of the managed heap, at the first sample with the largest `memory_current` (`scenarios/K03/expected.yaml` `assessment_rules.outside_gc_heap`; docs/operations/verifier-contract.md line 128 at `{HEAD}`). The cgroup counts page cache, kernel data structures and TCP socket buffers as well as process memory, so `outside_gc_bytes` is not librdkafka's memory alone. That librdkafka's queue is outside the GC heap is inference.
 
 `outside_gc_bytes` sets a cgroup reading taken at the row's time against a GC committed figure from the last collection before it. The worker reads `gc_committed_bytes` and `gc_heap_size_bytes` from one `GC.GetGCMemoryInfo()` call (`src/Parchwell.Enrichment/ConsumerProcessing/MemoryReads.cs` line 31 at `98de1552251e51ebf25544ce02df58135b6c0de8`), and line 17 of that file records that these GC figures describe the last collection. That the committed figure dates from the last collection before the row is inferred from those lines; the .NET page for `TotalCommittedBytes` states no time.
 
@@ -671,9 +672,9 @@ C1 repeats 4 and 5 have no row because their count is 0.
 
 The run's public artifacts hold only the counts. Hari downloaded the consumer records, registrations, completions and verifier result of C1 repeats 1 to 3 from the private evidence archive by hand ([download list]({DOWNLOAD_LIST_URL})). The control session checked each file's SHA-256 against the run's archive manifest and recorded the rows above in [control action 7954863737]({PARTITIONS_URL}). This pull request did not read those files; it checks only that each repeat's rows add up to the verifier's count. The rows are the verifier's window for each partition less the offsets of processed rows. That every window offset was a delivered, consumed message is inferred, and each total equalling the verifier's count supports it.
 
-The same record shows where the gap lies. In each of the three repeats the witness started partition 12 at 40 messages past the start of the repeat's window, and every message between the subject's last processed one and that point was never processed.
+[Control action 7954863737]({PARTITIONS_URL}) also shows where the gap lies. In each of the three repeats the witness started partition 12 at 40 messages past the start of the repeat's window, and every message between the subject's last processed one and that point was never processed.
 
-Inferred, not measured: a likely cause is the client's documented reset rule, `auto.offset.reset`, which is `latest` here (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` lines 185 and 186). A member that takes over a partition with no committed offset then starts at the newest message and skips what arrived before. C01's and C04's published results infer the same cause. This run does not record the reset, and the control session has not analysed the commit rows, so another cause is not excluded.
+Inferred, not measured: a likely cause is the client's documented reset rule, `auto.offset.reset`, which is `latest` here (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` lines 185 and 186 at `{HEAD}`). A member that takes over a partition with no committed offset then starts at the newest message and skips what arrived before. C01's and C04's published results infer the same cause. This run does not record the reset, and the control session has not analysed the commit rows, so another cause is not excluded.
 
 ## Producer side, run timestamps and broker connections
 
@@ -685,7 +686,7 @@ The `reorder` count is C0 {reorder['C0']}; C1 {reorder['C1']}. No rule of `expec
 
 ## Run validity and evidence
 
-- Run [{RUN_NUM}]({RUN_URL}), attempt 1, event `workflow_dispatch`, ref `main`, head `{HEAD}`, created {RUN_CREATED}, conclusion `success`. The `probe` job ran C0 and `full-C3` ran C1 (`.github/workflows/scenario.yml` line 548 sets phase C1 for K03 in that job).
+- Run [{RUN_NUM}]({RUN_URL}), attempt 1, event `workflow_dispatch`, ref `main`, head `{HEAD}`, created {RUN_CREATED}, conclusion `success`. The `probe` job ran C0 and `full-C3` ran C1 (`.github/workflows/scenario.yml` line 548 at that head sets phase C1 for K03 in that job).
 - Both candidates are `complete_valid` with `gate` null, and all ten repeats are counted.
 
 {t_val}
