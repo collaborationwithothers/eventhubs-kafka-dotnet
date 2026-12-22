@@ -1,6 +1,8 @@
 """Exercise the Codex mention guard with literal hook input and a stub gh.
 
-Each test method is one row of the test map in the plan for issue 646.
+Each test method is one row of a test map. Rows X27 to X40 are in the plan for issue 658.
+Rows X16 to X26 were added by decision 7256291883 on issue 646. Every other row is in the
+plan for issue 646.
 The tests run scripts/codex-mention-guard.py as a subprocess, as a hook client does.
 """
 import json
@@ -495,6 +497,66 @@ class GuardTest(unittest.TestCase):
         command = "gh issue comment 5 --body-file big.txt"
         result = self.bash(command, files={"big.txt": "a" * (1048576 + 1)})
         self.assert_block(result, "codex-mention-unreadable")
+
+    # ---- Rows for the mention count (issue 658)
+
+    def test_X27(self):
+        command = "echo '%s' && gh pr comment 7 --body '@co''dex review'" % MENTION
+        self.assert_block(self.bash(command), "codex-mention-form")
+
+    def test_X28(self):
+        body = '{"%s": 1, "body": "\\u0040codex review"}' % MENTION
+        command = "gh api repos/o/r/issues/5/comments --input in.json"
+        self.assert_block(self.bash(command, fake_pr="true", files={"in.json": body}), "codex-mention-form")
+
+    def test_X29(self):
+        body = '{"%s": 1, "body": "\\u0040codex review"}' % MENTION
+        command = "gh api repos/o/r/issues/5/comments --input - <<'EOF'\n%s\nEOF" % body
+        self.assert_block(self.bash(command, fake_pr="true"), "codex-mention-form")
+
+    def test_X30(self):
+        self.assert_block(self.bash("bash -c 'gh issue comment 5 --body @co'\"dex\"' hi'"), "codex-mention-issue")
+
+    def test_X31(self):
+        self.assert_block(self.bash("bash -c \"gh issue comment 5 --body @co\"dex"), "codex-mention-issue")
+
+    def test_X32(self):
+        self.assert_block(self.bash("bash -c 'gh pr comment 7 --body @co'\"dex\"' please'"), "codex-mention-form")
+
+    def test_X33(self):
+        command = "echo '%s' && bash -c 'gh pr comment 7 --body \"@co'\"dex\"' review\"'" % MENTION
+        self.assert_block(self.bash(command), "codex-mention-form")
+
+    def test_X34(self):
+        command = "bash -c 'bash -c \"gh issue comment 5 --body @co'\"dex\"'\"'"
+        self.assert_block(self.bash(command), "codex-mention-issue")
+
+    def test_X35(self):
+        command = "bash -c 'gh issue comment 5 --body-file - <<EOF\nhi @co'\"dex\"'\nEOF'"
+        self.assert_block(self.bash(command), "codex-mention-issue")
+
+    def test_X36(self):
+        body = '{"body": "\\u0040codex hi", "body": "%s"}' % REVIEW
+        command = "gh api repos/o/r/issues/5/comments --input in.json"
+        self.assert_block(self.bash(command, fake_pr="true", files={"in.json": body}), "codex-mention-form")
+
+    def test_X37(self):
+        body = '{"\\u0040codex": 1, "body": "hi"}'
+        command = "gh api repos/o/r/issues/5/comments --input in.json"
+        self.assert_block(self.bash(command, fake_pr="true", files={"in.json": body}), "codex-mention-form")
+
+    def test_X38(self):
+        command = "bash -c 'gh pr comment 7 --body \"@co'\"dex\"' review\"'"
+        self.assert_allow(self.bash(command), 0)
+
+    def test_X39(self):
+        body = '{"body": "\\u0040codex review"}'
+        command = "gh api repos/o/r/issues/5/comments --input in.json"
+        self.assert_allow(self.bash(command, fake_pr="true", files={"in.json": body}), 1)
+
+    def test_X40(self):
+        command = "bash -c 'echo @co'\"dex\" && gh pr comment 7 --body '%s'" % REVIEW
+        self.assert_allow(self.bash(command), 0)
 
 
 if __name__ == "__main__":
