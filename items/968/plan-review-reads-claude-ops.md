@@ -224,7 +224,8 @@ section scripts/review-reading.py symbol DocCollector
 section scripts/review-reading.py symbol build_governance_read_set
 section scripts/review-reading.py lines 700-760
 section scripts/tests/test_review_reading.py lines 1-150
-section scripts/tests/test_review_reading.py symbol test_governance_read_set_grep
+section scripts/tests/test_review_reading.py lines 339-388
+section scripts/tests/test_review_reading.py lines 505-526
 section scripts/startup-bytes.py lines 40-50
 section scripts/startup-bytes.py symbol extraction_text
 section docs/engineering/startup-budgets.md lines 1-8
@@ -237,4 +238,10 @@ section .github/workflows/dotnet-verification.yml lines 147-186
 section .github/workflows/dotnet-verification.yml lines 310-347
 section .github/workflows/dotnet-verification.yml lines 423-441
 section docs/agents/factory-control.md heading Plan approval
+section docs/agents/factory-merge-autonomy.md lines 25-32
+section scripts/tests/test_startup_bytes.py lines 15-25
+section scripts/build-file-gate.py lines 1-12
+section scripts/docs-skip-gate.py lines 1-30
+section scripts/codex-review-gate.py lines 1-30
+section scripts/doc-section.py lines 1-40
 ```
