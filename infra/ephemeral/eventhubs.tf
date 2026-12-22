@@ -11,10 +11,13 @@ locals {
     maximum_throughput_units      = null
     local_authentication_enabled  = false
     public_network_access_enabled = false
-    event_hubs = {
+    event_hubs = merge({
       document-events     = { namespace_name = local.names.eventhub_namespace, resource_group_name = azurerm_resource_group.ephemeral.name, partition_count = 32, message_retention = 7, status = "Active", role_assignments = {} }
       document-events-dlq = { namespace_name = local.names.eventhub_namespace, resource_group_name = azurerm_resource_group.ephemeral.name, partition_count = 4, message_retention = 7, status = "Active", role_assignments = {} }
-    }
+      }, var.k03_producer_topic_enabled ? {
+      # ADR-024: K03's producer dispatches send only here, so none of their messages reach document-events.
+      k03-producer = { namespace_name = local.names.eventhub_namespace, resource_group_name = azurerm_resource_group.ephemeral.name, partition_count = 32, message_retention = 1, status = "Active", role_assignments = {} }
+    } : {})
     private_endpoints_manage_dns_zone_group = true
     private_endpoints = {
       eventhubs = {
