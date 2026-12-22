@@ -317,6 +317,10 @@ def parse_diff(diff_text):
     return sorted(touched), hunks
 
 
+# Rule documents a governance diff reads in full, in print order.
+GOVERNANCE_FULL_READS = ("CLAUDE.md", "docs/agents/claude-operations.md")
+
+
 def match_rubric(touched):
     """Return ordered list of (row_id, detail_note) matching E4."""
     rows = [("anything", "AGENTS.md, docs/agents/session-rules.md, and docs/agents/pull-requests.md are in cold-review startup reads")]
@@ -326,7 +330,7 @@ def match_rubric(touched):
         for p in touched
     )
     if has_governance:
-        rows.append(("governance", "prints CLAUDE.md from --main-rev and runs E5 governance read set"))
+        rows.append(("governance", "prints CLAUDE.md and docs/agents/claude-operations.md from --main-rev and runs E5 governance read set"))
     if any(p.startswith("items/") for p in touched):
         rows.append(("items", "prints factory planning/control/implementation sections and plan-pr Plan rules"))
     if any(p.startswith("docs/engineering/") for p in touched):
@@ -724,7 +728,8 @@ def render(args):
         docs = DocCollector(root, main_sha, reviewed_sha, args.staged, warnings, helpers)
 
         if "governance" in row_ids:
-            docs.add_full_file("CLAUDE.md")
+            for path in GOVERNANCE_FULL_READS:
+                docs.add_full_file(path)
         if "items" in row_ids:
             for heading in ("Outcome responsibility", "Authority reads", "Decision log", "Item lifecycle"):
                 docs.add_section("docs/agents/factory.md", heading)
