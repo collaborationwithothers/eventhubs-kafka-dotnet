@@ -1,4 +1,4 @@
-Revision: 1
+Revision: 2
 
 # skipped-wording: say what was measured about the skipped messages in C04 and K03
 
@@ -97,7 +97,7 @@ Inferred, not measured: a member assigned a partition with no committed offset s
 becomes three paragraphs, separated by empty lines. The first:
 
 ```text c04-cause-1
-Inferred, not measured: a member assigned a partition with no committed offset starts where `auto.offset.reset` says (librdkafka v2.16.0 `INTRODUCTION.md` lines 1648 to 1651), here `latest` (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 185), "the next message to be produced" (`INTRODUCTION.md` line 1655). So every message on the partition that no member had processed before that start is skipped: messages already waiting when the previous owner ended or lost the partition, and messages written after that. The evidence for waiting messages is from K03; this run has no count of them. In K03 C1 repeats 1 to 3, 14, 11 and 13 of the skipped messages were due before the killed member's last recorded row (inferred from the load schedule, if each message was sent when due: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)).
+Inferred, not measured: a member assigned a partition with no committed offset starts where `auto.offset.reset` says (librdkafka v2.16.0 `INTRODUCTION.md` lines 1648 to 1651), here `latest` (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 185), "the next message to be produced" (`INTRODUCTION.md` line 1655). So every message before that start position that no member had processed is skipped: messages already waiting when the previous owner ended or lost the partition, and messages written between then and the next member's start. The evidence for waiting messages is from K03; this run has no count of them. In K03 C1 repeats 1 to 3, 14, 11 and 13 of the skipped messages were due before the killed member's last recorded row (inferred from the load schedule, if each message was sent when due: [analysis](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/977#issuecomment-7968124545)).
 ```
 
 The second, in variant A:
@@ -156,7 +156,7 @@ R2. WHEN Hari has chosen option A, THEN the session runs `handover-replies-test.
 
 R3. WHEN `handover-replies.py` prints `RESULT FAIL`, THEN the session posts the output, publishes neither variant, and hands off to Hari. It changes neither the script nor the expected 1941.
 
-R4. WHEN Hari has chosen option B, THEN the session opens no consumer log and uses variant B.
+R4. WHEN Hari has chosen option B, THEN the session does not run `handover-replies.py` with `--pods`, reads no line of a consumer log, and uses variant B. The generators still load the consumer log members of the pods ZIPs and check only their size.
 
 R5. WHEN the variant is known, THEN each report equals the base report with the blocks of section 4 applied, byte for byte, and comes from its generator: `make_results.py --inputs DIR` writes it and `--check` passes. The two JSON files and README.md stay byte-identical.
 
@@ -222,12 +222,13 @@ Size, estimate of 2026-12-22 from section 4: 1 pull request, 6 files, about 60 c
 ## 11. Plan-check questions
 
 - (a) None. The inputs are fixed: 78 objects, 30 consumer logs, 2 reports.
-- (b) Stricter in one place: the issue asks that another session reproduce the 1941 replies. This plan also requires that each reply lie between the takeover and the next processed message (section 2). Broader in two small places: one "Sources" item per report, and one section per receipt, because the K03 generator's docstring says that typed values are recorded there. The K03 counts 14, 11 and 13 appear in the C04 text, named as K03's; the issue bars a count for C04 only.
+- (b) Stricter in two places. When the second reading fails, the issue would allow text that says only one session read the logs; R3 publishes nothing and returns to Hari, because a failed reading puts the published claim itself in doubt. And the issue asks that another session reproduce the 1941 replies. This plan also requires that each reply lie between the takeover and the next processed message (section 2). Broader in two small places: one "Sources" item per report, and one section per receipt, because the K03 generator's docstring says that typed values are recorded there. The K03 counts 14, 11 and 13 appear in the C04 text, named as K03's; the issue bars a count for C04 only.
 - (c) The real log line format. `handover-replies.py` expects the format that the issue 977 script's pattern matched on these logs, and the message text of librdkafka v2.16.0 `src/rdkafka_assignment.c` lines 224 to 229. This session did not see a real line. A different format gives `no reply` and `RESULT FAIL`, never a pass (T4 takes the same path).
 - (d) Routes:
   - `.NET verification` and `Lifecycle verification` (`.github/workflows/dotnet-verification.yml` lines 235 and 349): `scripts/docs-skip-gate.py` `is_allowlisted_doc` returns false for `results/` and `.py` paths, so the full run applies. No file it builds or tests changes.
   - `Codex review gate` (same workflow, line 424): judges Codex's review of the head, not the changed paths.
   - Both generators, which must accept the new text: C04 G7 to G9 compare the report with the generator's own constants (`check_g8`, `check_g9`, `pipeline`); K03 `main` compares bytes. The generators, reports, scenario files and README rows are unchanged since publication (`git diff` from `a49cf2ea` and `93bb3d66` to the base is empty for them), and both receipts record `PASS check`. A1 confirms it before any edit.
+  - `scripts/check-docs.mjs` (A5): warnings alone exit successfully (docs/engineering/documentation-checks.md "Boundaries").
   - The merge: `/results/` needs Hari's approval (docs/agents/factory-implementation.md "Ruleset"), and the label keeps agents from merging (docs/agents/merge-procedure.md "Merge rule").
 - (e) None. The plan adds no check to `main`; G9 keeps its form, with new constants.
 - (f) None. No rule text moves.
@@ -271,6 +272,13 @@ section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs 
 section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 185-185
 section docs/operations/verifier-contract.md line 128
 section AGENTS.md heading Verdict integrity
+section README.md line 33
+section README.md line 81
+section docs/blueprint.md line 769
+section results/C04/2026-12-06.json lines 1-5
+section results/K03/2026-12-22.json lines 1-5
+section scripts/check-docs.mjs lines 1-20
+section docs/engineering/documentation-checks.md heading Boundaries
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
 section .github/workflows/dotnet-verification.yml lines 235-235
 section .github/workflows/dotnet-verification.yml lines 349-349
@@ -283,8 +291,8 @@ section docs/agents/pull-requests.md heading Rules
 ## Open questions for Hari
 
 1. May the implementing session read the C04 consumer logs, so that the report can call the replies measured by a second session? Your user settings deny `*.log` reads, and only you can lift that.
-   - **Option A (recommended): yes.** Allowed for this plan only: the consumer logs in artifacts 15977935203 and 15980493608, through `handover-replies.py`; and the two job logs per run that the generators read (`probe.log` and `full-C3.log` of runs 47620005983 and 51026268123). Variant A is published if the reading passes. If it fails, nothing is published and it comes back to you. The logs expire on 2027-03-06, so this check cannot be made later.
-   - **Option B: only the job logs.** The generators cannot run without them. Variant B is published. It says that only one session read the logs, and that its script did not check that the reply came after the takeover.
+   - **Option A (recommended): yes.** Allowed for this plan only: the consumer logs in artifacts 15977935203 and 15980493608, through `handover-replies.py`; and the two job logs per run that the generators read (`probe.log` and `full-C3.log` of runs 47620005983 and 51026268123), and the consumer log members of the C04 and K03 pods ZIPs, which the generators load only to check their size. Variant A is published if the reading passes. If it fails, nothing is published and it comes back to you. The logs expire on 2027-03-06, so this check cannot be made later.
+   - **Option B: only what the generators need.** That is the same job logs, and the consumer log members of the C04 and K03 pods ZIPs, which the generators load only to check their size. No line of a consumer log is read. Variant B is published. It says that only one session read the logs, and that its script did not check that the reply came after the takeover.
 
 An approval that names the option answers this question; no plan revision is needed.
 
