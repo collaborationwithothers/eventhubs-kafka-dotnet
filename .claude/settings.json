@@ -92,6 +92,17 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$CLAUDE_PROJECT_DIR\"/scripts/agent-model-guard.py",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
       }
     ]
   }
