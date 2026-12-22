@@ -2,12 +2,12 @@
 
 Each test builds a temporary repository, writes a frozen unified diff outside
 the repository (or inside the temp directory), and runs the script as a
-subprocess with `python3 -I` alongside the real doc-section.py, pin-search.py,
-and plan-reading.py scripts. Test map: items/948/plan-cold-review-batched-reading.md
-on branch antigravity/948-plan, with Check 2 findings 5 and 6 adopted in
-Approval 7885401560.
+subprocess with `python3 -I` alongside the real doc-section.py and
+pin-search.py scripts. Test map: items/948/plan-review-reading-bound-pins.md
+(Revision 7) on branch antigravity/948-plan, approved in Approval 7960635114.
 """
 
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -25,7 +25,6 @@ EXPECTED_HEADERS = [
     "== rubric documents ==",
     "== governance grep ==",
     "== pins ==",
-    "== linked plan ==",
     "== warnings ==",
     "== summary ==",
 ]
@@ -145,9 +144,6 @@ class ReviewReadingTests(unittest.TestCase):
         order = []
         current = None
         for line in lines:
-            if current == "== linked plan ==" and line != "== warnings ==":
-                found[current].append(line)
-                continue
             if line in EXPECTED_HEADERS or line.startswith("== review-reading: "):
                 current = line
                 order.append(current)
@@ -172,6 +168,8 @@ class ReviewReadingTests(unittest.TestCase):
             ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--staged"],
             ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--plan", "items/1/p.md"],
             ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--plan-rev", self.base],
+            ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--max-bytes", "999"],
+            ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--max-bytes", "1000001"],
             ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--max-lines", "0"],
             ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--max-lines", "10001"],
             ["--diff", str(diff), "--comparison", self.base, "--reviewed", self.base, "--main-rev", "no-such-ref"],
@@ -524,42 +522,11 @@ class ReviewReadingTests(unittest.TestCase):
         res = self.run_script("--diff", str(diff), "--comparison", self.base, "--reviewed", reviewed)
         self.assertEqual(res.returncode, 0, res.stderr)
         _, found = self.sections(res.stdout.decode("utf-8"))
-        pins_text = "\n".join(found["== pins =="])
+        pins_lines = found["== pins =="]
         warnings_text = "\n".join(found["== warnings =="])
-        self.assertIn("refs/pin.txt:1", pins_text)
-        self.assertIn("src/BrandNew.cs\tsummary\tabsent\t", pins_text)
+        self.assertIn("src/App.cs\tpresent\thash 0\tpath 1\tbasename 0\t1 files\t1 hits", pins_lines)
+        self.assertIn("src/BrandNew.cs\tabsent\thash 0\tpath 0\tbasename 0\t0 files\t0 hits", pins_lines)
         self.assertIn("src/BrandNew.cs: absent at", warnings_text)
-
-    def test_linked_plan_pass_and_fail(self):
-        plan_rev = self.commit({
-            "items/948/plan.md": (
-                "# Plan\n"
-                "\n"
-                "```reading-list\n"
-                f"base {self.base}\n"
-                "section docs/engineering/dotnet.md lines 1-2\n"
-                "```\n"
-            ),
-        })
-        diff = self.write_diff("plan_diff.patch", "diff --git a/src/App.cs b/src/App.cs\n")
-
-        ok_res = self.run_script(
-            "--diff", str(diff), "--comparison", self.base, "--reviewed", self.base,
-            "--plan", "items/948/plan.md", "--plan-rev", plan_rev,
-        )
-        self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
-        _, ok_found = self.sections(ok_res.stdout.decode("utf-8"))
-        linked_text = "\n".join(ok_found["== linked plan =="])
-        self.assertIn("== plan-reading: items/948/plan.md", linked_text)
-
-        fail_res = self.run_script(
-            "--diff", str(diff), "--comparison", self.base, "--reviewed", self.base,
-            "--plan", "items/948/missing.md", "--plan-rev", plan_rev,
-        )
-        self.assertEqual(fail_res.returncode, 0, fail_res.stderr)
-        _, fail_found = self.sections(fail_res.stdout.decode("utf-8"))
-        self.assertEqual(fail_found["== linked plan =="], [])
-        self.assertTrue(any("items/948/missing.md" in line for line in fail_found["== warnings =="]))
 
     def test_output_order_and_summary_counts(self):
         plan_rev = self.commit({
@@ -579,7 +546,6 @@ class ReviewReadingTests(unittest.TestCase):
         diff = self.write_diff("full.patch", diff_text)
         res = self.run_script(
             "--diff", str(diff), "--comparison", self.base, "--reviewed", plan_rev,
-            "--plan", "items/948/plan.md", "--plan-rev", plan_rev,
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         order, found = self.sections(res.stdout.decode("utf-8"))
@@ -607,14 +573,6 @@ class ReviewReadingTests(unittest.TestCase):
             "scripts/doc-section.py": poison,
             "scripts/pin-search.py": poison,
             "scripts/plan-reading.py": poison,
-            "items/948/plan.md": (
-                "# Plan\n"
-                "\n"
-                "```reading-list\n"
-                f"base {self.base}\n"
-                "section docs/engineering/dotnet.md lines 1-2\n"
-                "```\n"
-            ),
             "src/App.cs": "class App { int Poisoned; }\n",
         })
         # Also leave poisoned content in the working tree.
@@ -628,8 +586,6 @@ class ReviewReadingTests(unittest.TestCase):
             "--comparison", self.base,
             "--reviewed", poisoned,
             "--main-rev", self.base,
-            "--plan", "items/948/plan.md",
-            "--plan-rev", poisoned,
         ]
 
         # Normal invocation from the repository checkout.
@@ -638,8 +594,7 @@ class ReviewReadingTests(unittest.TestCase):
         self.assertFalse(marker.exists(), "poisoned working-tree helper executed")
         out = res.stdout.decode("utf-8")
         _, found = self.sections(out)
-        self.assertIn("refs/pin.txt:1", "\n".join(found["== pins =="]))
-        self.assertIn("== plan-reading: items/948/plan.md", "\n".join(found["== linked plan =="]))
+        self.assertIn("src/App.cs\tpresent\thash 0\tpath 1\tbasename 0\t1 files\t1 hits", found["== pins =="])
 
         # Piped stdin invocation (no __file__ directory).
         piped = subprocess.run(
@@ -652,8 +607,7 @@ class ReviewReadingTests(unittest.TestCase):
         self.assertEqual(piped.returncode, 0, piped.stderr)
         self.assertFalse(marker.exists(), "poisoned helper executed during stdin invocation")
         _, piped_found = self.sections(piped.stdout.decode("utf-8"))
-        self.assertIn("refs/pin.txt:1", "\n".join(piped_found["== pins =="]))
-        self.assertIn("== plan-reading: items/948/plan.md", "\n".join(piped_found["== linked plan =="]))
+        self.assertIn("src/App.cs\tpresent\thash 0\tpath 1\tbasename 0\t1 files\t1 hits", piped_found["== pins =="])
 
     def test_session_rules_section_grep_key(self):
         base_with_session = self.commit({
@@ -716,6 +670,253 @@ class ReviewReadingTests(unittest.TestCase):
         self.assertEqual(res_other.returncode, 0, res_other.stderr)
         _, found_other = self.sections(res_other.stdout.decode("utf-8"))
         self.assertNotIn('"Before opening a pull request"', "\n".join(found_other["== governance grep =="]))
+
+    def test_pin_counts_by_kind_with_truncation(self):
+        target_content = "class Target {}\n"
+        target_bytes = target_content.encode("utf-8")
+        sha256_hex = hashlib.sha256(target_bytes).hexdigest()
+        target_rev = self.commit({"src/Target.cs": target_content})
+        blob_id = self.git("hash-object", "src/Target.cs").stdout.strip()
+        # Three distinct ref files hold 1 sha256, 1 git-blob, 3 path, and 4 standalone basename hits.
+        main_rev = self.commit({
+            "refs/r1.txt": f"{sha256_hex}\nsrc/Target.cs\nTarget.cs\n",
+            "refs/r2.txt": f"{blob_id}\nsrc/Target.cs\nTarget.cs\n",
+            "refs/r3.txt": "src/Target.cs\nTarget.cs\nTarget.cs\n",
+        })
+        self.git("update-ref", "refs/remotes/origin/main", main_rev)
+        reviewed = self.commit({"src/Target.cs": "class Target { int X; }\n"})
+        diff_text = self.git("diff", f"{main_rev}..{reviewed}").stdout
+        diff = self.write_diff("t1.patch", diff_text)
+        res = self.run_script(
+            "--diff", str(diff),
+            "--comparison", main_rev,
+            "--reviewed", reviewed,
+            "--main-rev", main_rev,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        self.assertIn(
+            "src/Target.cs\tpresent\thash 2\tpath 3\tbasename 4\t3 files\t9 hits",
+            found["== pins =="],
+        )
+        self.assertNotEqual(target_rev, main_rev)
+
+    def test_rubric_docs_max_bytes_heading_fallback(self):
+        padding = "x" * 160
+        fenced_doc = "\n".join([
+            "# Title One",
+            "```sh",
+            "# fenced backtick comment",
+            "```",
+            "## Section Two",
+            "~~~python",
+            "## fenced tilde comment",
+            "~~~",
+            "### Subsection Three",
+            *[f"body line {i} {padding}" for i in range(12)],
+            "",
+        ])
+        no_heading_doc = "\n".join(f"plain line {i} {padding}" for i in range(12)) + "\n"
+        many_headings_doc = "\n".join([
+            *[f"## Heading {i}" for i in range(1, 56)],
+            *[f"extra {i} {padding}" for i in range(10)],
+            "",
+        ])
+        base = self.commit({
+            "docs/engineering/fenced.md": fenced_doc,
+            "docs/engineering/no-headings.md": no_heading_doc,
+            "docs/engineering/many-headings.md": many_headings_doc,
+        })
+        reviewed = self.commit({
+            "docs/engineering/fenced.md": fenced_doc + "end\n",
+            "docs/engineering/no-headings.md": no_heading_doc + "end\n",
+            "docs/engineering/many-headings.md": many_headings_doc + "end\n",
+        })
+        diff_text = self.git("diff", f"{base}..{reviewed}").stdout
+        diff = self.write_diff("t2.patch", diff_text)
+        res = self.run_script(
+            "--diff", str(diff),
+            "--comparison", base,
+            "--reviewed", reviewed,
+            "--main-rev", base,
+            "--max-bytes", "1500",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        docs_lines = found["== rubric documents =="]
+        docs_text = "\n".join(docs_lines)
+        # (a) Fenced doc emits real headings, skips fenced #, and includes exact omitted notice.
+        self.assertIn(f"--- docs/engineering/fenced.md ({base}) ---", docs_lines)
+        self.assertIn("  # Title One", docs_lines)
+        self.assertIn("  ## Section Two", docs_lines)
+        self.assertIn("  ### Subsection Three", docs_lines)
+        self.assertNotIn("fenced backtick comment", docs_text)
+        self.assertNotIn("fenced tilde comment", docs_text)
+        fenced_full = f"--- docs/engineering/fenced.md ({base}) ---\n{fenced_doc.rstrip()}"
+        fenced_bytes = len(fenced_full.encode("utf-8")) + 1
+        self.assertIn(
+            f"  [omitted: {fenced_bytes} bytes exceeds remaining --max-bytes budget (1500 bytes left); read directly if needed]",
+            docs_lines,
+        )
+        # (b) No-heading doc emits "  (no headings)".
+        self.assertIn(f"--- docs/engineering/no-headings.md ({base}) ---", docs_lines)
+        self.assertIn("  (no headings)", docs_lines)
+        # (c) 55-heading doc emits 50 headings plus "  ... truncated 5 headings".
+        self.assertIn(f"--- docs/engineering/many-headings.md ({base}) ---", docs_lines)
+        self.assertIn("  ## Heading 1", docs_lines)
+        self.assertIn("  ## Heading 50", docs_lines)
+        self.assertNotIn("  ## Heading 51", docs_lines)
+        self.assertIn("  ... truncated 5 headings", docs_lines)
+
+    def test_governance_grep_max_bytes_and_line_clipping(self):
+        key = "Clip Probe"
+        quoted_key = f'"{key}"'
+        # Compute exact prefix length "<40-char sha>:<path>:<lineno>:" for git grep -n.
+        probe_path = ".agents/skills/demo-skill/refs.md"
+        # Full line emitted by git grep -n for line 1 must be 160 chars, line 2 must be 161 chars.
+        prefix_len_1 = 40 + 1 + len(probe_path) + 1 + 1 + 1  # sha:path:1:
+        prefix_len_2 = 40 + 1 + len(probe_path) + 1 + 1 + 1  # sha:path:2:
+        line_1_text = quoted_key + " " + "a" * (160 - prefix_len_1 - len(quoted_key) - 1)
+        line_2_text = quoted_key + " " + "b" * (161 - prefix_len_2 - len(quoted_key) - 1)
+        extra_lines = [f"{quoted_key} hit {i:02d} " + "z" * 40 for i in range(3, 15)]
+        refs_body = "\n".join([line_1_text, line_2_text, *extra_lines]) + "\n"
+        # Keep CLAUDE.md and claude-operations.md small enough to fit cleanly above --max-bytes=1000
+        # so remaining bytes cover the 2-line grep header and first 2 lines only.
+        small_base = self.commit({
+            "CLAUDE.md": "# C\n" + "c" * 300 + "\n",
+            "docs/agents/claude-operations.md": "# O\n" + "o" * 300 + "\n",
+            "docs/agents/probe.md": f"# Probe\n## {key}\nold\n",
+            probe_path: refs_body,
+        })
+        reviewed = self.commit({
+            "docs/agents/probe.md": "# Probe\n## Clip Probe\nnew\n",
+        })
+        expected_160 = f"{small_base}:{probe_path}:1:{line_1_text}"
+        expected_161_full = f"{small_base}:{probe_path}:2:{line_2_text}"
+        self.assertEqual(len(expected_160), 160)
+        self.assertEqual(len(expected_161_full), 161)
+        expected_161_clipped = expected_161_full[:157] + "..."
+
+        # Compute exact budget from rendered rubric docs, the 2-line grep header, and 2 match lines.
+        diff_text = self.git("diff", f"{small_base}..{reviewed}").stdout
+        diff = self.write_diff("t3.patch", diff_text)
+        # Measure rubric doc bytes with a large budget first (no guessing).
+        probe_res = self.run_script(
+            "--diff", str(diff),
+            "--comparison", small_base,
+            "--reviewed", reviewed,
+            "--main-rev", small_base,
+            "--max-lines", "5",
+            "--max-bytes", "50000",
+        )
+        self.assertEqual(probe_res.returncode, 0, probe_res.stderr)
+        _, probe_found = self.sections(probe_res.stdout.decode("utf-8"))
+        docs_cost = sum(len(line.encode("utf-8")) + 1 for line in probe_found["== rubric documents =="])
+        grep_header_0 = probe_found["== governance grep =="][0]
+        grep_header_1 = probe_found["== governance grep =="][1]
+        self.assertEqual(grep_header_1, "matches: 14")
+        # Allow rubric docs + 2 grep headers + line 1 (160) + line 2 (160 clipped) + 5 bytes of headroom (less than line 3).
+        budget = (
+            docs_cost
+            + len(grep_header_0.encode("utf-8")) + 1
+            + len(grep_header_1.encode("utf-8")) + 1
+            + len(expected_160.encode("utf-8")) + 1
+            + len(expected_161_clipped.encode("utf-8")) + 1
+            + 5
+        )
+        self.assertGreaterEqual(budget, 1000)
+
+        res = self.run_script(
+            "--diff", str(diff),
+            "--comparison", small_base,
+            "--reviewed", reviewed,
+            "--main-rev", small_base,
+            "--max-lines", "5",
+            "--max-bytes", str(budget),
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        grep_lines = found["== governance grep =="]
+        self.assertEqual(grep_lines[0], grep_header_0)
+        self.assertEqual(grep_lines[1], "matches: 14")
+        self.assertEqual(grep_lines[2], expected_160)
+        self.assertEqual(grep_lines[3], expected_161_clipped)
+        # 14 total hits, max-lines=5 leaves tail_trunc=9; 3 emitted-eligible hits remain (indices 2..4) -> 12.
+        self.assertEqual(grep_lines[4], "... truncated 12 lines (--max-bytes budget)")
+
+    def test_doc_section_heading_extraction_in_fallback(self):
+        filler = "d" * 200
+        doc_text = "\n".join([
+            "# Guide",
+            "## Target Section",
+            "intro line",
+            "### First Sub",
+            *[f"line {i} {filler}" for i in range(10)],
+            "### Second Sub",
+            "end line",
+            "",
+        ])
+        base = self.commit({
+            "CLAUDE.md": "# C\n" + "c" * 300 + "\n",
+            "docs/agents/claude-operations.md": "# O\n" + "o" * 300 + "\n",
+            "docs/agents/guide.md": doc_text,
+        })
+        reviewed = self.commit({
+            "docs/agents/guide.md": doc_text.replace("intro line", "intro line updated"),
+        })
+        diff_text = self.git("diff", f"{base}..{reviewed}").stdout
+        diff = self.write_diff("t4.patch", diff_text)
+        res = self.run_script(
+            "--diff", str(diff),
+            "--comparison", base,
+            "--reviewed", reviewed,
+            "--main-rev", base,
+            "--max-bytes", "1000",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        docs_lines = found["== rubric documents =="]
+        section_headers = [l for l in docs_lines if l.startswith("== docs/agents/guide.md lines ")]
+        self.assertEqual(len(section_headers), 1, docs_lines)
+        self.assertIn("  ## Target Section", docs_lines)
+        self.assertIn("  ### First Sub", docs_lines)
+        self.assertIn("  ### Second Sub", docs_lines)
+        self.assertTrue(any(l.startswith("  [omitted: ") and "exceeds remaining --max-bytes budget" in l for l in docs_lines))
+
+    def test_plan_flags_rejected(self):
+        diff = self.write_diff("t5.patch", "diff --git a/src/App.cs b/src/App.cs\n")
+        res = self.run_script(
+            "--diff", str(diff),
+            "--comparison", self.base,
+            "--reviewed", self.base,
+            "--plan", "items/948/plan.md",
+            "--plan-rev", self.base,
+        )
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertEqual(res.stdout, b"")
+        err = res.stderr.decode("utf-8")
+        self.assertTrue(err.startswith("review-reading: error: "), err)
+        self.assertEqual(len(err.splitlines()), 1, err)
+
+    def test_runtime_output_ceiling_warning(self):
+        huge_doc = "# Huge\n" + ("h" * 32000) + "\n"
+        base = self.commit({"docs/engineering/huge.md": huge_doc})
+        reviewed = self.commit({"docs/engineering/huge.md": huge_doc + "tail\n"})
+        diff_text = self.git("diff", f"{base}..{reviewed}").stdout
+        diff = self.write_diff("t6.patch", diff_text)
+        res = self.run_script(
+            "--diff", str(diff),
+            "--comparison", base,
+            "--reviewed", reviewed,
+            "--main-rev", base,
+            "--max-bytes", "40000",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        warnings_lines = found["== warnings =="]
+        self.assertTrue(any("exceeds 30000-byte target ceiling" in line for line in warnings_lines), warnings_lines)
+        summary = self.parse_summary(found["== summary =="])
+        self.assertEqual(summary["warnings"], len(warnings_lines))
 
 
 if __name__ == "__main__":

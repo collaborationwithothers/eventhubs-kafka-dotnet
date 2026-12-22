@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Print a cold review's starting rule set, governance greps, pins, and plan output.
+"""Print a cold review's starting rule set, bounded governance greps, and pin counts.
 
 A reviewing subagent re-sends its whole context on every tool call, so fetching
-rubric rows, origin/main rule documents, governance read-set greps, file pins,
-and linked plan context one call at a time multiplies token use (#948). This
-read-only helper prints those starting inputs in one call using only the Python
-standard library. Contract: E1 to E7 of
-items/948/plan-cold-review-batched-reading.md on branch antigravity/948-plan,
-with Check 2 findings 5 and 6 adopted in Approval 7885401560.
+rubric rows, origin/main rule documents, governance read-set greps, and file
+pins one call at a time multiplies token use (#948). This read-only helper
+prints those starting inputs in one call using only the Python standard library,
+bounds rubric documents and governance greps with a combined byte budget, emits
+one pin-count row per touched file by kind, and warns when output exceeds
+30000 bytes. Linked plan output is not emitted. Contract: E1 to E4 of
+items/948/plan-review-reading-bound-pins.md (Revision 7) on branch
+antigravity/948-plan, approved in Approval 7960635114.
 """
 
 import argparse
@@ -24,9 +26,18 @@ import tempfile
 PREFIX = "review-reading: error: "
 MAX_LINES_LIMIT = 10000
 DEFAULT_MAX_LINES = 200
+MIN_MAX_BYTES = 1000
+MAX_MAX_BYTES = 1000000
+DEFAULT_MAX_BYTES = 25000
+OUTPUT_CEILING_BYTES = 30000
+MAX_FALLBACK_HEADINGS = 50
+MAX_GREP_LINE_CHARS = 160
 DEFAULT_MAIN_REV = "origin/main"
 GREP_SCOPE = ("docs/agents", ".agents/skills", ".claude", ".codex")
 HEADING_RE = re.compile(r"^(#{2,3})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+FALLBACK_HEADING_RE = re.compile(r"^(#{1,3})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+DOC_SECTION_PREFIX_RE = re.compile(r"^\d+\t")
+GREP_TRUNC_RE = re.compile(r"^\.\.\. truncated (\d+) lines$")
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 FENCES = ("```", "~~~")
 SIMPLE_ESCAPES = {
@@ -44,10 +55,10 @@ SIMPLE_ESCAPES = {
 EPILOG = """\
 Exit codes:
   0  success (including warnings for absent origin/main files, absent pin targets,
-     git grep exit >=2, or a failing linked plan call)
+     git grep exit >=2, or output exceeding 30000 bytes)
   1  --diff is empty or contains no "diff --git" file header
-  2  usage error, --max-lines out of range, missing/conflicting
-     --reviewed/--staged, only one of --plan/--plan-rev, or unresolvable ref
+  2  usage error, --max-lines or --max-bytes out of range, missing/conflicting
+     --reviewed/--staged, or unresolvable ref
   3  not inside a git working tree, unreadable/non-UTF-8 --diff, or unexpected
      git command failure while resolving required repository state
 """
@@ -78,17 +89,19 @@ def parse_args(argv):
     mode.add_argument("--reviewed", metavar="REV", help="git revision of the reviewed commit")
     mode.add_argument("--staged", action="store_true", help="review the staged index instead of a commit")
     parser.add_argument("--main-rev", default=DEFAULT_MAIN_REV, metavar="REV", help=f"authoritative rules revision (default: {DEFAULT_MAIN_REV})")
-    parser.add_argument("--plan", metavar="PATH", help="repository-relative path of the linked approved plan")
-    parser.add_argument("--plan-rev", metavar="SHA", help="commit SHA that holds the linked plan")
     parser.add_argument(
         "--max-lines", type=int, default=DEFAULT_MAX_LINES, metavar="N",
-        help=f"max lines per pin kind and per git grep command, 1 to {MAX_LINES_LIMIT} (default: {DEFAULT_MAX_LINES})",
+        help=f"max lines per governance git grep command, 1 to {MAX_LINES_LIMIT} (default: {DEFAULT_MAX_LINES})",
+    )
+    parser.add_argument(
+        "--max-bytes", type=int, default=DEFAULT_MAX_BYTES, metavar="N",
+        help=f"combined byte budget across rubric documents and governance git grep, {MIN_MAX_BYTES} to {MAX_MAX_BYTES} (default: {DEFAULT_MAX_BYTES})",
     )
     args = parser.parse_args(argv)
-    if (args.plan is None) != (args.plan_rev is None):
-        raise Failure(2, "--plan and --plan-rev must be supplied together")
     if not 1 <= args.max_lines <= MAX_LINES_LIMIT:
         raise Failure(2, f"--max-lines must be 1 to {MAX_LINES_LIMIT}")
+    if not MIN_MAX_BYTES <= args.max_bytes <= MAX_MAX_BYTES:
+        raise Failure(2, f"--max-bytes must be {MIN_MAX_BYTES} to {MAX_MAX_BYTES}")
     return args
 
 
@@ -387,15 +400,6 @@ class TrustedHelpers:
         return target
 
     def run(self, script_name, args):
-        if script_name == "plan-reading.py":
-            for dep in ("doc-section.py", "pin-search.py"):
-                if self.extract(dep) is None:
-                    return subprocess.CompletedProcess(
-                        args=[script_name],
-                        returncode=3,
-                        stdout=b"",
-                        stderr=f"trusted helper scripts/{dep} absent at {self.main_sha}\n".encode("utf-8"),
-                    )
         helper_path = self.extract(script_name)
         if helper_path is None:
             return subprocess.CompletedProcess(
@@ -697,6 +701,140 @@ def build_governance_read_set(root, touched, hunks, comp_sha, reviewed_sha, stag
     return grep_blocks, grep_commands
 
 
+def summarize_pin_output(path, text, main_sha, warnings):
+    """Parse pin-search.py rows into one per-file count line split by kind (E2)."""
+    hash_count = 0
+    path_count = 0
+    basename_count = 0
+    state = None
+    files_part = None
+    hits_part = None
+    for line in text.splitlines():
+        if not line:
+            continue
+        parts = line.split("\t", 3)
+        if len(parts) < 3:
+            continue
+        kind, loc = parts[1], parts[2]
+        if kind == "summary":
+            summary_parts = line.split("\t")
+            if len(summary_parts) >= 5:
+                state = summary_parts[2]
+                files_part = summary_parts[3]
+                hits_part = summary_parts[4]
+                if state == "absent":
+                    warnings.append(f"{path}: absent at {main_sha} (pin-search reported absent)")
+            continue
+        if loc == "truncated":
+            if len(parts) < 4:
+                continue
+            try:
+                count = int(parts[3])
+            except ValueError:
+                warnings.append(f"{path}: pin-search emitted invalid truncated count for {kind}: {parts[3]!r}")
+                return None
+        else:
+            count = 1
+        if kind in ("sha256", "git-blob"):
+            hash_count += count
+        elif kind == "path":
+            path_count += count
+        elif kind == "basename":
+            basename_count += count
+    if state is None:
+        warnings.append(f"{path}: pin-search emitted no summary row")
+        return None
+    return f"{path}\t{state}\thash {hash_count}\tpath {path_count}\tbasename {basename_count}\t{files_part}\t{hits_part}"
+
+
+def heading_fallback(block, block_bytes, remaining):
+    """Build an E3.1 heading-list fallback for a rubric document block."""
+    block_lines = block.splitlines()
+    header = block_lines[0] if block_lines else ""
+    fence = None
+    headings = []
+    for raw_line in block_lines[1:]:
+        content = DOC_SECTION_PREFIX_RE.sub("", raw_line, count=1)
+        stripped = content.lstrip()
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
+            continue
+        matched_fence = next((f for f in FENCES if stripped.startswith(f)), None)
+        if matched_fence is not None:
+            fence = matched_fence
+            continue
+        match = FALLBACK_HEADING_RE.match(content)
+        if match:
+            headings.append(f"  {match.group(1)} {match.group(2).strip()}")
+    fallback_lines = [header]
+    if headings:
+        fallback_lines.extend(headings[:MAX_FALLBACK_HEADINGS])
+        if len(headings) > MAX_FALLBACK_HEADINGS:
+            fallback_lines.append(f"  ... truncated {len(headings) - MAX_FALLBACK_HEADINGS} headings")
+    else:
+        fallback_lines.append("  (no headings)")
+    fallback_lines.append(
+        f"  [omitted: {block_bytes} bytes exceeds remaining --max-bytes budget ({remaining} bytes left); read directly if needed]"
+    )
+    return "\n".join(fallback_lines)
+
+
+def bound_rubric_docs(blocks, remaining):
+    """Apply E3.1 byte budgeting to == rubric documents == blocks."""
+    emitted = []
+    for block in blocks:
+        block_bytes = len(block.encode("utf-8")) + 1
+        if block_bytes <= remaining:
+            emitted.append(block)
+            remaining -= block_bytes
+        else:
+            fallback = heading_fallback(block, block_bytes, remaining)
+            emitted.append(fallback)
+            remaining = max(0, remaining - (len(fallback.encode("utf-8")) + 1))
+    return emitted, remaining
+
+
+def bound_grep_blocks(grep_blocks, remaining):
+    """Apply E3.2 line clipping and byte budgeting to == governance grep == blocks."""
+    bounded = []
+    for block in grep_blocks:
+        block_lines = block.splitlines()
+        header_lines = block_lines[:2]
+        body_lines = block_lines[2:]
+        out_lines = list(header_lines)
+        for header_line in header_lines:
+            remaining = max(0, remaining - (len(header_line.encode("utf-8")) + 1))
+        tail_trunc = 0
+        if body_lines:
+            trunc_match = GREP_TRUNC_RE.match(body_lines[-1])
+            if trunc_match:
+                tail_trunc = int(trunc_match.group(1))
+                body_lines = body_lines[:-1]
+        clipped = [
+            line[:MAX_GREP_LINE_CHARS - 3] + "..." if len(line) > MAX_GREP_LINE_CHARS else line
+            for line in body_lines
+        ]
+        exhausted = False
+        for idx, line in enumerate(clipped):
+            line_bytes = len(line.encode("utf-8")) + 1
+            if line_bytes <= remaining:
+                out_lines.append(line)
+                remaining -= line_bytes
+            else:
+                remaining = 0
+                omitted = (len(clipped) - idx) + tail_trunc
+                out_lines.append(f"... truncated {omitted} lines (--max-bytes budget)")
+                exhausted = True
+                break
+        if not exhausted and tail_trunc > 0:
+            trailer = f"... truncated {tail_trunc} lines"
+            out_lines.append(trailer)
+            remaining = max(0, remaining - (len(trailer.encode("utf-8")) + 1))
+        bounded.append("\n".join(out_lines))
+    return bounded
+
+
 def render(args):
     top = git(["rev-parse", "--show-toplevel"])
     if top.returncode != 0:
@@ -762,57 +900,54 @@ def render(args):
 
         pin_outputs = []
         for path in touched:
-            run = helpers.run("pin-search.py", [f"--rev={main_sha}", f"--max-lines={args.max_lines}", "--", path])
+            run = helpers.run("pin-search.py", [f"--rev={main_sha}", "--max-lines=1", "--", path])
             if run.returncode == 0:
                 text = run.stdout.decode("utf-8", "replace").rstrip("\n")
-                if text:
-                    pin_outputs.append(text)
-                if "\tsummary\tabsent\t" in text:
-                    warnings.append(f"{path}: absent at {main_sha} (pin-search reported absent)")
+                row = summarize_pin_output(path, text, main_sha, warnings)
+                if row is not None:
+                    pin_outputs.append(row)
             else:
                 err = first_stderr_line(run, f"pin-search.py exited {run.returncode}")
                 warnings.append(f"{path}: pin-search exited {run.returncode}: {err}")
 
-        plan_output = None
-        if args.plan is not None:
-            run = helpers.run(
-                "plan-reading.py",
-                [f"--plan-rev={args.plan_rev}", f"--rev={main_sha}", f"--max-lines={args.max_lines}", "--", args.plan],
-            )
-            if run.returncode == 0:
-                plan_output = run.stdout.decode("utf-8", "replace").rstrip("\n")
-            else:
-                err = first_stderr_line(run, f"plan-reading.py exited {run.returncode}")
-                warnings.append(f"linked plan {args.plan} at {args.plan_rev}: {err}")
+    bounded_docs, remaining = bound_rubric_docs(docs.blocks, args.max_bytes)
+    bounded_grep = bound_grep_blocks(grep_blocks, remaining) if "governance" in row_ids else []
 
     reviewed_header = "staged" if args.staged else reviewed_sha
-    lines = [
-        f"== review-reading: diff={args.diff}; comparison={comp_sha}; reviewed={reviewed_header}; main={main_sha} ==",
-        "== touched files ==",
-        *touched,
-        "== rubric matches ==",
-        *(f"{row_id}\t{note}" for row_id, note in rubric),
-        "== rubric documents ==",
-        *docs.blocks,
-    ]
-    if "governance" in row_ids:
-        lines.append("== governance grep ==")
-        lines.extend(grep_blocks)
-    lines.append("== pins ==")
-    lines.extend(pin_outputs)
-    if args.plan is not None:
-        lines.append("== linked plan ==")
-        if plan_output is not None:
-            lines.append(plan_output)
-    lines.append("== warnings ==")
-    lines.extend(warnings)
-    summary = (
-        f"touched {len(touched)}\trubric_rows {len(rubric)}\tdocuments {len(docs.blocks)}\t"
-        f"grep_commands {grep_commands}\tpins {len(touched)}\twarnings {len(warnings)}"
-    )
-    lines.append("== summary ==")
-    lines.append(summary)
-    return ("\n".join(lines) + "\n").encode("utf-8", "replace")
+
+    def assemble_output():
+        lines = [
+            f"== review-reading: diff={args.diff}; comparison={comp_sha}; reviewed={reviewed_header}; main={main_sha} ==",
+            "== touched files ==",
+            *touched,
+            "== rubric matches ==",
+            *(f"{row_id}\t{note}" for row_id, note in rubric),
+            "== rubric documents ==",
+            *bounded_docs,
+        ]
+        if "governance" in row_ids:
+            lines.append("== governance grep ==")
+            lines.extend(bounded_grep)
+        lines.append("== pins ==")
+        lines.extend(pin_outputs)
+        lines.append("== warnings ==")
+        lines.extend(warnings)
+        summary = (
+            f"touched {len(touched)}\trubric_rows {len(rubric)}\tdocuments {len(docs.blocks)}\t"
+            f"grep_commands {grep_commands}\tpins {len(touched)}\twarnings {len(warnings)}"
+        )
+        lines.append("== summary ==")
+        lines.append(summary)
+        return ("\n".join(lines) + "\n").encode("utf-8", "replace")
+
+    output = assemble_output()
+    total_bytes = len(output)
+    if total_bytes > OUTPUT_CEILING_BYTES:
+        warnings.append(
+            f"output size {total_bytes} bytes exceeds {OUTPUT_CEILING_BYTES}-byte target ceiling"
+        )
+        output = assemble_output()
+    return output
 
 
 def main(argv):
