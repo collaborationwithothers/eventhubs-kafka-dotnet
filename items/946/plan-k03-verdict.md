@@ -1,4 +1,10 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`379a3a0a38c86d74c8738e142689585486d09fab`), applying [plan check 7952982055](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/946#issuecomment-7952982055):
+- Finding 4 (`apply in revision`): section 12, P2, gains its exhaustion action, with the check's literal text.
+- Finding 5 (`apply in revision`): section 1 gains the `Outcome read from the issue:` paragraph, with the check's literal text.
+- Non-blocking finding: the two plan files the check names are not on `main`, so the reading-list block, which reads every file at the base commit, cannot hold them; a paragraph after the block names them with their commits and the places cited.
+None of these is design-changing under docs/agents/factory-planning.md step 1: each changes no gate, contract, requirement, scope, policy value or verdict rule, and adds, removes or answers no open question, as the check states for findings 4 and 5. So check 7952982055 still counts for this revision. Its two `apply in implementation` P2s (P2-A and P2-B) apply in implementation as that check gives them. Findings 1 to 3 are Q1 to Q3, open for Hari.
 
 # k03-verdict: K03-consumer evidence pack and proposed verdict for scenario.yml run 51026268123
 
@@ -9,6 +15,8 @@ Base commit: `main` at `fd1084d1623f31835d7d8e13dc4f641b7911d38f`. Every reposit
 ## 1. Goal and authority
 
 Goal. After the pull request merges, `results/K03/2026-12-22.json` and `results/K03/2026-12-22.md` hold the K03-consumer evidence pack under docs/agents/factory-scenarios.md "Evidence pack", the README.md K03 row links the report with the proposed verdict, and every value in them is recomputed from pinned run artifacts by a committed script that `--check` reproduces byte for byte.
+
+Outcome read from the issue: the body of #946 has neither an Outcome nor an Acceptance criteria heading, so it is all context (docs/agents/factory.md "Item lifecycle" step 3). This plan reads from it, with #911 decision 7680682399 point 1 as adopted by #946 decision 7882658832 and #946 decision 7952368404 point 2, this outcome: one verdict-labelled pull request that publishes the K03-consumer evidence pack and proposed verdict for scenario.yml run 51026268123, with the verdict, the published wording and the merge left to Hari.
 
 What exists. Run [51026268123](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/51026268123) of `.github/workflows/scenario.yml`, input `scenario` `K03`, on `main` at `98de1552251e51ebf25544ce02df58135b6c0de8`, attempt 1, event `workflow_dispatch`, concluded `success` (created 2026-12-22T09:48:21Z, updated 2026-12-22T12:57:51Z; read by this session through `GET actions/runs/51026268123` on 2026-12-22). Its six artifacts, read through `GET actions/runs/51026268123/artifacts` and downloaded through `GET actions/artifacts/<id>/zip` on 2026-12-22, each with the SHA-256 of the downloaded ZIP equal to the `digest` GitHub lists (6 of 6, compared by script), all expiring 2027-03-22T09:48:22Z:
 
@@ -317,7 +325,7 @@ Read on 2026-12-22 with `curl` by this session (no Context7 or other documentati
 ## 12. Deferred work
 
 - P1, the full-suite check and `prove`. Evidence: decision 7952368404 point 1; control action 7952385529 (run 51067286155 dispatched, `in_progress` when read). On the verdict path: yes (publication). Why deferral is permitted: the run was dispatched before this plan and has not finished. Responsible: the control session of #911. Execution stage: before the implementer starts building. Workload bound: cap 1, as decision 7952368404 sets; exhaustion action: docs/operations/verifier-mutation.md "Full-suite check before publication" steps 3 and 4 (a `not_equivalent` result or an incomplete campaign goes to Hari). Completion evidence: a `## Control action` recording the run's conclusion `success`, its summary artifact ID, name and ZIP SHA-256 equal to GitHub's digest, `summary.json` `commit` `fd1084d1...`, `suite` `full`, `measurement_complete` true, `break_passed` true, `incomplete_reasons` empty, its numerator and denominator, and `prove` `equivalent` with `lost` 0. Gate it blocks: building this pull request (section 13).
-- P2, the partition rows (Q1 (A) only). Evidence: 3.4. On the verdict path: yes (the report's finding line). Why deferral is permitted: only Hari can read the archive (AGENTS.md hard safety rule 3). Responsible: Hari for the download; the control session of #911 for the hash check and the rows. Execution stage: after this plan's approval, before the implementer starts building. Workload bound: 18 objects, one download. Completion evidence: a `## Control action` with the 18 `sha256sum -c` results `OK` and the rows per repeat, each repeat's total equal to its candidate count. Gate it blocks: building this pull request.
+- P2, the partition rows (Q1 (A) only). Evidence: 3.4. On the verdict path: yes (the report's finding line). Why deferral is permitted: only Hari can read the archive (AGENTS.md hard safety rule 3). Responsible: Hari for the download; the control session of #911 for the hash check and the rows. Execution stage: after this plan's approval, before the implementer starts building. Workload bound: 18 objects, one download. Exhaustion action: when a SHA-256 differs, an object is missing, or a repeat's total differs from its candidate count, the control session posts the evidence on this issue and hands off to Hari; nothing is built. Completion evidence: a `## Control action` with the 18 `sha256sum -c` results `OK` and the rows per repeat, each repeat's total equal to its candidate count. Gate it blocks: building this pull request.
 - The K03 producer, heap and GC mode verdict pull requests (#911 decision 7680682399 point 1, entries 8 to 13). Not on this pull request's path; each follows its own run. Responsible: the control session of #911. Gate it blocks: none for this pull request.
 
 ## 13. Stop rule
@@ -370,3 +378,5 @@ section tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json li
 section scripts/decision-log.py lines 1-20
 section scripts/issue-context.py lines 1-20
 ```
+
+Read outside the block, because neither file is on `main`: `items/946/plan-k03-run.md` at `e31f98ba2479d5fb13921a86472429ca0f617771` on `claude/946-plan` (3B.1, section 11 Q5 and Q7, section 12), and `items/922/plan-k02-verdict.md` revision 2 at `1a4ce650cca5c3d643524bdd2d385288b2d4a60a` on `claude/922-plan` (the K02 precedent's structure; nothing in it binds this plan).
