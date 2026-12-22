@@ -181,12 +181,20 @@ section scripts/docs-skip-gate.py lines 17-17
 section scripts/docs-skip-gate.py lines 130-139
 section .github/workflows/dotnet-verification.yml lines 30-36
 section .github/workflows/dotnet-verification.yml lines 330-336
-section .github/workflows/docs-advisory.yml lines 1-24
+section .github/workflows/docs-advisory.yml lines 1-23
 section docs/engineering/startup-budgets.md lines 30-40
 section docs/engineering/startup-budgets.md lines 134-140
 section scripts/review-reading.py lines 319-334
 section .codex/agents/plan-checker.toml lines 1-10
 section docs/operations/factory-braintrust.md lines 110-116
+section docs/agents/factory.md heading Item lifecycle
+section docs/agents/factory-control.md heading Plan approval
+section docs/agents/merge-procedure.md heading Merge rule
+section AGENTS.md heading Skills
+section .claude/agents/factory-learner.md lines 1-6
+section scripts/check-docs.mjs lines 13-19
+section scripts/tests/test_session_usage.py lines 475-475
+section scripts/tests/test_session_usage.py lines 616-616
 ```
 
 ## Open questions for Hari
