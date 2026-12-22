@@ -101,7 +101,7 @@ Skills live in `.agents/skills/` and `.claude/skills/`. Third-party skills are p
 - Use GitHub REST (`gh api`); ignore `/setup-matt-pocock-skills`. Never apply `ready-for-agent` (Hari only).
 - Interactive skills (`grilling`, `domain-modeling`) are for interactive sessions with Hari only; unattended runs put open questions in handoffs.
 
-Five repo-owned skills are excluded from `skills-lock.json` and change only via PR to Hari: `repo-review`, `plan-pr`, `plan-check`, `implement-plan`, and `control-session`. Codex's hosted PR review does not apply `repo-review`; it follows "Code Review Rules" (not tested). Session prompts name the skill and issue number (`control-session` names only the skill and issue number). Repo-owned skills and session prompts cite rules by file and section and never paraphrase a stop, cap, or gate rule. Adding or removing a skill is a governance change for Hari.
+Six repo-owned skills are excluded from `skills-lock.json` and change only via PR to Hari: `repo-review`, `plan-pr`, `plan-check`, `implement-plan`, `control-session`, and `draft-issue`. Codex's hosted PR review does not apply `repo-review`; it follows "Code Review Rules" (not tested). Session prompts name the skill and issue number (`control-session` names only the skill and issue number). Repo-owned skills and session prompts cite rules by file and section and never paraphrase a stop, cap, or gate rule. Adding or removing a skill is a governance change for Hari.
 
 ## GitHub issues and pull requests
 
