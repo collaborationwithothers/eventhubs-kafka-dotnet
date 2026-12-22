@@ -1,4 +1,4 @@
-Revision: 1
+Revision: 2
 
 # draft-issue-skill: a repo-owned skill for drafting issues as problem, outcome and acceptance criteria
 
@@ -16,7 +16,7 @@ Authority, in creation order (docs/agents/factory.md "Item lifecycle" step 3):
 
 Approval route. This plan is reserved to Hari under docs/agents/factory-control.md "Plan approval" reserved item 2: every file in section 2 matches row H2 (`/AGENTS.md`, `/docs/engineering/`, `/.*/`) of the class table in docs/agents/factory-merge-autonomy.md "Merge autonomy". AGENTS.md "Skills" also makes adding a skill a governance change for Hari. The pull request is a Hari-only merge (AGENTS.md GOVERNANCE "Merge rule"). Open question Q1 also needs Hari.
 
-Recommendation among the options the issue lists (decided by Hari under Q1, not here). The issue's "Options seen (not decided)" gives three. The issue body itself records why the two pinned third-party skills fail its own criteria: `to-spec` applies `ready-for-agent` itself (fails acceptance criterion 3, and AGENTS.md "Skills" bars editing a pinned skill to remove that), and `github-issue-writing` has a "Proposed Solution" section (fails "names no files, lines or code changes as the work to do"). That leaves a repo-owned rule or skill. This plan is written for a skill, not a rule in a docs/ file, and recommends it for one measured reason: a rule in a file read on demand needs a pointer in AGENTS.md for agents to find it, and AGENTS.md is 14,043 bytes against the 14,085-byte limit of `scripts/docs-rules.mjs` line 7 (set by Hari's decisions cited in docs/engineering/documentation-checks.md line 17). The shortest pointer drafted, the bullet `` - Draft issues with the `draft-issue` skill. ``, is 45 bytes with its newline (counted by script, 2026-12-22), which exceeds the 28 bytes left once the 14-byte list edit of C2 is in. A skill is found through its `description`, which Claude Code (through the `.claude/skills/` symlink), Codex and Antigravity load from the skill folders this repository uses (AGENTS.md "Skills"; docs/agents/antigravity.md line 32 for Antigravity). The cost of this choice: an agent that drafts an issue without matching the skill's description is not stopped by any always-loaded rule. Adding such a rule would need Hari to raise the AGENTS.md limit; Q1 option B covers that.
+Recommendation among the options the issue lists (decided by Hari under Q1, not here). The issue's "Options seen (not decided)" gives three. The issue body itself records why the two pinned third-party skills fail its own criteria: `to-spec` applies `ready-for-agent` itself (fails acceptance criterion 3, and AGENTS.md "Skills" bars editing a pinned skill to remove that), and `github-issue-writing` has a "Proposed Solution" section (fails "names no files, lines or code changes as the work to do"). That leaves a repo-owned rule or skill. This plan is written for a skill, not a rule in a docs/ file, and recommends it for one measured reason: a rule in a file read on demand needs a pointer in AGENTS.md for agents to find it, and AGENTS.md is 14,043 bytes against the 14,085-byte limit of `scripts/docs-rules.mjs` line 7 (set by Hari's decisions cited in docs/engineering/documentation-checks.md line 17). The shortest pointer drafted, the bullet `` - Draft issues with the `draft-issue` skill. ``, is 45 bytes with its newline (counted by script, 2026-12-22), which exceeds the 28 bytes left once the 14-byte list edit of C2 is in. How each tool finds a skill (sources in section 9). Claude Code loads "a listing of skill names and descriptions into context", and "Claude uses [the description] to decide when to apply the skill" (code.claude.com/docs/en/skills, read 2026-12-22); it reads project skills from `.claude/skills/<skill-name>/SKILL.md` and supports a symlinked skill folder there. Codex scans `.agents/skills` up to the repository root, but "Starting in 0.176.0, the default list includes only names and locations"; "By default, the model can select a skill when its `name` matches your task", and a skill can be named explicitly; descriptions return only with `omit_skill_descriptions = false` under `[features]` in the user's `~/.codex/config.toml`, which this repository does not set (learn.chatgpt.com/docs/build-skills, read 2026-12-22). So under Codex defaults, discovery rests on the name `draft-issue`, which names the task. Antigravity loads `.agents/skills/` natively (docs/agents/antigravity.md line 32); whether it lists descriptions is not verified. The cost of option A: no always-loaded rule tells an agent to use the skill. Claude Code matches it by description; Codex by its name only; Antigravity unverified. An agent whose task wording does not match can draft an issue without it. Adding such a rule would need Hari to raise the AGENTS.md limit; Q1 option B covers that.
 
 Outside prerequisite, found while planning. `.NET verification` on `main` at the base commit fails since 2026-12-22T06:22Z for a cause outside this plan: NuGet restore stops on `error NU1903: Warning As Error: Package 'YamlDotNet' 18.1.0 has a known high severity vulnerability` (section 12, reads R3 and R4). This pull request is not docs-only (section 10 (d)2), so its `.NET verification` runs every .NET job and fails the same way until `main` is fixed. Evidence: run 50989567540, job 157416731875, log lines 200 to 206. Required action: a fix to the YamlDotNet version on `main`, a build-file change on a Hari-only path that is outside this plan's scope. It cannot be completed in this pull request. Responsible: the control session of #970 raises it to Hari, who decides the fix and its issue. Gate it blocks: the merge of this pull request (route (d)2), not its implementation or review.
 
@@ -96,7 +96,7 @@ Title: Plan checks miss plans that exceed their authority and rules that break w
 ## Problem
 
 - The first independent check of the #826 `claude-md-slim` plan, revision `r2` (comment 7923691723), reported `Blocking findings: none`. A second check (comment 7926688033) found two blocking defects that the first missed.
-- Defect 1: the plan moved `## Task tracking` (`CLAUDE.md:50-59`) to a file read on demand. Its rule 1 (`CLAUDE.md:54`) requires `TaskCreate` before any other tool call, and reading the on-demand file is itself an earlier tool call.
+- Defect 1: the plan moved `## Task tracking` (lines 50 to 59 of `CLAUDE.md` at commit `4d3da7bf`, the plan's base) to a file read on demand. Its rule 1 (line 54 there) requires `TaskCreate` before any other tool call except the one that loads the task tools, and reading the on-demand file is itself such an earlier tool call.
 - Defect 2: the plan restated #826 decision 7612631237 point 6 ("Claude-only rules that only some roles need") as "Claude-only operational rules". The restatement dropped the role test and moved a section that every spawning role needs.
 
 ## Outcome wanted
@@ -175,7 +175,7 @@ If `main` has moved and changed a counted file or a budget before this pull requ
 
 ## 6. Test map
 
-All literal values below were produced on 2026-12-22 by applying C1 to C3 to a scratch worktree of the base commit outside this checkout (`/tmp`), committed there as `e631fe49b735c50074b471915e42b32fdbec790b`.
+All literal values below were produced on 2026-12-22 by applying C1 to C3 to a scratch worktree of the base commit outside this checkout (`/tmp`), committed there as `9cbad847ac85c399f36034bd501a2c175b37aee2` for revision 2. T9's `npm run check:docs` result is from revision 1's scratch commit `e631fe49b735c50074b471915e42b32fdbec790b`; revision 2 changes only one example line of C1 and was not rescanned.
 
 - T1 (R1). `git show HEAD:.agents/skills/draft-issue/SKILL.md | wc -c` gives `4580`, and a byte comparison with C1 as pinned in this plan file at its commit gives no difference.
 - T2 (R2). `git ls-files -s .claude/skills/draft-issue` shows mode `120000`; `git cat-file -p HEAD:.claude/skills/draft-issue` prints `../../.agents/skills/draft-issue`.
@@ -235,6 +235,8 @@ No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour is relied on
 - docs/agents/factory.md "Item lifecycle" step 3 (child issue body, line 125); docs/agents/factory-control.md "Plan approval" (reserved item 2; "Failure review", line 41); docs/agents/factory-merge-autonomy.md "Merge autonomy" (row H2, line 29); docs/agents/antigravity.md line 32 (Antigravity loads `.agents/skills/` natively).
 - docs/agents/history.md line 90 (`escape` issues; compatible with the skill: the introducing pull request is evidence in `## Problem`).
 - `.agents/skills/writing-for-agents/SKILL.md` and `SKILL-MECHANICS.md` (description as the skill's pointer; positive phrasing), applied in C1.
+- Tool documentation, read through web-fetch subagents on 2026-12-22: https://code.claude.com/docs/en/skills.md (sections "Troubleshooting", "Control who invokes a skill", "Frontmatter reference", "Choose where skills load") and https://learn.chatgpt.com/docs/build-skills.md (sections "Skill descriptions in Codex CLI", "How ChatGPT and Codex use skills", "Where Codex loads local skills"). Neither is Kafka or Azure behaviour; they support section 1 and Q1 only.
+- `CLAUDE.md` at commit `4d3da7bf` (the #826 `r2` plan's base), lines 50 to 59 and 54, for the C1 example; at the base commit `## Task tracking` is lines 37 to 45.
 - Issue #966 body and [decision 7939666414](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/966#issuecomment-7939666414) point 1, read through the GitHub API on 2026-12-22 (section 12).
 
 ## 10. Plan-check answers
@@ -258,10 +260,10 @@ No Kafka, librdkafka, Confluent.Kafka or Azure Event Hubs behaviour is relied on
 ## 11. Open questions for Hari
 
 - Q1. Which repo-owned form does the issue-drafting guidance take? The issue lists three options and states "Hari has not decided"; the two third-party skills fail the issue's own acceptance criteria (section 1), so the choice is among these:
-  - Option A (recommended; this plan as written): the `draft-issue` skill, found by its description, plus the 14-byte list edit of C2. AGENTS.md stays under its 14,085-byte limit. Weakness: no always-loaded rule tells an agent to use the skill, so an agent whose task does not match the description can draft an issue without it.
+  - Option A (recommended; this plan as written): the `draft-issue` skill, found by its description, plus the 14-byte list edit of C2. AGENTS.md stays under its 14,085-byte limit. Weakness: no always-loaded rule tells an agent to use the skill. Claude Code picks it by its description; Codex, by default since version 0.176.0, sees only its name `draft-issue` and location; Antigravity's matching is not verified (section 1). An agent whose task wording does not match can draft an issue without it.
   - Option B: option A plus one AGENTS.md bullet under "GitHub issues and pull requests", `` - Draft issues with the `draft-issue` skill. `` (45 bytes with its newline, counted by script on 2026-12-22). AGENTS.md would be 14,102 bytes, so Hari would also raise the limit in `scripts/docs-rules.mjs` line 7 and docs/engineering/documentation-checks.md line 17 to at least 14,102, and every startup budget would rise by 59 bytes instead of 14. A plan revision would pin those values.
   - Option C: the same rule text as a section of a docs/ file instead of a skill, with an AGENTS.md pointer as in option B. It has option B's cost and loses the description-based discovery.
-  Recommendation: option A, because it meets every acceptance criterion of the issue within the limit Hari set, and option B can follow later if drafted issues show agents miss the skill. The strongest case for B: the issue's outcome says "every issue an agent drafts", and only an always-loaded rule binds every drafting agent.
+  Recommendation: option A, because it meets every acceptance criterion of the issue within the limit Hari set, and option B can follow later if drafted issues show agents miss the skill. The strongest case for B: the issue's outcome says "every issue an agent drafts", only an always-loaded rule binds every drafting agent, and under Codex defaults the skill's description, which carries its trigger words, is not shown at all.
 
 ## 12. Live facts and reads
 
@@ -269,7 +271,7 @@ Reads made on 2026-12-22 by the planning session:
 - R1. `python3 scripts/issue-context.py catchup --issue 970 --role planning` (exit 0, complete; issue body and comment 7940312478; event 40225116013).
 - R2. `python3 scripts/decision-log.py --issue 970` (exit 0, no decision or approval comments). `git ls-remote origin 'refs/heads/claude/970*'`: no branch for 970 before this plan.
 - R3. `GET /repos/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs?head_sha=c0698b9a03364a6332e59e72a86291dd4e1a763d`: run 50987387452 (`.NET verification`, `merge_group`, created 2026-12-22T06:08:39Z) `success`; run 50989567540 (`.NET verification`, `push` to `main`, created 2026-12-22T06:22:12Z) `failure`. Live fact, as of run 50989567540: `main` at the base commit fails `.NET verification`.
-- R4. `GET /repos/.../actions/runs/50989567540/jobs`: jobs `Worker image smoke` and seven `.NET tests (...)` jobs `failure`; `GET /repos/.../actions/jobs/157416731875/logs` (job `.NET tests (Parchwell.ArchitectureTests)`), lines 200 to 206: `Locked restore: failed` and `error NU1903: Warning As Error: Package 'YamlDotNet' 18.1.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-r5w3-c3gf-w53h` for `Parchwell.LoadGen`, `Parchwell.Scenarios` and their test projects. The advisory link was not opened (AGENTS.md hard safety rule 12 allows reading it as text; it was not needed).
+- R4. `GET /repos/.../actions/runs/50989567540/jobs`: jobs `Worker image smoke`, six `.NET tests (...)` jobs and the `.NET verification` job `failure`; `GET /repos/.../actions/jobs/157416731875/logs` (job `.NET tests (Parchwell.ArchitectureTests)`), lines 200 to 206: `Locked restore: failed` and `error NU1903: Warning As Error: Package 'YamlDotNet' 18.1.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-r5w3-c3gf-w53h` for `Parchwell.LoadGen`, `Parchwell.Scenarios` and their test projects. The advisory link was not opened (AGENTS.md hard safety rule 12 allows reading it as text; it was not needed).
 - R5. `GET /repos/.../issues/966` (body as quoted in C1's example basis; `created_at` 2026-12-21T21:21:36Z) and the GraphQL field `userContentEdits` of issue 966 (`totalCount` 0, `lastEditedAt` null): the body read is the original text, never edited.
 - R6. `GET /repos/.../issues/comments/7939666414` (decision on #966, author `haripraghash-bot`, created 2026-12-22T06:23:58Z).
 
@@ -280,6 +282,14 @@ None in this plan. The YamlDotNet fix of section 1 is a prerequisite outside thi
 ## 14. Stop rule
 
 The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope of this plan. In particular it stops when: OLD of C2 does not occur exactly once on `main`; AGENTS.md after C2 would exceed the limit in `scripts/docs-rules.mjs`; any cell differs from its merge-base budget by other than 14 (R5); any test of section 6 gives a value other than its literal expected value; or `.NET verification` fails for a cause other than the outside prerequisite of section 1. It does not change a package version, a build file or a workflow to clear that prerequisite; it opens the pull request, records the failing run, and hands off with the merge waiting for the fix on `main`.
+
+## Changes since revision 1
+
+Applied from [plan check 7940745534](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/970#issuecomment-7940745534):
+- Finding 2: C1's example now cites `CLAUDE.md` lines 50 to 59 and 54 at commit `4d3da7bf`, where they hold, and keeps the qualifier "except the one that loads the task tools". C1's byte count, T1, T3's `Problem` count and the size estimate are remeasured. `CLAUDE.md` added to the reading list and sources.
+- Finding 3: section 1's discovery paragraph and Q1 option A's weakness now rest on the Claude Code and Codex skill documentation (section 9), including Codex's names-only default since 0.176.0.
+- Finding 4 (`apply in revision`): R4 in section 12 replaced with the check's literal text.
+- Findings 1 (Q1) and 5 (the YamlDotNet prerequisite) stay for Hari.
 
 ## Reading list
 
@@ -308,6 +318,7 @@ section docs/agents/factory-planning.md heading Contract-grade plans and plan-ch
 section docs/agents/factory-control.md heading Plan approval
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 section docs/agents/antigravity.md line 32
+section CLAUDE.md heading Task tracking
 section docs/agents/history.md line 90
 section .agents/skills/writing-for-agents/SKILL.md lines 1-20
 section .agents/skills/writing-for-agents/SKILL-MECHANICS.md lines 1-15
