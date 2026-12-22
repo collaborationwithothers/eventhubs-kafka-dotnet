@@ -129,7 +129,7 @@ The other nine cells keep their budgets: none of them lists `docs/agents/factory
 - No other plan-check question, check-comment rule or marker (`Blocking findings:`, `Non-blocking plan findings:`, `apply in implementation`, `apply in revision`) changes.
 - The read-only rule of a plan check keeps its scope: C3 adds one read-like action (file sizes by git, summed by a script that reads no repository code), the same kind that the plan-check skill step 3 already allows for model-evaluation counts.
 - ASCII punctuation only (AGENTS.md "Writing standards").
-- Standing fixture rule (plan-pr "Plan rules" rule 2). When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it; the cold review and Codex review check each listed change. Basis: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2. No existing test reads the text C1 to C4 change: `scripts/tests/test_review_reading.py` builds its own synthetic `docs/agents/factory-planning.md` content (lines 71, 344 and 392 at the base commit), and `scripts/tests/test_startup_bytes.py` uses its own fixtures.
+- Standing fixture rule (plan-pr "Plan rules" rule 2). When an existing test's fixture is rejected by a new check, the implementer does exactly one of: (a) changes the fixture so it passes the new checks, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keeps the input and changes the expected values to exactly what the plan's checks produce. The rule never permits removing a case, loosening an assertion or changing a check. The PR implementation notes list each change with the check that forces it; the cold review and Codex review check each listed change. Basis: [#404 decision 6830544567](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/404#issuecomment-6830544567) point 2. No existing test reads the text C1 to C4 change: `scripts/tests/test_review_reading.py` builds its own synthetic `docs/agents/factory-planning.md` content (lines 71, 344 and 392 at the base commit), and `scripts/tests/test_startup_bytes.py` builds its fixtures in a temporary directory (line 106 at the base commit).
 
 ## 6. Test map
 
@@ -228,4 +228,7 @@ section docs/agents/factory-control.md heading Plan approval
 section docs/agents/factory.md heading Outcome responsibility
 section AGENTS.md heading Skills
 section scripts/tests/test_review_reading.py lines 60-80
+section scripts/tests/test_startup_bytes.py lines 100-110
+section scripts/docs-skip-gate.py lines 1-20
+section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 ```
