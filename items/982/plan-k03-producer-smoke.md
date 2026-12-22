@@ -1,4 +1,15 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`1170d35d02d2260b10a99cedad89df1854cd7ddf`), for [plan check 7961320041](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-7961320041):
+- Finding 1: 3D.1 lists the upload path.
+- Finding 2: the output root is a worker constant, not a setting. The rehearsal host gets its own root from a rehearsal variable (3B.2, 3B.8, 3C.6).
+- Finding 3: each journal writer numbers its own records, so a kill between two writers leaves no false gap and ADR-024's lock rule is kept (3B.4, 3C.4, P7).
+- Finding 4: trial n is repeat n (3C.3, S1).
+- Finding 5: the `stop` job repeats the policy cleanup, so the loss of the smoke runner leaves no policy (3C.2, 3D.1, S6, W1). What remains is named risk D8.
+- Finding 6: section 7 states the connection and load of each assumption. D7 and D8 are new.
+- Finding 8 and the non-blocking findings: the count of memory keys, the reading list, and the publisher's order, which now follows ADR-024 (3B.5).
+
+This revision changes contracts, so it gets a fresh check.
 
 # Plan: K03 producer stall smoke (k03-producer-smoke)
 
@@ -27,7 +38,7 @@ The issue's `Acceptance criteria`, each with the plan that meets it:
 > 9. The verifier change passed mutation acceptance, and a full-suite campaign reported `equivalent`, before publication.
 > 10. The published consumer half of K03 is not changed.
 
-The issue lists these as bullets; the numbers are this plan's. This plan meets 1, and 6, 7, 8 and 10 for the smoke. It prepares 2: the four trials use one rate and payload and cover both stall modes, so whichever mode the scenario takes has a smoke at the same rate, payload and mode. Criteria 3, 4, 5 and 9, and 6 to 8 for the scenario run, belong to the K03-producer scenario plan (section 11).
+The issue lists these as bullets; the numbers are this plan's. This plan meets 1, and 6, 7, 8 and 10 for the smoke; for 8, the loss of both workflow jobs is the named risk D8. It prepares 2: the four trials use one rate and payload and cover both stall modes, so whichever mode the scenario takes has a smoke at the same rate, payload and mode. Criteria 3, 4, 5 and 9, and 6 to 8 for the scenario run, belong to the K03-producer scenario plan (section 11).
 
 Authority, in creation order (`python3 scripts/issue-context.py catchup --issue 982 --role planning`, exit 0, complete; `python3 scripts/decision-log.py --issue 982 --issue 911`, exit 0, 27 comments; both 2026-12-22):
 - The issue body of #982, split entry 6 of #911. Its ten predecessor pull requests, 917, 918, 920, 921, 957, 961, 962, 965, 969 and 980, are merged (REST read, 2026-12-22).
@@ -75,7 +86,7 @@ Size estimate (2026-12-22, by comparison with the `archive_smoke_enabled` switch
 
 ### 2.2 Pull request 2: `k03p-worker`
 
-1. `src/Parchwell.LoadGen/ProducerSubject/` (new folder and namespace) and `src/Parchwell.LoadGen/Program.cs` (the three arguments of 3B.1). No new project, package or project reference.
+1. `src/Parchwell.LoadGen/ProducerSubject/` (new folder and namespace; the two entry points in `ProducerSubjectHost.cs`, other file names are the implementer's) and `src/Parchwell.LoadGen/Program.cs` (the three arguments of 3B.1). No new project, package or project reference.
 2. `charts/parchwell/templates/_producer-subject.tpl` (new), `charts/parchwell/templates/jobs.yaml` (one branch), `charts/parchwell/values.yaml` (one `bounds` block), `charts/parchwell/values.schema.json` (3B.6, 3B.7).
 3. Tests: `tests/Parchwell.LoadGen.Tests/ProducerSubject/` (new); `tests/Parchwell.LoadGen.Tests/Rehearsal/LoadGenRehearsalHost.cs`, `RehearsalEnvironment.cs`, `LoadGenRehearsalStores.cs` and `LoadGenRehearsalStoresTests.cs` (3B.8); `charts/parchwell/tests/test_producer_subject_chart.py` (new), `charts/parchwell/tests/check.sh` (one line), `charts/parchwell/tests/test_loadgen_host.py` (one case); `tests/Parchwell.ArchitectureTests/DeploymentContracts/ChartContractTests.cs` (the `scenario_id` list gains `K03-producer` after `K03`).
 4. `docs/operations/chart-contract.md` (one section) and `docs/operations/k03-producer-subject.md` (new: the journal, manifest and receipt formats of 3B).
@@ -141,7 +152,6 @@ Prefix `ProducerSubject__`. Every name is required, and an unknown name, or a na
 | `ScenarioId` | `K03-producer` only |
 | `Topic` | `k03-producer` only |
 | `BlobEndpoint`, `BlobContainer` | the account URL; `ledger` only |
-| `OutputRoot` | `/work/producer-subject` |
 | `StallMode` | `after_warmup` or `from_start` |
 | `MemoryLimitMib` | the configuration's limit; recorded beside the limit the producer reads, not enforced |
 | `PayloadBytes`, `RatePerSecond`, `WindowSeconds` | `65536`, `200`, `120` |
@@ -150,6 +160,8 @@ Prefix `ProducerSubject__`. Every name is required, and an unknown name, or a na
 | `MaxJournalBytes`, `MaxRecordBytes` | `67108864`, `262144` |
 | `ProcessLifetimeSeconds` | `600` for `producer`, `840` for `publisher` |
 
+The output root is the constant `/work/producer-subject`. It is not a setting, so no environment value can move it.
+
 #### 3B.3 Producer
 
 - Client. The baseline `LoadGenProducer` settings of `KafkaConfigurationFactory`, with no override, and workload identity authentication through `Parchwell.Kafka`.
@@ -157,12 +169,21 @@ Prefix `ProducerSubject__`. Every name is required, and an unknown name, or a na
 - `after_warmup`. The producer sends one warm-up message (`index` -1) to partition 0. WHEN it is delivered, THEN the window starts 150 s after that delivery. WHEN it is not delivered within 45 s of the process start, or its delivery fails, THEN the producer journals `warmup_failed` and exits 3.
 - `from_start`. No warm-up. The window starts as soon as the registration record is written.
 - End. It writes `window_end`, disposes its producer without flushing, writes `producer_end` and exits 0.
-- Managed out-of-memory. As ADR-024 "Journal" sets: a prepared record, the journal lock, exit code 70. The `sequence` and `written_utc` of the prepared record are formatted into its fixed-width, space-padded fields without allocating.
+- Managed out-of-memory. As ADR-024 "Journal" sets: a prepared record, the journal lock, exit code 70. Its `written_utc` is formatted into the prepared bytes in place, without allocating; every other byte is fixed at start.
 - Exit codes: 0 after `producer_end`; 3 warm-up failed; 70 managed out-of-memory; 1 anything else, the lifetime limit included.
 
 #### 3B.4 Journal
 
-`/work/producer-subject/journal.jsonl`: UTF-8, one JSON object per line, under the lock and flush rules of ADR-024 "Journal". Every record starts with `schema_version` 1, `kind`, `sequence` (from 1, step 1) and `written_utc` (UTC, `yyyy-MM-ddTHH:mm:ss.fffffffZ`), then:
+`/work/producer-subject/journal.jsonl`: UTF-8, one JSON object per line, under the lock and flush rules of ADR-024 "Journal". Every record starts with `schema_version` 1, `kind`, `writer`, `sequence` and `written_utc` (UTC, `yyyy-MM-ddTHH:mm:ss.fffffffZ`), then the keys of the table below.
+
+Each `writer` is one thread with its own `sequence`, from 1 in steps of 1:
+- `main`, the producing thread: `registration`, `prepared`, `accepted`, `synchronous_rejection`, `window_start`, `window_end`, `warmup_failed`, `producer_end`;
+- `delivery`, the thread that drains the delivery queue: `terminal`;
+- `sampler`, the thread that takes the memory samples and drains the statistics and error callbacks: `memory`, `statistics`, `client_error`;
+- `oom`, whichever thread first meets the exception: `managed_out_of_memory`, once, with `sequence` 1.
+
+A writer sets both values while it forms the record, before it takes the lock, as ADR-024 "Journal" requires. Records of different writers can therefore appear slightly out of time order. A kill can stop a writer between forming and writing a record; that loses the writer's last record and leaves no gap. Before `producer_end`, the producer disposes its client and ends the `delivery` and `sampler` writers, so nothing follows it.
+
 
 | `kind` | Further keys, in order |
 |---|---|
@@ -183,10 +204,10 @@ WHEN a record would exceed `MaxRecordBytes`, or would take the file past `MaxJou
 #### 3B.5 Publisher
 
 All blobs go to container `ledger`, create-only, under `<run_id>/<phase>/r<repeat>/producer-subject/<pod_name>/`. In order:
-1. It writes `registration.json`: identity keys, `role` `"publisher"`, `oom_kill_before` (its own cgroup's `memory.events` `oom_kill`, integer or null).
+1. It writes `registration.json`: identity keys, and `role` `"publisher"`. It then reads `oom_kill_before`, its own cgroup's `memory.events` `oom_kill` (integer or null).
 2. It looks for a process whose first `/proc/<pid>/cmdline` argument is `/app/Parchwell.LoadGen`, every 250 ms for at most 120 s, and records its PID and start time ticks. It then waits until that PID is gone, is a zombie, or has another start time.
 3. WHEN no such process appears within 120 s, THEN `producer_process` is `not_observed`; otherwise `ended`. In both cases it goes on.
-4. It reads `oom_kill` again, then the journal. WHEN the journal is missing or larger than 67108864 bytes, THEN it writes no journal blob, and the manifest gives `journal_status` `missing` or `too_large` (enforced check 4); otherwise `published`.
+4. It reads `oom_kill_after` the same way, then the journal. WHEN the journal is missing or larger than 67108864 bytes, THEN it writes no journal blob, and the manifest gives `journal_status` `missing` or `too_large` (enforced check 4); otherwise `published`.
 5. It uploads `journal.jsonl`, then `manifest.json`: identity keys, `producer_process`, `journal_status`, `journal_bytes`, `journal_sha256`, `oom_kill_before`, `oom_kill_after`.
 6. Its last action writes `completion.json`: identity keys and `manifest_sha256`. It exits 0.
 
@@ -212,7 +233,7 @@ Identity keys, in this order in all three: `schema_version` 1, `run_id`, `scenar
 
 #### 3B.8 Rehearsal host
 
-`LoadGenRehearsalHost` runs both new arguments through the production code. It replaces only: the token provider, the broker address and CA, the Blob store (the file store), the cgroup root (`PARCHWELL_REHEARSAL_CGROUP`) and the process search (`PARCHWELL_REHEARSAL_PRODUCER_PID_FILE`, a file the runner writes with the producer host's PID). WHEN either variable is missing for a role that needs it, THEN the host exits non-zero.
+`LoadGenRehearsalHost` runs both new arguments through the production code. It replaces only: the token provider, the broker address and CA, the Blob store (the file store), the output root (`PARCHWELL_REHEARSAL_OUTPUT_ROOT`), the cgroup root (`PARCHWELL_REHEARSAL_CGROUP`) and the process search (`PARCHWELL_REHEARSAL_PRODUCER_PID_FILE`, a file the runner writes with the producer host's PID). WHEN one of these variables is missing for a role that needs it, THEN the host exits non-zero.
 
 ### 3C. The smoke script
 
@@ -227,9 +248,11 @@ Identity keys, in this order in all three: `schema_version` 1, `run_id`, `scenar
 - `prepare` calls `prepare_shared("K03-producer", "C0", "C0", "k03p", purpose="k03_producer_smoke", run_kind="smoke")`.
 - `run` first runs `kubectl auth can-i <verb> networkpolicies.networking.k8s.io -n parchwell --request-timeout=30s` for `create`, `get` and `delete`, and records each answer. WHEN an answer is not `yes`, THEN no trial starts and each has the reason `network_policy_not_permitted`. Then it runs the four trials in order and saves each before the next starts.
 - `collect` writes the evidence file from the saved state, after a failed run too.
-- `cleanup` runs `kubectl delete networkpolicies -n parchwell -l app.kubernetes.io/instance=<run_id> --ignore-not-found --wait=true --timeout=60s --request-timeout=30s`, then lists the policies with that label. It exits 0 only when the list is empty.
+- `cleanup` takes the run ID from `PARCHWELL_RUN_ID`, which must match `k03p-[0-9]+-[0-9]+`, and reads no other phase file, so both jobs can run it. It runs `kubectl delete networkpolicies -n parchwell -l app.kubernetes.io/instance=<run_id> --ignore-not-found --wait=true --timeout=60s --request-timeout=30s`, then lists the policies with that label. It exits 0 only when the list is empty.
 
 #### 3C.3 Trial
+
+Trial n is repeat n, so `runtime.repeat`, the Job name (`<run_id>-c0-r<n>-producer-subject`), the blob prefix, the policy name and the pod evidence directory differ per trial.
 
 | Trial | Stall mode | Producer memory limit |
 |---|---|---|
@@ -299,7 +322,7 @@ Timeline (one trial; the values are configured bounds, not measurements):
 
 Times ending in `_ms` are from the journal's own `window_start` record, so no journal time is compared with a workflow time. `outstanding_max` is the largest number of accepted window messages without a terminal record. `delivered_in_window` counts window messages with a `NoError` terminal, and `last_delivered_prepared_ms` is the latest prepare time among them.
 
-`journal_valid` is true only when the downloaded journal's length and SHA-256 equal the manifest's, the manifest's SHA-256 equals the receipt's, the first record is a registration whose identity equals the run's own `phase.json` and job, `sequence` has no gap, and every line parses. A torn final line is dropped, and `torn_final_record` is true, only when the pod evidence shows the producer ended `OOMKilled`. `settings_match_baseline` compares four entries of `effective_settings` with constants of this module: `queue.buffering.max.kbytes` 1048576, `queue.buffering.max.messages` 100000, `message.timeout.ms` 300000 and `statistics.interval.ms` 15000. A test compares those constants with `BaselineSettingsCatalog.cs`.
+`journal_valid` is true only when the downloaded journal's length and SHA-256 equal the manifest's, the manifest's SHA-256 equals the receipt's, the first record is a registration whose identity equals the run's own `phase.json` and job, each writer's `sequence` runs from 1 without a gap, no record follows `producer_end`, and every line parses. A torn final line is dropped, and `torn_final_record` is true, only when the pod evidence shows the producer ended `OOMKilled`. `settings_match_baseline` compares four entries of `effective_settings` with constants of this module: `queue.buffering.max.kbytes` 1048576, `queue.buffering.max.messages` 100000, `message.timeout.ms` 300000 and `statistics.interval.ms` 15000. A test compares those constants with `BaselineSettingsCatalog.cs`.
 
 `ending` applies ADR-024 "Endings" in that order and is null when `journal_valid` is false. It is diagnostic: the verifier's judgement comes with the scenario plan. The file holds no payload, token, address or log text.
 
@@ -321,7 +344,7 @@ Times ending in `_ms` are from the journal's own `window_start` record, so no jo
 `SUPPORTED` gains `"K03-producer"`. Its rehearsal runs the smoke module's `run` and `collect` against the emulator with one configuration, `C0`, because no scenario exists yet. The scenario plan replaces it with the scenario's rehearsal, as plan k03-run did (`test_rehearsal.py` line 369). The entry is `counted` when `run` and `collect` exit 0 and all four endings are as listed below; otherwise it is `not_counted` with the reasons.
 
 The emulator gains, for this scenario only:
-- Two-container Jobs. `apply` starts one host per container of a `producer-subject` Job, `producer` first, writes the PID file, and gives both the same `/work` directory. The Job ends when both have ended and fails when either exit code is not 0. `pods`, `collect-job`, `delete_job` and the deadline cover both. A Job of any other mode still runs `containers[0]` only, and its output is unchanged.
+- Two-container Jobs. `apply` starts one host per container of a `producer-subject` Job, `producer` first, writes the PID file, and gives both the same existing directory as `PARCHWELL_REHEARSAL_OUTPUT_ROOT`. The Job ends when both have ended and fails when either exit code is not 0. `pods`, `collect-job`, `delete_job` and the deadline cover both. A Job of any other mode still runs `containers[0]` only, and its output is unchanged.
 - The stall. Applying the NetworkPolicy runs `docker pause` on the broker container, and deleting it runs `docker unpause`. The connection stays open and nothing is acknowledged. `get networkpolicy` returns the applied document or nothing.
 - The kill. For a producer rendered below 1024 MiB, the emulator sends SIGKILL to the producer host 20 s after the journal holds `window_start`, and reports that container as `OOMKilled` with exit code 137.
 - The cgroup files of a `producer` host: `cgroup.controllers`, `cpu.max` and `memory.max` from the rendered limits, and static `memory.current`, `memory.peak`, `memory.stat` and `memory.events`. A `publisher` host gets the same from its own limits.
@@ -340,10 +363,11 @@ What this rehearsal cannot show: a real memory limit or OOM kill; whether the pu
 `.github/workflows/k03-producer-smoke.yml` is `.github/workflows/k03-memory-smoke.yml` at the base commit with exactly these changes:
 - `name: K03 producer smoke`; the input is `confirm_producer_smoke` ("Confirm the K03 producer smoke, which applies and destroys the ephemeral environment"), and the guard tests `PARCHWELL_CONFIRM_PRODUCER_SMOKE`.
 - `PARCHWELL_SCENARIO: K03-producer` in both jobs and the rehearsal gate step; `PARCHWELL_PURPOSE: k03_producer_smoke`; `TF_VAR_k03_producer_topic_enabled: "true"` in the `smoke` job's `env`.
-- The `prepare`, `smoke_run` and `collect` steps run the `k03-producer-smoke` commands; the artifact is `k03-producer-smoke-<run id>-<attempt>`.
+- The `prepare`, `smoke_run` and `collect` steps run the `k03-producer-smoke` commands; the upload step's `name` is `k03-producer-smoke-${{ github.run_id }}-${{ github.run_attempt }}` and its `path` is `${{ env.PARCHWELL_ARTIFACT_DIRECTORY }}/k03-producer-smoke`. The display names of these steps say "producer smoke" in place of "memory smoke", and `smoke_run` is named "Run the four producer trials".
 - One new step `delete_policies`, "Delete this run's network policies", directly after `upload_smoke`, with the condition of `delete_workload`, running `cleanup-k03-producer-smoke`. `WORKLOAD_STEPS` gains it after `upload_smoke`, so a policy that remains fails the job.
+- The `stop` job gains three steps between `azure_session` and `stop`: `tools` (the `smoke` job's tools step), `credentials` (`lifecycle.sh credentials`) and `delete_policies` (`cleanup-k03-producer-smoke`, with `PARCHWELL_RUN_ID: k03p-${{ github.run_id }}-${{ github.run_attempt }}`). `credentials` and `delete_policies` run under `always()` when `azure_session` succeeded and the step before each succeeded. Its `REQUIRED_STEPS` gains the three before `stop`. The `stop` step keeps its own condition, so a failed cleanup never keeps the cluster running. Each of the three has `timeout-minutes: 10`, so together they delay the stop by at most 30 minutes.
 
-The only trigger is `workflow_dispatch`. WHEN the runner itself is lost, THEN no step can delete a policy. A policy left that way selects only a Job name of that run, so it affects no other pod, and the next run's `reset-namespace` removes it with the namespace.
+The only trigger is `workflow_dispatch`. The `stop` job runs on its own job after the `smoke` job ends in any way, so it also deletes a policy that a lost smoke runner left, while the cluster still runs. WHEN both jobs are lost, THEN a policy can remain (D8). It selects only a Job name of that run, so it affects no other pod, and the next run's `reset-namespace` removes it.
 
 #### 3D.2 Dispatches
 
@@ -366,14 +390,14 @@ Pull request 2:
 - P4. WHEN the warm-up is not delivered in time or fails THEN the producer exits 3 with `warmup_failed` and no `window_start`.
 - P5. WHEN the producer has never received topic metadata THEN accepted messages count against `queue.buffering.max.kbytes`, and `Produce` reports `Local_QueueFull` at the cap.
 - P6. WHEN an `OutOfMemoryException` reaches the producing loop or the unhandled-exception handler THEN `managed_out_of_memory` is written and the exit code is 70; WHEN the same thread already holds the lock THEN nothing is written and the exit code is 70.
-- P7. WHEN several threads write THEN no two records interleave and `sequence` has no gap.
+- P7. WHEN several threads write THEN no two records interleave and each writer's `sequence` has no gap, also when the process is killed while a writer waits for the lock.
 - P8. WHEN a cgroup file is missing or malformed THEN its value is null and nothing throws.
 - P9. WHEN the producer process ends, by exit or by signal, THEN the publisher publishes the journal, the manifest and, last, the receipt.
 - P10. WHEN the producer is never seen, or the journal is missing or too large, THEN the manifest says so as 3B.5 sets; WHEN an upload fails THEN there is no receipt and the exit code is 1.
 - P11. WHEN the chart renders `producer-subject` THEN the Job is as 3B.6; every combination 3B.7 excludes fails the schema; every existing case is unchanged.
 
 Pull request 3:
-- S1. WHEN `run` executes THEN the trials, limits and stall modes follow the table of 3C.3, and the policy is applied before the Job in `from_start` and at least 60 s after the producer was seen running in `after_warmup`.
+- S1. WHEN `run` executes THEN trial n renders with repeat n, the trials, limits and stall modes follow the table of 3C.3, and the policy is applied before the Job in `from_start` and at least 60 s after the producer was seen running in `after_warmup`.
 - S2. WHEN any step of a trial fails THEN the policy is still deleted and its deletion confirmed; WHEN it cannot be confirmed THEN the safety stop is set.
 - S3. WHEN `values` or `render` gets `producer_subject` as 3C.1 excludes THEN it raises `producer_subject_unsupported` and runs no command.
 - S4. WHEN a permission answer is not `yes` THEN no trial starts.
@@ -407,26 +431,26 @@ Pull request 4:
 - P2, P3 `ProducerSubjectRunTests` (fake producer and clock): three messages give the sequence `registration`, `window_start`, `prepared` 0, `accepted` 0 and so on; a `Local_QueueFull` on index 1 gives `synchronous_rejection` for 1, and index 2 is still prepared at 10 ms; index 33 goes to partition 1; a call 12 ms late is made at once.
 - P4: delivery at 44.9 s starts the window 150 s later; none by 45 s exits 3; a failed delivery at 1 s exits 3.
 - P5 `ProducerQueueWithoutMetadataTests`: a real Confluent.Kafka producer with `bootstrap.servers` `127.0.0.1:1`, `queue.buffering.max.kbytes` 1024 and `queue.buffering.max.messages` 100000 accepts exactly 16 messages of 65536 bytes, and the 17th throws `Local_QueueFull`. The test sets its own small cap; the baseline is unchanged. It needs no broker.
-- P6 `ManagedOutOfMemoryTests`: a thrown `OutOfMemoryException` in the loop and one through the handler each give a parseable record with the next sequence and exit code 70; with the lock held by the same thread, no bytes are added and the code is 70; `GC.GetAllocatedBytesForCurrentThread` does not rise across the write.
-- P7: 4 threads and 1000 records each give 4000 parseable lines with sequences 1 to 4000.
+- P6 `ManagedOutOfMemoryTests`: a thrown `OutOfMemoryException` in the loop and one through the handler each give one parseable record of writer `oom` with sequence 1 and exit code 70; a second exception on another thread adds none; with the lock held by the same thread, no bytes are added and the code is 70; `GC.GetAllocatedBytesForCurrentThread` does not rise across the write.
+- P7: the `main`, `delivery` and `sampler` writers with 1000 records each give 3000 parseable lines, each writer running from 1 to 1000. With `delivery` stopped between forming and writing its record 11 while `main` writes ten more, the file at that moment has no gap for either writer.
 - P8 `ProducerCgroupTests`: present, missing, `max`, empty, `-1` and larger than 4096 bytes, for each file read.
 - P9, P10 `ProducerSubjectPublisherTests`: a child process of the test assembly that exits 0, and one killed with SIGKILL, both give `ended` and a receipt written last; no process within the limit gives `not_observed`; a journal of exactly the limit is published and one byte more is `too_large`; a missing journal is `missing`; a failing upload of each blob leaves no receipt; a reused PID with another start time counts as ended; an existing blob fails the run.
 - P11 `test_producer_subject_chart.py`: 512 and 4096 MiB in both modes, asserting 3B.6 literally; refusals for 255 and 8193 MiB, a missing or extra key, mode `producer-subject` with `K03`, `K03-producer` with mode `loadgen`, and configuration `C0` with phase `C1`; 256 and 8192 accepted. `test_loadgen_host.py`: the published image layout accepts both rendered environments through `--validate-k03-producer-subject-configuration`, for the executable and the `dotnet` form.
-- 3B.8: the rehearsal host with each required variable missing exits non-zero.
+- 3B.8: the rehearsal host with each required variable missing exits non-zero; with a temporary directory as `PARCHWELL_REHEARSAL_OUTPUT_ROOT`, the producer writes its journal there, the publisher reads it from there, and the settings check passes on the environment the chart renders.
 
 ### 6.3 `k03p-smoke-script`
 
-- S1: a scripted runner and fake clock assert the exact command order for trials 1 and 3, the policy document of 3C.3 literally, and the delay at 59 s (not applied) and 60 s (applied); `applied_late` at 120 s (false) and 121 s (true).
+- S1: a scripted runner and fake clock assert the four Job names ending `-c0-r1-producer-subject` to `-c0-r4-producer-subject`, the exact command order for trials 1 and 3, the policy document of 3C.3 literally, and the delay at 59 s (not applied) and 60 s (applied); `applied_late` at 120 s (false) and 121 s (true).
 - S2: a failure injected at each of render, policy apply, policy confirm, Job apply, start poll, wait, collect and blob read still issues the policy delete; an unconfirmed delete sets the safety stop, and the next trial is `not_attempted`.
 - S3: another mode, another scenario, a missing dict, a missing key and an extra key each raise with no command run; the valid case reaches `runtime.producer_subject`.
 - S4: `no` for each verb gives four `network_policy_not_permitted` trials.
-- S5: one journal per ending; a queue-full rejection in a container that later ends `OOMKilled` is `queuefull_before_oom`; exit code 137 without the reason `OOMKilled` gives null; exit code 70 is `managed_oom`; a torn last line with and without `OOMKilled`; a gap; a wrong hash, length or receipt; a registration of another job; `last_delivered_prepared_ms` with none, one and several deliveries; the closed key set of the file; the four baseline constants equal the catalogue.
-- S6: an empty list exits 0; one item exits non-zero; a failed read exits non-zero.
+- S5: one journal per ending; a queue-full rejection in a container that later ends `OOMKilled` is `queuefull_before_oom`; exit code 137 without the reason `OOMKilled` gives null; exit code 70 is `managed_oom`; a torn last line with and without `OOMKilled`; a gap in one writer; interleaved writers with no gap; a record after `producer_end`; a wrong hash, length or receipt; a registration of another job; `last_delivered_prepared_ms` with none, one and several deliveries; the closed key set of the file; the four baseline constants equal the catalogue.
+- S6: without `phase.json`, a valid run ID and an empty list exit 0; run IDs `k03s-1-1`, `k03p-1` and an empty value exit non-zero with no command run; one item exits non-zero; a failed read exits non-zero.
 - S7: stand-in hosts drive the four trials; the unsupported-command list is empty; `docker pause` and `unpause` are called in pairs, also when a trial fails; a two-container Job of which one host fails is a failed Job; existing single-container tests pass unchanged.
 
 ### 6.4 `k03p-smoke-workflow`
 
-- W1 `test_k03_producer_smoke_workflow.py`: loads both files, applies the changes of 3D.1 to the K03 memory smoke document and asserts equality; asserts the single trigger.
+- W1 `test_k03_producer_smoke_workflow.py`: loads both files, applies the changes of 3D.1 to the K03 memory smoke document and asserts equality; asserts the single trigger, the upload path literally, that the `stop` job's cleanup precedes `stop`, and that the `stop` step's condition does not name the cleanup.
 - W2: the edits of 2.4 item 5, and a gate case for `K03-producer` with a run titled `Rehearsal K03-producer` (pass), one titled `Rehearsal K03` (fail) and an empty list (fail).
 
 ## 7. Deployment assumptions
@@ -435,13 +459,15 @@ Live facts read from this repository's records:
 - The workflow identity deleted and created the `parchwell` namespace in run 51026268123 (job 157538587242, 2026-12-22, log lines 2443 to 2448, through `gh api repos/.../actions/jobs/157538587242/logs`). A namespace is cluster-scoped, so this fits Hari's statement of cluster admin. It does not itself show a NetworkPolicy write. No record can: no NetworkPolicy exists under `infra/` or `charts/`, so no run has applied one.
 - `OOMKilled` with exit code 137 appears in this workflow's pod evidence for a memory kill, on the `workload` pool (`results/K03/2026-12-22.md`, C1, run 51026268123).
 
-Assumptions that only the smoke can settle. Each needs Hari's acceptance by name (Q3). None can publish a wrong result: a failed one costs this diagnostic run.
-- D1. The workflow identity may create, read and delete a NetworkPolicy. The run checks this first and stops at once if not.
-- D2. An OOM kill in `producer` leaves `publisher` running. The kernel documentation states that the OOM killer in a cgroup is "not going to kill any tasks outside of this cgroup" (L2); that each container has its own cgroup on our nodes is inference.
-- D3. Cilium enforces the policy for new connections, and DNS, Entra and Blob stay reachable under it. For open connections the effect is unknown and is what trials 3 and 4 measure.
-- D4. The publisher can read `/proc/<pid>/cmdline` and `stat` of the producer's process across containers. Kubernetes states that shared-namespace processes are visible to other containers, including "all information visible in `/proc`" (L3).
-- D5. The new Data Sender grant is effective by trial 3. If not, the warm-up fails, trials 3 and 4 show it, and trials 1 and 2 still stand.
-- D6. The GitHub-hosted rehearsal runner has room for a producer with a full 1 GiB queue beside the broker. A rehearsal shows this without Azure.
+Assumptions that only a run can settle. Each needs Hari's acceptance by name (Q3). None can publish a wrong result: a failed one costs this diagnostic run.
+- D1. The workflow identity may create, read and delete a NetworkPolicy. The run checks this first and stops at once if not. No Kafka connection is involved.
+- D2. An OOM kill in `producer` leaves `publisher` running. The kernel documentation states that the OOM killer in a cgroup is "not going to kill any tasks outside of this cgroup" (L2); that each container has its own cgroup on our nodes is inference. Observed under load: in trial 2 with no broker connection, in trial 4 with a connection opened before the block.
+- D3. Cilium enforces the policy for new connections, and DNS, Entra and Blob stay reachable under it. For open connections the effect is unknown and is what trials 3 and 4 measure. Observed on fresh connections in trials 1 and 2, and in trials 3 and 4 on a connection that was idle when the policy was applied and then under load.
+- D4. The publisher can read `/proc/<pid>/cmdline` and `stat` of the producer's process across containers. Kubernetes states that shared-namespace processes are visible to other containers, including "all information visible in `/proc`" (L3). Observed in every trial; it involves no connection.
+- D5. The new Data Sender grant is effective by trial 3. If not, the warm-up fails, trials 3 and 4 show it, and trials 1 and 2 still stand. Observed on a fresh, idle connection.
+- D6. The GitHub-hosted rehearsal runner has room for a producer with a full 1 GiB queue beside the broker. A rehearsal shows this without Azure, on a connection that is open and under load (trial 3) and on one never opened (trial 1).
+- D7. The identity of the `parchwell-sweeper` environment, which the `stop` job uses, may read and delete a NetworkPolicy. If not, that job fails after it has stopped the cluster, and the `smoke` job's own cleanup still applies. Observed at the end of the run, with no Kafka connection.
+- D8. Both workflow jobs are not lost in one run. If they are, a policy can remain until the next run resets the namespace, and criterion 8 is not met for that run.
 
 ## 8. Acceptance commands
 
@@ -455,8 +481,8 @@ Assumptions that only the smoke can settle. Each needs Hari's acceptance by name
 ### 8a. Plan-check questions
 
 - (a) Effort that scales with an unknown number: none in the pull requests. The runs are capped in 3D.2.
-- (b) Stricter or broader than the authority: four trials where the issue asks for "a smoke", because both stall modes must have been smoked at the scenario's rate and payload (criterion 2) and the mode is not known yet. Six memory keys beyond ADR-024's four, recorded only (3B.4). The topic exists only when a switch is on, which is narrower than "in the ephemeral layer". The outcome is not broadened.
-- (c) Dependence on what is neither on `main` nor in the pull request: section 7, D1 to D6.
+- (b) Stricter or broader than the authority: four trials where the issue asks for "a smoke", because both stall modes must have been smoked at the scenario's rate and payload (criterion 2) and the mode is not known yet. Five memory keys beyond ADR-024's four, recorded only (3B.4). The topic exists only when a switch is on, which is narrower than "in the ephemeral layer". The outcome is not broadened.
+- (c) Dependence on what is neither on `main` nor in the pull request: section 7, D1 to D8.
 - (d) Routes. (1) `.github/workflows/dotnet-verification.yml` runs the .NET, chart, Python and offline checks (lines 407 to 418). (2) `check-offline.sh` lines 54, 161 and 164, extended by 2.4. (3) The C5 qualification, A3. (4) `require_rehearsal` (`phase.py` lines 1872 to 1916) and `scenario-rehearsal.yml`, extended by 2.4. (5) `dispatch-state.py` line 19 for the sweeper, extended by 2.4. (6) `lifecycle.sh` `collect-job` accepts a pod of up to four containers (lines 289 to 334) and `wait-job` returns 1 for a failed Job, which 3C.3 step 4 expects. (7) `Phase.render` requires exactly one Job and one deadline in the output (`phase.py` lines 803 to 806), which 3B.6 gives. (8) `publish-images` pushes `loadgen` and `verifier` for a scenario outside `CONSUMER_SCENARIOS` (`phase.py` lines 596 to 598). (9) The `parchwell-scenarios` environment admits only `main` (ADR-023).
 - (e) Inputs of each check. Check 1 reads its allowed names and fixed values from worker constants and judges the environment. Check 2 reads its bounds from the schema; it selects its rule from `scenario_id` and `mode` in the values document, and test P11 shows that every mixed pair is refused. Check 3 reads the scenario from `phase.json` and the mode from its caller. Check 4 compares the journal's length with a worker constant. Check 5 takes the trial's limit, mode and job from module constants, the identity from `phase.json`, the container ending from pod JSON and the baseline from module constants that a test pins to the catalogue. The hash it checks comes from the manifest, and the manifest's from the receipt: that shows a whole transfer, not a true journal, and the identity and sequence tests of S5 cover a wrong journal.
 - (f) `none`: no rule text moves.
@@ -494,6 +520,13 @@ change tests/Parchwell.LoadGen.Tests/Rehearsal/RehearsalEnvironment.cs
 change tests/Parchwell.LoadGen.Tests/Rehearsal/LoadGenRehearsalStores.cs
 change tests/Parchwell.LoadGen.Tests/Rehearsal/LoadGenRehearsalStoresTests.cs
 change tests/Parchwell.ArchitectureTests/DeploymentContracts/ChartContractTests.cs
+change src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectHost.cs
+change tests/Parchwell.LoadGen.Tests/ProducerSubject/ProducerSubjectOptionsTests.cs
+change tests/Parchwell.LoadGen.Tests/ProducerSubject/ProducerSubjectRunTests.cs
+change tests/Parchwell.LoadGen.Tests/ProducerSubject/ProducerQueueWithoutMetadataTests.cs
+change tests/Parchwell.LoadGen.Tests/ProducerSubject/ManagedOutOfMemoryTests.cs
+change tests/Parchwell.LoadGen.Tests/ProducerSubject/ProducerCgroupTests.cs
+change tests/Parchwell.LoadGen.Tests/ProducerSubject/ProducerSubjectPublisherTests.cs
 change docs/operations/chart-contract.md
 change docs/operations/k03-producer-subject.md
 change infra/scripts/phase/k03_producer_smoke.py
@@ -562,6 +595,11 @@ section .github/workflows/dotnet-verification.yml lines 400-420
 section .github/CODEOWNERS lines 1-19
 section results/K03/2026-12-22.md lines 1-30
 section docs/operations/rehearsal.md lines 116-140
+section docs/agents/factory.md heading Outcome responsibility
+section docs/adr/ADR-023.md lines 1-16
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 780-810
+section tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json lines 1-20
+section .github/workflows/sweeper.yml lines 1-30
 section docs/agents/factory-planning.md lines 7-9
 section docs/agents/factory-control.md lines 17-36
 section .github/workflows/scenario.yml lines 1-30
@@ -576,7 +614,7 @@ Each gives the recommended answer, which the text above already carries.
 
 1. Plan shape and names. Recommended: this smoke plan first, then a separate scenario plan. The harness calls the producer half `K03-producer`, so the published `K03` consumer files and rules stay untouched. How the scenario file and expected outcome are laid out is left to the scenario plan. Alternative: name it `K03` with a new mode, which changes the rules the published half runs under.
 2. Trial design. Recommended: four trials, both stall modes at 4096 and 512 MiB, with 65536-byte messages at 200 per second for 120 s. Alternative: two trials in `after_warmup` only. That saves about 6 min (estimate, 3C.3), but if open connections survive the policy, a second approved smoke is needed before the scenario plan.
-3. Risks D1 to D6 (section 7). Recommended: accept each by name for this smoke, which observes each.
+3. Risks D1 to D8 (section 7). Recommended: accept each by name for this smoke. It observes D1 to D7. D8 is the one case in which criterion 8 is not met. Alternative for D8: a policy cleanup in the scheduled sweeper, which would add Kubernetes access to a workflow that has none.
 4. Rehearsal tests. Recommended: change `test_h1_no_smoke_path_remains` and the loop at line 1263 of `test_rehearsal.py` as 3C.6 sets. The smoke path exists for `K03-producer` only, until the scenario plan replaces it. Alternative: dispatch the smoke with no rehearsal, which criterion 6 forbids.
 5. Dispatches. Recommended: approve up to 2 `Rehearsal K03-producer` runs and 1 `k03-producer-smoke.yml` run on `main` after pull request 4 merges, with the thumbs-up docs/agents/factory.md "Item lifecycle" step 3 requires. Environment time is about 1 to 1.25 h (estimate, 2026-12-22, from run 50668005092).
 
