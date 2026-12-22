@@ -77,8 +77,8 @@ internal static class YamlInput
     private static ScenarioValidationException Error(string source, string fieldPath, string code, string message,
         Mark? mark = null)
     {
-        // YamlDotNet Mark.Line and Mark.Column are one-based (pinned v18.1.0 Mark.cs:
-        // https://github.com/aaubry/YamlDotNet/blob/748334a8fa7c227740018b284b71ad95cc6b7fc7/YamlDotNet/Core/Mark.cs#L34-L67).
+        // YamlDotNet Mark.Line and Mark.Column are one-based (pinned v18.1.2 Mark.cs:
+        // https://github.com/aaubry/YamlDotNet/blob/96e95091cd4f554fe0e6b5adfdd78032aed87272/YamlDotNet/Core/Mark.cs#L34-L67).
         return new ScenarioValidationException([new ScenarioDiagnostic(source, fieldPath, code, message,
             mark.HasValue ? checked((int)mark.Value.Line) : null,
             mark.HasValue ? checked((int)mark.Value.Column) : null)]);
@@ -205,7 +205,7 @@ internal static class YamlInput
                     $"The YAML scalar exceeds the {options.MaxScalarCharacters} character limit.", scalar.Start);
         }
 
-        // YamlDotNet Mark.Line and Mark.Column are already one-based (pinned YamlDotNet 18.1.0 Mark.cs).
+        // YamlDotNet Mark.Line and Mark.Column are already one-based (pinned YamlDotNet 18.1.2 Mark.cs).
         private SourceLocation Location(Mark mark) => new(logicalPath,
             checked((int)mark.Line), checked((int)mark.Column));
 
