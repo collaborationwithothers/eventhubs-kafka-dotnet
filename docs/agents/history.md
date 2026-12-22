@@ -96,6 +96,39 @@ An escape is a valid P0 or P1 finding that the cold review should have caught bu
 - A pull request's count is provisional, because post-merge escapes can appear weeks later.
 - Escapes are not counted by hand. A script will compute them from the Codex review threads and their replies, the pull request descriptions (escalation exceptions and process breaches) and the `escape` issues. The script and the normalisation (per inventory item or per finding) will be designed with the merge workflow (issue #17). Until then, the threads are the record.
 
+### Repeat reviews after an incomplete fix
+
+This method counts cold-review rounds that were needed because an earlier fix was incomplete or added a new gap. It exists to show whether docs/agents/pull-requests.md "Evidence before another review" makes them less common ([#983](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/983)).
+
+1. Read every `cold-review-record:v1` comment of the pull request and order the rounds by their `round` field, not by comment order.
+2. A re-review is any round after round 1.
+3. Round N counts when round N-1 reported at least one P0 or P1 that a fix for a P0 or P1 of an earlier round left or added. "Left" means another instance of the kind of error that the earlier finding named. "Added" means an error in text or code that the fix wrote. A finding about work that no such fix touched does not count, even when an earlier round missed it.
+4. Give the finding of round N-1 and the earlier finding it follows from, by comment. Step 3 is a judgement, not a field in the records, so another reader must be able to check it.
+5. When the last round reported such a finding and no later round ran, list it separately. It caused no re-review.
+6. Compute the totals with a script: re-reviews, counted re-reviews and pull requests.
+
+Baseline, read on 2026-12-22 from the records of three merged pull requests:
+
+| Pull request | Round | P0 and P1 in the round before | Counts | Why |
+|---|---|---|---|---|
+| #891 | 2 | 2 ([round 1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/891#issuecomment-7652659265)) | no | findings on the original change |
+| #891 | 3 | 2 ([round 2](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/891#issuecomment-7652659873)) | yes | a check still ran before the file cap, the kind round 1 reported |
+| #891 | 4 | 1 ([round 3](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/891#issuecomment-7652660423)) | yes | a chain read was still not charged to the caps, the kind round 2 reported |
+| #913 | 2 | 3 ([round 1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/913#issuecomment-7680874697)) | no | findings on the original change |
+| #913 | 3 | 1 ([round 2](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/913#issuecomment-7680875888)) | yes | refusal conditions still had no test, the kind round 1 reported |
+| #913 | 4 | 1 ([round 3](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/913#issuecomment-7680877035)) | yes | cohort shards still had no listed distance, the kind round 1 reported |
+| #913 | 5 | 1 ([round 4](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/913#issuecomment-7680878197)) | yes | one half of a refusal condition still had no test, the kind rounds 1 and 2 reported |
+| #913 | 6 | 0 ([round 5](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/913#issuecomment-7680879409)) | no | no P0 or P1 before it |
+| #913 | 7 | 0 ([round 6](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/913#issuecomment-7681050452)) | no | no P0 or P1 before it |
+| #913 | 8 | 0 ([round 7](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/913#issuecomment-7681202086)) | no | no P0 or P1 before it |
+| #965 | 2 | 5 ([round 1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/965#issuecomment-7926892069)) | no | findings on the original change |
+| #965 | 3 | 2 ([round 2](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/965#issuecomment-7926892946)) | no | findings on work that no round 1 fix touched |
+| #965 | 4 | 2 ([round 3](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/965#issuecomment-7926901102)) | yes | a restored test class still lacked assertions and a number was still untraceable, both reported by round 2 |
+
+Baseline result: 6 of 13 re-reviews, over 3 pull requests.
+
+Limits: the three pull requests come from a set of high-usage sessions, not a random sample. A later count that is lower than 6 of 13 can come from that choice alone. A fair comparison applies this method to pull requests chosen the same way on both sides of the merge of the rule, such as the last ones before it and the first ones after it that have at least 2 recorded rounds. Reviews by Codex, and cold-review rounds that only a Codex finding caused, are not counted, so a gap that moves from cold review to Codex review looks like an improvement. No saving has been measured.
+
 ## Deferred: Jev as the second escalation layer
 
 Moved from `docs/agents/factory-control.md` under issue #822 (`B5`):
