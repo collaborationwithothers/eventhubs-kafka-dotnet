@@ -382,7 +382,7 @@ section .github/workflows/dotnet-verification.yml lines 423-430
 section scripts/docs-skip-gate.py lines 130-140
 section docs/agents/antigravity.md line 32
 section .agents/skills/plan-pr/SKILL.md heading Plan rules
-section .github/workflows/docs-advisory.yml lines 1-40
+section .github/workflows/docs-advisory.yml lines 1-23
 section scripts/startup-bytes.py lines 1-20
 section docs/engineering/documentation-checks.md heading Contract
 section scripts/decision-log.py lines 1-30
