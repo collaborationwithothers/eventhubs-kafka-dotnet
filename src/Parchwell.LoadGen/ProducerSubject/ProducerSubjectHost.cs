@@ -18,20 +18,32 @@ internal static class ProducerSubjectHost
 {
     private const int FailureExitCode = 1;
 
-    internal static Task<int> RunProducerAsync(Action<IServiceCollection>? configureServices = null) =>
-        Task.FromResult(Run("k03_producer_subject_failed", () =>
+    internal static Task<int> RunProducerAsync(Action<IServiceCollection>? configureServices = null)
+    {
+        // The warm-up limit counts from the process start, so the time is taken before the host is built.
+        long started = TimeProvider.System.GetTimestamp();
+        ProducerSubjectOptions? options = null;
+        try
         {
             using IHost host = BuildHost(ProducerSubjectOptions.ProducerRole, configureServices);
-            return RunProducer(host.Services);
-        }));
+            options = host.Services.GetRequiredService<ProducerSubjectOptions>();
+            return Task.FromResult(RunProducer(host.Services, started));
+        }
+        catch (Exception exception)
+        {
+            Report("k03_producer_subject_failed", exception, options);
+            return Task.FromResult(FailureExitCode);
+        }
+    }
 
     internal static async Task<int> RunPublisherAsync(Action<IServiceCollection>? configureServices = null)
     {
+        ProducerSubjectOptions? options = null;
         try
         {
             using IHost host = BuildHost(ProducerSubjectOptions.PublisherRole, configureServices);
             IServiceProvider services = host.Services;
-            ProducerSubjectOptions options = services.GetRequiredService<ProducerSubjectOptions>();
+            options = services.GetRequiredService<ProducerSubjectOptions>();
             TimeProvider clock = services.GetRequiredService<TimeProvider>();
             using ITimer watchdog = Watchdog(clock, options);
             var publisher = new ProducerSubjectPublisher(options, services.GetRequiredService<ProducerSubjectPaths>(),
@@ -43,18 +55,36 @@ internal static class ProducerSubjectHost
         }
         catch (Exception exception)
         {
-            Report("k03_producer_subject_publisher_failed", exception);
+            Report("k03_producer_subject_publisher_failed", exception, options);
             return FailureExitCode;
         }
     }
 
-    internal static int ValidateConfiguration() => Run("k03_producer_subject_configuration_invalid", () =>
+    internal static int ValidateConfiguration()
     {
-        using IHost host = BuildHost(role: null, configureServices: null);
-        _ = host.Services.GetRequiredService<KafkaConfigurationFactory>().CreateLoadGenProducer();
-        Console.Out.WriteLine("{\"k03_producer_subject_configuration_valid\":true}");
-        return 0;
-    });
+        ProducerSubjectOptions? options = null;
+        try
+        {
+            using IHost host = BuildHost(role: null, configureServices: null);
+            options = host.Services.GetRequiredService<ProducerSubjectOptions>();
+            _ = host.Services.GetRequiredService<KafkaConfigurationFactory>().CreateLoadGenProducer();
+            Console.Out.WriteLine("{\"k03_producer_subject_configuration_valid\":true}");
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            Report("k03_producer_subject_configuration_invalid", exception, options);
+            return FailureExitCode;
+        }
+    }
+
+    /// <summary>
+    /// Records a managed out-of-memory ending that no caller caught, as on the delivery and sampler threads.
+    /// </summary>
+    internal static UnhandledExceptionEventHandler OutOfMemoryHandler(ProducerSubjectJournal journal) => (_, arguments) =>
+    {
+        if (arguments.ExceptionObject is OutOfMemoryException) journal.RecordOutOfMemory();
+    };
 
     // Enforced check 1 runs first: nothing is registered, built or created for settings it refuses.
     internal static IHost BuildHost(string? role, Action<IServiceCollection>? configureServices)
@@ -90,18 +120,14 @@ internal static class ProducerSubjectHost
         return builder.Build();
     }
 
-    private static int RunProducer(IServiceProvider services)
+    private static int RunProducer(IServiceProvider services, long started)
     {
         TimeProvider clock = services.GetRequiredService<TimeProvider>();
-        long started = clock.GetTimestamp();
         ProducerSubjectOptions options = services.GetRequiredService<ProducerSubjectOptions>();
         ProducerSubjectPaths paths = services.GetRequiredService<ProducerSubjectPaths>();
         using ITimer watchdog = Watchdog(clock, options);
         using var journal = new ProducerSubjectJournal(paths.Journal, clock, options.MaxRecordBytes, options.MaxJournalBytes, Environment.Exit);
-        UnhandledExceptionEventHandler outOfMemory = (_, arguments) =>
-        {
-            if (arguments.ExceptionObject is OutOfMemoryException) journal.RecordOutOfMemory();
-        };
+        UnhandledExceptionEventHandler outOfMemory = OutOfMemoryHandler(journal);
         AppDomain.CurrentDomain.UnhandledException += outOfMemory;
         try
         {
@@ -116,6 +142,12 @@ internal static class ProducerSubjectHost
                 json => ProducerSubjectRun.WriteRegistration(json, options, cgroup, Environment.GetEnvironmentVariables(), configuration),
                 started);
         }
+        // The client settings and session are made before the run, which records its own.
+        catch (OutOfMemoryException)
+        {
+            journal.RecordOutOfMemory();
+            return ProducerSubjectJournal.OutOfMemoryExitCode;
+        }
         finally { AppDomain.CurrentDomain.UnhandledException -= outOfMemory; }
     }
 
@@ -125,17 +157,11 @@ internal static class ProducerSubjectHost
         Environment.Exit(FailureExitCode);
     }, null, TimeSpan.FromSeconds(options.ProcessLifetimeSeconds), Timeout.InfiniteTimeSpan);
 
-    private static int Run(string operation, Func<int> action)
+    // Only the worker's own failure names are printed. A library's message can name a tenant or an account, and
+    // pod logs are published (ADR-020).
+    private static void Report(string operation, Exception exception, ProducerSubjectOptions? options)
     {
-        try { return action(); }
-        catch (Exception exception)
-        {
-            Report(operation, exception);
-            return FailureExitCode;
-        }
+        string name = exception.Message.StartsWith("k03_producer_subject_", StringComparison.Ordinal) ? ":" + exception.Message : "";
+        Console.Error.WriteLine($"{operation}:{exception.GetType().Name}{name} scenario_id={options?.ScenarioId ?? "unknown"} run_id={options?.RunId ?? "unknown"}");
     }
-
-    // The settings check's message names only the setting, never its value.
-    private static void Report(string operation, Exception exception) =>
-        Console.Error.WriteLine($"{operation}:{exception.GetType().Name}:{exception.Message}");
 }

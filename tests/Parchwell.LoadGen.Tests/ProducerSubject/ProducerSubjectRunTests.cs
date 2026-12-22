@@ -72,6 +72,63 @@ public sealed class ProducerSubjectRunTests : IDisposable
         Assert.Equal(TimeSpan.FromMilliseconds(10), producer.Calls[2].At);
     }
 
+    // Every call position in both stall modes (100 and 101 of them): the record must be in the journal, and the exit
+    // code given, before the client is shut down.
+    [Fact]
+    public void Given_OutOfMemoryAtAnyCall_When_Run_Then_TheRecordPrecedesTheClientShutdown()
+    {
+        int checkedCalls = 0;
+        foreach ((string stallMode, int calls) in new[] { ("from_start", 100), ("after_warmup", 101) })
+            for (int failing = 0; failing < calls; failing++)
+            {
+                File.Delete(Journal);
+                var exits = new List<int>();
+                bool recordedFirst = false;
+                ProducerSubjectOptions options = ProducerSubjectFixture.Options(stallMode: stallMode);
+                using var journal = new ProducerSubjectJournal(Journal, clock, options.MaxRecordBytes, options.MaxJournalBytes, exits.Add);
+                (IProducer<byte[], byte[]> client, FakeProducer producer) = FakeProducer.Create(clock);
+                int failingCall = failing;
+#pragma warning disable CA2201 // The failure under test is exactly this runtime exception.
+                producer.OnProduce = call => { if (call == failingCall) throw new OutOfMemoryException(); };
+#pragma warning restore CA2201
+                producer.OnDispose = () => recordedFirst = exits.Count == 1 &&
+                    File.ReadAllText(Journal).Contains("managed_out_of_memory", StringComparison.Ordinal);
+                bool delivered = stallMode != "after_warmup";
+                var run = new ProducerSubjectRun(options, Load(500), journal, new ProducerSubjectCgroup(directory), clock, wait =>
+                {
+                    clock.Advance(wait);
+                    if (!delivered && producer.Calls.Count == 1)
+                    {
+                        delivered = true;
+                        producer.Deliver(0);
+                    }
+                });
+
+                Assert.Equal(70, run.Execute(_ => client, _ => { }, clock.GetTimestamp()));
+                Assert.True(recordedFirst, $"{stallMode} call {failing}");
+                checkedCalls++;
+            }
+
+        Assert.Equal(201, checkedCalls);
+    }
+
+    // The warm-up limit counts from the process start, and a delivery after it is too late.
+    [Fact]
+    public void Given_WarmupDeliveredAfterTheLimit_When_Run_Then_WarmupFailed()
+    {
+        bool delivered = false;
+        (int exit, _) = Execute("after_warmup", onSleep: producer =>
+        {
+            if (delivered || clock.Elapsed < TimeSpan.FromSeconds(44.99)) return;
+            delivered = true;
+            clock.Advance(TimeSpan.FromSeconds(1));
+            producer.Deliver(0);
+        });
+
+        Assert.Equal(3, exit);
+        Assert.Contains("warmup_failed", MainKinds());
+    }
+
     // Partitions go round robin, so the stalled queue spreads over all 32.
     [Fact]
     public void Given_ThirtyFourMessages_When_WindowRuns_Then_PartitionsAreRoundRobin()

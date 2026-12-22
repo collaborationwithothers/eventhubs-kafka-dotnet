@@ -77,5 +77,28 @@ public sealed class ProducerSubjectOptionsTests
 
         Assert.StartsWith(Failure, failure.Message, StringComparison.Ordinal);
     }
+
+    // Every worker's settings prefix that the chart or the source uses, so a pod rendered for two workers stops.
+    [Theory]
+    [InlineData("LoadGen__")]
+    [InlineData("Verifier__")]
+    [InlineData("SingleAction__")]
+    [InlineData("ProbeV2__")]
+    [InlineData("ProbeV2Judge__")]
+    [InlineData("IdleObservation__")]
+    [InlineData("IdleObservationJudge__")]
+    [InlineData("SeedF04__")]
+    [InlineData("B10Abrupt__")]
+    [InlineData("ConsumerProcessing__")]
+    [InlineData("ConsumerStorageCheck__")]
+    public void Given_AnotherWorkersSetting_When_Read_Then_RefusedByName(string prefix)
+    {
+        Dictionary<string, string> environment = ProducerSubjectFixture.Environment();
+        environment[prefix + "Anything"] = "x";
+
+        var failure = Assert.Throws<InvalidOperationException>(() => ProducerSubjectOptions.Read(environment, "producer"));
+
+        Assert.Equal("k03_producer_subject_configuration_invalid:" + prefix + "Anything", failure.Message);
+    }
 }
 #pragma warning restore CA1707

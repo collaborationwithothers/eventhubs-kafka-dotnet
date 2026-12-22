@@ -203,4 +203,3 @@ The producer's memory request equals its limit, so the node reserves what the tr
 The publisher recognises the producer by its command, so that command is fixed.
 Both containers mount one `emptyDir` at `/work` (limit 1Gi) and another at `/tmp`.
 `charts/parchwell/tests/test_producer_subject_chart.py` checks this section.
-

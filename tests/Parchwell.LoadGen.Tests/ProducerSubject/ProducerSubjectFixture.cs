@@ -61,6 +61,7 @@ public class FakeProducer : DispatchProxy
 {
     internal List<(TimeSpan At, int Partition, Action<DeliveryReport<byte[], byte[]>> Handler)> Calls { get; } = [];
     internal Action<int> OnProduce { get; set; } = _ => { };
+    internal Action OnDispose { get; set; } = () => { };
     internal bool Disposed { get; private set; }
     private Func<TimeSpan> now = null!;
 
@@ -91,6 +92,7 @@ public class FakeProducer : DispatchProxy
                 return null;
             case nameof(IDisposable.Dispose):
                 Disposed = true;
+                OnDispose();
                 return null;
             default:
                 throw new NotSupportedException(targetMethod.Name);

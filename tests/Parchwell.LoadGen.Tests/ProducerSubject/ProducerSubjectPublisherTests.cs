@@ -121,7 +121,7 @@ public sealed class ProducerSubjectPublisherTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "needs /proc");
         WriteJournal(1);
-        // A uniquely named link to the shell gives the child a first argument no other process has.
+        // A uniquely named link to sleep gives the child a first argument no other process has.
         string executable = Path.Combine(directory, "producer-stand-in");
         File.CreateSymbolicLink(executable, "/bin/sleep");
         using Process child = Process.Start(new ProcessStartInfo(executable, kill ? "60" : "1"))!;

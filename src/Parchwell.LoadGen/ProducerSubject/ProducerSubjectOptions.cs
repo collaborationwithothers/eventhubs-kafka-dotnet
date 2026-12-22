@@ -22,7 +22,7 @@ internal sealed partial class ProducerSubjectOptions
     private static readonly string[] OtherPrefixes =
     [
         "LoadGen__", "Verifier__", "SingleAction__", "ProbeV2__", "ProbeV2Judge__", "IdleObservation__",
-        "IdleObservationJudge__", "SeedF04__", "B10Abrupt__", "ConsumerProcessing__",
+        "IdleObservationJudge__", "SeedF04__", "B10Abrupt__", "ConsumerProcessing__", "ConsumerStorageCheck__",
     ];
 
     private static readonly string[] IdentityNames =

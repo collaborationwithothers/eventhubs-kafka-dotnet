@@ -105,7 +105,8 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
                     sleep(SamplerSlice);
                 ThrowIfWriterFaulted();
                 Tuple<ErrorCode, long>? warmup = Volatile.Read(ref warmupResult);
-                if (warmup is null || warmup.Item1 != ErrorCode.NoError)
+                // A delivery that lands during the last sleep, after the limit, is too late as well.
+                if (warmup is null || warmup.Item1 != ErrorCode.NoError || clock.GetElapsedTime(processStarted, warmup.Item2) > load.WarmupCap)
                 {
                     main.Append("warmup_failed");
                     return WarmupFailedExitCode;
@@ -131,6 +132,13 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
             ThrowIfWriterFaulted();
             main.Append("producer_end");
             return CompletedExitCode;
+        }
+        // Before the finally block: the record is written and the process exits without shutting the client down,
+        // which would need memory and could replace the exception with another (ADR-024 "Journal").
+        catch (OutOfMemoryException)
+        {
+            journal.RecordOutOfMemory();
+            return ProducerSubjectJournal.OutOfMemoryExitCode;
         }
         finally
         {
