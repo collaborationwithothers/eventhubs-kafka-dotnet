@@ -1,4 +1,4 @@
-Revision: r1
+Revision: r2
 
 # Mention count contract-grade plan
 
@@ -17,7 +17,7 @@ Outcome read from the issue: the body of issue 658 has neither an `Outcome` nor 
 3. The regression that stopped the first fix does not return: a write inside a `bash -c` string whose outer quotes join the mention stays blocked.
 4. "This issue fixes the counting only; it is not a licence to harden the shell parser further."
 
-The body also reports two reviewer notes without saying whether to fix them: a nested `bash -c` with a here-document, and a repeated JSON key. This plan reads both as covered, because each is a wrong count that the rules in outcomes 1 and 2 already decide. Neither needs a new command form or a parser change. R3 and R4 say why.
+The body also reports two reviewer notes without saying whether to fix them: a nested `bash -c` with a here-document, and a repeated JSON key. This plan reads both as covered, because each is a wrong count that the rules in outcomes 1 and 2 already decide. Neither needs a new command form or a parser change. R3 and R4 say why. One further effect is stated here for approval to confirm: when a `bash -c` string holds a GitHub write, a mention that the outer quotes join counts wherever it is in that string, also in a command that is not the write. On `main` such a mention is not counted.
 
 Authority, in creation order:
 
@@ -194,7 +194,7 @@ A2. In a scratch folder outside the repository, with `old.py` from `git show 7be
 
 A3. The new test file against the script at the base commit, in a scratch folder with the same layout. Evidence: exactly X27, X28, X29, X33, X35, X36 and X37 fail, so the new rows test the change.
 
-A4. `git diff --name-only 7be9c2f5975624f772088596d357728051d1249b...HEAD`. Evidence: exactly the two files in "Scope".
+A4. `git diff --name-only origin/main...HEAD`, after `git fetch origin main`. Evidence: exactly the two files in "Scope".
 
 Hosted CI does not run this test file (see "Deferred work"), so the pull request description carries the output of A1 to A3.
 
@@ -204,7 +204,7 @@ Size estimate (estimate, 2026-12-22; basis: line diffs of the prototype and of i
 
 (a) Effort that scales with an unknown number: none. A2 is fixed at four runs of 10000 cases.
 
-(b) Stricter or broader than the issue: two places. The two reviewer notes are fixed as a result of C1 (R3, R4), which the outcome above states for approval to confirm. An escaped mention in a property name alone now counts (X37); the issue's rule is "per JSON string", and a literal one there already counts on `main`. R6 keeps one case exactly as it is on `main`.
+(b) Stricter or broader than the issue: three places. The two reviewer notes are fixed as a result of C1 (R3, R4), which the outcome above states for approval to confirm. An escaped mention in a property name alone now counts (X37); the issue's rule is "per JSON string", and a literal one there already counts on `main`. A mention that outer quotes join in a command beside the write, in the same `bash -c` string, now counts (C1 part b, R3); the outcome above states it for approval to confirm. R6 keeps one case exactly as it is on `main`.
 
 (c) Tests that depend on code or behaviour outside `main` and the pull request: none. A2's script is on the plan branch, pinned by hash.
 
