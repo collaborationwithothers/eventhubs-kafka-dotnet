@@ -77,6 +77,8 @@ It cannot show a memory limit, memory growth, an OOM kill, an `OOMKilled` reason
 
 A rehearsal of K03 is the only rehearsal that runs a smoke. `test_h1_no_smoke_path_remains` in `infra/scripts/phase/tests/test_rehearsal.py` forbids a smoke path for K02 and pins K03 as the only one, until the K03-consumer scenario plan makes `Rehearsal K03` rehearse the scenario.
 
+The paragraphs above describe the rehearsal until pull request 5 of plan k03-run merges. From that pull request, `Rehearsal K03` rehearses the K03-consumer scenario, not this smoke, and its success also satisfies this smoke workflow's gate: `require_rehearsal` of `infra/scripts/phase/phase.py` matches the run title only.
+
 ## Workflow
 
 `.github/workflows/k03-memory-smoke.yml` runs the smoke. It is the [K02 CPU smoke](k02-cpu-smoke.md) workflow with the K03 names. Its only trigger is `workflow_dispatch`, with one input, `confirm_memory_smoke`, a boolean that must be true. Its `guard` step refuses a run that is not on `main`, without the confirmation or with a malformed Azure identifier. Its `smoke` job uses the `parchwell-scenarios` environment, and both jobs run in the `parchwell-ephemeral` concurrency group, so at most one ephemeral environment exists. The `prepare`, `smoke_run` and `collect` steps run `prepare-k03-memory-smoke`, `run-k03-memory-smoke` and `collect-k03-memory-smoke`, and the evidence directory is uploaded as artifact `k03-memory-smoke-<run id>-<attempt>`.

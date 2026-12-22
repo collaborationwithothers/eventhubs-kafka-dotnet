@@ -89,8 +89,6 @@ STUB = textwrap.dedent('''
         if behaviour == "fenced":  # C14 phase C1: runs while the overlap Job is applied, leaves a fenced receipt, then ends by itself with exit 0
             time.sleep(4)
             (prefix / "fenced-receipt.json").write_text("{}\\n")
-        if behaviour == "brief":  # a K03 smoke member: runs long enough to be read as Running, then ends by itself with exit 0
-            time.sleep(3)
         if behaviour in ("sleep", "term", "ignoreterm"):
             time.sleep(60)
         sys.exit(1 if behaviour == "fail" else 0)
@@ -368,20 +366,12 @@ class RehearsalTests(unittest.TestCase):
         self.assertIn('K02', rehearsal.SUPPORTED)
         for name in ('SMOKE_SCENARIO', 'SMOKE_EVIDENCE', 'smoke_module'):
             self.assertFalse(hasattr(rehearsal, name), name)
-        # Plan k03-memory-smoke 3B.6, Q7: K03 alone has a smoke path, so this test still fails if K02 regains one.
-        self.assertEqual(['K03'], list(rehearsal.SMOKE_SCENARIOS))
-        calls = []
-        k02 = self.k02_runner()
-        k02.rehearse_smoke = lambda *args: calls.append(args)
-        code, report, stderr = self.rehearse(k02)
-        self.assertEqual((0, 'pass', []), (code, report['result'], calls), stderr)
-
-    def test_phases_of_k03_stay_the_smoke_phase_until_the_rehearsal_pull_request(self):
-        """Plan k03-run 3C.7 and test W7: SCENARIOS["K03"] has two phases, and a K03 rehearsal still rehearses the smoke as phase C0 only."""
-        runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
-        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03'])
-        self.assertEqual(['C0'], runner.phases('K03'))
-        self.assertEqual(['C0', 'C1'], runner.phases('K02'))
+        # Plan k03-run 3E.2: no scenario has a smoke path; K03 rehearses its scenario, C0 and C1.
+        for name in ('SMOKE_SCENARIOS', 'load_smoke_module', 'SMOKE_SCENARIO', 'SMOKE_EVIDENCE', 'smoke_module'):
+            self.assertFalse(hasattr(rehearsal, name), name)
+        for name in ('smoke', 'smoke_reasons', 'rehearse_smoke'):
+            self.assertFalse(hasattr(runner, name), name)
+        self.assertEqual(['C0', 'C1'], runner.phases('K03'))
 
     def test_h1_k02_with_an_invalid_verdict_is_not_counted(self):
         invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}
@@ -426,101 +416,104 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual('not_run', report['configurations'][0]['outcome'])
         self.assertIn('rehearsal_command_unsupported: frobnicate', stderr)
 
-    # -- K03 rehearses the memory smoke (plan k03-memory-smoke 3B.6, tests S6) -------------------------------------------------
+    # -- K03 rehearses the scenario (plan k03-run 3E.2, test H1) -------------------------------------------------------------
+    # The tests of the K03 memory smoke rehearsal that this replaces (plan k03-run section 5, fixture rule): the two S6 tests of the fake smoke
+    # are replaced by the first two tests below, the unsupported-command test by its scenario form, and the real-module test by the
+    # emulated-forms test; the failed-collect test has no counterpart, because the scenario path has no collect step and no evidence file (the
+    # verdict of the verify Job counts a configuration, as for K02). The W7 test of plan k03-run 3C.7 moved into test_h1_no_smoke_path_remains.
 
-    def k03_runner(self, run_code, collect_code, trials, write=True):
-        """A runner for K03 whose smoke is a fake: run and collect return the given codes, and collect writes an evidence file of `trials`."""
-        runner = self.script(members={'C0': {'subject': 'exit0', 'witness': 'exit0'}})
+    def k03_runner(self, verdict_c1=COUNTED, subject_c1='exit0'):
+        """A runner for K03 with stand-in hosts that end by themselves, a scripted verdict per configuration, and a record of each rendered runtime."""
         os.environ['PARCHWELL_SCENARIO'] = 'K03'
-        scenarios = []
+        members = {'C0': {'subject': 'exit0', 'witness': 'exit0'}, 'C1': {'subject': subject_c1, 'witness': 'exit0'}}
+        runner = self.script(c1=verdict_c1, members=members)
+        rendered = []
 
-        class FakeSmoke:
-            def __init__(self, selected, instance):
-                scenarios.append(selected)
-                self.p = instance
+        class Recording(runner.emulator_class):
+            def helm_template(self, values, seconds):
+                rendered.append(json.loads(Path(values).read_text())['runtime'])
+                return super().helm_template(values, seconds)
 
-            def run(self):
-                return run_code
-
-            def collect(self):
-                if write:
-                    directory = self.p.artifacts / 'k03-memory-smoke'
-                    directory.mkdir(exist_ok=True)
-                    (directory / 'k03-memory-smoke.json').write_text(json.dumps({'trials': trials}))
-                return collect_code
-
-        runner.smoke = FakeSmoke
-        runner.fake_scenarios = scenarios
+        runner.emulator_class = Recording
+        runner.rendered = rendered
         return runner
 
-    def test_s6_k03_rehearses_the_memory_smoke_as_one_configuration_named_c0(self):
-        runner = self.k03_runner(0, 0, [{'outcome': 'observed', 'reason': None}] * 4)
-        code, report, _ = self.rehearse(runner)
-        self.assertEqual((0, 'pass', 'K03'), (code, report['result'], report['scenario']))
-        self.assertEqual([{'configuration': 'C0', 'outcome': 'counted', 'verify_wait': None, 'root_status': None, 'consumer_status': None,
-                           'reasons': ['observed'] * 4}], report['configurations'])
-        self.assertIsNone(report['failure'])
-        self.assertEqual(['K03'], runner.fake_scenarios)
-        state = json.loads((self.output / 'C0' / 'private' / 'phase.json').read_text())
-        self.assertEqual(('K03', 'C0', 'C0'), (state['scenario'], state['phase'], state['configuration']))
+    def test_h1_k03_rehearses_c0_and_c1_through_the_repeat_code_and_the_verifier(self):
+        runner = self.k03_runner()
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual((0, 'pass', 'K03', None), (code, report['result'], report['scenario'], report['failure']), stderr)
+        self.assertEqual([('C0', 'counted'), ('C1', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([('complete_valid', 'complete_valid')] * 2, [(item['root_status'], item['consumer_status']) for item in report['configurations']])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
+        starts = [json.loads(line) for line in (self.root / 'stub.log').read_text().splitlines()]
+        self.assertEqual(2 + 2, sum(1 for item in starts if item['args'] == ['--consumer-processing']))  # a subject and a witness per configuration
         self.assertEqual('K03', os.environ['PARCHWELL_SCENARIO'])
+        # Plan k03-run 3C.3: only the C1 subject renders with the subject memory limit, 192 MiB; the C0 subject and both witnesses keep the chart's.
+        limits = {(item['phase'], item['mode']): item.get('consumer_memory_limit_mib') for item in runner.rendered
+                  if item['mode'] in ('consumer-subject', 'consumer-witness')}
+        self.assertEqual({('C0', 'consumer-subject'): None, ('C0', 'consumer-witness'): None, ('C1', 'consumer-subject'): 192,
+                          ('C1', 'consumer-witness'): None}, limits)
+        # Plan k03-run 3E.2: the emulator writes no pods.json, so both OOM values of each verify Job are "false".
+        endings = [(item['phase'], item['consumer_subject_oom_killed'], item['consumer_witness_oom_killed']) for item in runner.rendered
+                   if item['mode'] == 'verify']
+        self.assertEqual([('C0', 'false', 'false'), ('C1', 'false', 'false')], endings)
 
-    def test_s6_k03_with_a_failed_run_is_not_counted_and_names_the_reasons(self):
-        trials = [{'outcome': 'observed', 'reason': None}, {'outcome': 'not_attempted', 'reason': 'run_budget_exhausted'}]
-        code, report, _ = self.rehearse(self.k03_runner(1, 0, trials))
+    def test_h1_k03_with_an_invalid_verdict_is_not_counted(self):
+        invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_stop_invalid']}
+        code, report, _ = self.rehearse(self.k03_runner(verdict_c1=invalid, subject_c1='fail'))
         self.assertEqual((1, 'fail'), (code, report['result']))
-        entry = report['configurations'][0]
-        self.assertEqual(('not_counted', ['observed', 'not_attempted:run_budget_exhausted']), (entry['outcome'], entry['reasons']))
+        self.assertEqual(['counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
+        self.assertEqual(['consumer_stop_invalid'], report['configurations'][1]['reasons'])
 
-    def test_k03_with_a_failed_collect_is_not_counted_and_a_missing_evidence_file_has_null_reasons(self):
-        code, report, _ = self.rehearse(self.k03_runner(0, 1, [], write=False))
-        self.assertEqual((1, 'fail'), (code, report['result']))
-        self.assertEqual(('not_counted', None), (report['configurations'][0]['outcome'], report['configurations'][0]['reasons']))
+    def test_k03_commands_are_all_emulated_forms(self):
+        """No command of one C0 repeat and one C1 repeat returns the unsupported exit code, and none is recorded as unsupported (the purpose of the removed real-module test)."""
+        runner = self.k03_runner()
+        codes = []
 
-    def test_k03_names_an_unsupported_command_and_aborts_the_smoke(self):
-        runner = self.k03_runner(0, 0, [])
+        class Recording(runner.emulator_class):
+            def dispatch(self, argv, seconds):
+                result = super().dispatch(argv, seconds)
+                codes.append((argv, result[0]))
+                return result
 
-        class Issuing:
-            def __init__(self, selected, instance):
-                self.p = instance
+        runner.emulator_class = Recording
+        code, report, _ = self.rehearse(runner)
+        self.assertEqual((0, None), (code, report['failure']), report)
+        self.assertTrue(codes)
+        self.assertEqual([], [argv for argv, exit_code in codes if exit_code == rehearsal.UNSUPPORTED_EXIT])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
 
-            def run(self):
-                self.p.run(['frobnicate'], 1)
-                self.p.run(['frobnicate'], 1)  # the second command after an unsupported one raises Aborted
-                return 0
+    def test_k03_names_an_unsupported_command_and_the_repeat_is_not_run_to_the_verdict(self):
+        runner = self.k03_runner()
 
-            def collect(self):
-                return 0
+        class IssuesUnsupported(runner.emulator_class):
+            first = True
 
-        runner.smoke = Issuing
+            def run(self, args, seconds, output=None, maximum=4 * 1024 * 1024):
+                if IssuesUnsupported.first:
+                    IssuesUnsupported.first = False
+                    super().run(['frobnicate'], 1)  # the next command after an unsupported one raises Aborted and unwinds the repeat
+                return super().run(args, seconds, output, maximum)
+
+        runner.emulator_class = IssuesUnsupported
         code, report, stderr = self.rehearse(runner)
         self.assertEqual((1, 'fail', 'rehearsal_command_unsupported'), (code, report['result'], report['failure']))
-        self.assertEqual('not_counted', report['configurations'][0]['outcome'])
+        self.assertEqual('not_run', report['configurations'][0]['outcome'])
         self.assertIn('rehearsal_command_unsupported: frobnicate', stderr)
 
     def test_k03_phases_and_the_scenario_lists(self):
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
-        self.assertEqual(['C0'], runner.phases('K03'))
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03'])
+        self.assertEqual(['C0', 'C1'], runner.phases('K03'))
         self.assertIn('K03', rehearsal.SUPPORTED)
-        self.assertEqual({'K03': ('k03_memory_smoke.py', 'k03-memory-smoke', 'k03-memory-smoke.json')}, rehearsal.SMOKE_SCENARIOS)
+        self.assertFalse(hasattr(rehearsal, 'SMOKE_SCENARIOS'))
         self.assertEqual(('K02', 'K03'), rehearsal.CGROUP_SCENARIOS)
 
-    def test_s6_the_real_k03_smoke_module_issues_only_commands_the_emulator_handles(self):
-        """The real module, against the real emulator with scripted hosts that end by themselves, for the four trials."""
-        runner = self.script(members={'C0': {'subject': 'brief', 'witness': 'brief'}})
-        os.environ['PARCHWELL_SCENARIO'] = 'K03'
-        code, report, _ = self.rehearse(runner)
-        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
-        self.assertIsNone(report['failure'])
-        entry = report['configurations'][0]
-        self.assertEqual(('C0', 'counted', ['observed'] * 4), (entry['configuration'], entry['outcome'], entry['reasons']))
-        evidence = json.loads((self.output / 'C0' / 'artifacts' / 'k03-memory-smoke' / 'k03-memory-smoke.json').read_text())
-        self.assertEqual([4096, 1024, 512, 256], [trial['subject_memory_limit_mib'] for trial in evidence['trials']])
-        # The emulator writes no pods.json, so the pod status and the load generator's times are null in a rehearsal (plan 3B.6).
-        member = evidence['trials'][0]['members']['subject']
-        self.assertEqual((None, None, None), (member['container'], member['pod_phase'], member['pod_reason']))
-        self.assertEqual({'outcome': 'complete', 'started_at': None, 'finished_at': None}, evidence['trials'][0]['loadgen'])
-        self.assertEqual(0, code)
+    def test_h1_the_k03_c1_subject_limit_gives_its_memory_max(self):
+        """Plan k03-run 3E.2: the C1 subject's rendered limit, 192Mi, gives memory.max 201326592 in its cgroup files."""
+        with tempfile.TemporaryDirectory() as directory:
+            environment = self.started_environment(directory, 'K03', {'limits': {'cpu': '1500m', 'memory': '192Mi'}, 'requests': {'cpu': '500m'}})
+            self.assertEqual('201326592\n', (Path(environment[rehearsal.CGROUP_VARIABLE]) / 'memory.max').read_text())
 
     def test_s6_the_k03_member_host_gets_the_cgroup_files_with_the_static_memory_files(self):
         with tempfile.TemporaryDirectory() as directory:
