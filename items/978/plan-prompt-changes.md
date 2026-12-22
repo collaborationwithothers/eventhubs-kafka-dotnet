@@ -2,7 +2,7 @@
 
 This plan makes the prompt-audit changes that Hari accepted, in two pull requests. The first, `prompt-rules`, corrects rule text in four files and adds a hook that blocks a spawn that would override a pinned reviewer model. The second, `reviewer-settings`, sets the cold reviewer's effort and corrects one sentence of its skill; it waits for two events on issue 948. Both change only Hari-only paths, so Hari merges both.
 
-Revision: r1
+Revision: r2
 Base commit: `0e062ad127cc2e04dbc21197e98e64689de2a0ae` (`main`, 2026-12-22)
 Plan branch: `claude/978-plan`
 Set name: prompt-changes. Pull requests, in order: `prompt-rules`, then `reviewer-settings` (docs/agents/factory.md "Item lifecycle" step 3 "Split by scope").
@@ -60,15 +60,15 @@ The report shows three separate diffs of this line. Together they give this line
 
 ### C3. The hook
 
-`scripts/agent-model-guard.py` reads the PreToolUse hook JSON on stdin. It fixes the two pinned agent names, `repo-reviewer` and `plan-checker`, as a constant in the script. It prints nothing on stdout, makes no network call and writes no file.
+`scripts/agent-model-guard.py` reads the PreToolUse hook JSON on stdin. It fixes the two pinned agent names, `repo-reviewer` and `plan-checker`, as a constant in the script. It compares `tool_input.subagent_type` with them after case-folding both and removing every character other than `a` to `z`, `0` to `9` and `:`. So `Plan-Checker`, ` repo-reviewer` and `repo_reviewer` match a pinned name, and `x:repo-reviewer` does not: the sub-agents page reserves `:` for plugin agents, which have their own definitions. It prints nothing on stdout, makes no network call and writes no file.
 
 | Input | Exit code | stderr |
 |---|---|---|
-| `tool_name` is `Agent`, `tool_input.subagent_type` is a pinned name, and `tool_input.model` is present and not null (the empty string counts as present) | 2 | ``agent-model-guard: spawn <name> again without `model`; its definition sets the model.`` |
-| Input that is not JSON, or lacks the expected object shape, and whose text contains a pinned name | 2 | `agent-model-guard: the hook input could not be read and it names a pinned agent.` |
+| `tool_name` is `Agent`, `tool_input.subagent_type` matches a pinned name, and `tool_input.model` is present and not null (the empty string counts as present) | 2 | ``agent-model-guard: spawn <name> again without `model`; its definition sets the model.``, where `<name>` is the pinned name as the constant spells it |
+| Input that is not JSON, or lacks the expected object shape (a `subagent_type` that is present, not empty and not a string included), and whose text contains a pinned name | 2 | `agent-model-guard: the hook input could not be read and it names a pinned agent.` |
 | Anything else, including unreadable input that names no pinned agent | 0 | empty |
 
-Each stderr message ends with one newline. The report's draft script under finding 2 meets this contract; the implementer starts from it.
+Each stderr message ends with one newline. The implementer starts from the report's draft script under finding 2, which compares names exactly, and adds the comparison above. A draft with that change passed the R2 tests below in a scratch folder on 2026-12-22.
 
 ### C4. The settings entry
 
@@ -119,7 +119,12 @@ Finding 2 says to match the file's existing command style, because the audit did
 - R2. WHEN the hook receives an input of C3, THEN it returns the exit code and stderr that C3 gives.
 - R3. WHEN Claude Code loads `.claude/settings.json`, THEN `hooks.PreToolUse` holds the existing entry unchanged and the entry of C4.
 - R4. WHEN the rule text is changed, THEN the budgets are those of C6.
-- R5. WHEN the pull request changes CLAUDE.md, THEN `docs/agents/history.md` "CLAUDE.md amendment and tool-metadata history" records it. The first bullet's list of amendments gains issue #978's prompt changes, linking decision 7960092119. One new bullet names the hook, its known gaps (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, a mod's `agent.spawn` hook, a per-call `effort`, and the cloud sessions of A2), and the hooks and worktrees pages with their read date. The wording is the implementer's.
+- R5. WHEN `prompt-rules` changes CLAUDE.md, THEN `docs/agents/history.md` "CLAUDE.md amendment and tool-metadata history" records it. The first bullet's list of amendments gains issue #978's prompt changes, linking decision 7960092119. One new bullet names the hook, its known gaps (`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`, a mod's `agent.spawn` hook, a per-call `effort`, and the cloud sessions of A2), and the hooks and worktrees pages with their read date. The wording of both is the implementer's. Directly after the `create_session` bullet, this bullet is added literally:
+
+  ```text
+  - `start_session` tool metadata source (read 2026-12-22, quoted in [audit report 7960002323](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/978#issuecomment-7960002323) finding 11): the desktop app starts a session with `start_session`, and that tool ignores a requested model above the caller's. No official page on `start_session` was read.
+  ```
+
 - R6. WHEN `main` has moved and one of the four C1 files differs from its base blob, THEN the implementer applies the same line replacements to the new text and records the new blob and why it differs. IF a line to be replaced has itself changed, THEN it stops and hands off.
 
 `reviewer-settings`:
@@ -141,10 +146,11 @@ Finding 2 says to match the file's existing command style, because the audit did
 | Req | Test | Input | Expected |
 |---|---|---|---|
 | R1 | `git rev-parse HEAD:<path>` for each C1 file | PR head | the "Blob after" values, or R6's record |
-| R2 | `test_pinned_agent_with_model_is_blocked` | both names, each with `model` `opus`, `sonnet`, `claude-opus-5-6` and `""` (8 cases) | exit 2; stderr contains ``without `model` `` |
+| R2 | `test_pinned_agent_with_model_is_blocked` | both names, each with `model` `opus`, `sonnet`, `claude-opus-5-6` and `""` (8 cases) | exit 2; stderr equals the first C3 message with that name and a newline |
+| R2 | `test_spelling_variants_are_blocked` | `subagent_type` ` repo-reviewer` (leading space), `Plan-Checker`, `repo_reviewer`, and `plan checker` followed by a newline, each with `model` `opus` | exit 2; stderr equals the first C3 message with `repo-reviewer`, `plan-checker`, `repo-reviewer`, `plan-checker` in that order |
 | R2 | `test_pinned_agent_without_model_is_allowed` | both names, no `model` key | exit 0, empty stderr |
-| R2 | `test_other_agents_keep_their_model` | `general-purpose` with `sonnet`; no `subagent_type`, `model` `sonnet`, `prompt` `repo-reviewer` | exit 0 for both |
-| R2 | `test_unreadable_input` | `{`; `{"subagent_type": "plan-checker"` | exit 0; exit 2 |
+| R2 | `test_other_agents_keep_their_model` | `general-purpose` with `sonnet`; `x:repo-reviewer` with `opus`; no `subagent_type`, `model` `sonnet`, `prompt` `repo-reviewer` | exit 0, empty stderr for all three |
+| R2 | `test_unreadable_input` | `{`; `{"subagent_type": "plan-checker"`; `{"tool_name": "Agent", "tool_input": {"subagent_type": ["plan-checker"], "model": "opus"}}` | exit 0, empty stderr; then exit 2 with the second C3 message and a newline for the other two |
 | R3 | The C4 command, read from `.claude/settings.json` and run with `/bin/sh -c`, `CLAUDE_PROJECT_DIR` set to the repository root | `{"tool_name":"Agent","tool_input":{"subagent_type":"plan-checker","model":"opus","prompt":"x"}}`; the same without `model`; `general-purpose` with `sonnet` | exit 2 with the first C3 message for `plan-checker`; exit 0; exit 0 |
 | R3 | `git diff origin/main...HEAD -- .claude/settings.json` | PR head | only added lines, plus the comma that joins the two elements |
 | R4, R9 | `python3 -I scripts/startup-bytes.py check --rev HEAD` | PR head | `startup-bytes: PASS 15 cells` |
@@ -174,6 +180,8 @@ R6, R8 and R10 are stops; their evidence is the record or the handoff they name.
   - `docs/agents/history.md` is not in a finding. CLAUDE.md "Model bindings" names it as the amendment history, and `model-pins` recorded its change there.
   - `docs/engineering/startup-budgets.md` is not in a finding's diff. The report says that a change to a counted file must update it.
   - `"onFailure": "block"` is not in the report's entry. C4 gives the reason and the effect.
+  - The hook compares names more loosely than the report's draft, and its tests compare whole messages. Reason: question (e).
+  - The `start_session` source bullet of R5 gives finding 11's text a recorded source.
   - The report's script, tests and diffs are otherwise unchanged.
 - (c) Only A1 and A3 depend on something neither on `main` nor in the pull requests. Both are documented; A1 also has the recorded reads above.
 - (d) Routes at `0e062ad127cc2e04dbc21197e98e64689de2a0ae`:
@@ -182,9 +190,13 @@ R6, R8 and R10 are stops; their evidence is the record or the handoff they name.
   - Same workflow, lines 297 to 335: each Python test step names its own file. `test_agent_model_guard.py` is in none, so no hosted check runs it. The implementer runs it. Decision 7960092119 point 4 leaves a workflow run undecided.
   - `.github/workflows/docs-advisory.yml` lines 21 to 23: `npm run test:docs` and `npm run check:docs` (`scripts/check-docs.mjs`). No heading or relative link target changes.
   - `scripts/review-reading.py` line 321 prints `CLAUDE.md` and `docs/agents/claude-operations.md` for the cold review. It reads no text that changes.
+  - Same workflow, gates that judge files neither pull request touches, so they accept: `scripts/build-file-gate.py` (lines 168 to 183; project, solution and lock files), `scripts/mutation-gate-inputs.py` (lines 203 to 213 and 255 to 261; mutation inputs of the Verifier tests), `scripts/check-verifier-tests.py` (line 265; `tests/Parchwell.Verifier*/`) and `scripts/azure-trigger-gate.py` (line 293; `.github/workflows`).
   - `reviewer-settings` depends on issue 948's pull request and record (R7, R8).
   - Merge is Hari's: every changed path is Hari-only (docs/agents/merge-procedure.md "Merge rule"). That is a judgement, not a route.
-- (e) The plan defines one check, the hook. Its inputs are `tool_name`, `subagent_type` and `model`, read from the call it judges, and the pinned names, a constant in the script. The names come from the two definitions under `.claude/agents/` that set `model`, not from the call. A call cannot choose which rule applies to it: a different `subagent_type` spawns a different agent. An agent pinned later is not covered until its name is added to the constant.
+- (e) The plan defines one check, the hook. Its inputs:
+  - The pinned names: a constant in the script, independent of the call. They are the two agents whose definitions under `.claude/agents/` set `model`. An agent pinned later is not covered until its name is added.
+  - `model`: the value judged. `tool_name`: read from the call; the `Agent` matcher in `.claude/settings.json` also filters it.
+  - `subagent_type`: read from the call, and it selects whether the rule applies. This derivation cannot accept an overriding call. The sub-agents page says that a subagent's "identity comes only from the `name` frontmatter field". So a value that starts a pinned agent is its name, or at most a variant in case, spacing or punctuation if Claude Code tolerates one, which the page does not say. The C3 comparison blocks both. `test_pinned_agent_with_model_is_blocked` and `test_spelling_variants_are_blocked` show it. A value with other letters or digits, or with a plugin prefix, names another agent.
 - (f) Three files that a startup-budgets cell lists lose text: `CLAUDE.md`, `.agents/skills/control-session/SKILL.md` and `.agents/skills/repo-review/SKILL.md`. No rule moves out of a cell:
 
 | Deleted text | Where the rule is after the plan |
@@ -203,12 +215,12 @@ R6, R8 and R10 are stops; their evidence is the record or the handoff they name.
 Run on the pull request head; paste the output into the description.
 
 1. Each command of the test map for that pull request.
-2. `prompt-rules` only: `python3 -I -m unittest discover -s scripts/tests -p test_agent_model_guard.py -v`. Expected: 4 tests, `OK`.
+2. `prompt-rules` only: `python3 -I -m unittest discover -s scripts/tests -p test_agent_model_guard.py -v`. Expected: 5 tests, `OK`.
 3. `npm run test:docs` and `npm run check:docs`. Expected: exit 0, and no warning on a changed line.
 
 ## Size estimate
 
-Estimate, 2026-12-22, from the scratch-clone diff. `prompt-rules`: 9 files, about 120 changed lines, of which about 80 are the new script and test. `reviewer-settings`: 4 files, about 10 changed lines. Not enforced.
+Estimate, 2026-12-22, from the scratch-clone diff. `prompt-rules`: 9 files, about 145 changed lines, of which about 105 are the new script and test. `reviewer-settings`: 4 files, about 10 changed lines. Not enforced.
 
 ## Deferred work
 
@@ -216,7 +228,7 @@ Estimate, 2026-12-22, from the scratch-clone diff. `prompt-rules`: 9 files, abou
   - Evidence: A1. Not on the verdict path.
   - Why after merge: a desktop worktree session loads hooks from the main checkout's root (worktrees page), and on 2026-12-22 that checkout was on another session's branch ([control action 7959656837](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/978#issuecomment-7959656837)). A test before merge would mean switching it under that session.
   - Responsible: the control session of issue 978, once the main checkout holds the merged `prompt-rules`, from a session started after that.
-  - Action: spawn `plan-checker` once with `model` `opus` and a one-word prompt, then once without `model`. Bound: these two spawns. Exhaustion action: `record the gap and continue`.
+  - Action: spawn `repo-reviewer` once with `model` `opus` and a one-word prompt, then once without `model`. It posts nothing by its instructions, unlike `plan-checker`. Bound: these two spawns. Exhaustion action: `record the gap and continue`.
   - Completion evidence: a comment on issue 978 with both results. Expected: the first is refused with the C3 message; the second runs. If the first runs, the control session brings a fix or a revert to Hari.
   - Gate it blocks: closing issue 978.
 - D2. `reviewer-settings` itself waits for issue 948 (R7, R8). Not on the verdict path. Responsible: the control session starts its implementing session when both conditions hold. Gate it blocks: closing issue 978.
@@ -226,7 +238,7 @@ Estimate, 2026-12-22, from the scratch-clone diff. `prompt-rules`: 9 files, abou
 All read 2026-12-22 by `curl` of the page's Markdown form.
 
 - https://code.claude.com/docs/en/hooks: "PreToolUse input", Agent fields; "Matcher patterns" (`Agent` is an exact string); "Exit code 2"; "Block the action when a hook fails" (`onFailure`, Claude Code v2.1.295 or later; a timed-out PreToolUse hook does not block unless it is set).
-- https://code.claude.com/docs/en/sub-agents: "Choose a model" (the per-invocation `model` comes before the definition's `model`); "Supported frontmatter fields" and "Choose an effort level" (`effort`).
+- https://code.claude.com/docs/en/sub-agents: "Choose a model" (the per-invocation `model` comes before the definition's `model`); "Supported frontmatter fields" and "Choose an effort level" (`effort`); "identity comes only from the `name` frontmatter field"; names "can't contain `:`", which is reserved for plugin-scoped identifiers.
 - https://code.claude.com/docs/en/worktrees, "What worktrees share with the main checkout": a desktop worktree session "reads project configuration such as settings, hooks, skills, agents, commands" from "the main checkout's root", hook commands run there, and `CLAUDE.md` still loads from the worktree.
 - https://code.claude.com/docs/en/settings: the two cloud cases of A2.
 
@@ -281,6 +293,13 @@ section scripts/issue-context.py lines 1-12
 section scripts/check-docs.mjs lines 1-24
 section .github/workflows/dotnet-verification.yml lines 30-36
 section .github/workflows/dotnet-verification.yml lines 292-336
+section .github/workflows/dotnet-verification.yml lines 166-184
+section .github/workflows/dotnet-verification.yml lines 200-214
+section .github/workflows/dotnet-verification.yml lines 253-266
+section scripts/build-file-gate.py lines 1-14
+section scripts/mutation-gate-inputs.py lines 1-10
+section scripts/check-verifier-tests.py lines 1-10
+section scripts/azure-trigger-gate.py lines 1-10
 section .github/workflows/docs-advisory.yml lines 1-23
 section docs/agents/factory.md heading Item lifecycle
 section docs/agents/merge-procedure.md heading Merge rule
