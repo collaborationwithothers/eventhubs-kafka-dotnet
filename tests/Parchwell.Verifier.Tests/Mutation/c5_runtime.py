@@ -482,8 +482,16 @@ def digest(data):
 
 
 def _descends_from(commit, head):
+    # k03_active and k02_active ask this for the same two commits once per assessed input, so `check`
+    # would start thousands of identical `git merge-base` processes. The answer is cached per git
+    # function, so a test that patches `git` never sees an answer from the real one or another patch.
+    return _descends_from_with(commit, head, git)
+
+
+@functools.lru_cache(maxsize=256)
+def _descends_from_with(commit, head, run_git):
     try:
-        git('merge-base', '--is-ancestor', commit, head)
+        run_git('merge-base', '--is-ancestor', commit, head)
     except (subprocess.CalledProcessError, OSError):
         return False
     return True
