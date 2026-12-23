@@ -16,7 +16,7 @@ import urllib.request
 MAX_BYTES = 4 * 1024 * 1024
 MAX_PAGES = 3
 MAX_COMPLETED = 20
-WORKFLOWS = ("scenario.yml", "cluster-smoke.yml", "b10-abrupt-trial.yml", "archive-smoke.yml", "configuration-isolation-smoke.yml", "c18-stop-smoke.yml", "c06-static-smoke.yml", "c14-fencing-smoke.yml", "k02-cpu-smoke.yml", "k03-memory-smoke.yml")
+WORKFLOWS = ("scenario.yml", "cluster-smoke.yml", "b10-abrupt-trial.yml", "archive-smoke.yml", "configuration-isolation-smoke.yml", "c18-stop-smoke.yml", "c06-static-smoke.yml", "c14-fencing-smoke.yml", "k02-cpu-smoke.yml", "k03-memory-smoke.yml", "k03-producer-smoke.yml")
 
 
 class Unknown(Exception):
