@@ -2,7 +2,7 @@
 
 Issue: [#1001](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1001). Set name: `mac-checks`. This is the contract-grade plan for the issue's two pull requests, in order: `arm64-linux-support`, then `mac-checks-command` (docs/agents/factory.md "Item lifecycle" step 3 "Split by scope").
 
-Revision 1. Base: `main` at 70b0b7c33bbba75d9e17ca36563ba0ef66bf0271. Line numbers below are on that commit.
+Revision 2. Base: `main` at 70b0b7c33bbba75d9e17ca36563ba0ef66bf0271. Line numbers below are on that commit.
 
 The first pull request makes the existing checks pass on native ARM64 Linux. The second adds `./scripts/mac-checks.sh`, which copies the worktree into a throwaway ARM64 Linux container and runs the checks there. Hosted CI stays the merge gate and does not change.
 
@@ -32,10 +32,12 @@ Acceptance criteria, each with the requirement that meets it (section 4):
 | AC12 | No test assertion, expected outcome or result is changed to make an environment pass. | R22 |
 | AC13 | No Azure credential, GitHub token or agent sign-in is placed in an image. | R12, R13 |
 
-Two readings that approval confirms:
+Three readings and one exception that approval confirms:
 
 - "The Python suites" are the suites hosted CI runs with `unittest discover` or `scripts/run-mutation-tests.py`, taken as whole directories, plus `.claude/hooks/tests`. Whole directories include some files of `scripts/tests` that hosted CI does not run.
-- "An unsupported check" is a check that the command runs and that fails on macOS today: the shell entry points in R18 and the Python files in R19. A Python file that passes on macOS stays runnable there.
+- "An unsupported check" is a check that the command runs and that fails on macOS today: the shell entry points in R18 and the Python files in R19. One R18 script, `scripts/test-verify-dotnet.sh`, passes on macOS today. It gets the message too, because it runs `scripts/verify-dotnet.sh`, whose new guard would otherwise fail its cases there without naming the command. A Python file that passes on macOS stays runnable there.
+- AC6 is read as covering the checks that start from a file in this repository. The `terraform` group also runs the `terraform` program directly, and on macOS `validate` and `test` fail with Terraform's own checksum error. The repository cannot change that text, so no message of ours appears there. Instead, `docs/engineering/terraform.md` "Rules" names the error and the supported command (R20). The alternative was to add macOS provider hashes, which would make every provider update cover a platform that hosted CI never tests.
+- Exception to AC5: Git in the container is 2.43.0, from the pinned base image, while the hosted runner lists 2.56.1. The runner's Git floats with its image and has no version pinned in this repository. Matching it would mean compiling Git from source in the image. Every check that uses Git passed with 2.43.0 (below).
 
 ### Measured basis
 
@@ -53,6 +55,19 @@ Planning runs on 2026-12-23, on an ARM Mac with Docker Desktop (4 CPUs, 7.75 GiB
 | `check-loadgen-host.sh` | base | passed | 249 |
 | Terraform steps, each root | base | `init` passed, `validate` and `test` failed on provider hashes | up to 139 |
 | Terraform steps, each root, three at once | base with R2 | all 15 steps passed | 319 to 362 |
+
+The checks of AC6, directly on macOS on the same day, base commit:
+
+| Check, on macOS | Result | What the plan does |
+|---|---|---|
+| the 67 Python files of the three directories in R19, one run per file | 17 failed | R19 message |
+| `.claude/hooks/tests`: 27 Python tests, and both shell tests | passed | nothing needed |
+| `run-mutation-tests.py` with the arguments of section 3.5 | 708 passed with 5 workers, 3833 s on a busy machine | nothing needed |
+| `terraform fmt`, and `check-offline.sh --terraform-test-paths` | passed | nothing needed |
+| `terraform init`, `validate` and `test`, each root | `init` passed; `validate` and `test` failed in all three roots with `does not match any of the checksums recorded in the dependency lock file` | the reading above, and R20 |
+| `check-offline.sh`, `check.sh` and `check-loadgen-host.sh` | stopped at once: `PARCHWELL_TOOLS_DIRECTORY` is not set, and the pinned installer that supplies it accepts only Linux x86_64 | R18 message |
+| `verify-dotnet.sh --tier fast` | not run in full here; the issue records 147 of 2044 load generator tests failing at `617a5d11` | R18 message |
+| `test-verify-dotnet.sh` | passed, 183 s | R18 message, because the guard in the script it tests stops its cases on macOS |
 
 One check at a time is slower to finish than these overlapping runs. The sum of the observed times is about 54 minutes, which is an estimate and an upper-side one, because the runs competed for 4 CPUs. The options of section 3.4 exist for that reason.
 
@@ -85,7 +100,7 @@ May change or create:
 - the guard only, in `scripts/verify-dotnet.sh`, `scripts/test-verify-dotnet.sh`, `infra/scripts/lifecycle/check-offline.sh`, `charts/parchwell/tests/check.sh` and `charts/parchwell/tests/check-loadgen-host.sh`, and in the Python files that R19 lists
 - `scripts/test-verify-dotnet.sh` also gains one case for the guard
 - the `ci` platform message in `infra/scripts/lifecycle/install-tools.sh`
-- `docs/engineering/mac-checks.md` (new), `docs/engineering/dotnet-verification.md` (section "Prerequisites and commands"), `docs/agents/session-rules.md` (rule 13), `docs/engineering/startup-budgets.md` (the `budget` values that `scripts/startup-bytes.py measure` reports)
+- `docs/engineering/mac-checks.md` (new), `docs/engineering/dotnet-verification.md` (section "Prerequisites and commands"), `docs/engineering/terraform.md` (section "Rules", the macOS sentence), `docs/agents/session-rules.md` (rule 13), `docs/engineering/startup-budgets.md` (the `budget` values that `scripts/startup-bytes.py measure` reports)
 
 ### Must not change, in either pull request
 
@@ -95,7 +110,7 @@ May change or create:
 
 Reserved to Hari: pull request 1 touches `/infra/persistent/` and `/docs/`, and pull request 2 touches `/scripts/` and `/docs/`. The plan is therefore reserved to Hari under docs/agents/factory-control.md "Plan approval" item 2, and Hari merges both pull requests. Changing `infra/persistent/.terraform.lock.hcl` applies nothing: hard safety rule 1 is untouched.
 
-Size (estimate, 2026-12-23, from the file list and the throwaway prototype): pull request 1 about 130 changed lines in 8 files; pull request 2 about 900 changed lines in 31 files, of which the guards are about 100.
+Size (estimate, 2026-12-23, from the file list and the throwaway prototype): pull request 1 about 130 changed lines in 8 files; pull request 2 about 900 changed lines in 32 files, of which the guards are about 100.
 
 ## 3. External contracts
 
@@ -140,7 +155,7 @@ One added line per provider. The values were the same in all three roots when `t
 | TFLint azurerm plugin 0.32.0 | `https://github.com/terraform-linters/tflint-ruleset-azurerm/releases/download/v0.32.0/tflint-ruleset-azurerm_linux_arm64.zip`, SHA-256 `70510c58a2d550c548645c42a5ff8acc93940a7dd9ce18a5de207c326f5f3cd3` |
 | The section 3.1 tools | installed by `install-tools.sh <directory> ci`, not listed again |
 
-Python 3.12.3 and jq 1.7.1 are the versions the GitHub `ubuntu-24.04` runner readme lists for image 20261129.29.1. Hosted CI floats with that image. Git is the base image's 2.43.0, while the runner lists 2.56.1; the documentation names this difference.
+Python 3.12.3 and jq 1.7.1 are the versions the GitHub `ubuntu-24.04` runner readme lists for image 20261129.29.1. Hosted CI floats with that image. Git is the base image's 2.43.0, while the runner lists 2.56.1. That is the exception in section 1, and the documentation names it.
 
 ### 3.4 Command line
 
@@ -166,7 +181,7 @@ Exit status: 0 every selected check passed; 1 at least one check failed; 2 usage
 | `chart` | `command.py 600 -- bash infra/scripts/lifecycle/check-offline.sh`; `command.py 900 -- bash charts/parchwell/tests/check-loadgen-host.sh` |
 | `terraform` | `terraform fmt -check -recursive infra tests/terraform`; `check-offline.sh --terraform-test-paths`; then for `persistent`, `ephemeral` and `cluster`: `init`, `validate`, `tflint --init`, `tflint` and `test`, each with the arguments and the 600 s limit of the `Terraform verification` job |
 
-The time limits are the hosted ones (`.github/workflows/dotnet-verification.yml`, jobs `lifecycle-verification` and `terraform-verification`).
+The time limits are the hosted ones (`.github/workflows/dotnet-verification.yml`, jobs `lifecycle-verification` and `terraform-verification`). Both `fmt` and `--terraform-test-paths` run under `command.py 600`. In the `python` group, `infra/scripts/tests` runs under `command.py 600` as in hosted CI. The other three `python` checks, the `dotnet` checks and a `--python` run get no limit: hosted CI sets no per-command limit on those commands, except 60 s on `test_azure_cli_session.py` alone, which is not applied here because that file is sensitive to load (R23).
 
 ### 3.6 Messages
 
@@ -179,7 +194,7 @@ Every line the command prints itself starts `mac-checks: `. Prerequisite and usa
 | `git`, `docker` or `python3` not on `PATH` | `missing prerequisite: <name> is not on PATH` |
 | Not in a git work tree | `missing prerequisite: run from a clone or worktree of this repository` |
 | `docker info` fails | `missing prerequisite: Docker is not running` |
-| Docker server is not linux/arm64 | `missing prerequisite: Docker server is <os>/<arch>; linux/arm64 is required` |
+| `docker version --format '{{.Server.Os}}/{{.Server.Arch}}'` does not print `linux/arm64` | `missing prerequisite: Docker server is <os>/<arch>; linux/arm64 is required` |
 | A check passes | `<check>: passed (<n> s)` |
 | A check fails | `<check>: failed (exit <status>, <n> s)` |
 | A check reports skipped tests | `<check>: failed (skipped tests: <n>)` |
@@ -194,7 +209,7 @@ macOS guards, standard error:
 
 ### 3.7 Rule text (docs/agents/session-rules.md rule 13)
 
-Append after the rule's last sentence, `Keep progress updates concise and factual; do not invent speculative work while waiting.`, one space and then:
+Append to the end of rule 13, after one space:
 
 ```
 On a Mac, run the repository's checks with `./scripts/mac-checks.sh` ([Checks on a Mac](../engineering/mac-checks.md)) and cite the result as a partial run, never as the gate; on Linux, run them directly.
@@ -217,7 +232,7 @@ On a Mac, run the repository's checks with `./scripts/mac-checks.sh` ([Checks on
 - **R8.** WHEN a prerequisite of section 3.6 is missing, THEN the command stops with exit 2 and that message before it builds an image, copies source or starts a container. Prerequisites are checked in the table's order.
 - **R9.** WHEN the command builds or runs, THEN it passes `--platform linux/arm64` to both `docker build` and `docker run` (or `docker create`), whatever `DOCKER_DEFAULT_PLATFORM` holds.
 - **R10.** WHEN the command copies the source, THEN the container gets its own git clone: `HEAD` with its history, `refs/remotes/origin/main` when the host has it, and the worktree's uncommitted state (changed, deleted and untracked files that git does not ignore, with file modes and symlinks kept, and without macOS metadata files). The host worktree and its git directory are never mounted into the container.
-- **R11.** WHEN the command ends for any reason, THEN `git status --porcelain` and `git stash list` on the host give what they gave before it started.
+- **R11.** WHEN the command ends for any reason, THEN `git status --porcelain` in the host worktree gives what it gave before it started, unless something else changed the worktree meanwhile. The command creates and drops no stash entry. It does not compare the stash list, because all worktrees of a clone share it.
 - **R12.** WHEN the image is built, THEN each download in section 3.3 is checked against its SHA-256 before use; `/usr/bin/python3` and `python3` on `PATH` are the pinned CPython or its virtual environment; checks run as a user other than root; and the build context holds only `scripts/mac-checks.Dockerfile`, `infra/scripts/lifecycle/install-tools.sh` and `infra/scripts/lifecycle/command.py`. The image tag is `parchwell-mac-checks:` and the first 12 hex digits of the SHA-256 over those three files, so a changed input gives a new image.
 - **R13.** WHEN a container starts, THEN its name is `parchwell-mac-checks-` and 12 random hex digits; it runs with an init process (`--init`); it gets no bind mount, volume, Docker socket, `--privileged`, `--env`, `--env-file` or host network; and the command removes that container, and no other, when it ends, on interrupt and termination too.
 - **R14.** WHEN a `unittest` or mutation check exits 0 but reports a skipped test, THEN the command counts it as failed under section 3.6. The .NET script already rejects skipped tests.
@@ -232,13 +247,14 @@ On a Mac, run the repository's checks with `./scripts/mac-checks.sh` ([Checks on
   | `B10 offline image test` | `only b10-offline-image.yml builds its image` |
   | `Kafka mapping coverage` | `hosted CI only` |
   | `Worker image smoke` | `builds linux-x64 images; hosted CI only` |
-  | `Build-file, verifier-test, mutation-input, Azure-trigger, startup-budget and Codex gates` | `hosted CI only` |
+  | `Docs-skip, build-file, verifier-test, test-matrix, mutation-input, Azure-trigger, startup-budget and Codex gates` | `hosted CI only` |
   | `C5 runtime qualification check` | `hosted CI only` |
+  | `Documentation checks` | `need Node and npm; run npm run test:docs and npm run check:docs directly` |
 
   Each group that the options leave out adds `not run: group <group> (not selected)`. With `--project` or `--python`, all four groups count as left out and the line reads `not run: rest of group <group> (not selected)` for `dotnet` or `python` when part of it ran.
 - **R23.** WHEN a `python` check fails, THEN the command also prints `rerun one failing file alone with ./scripts/mac-checks.sh --python <file>; timing tests can fail on a loaded Mac (docs/engineering/mac-checks.md)`. It never retries a check itself, so a failure is never hidden. The documentation names `scripts/tests/test_azure_cli_session.py` as the known case, with the evidence of section 1.
 - **R17.** WHEN the image build, the source copy or the container start fails, THEN the exit status is 3 and the message names which one. No check result is printed.
-- **R18.** WHEN `scripts/verify-dotnet.sh` (any run except `--help` or a rejected argument), `scripts/test-verify-dotnet.sh`, `infra/scripts/lifecycle/check-offline.sh` without `--terraform-test-paths`, `charts/parchwell/tests/check.sh` or `charts/parchwell/tests/check-loadgen-host.sh` runs where `uname -s` prints `Darwin`, THEN it stops with the section 3.6 shell message before it runs any check. The groups named are `dotnet`, `dotnet`, `chart`, `chart` and `chart`.
+- **R18.** WHEN `scripts/verify-dotnet.sh` (any run except `--help` or a rejected argument), `scripts/test-verify-dotnet.sh`, `infra/scripts/lifecycle/check-offline.sh` without `--terraform-test-paths`, `charts/parchwell/tests/check.sh` or `charts/parchwell/tests/check-loadgen-host.sh` runs where `uname -s` prints `Darwin`, THEN it stops with the section 3.6 shell message before it runs any check. The groups named are `dotnet`, `dotnet`, `chart`, `chart` and `chart`. In `scripts/verify-dotnet.sh` the guard comes after argument parsing and before the `--project` names are checked, because that check uses `shopt -s globstar`, which the macOS Bash 3.2 rejects with exit 1.
 - **R19.** WHEN one of the files below is loaded where `sys.platform` is `darwin`, THEN it stops with the section 3.6 Python message before it imports anything but `sys`, so none of its tests run. These are the files that failed on macOS in the planning run, one run per file, with the default temporary directory:
 
   - `infra/scripts/phase/tests/test_archive_boundaries.py`
@@ -261,7 +277,7 @@ On a Mac, run the repository's checks with `./scripts/mac-checks.sh` ([Checks on
 
   That is 17 of the 67 files in the three directories, not counting `test_phase_bridge.py`, which only loads the phase suite.
 
-- **R20.** `docs/engineering/mac-checks.md` documents the command, its options, exit statuses, the R16 list, the version difference in section 3.3, how to remove old images, and that the result is a partial run. `docs/agents/session-rules.md` gets the section 3.7 text, `docs/engineering/dotnet-verification.md` "Prerequisites and commands" links the new page for a Mac, and `docs/engineering/startup-budgets.md` holds the values `measure` then reports.
+- **R20.** `docs/engineering/mac-checks.md` documents the command, its options, exit statuses, the R16 list, the version difference in section 3.3, how to remove old images, and that the result is a partial run. `docs/agents/session-rules.md` gets the section 3.7 text, `docs/engineering/dotnet-verification.md` "Prerequisites and commands" links the new page for a Mac, `docs/engineering/terraform.md` "Rules" says that on macOS `terraform validate` and `terraform test` stop with a lock file checksum error and that the supported command is `./scripts/mac-checks.sh --group terraform`, and `docs/engineering/startup-budgets.md` holds the values `measure` then reports.
 - **R21.** WHEN any guarded script or test file runs on Linux, THEN its behaviour, output and exit status are as on the base.
 - **R22.** In both pull requests, no existing assertion, expected value, skip condition or test input changes.
 
@@ -286,30 +302,30 @@ Pull request 1, in `infra/scripts/tests/test_tools_offline.py` unless named:
 | `test_every_provider_lock_has_both_linux_hashes` | R2, R4 | each of the three lock files: 5 providers, each with exactly 2 distinct `h1:` hashes; and the section 3.2 value is present for each |
 | existing `B10AbruptCgroupTests` and `B10AbruptLocalCgroupCaptureTests` | R3, R22 | unchanged; the 9 cases that fail on ARM64 at the base pass there |
 
-Pull request 2, in `infra/scripts/tests/test_mac_checks.py` unless named. The tests put stub `uname` and `docker` commands first on `PATH` and record their arguments, so they need no Docker and run in hosted CI. A stub `docker info` prints `linux/arm64` unless the case says otherwise.
+Pull request 2, in `infra/scripts/tests/test_mac_checks.py` unless named. The tests put stub `uname` and `docker` commands first on `PATH` and record their arguments, so they need no Docker and run in hosted CI. The stub `docker` answers as Docker Desktop on an ARM Mac did on 2026-12-23: `docker info` exits 0 and `docker info --format '{{.OSType}}/{{.Architecture}}'` prints `linux/aarch64`, while `docker version --format '{{.Server.Os}}/{{.Server.Arch}}'` prints `linux/arm64`. A case that needs another answer says so.
 
 | Test | Requirement | Input and expected value |
 |---|---|---|
 | `test_linux_host_is_refused` | R7 | `Linux aarch64`: exit 2, the message, no `docker` call |
 | `test_unsupported_mac_is_refused` | R8 | `Darwin x86_64`: exit 2, `unsupported host Darwin x86_64; an ARM Mac is required` |
-| `test_each_missing_prerequisite_stops_before_build` | R8 | one case per prerequisite row of section 3.6, including a server of `linux/amd64`: exit 2, its literal message, and no `build`, `create`, `run`, `cp` or `exec` call |
+| `test_each_missing_prerequisite_stops_before_build` | R8 | one case per prerequisite row of section 3.6, including a `docker version` that prints `linux/amd64`: exit 2, its literal message, and no `build`, `create`, `run`, `cp` or `exec` call |
 | `test_usage_errors` | section 3.4 | unknown option, unknown group, `--group` with `--project`, `--python` for a missing file, for `../x/test_a.py`, and for a file in another directory: exit 2, no `docker` call |
 | `test_help_works_everywhere` | section 3.4 | `--help` on `Linux`: exit 0 |
 | `test_platform_is_always_arm64` | R9 | `DOCKER_DEFAULT_PLATFORM=linux/amd64` set: the build and the run or create call each hold `--platform linux/arm64` |
 | `test_container_gets_no_host_access` | R13 | no recorded call holds `-v`, `--volume`, `--mount`, `-e`, `--env`, `--env-file`, `--privileged` or `--network host`, in either the `--x y` or `--x=y` form; `--init` is present |
 | `test_two_runs_use_distinct_names` | R13 | two runs: two names matching `^parchwell-mac-checks-[0-9a-f]{12}$`, not equal; each run removes only its own |
 | `test_interrupt_removes_only_own_container` | R13 | SIGINT and SIGTERM while the stub container runs: one removal, of the recorded name |
-| `test_source_copy_from_a_worktree` | R10, R11 | a synthetic repository with a linked worktree holding a changed, a deleted, an untracked, an ignored, an executable and a symlink file: the copied tree has the change, lacks the deleted and ignored files, holds the others with mode and link kept; `HEAD` and `origin/main` match; host `git status --porcelain` is the same before and after |
+| `test_source_copy_from_a_worktree` | R10, R11 | a synthetic repository with a linked worktree holding a changed, a deleted, an untracked, an ignored, an executable and a symlink file: the copied tree has the change, lacks the deleted and ignored files, holds the others with mode and link kept; `HEAD` and `origin/main` match; host `git status --porcelain` is the same before and after, and so is the synthetic repository's `git stash list`, which holds one entry |
 | `test_groups_run_the_documented_checks` | R5, section 3.5 | stub checks: no option gives the section 3.5 commands of all four groups, in order, none overlapping, in one container; each `--group` gives only its own; `--project Parchwell.Kafka.Tests` and `--python scripts/tests/test_doc_section.py` give exactly the section 3.4 commands |
 | `test_failures_do_not_stop_later_checks` | R6, R23 | stub checks that exit 0, 7, 0: three result lines, the second `failed (exit 7, ...)`, exit 1; a failing `python` check adds the R23 line once and is run once; a failing `init` for one root names its four later steps as not run and the next root still runs |
 | `test_skipped_tests_fail_the_check` | R14 | check output ending `OK (skipped=1)` with exit 0: `failed (skipped tests: 1)`, exit 1; `OK`: passed |
-| `test_not_run_list_and_partial_line` | R16 | no option: exactly the 8 fixed names; `--group python`: those 8 and three `not selected` lines; clean tree: last line without, and changed tree: last line with, ` with uncommitted changes` |
+| `test_not_run_list_and_partial_line` | R16 | no option: exactly the 9 fixed names; `--group python`: those 9 and three `not selected` lines; clean tree: last line without, and changed tree: last line with, ` with uncommitted changes` |
 | `test_infrastructure_failure_exit_status` | R17 | stub build, copy and start each fail in turn: exit 3, the failing one named, no result line |
 | `test_log_copy_failure_keeps_status` | R15 | the copy out fails: exit status as without the failure, and one message |
 | `test_dockerfile_pins` | R12 | the `FROM` line equals section 3.3; each section 3.3 URL is followed by its digest and a check before use; no other `http` URL is present; the context list is exactly the three files; changing one byte of any of them changes the tag |
 | `test_shell_guards` | R18, R21 | each of the five scripts with a stub `uname` printing `Darwin`: exit 2 and its literal message; `check-offline.sh --terraform-test-paths` with it: exit 0; `verify-dotnet.sh --help` with it: exit 0 |
 | `test_python_guards` | R19 | each listed file run with `sys.platform` set to `darwin` before loading: exit 1, its literal message, and no other output; the list in the test equals the set of files in the four directories that hold the guard text |
-| new case in `scripts/test-verify-dotnet.sh` | R18 | stub `uname` printing `Darwin`: exit 2, and the stub `dotnet` is never called |
+| new case in `scripts/test-verify-dotnet.sh` | R18 | stub `uname` printing `Darwin`, once with `--tier fast` and once with `--project No.Such.Project`: exit 2, the section 3.6 message, no `Unknown --project` text, and the stub `dotnet` is never called |
 | acceptance commands A8 and A10 | R20 | the documented command and message; startup budgets equal the measured values; the documentation check |
 
 ## 7. Deployment assumptions
@@ -332,11 +348,11 @@ Pull request 2, on an ARM Mac, from a linked git worktree with default `TMPDIR`:
 
 | # | Command | Evidence |
 |---|---|---|
-| A4 | `./scripts/mac-checks.sh` on the pull request head | exit 0; every section 3.5 check passed; the 8 not-run lines; the partial line; `git status --porcelain` empty before and after |
+| A4 | `./scripts/mac-checks.sh` on the pull request head | exit 0; every section 3.5 check passed; the 9 not-run lines; the partial line; `git status --porcelain` empty before and after |
 | A5 | two concurrent runs of `./scripts/mac-checks.sh --group terraform` from two worktrees | both exit 0; two container names; none left in `docker ps -a` |
 | A6 | A4 with Docker stopped, only when no other session is using Docker; otherwise with `DOCKER_HOST` set to a socket path that does not exist | exit 2, `Docker is not running`, within 30 s |
 | A7 | `./scripts/mac-checks.sh --project Parchwell.Kafka.Tests --python scripts/tests/test_azure_cli_session.py` | exit 0; both checks reported |
-| A8 | each R18 script, and one R19 file from each directory, directly on macOS | the literal message |
+| A8 | each R18 script, `/bin/bash scripts/verify-dotnet.sh --project Parchwell.Kafka.Tests`, and one R19 file from each directory, directly on macOS | the literal message |
 | A9 | each file of the three Python directories that R19 does not list, one run per file, directly on macOS | same result as on the base commit |
 | A10 | `python3 -I scripts/startup-bytes.py check --rev HEAD`; `npm run check:docs` | exit 0; each warning fixed or explained |
 
@@ -345,7 +361,7 @@ A4 is run once when the change is complete and once more only if a review fix ch
 ## 9. Plan-check questions
 
 - **(a) Effort that scales with an unknown number.** A9 covers the unlisted files of three directories, a number known now (section 4 R19 gives the count). Everything else is fixed by this plan. No step loops on findings; A4's repeat rule is in section 8.
-- **(b) Stricter or broader than the authority.** Stricter: R14 fails a check on any skipped test, because "No test is dropped silently". Broader: R3 changes production code outside the abrupt-exit image's x64 platform. The alternative was to name 9 tests as not run on every Mac run; the fix is one value, x64 behaviour is unchanged, and it lets those tests run. Broader: `--project` and `--python` serve the Outcome's "focused checks" and give the guard messages a direct command. Narrower: an Intel Mac is refused, because the Outcome names an ARM Mac.
+- **(b) Stricter or broader than the authority.** Stricter: R14 fails a check on any skipped test, because "No test is dropped silently". Broader: R3 changes production code outside the abrupt-exit image's x64 platform. The alternative was to name 9 tests as not run on every Mac run; the fix is one value, x64 behaviour is unchanged, and it lets those tests run. Broader: `--project` and `--python` serve the Outcome's "focused checks" and give the guard messages a direct command. Narrower: an Intel Mac is refused, because the Outcome names an ARM Mac. Narrower: AC6 gives no message of ours for the `terraform` program run directly, and AC5 has one exception, the Git version. Section 1 states both for approval.
 - **(c) Dependence on things not on `main` or in the pull request.** Pull request 2 depends on pull request 1, which merges first. The container checks depend on registries and release hosts, each pinned by digest or lock file; the planning runs downloaded each one.
 - **(d) Routes.** On `main` at the base commit:
 
@@ -358,6 +374,7 @@ A4 is run once when the change is complete and once more only if a review fix ch
   | Mutation input gate | `scripts/mutation-gate-inputs.py` constants `CONFIG`, `QUALIFICATION`, `EXCLUDED`, `PROJECT`, `TEST_ROOT`; none changes |
   | Startup budgets | `scripts/startup-bytes.py check` compares `docs/engineering/startup-budgets.md` with measured bytes; R20 updates both together |
   | Architecture tests | `tests/Parchwell.ArchitectureTests/B10AbruptFailureSiteTests.cs` requires `B10AbruptCgroup.cs` to keep caller information at its failure sites; R3 keeps the same helper, and the planning run passed that project with the change |
+  | `docs-advisory` (not required) | `scripts/docs-rules.mjs` checks links and punctuation in the changed documents; A10 runs it |
   | Codex review gate, required reviewers | not affected by content; Hari approves both pull requests |
 
 - **(e) Inputs of each check the plan defines.**
@@ -367,7 +384,7 @@ A4 is run once when the change is complete and once more only if a review fix ch
   | Tool, image and provider digests | committed constants in sections 3.1 to 3.3, independent of the downloaded data |
   | ARM64 against x64 table test | the x64 table on `main`, and literal names in the test |
   | Two-hash lock test | the literal counts 5 and 2 and the section 3.2 values in the test |
-  | Host and Docker prerequisites | `uname` and `docker info`, compared with literals |
+  | Host and Docker prerequisites | `uname`, the exit status of `docker info`, and the server platform from `docker version`, compared with literals |
   | Skipped-test check | the runner's summary line, compared with zero. The runner writes it, not the tests; `test_skipped_tests_fail_the_check` covers it |
   | macOS guards | `uname -s` or `sys.platform`, compared with a literal |
 
@@ -425,6 +442,7 @@ change scripts/mac-checks-container.sh
 change scripts/mac-checks.Dockerfile
 change infra/scripts/tests/test_mac_checks.py
 change docs/engineering/mac-checks.md
+section AGENTS.md heading Hard safety rules
 section docs/agents/factory.md heading Item lifecycle
 section docs/operations/lifecycle.md heading Tools and private inputs
 section docs/engineering/terraform.md heading Rules
@@ -463,6 +481,7 @@ section infra/scripts/lifecycle/command.py lines 45-80
 section tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptCgroupTests.cs lines 49-85
 section tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptLocalCgroupCaptureTests.cs lines 1-130
 section .github/workflows/b10-offline-image.yml lines 1-20
+section .github/workflows/docs-advisory.yml lines 1-23
 ```
 
 ## 12. Open questions for Hari
