@@ -1,4 +1,7 @@
 """Synthetic transfer tests: conditional writes and independent readback."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_archive_transfer.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_archive_transfer.py')
 import importlib.util
 import json
 from pathlib import Path

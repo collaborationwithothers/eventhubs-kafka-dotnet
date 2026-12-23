@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests for scripts/azure-trigger-gate.py (hard safety rule 9)."""
 
+import sys
+if sys.platform == 'darwin':
+    sys.exit('scripts/tests/test_azure_trigger_gate.py: not supported on macOS; run ./scripts/mac-checks.sh --python scripts/tests/test_azure_trigger_gate.py')
 import os
 import pathlib
 import subprocess

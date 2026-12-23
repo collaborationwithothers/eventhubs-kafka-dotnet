@@ -2,6 +2,10 @@
 set -euo pipefail
 trap 'printf "%s:%s: exit %s\n" "${0##*/}" "$LINENO" "$?" >&2' ERR
 umask 077
+if [[ "$(uname -s)" == Darwin && " $* " != *" --terraform-test-paths "* ]]; then
+    echo "infra/scripts/lifecycle/check-offline.sh: not supported on macOS; run ./scripts/mac-checks.sh --group chart" >&2
+    exit 2
+fi
 script_directory=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repository=$(cd "$script_directory/../../.." && pwd)
 if [ "${1:-}" != --bounded ]; then
