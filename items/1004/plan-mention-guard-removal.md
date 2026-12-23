@@ -2,7 +2,7 @@
 
 This plan deletes the hook script that checks GitHub posts for stray Codex mentions, together with its settings, its tests and its CI step. The written rule stays: no mention in an issue comment, and only the two review commands on a pull request. The rule text and its recorded basis change to match what was observed on 2026-12-23. Hari merges the pull request.
 
-Revision: r1
+Revision: r2
 Base commit: `f66bb9bc98d3b1e7d2a99db47b2bb874db758db2` (`main`, 2026-12-23)
 Plan branch: `claude/1004-plan`
 Pull request name: `mention-guard-removal` (one pull request, no split)
@@ -38,6 +38,8 @@ Quoted from the issue body:
 > - No workflow trigger changes.
 
 **One point where the sources differ from the body's context.** The body says that OpenAI's documentation still says other mentions start a cloud chat, and cites `docs/adr/ADR-018.md`. That ADR records a reading of 2026-10-13. The page it cites, read again on 2026-12-23 at https://learn.chatgpt.com/docs/third-party/github, describes the review commands and does not say what any other mention does. C3 and C4 below follow the page as it reads now. The ADR keeps its dated text.
+
+The [check of r1](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1004#issuecomment-8008372590) is evidence, not authority. This revision applies its one blocking and three non-blocking findings.
 
 ## Scope
 
@@ -97,7 +99,7 @@ The whole rule becomes:
 The bullet that starts "- Hard safety rule 10 (" becomes this one line:
 
 ```text
-- Hard safety rule 10 (`@codex` ban): in October 2026 Codex's connector answered issue comments containing `@codex` with a request to create an environment for this repository (https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/80#issuecomment-6235975803, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/80#issuecomment-6245200871, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/85#issuecomment-6250013487). On 2026-10-13 OpenAI's page said that any mention other than a review command starts a cloud chat (ADR-018, S32). Read on 2026-12-23, the page describes the review commands and does not say what another mention does (https://learn.chatgpt.com/docs/third-party/github). Test on 2026-12-23: Hari posted a mention that asked for a one-word reply on a [closed issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7988186487), a [merged pull request](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/998#issuecomment-7988207146) and an [open issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/658#issuecomment-7998517427). None had a reply or reaction after about 11 minutes, none had one when read again at 20:38 UTC that day, and Hari found no new chat in Codex. Limits: the test covers one day and Hari's account only, and why Codex stayed silent is not known. Whatever Codex does, GitHub subscribes the user account `codex` to a thread that mentions it (https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications). Repeat the test and update this entry if the Codex setup changes, for example a cloud environment for this repository, the GitHub connection or Codex's GitHub settings. The test needs a mention that the rule bans, so Hari posts it. A hook script checked GitHub writes for this rule from [issue #646](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646) until [issue #1004](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1004) removed it, because most of its blocks were posts whose text it could not read. No hook checks the rule now.
+- Hard safety rule 10 (`@codex` ban): from October to 29 November 2026 Codex's connector answered issue comments containing `@codex` with a request to create an environment for this repository (https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/80#issuecomment-6235975803, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/80#issuecomment-6245200871, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/85#issuecomment-6250013487, https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/638#issuecomment-7253017915). On 2026-10-13 OpenAI's page said that any mention other than a review command starts a cloud chat (ADR-018, S32). Read on 2026-12-23, the page describes the review commands and does not say what another mention does (https://learn.chatgpt.com/docs/third-party/github). Test on 2026-12-23: Hari posted a mention that asked for a one-word reply on a [closed issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646#issuecomment-7988186487), a [merged pull request](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/pull/998#issuecomment-7988207146) and an [open issue](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/658#issuecomment-7998517427). None had a reply or reaction after about 11 minutes, none had one when read again at 20:38 UTC that day, and Hari found no new chat in Codex. Limits: the test covers one day and Hari's account only, and why Codex stayed silent is not known. Whatever Codex does, GitHub subscribes the user account `codex` to a thread that mentions it (https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications). Repeat the test and update this entry if the Codex setup changes, for example a cloud environment for this repository, the GitHub connection or Codex's GitHub settings. The test needs a mention that the rule bans, so Hari posts it. A hook script checked GitHub writes for this rule from [issue #646](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/646) until [issue #1004](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1004) removed it, because most of its blocks in local Claude Code sessions from 2026-12-09 to 2026-12-23 were posts whose text it could not read. No hook checks the rule now.
 ```
 
 ### C5. The Antigravity paragraph
@@ -125,8 +127,8 @@ Each `budget` value becomes what `python3 -I scripts/startup-bytes.py measure --
 
 ## Requirements
 
-- R1. WHEN a Claude Code or Codex CLI session loads this repository's hooks after the merge, THEN no hook runs before a Bash or MCP tool call.
-- R2. WHEN such a session posts to GitHub with text from a file named by a variable, for example `gh pr comment 7 --body-file "$BODY_FILE"`, THEN no hook of this repository blocks the call.
+- R1. WHEN a Claude Code or Codex CLI session starts, and both its own checkout and the main checkout it is linked to hold the merged change, THEN no hook runs before a Bash or MCP tool call.
+- R2. WHEN a session that meets the condition of R1 posts to GitHub with text from a file named by a variable, for example `gh pr comment 7 --body-file "$BODY_FILE"`, THEN no hook of this repository blocks the call.
 - R3. WHEN a session reads rule 10, THEN it reads the C3 text: mentions are banned in issue comments, and only the two review commands are allowed on a pull request.
 - R4. WHEN a reader follows the basis link of rule 10, THEN history.md gives the test of 2026-12-23, its limits and the instruction to repeat it (C4).
 - R5. WHEN the tracked files are searched for the guard's name, THEN there is no match. The only remaining mentions of a mention guard are the C4 sentence that says it was removed and the C2 clause.
@@ -136,9 +138,11 @@ Each `budget` value becomes what `python3 -I scripts/startup-bytes.py measure --
 - R9. WHEN the workflow changes, THEN its `on:` block and its other steps keep their exact text, and `BASE_WORKFLOWS` holds the hash of the final bytes.
 - R10. WHEN the implementer edits, THEN it saves C1 before it deletes the script. IF a tool call then fails with `can't open file` and the guard's path, THEN the session still holds the old hook setting: it restarts the session and does not work around the hook.
 - R11. WHEN `main` has moved, THEN the implementer applies the same edits to the new text, recomputes the C2 hash and the C7 values by script, and records each value that differs, with the reason, in the PR implementation notes. IF the text that C1, C3, C4 or C5 replaces has itself changed on `main`, THEN it stops and hands off.
-- R12. WHEN the pull request is opened, THEN its description says that the change reaches a machine only when its main checkout is updated, and that sessions already running then should be restarted. The completion comment repeats this.
+- R12. WHEN the pull request is opened, THEN its description says: "On each machine, update the main checkout first, then restart running sessions. Update the main checkout before starting a Codex CLI session in a worktree that contains this change. Until then Codex can load the old hook from the main checkout and fail on the deleted script, and a restart does not help." The completion comment repeats this text.
 
 Why R10 and R12 exist: Python exits with code 2 when a script is missing (measured below), and Claude Code treats exit code 2 from a `PreToolUse` hook as a block. A session that kept the old setting after the script was gone would therefore have its Bash and MCP calls blocked. Claude Code's documentation says hook edits are "normally picked up automatically by the file watcher"; this plan does not rely on that. It also says that a worktree session started from the desktop app reads hooks from the main checkout, and Codex's says that a linked worktree "can read hooks from the corresponding directory in the main checkout". So editing a worktree does not by itself change the hooks of such a session.
+
+Codex CLI needs the main checkout updated first. `.codex/hooks.json` line 10 finds the script through `git rev-parse --show-toplevel`, which is the worktree, while Codex can read that setting from an older main checkout. The setting would then name a script that the worktree no longer has. This is inferred from the file and the two pages, and was not reproduced. For a desktop worktree session, Claude Code takes both the hooks and `$CLAUDE_PROJECT_DIR` from the main checkout, so its setting and script stay together.
 
 ## Invariants and safety rules
 
@@ -176,13 +180,13 @@ R10 to R12 are procedure. R10's missing-script exit code was measured: `python3`
 
 ## Deployment assumptions
 
-None. R10 and R12 remove the dependence on when a running session reloads its hooks: a restarted session reads the merged files, in which the hook is absent. Whether a running session picks the change up without a restart is not claimed.
+None. The plan does not depend on which checkout a tool reads its hooks from, or on when a running session reloads them. After the order in R12, neither the worktree nor the main checkout holds the hook setting, so a session started then finds no hook in either. Two things are not claimed: that a running session picks the change up without a restart, and that a Codex CLI session works in an updated worktree while the main checkout is older.
 
 ## Plan-check questions
 
 - (a) No step's effort scales with a number unknown at planning time.
 - (b) Stricter or broader than the outcome: two points, neither of which adds a check. C4 says that Hari posts the repeat test, because rule 10 bans agents from posting that mention. C3 drops the pointers to docs/blueprint.md S32 and S47, which ADR-018 cites. The C2 hash and the C7 budgets are edits that existing checks force.
-- (c) Nothing depends on code or data that is neither on `main` nor in the pull request.
+- (c) No test depends on code or data that is neither on `main` nor in the pull request. The effect on a machine depends on the state of its main checkout, which R1, R2 and R12 state.
 - (d) Routes, at the base commit:
   - `.NET verification`: job at `.github/workflows/dotnet-verification.yml` line 234. The removed step is at lines 320 and 321, between `Test the agent model guard` and `Install pinned offline tools`. No later step uses it.
   - Startup budgets: `scripts/startup-bytes.py` fails on a difference in either direction, so C7 is required. Run locally with C7: pass.
@@ -217,7 +221,7 @@ Estimate, 2026-12-23, from the scratch-clone diff: 11 files, 21 added and 1473 r
 - OpenAI, read 2026-12-23 with `curl`: https://learn.chatgpt.com/docs/third-party/github (review commands) and https://learn.chatgpt.com/docs/hooks (hook locations, linked worktrees, exit code 2).
 - Anthropic, read 2026-12-23 with `curl`: https://code.claude.com/docs/en/hooks (exit code 2, file watcher) and https://code.claude.com/docs/en/worktrees ("What worktrees share with the main checkout").
 - GitHub, read 2026-12-23 with `curl`: https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications ("Default subscriptions").
-- GitHub REST reads on 2026-12-23 at 20:38 UTC: comments 7988186487, 7988207146 and 7998517427, each with 0 reactions; the later comments on issues 646 and 658 and pull request 998, none from Codex; comments 6235975803, 6245200871 and 6250013487, posted by the Codex account on 2026-10-17 and 2026-10-18.
+- GitHub REST reads on 2026-12-23 at 20:38 UTC: comments 7988186487, 7988207146 and 7998517427, each with 0 reactions; the later comments on issues 646 and 658 and pull request 998, none from Codex; comments 6235975803, 6245200871, 6250013487 and 7253017915, posted by the Codex account on 2026-10-17, 2026-10-18 (two) and 2026-11-29. The last one was read after the first plan check.
 - The 11-minute observation, the search for a new chat and the block counts are Hari's record in the issue body. The planning session did not repeat them.
 
 No Kafka, librdkafka or Event Hubs behaviour is relied on.
@@ -256,6 +260,7 @@ section scripts/docs-skip-gate.py lines 130-139
 section scripts/codex-review-gate.py lines 40-48
 section scripts/docs-rules.mjs lines 1-12
 section .codex/agents/plan-checker.toml lines 1-5
+section docs/engineering/startup-budgets.md lines 1-9
 section scripts/agent-model-guard.py lines 1-20
 section scripts/tests/test_agent_model_guard.py lines 1-60
 section scripts/decision-log.py lines 1-20
