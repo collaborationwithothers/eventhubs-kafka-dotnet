@@ -124,7 +124,7 @@ A producer whose rendered memory limit is below 1024 MiB is killed with SIGKILL 
 
 The configuration is `counted` when `run` and `collect` both exit 0 and the four trials end `queuefull_before_oom`, `oom_before_queuefull`, `queuefull_before_oom` and `oom_before_queuefull`, in that order. Otherwise it is `not_counted`, and `reasons` names what differed.
 
-It cannot show the real memory limit or the kernel's OOM kill, whether the publisher survives that kill, whether Cilium enforces the policy, DNS, Microsoft Entra ID or Blob access under the policy, the search for the producer across containers in `/proc`, the new role assignment, or the load generator's real cgroup files. It is never evidence about K03. The publisher reads `/proc`, so this rehearsal needs Linux.
+It cannot show the real memory limit or the kernel's OOM kill, whether the publisher survives that kill, whether Cilium enforces the policy, DNS, Microsoft Entra ID or Blob access under the policy, the search for the producer across containers in `/proc`, the new role assignment, or the load generator's real cgroup files. It is never evidence about K03. The publisher reads `/proc`, so this rehearsal needs Linux. The runner does not refuse another platform, and a result from one means nothing.
 
 ## The workflow
 

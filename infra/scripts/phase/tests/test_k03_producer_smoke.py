@@ -310,6 +310,21 @@ class TrialTests(SmokeCase):
         self.assertEqual([None, None, 'run_budget_exhausted', 'run_budget_exhausted'],
                          [trial['reason'] for trial in self.evidence()['trials']])
 
+    def test_the_start_poll_stops_when_the_runner_would_refuse_every_further_command(self):
+        """`Phase.run` refuses a command and `Phase.sleep` stops sleeping in the last 5 s before the command deadline."""
+        self.cluster.pending_polls = 10 ** 6
+
+        def clipped_sleep(seconds):
+            self.cluster.now += max(0, min(seconds, self.smoke.p.command_deadline - self.cluster.now - 5))
+
+        def limited_run(args, seconds, output=None, maximum=None):
+            self.assertLess(len(self.cluster.commands), 1000, 'the poll spins without sleeping')
+            return self.cluster.run(args, seconds, output=output, maximum=maximum)
+
+        self.smoke.sleep, self.smoke.p.run = clipped_sleep, limited_run
+        self.assertIsNone(self.smoke.await_producer(JOBS[0], 0.0))
+        self.assertEqual(295, self.cluster.now)
+
     def test_s4_no_trial_starts_without_every_permission(self):
         for verb in ('create', 'get', 'delete'):
             for answer in ('no', None):

@@ -1404,7 +1404,7 @@ class RehearsalTests(unittest.TestCase):
         runner.report = {'source_commit': 'a' * 40}
         for scenario in rehearsal.SUPPORTED:
             if scenario == 'K03-producer':
-                continue  # its Job is not one of these consumer modes; tests/test_render.py renders the producer subject Job
+                continue  # its Job is not a consumer mode: its own rehearsal renders it with this helm (plan k03-producer-smoke 3C.6)
             for configuration in runner.phases(scenario):
                 with self.subTest(scenario=scenario, configuration=configuration), tempfile.TemporaryDirectory() as directory:
                     base = Path(directory)

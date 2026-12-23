@@ -59,6 +59,8 @@ Both are policy values of the plan, not measurements.
 The file has `dialect` `k03_producer_smoke` and `schema_version` 1, then `run_id`, `source_commit`, `scenario`, `bounds`, `permissions` and `trials`.
 Its keys are closed: it holds only the keys listed here, and no address or host name of the Event Hubs namespace.
 
+`bounds` holds the fixed values of the run. From the pod: `payload_bytes`, `rate_per_second`, `window_seconds`, `warmup_cap_seconds`, `window_delay_seconds`, `memory_interval_ms`, `partition_count`, `max_journal_bytes`, `max_record_bytes`, `producer_process_lifetime_seconds` and `publisher_process_lifetime_seconds`. From the smoke: `trials`, `stall_modes`, `limits_mib`, `start_poll_seconds`, `start_cap_seconds`, `policy_delay_seconds`, `applied_late_seconds`, `job_wait_seconds`, `wait_margin_seconds`, `collect_seconds`, `blob_cap_seconds`, `trial_worst_case_seconds` and `run_budget_seconds`. They do not list each command's own time limit, so `trial_worst_case_seconds` is not a sum of the others.
+
 `permissions` holds `yes`, `no` or null for each of the three verbs.
 `trials` holds four entries.
 

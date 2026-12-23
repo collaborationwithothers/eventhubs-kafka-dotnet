@@ -107,7 +107,7 @@ BOUNDS = {
     **SUBJECT_BOUNDS, "trials": len(TRIALS), "stall_modes": [STALL_MODES[number] for number in TRIALS],
     "limits_mib": [LIMITS[number] for number in TRIALS], "start_poll_seconds": START_POLL_SECONDS, "start_cap_seconds": START_CAP_SECONDS,
     "policy_delay_seconds": POLICY_DELAY_SECONDS, "applied_late_seconds": APPLIED_LATE_SECONDS, "job_wait_seconds": JOB_WAIT_SECONDS,
-    "blob_cap_seconds": BLOB_CAP_SECONDS, "trial_worst_case_seconds": TRIAL_WORST_CASE_SECONDS, "run_budget_seconds": RUN_BUDGET_SECONDS}
+    "wait_margin_seconds": WAIT_MARGIN_SECONDS, "collect_seconds": COLLECT_SECONDS, "blob_cap_seconds": BLOB_CAP_SECONDS, "trial_worst_case_seconds": TRIAL_WORST_CASE_SECONDS, "run_budget_seconds": RUN_BUDGET_SECONDS}
 
 
 # -- pure helpers -------------------------------------------------------------------------------------------------------
@@ -515,6 +515,8 @@ class Smoke(k02.Smoke):
                     if found:
                         return self.monotonic(), not_seen
                 not_seen = asked
+                if job_applied + START_CAP_SECONDS - self.monotonic() <= k02.c06.TERMINATION_RESERVE:
+                    break  # Phase.run would refuse every further command, so stop instead of spinning until the cap
                 self.sleep(START_POLL_SECONDS)
         finally:
             self.p.command_deadline = previous
