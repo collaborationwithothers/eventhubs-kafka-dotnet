@@ -264,11 +264,14 @@ class ConsumerArchiveTests(unittest.TestCase):
         for phase in ('C0', 'C1'):
             with self.subTest(phase=phase):
                 fixture = self.phase('C03', phase)
-                clock = [1000.0]
+                # Start from the real reading: digest() binds its default clock at import, so the patch
+                # below does not reach it, and a constant start would fail on a long-running host.
+                start = archive.time.monotonic()
+                clock = [start]
                 original = archive.collect_native_monitoring
 
                 def late(*args, **kwargs):
-                    clock[0] = 1000.0 + archive.ArchiveDeadlineSeconds + 1
+                    clock[0] = start + archive.ArchiveDeadlineSeconds + 1
                     return original(*args, **kwargs)
 
                 with mock.patch.object(archive.time, 'monotonic', lambda: clock[0]), \
