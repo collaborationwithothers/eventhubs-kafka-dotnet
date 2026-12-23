@@ -1,6 +1,7 @@
 """Offline cases; downloaded tools only validate local synthetic inputs."""
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -22,6 +23,13 @@ def embedded(name):
 
 INSTALLER = embedded('install-tools.sh')
 CHECKER = embedded('check-offline.sh')
+ARM64_PROVIDER_HASHES = {
+    'registry.terraform.io/azure/azapi': 'h1:naC78CzNHWv8ORfa3UzhN0SMV8IVDxeCd+LXQA/Zjqg=',
+    'registry.terraform.io/azure/modtm': 'h1:HH0+Rs9bzVFBbTjl4h/tdrvZLN2d0O42GB+7pChGVg4=',
+    'registry.terraform.io/hashicorp/azurerm': 'h1:uA4c+rHQWo793Bi8xMC+YlC6kVN06oC+bd0WNKn18cE=',
+    'registry.terraform.io/hashicorp/random': 'h1:nozfr4CZq73d4HjubKJundX/8A+Mj282oS/hyNfjUPU=',
+    'registry.terraform.io/hashicorp/time': 'h1:P9h9GNlrWPECzIvIFjHOhF+HVzpxk0eCcdy1G0fWSHw=',
+}
 
 
 class ToolsOfflineTests(unittest.TestCase):
@@ -207,6 +215,44 @@ class ToolsOfflineTests(unittest.TestCase):
         with patch.object(INSTALLER['platform'], 'system', return_value='Darwin'):
             with self.assertRaisesRegex(ValueError, 'Linux x86_64 only'):
                 INSTALLER['prerequisites']('live')
+
+    def test_arm64_ci_tools_match_x64_versions(self):
+        x64 = {tool[0]: tool for tool in INSTALLER['TOOLS']}
+        arm64 = INSTALLER['ARM64_TOOLS']
+        self.assertEqual([tool[0] for tool in arm64], ['terraform', 'helm', 'actionlint', 'shellcheck', 'kubeconform', 'tflint'])
+        for name, version, url, digest, _, arguments, pattern in arm64:
+            with self.subTest(tool=name):
+                self.assertEqual((version, arguments, pattern), (x64[name][1], x64[name][5], x64[name][6]))
+                self.assertRegex(url, 'arm64|aarch64')
+                self.assertRegex(digest, r'^[0-9a-f]{64}$')
+                self.assertNotEqual(digest, x64[name][3])
+        self.assertIn('aarch64', INSTALLER['ARM64_WHEEL_URL'])
+        self.assertRegex(INSTALLER['ARM64_WHEEL_SHA'], r'^[0-9a-f]{64}$')
+        self.assertNotEqual(INSTALLER['ARM64_WHEEL_SHA'], INSTALLER['WHEEL_SHA'])
+
+    def test_arm64_live_mode_fails_without_download(self):
+        with patch.object(INSTALLER['platform'], 'system', return_value='Linux'), patch.object(INSTALLER['platform'], 'machine', return_value='aarch64'):
+            with self.assertRaisesRegex(ValueError, '^live mode supports Linux x86_64 only; supply pinned Mac prerequisites locally$'):
+                INSTALLER['prerequisites']('live')
+
+    def test_arm64_ci_mode_is_accepted(self):
+        with patch.object(INSTALLER['platform'], 'system', return_value='Linux'), patch.object(INSTALLER['platform'], 'python_implementation', return_value='CPython'), patch.object(INSTALLER['sys'], 'version_info', (3, 12, 0)):
+            with patch.object(INSTALLER['platform'], 'machine', return_value='aarch64'):
+                INSTALLER['prerequisites']('ci')
+            with patch.object(INSTALLER['platform'], 'machine', return_value='riscv64'):
+                with self.assertRaisesRegex(ValueError, '^ci mode supports Linux x86_64 and aarch64 only$'):
+                    INSTALLER['prerequisites']('ci')
+
+    def test_every_provider_lock_has_both_linux_hashes(self):
+        for root in ('persistent', 'ephemeral', 'cluster'):
+            with self.subTest(root=root):
+                text = (ROOT / 'infra' / root / '.terraform.lock.hcl').read_text()
+                providers = dict(re.findall(r'^provider "([^"]+)" \{(.*?)^\}', text, re.MULTILINE | re.DOTALL))
+                self.assertEqual(sorted(providers), sorted(ARM64_PROVIDER_HASHES))
+                for name, block in providers.items():
+                    found = re.findall(r'"(h1:[^"]+)"', block)
+                    self.assertEqual((len(found), len(set(found))), (2, 2), name)
+                    self.assertIn(ARM64_PROVIDER_HASHES[name], found)
 
     def test_unsupported_python_abi_fails_without_download(self):
         with patch.object(INSTALLER['platform'], 'system', return_value='Linux'), patch.object(INSTALLER['platform'], 'machine', return_value='x86_64'), patch.object(INSTALLER['sys'], 'version_info', (3, 11, 0)):

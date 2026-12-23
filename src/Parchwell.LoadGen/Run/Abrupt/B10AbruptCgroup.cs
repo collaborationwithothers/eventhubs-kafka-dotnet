@@ -36,10 +36,18 @@ internal static class B10AbruptCgroup
     internal static Observation Capture(string directory, string boot, Action<string>? validateDirectory = null)
     {
         if (B10AbruptProc.ReadBootId() != boot) throw Unavailable();
-        // Linux v6.11 include/uapi/asm-generic/fcntl.h: O_DIRECTORY | O_CLOEXEC, read-only.
-        if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64) throw Unavailable();
+        // open(2) flags O_DIRECTORY | O_CLOEXEC, read-only. O_DIRECTORY has a different value on ARM64 than on x64.
+        // x64: https://raw.githubusercontent.com/torvalds/linux/v6.11/include/uapi/asm-generic/fcntl.h
+        // ARM64: https://raw.githubusercontent.com/torvalds/linux/v6.11/arch/arm64/include/uapi/asm/fcntl.h
+        if (!OperatingSystem.IsLinux()) throw Unavailable();
+        var directoryFlag = RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.X64 => 0x10000,
+            Architecture.Arm64 => 0x4000,
+            _ => throw Unavailable(),
+        };
         int descriptor;
-        try { descriptor = Open(directory, 0x10000 | 0x80000); }
+        try { descriptor = Open(directory, directoryFlag | 0x80000); }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { throw Unavailable(exception); }
         if (descriptor < 0) throw Unavailable();
         using var handle = new SafeFileHandle((IntPtr)descriptor, ownsHandle: true);
