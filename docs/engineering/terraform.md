@@ -31,6 +31,7 @@ Every fallback is recorded in ADR-011's table with the reason.
 ## Rules
 
 - Provider and module versions pinned exactly. Upgrades in their own pull requests.
+- Each root's `.terraform.lock.hcl` holds two `h1:` hashes per provider, one for Linux x86_64 and one for Linux aarch64. A pull request that changes a provider version changes both in every root.
 - Every variable has a `type`, a `description`, and a `validation` block where values are constrained (SKU names, CIDRs, PU counts).
 - No hard-coded subscription IDs, tenant IDs, resource IDs or IP ranges. They come from variables or data sources.
 - Names come from one `locals` naming function, not string literals scattered across files.

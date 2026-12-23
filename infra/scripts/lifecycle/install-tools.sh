@@ -30,14 +30,28 @@ TOOLS = (
 )
 WHEEL_URL = 'https://files.pythonhosted.org/packages/8b/9d/b3589d3877982d4f2329302ef98a8026e7f4443c765c46cfecc8858c6b4b/pyyaml-6.0.3-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl'
 WHEEL_SHA = 'ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc'
+# The ci tools again, at the same versions, for Linux aarch64. A version change updates both tables.
+ARM64_TOOLS = (
+    ('terraform', '1.16.6', 'https://releases.hashicorp.com/terraform/1.16.6/terraform_1.16.6_linux_arm64.zip', 'a750b5a11038f165846b2658c40c88cd7070aa67a61bab431a14ba27928ea9ea', 'terraform', ['version'], r'^Terraform v1\.16\.6(?:\s|$)'),
+    ('helm', '4.3.1', 'https://get.helm.sh/helm-v4.3.1-linux-arm64.tar.gz', '8cf8f66ecbc252ac8f7f06cca68aba88508ddfde3a6a34feb1678ad1694b4f88', 'linux-arm64/helm', ['version', '--short'], r'^v4\.3\.1(?:\+|\s|$)'),
+    ('actionlint', '1.7.12', 'https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz', '325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6', 'actionlint', ['-version'], r'^1\.7\.12(?:\s|$)'),
+    ('shellcheck', '0.11.0', 'https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.aarch64.tar.xz', '12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588', 'shellcheck-v0.11.0/shellcheck', ['--version'], r'^version: 0\.11\.0$'),
+    ('kubeconform', '0.8.0', 'https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-arm64.tar.gz', '1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87', 'kubeconform', ['-v'], r'^v?0\.8\.0(?:\s|$)'),
+    ('tflint', '0.65.0', 'https://github.com/terraform-linters/tflint/releases/download/v0.65.0/tflint_linux_arm64.zip', '843017c47a98be1de4d88fa038daa293770fe25cd01656c4f08b2e30d1d3b3a0', 'tflint', ['--version'], r'^TFLint version 0\.65\.0(?:\s|$)'),
+)
+ARM64_WHEEL_URL = 'https://files.pythonhosted.org/packages/ed/23/7a778b6bd0b9a8039df8b1b1d80e2e2ad78aa04171592c8a5c43a56a6af4/pyyaml-6.0.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl'
+ARM64_WHEEL_SHA = '9149cad251584d5fb4981be1ecde53a1ca46c891a79788c0df828d2f166bda28'
 LIMIT = 128 * 1024 * 1024
 
 
 def prerequisites(mode):
     if sys.version_info < (3, 10):
         raise ValueError('Python 3.10+ is required')
-    if platform.system() != 'Linux' or platform.machine() != 'x86_64':
-        raise ValueError('installer supports Linux x86_64 only; supply pinned Mac prerequisites locally')
+    linux = platform.system() == 'Linux'
+    if mode == 'live' and not (linux and platform.machine() == 'x86_64'):
+        raise ValueError('live mode supports Linux x86_64 only; supply pinned Mac prerequisites locally')
+    if mode == 'ci' and not (linux and platform.machine() in ('x86_64', 'aarch64')):
+        raise ValueError('ci mode supports Linux x86_64 and aarch64 only')
     if mode == 'ci' and (platform.python_implementation() != 'CPython' or sys.version_info[:2] != (3, 12)):
         raise ValueError('PyYAML wheel requires CPython 3.12')
 
@@ -111,7 +125,9 @@ def main():
                 raise ValueError('missing executable: az')
             run(helper, 60, ['az', 'version'])
             run(helper, 60, ['az', 'aks', '--help'])
-        selected = [tool for tool in TOOLS if (tool[0] not in ('kubectl', 'kubelogin') if mode == 'ci' else tool[0] in ('terraform', 'helm', 'kubectl', 'kubelogin'))]
+        # prerequisites() allows aarch64 in ci mode only, so ARM64_TOOLS holds no live tool.
+        arm64 = platform.machine() == 'aarch64'
+        selected = [tool for tool in (ARM64_TOOLS if arm64 else TOOLS) if (tool[0] not in ('kubectl', 'kubelogin') if mode == 'ci' else tool[0] in ('terraform', 'helm', 'kubectl', 'kubelogin'))]
         for tool in selected:
             artifact = download(helper, tool[2], tool[3], temporary)
             staged = temporary / ('checked-' + tool[0])
@@ -122,7 +138,7 @@ def main():
             shutil.copyfile(staged, destination / tool[0])
             (destination / tool[0]).chmod(0o700)
         if mode == 'ci':
-            wheel = download(helper, WHEEL_URL, WHEEL_SHA, temporary)
+            wheel = download(helper, *((ARM64_WHEEL_URL, ARM64_WHEEL_SHA) if arm64 else (WHEEL_URL, WHEEL_SHA)), temporary)
             run(helper, 120, [sys.executable, '-m', 'venv', destination / 'venv'])
             python = destination / 'venv/bin/python'
             run(helper, 120, [python, '-m', 'pip', 'install', '--no-index', '--no-deps', wheel])
