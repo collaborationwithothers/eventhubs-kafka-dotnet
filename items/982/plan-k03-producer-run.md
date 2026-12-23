@@ -1,4 +1,13 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`7a347ff524f8c04b0f66cd11acd9713687f14d76`), for [plan check 8009960469](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8009960469):
+- Finding 1: each phase waits 600 s for its new role grant before repeat 1 (1a, 3D.2, U7). What remains is named risk R3, and the time estimate includes the waits.
+- Finding 2: `full-C3` removes a policy that a lost C0 runner left (3D.3, 3F, W2). R2 now covers only the loss of the C1 job's runner.
+- Finding 3: `expected.yaml` cites the librdkafka source for `Local_QueueFull` (3A.3), and Q5 cites the Confluent.Kafka source (P6, P7).
+- The P2 on the judge's telemetry settings and the reading-list gaps are applied (3C.1, 3D.4).
+- Findings 4 and 5 wait for Hari (section 10).
+
+Findings 1 and 2 change the design, so this revision gets a fresh check.
 
 # Plan: K03-producer scenario, verifier judge and run (k03-producer-run)
 
@@ -36,7 +45,7 @@ The issue's `Acceptance criteria`. The issue lists them as bullets; the numbers 
 | 5 | 3A.3 `text_must_state`; the published part is the verdict pull request's |
 | 6 | 3E, section 9 runs 3 and 4 |
 | 7 | The worker refuses any topic but `k03-producer` (`ProducerSubjectOptions.cs` `FixedValues`); no load generator Job runs (3D.2) |
-| 8 | 3D.3; the loss of the last job's runner is named risk R2 |
+| 8 | 3D.3, 3F; the loss of the C1 job's runner is named risk R2 |
 | 9 | 3C.6, section 9 runs 1, 2 and 5 |
 | 10 | No file of the consumer half changes (section 2, last paragraph) |
 
@@ -90,6 +99,7 @@ Expected outcome file: scenarios/K03-producer/expected.yaml (approved with this 
 ```
 
 Repeat timeline. Values are configured bounds, not measurements, from `infra/scripts/phase/k03_producer_smoke.py` lines 46 to 63 unless stated; both configurations have the same one.
+- Before repeat 1, each phase waits 600 s for its new role grant (3D.2). The wait is outside the phase budget.
 - The producer sends a warm-up at start and must have it delivered by 45 s. The policy is applied 60 s after the producer is first seen running. The window opens 150 s after the warm-up's delivery and lasts 120 s. So the window never opens before 150 s, and a policy applied by 120 s is in place at least 30 s earlier.
 - C0: `Local_QueueFull` is expected 81.92 s into the window (16384 messages at 200 per second), with 38.08 s left. C1: a kill is expected about 37 s into the window (estimate, 2026-12-23, from trial 4's 7324 accepted messages at 200 per second).
 - No message reaches `message.timeout.ms` 300000 within the 120 s window.
@@ -336,6 +346,7 @@ verdict:
 
 sources:
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_int.h
   - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
   - https://github.com/torvalds/linux/blob/e1a93c1918306748a44cba93fdb3acc0cbfc2c68/Documentation/admin-guide/cgroup-v2.rst
   - https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.heapsizebytes
@@ -389,6 +400,8 @@ Prefix `ProducerSubjectJudge__`. Every name is required. An unknown name, or a n
 | `Limits__ProcessLifetimeSeconds`, `Limits__BlobIoSeconds`, `Limits__CleanupSeconds` | `660`, `30`, `10` |
 | `Limits__MaxJournalBytes`, `Limits__MaxRecordBytes`, `Limits__MaxControlBytes`, `Limits__MaxCandidateBytes` | `67108864`, `262144`, `65536`, `16777216` |
 | `ScenarioLoadOptions__*` | as the idle-observation judge |
+
+The judge also takes the five telemetry settings of the idle-observation judge, outside this prefix: `Telemetry__ConnectionString`, `Telemetry__ServiceName` `Parchwell.Verifier`, `Telemetry__ServiceInstanceId` (the pod name), `Telemetry__ScenarioId` `K03-producer` and `Telemetry__RunId` (the run ID).
 
 #### 3C.2 The workflow's pod evidence
 
@@ -475,6 +488,7 @@ The route is that of the K03-run plan, 3D.5 M1 to M8, with these differences:
 
 - `SCENARIOS["K03-producer"]` becomes `{"C0": "C0", "C1": "C1"}`. The scenario joins neither `CONSUMER_SCENARIOS` nor any other list.
 - `Phase.run_repeats` sends `K03-producer` to the module. It checks the three NetworkPolicy permissions, then runs repeats 1 to 5 in order, each as an `after_warmup` trial of the smoke (smoke plan 3C.3 steps 1 to 4 and 6), and saves each before the next starts. No repeat is replaced or retried.
+- Role grant wait. Each phase job creates its environment, and with it a new Data Sender grant, which "can take up to 10 minutes" to take effect (P8). WHEN the permissions are present, THEN `run-repeats` waits 600 s before repeat 1. The wait starts when the step starts, which is after the grant was created. Its constant is `GRANT_WAIT_SECONDS = 600`, a policy value. The 12000 s phase budget starts after it. In the smoke the first warm-up came 345 s after the apply step ended; without a wait it would come at about 142 s here, which nothing has tested.
 - WHEN a permission is missing, the safety stop is set or the budget is spent, THEN each remaining repeat is recorded as not attempted, with the smoke's reason names.
 - Each repeat adds one record to `modes` in `phase-status.json`, in the shape `run_mode` writes: `mode` `producer-subject`, `outcome` `complete`, `failed`, `unknown`, `render_failed`, `apply_failed`, `collect_error` or `not_attempted`, and one extra key, `producer_subject`, holding the repeat's object of 3C.2. A producer that was killed gives `failed`, which is expected.
 - The step exits 1 when any repeat was not observed, else 0.
@@ -484,7 +498,7 @@ The route is that of the K03-run plan, 3D.5 M1 to M8, with these differences:
 
 - Each repeat deletes its policy and confirms that it is gone, on every path out, as the smoke does.
 - WHEN the scenario is `K03-producer`, THEN `Phase.delete_workload` first runs the module's cleanup for the run ID (delete by label, then list) and deletes the Jobs whatever that gave. It returns non-zero when a policy remains or either command fails. Both jobs of `scenario.yml` run this step under `always()` (lines 270 and 758) and list it in `WORKLOAD_STEPS`, so a policy that remains fails the job.
-- A lost runner in the C0 job leaves at most one policy, which the C1 job's `reset-namespace` removes. A lost runner in the C1 job is risk R2.
+- A lost runner in the C0 job sends no image digests, so `full-C3` skips its workload steps, `reset-namespace` included (`allow_images`, `phase.py` lines 436 to 444; inference from GitHub's job outputs). The steps of 3F then delete the policy before the cluster stops. A lost runner in the C1 job is risk R2.
 
 #### 3D.4 Chart (enforced check 4)
 
@@ -517,6 +531,12 @@ What this rehearsal cannot show: a real memory limit or OOM kill, because its ki
 - Every condition, artifact name and `case` pattern that names `K03` also names `K03-producer`, directly after it, with the artifact prefix `k03-producer`. So the scenario runs `C0` in job `probe` and `C1` in job `full-C3`, as K03 does, and skips `full-C0`.
 - The `env` of jobs `probe` and `full-C3` gains `TF_VAR_k03_producer_topic_enabled: ${{ inputs.scenario == 'K03-producer' && 'true' || 'false' }}`.
 
+- In job `full-C3`, the condition of step `tools` also holds when `inputs.scenario == 'K03-producer'`, and two steps are added directly before "Stop the cluster at dispatch end", each with `timeout-minutes: 10`:
+  - `leftover_credentials` runs `lifecycle.sh credentials`, under `always()`, when the scenario is `K03-producer`, `steps.allowed.outputs.workload` is not `'true'`, and `azure_session` and `tools` succeeded;
+  - `leftover_policies` runs the policy cleanup with `PARCHWELL_RUN_ID` `k03-producer-${{ github.run_id }}-${{ github.run_attempt }}`, under `always()`, when `leftover_credentials` succeeded.
+
+These are the steps the smoke's `stop` job ran successfully in run 51425270495, with the same private directory from `prepare-stop`. When both fail, the job fails and the cluster still stops, because the `stop` step keeps its own condition. For every other scenario both are skipped and `tools` runs as before.
+
 The trigger stays `workflow_dispatch` only. `check-offline.sh` line 82 gains the option at the same place. `REHEARSAL_GATED` already names `K03-producer` (`phase.py` line 1880), so the existing gate step applies.
 
 ## 4. Requirements
@@ -541,6 +561,7 @@ The trigger stays `workflow_dispatch` only. `check-offline.sh` line 82 gains the
 `k03p-run`
 - U1. WHEN `run-repeats` runs THEN five repeats follow the smoke's `after_warmup` sequence at the phase's limit.
 - U2. WHEN any step of a repeat fails THEN its policy is still deleted and the deletion confirmed; WHEN that cannot be confirmed THEN the later repeats are not attempted.
+- U7. WHEN the permissions are present THEN repeat 1 starts no earlier than 600 s after the step starts, in both phases, and the budget starts after the wait; WHEN one is missing THEN there is no wait.
 - U3. WHEN `delete-workload` finds a remaining policy THEN it returns non-zero and has still asked for the Jobs' deletion.
 - U4. WHEN the chart renders the judge Job THEN it is as 3D.4; every excluded combination fails the schema.
 - U5. WHEN a K03-producer phase is archived THEN the units and objects are those of 3D.5.
@@ -548,6 +569,7 @@ The trigger stays `workflow_dispatch` only. `check-offline.sh` line 82 gains the
 
 `k03p-dispatch`
 - W1. WHEN `scenario.yml` is compared with the base commit THEN it differs only as 3F sets.
+- W2. WHEN the C0 job gives no image digests THEN `full-C3` still runs the policy cleanup before it stops the cluster; WHEN that cleanup fails THEN the cluster is still stopped.
 
 ## 5. Invariants and safety rules
 
@@ -576,11 +598,13 @@ The trigger stays `workflow_dispatch` only. `check-offline.sh` line 82 gains the
 | G6 | `test_c5_*.py`, with the K03P rule: a receipt of 4500 s accepted and 4500.001 s refused; a workflow one byte off its pin refused; a record naming `K03_S` refused at a descendant of `K03P_S`; 78 job names |
 | U1 | A scripted runner and fake clock: Job names `-c0-r1-producer-subject` to `-c0-r5-producer-subject`; the limit 4096 in C0 and 512 in C1; the command order of one repeat equals the smoke's trial 3; a repeat starts with 2370 s of budget left and does not with 2369 s |
 | U2 | A failure injected at each step still issues the policy delete; an unconfirmed delete leaves the later repeats `not_attempted` with `safety_stop` |
+| U7 | Fake clock: at 599 s no repeat has started, at 600 s repeat 1 starts; with a 2370 s repeat worst case the last start is judged against 12000 s after the wait; a `no` permission gives no sleep |
 | U3 | An empty list, one remaining policy, a failed list, a failed Job delete; another scenario runs no policy command; run IDs `k03p-1-1` and `k03-producer-1-1` accepted, `k03-1-1` refused |
 | U4 | Both phases rendered and accepted by the published verifier through the validate argument; refusals: judge without the value, judge with `repeat`, the value with `producer-subject`, with K03, and with 16385 characters |
 | U5 | Prefix `k03-producer` accepted and `k03` refused; phase `probe` refused; four ledger objects for each started repeat; a `not_attempted` repeat is `not_started`; no native-monitoring gap |
 | U6 | Stand-in hosts for both phases; the unsupported-command list is empty; a C1 repeat that ends `queuefull_before_oom` is `not_counted`; `test_h1_no_smoke_path_remains` as 3E sets |
 | W1 | `test_workflow.py`: each list and expression with the new entry; the Terraform variable in exactly the two jobs; one trigger |
+| W2 | `test_workflow.py`: the two steps' conditions evaluated for `workload` `true`, `false` and empty, for this scenario and for K03; their order before `stop`; the run ID expression literally; the `stop` condition unchanged |
 
 ## 7. Deployment assumptions
 
@@ -592,6 +616,7 @@ Live facts, each read from the smoke's evidence file (section 1.1; run 514252704
 
 Assumptions that no test covers and no read shows, each for Hari to accept by name (Q7):
 - R1. The endings repeat. All five C1 repeats are killed before `Local_QueueFull` and all five C0 repeats reach it, with no window message delivered. The smoke shows one of each in this mode. If C1 differs, the result says so; if a repeat is invalid, the run gives no verdict and its environment time is spent. Seen under load, on a connection opened before the block.
+- R3. The grant is effective 600 s after the repeats step starts. The documented limit is 10 minutes (P8). The smoke saw it work 345 s after the apply step ended (trial 3, a fresh and idle connection). If it is not, repeat 1 of that phase is invalid and the run gives no verdict.
 - R2. The runner of the C1 job is not lost while a policy exists. If it is, the policy can remain until the next run resets the namespace, and criterion 8 is not met. It would select only that run's Job name, so it affects no other pod.
 
 ## 8. Acceptance commands
@@ -619,7 +644,7 @@ Each runs on `main`, is dispatched by the control session and is recorded in a `
 
 At `K03P_S`, tests of the qualification can fail only because the measurement does not exist yet, as at `K02_S` and `K03_S` ([#946 decision 7921457601](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/946#issuecomment-7921457601)). Q8 asks for the same allowance here: run 1 may start when every failing test of `test_c5_*.py` is in the K02, K03 or K03P rule classes or `PerTestSingleWorkflowTests` and reports the stale or missing measurement of this change. Any other failure stops the step (docs/agents/factory-scenarios.md "Cohort source pins").
 
-Environment time of run 4: about 1.34 h for the two phase jobs, without the judge and archive steps, which the smoke did not have (estimate, 2026-12-23, printed by the estimates script from the smoke job's times). The issue's estimate of 1.5 to 2.5 h stands as the allowance.
+Environment time of run 4: about 1.67 h for the two phase jobs with their two 600 s waits, without the judge and archive steps, which the smoke did not have (estimate, 2026-12-23, printed by the estimates script from the smoke job's times). The issue's estimate of 1.5 to 2.5 h stands as the allowance.
 
 ### 9a. Plan-check questions
 
@@ -649,9 +674,9 @@ Each gives the recommended answer, which the text above already carries.
 2. Q2, the experiment. Recommended: 4096 and 512 MiB, 65536-byte messages at 200 per second for 120 s, `after_warmup`. These are the smoke's values. 512 MiB also becomes the limit of K03-heap and K03-gcmode. Alternative: another lower limit, which needs a new smoke under criterion 2.
 3. Q3, the late-delivery time. Recommended: 0 ms, so any delivered window message invalidates the repeat. Alternative: a tolerance such as 1000 ms, which no measurement supports.
 4. Q4, the expected outcome of 3A.3. Recommended: approve as written. H1 needs all five C1 repeats killed and all five C0 repeats at a full queue; one C1 repeat with a full queue contradicts it. Alternative: confirm on at least one kill, which fits the catalogue's "can be" but would also confirm a mixed result.
-5. Q5, client errors. A managed out-of-memory error inside a delivery callback may appear only as a `client_error` record with exit code 0. Recommended: record and publish the codes, and invalidate nothing. No callback is expected during the stalled window, so the ending is already decided by then (inference). Alternative: make such a record invalid, which needs an amendment to ADR-024's closed list.
+5. Q5, client errors. Confluent.Kafka catches any exception thrown in a delivery callback and passes it to the error handler as `Local_Application` (P7). So a managed out-of-memory error there may appear only as a `client_error` record, with exit code 0. Recommended: record and publish the codes, and invalidate nothing. No callback is expected during the stalled window, so the ending is already decided by then (inference). Alternative: make such a record invalid, which needs an amendment to ADR-024's closed list.
 6. Q6, the extra journal keys of 3B. Recommended: add them. The producer that runs then differs from the smoke's by six recorded values. Alternative: leave the journal as it is and publish the heap figures as "no reading".
-7. Q7, risks R1 and R2. Recommended: accept each by name. Alternative for R2: a separate cleanup job after the C1 job. It could reach the cluster only while the cluster still runs, and it adds a job to `scenario.yml`.
+7. Q7, risks R1, R2 and R3. Recommended: accept each by name. Alternative for R2: a separate cleanup job after the C1 job, which adds a job to `scenario.yml`. Alternative for R3: a probe that produces until the grant works, which adds a new Job and sends extra messages.
 8. Q8, the mutation route of 3C.6 and the allowance of section 9 for run 1. Recommended: approve. Alternative: a rule that admits both `K03_S` and `K03P_S` records and measures one new shard, which makes the checker hold two sets of pins at once.
 9. Q9, the runs of section 9, with their caps. Recommended: approve, with the thumbs-up that run 4 needs. Failed runs and re-runs beyond the caps each need a new decision.
 
@@ -675,6 +700,9 @@ Read on 2026-12-23. librdkafka and kernel files were read with `curl` at the pin
 - P3: .NET, [GCMemoryInfo.HeapSizeBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.heapsizebytes): "The total heap size, in bytes, when the last garbage collection occurred." What it holds before any collection is not stated. [GCMemoryInfo.TotalCommittedBytes](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.totalcommittedbytes): "The total committed bytes of the managed heap." [GC.GetTotalMemory](https://learn.microsoft.com/en-us/dotnet/api/system.gc.gettotalmemory): "The heap size, in bytes, excluding fragmentation." [GC.CollectionCount](https://learn.microsoft.com/en-us/dotnet/api/system.gc.collectioncount): "The number of times garbage collection has occurred for the specified generation since the process was started."
 - P4: Linux [cgroup-v2.rst](https://github.com/torvalds/linux/blob/e1a93c1918306748a44cba93fdb3acc0cbfc2c68/Documentation/admin-guide/cgroup-v2.rst), SHA-256 `0778b37810a75c6b32975413333fdfe328df7ade2c81bd029ea8acf06961d6ad`: `memory.peak`, "The max memory usage recorded for the cgroup and its descendants".
 - P5: the Kubernetes statements on OOM kills and `OOMKilled`, as `results/K03/2026-12-22.md` quotes them and docs/blueprint.md source S59 pins them. They were not read again verbatim for this plan.
+- P6: librdkafka v2.16.0 [rdkafka_int.h](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_int.h), SHA-256 `9c838e16e7ed67e85791c0285e298c9aeaae53005859b1a1d7291c917b705e48`, lines 978 to 1012: `rd_kafka_curr_msgs_add` returns `RD_KAFKA_RESP_ERR__QUEUE_FULL` when the message count or the total size would pass its cap.
+- P7: Confluent.Kafka v2.16.0 [Producer.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Producer.cs), SHA-256 `186a63c36c3024ffe7c01d23b05e4d4acdc80d22c33a02ed6f607840f82278af`, the version `Directory.Packages.props` line 9 pins: lines 291 to 294 store an exception from the delivery callback, and lines 115 to 119 pass it to the error handler as `ErrorCode.Local_Application`.
+- P8: Azure, [Troubleshoot Azure RBAC](https://learn.microsoft.com/en-us/azure/role-based-access-control/troubleshooting): "When you assign roles or remove role assignments, it can take up to 10 minutes for changes to take effect." The Event Hubs page [Authorize access with Microsoft Entra ID](https://learn.microsoft.com/en-us/azure/event-hubs/authorize-access-azure-active-directory) says "might take up to five minutes to propagate"; this plan uses the longer one. Both read through a web-fetch subagent.
 - Repository evidence: run 51425270495; `items/982/k03-producer-estimates.py`; the smoke plan; the K03-run plan.
 
 ## Reading list
@@ -776,7 +804,7 @@ section infra/scripts/phase/rehearsal.py lines 897-930
 section infra/scripts/phase/rehearsal.py lines 1003-1098
 section .github/workflows/scenario.yml lines 1-100
 section .github/workflows/scenario.yml lines 225-305
-section .github/workflows/scenario.yml lines 529-590
+section .github/workflows/scenario.yml lines 529-720
 section .github/workflows/scenario.yml lines 755-797
 section infra/scripts/lifecycle/check-offline.sh lines 80-84
 section infra/scripts/lifecycle/dispatch-state.py lines 19-19
@@ -788,6 +816,15 @@ section docs/agents/factory-planning.md lines 5-20
 section docs/agents/factory-control.md heading Plan approval
 section .github/workflows/dotnet-verification.yml lines 400-420
 section docs/agents/factory.md heading Item lifecycle
+section .github/workflows/scenario-rehearsal.yml lines 1-30
+section .github/workflows/verifier-c5-sizing.yml lines 1-130
+section .github/workflows/k03-producer-smoke.yml lines 183-300
+section scripts/run-mutation-tests.py lines 1-40
+section charts/parchwell/tests/check.sh lines 1-16
+section charts/parchwell/tests/check-loadgen-host.sh lines 1-11
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py lines 815-828
+section infra/scripts/lifecycle/lifecycle.sh lines 242-261
+section Directory.Packages.props lines 9-9
 section .github/CODEOWNERS lines 1-19
 section results/K03/2026-12-22.md lines 1-40
 ```

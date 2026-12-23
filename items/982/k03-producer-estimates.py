@@ -42,4 +42,5 @@ overhead = seconds(JOB_START, JOB_END) - between
 phases = {"C0": overhead + 5 * lengths[3], "C1": overhead + 5 * lengths[4]}
 print("smoke job outside its trials (s):", round(overhead), "; phase jobs without judge and archive (s):", {k: round(v) for k, v in phases.items()})
 print("both phase jobs without judge and archive (h):", round(sum(phases.values()) / 3600, 2))
+print("the same with a 600 s grant wait in each phase (h):", round((sum(phases.values()) + 1200) / 3600, 2))
 print("worst case of five repeats (s):", 5 * 2370, "of a 12000 s budget")
