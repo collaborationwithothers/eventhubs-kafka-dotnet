@@ -37,6 +37,7 @@ class StorageReadinessWorkflowTests(unittest.TestCase):
             ('c14-fencing-smoke.yml', 'smoke'): None,
             ('k02-cpu-smoke.yml', 'smoke'): None,
             ('k03-memory-smoke.yml', 'smoke'): None,
+            ('k03-producer-smoke.yml', 'smoke'): None,
             ('c18-stop-smoke.yml', 'smoke'): None,
             ('cluster-smoke.yml', 'smoke'): 'no wait',
             ('scenario.yml', 'batch'): None,

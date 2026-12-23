@@ -132,6 +132,39 @@ The ending follows [ADR-024](../adr/ADR-024.md), tried in this order, and only f
 
 An observed trial with no valid journal, or with none of the four, has a null ending.
 
+## Workflow
+
+`.github/workflows/k03-producer-smoke.yml` runs the smoke.
+It is the [K03 memory smoke](k03-memory-smoke.md) workflow with the producer names.
+It adds the producer's topic switch and two network policy cleanups, one in each job.
+Its only trigger is `workflow_dispatch`, with one input, `confirm_producer_smoke`, a boolean that must be true.
+Its `smoke` job uses the `parchwell-scenarios` environment.
+That job sets `TF_VAR_k03_producer_topic_enabled`, so the ephemeral layer creates the producer's topic and its grant.
+The evidence directory is uploaded as artifact `k03-producer-smoke-<run id>-<attempt>`.
+
+What an operator must do:
+
+1. Dispatch `scenario-rehearsal.yml` on `main` with `scenario` `K03-producer`, and wait for `success`.
+2. Dispatch this workflow on `main` at the same commit.
+
+The smoke dispatch needs an approval that names it (AGENTS.md hard safety rule 8).
+Rule 8 sets no such requirement for the rehearsal, which uses no Azure environment.
+The [approval of plan k03-producer-smoke](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-7963104511) allows at most 2 rehearsals and 1 smoke run.
+After any merge to `main`, repeat the rehearsal.
+
+The network policies of a run are deleted twice.
+The `smoke` job deletes them in step `delete_policies`, and a policy that remains fails the job.
+The `stop` job then deletes them again, before it stops the cluster.
+That second pass covers a lost `smoke` runner.
+It selects only the run ID of its own attempt.
+A failed cleanup does not keep the cluster running.
+Each of its three steps has a 10 minute timeout, a policy value and not a measurement.
+
+If both jobs are lost, a policy can remain until the next run resets the namespace.
+Plan k03-producer-smoke names this as accepted risk D8.
+
+`dispatch-state.py` lists `k03-producer-smoke.yml` in `WORKFLOWS`, so the sweeper waits for a running smoke before it destroys the ephemeral layer.
+
 ## Rehearsal
 
 The smoke can be rehearsed on a Linux machine with a local broker, as [rehearsal.md](rehearsal.md) "The K03 producer rehearsal" describes.
