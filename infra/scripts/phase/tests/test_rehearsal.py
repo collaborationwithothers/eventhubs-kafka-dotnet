@@ -102,6 +102,50 @@ STUB = textwrap.dedent('''
     sys.exit(0)
 ''')
 
+# The stand-ins for the two hosts of a K03-producer Job: a producer that writes its journal, and a publisher that uploads it to the store.
+PRODUCER_STUB = textwrap.dedent('''
+    import hashlib, json, os, subprocess, sys, time
+    from pathlib import Path
+    env = os.environ
+    root = Path(env["PARCHWELL_REHEARSAL_OUTPUT_ROOT"])
+    journal = root / "journal.jsonl"
+    if env["ProducerSubject__Role"] == "producer":
+        keys = {"run_id": env["ProducerSubject__RunId"], "scenario_id": "K03-producer", "configuration_id": "C0", "phase": "C0",
+                "repeat": int(env["ProducerSubject__RepeatNumber"]), "job_name": env["ProducerSubject__JobName"],
+                "pod_name": env["ProducerSubject__PodName"], "pod_uid": env["ProducerSubject__PodUid"],
+                "source_commit": env["ProducerSubject__SourceCommit"]}
+        lines = []
+        def add(kind, **more):
+            lines.append(json.dumps({"kind": kind, "writer": "main", "sequence": len(lines) + 1,
+                                     "written_utc": "2026-01-01T00:00:00.0000000Z", **more}, separators=(",", ":")))
+            journal.write_text("".join(line + "\\n" for line in lines))
+        add("registration", **keys)
+        add("window_start")
+        if int(env["ProducerSubject__MemoryLimitMib"]) < 1024:
+            time.sleep(60)  # the emulator's scripted kill ends it
+        add("synchronous_rejection", index=0, error_code="Local_QueueFull")
+        add("producer_end")
+        sys.exit(0)
+    pid = int(Path(env["PARCHWELL_REHEARSAL_PRODUCER_PID_FILE"]).read_text())
+    for _ in range(1200):  # an ended producer that the emulator has not reaped yet shows state Z
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        if not state or state.startswith("Z"):
+            break
+        time.sleep(0.05)
+    if os.environ.get("STUB_PUBLISHES") == "no":
+        sys.exit(1)
+    content = journal.read_bytes()
+    manifest = json.dumps({"journal_status": "published", "journal_bytes": len(content),
+                           "journal_sha256": hashlib.sha256(content).hexdigest(), "producer_process": "ended"}).encode()
+    prefix = (Path(env["PARCHWELL_REHEARSAL_STORE"]) / "ledger" / env["ProducerSubject__RunId"] / "C0"
+              / ("r" + env["ProducerSubject__RepeatNumber"]) / "producer-subject" / env["ProducerSubject__PodName"])
+    prefix.mkdir(parents=True)
+    (prefix / "registration.json").write_text("{}")
+    (prefix / "journal.jsonl").write_bytes(content)
+    (prefix / "manifest.json").write_bytes(manifest)
+    (prefix / "completion.json").write_text(json.dumps({"manifest_sha256": hashlib.sha256(manifest).hexdigest()}))
+''')
+
 COUNTED = {'code': 0, 'root': 'complete_valid', 'consumer': 'complete_valid', 'reasons': []}
 UNCOUNTED = {'code': 1, 'root': 'complete_valid', 'consumer': 'incomplete', 'reasons': ['consumer_commit_frontier_short']}
 
@@ -123,6 +167,22 @@ def job_text(name, deadline, container, image, args, env, grace=None, resources=
     return '\n'.join(lines) + '\n'
 
 
+def producer_job_text(name, runtime):
+    """The two-container Job of K03-producer, with the environment the stand-ins read and the memory limit that drives the scripted kill."""
+    limit = runtime['producer_subject']['memory_limit_mib']
+    containers = []
+    for role, memory in (('publisher', '1Gi'), ('producer', f'{limit}Mi')):
+        values = {'Role': role, 'RunId': runtime['run_id'], 'RepeatNumber': str(runtime['repeat']), 'JobName': name,
+                  'SourceCommit': runtime['source_commit'], 'MemoryLimitMib': str(limit)}
+        env = [{'name': 'ProducerSubject__' + key, 'value': value} for key, value in values.items()]
+        env += [{'name': 'ProducerSubject__' + key, 'valueFrom': {'fieldRef': {'fieldPath': path}}}
+                for key, path in (('PodName', 'metadata.name'), ('PodUid', 'metadata.uid'))]
+        containers.append({'name': role, 'image': 'rehearsal.invalid/parchwell/loadgen@sha256:' + '1' * 64, 'env': env,
+                           'resources': {'limits': {'cpu': '1', 'memory': memory}}})
+    return '\n'.join(['apiVersion: batch/v1', 'kind: Job', 'metadata:', f'  name: "{name}"', 'spec:', '  activeDeadlineSeconds: 900',
+                      '  template:', '    spec:', f'      containers: {json.dumps(containers)}', ''])
+
+
 class ScriptedEmulator(rehearsal.Emulator):
     """The real emulator with a scripted `helm`: it writes the Job the chart would render, with the fields the stub reads."""
 
@@ -135,6 +195,8 @@ class ScriptedEmulator(rehearsal.Emulator):
         runtime = document['runtime']
         mode = runtime['mode']
         name = phase.job_name(runtime['run_id'], runtime['phase'], mode, runtime.get('repeat'))
+        if mode == 'producer-subject':
+            return 0, producer_job_text(name, runtime).encode()
         worker = {'start-line': 'verifier', 'verify': 'verifier', 'loadgen': 'loadgen'}.get(mode, 'enrichment')
         image = f'rehearsal.invalid/parchwell/{worker}@sha256:' + {'loadgen': '1', 'verifier': '2', 'enrichment': '3'}[worker] * 64
         args = {'consumer-storage-check': ['--consumer-storage-check'], 'consumer-subject': ['--consumer-processing'],
@@ -208,6 +270,8 @@ class ScriptedRehearsal(rehearsal.Rehearsal):
         return self.certificate_code
 
     def host_command(self, worker, assembly):
+        if os.environ.get('PARCHWELL_SCENARIO') == 'K03-producer':
+            return [sys.executable, str(self.test.producer_stub)]
         return [sys.executable, str(self.test.stub), worker]
 
 
@@ -219,6 +283,8 @@ class RehearsalTests(unittest.TestCase):
         (self.root / 'assembly.dll').touch()
         self.stub = self.root / 'stub.py'
         self.stub.write_text(STUB)
+        self.producer_stub = self.root / 'producer_stub.py'
+        self.producer_stub.write_text(PRODUCER_STUB)
         self.script_path = self.root / 'script.json'
         self.output = self.root / 'rehearsal'
         environment = patch.dict(os.environ, {'PATH': os.environ.get('PATH', ''), 'PARCHWELL_SCENARIO': 'C01', 'PARCHWELL_REHEARSAL_ROOT': str(self.output),
@@ -372,6 +438,16 @@ class RehearsalTests(unittest.TestCase):
         for name in ('smoke', 'smoke_reasons', 'rehearse_smoke'):
             self.assertFalse(hasattr(runner, name), name)
         self.assertEqual(['C0', 'C1'], runner.phases('K03'))
+        # Plan k03-producer-smoke 3C.6: one scenario has no configurations to compare yet. It has the one phase C0, and the only runner
+        # method that runs a smoke module is `rehearse_producer_smoke`, which a K02 or K03 rehearsal never calls.
+        self.assertEqual(['C0'], runner.phases('K03-producer'))
+        self.assertEqual(['rehearse_producer_smoke'], [name for name in dir(runner) if 'smoke' in name])
+        for scenario in ('K02', 'K03'):
+            os.environ['PARCHWELL_SCENARIO'] = scenario
+            members = {name: {'subject': 'exit0', 'witness': 'exit0'} for name in ('C0', 'C1')}
+            shutil_rmtree(self.output)
+            with patch.object(rehearsal.Rehearsal, 'rehearse_producer_smoke', side_effect=AssertionError(scenario)):
+                self.assertEqual(0, self.rehearse(self.script(members=members))[0])
 
     def test_h1_k02_with_an_invalid_verdict_is_not_counted(self):
         invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}
@@ -1224,6 +1300,72 @@ class RehearsalTests(unittest.TestCase):
                           '--partitions', '32', '--replication-factor', '1'], calls[3])
         self.assertEqual(0o644, (directory / 'broker' / 'broker.properties').stat().st_mode & 0o777)
 
+    # -- K03-producer rehearses the smoke (plan k03-producer-smoke 3C.6, test S7) -----------------------------------------
+
+    def producer_runner(self):
+        os.environ['PARCHWELL_SCENARIO'] = 'K03-producer'
+        os.environ['STUB_PUBLISHES'] = 'yes'
+        runner = self.script()
+
+        class ProducerEmulator(ScriptedEmulator):
+            def __init__(self, *arguments, **options):
+                super().__init__(*arguments, **options)
+                self.inherited = (*self.inherited, 'STUB_PUBLISHES')
+
+        runner.emulator_class = ProducerEmulator
+        return runner
+
+    def rehearse_producer(self, runner):
+        with patch.object(rehearsal, 'KILL_AFTER_SECONDS', 0.3), patch.object(rehearsal, 'KILL_POLL_SECONDS', 0.05):
+            return self.rehearse(runner)
+
+    def docker_pauses(self, runner):
+        return [call[0] for call in runner.docker_calls if call[0] in ('pause', 'unpause')]
+
+    def test_s7_the_four_trials_run_against_stand_in_hosts(self):
+        runner = self.producer_runner()
+        code, report, stderr = self.rehearse_producer(runner)
+        self.assertEqual((0, 'pass', 'K03-producer', None), (code, report['result'], report['scenario'], report['failure']), (stderr, report))
+        self.assertEqual([('C0', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
+        self.assertEqual(['pause', 'unpause'] * 4, self.docker_pauses(runner))
+        evidence = json.loads((self.output / 'C0' / 'artifacts' / 'k03-producer-smoke' / 'k03-producer-smoke.json').read_text())
+        self.assertEqual(list(rehearsal.PRODUCER_ENDINGS), [trial['ending'] for trial in evidence['trials']])
+        self.assertEqual(['Completed', 'OOMKilled', 'Completed', 'OOMKilled'],
+                         [trial['containers']['producer']['reason'] for trial in evidence['trials']])
+        topics = [call[call.index('--topic') + 1] for call in runner.docker_calls if '--create' in call]
+        self.assertEqual(['document-events', 'k03-producer'], topics)
+
+    def test_s7_the_broker_is_resumed_when_a_trial_fails_and_the_rehearsal_is_not_counted(self):
+        runner = self.producer_runner()
+        os.environ['STUB_PUBLISHES'] = 'no'  # every publisher fails, so no trial has a journal or an ending
+        code, report, _ = self.rehearse_producer(runner)
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        self.assertEqual('not_counted', report['configurations'][0]['outcome'])
+        self.assertEqual(['pause', 'unpause'] * 4, self.docker_pauses(runner))
+
+    def test_s7_a_two_container_job_with_one_failing_host_is_a_failed_job(self):
+        runner = self.producer_runner()
+        directory = self.root / 'pair'
+        (directory / 'artifacts').mkdir(parents=True)
+        (directory / 'private').mkdir()
+        emulator = ScriptedEmulator(REPO, directory, 'Release', '127.0.0.1:1', directory / 'ca.pem', runner.host_command)
+        emulator.broker = lambda verb: 0
+        self.addCleanup(emulator.stop_all)
+        failing = self.root / 'exit.py'
+        failing.write_text('import os, sys\nsys.exit(1 if os.environ["ProducerSubject__Role"] == "producer" else 0)\n')
+        emulator.host_command = lambda worker, assembly: [sys.executable, str(failing)]
+        rendered = directory / 'private' / 'rendered.yaml'
+        runtime = {'run_id': 'rh1', 'repeat': 1, 'source_commit': 'a' * 40, 'producer_subject': {'memory_limit_mib': 4096}}
+        rendered.write_text(producer_job_text('pair-job', runtime))
+        with patch.object(emulator, 'assembly', lambda worker: directory / 'assembly.dll'):
+            self.assertEqual(0, emulator.apply(rendered))
+        self.assertEqual(1, emulator.wait_job('pair-job', 30))
+        pod = json.loads(emulator.pods('pair-job'))['items'][0]
+        self.assertEqual('Failed', pod['status']['phase'])
+        self.assertEqual({'producer': 1, 'publisher': 0},
+                         {item['name']: item['state']['terminated']['exitCode'] for item in pod['status']['containerStatuses']})
+
     def test_broker_properties(self):
         runner = self.script()
         certificate = self.root / 'certificate'
@@ -1261,6 +1403,8 @@ class RehearsalTests(unittest.TestCase):
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, REPO)
         runner.report = {'source_commit': 'a' * 40}
         for scenario in rehearsal.SUPPORTED:
+            if scenario == 'K03-producer':
+                continue  # its Job is not a consumer mode: its own rehearsal renders it with this helm (plan k03-producer-smoke 3C.6)
             for configuration in runner.phases(scenario):
                 with self.subTest(scenario=scenario, configuration=configuration), tempfile.TemporaryDirectory() as directory:
                     base = Path(directory)

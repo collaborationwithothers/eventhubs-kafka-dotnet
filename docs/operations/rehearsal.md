@@ -38,7 +38,7 @@ The certificate host writes `key.pem` (a PKCS#8 RSA 2048 private key) and `ca.pe
 
 ## The runner
 
-`infra/scripts/phase/rehearsal.py` runs one repeat of every configuration of C01, C03, C10, C04, C02, C07, C14, K02 or K03 with the live repeat code, `ConsumerRepeats` of `infra/scripts/phase/consumer_repeat.py`. It replaces `Phase.run`, through which the repeat code issues the commands that this rehearsal covers, with a local command emulator. The C02 and C07 stops read a pod watch and a log stream that start `kubectl` outside `Phase.run`; the runner replaces those two starts (`start_watch` and `start_log` of the repeat object) with an emulated watch and an emulated log stream. The C18 and C06 watch and log streams are not rehearsed. It reaches no Azure resource and holds no Azure credential. C14 is rehearsed as a scenario like C07: C0 with a third, zombie member Job beside the subject and the witness, and C1 with the overlap Job applied while the first subject instance runs. The C14 repeat deletes no pod and watches none; a fenced first instance ends by itself. For K02 (plan k02-run, section 3E.2, issue 922), the runner also writes the cgroup files of each K02 member host (`--consumer-processing`) it starts, because the host runs on the runner, whose own cgroup holds no limit of the member's. The files go in a directory under the repeat's `private` directory, from the limits of the rendered container: `cgroup.controllers` (empty), `cpu.max`, `memory.max` and `cpu.stat` with every counter 0. The runner passes the directory in the variable `PARCHWELL_REHEARSAL_CGROUP`, and the rehearsal host's member reads its limits and counters there, not from `/sys/fs/cgroup`. A container without a readable `resources.limits.cpu` and `resources.limits.memory` gets no directory and no variable, so the verifier's limits fidelity check fails that repeat. The emulator writes no `pods.json` for `collect-job`, so a K02 repeat reads no eviction, which the repeat code treats as no eviction. The runner also writes the cgroup files of each K03 member host, as for K02, and in addition `memory.current` and `memory.peak`, each holding `0`, and `memory.events`, holding the lines `low 0`, `high 0`, `max 0`, `oom 0`, `oom_kill 0` and `oom_group_kill 0`; a K02 member's directory keeps exactly its four files.
+`infra/scripts/phase/rehearsal.py` runs one repeat of every configuration of C01, C03, C10, C04, C02, C07, C14, K02 or K03 with the live repeat code, `ConsumerRepeats` of `infra/scripts/phase/consumer_repeat.py`. For `K03-producer` it runs the producer smoke instead, as "The K03 producer rehearsal" describes. It replaces `Phase.run`, through which the repeat code issues the commands that this rehearsal covers, with a local command emulator. The C02 and C07 stops read a pod watch and a log stream that start `kubectl` outside `Phase.run`; the runner replaces those two starts (`start_watch` and `start_log` of the repeat object) with an emulated watch and an emulated log stream. The C18 and C06 watch and log streams are not rehearsed. It reaches no Azure resource and holds no Azure credential. C14 is rehearsed as a scenario like C07: C0 with a third, zombie member Job beside the subject and the witness, and C1 with the overlap Job applied while the first subject instance runs. The C14 repeat deletes no pod and watches none; a fenced first instance ends by itself. For K02 (plan k02-run, section 3E.2, issue 922), the runner also writes the cgroup files of each K02 member host (`--consumer-processing`) it starts, because the host runs on the runner, whose own cgroup holds no limit of the member's. The files go in a directory under the repeat's `private` directory, from the limits of the rendered container: `cgroup.controllers` (empty), `cpu.max`, `memory.max` and `cpu.stat` with every counter 0. The runner passes the directory in the variable `PARCHWELL_REHEARSAL_CGROUP`, and the rehearsal host's member reads its limits and counters there, not from `/sys/fs/cgroup`. A container without a readable `resources.limits.cpu` and `resources.limits.memory` gets no directory and no variable, so the verifier's limits fidelity check fails that repeat. The emulator writes no `pods.json` for `collect-job` of a one-container Job, so a K02 repeat reads no eviction, which the repeat code treats as no eviction. The runner also writes the cgroup files of each K03 member host, as for K02, and in addition `memory.current` and `memory.peak`, each holding `0`, and `memory.events`, holding the lines `low 0`, `high 0`, `max 0`, `oom 0`, `oom_kill 0` and `oom_group_kill 0`; a K02 member's directory keeps exactly its four files.
 
 Run it from the repository root with Python 3.12, PyYAML 6.0.3 and `helm` 4.3.1 on `PATH` (`install-tools.sh <dir> ci` provides them), a running Docker daemon, and the three test projects built in the chosen configuration (`dotnet build Parchwell.slnx -c Release`):
 
@@ -49,13 +49,13 @@ PARCHWELL_SCENARIO=C04 PARCHWELL_REHEARSAL_ROOT=<new directory> PARCHWELL_REHEAR
 
 | Variable | Meaning |
 |---|---|
-| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10`, `C04`, `C02`, `C07`, `C14`, `K02` or `K03` |
+| `PARCHWELL_SCENARIO` | `C01`, `C03`, `C10`, `C04`, `C02`, `C07`, `C14`, `K02`, `K03` or `K03-producer` |
 | `PARCHWELL_REHEARSAL_ROOT` | an empty or absent directory; the rehearsal's whole working tree |
 | `PARCHWELL_REHEARSAL_BUILD` | the build configuration of the test assemblies, `Release` or `Debug` |
 
-It supports Ubuntu and macOS. CI runs it on Ubuntu only.
+It supports Ubuntu and macOS, except `K03-producer`, which needs Linux. CI runs it on Ubuntu only.
 
-For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1. The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
+For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1 (`K03-producer` creates a second topic and runs the smoke instead). The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
 
 The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRepeats` issue for these seven scenarios:
 
@@ -94,7 +94,7 @@ The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` 
 
 | Failure | When | Exit |
 |---|---|---|
-| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10, C04, C02, C07, C14, K02 or K03 | 2 |
+| `rehearsal_scenario_unsupported` | the scenario is not C01, C03, C10, C04, C02, C07, C14, K02, K03 or K03-producer | 2 |
 | `rehearsal_root_not_empty` | the root exists and is not empty (no report is written into it) | 2 |
 | `rehearsal_docker_unavailable` | `docker version` exits other than 0 | 2 |
 | `rehearsal_host_assembly_missing` | a host test assembly is absent for the build configuration | 2 |
@@ -104,6 +104,27 @@ The runner writes `<root>/rehearsal-report.json` and exits 0 only when `result` 
 | `rehearsal_status_disagreement` | see above | 1 |
 
 The 120 s is a policy value of the plan, not a measurement. A failure at exit 1 during a configuration records that configuration as `not_counted` (or `not_run`), records later configurations as `not_run`, and still writes the report.
+
+## The K03 producer rehearsal
+
+`K03-producer` has no scenario yet, only the [producer smoke](k03-producer-smoke.md), so its rehearsal runs the smoke's `run` and `collect` for the one phase `C0` against the local emulator (plan k03-producer-smoke, section 3C.6). There is no storage check, no consumer member and no verifier.
+
+The emulator adds these forms for it.
+
+| Live command | Emulation |
+|---|---|
+| `kubectl auth can-i <verb> networkpolicies.networking.k8s.io` | answers `yes` |
+| `kubectl apply -f` of the two-container Job | starts one host for each container, `producer` first, with one shared output directory. The publisher gets the producer's process ID in `PARCHWELL_REHEARSAL_PRODUCER_PID_FILE`. A Job with one failing host is a failed Job |
+| `kubectl apply -f` of a NetworkPolicy | `docker pause` of the broker. The policy document is kept |
+| `kubectl get networkpolicy <name>` | the kept document, or nothing |
+| `kubectl delete networkpolicy <name>` | `docker unpause` of the broker once no policy remains |
+| `kubectl get pods`, `lifecycle.sh collect-job` | one pod with both containers. `collect-job` also writes `pods.json`, which the smoke reads |
+
+A producer whose rendered memory limit is below 1024 MiB is killed with SIGKILL 20 s after its journal holds `window_start`, and its container reports `OOMKilled`. This is a scripted stand-in for the kernel's kill, not a memory limit, and both numbers are choices of the plan. Each cgroup directory also holds a `memory.stat` with `anon 0` and `file 0`.
+
+The configuration is `counted` when `run` and `collect` both exit 0 and the four trials end `queuefull_before_oom`, `oom_before_queuefull`, `queuefull_before_oom` and `oom_before_queuefull`, in that order. Otherwise it is `not_counted`, and `reasons` names what differed.
+
+It cannot show the real memory limit or the kernel's OOM kill, whether the publisher survives that kill, whether Cilium enforces the policy, DNS, Microsoft Entra ID or Blob access under the policy, the search for the producer across containers in `/proc`, the new role assignment, or the load generator's real cgroup files. It is never evidence about K03. The publisher reads `/proc`, so this rehearsal needs Linux. The runner does not refuse another platform, and a result from one means nothing.
 
 ## The workflow
 
@@ -149,5 +170,6 @@ The gate checks that a rehearsal ran and concluded `success`; it does not read t
 - From pull request 3 of plan k03-run, `scenario.yml` offers K03 and the existing K03 gate applies to it; from pull request 5, a `Rehearsal K03` run rehearses the scenario, not the memory smoke.
 - A K02 rehearsal writes each member's cgroup files from its rendered limits, with zero counters; it shows the scenario's path, not throttling or `ProcessorCount` under a limit.
 - A K03 rehearsal writes each member's `memory.max` from its rendered limit, with static memory counters; it shows the scenario's path, not memory growth or an OOM kill.
+- A `K03-producer` rehearsal runs on Linux only, and `scenario-rehearsal.yml` does not offer it yet.
 - A C02 rehearsal sends SIGTERM to a local test-host process, not to a container's main process, and its broker is Apache Kafka, so its takeover timings are not evidence about Event Hubs.
 - The emulator does not model Kubernetes: pod security settings, resource limits and real pod status are not rehearsed. The Event Hubs service is not rehearsed either; the local broker is Apache Kafka.

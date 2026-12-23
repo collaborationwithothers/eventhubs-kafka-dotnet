@@ -943,6 +943,44 @@ class PhaseTests(unittest.TestCase):
     def candidate(self, gate='pass'):
         return {'schema_version': 1, 'synthetic': True, 'scenario_id': 'A01', 'run_id': self.run_id, 'phase': self.selected, 'configuration_id': 'C3' if self.selected == 'C3' else 'C0', 'source_commit': SHA, 'status': 'complete_valid', 'gate': gate, 'image_digests': dict(DIGESTS), 'repeats': [{'repeat': n, 'status': 'complete_valid'} for n in range(1, 6)]}
 
+    def test_producer_subject_values_need_the_scenario_the_mode_and_both_keys(self):
+        """S3 of plan k03-producer-smoke: every other combination raises before any command runs; the valid one reaches the runtime values."""
+        private, artifacts = self.root / 'private', self.root / 'artifacts'
+        private.mkdir()
+        artifacts.mkdir()
+        digest = 'sha256:' + '1' * 64
+        accounts = {role: {'name': role, 'client_id': 'client', 'subject': 'subject'} for role in ('loadgen', 'verifier')}
+        documents = {
+            'phase.json': {'phase': 'C0', 'configuration': 'C0', 'run_id': 'k03p-1-1', 'source_commit': SHA,
+                           'images': {worker: {'reference': f'registry.invalid/{worker}@{digest}'} for worker in ('loadgen', 'verifier')}},
+            'ephemeral-output.json': {'eventhubs': {}, 'blob': {}, 'private_endpoint_ips': {'eventhubs': '10.0.0.1', 'blob': '10.0.0.2'}},
+            'persistent-output.json': {'application_insights_connection_string': 'synthetic'},
+            'cluster-output.json': {'workload_identity': {'service_accounts': accounts}}}
+        subject = {'memory_limit_mib': 512, 'stall_mode': 'from_start'}
+        os.environ.update(PARCHWELL_PRIVATE_DIRECTORY=str(private), PARCHWELL_ARTIFACT_DIRECTORY=str(artifacts))
+
+        def instance(scenario):
+            for name, document in documents.items():
+                (private / name).write_text(json.dumps({**document, 'scenario': scenario} if name == 'phase.json' else document))
+            found = phase.Phase()
+            found.run = lambda *args, **options: self.fail('a command ran')
+            return found
+
+        self.assertEqual(subject, instance('K03-producer').values('producer-subject', 1, producer_subject=subject)['runtime']['producer_subject'])
+        self.assertNotIn('producer_subject', instance('K03-producer').values('loadgen', 1)['runtime'])
+        for scenario, mode, given in (('K03-producer', 'loadgen', subject), ('K03', 'producer-subject', subject),
+                                      ('K03', 'loadgen', subject), ('K03-producer', 'producer-subject', None),
+                                      ('K03-producer', 'producer-subject', {'memory_limit_mib': 512}),
+                                      ('K03-producer', 'producer-subject', {**subject, 'extra': 1})):
+            with self.subTest(scenario=scenario, mode=mode, given=given):
+                with self.assertRaisesRegex(phase.Failure, 'producer_subject_unsupported'):
+                    instance(scenario).render(mode, 1, producer_subject=given)
+
+    def test_producer_smoke_has_its_scenario_and_four_commands(self):
+        self.assertEqual({'C0': 'C0'}, phase.SCENARIOS['K03-producer'])
+        for command in ('prepare', 'run', 'collect', 'cleanup'):
+            self.assertIn(f'{command}-k03-producer-smoke', Path(phase.__file__).read_text())
+
     def test_names(self):
         self.assertEqual('a01-1-1-c0-r1-loadgen', phase.job_name('a01-1-1', 'C0', 'loadgen', 1))
         self.assertEqual('a01-1-1-probe-r5-verify', phase.job_name('a01-1-1', 'probe', 'verify', 5))
