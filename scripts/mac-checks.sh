@@ -123,18 +123,15 @@ container=""
 owns_container=false
 started=false
 exec_pid=""
-check_names=()
-check_done=0
+interrupted=false
 not_run=()
 sha=""
 dirty_suffix=""
 failed=0
 
 print_not_run() {
-    local entry index
-    for ((index = check_done; index < ${#check_names[@]}; index++)); do
-        say "not run: ${check_names[index]} (interrupted)"
-    done
+    local entry
+    [[ "$interrupted" == false ]] || say "not run: every selected check without a result line above (interrupted)"
     for entry in ${not_run[@]+"${not_run[@]}"}; do
         say "not run: $entry"
     done
@@ -179,8 +176,8 @@ on_exit() {
     exit "$status"
 }
 trap on_exit EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'interrupted=true; exit 130' INT
+trap 'interrupted=true; exit 143' TERM
 
 temporary=$(mktemp -d "${TMPDIR:-/tmp}/parchwell-mac-checks-stage.XXXXXXXX")
 
@@ -275,20 +272,18 @@ check_number=0
 last_status=0
 last_log=""
 
-# Prints the number of skipped tests in the last unittest summary line of $1, or 0.
+# Prints the number of skipped tests in the last unittest summary of $1, or 0. The summary is the
+# OK or FAILED line after "Ran N tests", so buffered output printed after it cannot hide a skip.
 skipped_tests() {
     python3 - "$1" <<'PY'
 import re
 import sys
 
-count = '0'
 with open(sys.argv[1], errors='replace') as stream:
-    for line in stream:
-        summary = re.fullmatch(r'(?:OK|FAILED)(?: \((.*)\))?', line.rstrip('\n'))
-        if summary:
-            found = re.search(r'(?:^|, )skipped=(\d+)', summary.group(1) or '')
-            count = found.group(1) if found else '0'
-print(count)
+    log = stream.read()
+summaries = re.findall(r'^Ran \d+ tests? in [\d.]+s\n\n(?:OK|FAILED)(?: \((.*)\))?$', log, re.MULTILINE)
+found = re.search(r'(?:^|, )skipped=(\d+)', summaries[-1]) if summaries else None
+print(found.group(1) if found else '0')
 PY
 }
 

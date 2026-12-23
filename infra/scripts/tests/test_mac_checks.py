@@ -261,8 +261,9 @@ class ContainerTests(MacChecksCase):
                     self.assertLess(time.monotonic(), deadline, 'the stub check never started')
                     time.sleep(0.05)
                 process.send_signal(number)
-                process.communicate(timeout=30)
+                output, _ = process.communicate(timeout=30)
                 self.assertEqual(process.returncode, status)
+                self.assertIn('not run: every selected check without a result line above (interrupted)\n', output)
                 (create,) = self.calls('create')
                 self.assertEqual(self.calls('rm'), [['rm', '-f', create[create.index('--name') + 1]]])
 
@@ -396,9 +397,11 @@ class CheckTests(MacChecksCase):
         self.assertEqual(len(self.checks()), len(TERRAFORM_CHECKS) - 4)
 
     def test_skipped_tests_fail_the_check(self):
-        for output, status, expected in (('OK (skipped=1)\n', 1, 'failed (skipped tests: 1)'),
-                                         ('OK (skipped=2, expected failures=1)\n', 1, 'failed (skipped tests: 2)'),
-                                         ('OK\n', 0, 'passed')):
+        ran = 'Ran 3 tests in 0.010s\n\n'
+        for output, status, expected in ((ran + 'OK (skipped=1)\n', 1, 'failed (skipped tests: 1)'),
+                                         (ran + 'OK (skipped=2, expected failures=1)\n', 1, 'failed (skipped tests: 2)'),
+                                         (ran + 'OK (skipped=1)\nOK\n', 1, 'failed (skipped tests: 1)'),
+                                         (ran + 'OK\n', 0, 'passed')):
             with self.subTest(output=output):
                 rules = json.dumps([['test_doc_section', 0, output]])
                 result = self.run_command('--python', 'scripts/tests/test_doc_section.py', STUB_RULES=rules)
