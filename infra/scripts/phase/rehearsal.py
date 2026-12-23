@@ -10,6 +10,9 @@ section 5.3) that runs the production worker against a local SASL_SSL Kafka brok
 
 It tests the harness and the design of a scenario. It never tests Event Hubs or Kubernetes, and its result is never evidence.
 The contract is the plan for issue 736, revision r4, sections 5.4 to 5.7. docs/operations/rehearsal.md describes it for operators.
+
+K03-producer is different (plan k03-producer-smoke 3C.6): it has no scenario yet, so its rehearsal runs the producer smoke's `run` and
+`collect`. Its Jobs hold two containers, a NetworkPolicy pauses the broker, and a small producer is killed by a scripted signal.
 """
 import importlib.util
 import json
@@ -29,7 +32,18 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer")
+PRODUCER_SCENARIO = "K03-producer"
+PRODUCER_TOPIC = "k03-producer"
+PRODUCER_MEMORY_STAT = "anon 0\nfile 0\n"
+PRODUCER_PID_VARIABLE = "PARCHWELL_REHEARSAL_PRODUCER_PID_FILE"
+OUTPUT_ROOT_VARIABLE = "PARCHWELL_REHEARSAL_OUTPUT_ROOT"
+# The scripted kill of plan 3C.6: a producer rendered below this limit is killed this long after its window starts. Not a memory limit.
+KILL_BELOW_MIB = 1024
+KILL_AFTER_SECONDS = 20
+KILL_POLL_SECONDS = 0.5
+# The endings the four trials must show for the rehearsal to count (plan 3C.6).
+PRODUCER_ENDINGS = ("queuefull_before_oom", "oom_before_queuefull", "queuefull_before_oom", "oom_before_queuefull")
 # The scenarios whose members read their limits from a cgroup (plan k02-run 3E.2; K03 from plan k03-memory-smoke 3B.6).
 CGROUP_SCENARIOS = ("K02", "K03")
 MEMORY_STATIC_FILES = {"memory.current": "0\n", "memory.peak": "0\n",
@@ -127,6 +141,7 @@ class HostProcess:
         self.started_at = datetime.now(timezone.utc)
         self.finished_at = None
         self.ended_by_deadline = False
+        self.oom_killed = False  # set by the scripted kill of a K03-producer producer host
         self.timer = None
 
     def running(self):
@@ -197,6 +212,9 @@ class Emulator:
         if host_command is not None:
             self.host_command = host_command
         self.processes = {}  # job name -> its latest HostProcess; `kubectl delete job` forgets it
+        self.pairs = {}  # K03-producer job name -> {container name: HostProcess} of its two containers
+        self.policies = {}  # K03-producer NetworkPolicy name -> the applied document; the broker is paused while any exists
+        self.broker = None  # set for K03-producer only: runs `docker <verb>` on the broker container and returns the exit code
         self.unsupported = []
         self.abort_after_unsupported = False
         self.closed = False  # set when the configuration ends or the runner is told to stop: no command runs and no host starts afterwards
@@ -227,6 +245,10 @@ class Emulator:
 
     def dispatch(self, args, seconds):
         head = args[:2]
+        if self.broker is not None:
+            handled = self.policy_command(args)
+            if handled is not None:
+                return handled
         if args[:3] == ["helm", "template", "parchwell"] and len(args) == 6 and args[3] == "charts/parchwell" and args[4] == "--values":
             return self.helm_template(args[5], seconds)
         if head == ["kubectl", "apply"] and len(args) == 5 and args[2] == "-f" and args[4] == "--request-timeout=30s":
@@ -318,18 +340,27 @@ class Emulator:
         (target / "cpu.max").write_text(f"{millicores * CPU_PERIOD_MICROSECONDS // 1000} {CPU_PERIOD_MICROSECONDS}\n", encoding="utf-8")
         (target / "memory.max").write_text(f"{memory}\n", encoding="utf-8")
         (target / "cpu.stat").write_text("".join(f"{key} 0\n" for key in CPU_STAT_KEYS), encoding="utf-8")
-        if os.environ.get("PARCHWELL_SCENARIO") == "K03":
+        if os.environ.get("PARCHWELL_SCENARIO") in ("K03", PRODUCER_SCENARIO):
             for name, text in MEMORY_STATIC_FILES.items():
                 (target / name).write_text(text, encoding="utf-8")
+        if os.environ.get("PARCHWELL_SCENARIO") == PRODUCER_SCENARIO:
+            (target / "memory.stat").write_text(PRODUCER_MEMORY_STAT, encoding="utf-8")
         return target
 
     def apply(self, path):
+        if self.broker is not None:
+            document = self.policy_of(path)
+            if document is not None:
+                return self.apply_policy(document)
         job = self.job_of(path)
         if job is None:
             return 1
         name = job["metadata"]["name"]
         spec = job["spec"]
-        container = spec["template"]["spec"]["containers"][0]
+        containers = spec["template"]["spec"]["containers"]
+        if self.broker is not None and sorted(item["name"] for item in containers) == ["producer", "publisher"]:
+            return self.apply_pair(job)
+        container = containers[0]
         found = IMAGE_REFERENCE.match(container["image"])
         if found is None:
             return 1
@@ -344,37 +375,124 @@ class Emulator:
             grace = spec["template"]["spec"].get("terminationGracePeriodSeconds")  # the chart renders it at _consumer.tpl line 48
             host = HostProcess(name, worker, pod, str(uuid.uuid4()), "rehearsal-node", container["name"], int(spec["activeDeadlineSeconds"]),
                                grace if isinstance(grace, int) and not isinstance(grace, bool) and grace > 0 else None)
-            assembly = self.assembly(worker)
-            environment = {key: os.environ[key] for key in self.inherited if key in os.environ}
-            fields = {"metadata.name": host.pod, "metadata.uid": host.uid, "spec.nodeName": host.node}
-            for item in container.get("env") or []:
-                if "value" in item:
-                    value = str(item["value"])
-                    environment[item["name"]] = str(assembly.parent) if value == "/app" else self.remap(value, name)
-                else:
-                    environment[item["name"]] = fields[item["valueFrom"]["fieldRef"]["fieldPath"]]
-            environment.update(
-                PARCHWELL_REHEARSAL_HOST="1", PARCHWELL_REHEARSAL_BOOTSTRAP=self.bootstrap, PARCHWELL_REHEARSAL_CA=str(self.certificate_path),
-                PARCHWELL_REHEARSAL_STORE=str(self.store), PARCHWELL_REHEARSAL_ARGS=json.dumps(container.get("args") or []))
-            logs = self.directory / "logs"
-            logs.mkdir(parents=True, exist_ok=True)
-            sequence = len(list(logs.glob(f"{name}.*.stdout")))
-            if os.environ.get("PARCHWELL_SCENARIO") in CGROUP_SCENARIOS and container.get("args") == ["--consumer-processing"]:
-                cgroup = self.write_cgroup(f"{name}.{sequence}", container)
-                if cgroup is not None:
-                    environment[CGROUP_VARIABLE] = str(cgroup)
-            host.stdout = logs / f"{name}.{sequence}.stdout"
-            host.stderr = logs / f"{name}.{sequence}.stderr"
-            argv = self.host_command(worker, assembly)
-            with host.stdout.open("wb") as out, host.stderr.open("wb") as err:
-                # A new session gives the process its own group, so the deadline and `kubectl delete job` end it with everything it started.
-                host.process = subprocess.Popen(argv, cwd=self.repo, env=environment, stdout=out, stderr=err, start_new_session=True)
-            host.timer = threading.Timer(host.deadline, self.deadline_kill, args=(host,))
-            host.timer.daemon = True
-            host.timer.start()
+            self.start_host(host, container, name, {}, os.environ.get("PARCHWELL_SCENARIO") in CGROUP_SCENARIOS
+                            and container.get("args") == ["--consumer-processing"])
             self.processes[name] = host
-            self.started.append(host)
         return 0
+
+    def start_host(self, host, container, label, extra, cgroup_files):
+        """Start the local process of one rendered container, with its log files and its deadline timer. The caller holds the lock."""
+        assembly = self.assembly(host.worker)
+        environment = {key: os.environ[key] for key in self.inherited if key in os.environ}
+        fields = {"metadata.name": host.pod, "metadata.uid": host.uid, "spec.nodeName": host.node}
+        for item in container.get("env") or []:
+            if "value" in item:
+                value = str(item["value"])
+                environment[item["name"]] = str(assembly.parent) if value == "/app" else self.remap(value, host.job)
+            else:
+                environment[item["name"]] = fields[item["valueFrom"]["fieldRef"]["fieldPath"]]
+        environment.update(
+            PARCHWELL_REHEARSAL_HOST="1", PARCHWELL_REHEARSAL_BOOTSTRAP=self.bootstrap, PARCHWELL_REHEARSAL_CA=str(self.certificate_path),
+            PARCHWELL_REHEARSAL_STORE=str(self.store), PARCHWELL_REHEARSAL_ARGS=json.dumps(container.get("args") or []), **extra)
+        logs = self.directory / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        sequence = len(list(logs.glob(f"{label}.*.stdout")))
+        if cgroup_files:
+            cgroup = self.write_cgroup(f"{label}.{sequence}", container)
+            if cgroup is not None:
+                environment[CGROUP_VARIABLE] = str(cgroup)
+        host.stdout = logs / f"{label}.{sequence}.stdout"
+        host.stderr = logs / f"{label}.{sequence}.stderr"
+        argv = self.host_command(host.worker, assembly)
+        with host.stdout.open("wb") as out, host.stderr.open("wb") as err:
+            # A new session gives the process its own group, so the deadline and `kubectl delete job` end it with everything it started.
+            host.process = subprocess.Popen(argv, cwd=self.repo, env=environment, stdout=out, stderr=err, start_new_session=True)
+        host.timer = threading.Timer(host.deadline, self.deadline_kill, args=(host,))
+        host.timer.daemon = True
+        host.timer.start()
+        self.started.append(host)
+
+    def apply_pair(self, job):
+        """The two-container Job of K03-producer (plan 3C.6): one host per container, `producer` first, in one shared output directory."""
+        name, spec = job["metadata"]["name"], job["spec"]
+        containers = {item["name"]: item for item in spec["template"]["spec"]["containers"]}
+        found = {role: IMAGE_REFERENCE.match(item["image"]) for role, item in containers.items()}
+        if any(match is None for match in found.values()):
+            return 1
+        with self.lock:
+            if self.closed or name in self.pairs:
+                return 1
+            pod = name + "-" + "".join(secrets.choice(POD_SUFFIX_CHARACTERS) for _ in range(5))
+            uid = str(uuid.uuid4())
+            work = self.directory / "work" / name
+            output = work / "producer-subject"
+            output.mkdir(parents=True, exist_ok=True)
+            pid_file = work / "producer.pid"
+            pair = self.pairs[name] = {}
+            for role in ("producer", "publisher"):
+                host = HostProcess(name, found[role].group(1), pod, uid, "rehearsal-node", role, int(spec["activeDeadlineSeconds"]))
+                extra = {OUTPUT_ROOT_VARIABLE: str(output)}
+                if role == "publisher":
+                    extra[PRODUCER_PID_VARIABLE] = str(pid_file)
+                self.start_host(host, containers[role], f"{name}.{role}", extra, True)
+                pair[role] = host
+                if role == "producer":
+                    pid_file.write_text(f"{host.process.pid}\n", encoding="utf-8")
+            memory = self.memory_bytes(((containers["producer"].get("resources") or {}).get("limits") or {}).get("memory"))
+            if memory is not None and memory < KILL_BELOW_MIB * MEMORY_UNITS["Mi"]:
+                threading.Thread(target=self.kill_after_window, args=(pair["producer"], output / "journal.jsonl"), daemon=True).start()
+        return 0
+
+    def kill_after_window(self, host, journal):
+        """The scripted kill: SIGKILL to the producer host KILL_AFTER_SECONDS after its journal holds `window_start`."""
+        seen = None
+        while host.running():
+            if seen is None and journal.is_file() and b'"kind":"window_start"' in journal.read_bytes():
+                seen = time.monotonic()
+            if seen is not None and time.monotonic() - seen >= KILL_AFTER_SECONDS:
+                host.oom_killed = True
+                self.kill(host)
+                return
+            time.sleep(KILL_POLL_SECONDS)
+
+    # -- the NetworkPolicy of K03-producer, emulated as a paused broker ----------------------------------------------
+
+    @staticmethod
+    def policy_of(path):
+        """The NetworkPolicy in an applied file, or None."""
+        documents = [document for document in yaml.safe_load_all(path.read_text(encoding="utf-8")) if isinstance(document, dict)]
+        found = [document for document in documents if document.get("kind") == "NetworkPolicy"]
+        return found[0] if len(found) == 1 and len(documents) == 1 else None
+
+    def apply_policy(self, document):
+        with self.lock:
+            if self.closed or not self.policies and self.broker("pause"):
+                return 1
+            self.policies[document["metadata"]["name"]] = document
+        return 0
+
+    def policy_command(self, args):
+        """`kubectl auth can-i`, and the get and delete of one NetworkPolicy by name; None for any other command."""
+        if args[:3] == ["kubectl", "auth", "can-i"] and len(args) == 8 and args[4:] == [
+                "networkpolicies.networking.k8s.io", "-n", "parchwell", "--request-timeout=30s"]:
+            return 0, b"yes\n"
+        if args[:3] == ["kubectl", "get", "networkpolicy"] and args[4:] in (
+                ["-n", "parchwell", "-o", "json", "--request-timeout=30s"],
+                ["-n", "parchwell", "--ignore-not-found", "-o", "json", "--request-timeout=30s"]):
+            with self.lock:
+                document = self.policies.get(args[3])
+            if document is not None:
+                return 0, json.dumps(document).encode()
+            return (0 if "--ignore-not-found" in args else 1), b""
+        if args[:3] == ["kubectl", "delete", "networkpolicy"] and args[4:] == [
+                "-n", "parchwell", "--ignore-not-found", "--wait=true", "--timeout=60s", "--request-timeout=30s"]:
+            with self.lock:
+                if args[3] in self.policies:
+                    if len(self.policies) == 1 and self.broker("unpause"):
+                        return 1, b""
+                    del self.policies[args[3]]
+            return 0, b""
+        return None
 
     def assembly(self, worker):
         project, _ = HOSTS[worker]
@@ -405,33 +523,45 @@ class Emulator:
 
     def wait_job(self, job, seconds):
         """0 when the process ended with exit 0; 1 when it ended otherwise; 124 when it still runs after `seconds` (plan section 5.6)."""
-        with self.lock:
-            host = self.processes.get(job)
-        if host is None:
+        hosts = self.hosts_of(job)
+        if not hosts:
             return 124
+        end = time.monotonic() + seconds
         try:
-            host.process.wait(timeout=seconds)
+            for host in hosts:
+                host.process.wait(timeout=max(0, end - time.monotonic()))
+                host.finish()
         except subprocess.TimeoutExpired:
             return 124
-        host.finish()
-        return 0 if host.process.returncode == 0 and not host.ended_by_deadline else 1
+        return 0 if all(host.process.returncode == 0 and not host.ended_by_deadline for host in hosts) else 1
+
+    def hosts_of(self, job):
+        """The host processes of a Job: one, or the two of a K03-producer Job; empty when there is no such Job."""
+        with self.lock:
+            if job in self.pairs:
+                return list(self.pairs[job].values())
+            host = self.processes.get(job)
+        return [] if host is None else [host]
 
     def collect_job(self, job, label):
-        with self.lock:
-            host = self.processes.get(job)
-        if host is None:
+        hosts = self.hosts_of(job)
+        if not hosts:
             return 1
         destination = self.artifacts / (label or job)
         destination.mkdir(parents=True, exist_ok=True)
-        for kind, source in (("stdout", host.stdout), ("stderr", host.stderr)):
-            shutil.copyfile(source, destination / f"{host.pod}.containers.{host.container}.{kind}.log")
+        for host in hosts:
+            for kind, source in (("stdout", host.stdout), ("stderr", host.stderr)):
+                shutil.copyfile(source, destination / f"{host.pod}.containers.{host.container}.{kind}.log")
+        if job in self.pairs:  # the producer smoke reads each container's ending from this file, as from the live collection
+            (destination / "pods.json").write_bytes(self.pods(job))
         return 0
 
     def delete_job(self, job):
         with self.lock:
             host = self.processes.pop(job, None)
-        if host is not None:
-            self.kill(host)
+            hosts = list(self.pairs.pop(job, {}).values()) + ([] if host is None else [host])
+        for item in hosts:
+            self.kill(item)
         return 0
 
     def pod_object(self, host, code):
@@ -456,9 +586,27 @@ class Emulator:
         return {"metadata": metadata, "spec": {"nodeName": host.node},
                 "status": {"phase": phase, "containerStatuses": [{"name": host.container, "state": state}]}}
 
+    def pair_object(self, pair):
+        """The pod object of a two-container Job: Running while either host runs, Succeeded only when both ended with exit 0."""
+        codes = {role: host.finish() for role, host in pair.items()}
+        statuses = []
+        for role, host in pair.items():
+            status = self.pod_object(host, codes[role])["status"]["containerStatuses"][0]
+            if host.oom_killed and "terminated" in status["state"]:
+                status["state"]["terminated"]["reason"] = "OOMKilled"
+            statuses.append(status)
+        phase = ("Running" if any(code is None for code in codes.values())
+                 else "Succeeded" if all(code == 0 for code in codes.values()) else "Failed")
+        host = pair["producer"]
+        return {"metadata": {"name": host.pod, "uid": host.uid}, "spec": {"nodeName": host.node},
+                "status": {"phase": phase, "containerStatuses": statuses}}
+
     def pods(self, job):
         with self.lock:
+            pair = dict(self.pairs.get(job, {}))
             host = self.processes.get(job)
+        if pair:
+            return json.dumps({"items": [self.pair_object(pair)]}).encode()
         if host is None:
             return json.dumps({"items": []}).encode()
         return json.dumps({"items": [self.pod_object(host, host.finish())]}).encode()
@@ -613,8 +761,12 @@ class Emulator:
         """R2.4: no host process of this configuration remains, and none starts afterwards."""
         with self.lock:
             self.closed = True
-            hosts = list(self.processes.values())
+            hosts = list(self.processes.values()) + [host for pair in self.pairs.values() for host in pair.values()]
             self.processes.clear()
+            self.pairs.clear()
+            if self.policies and self.broker is not None:
+                self.broker("unpause")
+                self.policies.clear()
         for host in hosts:
             self.kill(host)
 
@@ -762,11 +914,16 @@ class Rehearsal:
         port = self.free_port()
         emulator = self.emulator_class(self.repo, directory, build, f"127.0.0.1:{port}", certificate / "ca.pem", self.host_command)
         emulator.abort_after_unsupported = True
+        if selected == PRODUCER_SCENARIO:
+            emulator.broker = lambda verb: self.docker([verb, container]).returncode
         self.emulators.append(emulator)
         try:
-            if not self.start_broker(directory, container, run_id, port, certificate):
+            if not self.start_broker(directory, container, run_id, port, certificate) or (
+                    selected == PRODUCER_SCENARIO and not self.create_topic(container, PRODUCER_TOPIC)):
                 self.failure = "rehearsal_broker_not_ready"
                 return self.entry(phase_name, "not_run")
+            if selected == PRODUCER_SCENARIO:
+                return self.rehearse_producer_smoke(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
         finally:
             emulator.stop_all()
@@ -796,7 +953,10 @@ class Rehearsal:
             time.sleep(1)
         else:
             return False
-        created = self.docker(["exec", container, "kafka-topics", "--bootstrap-server", "localhost:9095", "--create", "--topic", TOPIC_NAME,
+        return self.create_topic(container, TOPIC_NAME)
+
+    def create_topic(self, container, topic):
+        created = self.docker(["exec", container, "kafka-topics", "--bootstrap-server", "localhost:9095", "--create", "--topic", topic,
                                "--partitions", str(TOPIC_PARTITIONS), "--replication-factor", "1"], timeout=TOPIC_SECONDS)
         return created.returncode == 0
 
@@ -865,14 +1025,45 @@ class Rehearsal:
         status = {"phase": phase_name, "run_id": run_id, "modes": [], "candidate": None, "safety_stop": False}
         (directory / "artifacts" / "phase-status.json").write_text(json.dumps(status) + "\n", encoding="utf-8")
 
-    def repeat(self, selected, phase_name, directory, run_id, emulator):
+    def prepare_phase(self, selected, phase_name, directory, run_id, emulator):
+        """The phase inputs, the environment and a Phase whose every external command goes to the emulator."""
         self.write_inputs(selected, phase_name, directory, run_id)
         (directory / "private").chmod(0o700)
         (directory / "artifacts").chmod(0o700)
         os.environ.update(PARCHWELL_SCENARIO=selected, PARCHWELL_PRIVATE_DIRECTORY=str(directory / "private"),
                           PARCHWELL_ARTIFACT_DIRECTORY=str(directory / "artifacts"), PARCHWELL_REPOSITORY=str(self.repo))
         phase = self.phase_class()
-        phase.run = emulator.run  # every external command goes to the emulator; the two watch and log starts below are replaced as well
+        phase.run = emulator.run  # every external command goes to the emulator; a repeat also replaces the two watch and log starts
+        return phase
+
+    def rehearse_producer_smoke(self, selected, phase_name, directory, run_id, emulator):
+        """Run the producer smoke's `run` and `collect` (plan 3C.6). Counted when both exit 0 and the four endings are the expected ones."""
+        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
+        spec = importlib.util.spec_from_file_location("parchwell_k03_producer_smoke", Path(__file__).with_name("k03_producer_smoke.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        smoke = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
+        codes, trials = {"run": None, "collect": None}, []
+        try:
+            codes["run"] = smoke.run()
+            codes["collect"] = smoke.collect()
+        except Aborted:
+            pass  # the emulator met an argv it does not handle; the failure is recorded below
+        evidence = directory / "artifacts" / "k03-producer-smoke" / "k03-producer-smoke.json"
+        if evidence.is_file():
+            trials = json.loads(evidence.read_text(encoding="utf-8"))["trials"]
+        if emulator.unsupported:
+            self.failure = "rehearsal_command_unsupported"
+        reasons = [f"{name}_exit_{code}" for name, code in codes.items() if code != 0]
+        endings = [trial["ending"] for trial in trials]
+        reasons += [f"trial_{number}_ending_{ending}" for number, (ending, expected) in enumerate(zip(endings, PRODUCER_ENDINGS), 1)
+                    if ending != expected]
+        if len(endings) != len(PRODUCER_ENDINGS):
+            reasons.append("trials_missing")
+        return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
+
+    def repeat(self, selected, phase_name, directory, run_id, emulator):
+        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
         repeats = phase.consumer_repeats()
         repeats.start_watch = emulator.start_watch  # the stop of C02 reads a pod watch and a log stream, which no kubectl process supplies here
         repeats.start_log = emulator.start_log

@@ -1,0 +1,135 @@
+# K03 producer smoke
+
+The producer smoke stalls a Kafka producer's delivery to Event Hubs four times and records what its pod leaves behind.
+It records whether the producer's queue filled, which container the kernel killed and whether the journal survived.
+It judges nothing and publishes no result, and nothing on this page is a measured result.
+
+A journal is a file with one JSON record for each thing the producer did.
+The pod, its two containers and the journal format are in [k03-producer-subject.md](k03-producer-subject.md).
+The sequence and the bounds are set by plan k03-producer-smoke (issue 982, revision 2), sections 3C.1 to 3C.5.
+The code is `infra/scripts/phase/k03_producer_smoke.py`.
+
+## Commands
+
+All four are commands of `infra/scripts/phase/phase.py`.
+Only a workflow runs them against Azure ([ADR-020](../adr/ADR-020.md)).
+
+| Command | What it does |
+|---|---|
+| `prepare-k03-producer-smoke` | Prepares the shared run for scenario `K03-producer`, phase `C0`, with a run ID that starts `k03p-`. |
+| `run-k03-producer-smoke` | Runs the four trials. Exits 0 only when all four are observed. |
+| `collect-k03-producer-smoke` | Writes the evidence file. |
+| `cleanup-k03-producer-smoke` | Deletes this run's network policies and confirms none remains. It reads no phase file, only `PARCHWELL_RUN_ID`. |
+
+## Trials
+
+A stall mode says when delivery is cut off relative to the start of the load.
+
+| Trial | Stall mode | Producer memory limit (MiB) |
+|---|---|---|
+| 1 | `from_start` | 4096 |
+| 2 | `from_start` | 512 |
+| 3 | `after_warmup` | 4096 |
+| 4 | `after_warmup` | 512 |
+
+Each trial applies one Job, chart mode `producer-subject`.
+The stall is a NetworkPolicy named `<job>-stall`.
+It allows all egress of the Job's pod except to the Event Hubs private endpoint address, and allows DNS.
+
+With `from_start` the policy is applied and read back before the Job.
+With `after_warmup` the Job is applied first.
+The smoke polls every 2 s, for at most 300 s, until the producer container runs.
+It applies the policy 60 s after that.
+
+The smoke then waits at most 900 s for the Job, collects it, reads the pod and downloads the publisher's four objects.
+The policy and the Job are deleted and confirmed gone on every path.
+A policy or Job that may remain sets the safety stop, and no later trial starts.
+
+## Before the first trial
+
+The smoke asks `kubectl auth can-i` whether it may `create`, `get` and `delete` network policies in namespace `parchwell`.
+Unless all three answer `yes`, no trial starts.
+
+A trial is not started when the time already used plus 2370 s would pass 12000 s.
+Both are policy values of the plan, not measurements.
+
+## Evidence
+
+`collect` writes `k03-producer-smoke/k03-producer-smoke.json` under the artifact directory.
+The file has `dialect` `k03_producer_smoke` and `schema_version` 1, then `run_id`, `source_commit`, `scenario`, `bounds`, `permissions` and `trials`.
+Its keys are closed: it holds only the keys listed here, and no address or host name of the Event Hubs namespace.
+
+`permissions` holds `yes`, `no` or null for each of the three verbs.
+`trials` holds four entries.
+
+| Key | Holds |
+|---|---|
+| `trial`, `stall_mode`, `memory_limit_mib`, `job` | the trial's settings |
+| `outcome` | `observed` or `not_attempted` |
+| `reason` | null when observed, else one of the reasons below |
+| `policy` | `name`, `applied_utc`, `confirmed`, `apply_elapsed_seconds`, `applied_late`, `deleted_utc`, `delete_confirmed` |
+| `pod` | `name`, `uid`, `node`, `phase`, `reason` |
+| `containers` | for `producer` and `publisher`: `state`, `reason`, `exit_code`, `started_at`, `finished_at` |
+| `publication` | `registration`, `completion`, `journal_status`, `journal_valid`, `journal_bytes`, `producer_process`, `oom_kill_before`, `oom_kill_after` |
+| `journal` | `records`, `torn_final_record`, `gap`, `settings_match_baseline`, `warmup_delivered`, `window_started`, `window_ended`, `producer_ended`, `managed_out_of_memory`, and `registration` with the cgroup and .NET memory facts |
+| `produce` | `prepared`, `accepted`, `rejections`, `first_queue_full_ms`, `accepted_before_queue_full`, `outstanding_max`, `delivered_in_window`, `last_delivered_prepared_ms`, `failed_terminals` |
+| `memory` | `rows`, and the `last` and `maximum` of each memory value of the journal |
+| `statistics` | `reports`, `msg_cnt_max`, `msg_size_max` |
+| `ending` | see below, or null |
+
+Keys ending `_ms` count from the journal's `window_start` record.
+The produce counts leave out the warm-up message.
+`warmup_delivered` is null for `from_start`.
+`applied_late` is true when `apply_elapsed_seconds` is above 120.
+The elapsed time runs from the last poll that did not see the producer to the confirmed policy.
+Both keys are null for `from_start`.
+
+A null means the step that would fill the value did not run or could not read it.
+
+### Reasons
+
+| Reason | Meaning |
+|---|---|
+| `run_not_started` | The run saved nothing for this trial. |
+| `network_policy_not_permitted` | A `can-i` answer was not `yes`. |
+| `safety_stop` | An earlier step set the safety stop. |
+| `run_budget_exhausted` | Too little of the run's time was left. |
+| `render_failed` | The chart did not render the Job. |
+| `policy_apply_failed` | The policy was not applied or not read back. |
+| `apply_failed` | The Job was not applied. |
+| `producer_not_started` | The producer container did not run within 300 s. |
+| `pod_not_ended` | The pod could not be read, or had not ended. |
+
+### A valid journal
+
+`journal_valid` is true only when all of these hold.
+
+- The manifest and the receipt were read.
+- The journal's length and SHA-256 match the manifest.
+- The receipt's SHA-256 matches the manifest.
+- The first record is a `registration` of this run, trial, Job, pod and source commit.
+- Each writer's `sequence` runs 1, 2, 3 and so on.
+- Every whole line is a record.
+- Nothing follows `producer_end`.
+- The file ends with a newline.
+
+One exception covers the last rule.
+A half-written last line is dropped when the pod shows the producer ended `OOMKilled`.
+
+### Endings
+
+The ending follows [ADR-024](../adr/ADR-024.md), tried in this order, and only for a valid journal.
+
+| Ending | When |
+|---|---|
+| `queuefull_before_oom` | a `synchronous_rejection` with `Local_QueueFull` |
+| `oom_before_queuefull` | the producer was `OOMKilled` |
+| `managed_oom` | the producer exited 70 |
+| `neither` | the journal holds `producer_end` |
+
+An observed trial with no valid journal, or with none of the four, has a null ending.
+
+## Rehearsal
+
+The smoke can be rehearsed on a Linux machine with a local broker, as [rehearsal.md](rehearsal.md) "The K03 producer rehearsal" describes.
+A rehearsal result is never evidence.
