@@ -81,6 +81,7 @@ Its keys are closed: it holds only the keys listed here, and no address or host 
 
 Keys ending `_ms` count from the journal's `window_start` record.
 The produce counts leave out the warm-up message.
+`delivered_in_window` counts the window's messages whose delivery report is `NoError`, even when the journal records that report after `window_end`.
 `warmup_delivered` is null for `from_start`.
 `applied_late` is true when `apply_elapsed_seconds` is above 120.
 The elapsed time runs from the last poll that did not see the producer to the confirmed policy.
