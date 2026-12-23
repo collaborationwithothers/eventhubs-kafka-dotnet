@@ -73,9 +73,9 @@ Its keys are closed: it holds only the keys listed here, and no address or host 
 | `pod` | `name`, `uid`, `node`, `phase`, `reason` |
 | `containers` | for `producer` and `publisher`: `state`, `reason`, `exit_code`, `started_at`, `finished_at` |
 | `publication` | `registration`, `completion`, `journal_status`, `journal_valid`, `journal_bytes`, `producer_process`, `oom_kill_before`, `oom_kill_after` |
-| `journal` | `records`, `torn_final_record`, `gap`, `settings_match_baseline`, `warmup_delivered`, `window_started`, `window_ended`, `producer_ended`, `managed_out_of_memory`, and `registration` with the cgroup and .NET memory facts |
+| `journal` | `records`, `torn_final_record`, `gap`, `settings_match_baseline`, `warmup_delivered`, `window_started`, `window_ended`, `producer_ended`, `managed_out_of_memory`, and `registration`, whose keys are `configured_memory_limit_mib`, `cgroup_v2`, `memory_max`, `cpu_max`, `server_gc`, `gc_total_available_memory_bytes` and `gc_environment` |
 | `produce` | `prepared`, `accepted`, `rejections`, `first_queue_full_ms`, `accepted_before_queue_full`, `outstanding_max`, `delivered_in_window`, `last_delivered_prepared_ms`, `failed_terminals` |
-| `memory` | `rows`, and the `last` and `maximum` of each memory value of the journal |
+| `memory` | `rows`, and `last` and `maximum`, each with `memory_current`, `memory_peak`, `memory_stat_anon`, `memory_stat_file`, `gc_heap_size_bytes`, `gc_committed_bytes`, `msg_cnt`, `msg_size` and `statistics_age_ms` |
 | `statistics` | `reports`, `msg_cnt_max`, `msg_size_max` |
 | `ending` | see below, or null |
 
