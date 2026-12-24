@@ -129,6 +129,7 @@ sha=""
 dirty_suffix=""
 failed=0
 
+# shellcheck disable=SC2329
 print_not_run() {
     local entry
     [[ "$interrupted" == false ]] || say "not run: every selected check without a result line above (interrupted)"
@@ -158,6 +159,7 @@ print_not_run() {
     fi
 }
 
+# shellcheck disable=SC2329
 on_exit() {
     local status=$?
     trap '' INT TERM
