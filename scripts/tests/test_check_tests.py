@@ -631,6 +631,180 @@ class EdgeCaseTests(GateCase):
         self.expect_error(self.run_gate("--base", self.base, "--head", orphan), "git-failed")
 
 
+class HelperRecognitionTests(GateCase):
+    """Which calls make their caller a checking helper."""
+
+    path = "tests/Parchwell.LoadGen.Tests/Helpers/RecognitionTests.cs"
+    text = """namespace Helpers;
+
+public class RecognitionTests
+{
+    [Fact]
+    public void Uses()
+    {
+        var fixture = new Fixture();
+        fixture.VerifyDone();
+        Store(1);
+        ViaThis();
+        ViaBase();
+        ViaType();
+        ViaQualifiedType();
+        ViaGenericType();
+        ViaObject();
+        ViaNew();
+    }
+
+    private void Store(int value) => list.Add(value);
+
+    private void ViaThis() => this.Deep();
+
+    private void ViaBase() => base.Deep();
+
+    private void ViaType() => Fixture.Deep();
+
+    private void ViaQualifiedType() => Helpers.Fixture.Deep();
+
+    private void ViaGenericType() => Box<(int, int)>.Deep();
+
+    private void ViaObject() => other.Deep();
+
+    private void ViaNew() => Use(new Fixture.Checked(), new Checked());
+
+    private void Deep() => Assert.True(true);
+}
+
+public class Fixture
+{
+    public void VerifyDone() => Assert.True(true);
+
+    public void Add(int value) => Assert.True(value > 0);
+
+    public class Checked
+    {
+        public Checked() => Assert.True(true);
+    }
+}
+
+public class Box<T>
+{
+}
+"""
+    key = "RecognitionTests.Uses"
+
+    def removed(self, call):
+        base = self.commit_base({self.path: self.text}, parent=self.base)
+        return self.findings({self.path: sub(self.text, "        %s\n" % call, "")}, base)
+
+    def test_removed_call_on_an_object_is_still_a_finding(self):
+        self.assertEqual(self.removed("fixture.VerifyDone();"), [("removed-assertion", self.path, self.key)])
+
+    def test_call_that_shares_a_name_does_not_make_a_helper(self):
+        self.assertEqual(self.removed("Store(1);"), [])
+
+    def test_unqualified_this_base_and_static_calls_make_a_helper(self):
+        for call in ("ViaThis();", "ViaBase();", "ViaType();", "ViaQualifiedType();", "ViaGenericType();"):
+            with self.subTest(call=call):
+                self.assertEqual(self.removed(call), [("removed-assertion", self.path, self.key)])
+
+    def test_call_on_another_object_and_new_do_not_make_a_helper(self):
+        for call in ("ViaObject();", "ViaNew();"):
+            with self.subTest(call=call):
+                self.assertEqual(self.removed(call), [])
+
+
+class AwaitTests(GateCase):
+    path = "tests/Parchwell.LoadGen.Tests/Helpers/AwaitTests.cs"
+    text = """namespace Helpers;
+
+public class AwaitTests
+{
+    [Fact]
+    public async Task Uses()
+    {
+        await Assert.ThrowsAsync<global::System.Exception>(() => Run());
+        await CheckAsync();
+        await fixture.CheckAsync();
+        await this.fixtures[0]?.Inner().CheckAsync();
+        await new Fixture().CheckAsync();
+        await AssertDoneAsync(1);
+        var count = await CountAsync(1);
+        _ = Assert.ThrowsAsync<Other>(() => Run());
+        _ = CheckAsync();
+    }
+
+    private static async Task CheckAsync() => Assert.True(true);
+
+    private static async Task AssertDoneAsync(int value) => Assert.True(value > 0);
+
+    private static async Task<int> CountAsync(int value)
+    {
+        Assert.True(value > 0);
+        return value;
+    }
+}
+"""
+    key = "AwaitTests.Uses"
+
+    def change(self, old, new):
+        base = self.commit_base({self.path: self.text}, parent=self.base)
+        return self.findings({self.path: sub(self.text, old, new)}, base)
+
+    def test_lost_await(self):
+        cases = (
+            ("await Assert.ThrowsAsync<global", "_ = Assert.ThrowsAsync<global"),
+            ("        await CheckAsync();", "        _ = CheckAsync();"),
+            ("await fixture.CheckAsync", "_ = fixture.CheckAsync"),
+            ("await this.fixtures", "_ = this.fixtures"),
+            ("await new Fixture().CheckAsync", "_ = new Fixture().CheckAsync"),
+            ("await AssertDoneAsync(1)", "_ = AssertDoneAsync(1)"),
+            ("await CountAsync(1)", "CountAsync(1)"),
+        )
+        for old, new in cases:
+            with self.subTest(old=old):
+                self.assertEqual(self.change(old, new), [("removed-assertion", self.path, self.key)])
+
+    def test_added_await(self):
+        for old, new in (("_ = Assert.ThrowsAsync<Other>", "await Assert.ThrowsAsync<Other>"),
+                         ("_ = CheckAsync();", "await CheckAsync();")):
+            with self.subTest(old=old):
+                self.assertEqual(self.change(old, new), [])
+
+
+class TupleReturnTests(GateCase):
+    path = "tests/Parchwell.LoadGen.Tests/Helpers/TupleTests.cs"
+    text = """namespace Helpers;
+
+public class TupleTests
+{
+    [Fact]
+    public void Uses()
+    {
+        var (first, second) = Execute(1);
+        var made = Create();
+    }
+
+    private static (int First, int Second) Execute(int value)
+    {
+        Assert.True(value > 0);
+        return (value, value);
+    }
+
+    private static (int, int)[] Create() => [(1, 2)];
+}
+"""
+    key = "TupleTests.Uses"
+
+    def test_removed_call_of_a_tuple_returning_helper(self):
+        base = self.commit_base({self.path: self.text}, parent=self.base)
+        self.expect({self.path: sub(self.text, "Execute(1);\n", "(1, 1);\n")},
+                    ("removed-assertion", self.path, self.key), base=base)
+
+    def test_tuple_returning_members_are_named_after_themselves(self):
+        base = self.commit_base({self.path: self.text}, parent=self.base)
+        self.expect({self.path: sub(self.text, "Assert.True(value > 0);", "")},
+                    ("removed-assertion", self.path, "TupleTests.Execute"), base=base)
+
+
 class OrdinaryWorkTests(GateCase):
     """Work that weakens nothing passes (SC-002)."""
 

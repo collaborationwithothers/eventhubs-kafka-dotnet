@@ -78,12 +78,15 @@ def path_class(path):
 
 
 # ----------------------------------------------------------------------------
-# Reading C#. The verifier gate's reader is used as it is; this subclass only
-# keeps where each member's tokens are, so attributes can be read too.
+# Reading C#. The verifier gate's reader is used as it is. This subclass keeps
+# where each member's tokens are, so attributes can be read too, and names a
+# member that returns a tuple correctly.
 
 # The reused findings that flag any edit. This gate flags clear weakening only.
 DROPPED = ("changed-test-body", "changed-test-attribute", "changed-test-dependency")
 RETURNS_NOTHING = ("void", "Task", "ValueTask")
+MODIFIERS = ("public", "private", "protected", "internal", "static", "readonly", "sealed", "override", "virtual",
+             "abstract", "async", "new", "unsafe", "extern", "volatile", "required", "partial", "const", "ref")
 
 
 class CsFile(V.CsFile):
@@ -92,6 +95,18 @@ class CsFile(V.CsFile):
         member["span"] = (start, end)
         member["sections"] = sections
         return member
+
+    def member_name(self, start, end):
+        # The reader takes the name from before the first "(", which for a tuple
+        # return type is a modifier. Read from after the tuple type instead.
+        index = start
+        while index < end and self.texts[index] not in ("{", "=", "=>", ";"):
+            if self.texts[index] == "(":
+                if index == start or self.texts[index - 1] in MODIFIERS:
+                    return super().member_name(self.match[index] + 1, end)
+                break
+            index = self.match[index] + 1 if self.texts[index] == "[" else index + 1
+        return super().member_name(start, end)
 
     def full_range(self, member):
         """Token indexes of a member's attributes and body."""
@@ -120,7 +135,7 @@ class CsFile(V.CsFile):
                     return index + 1
             elif token in ("(", "["):
                 index = self.match[index]
-            elif self.kinds[index] != "id" and token not in (".", ",", "?"):
+            elif self.kinds[index] != "id" and token not in (".", ",", "?", "::"):
                 return None
             index += 1
         return None
@@ -152,14 +167,71 @@ class CsFile(V.CsFile):
         return " ".join(self.texts[index:self.match[after] + 1])
 
     def calls(self, member):
-        """(name, call text) for each call in a member, leaving its own declaration out."""
+        """(name index, call text) for each call in a member, leaving its own declaration out."""
         declared = self.declaration(member)
         start, end = member["span"]
         for index in range(start, end):
             if self.kinds[index] == "id" and index != declared:
                 text = self.call_at(index, end)
                 if text is not None:
-                    yield self.texts[index], text
+                    yield index, text
+
+    def opener(self, index):
+        """The index of the bracket that the closing bracket at index closes, or None."""
+        closing = self.texts[index]
+        opening = {")": "(", "]": "[", ">": "<"}[closing]
+        depth = 0
+        while index >= 0:
+            if self.texts[index] == closing:
+                depth += 1
+            elif self.texts[index] == opening:
+                depth -= 1
+                if depth == 0:
+                    return index
+            index -= 1
+        return None
+
+    def names_a_helper(self, index, start, types):
+        """Whether the call at index can make its member a checking helper.
+
+        A call is matched by name, so a call on an object, such as list.Add(x),
+        could be any method of that name. Only an unqualified call, or one on
+        this, base or a type of the same test project, counts here. A "new"
+        expression does not count.
+        """
+        first = index
+        while first - 2 >= start and self.texts[first - 1] == "." and self.kinds[first - 2] == "id":
+            first -= 2
+        if first > start and self.texts[first - 1] == "new":
+            return False
+        if index - 2 < start or self.texts[index - 1] != ".":
+            return True
+        receiver = index - 2
+        if self.texts[receiver] == ">":
+            opened = self.opener(receiver)
+            receiver = opened - 1 if opened else receiver
+        return self.texts[receiver] in ("this", "base") or self.texts[receiver] in types
+
+    def awaited(self, index, start):
+        """Whether "await" stands before the call at index or before its receiver chain."""
+        texts = self.texts
+        at = index - 1
+        if at >= start and texts[at] == "new":
+            at -= 1
+        while at >= start and texts[at] in (".", "::"):
+            at -= 1
+            while at >= start and texts[at] in ("?", "!"):
+                at -= 1
+            while at >= start and texts[at] in (")", "]", ">"):
+                opened = self.opener(at)
+                if opened is None:
+                    return False
+                at = opened - 1
+            if at >= start and self.kinds[at] == "id" and texts[at] != "await":
+                at -= 1
+            if at >= start and texts[at] == "new":
+                at -= 1
+        return at >= start and texts[at] == "await"
 
     def own_assertions(self, member):
         """The reader's assertions, without the one it reads from the declaration of an Assert... method."""
@@ -183,10 +255,11 @@ def checking_helpers(files):
     """{name: returns nothing} for the helpers of one test project that hold assertions, at the merge base.
 
     A helper is a member that is not a test and that holds an assertion or calls
-    another helper. Members with one name count as one, because a call is matched
-    by name alone.
+    another helper in a way that names_a_helper accepts. Once a name is in the
+    set, every call of that name counts. Members with one name count as one.
     """
     members = [(info, member) for info in files for member in info.members]
+    types = {name for info in files for path, _ in info.types for name in path}
     helpers = set()
     grew = True
     while grew:
@@ -195,7 +268,9 @@ def checking_helpers(files):
             name = member["name"]
             if member["is_test"] or name in helpers:
                 continue
-            if info.own_assertions(member) or any(called in helpers for called, _ in info.calls(member)):
+            if info.own_assertions(member) or any(
+                    info.texts[index] in helpers and info.names_a_helper(index, member["span"][0], types)
+                    for index, _ in info.calls(member)):
                 helpers.add(name)
                 grew = True
     return {name: any(info.returns_nothing(member) for info, member in members if member["name"] == name)
@@ -203,15 +278,29 @@ def checking_helpers(files):
 
 
 def checks(info, members, helpers):
-    """What one member key asserts: its assertions, and its calls to checking helpers."""
+    """What one member key asserts: its assertions, and its calls to checking helpers.
+
+    Each one that is awaited is counted a second time as "await ...", so that a
+    lost await is a removal and an added one is not.
+    """
     found = Counter()
     for member in members:
         for text, count in info.own_assertions(member).items():
             if text.split(" ", 1)[0] not in helpers:
                 found[text] += count
-        for name, text in info.calls(member):
+        start = member["span"][0]
+        for index, text in info.calls(member):
+            name = info.texts[index]
+            items = []
             if name in helpers:
-                found[text if helpers[name] else name] += 1
+                items.append(text if helpers[name] else name)
+                found[items[0]] += 1
+            if index - 2 >= start and info.texts[index - 1] == "." and info.texts[index - 2] == "Assert":
+                items.append("Assert . " + text)
+            elif name not in helpers and name.startswith("Assert") and len(name) > 6:
+                items.append(text)
+            if items and info.awaited(index, start):
+                found.update("await " + item for item in items)
     return found
 
 
