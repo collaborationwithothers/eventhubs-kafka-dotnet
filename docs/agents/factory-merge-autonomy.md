@@ -37,12 +37,14 @@ What G5 does not catch. G5 guards paths that no class below holds, so no admissi
 - A helper that reaches an assertion only through a call on another object, such as `other.Verify()`.
 - A changed object that a helper is called on.
 - A helper with assertions that is passed by name, such as `ForEach(Check)`, when that use is removed.
+- A removed call to a function with assertions that is held in a variable, such as `act()` after `Action act = () => Assert.Equal(...)`. A change to the assertions inside it is caught.
 - A removed `await` that does not stand directly before the assertion or helper call, such as one on a stored task or on `Task.WhenAll(...)`.
 - A new member that hides an inherited checking helper or an inherited case source.
 - A class that inherits its tests and holds none of its own, when it is deleted or stops being found, and an outer class that loses `public` or gains `abstract` around a nested test class.
 - A removed row in the base class of a class that `ClassData` names.
 - A removed `SkipUnless` or `SkipWhen` that makes a conditional skip unconditional.
 - A new type or alias that hides an xunit attribute, such as `class FactAttribute`.
+- A new member, parameter or local named `Assert`, when another use of `Assert` as a name is removed from the same file. The gate compares how many there are.
 - A changed `Trait("Tier", ...)`. It passes on purpose, because the required check runs every tier.
 - A change outside `tests/` that leaves tests out. G4 judges solution files; `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
 - Tests outside `tests/`.
