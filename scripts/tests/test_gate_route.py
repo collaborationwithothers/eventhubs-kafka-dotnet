@@ -43,7 +43,7 @@ FIXES = {
     "binding-parents": OPS_FIX,
     "binding-pull-request": OPS_FIX,
     "api-error": OPS_FIX,
-    "usage": "run as gate-route.py --gate <G2, G3 or G4> -- <gate command> on a merge_group, pull_request, "
+    "usage": "run as gate-route.py --gate <G2, G3, G4 or G5> -- <gate command> on a merge_group, pull_request, "
              "push or workflow_dispatch event",
 }
 
@@ -234,7 +234,7 @@ class UsageTests(GateRouteTest):
             bad_event_file = self.event_file({"issue": {}})
             cases = {
                 "unsupported event": dict(event="issue_comment", argv=good),
-                "unknown gate": dict(event="push", argv=["--gate", "G5", "--"] + command),
+                "unknown gate": dict(event="push", argv=["--gate", "G6", "--"] + command),
                 "no command after --": dict(event="push", argv=["--gate", "G3", "--"]),
                 "no --": dict(event="push", argv=["--gate", "G3"] + command),
                 "no GH_TOKEN": dict(event="merge_group", argv=good, extra_env={"GH_TOKEN": None}),
@@ -287,6 +287,30 @@ class PointerOutputTests(GateRouteTest):
         self.assertEqual(result, (1, [f"gate-route: G3 FAIL pr=7 head={H} reason=not-approved"], result[2]))
 
 
+class FifthGateTests(GateRouteTest):
+    """G5 routes like the others, and one approval of the head commit clears every failing gate (issue 841)."""
+
+    def test_failing_g5_needs_approval_of_the_head_commit(self):
+        result = self.route("merge_group", 1, FakeGitHub(reviews=[]), gate="G5")
+        self.assertRoute(result, 1, f"G5 FAIL pr=7 head={H} reason=not-approved")
+        fake = FakeGitHub(reviews=[review(HARI, "APPROVED")])
+        self.assertRoute(self.route("merge_group", 1, fake, gate="G5"), 0, f"G5 APPROVED pr=7 head={H} review=11")
+
+    def test_one_approval_clears_g2_and_g5(self):
+        reviews = [review(HARI, "APPROVED")]
+        for gate in ("G2", "G5"):
+            with self.subTest(gate=gate):
+                result = self.route("merge_group", 1, FakeGitHub(reviews=reviews), gate=gate)
+                self.assertRoute(result, 0, f"{gate} APPROVED pr=7 head={H} review=11")
+
+    def test_approval_of_an_older_commit_clears_neither(self):
+        reviews = [review(HARI, "APPROVED", commit=O)]
+        for gate in ("G2", "G5"):
+            with self.subTest(gate=gate):
+                result = self.route("merge_group", 1, FakeGitHub(reviews=reviews), gate=gate)
+                self.assertRoute(result, 1, f"{gate} FAIL pr=7 head={H} reason=not-approved")
+
+
 def load_script(name):
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), REPO_ROOT / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -307,7 +331,7 @@ class RulePointerTests(unittest.TestCase):
     """Every rule pointer of the gate scripts names a file and a section heading that exist."""
 
     SCRIPTS = ("check-verifier-tests", "build-file-gate", "mutation-gate-inputs", "codex-review-gate",
-               "gate-route", "azure-trigger-gate")
+               "gate-route", "azure-trigger-gate", "check-tests")
     # The docs checker's one target pair, held here as a literal (scripts/docs-rules.mjs rulePointers).
     DOCS_CHECKER = ("docs/engineering/documentation-checks.md", "Contract")
     # Literal copies of the code lists of plan section 3.3 for the scripts that define no code list.
@@ -324,6 +348,10 @@ class RulePointerTests(unittest.TestCase):
         "gate-route": {"not-approved", "gate-failed", "binding-parents", "binding-pull-request", "api-error",
                        "usage"},
         "azure-trigger-gate": {"forbidden-trigger", "unreadable", "error"},
+        "check-tests": {
+            "deleted-test-method", "deleted-test-case", "removed-assertion", "added-skip", "changed-test-discovery",
+            "shadowed-assert", "changed-test-data", "changed-terraform-test", "unchecked-file", "unparsable-file",
+            "unsupported-entry", "git-failed", "missing-base", "usage"},
     }
 
     @classmethod
@@ -416,12 +444,14 @@ class WorkflowContractTests(unittest.TestCase):
         "test_mutation_gate_inputs.py",
         "test_gate_route.py",
         "test_check_verifier_tests.py",
+        "test_check_tests.py",
     )
     REQUIRED_GATES = (
         ("dotnet-verification", "--gate G3 "),
         ("mutation-qualification", "--gate G3 "),
         ("dotnet-verification", "--gate G2 "),
         ("build-file-gate", "--gate G4 "),
+        ("dotnet-verification", "--gate G5 "),
     )
     AGGREGATE_STEPS = ("Download verification reports", "Check every test project passed")
     AGGREGATE_RUN = (
@@ -505,6 +535,12 @@ class WorkflowContractTests(unittest.TestCase):
             "          GH_TOKEN: ${{ github.token }}\n"
             "        run: python3 -I scripts/gate-route.py --gate G2 -- python3 -I scripts/check-verifier-tests.py\n"
         )
+        fifth_gate = (
+            "      - name: Check other tests against main\n"
+            "        env:\n"
+            "          GH_TOKEN: ${{ github.token }}\n"
+            "        run: python3 -I scripts/gate-route.py --gate G5 -- python3 -I scripts/check-tests.py\n"
+        )
         first_aggregate = "      - name: Download verification reports\n"
         after_aggregate = "      - name: Test the verifier test gate\n"
         job_end = "  lifecycle-verification:\n"
@@ -531,11 +567,12 @@ class WorkflowContractTests(unittest.TestCase):
             "M9": [("run: python3 -I scripts/check-dotnet-matrix.py", "run: python3 scripts/check-dotnet-matrix.py")],
             "M10": [(verifier_gate, "")],
             "M11": [(mutation_job, mutation_job.replace(isolated_gate, unisolated_gate))],
+            "M12": [(fifth_gate, "")],
         }, text
 
     def test_gate_rules_reject_mutants(self):
         mutants, text = self.mutants()
-        self.assertEqual(len(mutants), 11)
+        self.assertEqual(len(mutants), 12)
         for name, edits in mutants.items():
             with self.subTest(mutant=name):
                 mutated = text
