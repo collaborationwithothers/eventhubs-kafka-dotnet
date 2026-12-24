@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""Stop a clearly weakened test outside the verifier before merge (gate G5, issue 841).
+
+The gate compares every folder under tests/, except the verifier's, at the pull
+request head with the merge base. G2 (scripts/check-verifier-tests.py) judges the
+verifier's folders and flags any edit to an existing test. This gate flags only
+clear weakening, so ordinary test work can pass.
+
+It loads check-verifier-tests.py from its own folder and reuses its git access,
+its C# and Python readers and its per-file rules, without editing that file. It
+reads both commits through git only. It never reads the working tree and never
+imports, compiles or executes a file it judges. What it does not catch is listed
+in docs/agents/factory-merge-autonomy.md "Merge autonomy".
+
+Exit status: 0 no finding, 1 findings, 2 error.
+"""
+
+import importlib.util
+import sys
+import warnings
+from collections import Counter
+from pathlib import Path
+from types import SimpleNamespace
+
+PREFIX = "check-tests"
+
+
+def load_verifier_gate():
+    # "python3 -I" leaves this script's folder off the import path, and the
+    # file name has hyphens, so an import statement cannot find it.
+    path = Path(__file__).resolve().with_name("check-verifier-tests.py")
+    spec = importlib.util.spec_from_file_location("check_verifier_tests", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+V = load_verifier_gate()
+
+# Where each failure code's rule lives, and what fixes it.
+_G5 = ("docs/agents/factory-merge-autonomy.md", "Merge autonomy", "G5")
+_HANDOFF = "or hand off to Hari for approval of the head commit"
+_REUSED = ("deleted-test-method", "deleted-test-case", "removed-assertion", "added-skip",
+           "changed-test-discovery", "shadowed-assert", "unsupported-entry", "unparsable-file", "git-failed",
+           "missing-base")
+RULE_POINTERS = {code: _G5 + (V.RULE_POINTERS[code][3],) for code in _REUSED}
+RULE_POINTERS.update({
+    "changed-test-data": _G5 + ("restore the shared test data file and add new data as a new file, " + _HANDOFF,),
+    "changed-terraform-test": _G5 + ("restore the Terraform test file and add new checks as a new file, "
+                                     + _HANDOFF,),
+    "unchecked-file": _G5 + ("restore a changed or deleted file, move an added one out of tests/, " + _HANDOFF,),
+    "usage": _G5 + ("run as check-tests.py [--base REV] [--head REV]",),
+})
+
+
+# ----------------------------------------------------------------------------
+# Path classes. They are decided by path alone, so a new test project is covered
+# with no list to update.
+
+VERIFIER, SHARED_DATA, TERRAFORM, PROJECT, LOOSE = "verifier", "shared-data", "terraform", "project", "loose"
+SHARED_DATA_FOLDERS = (b"fixtures", b"verification-fixtures")
+
+
+def path_class(path):
+    """The class of one tree path (bytes), or None for a path outside tests/."""
+    parts = path.split(b"/")
+    if parts[0] != b"tests":
+        return None
+    if len(parts) < 3:
+        return LOOSE
+    if parts[1].startswith(b"Parchwell.Verifier"):
+        return VERIFIER
+    if parts[1] in SHARED_DATA_FOLDERS:
+        return SHARED_DATA
+    if parts[1] == b"terraform":
+        return TERRAFORM
+    return PROJECT
+
+
+# ----------------------------------------------------------------------------
+# Reading C#. The verifier gate's reader is used as it is; this subclass only
+# keeps where each member's tokens are, so attributes can be read too.
+
+# The reused findings that flag any edit. This gate flags clear weakening only.
+DROPPED = ("changed-test-body", "changed-test-attribute", "changed-test-dependency")
+RETURNS_NOTHING = ("void", "Task", "ValueTask")
+
+
+class CsFile(V.CsFile):
+    def build_member(self, start, end, sections, type_path):
+        member = super().build_member(start, end, sections, type_path)
+        member["span"] = (start, end)
+        member["sections"] = sections
+        return member
+
+    def full_range(self, member):
+        """Token indexes of a member's attributes and body."""
+        for low, high in member["sections"]:
+            yield from range(low - 1, high + 1)
+        yield from range(*member["span"])
+
+    def full_text(self, member):
+        return " ".join(self.texts[index] for index in self.full_range(member))
+
+    def skips(self, member):
+        indexes = list(self.full_range(member))
+        view = SimpleNamespace(texts=[self.texts[i] for i in indexes], kinds=[self.kinds[i] for i in indexes])
+        return V.CsFile.count_skips(view)
+
+    def skip_generic(self, index, end):
+        """The index after the type argument list that opens at index, or None when "<" is something else."""
+        depth = 0
+        while index < end:
+            token = self.texts[index]
+            if token == "<":
+                depth += 1
+            elif token == ">":
+                depth -= 1
+                if depth == 0:
+                    return index + 1
+            elif token in ("(", "["):
+                index = self.match[index]
+            elif self.kinds[index] != "id" and token not in (".", ",", "?"):
+                return None
+            index += 1
+        return None
+
+    def declaration(self, member):
+        """The index of the member's own name in its declaration, or None."""
+        index, end = member["span"]
+        found = None
+        while index < end:
+            token = self.texts[index]
+            if self.kinds[index] == "op":
+                if token in ("{", "=", "=>", ";"):
+                    break
+                if token in ("(", "["):
+                    index = self.match[index] + 1
+                    continue
+            elif token == member["name"]:
+                found = index
+            index += 1
+        return found
+
+    def call_at(self, index, end):
+        """The text of the call that starts at the name at index, or None when it is not a call."""
+        after = index + 1
+        if after < end and self.is_op(after, "<"):
+            after = self.skip_generic(after, end)
+        if after is None or after >= end or not self.is_op(after, "("):
+            return None
+        return " ".join(self.texts[index:self.match[after] + 1])
+
+    def calls(self, member):
+        """(name, call text) for each call in a member, leaving its own declaration out."""
+        declared = self.declaration(member)
+        start, end = member["span"]
+        for index in range(start, end):
+            if self.kinds[index] == "id" and index != declared:
+                text = self.call_at(index, end)
+                if text is not None:
+                    yield self.texts[index], text
+
+    def own_assertions(self, member):
+        """The reader's assertions, without the one it reads from the declaration of an Assert... method."""
+        assertions = Counter(member["assertions"])
+        declared = self.declaration(member)
+        if declared is not None and member["name"].startswith("Assert"):
+            assertions -= Counter([self.call_at(declared, member["span"][1])])
+        return assertions
+
+    def returns_nothing(self, member):
+        declared = self.declaration(member)
+        after = declared + 1 if declared is not None else None
+        # A field or property that holds a delegate has no return type here; its
+        # call text is compared in full, the side that asks Hari.
+        if after is None or not (self.is_op(after, "(") or self.is_op(after, "<")):
+            return True
+        return declared > 0 and self.texts[declared - 1] in RETURNS_NOTHING
+
+
+def checking_helpers(files):
+    """{name: returns nothing} for the helpers of one test project that hold assertions, at the merge base.
+
+    A helper is a member that is not a test and that holds an assertion or calls
+    another helper. Members with one name count as one, because a call is matched
+    by name alone.
+    """
+    members = [(info, member) for info in files for member in info.members]
+    helpers = set()
+    grew = True
+    while grew:
+        grew = False
+        for info, member in members:
+            name = member["name"]
+            if member["is_test"] or name in helpers:
+                continue
+            if info.own_assertions(member) or any(called in helpers for called, _ in info.calls(member)):
+                helpers.add(name)
+                grew = True
+    return {name: any(info.returns_nothing(member) for info, member in members if member["name"] == name)
+            for name in helpers}
+
+
+def checks(info, members, helpers):
+    """What one member key asserts: its assertions, and its calls to checking helpers."""
+    found = Counter()
+    for member in members:
+        for text, count in info.own_assertions(member).items():
+            if text.split(" ", 1)[0] not in helpers:
+                found[text] += count
+        for name, text in info.calls(member):
+            if name in helpers:
+                found[text if helpers[name] else name] += 1
+    return found
+
+
+def by_key(members):
+    keyed = {}
+    for member in members:
+        keyed.setdefault(member["key"], []).append(member)
+    return keyed
+
+
+# ----------------------------------------------------------------------------
+# Case sources: the members and classes that supply a theory's cases.
+
+def case_source_names(files):
+    """(member names, class names) that MemberData and ClassData attributes name."""
+    members, classes = set(), set()
+    for info in files:
+        texts, kinds = info.texts, info.kinds
+        for member in info.members:
+            for low, high in member["sections"]:
+                for index in range(low, high):
+                    attribute = texts[index][:-9] if texts[index].endswith("Attribute") else texts[index]
+                    if kinds[index] != "id" or attribute not in ("MemberData", "ClassData"):
+                        continue
+                    after = index + 1
+                    generic = []
+                    if after < high and texts[after] == "<":
+                        end = info.skip_generic(after, high) or after
+                        generic = [texts[i] for i in range(after, end) if kinds[i] == "id"]
+                        after = end
+                    argument = []
+                    if after < high and texts[after] == "(":
+                        for i in range(after + 1, info.match[after]):
+                            if texts[i] == ",":
+                                break
+                            argument.append(i)
+                    ids = [texts[i] for i in argument if kinds[i] == "id"]
+                    if attribute == "ClassData":
+                        classes.update((generic or ids)[-1:])
+                    elif len(argument) == 1 and kinds[argument[0]] == "lit":
+                        members.add(texts[argument[0]].strip('@$"'))
+                    else:
+                        members.update(ids[-1:])
+    return members, classes
+
+
+def split_list(info, member):
+    """(text around the list, its entries) for a member that lists its cases, else None.
+
+    A list is a member whose whole value is a collection expression or a "new"
+    expression with a collection initialiser.
+    """
+    texts = info.texts
+    start, end = member["span"]
+    index = start
+    while index < end and texts[index] not in ("=", "=>"):
+        index = info.match[index] + 1 if texts[index] in ("(", "[", "{") else index + 1
+    index += 1
+    if index >= end:
+        return None
+    if texts[index] == "new":
+        index += 1
+        while index < end and texts[index] != "{":
+            if texts[index] in ("(", "["):
+                index = info.match[index] + 1
+            elif texts[index] == "<":
+                index = info.skip_generic(index, end) or end
+            elif info.kinds[index] == "id" or texts[index] in (".", "?"):
+                index += 1
+            else:
+                return None
+    if index >= end or texts[index] not in ("[", "{"):
+        return None
+    close = info.match[index]
+    if texts[close + 1:end] not in ([], [";"]):
+        return None
+    entries = Counter()
+    first = at = index + 1
+    while at <= close:
+        if at == close or texts[at] == ",":
+            if at > first:
+                entries[" ".join(texts[first:at])] += 1
+            first = at = at + 1
+            continue
+        if texts[at] in ("(", "[", "{"):
+            at = info.match[at]
+        elif texts[at] == "<":
+            at = (info.skip_generic(at, close) or at + 1) - 1
+        at += 1
+    return " ".join(texts[start:index + 1] + texts[close:end]), entries
+
+
+def source_kept(old, old_member, new, new_member):
+    before, after = split_list(old, old_member), split_list(new, new_member)
+    if before is None or after is None:
+        return old_member["text"] == new_member["text"]
+    return before[0] == after[0] and not before[1] - after[1]
+
+
+def class_text(info, name):
+    """The headers and members of every class of this name in one file."""
+    found = Counter(("header", header) for path, header in info.types if name in path)
+    found.update(("member", info.full_text(member)) for member in info.members if name in member["type_path"])
+    return found
+
+
+def check_case_sources(findings, shown, old, new, names):
+    members, classes = names
+    new_keyed = by_key(new.members if new else [])
+    for key, olds in by_key(old.members).items():
+        name = olds[0]["name"]
+        if name not in members:
+            continue
+        unused = list(new_keyed.get(key, []))
+        for member in olds:
+            if member["is_test"]:
+                continue
+            match = next((other for other in unused if source_kept(old, member, new, other)), None)
+            if match is None:
+                findings.add(shown, "deleted-test-case", name)
+            else:
+                unused.remove(match)
+    for name in classes:
+        before = class_text(old, name)
+        if before and before != (class_text(new, name) if new else Counter()):
+            findings.add(shown, "deleted-test-case", name)
+
+
+# ----------------------------------------------------------------------------
+# The rules for one C# file.
+
+def check_members(findings, shown, old, new, helpers):
+    """Removed assertions, added skips and hidden test methods, compared member by member."""
+    old_keyed = by_key(old.members if old else [])
+    new_keyed = by_key(new.members if new else [])
+    for key, olds in old_keyed.items():
+        was_test = any(member["is_test"] for member in olds)
+        news = new_keyed.get(key, [])
+        if not news and was_test:
+            continue  # reported as a deleted test
+        if checks(old, olds, helpers) - checks(new, news, helpers):
+            findings.add(shown, "removed-assertion", key)
+        if not was_test or not any(member["is_test"] for member in news):
+            continue
+        # xunit finds a test method only while it is public and not abstract.
+        for word, sign in (("public", 1), ("abstract", -1)):
+            counts = [sum(word in member["text"].split("(", 1)[0].split() for member in members if member["is_test"])
+                      for members in (olds, news)]
+            if (counts[0] - counts[1]) * sign > 0:
+                findings.add(shown, "changed-test-discovery", key)
+    for key, news in new_keyed.items():
+        if sum(new.skips(m) for m in news) > sum(old.skips(m) for m in old_keyed.get(key, [])):
+            findings.add(shown, "added-skip", key)
+
+
+def headers(info):
+    found = {}
+    for path, header in info.types if info else []:
+        found.setdefault(".".join(path), Counter())[header] += 1
+    return found
+
+
+def check_test_classes(findings, shown, old, new, project_old):
+    """A test class can be declared in parts, and a part may hold no test of its own."""
+    tested = {".".join(m["type_path"]) for info in project_old for m in info.members if m["is_test"]}
+    abstract = {name for info in project_old for name, found in headers(info).items()
+                if any("abstract" in header.split() for header in found)}
+    before, after = headers(old), headers(new)
+    for name in tested & set(after):
+        gained = name not in abstract and any("abstract" in header.split() for header in after[name])
+        if gained or (name in before and before[name] != after[name]):
+            findings.add(shown, "changed-test-discovery", name)
+
+
+def check_cs(findings, shown, old, new, project_old, helpers, sources):
+    reused = V.Findings()
+    V.check_cs_file(reused, shown, old, new, {}, {})
+    # removed-assertion is recomputed below so that a helper's calls count, and
+    # a changed argument to a helper that returns a value does not.
+    findings.items.update(item for item in reused.items if item[1] not in DROPPED + ("removed-assertion",))
+    check_members(findings, shown, old, new, helpers)
+    check_test_classes(findings, shown, old, new, project_old)
+    if old:
+        check_case_sources(findings, shown, old, new, sources)
+
+
+# ----------------------------------------------------------------------------
+# The rules for one Python file.
+
+def python_skips(functions):
+    return sum(V.PyFile.count_skips(SimpleNamespace(tree=f["node"])) for f in functions)
+
+
+def ignore_new_decorators(old, new):
+    """Drop the decorators and defaults of new tests before the reused discovery rule.
+
+    The reused rule flags a new definition whose decorator is a call, which would
+    stop a pull request that only adds tests. Skips are counted before this runs.
+    """
+    known = {f["key"] for f in old.functions} if old else set()
+    known_classes = {name for name, _ in old.classes} if old else set()
+    for function in new.functions:
+        if function["is_test"] and function["key"] not in known:
+            node = function["node"]
+            node.decorator_list, node.args.defaults, node.args.kw_defaults = [], [], []
+    for name, node in new.classes:
+        if name not in known_classes and any(f["is_test"] and f["owner"] == name for f in new.functions):
+            node.decorator_list = []
+
+
+def check_py(findings, shown, old, new, test_file):
+    old_functions = by_key(old.functions if old else [])
+    new_functions = by_key(new.functions if new else [])
+    for key, news in new_functions.items():
+        if python_skips(news) > python_skips(old_functions.get(key, [])):
+            findings.add(shown, "added-skip", key)
+    # The reused rules check assertions in test files only; a helper module's
+    # assertions count too.
+    if not test_file:
+        for key, olds in old_functions.items():
+            before = Counter(a for f in olds for a in V.py_assertions(f["node"]))
+            after = Counter(a for f in new_functions.get(key, []) for a in V.py_assertions(f["node"]))
+            if before - after:
+                findings.add(shown, "removed-assertion", key)
+    if old and new:
+        ignore_new_decorators(old, new)
+    reused = V.Findings()
+    # A new file has no module-level code to change, so it is read with the rule
+    # for that turned off. The other discovery rules still apply.
+    V.check_py_file(reused, shown, old, new, test_file and old is not None)
+    findings.items.update(item for item in reused.items if item[1] not in DROPPED)
+
+
+# ----------------------------------------------------------------------------
+# The run.
+
+def project_of(path):
+    return path.split(b"/")[1]
+
+
+def analyse(scope_old, scope_new, changed):
+    findings = V.Findings()
+    cache = {}
+
+    def load(path, entry):
+        if entry is None or entry[1] != "blob" or entry[0] not in V.OK_MODES or not V.supported_path(path):
+            return None
+        python = path.endswith(b".py")
+        # A Python file is read each time, because its reading depends on the
+        # path and check_py changes the tree. A C# reading is kept by content.
+        if not python and entry[2] in cache:
+            return cache[entry[2]]
+        data = V.read_blob(entry[2])
+        try:
+            info = V.PyFile(data, path) if python else CsFile(data)
+        except Exception:
+            info = "unparsable"
+        if not python:
+            cache[entry[2]] = info
+        return info
+
+    for path, entry in scope_new.items():
+        if entry[0] not in V.OK_MODES or entry[1] != "blob" or not V.supported_path(path):
+            findings.add(V.display(path), "unsupported-entry", "-")
+
+    test_files = []
+    for path in changed:
+        kind = path_class(path)
+        name = path.rsplit(b"/", 1)[-1]
+        if kind in (SHARED_DATA, TERRAFORM):
+            if path in scope_old:
+                code = "changed-test-data" if kind == SHARED_DATA else "changed-terraform-test"
+                findings.add(V.display(path), code, "-")
+        elif kind == PROJECT and path.endswith((b".cs", b".py")):
+            test_files.append(path)
+        # Project files and lock files are judged by gate G4.
+        elif kind == LOOSE or not (name.endswith(b".csproj") or name == b"packages.lock.json"):
+            findings.add(V.display(path), "unchecked-file", "-")
+
+    # Helpers and case sources are looked up in the whole project at the merge
+    # base, so a file that the change leaves alone must be readable too.
+    projects = {}
+    for project in {project_of(path) for path in test_files if path.endswith(b".cs")}:
+        files = []
+        for path, entry in sorted(scope_old.items()):
+            if path_class(path) == PROJECT and project_of(path) == project and path.endswith(b".cs"):
+                info = load(path, entry)
+                if info == "unparsable":
+                    findings.add(V.display(path), "unparsable-file", "-")
+                elif info is not None:
+                    files.append(info)
+        projects[project] = (files, checking_helpers(files), case_source_names(files))
+
+    for path in test_files:
+        shown = V.display(path)
+        old, new = load(path, scope_old.get(path)), load(path, scope_new.get(path))
+        if old == "unparsable" or new == "unparsable":
+            findings.add(shown, "unparsable-file", "-")
+        elif old is None and new is None:
+            continue
+        elif path.endswith(b".py"):
+            check_py(findings, shown, old, new, V.is_test_file(path))
+        else:
+            project_old, helpers, sources = projects[project_of(path)]
+            check_cs(findings, shown, old, new, project_old, helpers, sources)
+
+    # The file-level skip count says something only when no member explains it.
+    explained = {path for path, code, subject in findings.items if code == "added-skip" and subject != "-"}
+    findings.items -= {(path, "added-skip", "-") for path in explained}
+    return findings
+
+
+def run(argv):
+    base_argument, head_argument = V.parse_arguments(argv)
+    head = V.resolve(head_argument or "HEAD")
+    if base_argument is None:
+        base = V.merge_base(head, V.resolve(V.ORIGIN_MAIN))
+    else:
+        base = V.resolve(base_argument)
+    scope_old, scope_new = (
+        {path: entry for path, entry in V.list_tree(commit).items() if path_class(path) not in (None, VERIFIER)}
+        for commit in (V.merge_base(base, head), head))
+    lines = sorted(analyse(scope_old, scope_new, V.changed_paths(scope_old, scope_new)).items)
+    for path, code, subject in lines:
+        print("%s: %s: %s: %s" % (PREFIX, code, path, subject))
+    for line in pointer_lines(code for _, code, _ in lines):
+        print(line)
+    print("%s: %d findings" % (PREFIX, len(lines)))
+    return 1 if lines else 0
+
+
+def pointer_lines(codes):
+    """Two lines per distinct code, in order of first appearance."""
+    lines = []
+    for code in dict.fromkeys(codes):
+        path, heading, qualifier, fix = RULE_POINTERS[code]
+        lines.append('%s: rule %s: %s "%s" %s' % (PREFIX, code, path, heading, qualifier))
+        lines.append("%s: fix %s: %s" % (PREFIX, code, fix))
+    return lines
+
+
+def main(argv):
+    warnings.simplefilter("ignore")
+    try:
+        return run(argv)
+    except V.GateError as error:
+        print("%s: error: %s: %s" % (PREFIX, error.code, error.detail), file=sys.stderr)
+        for line in pointer_lines([error.code]):
+            print(line, file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
