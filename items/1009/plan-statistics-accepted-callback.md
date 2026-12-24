@@ -222,7 +222,7 @@ section scripts/check-verifier-tests.py lines 1-40
 section scripts/dotnet-test-shards.tsv lines 1-19
 section scripts/mac-checks.sh lines 1-30
 section scripts/verify-dotnet.sh lines 1-30
-section scripts/verify-kafka-coverage.sh lines 1-29
+section scripts/verify-kafka-coverage.sh lines 1-26
 ```
 
 ## Open questions for Hari
