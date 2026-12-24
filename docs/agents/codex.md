@@ -58,6 +58,8 @@ Use GPT-6.3 Astra at medium effort for every round. This is Hari's exception, fo
    When the report says `Re-review evidence missing:`, follow pull-requests.md "Evidence before another review". When the repository changed, first restore the state in `before.txt`; when you cannot, follow "When no valid review can run". In every other failure, and after a restore, run the same round once more. A run that does not count is not a review round. When the second run does not count either, follow "When no valid review can run".
 6. Handle the report under rule 8. In the pull request's self-review record, name the model and effort from `run.log`, and write `Fresh context: verified, separate codex exec run`.
 
+Fresh context on a Mac is verified: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/995#issuecomment-8046737323, 2026-12-24.
+
 ## Codex Cloud
 
 The steps above also apply in Codex Cloud.
