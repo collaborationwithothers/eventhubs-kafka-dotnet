@@ -80,7 +80,7 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result.
 - **FR-007**: The output MUST name each weakened test, its file, the kind of weakening and the fix.
 - **FR-008**: Protection of the verifier tests MUST stay at least as strict as it is today.
-- **FR-009**: Findings outside the verifier MUST be reported as [NEEDS CLARIFICATION: part of the existing gate, or a separate gate with its own name that can be judged and changed on its own?]
+- **FR-009**: The protection outside the verifier MUST be a separate gate with its own name and its own result, so that it can be judged and changed without changing the verifier gate's rules. One approval by Hari of the pull request's current version MUST clear both gates.
 - **FR-010**: A pull request MUST NOT be able to change the gate that judges it without Hari's approval.
 - **FR-011**: The rules that describe the gate MUST state its new coverage and what it still does not catch.
 
