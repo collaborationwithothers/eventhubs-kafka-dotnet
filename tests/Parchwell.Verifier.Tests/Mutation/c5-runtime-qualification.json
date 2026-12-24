@@ -98,7 +98,7 @@
     "src/Parchwell.Kafka/Statistics/KafkaStatisticsParser.cs": "53f8792b9985397c74091d22c85b1b2da627ec03b0f7c8fb6d97ae88521763af",
     "src/Parchwell.Kafka/Statistics/KafkaStatisticsReport.cs": "9d5528dab7dd12a509e221c19b63f25e2b825d2b762eea5d2f568578a26f3eb1",
     "src/Parchwell.Kafka/Statistics/KafkaStatisticsServiceCollectionExtensions.cs": "12b010c131c3867054127b9b1b1d8945c98d484f134c09b3a98b68e38df81cd6",
-    "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": "1288e8f5655c5797fc0f959be40d370846ee5b47b184142063b641068b9d4908",
+    "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": "83737ae7e4dcc53f20169078e152b67e2cee5502b7a0b33838ed9b730e8c4f06",
     "src/Parchwell.Kafka/Statistics/KafkaStatisticsSnapshot.cs": "70237ee71214b6ba2881081ca750b50a1e033835cc12293f6aad9fa46467c0f2",
     "src/Parchwell.Kafka/Statistics/KafkaWindowStatistics.cs": "4441980563ca945a5a6a4b39c02afb9adf28ec58a37e789da80c9e01f302b49b",
     "src/Parchwell.Kafka/Telemetry/ParchwellTelemetryOptions.cs": "bb515629199189d2ea4be682c395fa80ddc42c315f1c5e4bbde4d32dbfa6f576",
@@ -2789,6 +2789,12 @@
             ],
             "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
           },
+          "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": {
+            "basis": [
+              "Statistics session (issue 1009): the callback registration ends before the state gate is released, and one optional internal test observer; shared input only, no target changes."
+            ],
+            "current_sha256": "83737ae7e4dcc53f20169078e152b67e2cee5502b7a0b33838ed9b730e8c4f06"
+          },
           "src/Parchwell.LoadGen/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -3402,6 +3408,12 @@
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
             ],
             "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": {
+            "basis": [
+              "Statistics session (issue 1009): the callback registration ends before the state gate is released, and one optional internal test observer; shared input only, no target changes."
+            ],
+            "current_sha256": "83737ae7e4dcc53f20169078e152b67e2cee5502b7a0b33838ed9b730e8c4f06"
           },
           "src/Parchwell.LoadGen/packages.lock.json": {
             "basis": [
@@ -4214,6 +4226,12 @@
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
             ],
             "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs": {
+            "basis": [
+              "Statistics session (issue 1009): the callback registration ends before the state gate is released, and one optional internal test observer; shared input only, no target changes."
+            ],
+            "current_sha256": "83737ae7e4dcc53f20169078e152b67e2cee5502b7a0b33838ed9b730e8c4f06"
           },
           "src/Parchwell.LoadGen/packages.lock.json": {
             "basis": [
