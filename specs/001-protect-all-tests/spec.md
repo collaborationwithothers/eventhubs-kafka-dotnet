@@ -1,0 +1,99 @@
+# Feature Specification: Protect all tests from weakening
+
+**Feature Branch**: `claude/841-spec-kit-trial`
+
+**Created**: 2026-12-24
+
+**Status**: Draft
+
+**Input**: Issue 841, "Proposal: extend the test-weakening gate beyond verifier tests to all of tests/"
+
+Today a gate stops a pull request that weakens a test of the verifier, the component that judges results. A pull request that weakens any other test is not stopped by it, and agents can merge such a pull request without Hari. This feature gives every test project under `tests/` that protection.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - A weakened test outside the verifier reaches Hari (Priority: P1)
+
+An agent changes the load generator and, in the same pull request, removes an assertion that would have failed. The gate notices, and the pull request cannot merge until Hari has approved that exact version.
+
+**Why this priority**: This is the gap the feature exists to close.
+
+**Independent Test**: Offer a pull request that removes one assertion from a load generator test. It is routed to Hari. The same change today is not.
+
+**Acceptance Scenarios**:
+
+1. **Given** a test in any test project under `tests/`, **When** a pull request deletes the test or one of its cases, **Then** the pull request cannot merge without Hari's approval of its current version.
+2. **Given** a test with an assertion, **When** a pull request removes or loosens the assertion, **Then** the pull request cannot merge without Hari's approval of its current version.
+3. **Given** a test that runs, **When** a pull request makes it skip or stops it being found, **Then** the pull request cannot merge without Hari's approval of its current version.
+4. **Given** Hari approved a version with a weakened test, **When** a new version is pushed, **Then** the earlier approval no longer counts.
+
+---
+
+### User Story 2 - Ordinary test work is not held up (Priority: P2)
+
+An agent adds a feature and new tests for it, and leaves the existing tests alone. The gate passes and Hari is not asked.
+
+**Why this priority**: A gate that stops ordinary work costs Hari time and teaches people to approve without reading.
+
+**Independent Test**: Offer a pull request that only adds new tests to a test project outside the verifier. It passes.
+
+**Acceptance Scenarios**:
+
+1. **Given** a test project under `tests/`, **When** a pull request only adds new test methods or new test files, **Then** the gate passes.
+2. **Given** a pull request that touches no test, **When** the gate runs, **Then** it passes.
+
+---
+
+### User Story 3 - The author learns what to fix (Priority: P3)
+
+An agent whose pull request is stopped sees which test was weakened, in which file, how, and what to do.
+
+**Why this priority**: The agent can repair an accidental weakening without asking Hari.
+
+**Independent Test**: Offer a pull request with one weakened test and read the gate's output.
+
+**Acceptance Scenarios**:
+
+1. **Given** a pull request that weakens two tests, **When** the gate stops it, **Then** the output names both tests, their files, the kind of weakening and the fix for each kind.
+
+### Edge Cases
+
+- A test is renamed or moved to another file or another test project. It counts as deleted from its old place, as it does for verifier tests today.
+- A whole test project is added. Its tests are protected from the first merge after it arrives, with no change to the gate.
+- A whole test project is removed. Every test in it counts as deleted.
+- A test file cannot be read as source code. The gate does not pass.
+- The gate cannot reach a result. It does not pass.
+- A change weakens a helper that a test relies on, and leaves the test's own text alone. It counts as weakening, as it does for verifier tests today.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: The gate MUST cover every test project under `tests/`, including one added later, without a list that someone has to update.
+- **FR-002**: The gate MUST detect a deleted test, a deleted test case, a removed or loosened assertion, an added skip, and a change that stops a test from being found.
+- **FR-003**: Outside the verifier, an edit to an existing test that does not remove or loosen an assertion MUST be treated as [NEEDS CLARIFICATION: as strictly as in the verifier tests, where any edit to an existing test goes to Hari, or only clear weakening?]
+- **FR-004**: A change to data that tests compare against or read, such as the files in `tests/fixtures/` and `tests/verification-fixtures/`, MUST be treated as [NEEDS CLARIFICATION: a possible weakening that goes to Hari, or outside this gate?]
+- **FR-005**: A pull request with a finding MUST NOT merge unless Hari has approved its current version. A later push cancels that approval.
+- **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result.
+- **FR-007**: The output MUST name each weakened test, its file, the kind of weakening and the fix.
+- **FR-008**: Protection of the verifier tests MUST stay at least as strict as it is today.
+- **FR-009**: Findings outside the verifier MUST be reported as [NEEDS CLARIFICATION: part of the existing gate, or a separate gate with its own name that can be judged and changed on its own?]
+- **FR-010**: A pull request MUST NOT be able to change the gate that judges it without Hari's approval.
+- **FR-011**: The rules that describe the gate MUST state its new coverage and what it still does not catch.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: For every test project under `tests/`, one example of each kind of weakening in FR-002 is stopped.
+- **SC-002**: A pull request that only adds tests passes in every test project.
+- **SC-003**: Every example that the gate stops in the verifier tests today is still stopped.
+- **SC-004**: The share of recently merged pull requests that the wider gate would have sent to Hari is measured before it is switched on, and Hari sees it.
+
+## Assumptions
+
+- The gate judges the difference between a pull request and `main`, as it does today.
+- Tests outside `tests/`, such as those beside the repository's scripts, infrastructure and charts, are out of scope, because issue 841 covers `tests/` only.
+- The Python tests that issue 841 mentions under `tests/` all belong to the verifier today and are already covered. A Python test added later in another test project is covered by FR-001.
+- Hari's approval works the same way as for the existing gates.
+- Letting agents merge more kinds of change is out of scope.
