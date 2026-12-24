@@ -4,7 +4,7 @@
 
 **Prerequisites**: plan.md and spec.md, both approved by Hari at the same commit before T001, research.md, data-model.md, contracts/check-tests.md, quickstart.md
 
-**Tests**: Included. The spec's success criteria ask for one example of each kind of weakening. For each new rule, write its test first and see it fail. Tests of what must pass (T021) can pass at once.
+**Tests**: Included. The spec's success criteria ask for one example of each kind of weakening. For each new rule, write its test first and see it fail. Tests of reused rules and of what must pass can pass at once.
 
 **Organization**: Tasks are grouped by user story. The change is built on its own branch and merged as one pull request.
 
@@ -17,7 +17,7 @@
 
 ## Phase 2: Foundational (blocks all user stories)
 
-- [ ] T003 Create `scripts/check-tests.py` with the arguments, exit statuses and output of contracts/check-tests.md, holding each code's rule and fix in a `RULE_POINTERS` table as the other gate scripts do. Load `scripts/check-verifier-tests.py` from the script's own resolved folder and use its git access. Do not edit that file
+- [ ] T003 Create `scripts/check-tests.py` with the arguments, exit statuses and output of contracts/check-tests.md, holding each code's rule in a `RULE_POINTERS` table as the other gate scripts do. Load `scripts/check-verifier-tests.py` from the script's own resolved folder and use its git access. Do not edit that file
 - [ ] T004 Implement the path classes of data-model.md "Path classes" in `scripts/check-tests.py`, citing `Changed file.path` and `Path class.kind` as defined there, and deciding by path only, so that a new folder under `tests/` is a test project with no list to update
 - [ ] T005 Create `scripts/tests/test_check_tests.py` with a helper that builds a temporary git repository holding a base and a head commit. The tests must run on Linux and macOS
 
@@ -33,16 +33,16 @@
 
 ### Tests for User Story 1
 
-- [ ] T006 [US1] In `scripts/tests/test_check_tests.py`, add one test for each reused code and each of its triggers in contracts/check-tests.md "Codes" in a C# file (including an added directive, an added assembly attribute, and a skip moved from one test to another in the same file), one each for a deleted test, a removed assertion, a changed assertion, an added skip and a test that is no longer found in a Python file, and SC-001's examples in each of the five existing test projects
+- [ ] T006 [US1] In `scripts/tests/test_check_tests.py`, add one test for each reused code and each of its triggers in contracts/check-tests.md "Codes" in a C# file (including an added directive, an added assembly attribute, and a skip removed from one test while another existing test, a new test or a helper gains one), one each for a deleted test, a removed assertion, a changed assertion, an added skip and a test that is no longer found in a Python file, and SC-001's examples in each of the five existing test projects
 - [ ] T007 [US1] In `scripts/tests/test_check_tests.py`, add tests for checking helpers: a removed call, a changed argument to a helper that returns nothing, a changed argument to a helper that returns a value (passes), and a helper that reaches an assertion only through another helper, and two members with the same name
-- [ ] T008 [US1] In `scripts/tests/test_check_tests.py`, add tests for case sources: a removed entry, a changed entry, an added entry (passes), a changed member without a collection initialiser, a changed `ClassData` class, and a pull request that changes only the file holding the source
+- [ ] T008 [US1] In `scripts/tests/test_check_tests.py`, add tests for case sources: a removed entry, a changed entry, an added entry (passes), a changed member without a collection initialiser, a changed `ClassData` class, an inherited source, one named through `MemberType`, one named as text, and a pull request that changes only the file holding the source
 - [ ] T009 [US1] In `scripts/tests/test_check_tests.py`, add tests for a test method, and for a test class, that gains `abstract` or loses `public`
 - [ ] T010 [US1] In `scripts/tests/test_check_tests.py`, add tests for `tests/fixtures/`, `tests/verification-fixtures/` and `tests/terraform/` (changed, deleted, and added, which passes), for a loose file, for an added symbolic link in shared data, and for an unknown kind of file added, changed and deleted
-- [ ] T011 [US1] In `scripts/tests/test_check_tests.py`, add tests for the edge cases of spec.md: a renamed test, a moved test, a new test project whose tests are protected by the next change, a removed test project, an unreadable test file, and the three errors `usage`, `missing-base` and `git-failed` (exit status 2)
+- [ ] T011 [US1] In `scripts/tests/test_check_tests.py`, add tests for the edge cases of spec.md: a renamed test, a moved test, a new test project whose tests are protected by the next change, a removed test project, an unreadable test file, a new file and a new test in an existing file that each bring a skip, a conditional directive, an assembly attribute or a hiding name, and the three errors `usage`, `missing-base` and `git-failed` (exit status 2)
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] In `scripts/check-tests.py`, run the reused C# and Python rules on the changed files of test projects compare skips test by test, and drop `changed-test-body`, `changed-test-attribute` and `changed-test-dependency`
+- [ ] T012 [US1] In `scripts/check-tests.py`, run the reused C# and Python rules on the changed files of test projects, compare skips by test and helper, and drop `changed-test-body`, `changed-test-attribute` and `changed-test-dependency`
 - [ ] T013 [US1] In `scripts/check-tests.py`, implement contracts/check-tests.md "Checking helpers" with the definition in data-model.md
 - [ ] T014 [US1] In `scripts/check-tests.py`, implement contracts/check-tests.md "Case sources"
 - [ ] T015 [US1] In `scripts/check-tests.py`, report `changed-test-discovery` when an existing test method gains `abstract` or loses `public`
@@ -62,7 +62,7 @@
 
 **Independent Test**: A commit that only adds tests gives 0 findings.
 
-- [ ] T021 [US2] In `scripts/tests/test_check_tests.py`, add tests that pass: a new test in an existing file of each of the five test projects, a new test file, a new test project, a change outside `tests/`, a changed verifier test, a changed project file, a renamed variable that no assertion uses, a changed setup value, a changed `Trait("Tier", ...)`, and a changed helper that keeps its assertions
+- [ ] T021 [US2] In `scripts/tests/test_check_tests.py`, add tests that pass: a new test in an existing file of each of the five test projects, a new test file, a new test project, a change outside `tests/`, a changed verifier test, a changed project file, a renamed variable that no assertion uses, a changed setup value, an added `#pragma`, a changed `Trait("Tier", ...)`, and a changed helper that keeps its assertions
 - [ ] T022 [US2] In `scripts/tests/test_check_tests.py`, add a test that a renamed variable used in an assertion is a finding, which is the exception Hari approved with the plan
 - [ ] T023 [US2] Correct `scripts/check-tests.py` where a test of T021 fails
 

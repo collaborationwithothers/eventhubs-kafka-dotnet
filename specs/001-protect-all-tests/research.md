@@ -13,14 +13,14 @@ Read on 2026-12-24 at `origin/main` `f109fa5d`. The counts come from a throwaway
 
 - **Decision**: Keep the findings `deleted-test-method`, `deleted-test-case`, `removed-assertion`, `added-skip`, `changed-test-discovery`, `shadowed-assert`, `unparsable-file` and `unsupported-entry`. Drop `changed-test-body`, `changed-test-attribute` and `changed-test-dependency`, which flag any edit.
 - **Rationale**: The dropped three are the strict rules that FR-003 excludes.
-- **Effect of dropping them**: Three kinds of clear weakening were caught only by the dropped rules, so the new gate needs its own rules for them. See 3.
+- **Effect of dropping them**: Four kinds of clear weakening were caught only by the dropped rules, so the new gate needs its own rules for them. See 3.
 
 ## 3. Weakening that the kept rules miss
 
 - **Removed call to a checking helper**: A test can lose `VerifyIndexDescriptors(...)`, a helper that holds assertions. The reader counts only `Assert.X(...)` and calls whose name starts with `Assert`. The prototype found 134 helpers that hold assertions. **Decision**: count calls to such helpers as assertions.
 - **Shrunk list of cases**: 26 `MemberData` attributes name a member that supplies cases. The reader sees the attribute, not the list. **Decision**: a removed or changed entry in such a member is a `deleted-test-case`. Added entries pass where the source lists its entries.
 - **Test method made undiscoverable**: `abstract` added, or `public` removed, on an existing test method. **Decision**: report `changed-test-discovery`.
-- **Swapped skip**: The reused rule counts skips per file. Removing one skip and adding another in the same file leaves the count as it was; a run of the reader on 2026-12-24 confirmed that only the dropped `changed-test-attribute` sees it. **Decision**: also compare the skips of each existing test.
+- **Swapped skip**: The reused rule counts skips per file. Removing one skip and adding another in the same file leaves the count as it was; a run of the reader on 2026-12-24 confirmed that only the dropped `changed-test-attribute` sees it. **Decision**: also compare the skips of each test and helper, where a new one had none before.
 - **Alternatives considered**: Accept these as known gaps. Rejected: FR-002 names all four kinds.
 
 ## 4. A renamed variable that an assertion uses
@@ -35,7 +35,7 @@ Read on 2026-12-24 at `origin/main` `f109fa5d`. The counts come from a throwaway
   - `tests/fixtures/`, `tests/verification-fixtures/` and `tests/terraform/`: a changed or deleted existing file is a finding, an added file passes.
   - `*.csproj` and `packages.lock.json` in a test project: left to gate G4, which rejects every change except an allowlisted reference (`docs/agents/factory-merge-autonomy.md` "Merge autonomy").
   - Anything else: a finding when added, changed or deleted.
-- **Rationale**: FR-004, FR-012 and the approved assumption on unknown kinds of file.
+- **Rationale**: FR-004, FR-012 and FR-014.
 
 ## 6. Name, routing and place in the workflow
 

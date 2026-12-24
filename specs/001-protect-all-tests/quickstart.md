@@ -28,4 +28,4 @@ Prerequisites: Python 3.12 or later, git, and `origin/main` fetched. No .NET bui
    python3 -I scripts/check-tests.py
    ```
 
-5. **Replay for SC-004.** For each first-parent merge on `main` in the 30 days before the pull request that changed `tests/`, run the gate with `--base <merge>^1 --head <merge>`. Count the merges with findings, how many of those touched a Hari-only path, and how many touched none. The last number leaves out approvals that another gate caused, so label it an upper bound of new approvals. Put both numbers and the command in the pull request before Hari merges it.
+5. **Replay for SC-004.** For each first-parent merge on `main` in the 30 days before the pull request that changed `tests/`, run the gate with `--base <merge>^1 --head <merge>`. Count the merges with findings, how many of those touched a Hari-only path, and how many touched none. The last number leaves out approvals that another gate caused, so label it an upper bound of new approvals. Put all three counts and the command in the pull request before Hari merges it.

@@ -25,15 +25,15 @@ check-tests: fix <code>: <what to do>
 check-tests: <n> findings
 ```
 
-The subject is the full name of the test or helper. For a finding about a class it is the class name. For a finding about a whole file it is `-`.
+The subject is the full name of the test or helper. For a finding about a class it is the class name. For a changed case source it is the name of the source member or class. For a finding about a whole file it is `-`. The file-level skip count is reported only when no test or helper in the file explains it. Equal findings are printed once, sorted by path, code and subject.
 
 On exit status 2 the output goes to standard error: one line `check-tests: error: <code>: <message>`, then the rule and fix lines of that code, and no count. `scripts/check-verifier-tests.py` does the same.
 
 The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, reworded where they name the verifier's folder. The new codes have these:
 
-- `changed-test-data`: restore the shared test data file; add new data as a new file
-- `changed-terraform-test`: restore the Terraform test file; add new checks as a new file
-- `unchecked-file`: move the file out of the test project, or hand off to Hari for approval of the head commit
+- `changed-test-data`: restore the shared test data file and add new data as a new file, or hand off to Hari for approval of the head commit
+- `changed-terraform-test`: restore the Terraform test file and add new checks as a new file, or hand off to Hari for approval of the head commit
+- `unchecked-file`: restore a changed or deleted file, move an added one out of `tests/`, or hand off to Hari for approval of the head commit
 
 ## Codes
 
@@ -42,8 +42,8 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 | `deleted-test-method` | A test is gone from its file, also when renamed or moved | existing rule |
 | `deleted-test-case` | A case attribute is gone, or an entry of a case source is removed or changed | existing rule, extended |
 | `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed | existing rule, extended |
-| `added-skip` | A file holds more skips than before, or an existing test holds more skips than before in its attributes or body | existing rule, extended |
-| `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a compiler directive or assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
+| `added-skip` | A file holds more skips than before, or a test or helper holds more skips than before in its attributes or body. One that is new had none before | existing rule, extended |
+| `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a conditional compiler directive (`#if`, `#elif`, `#else`, `#endif`) or an assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
 | `shadowed-assert` | A name hides the assertion library | existing rule |
 | `changed-test-data` | An existing shared data file is changed or deleted | new |
 | `changed-terraform-test` | An existing Terraform test file is changed or deleted | new |
@@ -61,7 +61,7 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 
 ## Case sources
 
-- `MemberData(nameof(X))` names member `X` of the test's own class, or of the class that `MemberType` names, in any file of the project. So a pull request that changes only the source's file is judged too.
+- The lookup is by name in the whole test project, at the merge base: every member with a name that a `MemberData` attribute gives, as `nameof(X)` or as text, in any class, and every class that a `ClassData` attribute names. So an inherited source and one in another class are found, and a pull request that changes only the source's file is judged too.
 - The entries are the top-level elements of the member's collection initialiser. Every old entry must still be there, and the text around the initialiser must be unchanged.
 - A member without a collection initialiser is compared as a whole. Any change is a finding.
 - A `ClassData` class is compared as a whole.
@@ -70,6 +70,10 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 
 A new file is compared with an empty one. A new test passes, unless it brings a skip, a conditional compiler directive, an assembly attribute or a name that hides the assertion library.
 
+## Python test files
+
+`deleted-test-method`, `removed-assertion`, `added-skip` and `changed-test-discovery` apply as in the reused Python rules, with skips compared function by function too. A changed class line, changed module-level code or a lost `test` name are the discovery triggers.
+
 ## Not caught
 
 - A test that keeps its assertions but no longer reaches them, or whose setup no longer exercises anything real.
@@ -77,6 +81,8 @@ A new file is compared with an empty one. A new test passes, unless it brings a 
 - A removed call to a checking helper that lives in another folder under `tests/`. On 2026-12-24 no test project references another one, and the one shared C# file holds no assertion.
 - In Python: a changed list of cases, and a removed call to a checking helper. No Python test exists in these projects on 2026-12-24.
 - A weaker check inside production code that a test calls.
+- A case source outside the test's own project.
+- An existing conditional compiler directive that is moved, or a test that is moved inside an existing pair.
 - A case source built from another member, when only that other member changes.
 - A changed `Trait("Tier", ...)`. It passes on purpose, because the required check runs every tier.
 - A change outside `tests/` that leaves tests out. A solution file is left to G4. `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
