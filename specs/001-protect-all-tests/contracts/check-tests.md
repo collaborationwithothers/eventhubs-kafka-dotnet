@@ -27,7 +27,7 @@ check-tests: <n> findings
 
 The subject is the full name of the test or helper. For a finding about a class it is the class name. For a finding about a whole file it is `-`.
 
-On exit status 2 the output is one line `check-tests: <code>: <message>`, then the rule and fix lines of that code, and no count.
+On exit status 2 the output goes to standard error: one line `check-tests: error: <code>: <message>`, then the rule and fix lines of that code, and no count. `scripts/check-verifier-tests.py` does the same.
 
 The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, reworded where they name the verifier's folder. The new codes have these:
 
