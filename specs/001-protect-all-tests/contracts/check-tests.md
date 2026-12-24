@@ -82,7 +82,7 @@ A new file is compared with an empty one. A new test passes, unless it brings a 
 - A test that keeps its assertions but no longer reaches them, or whose setup no longer exercises anything real.
 - A changed argument to a helper that returns a value, even when that argument is the expected value.
 - A removed call to a checking helper that lives in another folder under `tests/`. On 2026-12-24 no test project references another one, and the one shared C# file holds no assertion.
-- In Python: a changed list of cases, and a removed call to a checking helper. No Python test exists in these projects on 2026-12-24.
+- In Python: a changed list of cases inside a function or in a helper module, and a removed call to a checking helper. No Python test exists in these projects on 2026-12-24.
 - A weaker check inside production code that a test calls.
 - A case source outside the test's own project.
 - An existing conditional compiler directive that is moved or whose condition changes, or a test that is moved into or added inside an existing pair.
@@ -92,12 +92,14 @@ A new file is compared with an empty one. A new test passes, unless it brings a 
 - A helper that reaches an assertion only through a call on another object, such as `other.Verify()`.
 - A changed object that a helper is called on.
 - A helper with assertions that is passed by name, such as `ForEach(Check)`, when that use is removed.
+- A removed call to a function with assertions that is held in a variable, such as `act()` after `Action act = () => Assert.Equal(...)`. A change to the assertions inside it is caught.
 - A removed `await` that does not stand directly before the assertion or helper call, such as one on a stored task or on `Task.WhenAll(...)`.
 - A new member that hides an inherited checking helper or an inherited case source.
 - A class that inherits its tests and holds none of its own, when it is deleted or stops being found, and an outer class that loses `public` or gains `abstract` around a nested test class.
 - A removed row in the base class of a class that `ClassData` names.
 - A removed `SkipUnless` or `SkipWhen` that makes a conditional skip unconditional.
 - A new type or alias that hides an xunit attribute, such as `class FactAttribute`.
+- A new member, parameter or local named `Assert`, when another use of `Assert` as a name is removed from the same file. The gate compares how many there are.
 - A changed `Trait("Tier", ...)`. It passes on purpose, because the required check runs every tier.
 - A change outside `tests/` that leaves tests out. A solution file is left to G4. `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
 - Tests outside `tests/`.
