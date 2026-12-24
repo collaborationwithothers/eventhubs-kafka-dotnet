@@ -6,7 +6,7 @@ Parchwell.Scenarios loads scenario declarations and profiles and composes Kafka 
 
 The caller registers an IScenarioSource, required positive ScenarioLoadOptions budgets and the Kafka roles used by the scenario. AddParchwellScenarios registers startup validation and the concrete loader and resolver. Sources return fresh TextReaders; the loader owns and disposes each reader, including on failure or cancellation. Workers supply the image's scenario/profile source under [ADR-020](../adr/ADR-020.md).
 
-LoadAsync(id) requests only scenarios/<id>/scenario.yaml and its validated profile under scenarios/profiles/. It never requests expected.yaml. IDs must match the requested frozen inventory item. Executable scenario phases are owned by ScenarioPhases: A01 runs probe, C0 and C3; B04, B06, B07 and B10 each run C0 and C1. B10 has no committed scenario file yet. Profile references are profiles/<slug>.yaml, with no absolute paths, URLs, backslashes or parent traversal.
+LoadAsync(id) requests only scenarios/<id>/scenario.yaml and its validated profile under scenarios/profiles/. It never requests expected.yaml. IDs must match the requested frozen inventory item. The one exception is `K03-producer`, a harness name for K03 ([Producer subject declaration](#producer-subject-declaration)). Executable scenario phases are owned by ScenarioPhases: A01 runs probe, C0 and C3; B04, B06, B07 and B10 each run C0 and C1. B10 has no committed scenario file yet. Profile references are profiles/<slug>.yaml, with no absolute paths, URLs, backslashes or parent traversal.
 
 Each document is bounded by MaxDocumentCharacters (UTF-16 reader characters), MaxNestingDepth (mapping/sequence nesting), MaxScalarCharacters and MaxParserEvents (all YAML parsing events). There are no default budgets. A reader is bounded before event parsing, and limit excess is rejected rather than truncated. Cancellation applies to opening, reading and parsing. Ordinary block and flow YAML is accepted. Duplicate/unknown/case-mismatched fields, multiple documents, anchors, aliases, merge keys and explicit tags are rejected. Diagnostics include logical source, field path, stable code and YAML location when available. Code comparisons must follow the [documented migration](#diagnostic-code-migration-issue-61) when upgrading.
 
@@ -224,3 +224,25 @@ The loader's checks are a closed list. Each failure is a diagnostic with the cod
 | K03 | none | none |
 
 A profile used by a scenario with `consumer_processing` must have a `consumer` mapping, otherwise loading fails with `consumer_profile_required` at the profile. A bad `consumer` mapping fails with `profile_consumer_shape` or `profile_consumer_range`.
+
+## Producer subject declaration
+
+`K03-producer` is a harness name for K03, not a new inventory item. It names the producer half of K03, and the loader admits it by that exact name only. The frozen inventory does not contain it.
+
+The scenario uses the closed `producer_subject` declaration, under the [k03-producer-run plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8009784372) and [its approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8022289826). The experiment is one producer whose delivery to Event Hubs is stalled by a network policy, at two memory limits of its container ([ADR-024](../adr/ADR-024.md)). The [producer subject contract](k03-producer-subject.md) owns the worker.
+
+| Field | Value | Meaning |
+|---|---|---|
+| `topic` | `k03-producer` | The scenario's own topic |
+| `stall_mode` | `after_warmup` | The block starts after one warm-up message is delivered |
+| `late_delivery_ms` | `0` | How long after the load starts a message may be prepared and still be delivered without making the repeat invalid (ADR-024, "Invalid repeat"); at 0, any delivered message of the load makes it invalid |
+| `configurations.C0.memory_limit_mib` | `4096` | The producer container's memory limit in C0 |
+| `configurations.C1.memory_limit_mib` | `512` | The producer container's memory limit in C1 |
+
+These values are configuration literals, not measurements. The numbers are plain scalars. The reader holds each value as a constant, by configuration ID, and does not take it from the file it checks. The loader's additional checks are a closed list. Each code is raised at the path of the wrong node:
+
+1. Admission: only `K03-producer` may declare `producer_subject` (`producer_subject_unexpected`), and it must (`producer_subject_required`).
+2. Exclusivity: `producer_subject` cannot appear with `single_action`, `probe_v2`, `idle_observation` or `consumer_processing` (`producer_subject_combined`).
+3. Shape: exactly the fields of the table, each a string or a plain integer as the table shows (`producer_subject_shape`). An unquoted value that YAML reads as null, a boolean or a number is not a string.
+4. Literals: exactly the values of the table (`producer_subject_literal`).
+5. Fixed experiment: the role `LoadGenProducer` only, five repeats, no fault, no gate, the one measure `client.fatal_error` for `LoadGenProducer`, and no Kafka replacement in any configuration (`producer_subject_experiment`). The stall is not a `fault`, because the fault kinds are throttling and Toxiproxy latency.
