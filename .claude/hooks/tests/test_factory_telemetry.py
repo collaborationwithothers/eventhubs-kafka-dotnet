@@ -899,7 +899,8 @@ class CaptureTests(unittest.TestCase):
                 with self._post(port, "/v1/metrics", metric_payload(
                         count=count, source=source, kind=kind, end=210)) as response:
                     self.assertEqual(response.status, 200)
-            (segment / "stop-request").write_text(str(time.monotonic()), encoding="ascii")
+            # The receiver reads this file as soon as it exists, so publish it atomically.
+            telemetry._request_stop(segment)
             receiver.join(timeout=4)
             forwarder.join(timeout=4)
         self.assertFalse(receiver.is_alive())
