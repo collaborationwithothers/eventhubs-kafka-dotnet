@@ -103,6 +103,86 @@ public sealed class KafkaStatisticsLateCaptureTests
         Assert.Equal(new long[] { 10_000_001, 10_000_002 }, sink.WrittenTimestamps);
     }
 
+    // The report is queued but its callback thread has not returned. Completion must not count that
+    // callback as in flight.
+    [Theory]
+    [InlineData("capture-only")]
+    [InlineData("inventory")]
+    public async Task Given_CallbackPausedAfterAcceptance_When_CompletionSeals_Then_CompletionStaysComplete(string mode)
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var clock = new PausingClock();
+        var sink = new HoldingStatisticsSink(_ => false);
+        using var metrics = new KafkaStatisticsMetrics();
+        var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using KafkaStatisticsSession session = NewObservedSession(clock, sink, metrics, () =>
+        {
+            accepted.TrySetResult();
+            if (!release.Task.Wait(LateCaptureTestSupport.Watchdog))
+            {
+                throw new TimeoutException("The paused callback was not released within 5 seconds.");
+            }
+        });
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Task<KafkaStatisticsCompletion> completionTask = mode == "inventory"
+            ? session.CompleteAsync(ExpectedBroker, token)
+            : session.CompleteAsync(token);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        Task<bool> callback = Task.Run(() => session.TryCapture(LateCaptureTestSupport.Report(10_000_001)), token);
+        try
+        {
+            await accepted.Task.WaitAsync(LateCaptureTestSupport.Watchdog, token);
+            KafkaStatisticsCompletion completion = await completionTask.WaitAsync(LateCaptureTestSupport.Watchdog, token);
+
+            Assert.False(callback.IsCompleted);
+            Assert.Equal(string.Empty, string.Join(",", completion.Diagnostics.Select(item => item.Code)));
+            Assert.True(completion.IsComplete);
+            Assert.Empty(completion.MissingBrokers);
+            Assert.Equal(new long[] { 10_000_001 }, sink.WrittenTimestamps);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        Assert.True(await callback.WaitAsync(LateCaptureTestSupport.Watchdog, token));
+    }
+
+    [Fact]
+    public async Task Given_RefusedReport_When_CallbackReturns_Then_AcceptedCaptureObserverDoesNotRun()
+    {
+        var clock = new PausingClock();
+        var sink = new HoldingStatisticsSink(_ => false);
+        using var metrics = new KafkaStatisticsMetrics();
+        int observed = 0;
+        await using KafkaStatisticsSession session = NewObservedSession(clock, sink, metrics, () => observed++);
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+
+        Assert.False(session.TryCapture(new string('x', 16_385)));
+        Assert.Equal(0, observed);
+        Assert.True(session.TryCapture(LateCaptureTestSupport.Report(10_000_001)));
+        Assert.Equal(1, observed);
+    }
+
+    private static KafkaStatisticsSession NewObservedSession(
+        TimeProvider clock,
+        IKafkaStatisticsEvidenceSink sink,
+        KafkaStatisticsMetrics metrics,
+        Action acceptedCaptureObserver) =>
+        new(
+            StatisticsTestSupport.ProducerIdentity(),
+            StatisticsTestSupport.Options(),
+            clock,
+            sink,
+            metrics,
+            nativeClockCompatible: true,
+            acceptedCaptureObserver: acceptedCaptureObserver);
+
     // Disposal is not the close that makes a later callback ignorable (R6): a call after disposal
     // without completion keeps recording loss, so a mutant that closes admission in DisposeAsync fails.
     [Fact]

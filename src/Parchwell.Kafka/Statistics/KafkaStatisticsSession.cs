@@ -22,6 +22,7 @@ public sealed class KafkaStatisticsSession : IAsyncDisposable
     private bool _monitoringIdentityRejected;
     private readonly bool _nativeClockCompatible;
     private readonly Action? _completionBoundaryObserver;
+    private readonly Action? _acceptedCaptureObserver;
     private readonly string _sessionId = Guid.NewGuid().ToString("N");
     private readonly long _sessionStartTimestamp;
     private readonly Channel<CapturedReport> _queue;
@@ -63,7 +64,8 @@ public sealed class KafkaStatisticsSession : IAsyncDisposable
         IKafkaStatisticsEvidenceSink sink,
         KafkaStatisticsMetrics metrics,
         bool nativeClockCompatible,
-        Action? completionBoundaryObserver = null)
+        Action? completionBoundaryObserver = null,
+        Action? acceptedCaptureObserver = null)
     {
         _identity = identity ?? throw new ArgumentNullException(nameof(identity));
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -78,6 +80,7 @@ public sealed class KafkaStatisticsSession : IAsyncDisposable
         _nativeMetrics = _metrics.CreateNativeState(_identity, true);
         _nativeClockCompatible = nativeClockCompatible;
         _completionBoundaryObserver = completionBoundaryObserver;
+        _acceptedCaptureObserver = acceptedCaptureObserver;
         _sessionStartTimestamp = _timeProvider.GetTimestamp();
         if (!_nativeClockCompatible)
         {
@@ -121,6 +124,7 @@ public sealed class KafkaStatisticsSession : IAsyncDisposable
         }
 
         bool entered = false;
+        bool accepted = false;
         try
         {
             long receiptTimestamp = _timeProvider.GetTimestamp();
@@ -151,16 +155,27 @@ public sealed class KafkaStatisticsSession : IAsyncDisposable
                 AddDiagnostic("capture_queue_overflow");
                 return false;
             }
+
+            accepted = true;
             return true;
         }
         finally
         {
+            // The registration ends before the gate is released. Completion seals under the gate
+            // and records capture loss for any callback still registered, so ending it later would
+            // report loss for a report that is already queued.
+            _completionState.EndCapture();
             if (entered)
             {
                 Monitor.Exit(_gate);
             }
 
-            _completionState.EndCapture();
+            // Test boundary. Its place directly after the release is what makes the test fail if
+            // the registration ever outlives the gate.
+            if (accepted)
+            {
+                _acceptedCaptureObserver?.Invoke();
+            }
         }
     }
 
