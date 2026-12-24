@@ -331,6 +331,22 @@ public sealed class ProducerSubjectJudgementTests
         AssertInvalid(Judge(Publish(journal)), "journal_invalid");
     }
 
+    [Fact]
+    public void Given_ByteThatIsNotUtf8InAValueNoCheckUses_When_Judged_Then_JournalIsInvalid()
+    {
+        byte[] content = JournalBuilder.Started().Build();
+        AssertValid(Judge(Publish(content)), "oom_before_queuefull");
+        content[content.AsSpan().IndexOf("Persisted"u8)] = 0xFF;
+        Assert.Contains("journal_invalid", Judge(Publish(content)).Reasons);
+    }
+
+    [Fact]
+    public void Given_ASecondOutOfMemoryRecord_When_Judged_Then_JournalIsInvalid()
+    {
+        AssertValid(Judge(JournalBuilder.Started().Add("managed_out_of_memory")), "oom_before_queuefull");
+        Assert.Contains("journal_invalid", Judge(JournalBuilder.Started().Add("managed_out_of_memory").Add("managed_out_of_memory")).Reasons);
+    }
+
     // The producer's own limit counts the newline.
     [Theory]
     [InlineData(262144, true)]
@@ -632,8 +648,8 @@ public sealed class ProducerSubjectJudgementTests
     {
         var memory = Judge(JournalBuilder.Started().Memory(("memory_current", 5), ("msg_cnt", 1)).Memory(("memory_current", 9)).Memory(("memory_current", 7), ("memory_peak", 3))).Memory!;
         Assert.Equal(3, memory.Rows);
-        Assert.Equal(ProducerSubjectJudgement.MemoryKeys, memory.Last.Keys);
-        Assert.Equal(ProducerSubjectJudgement.MemoryKeys, memory.Maximum.Keys);
+        Assert.Equal(MemoryKeys, memory.Last.Keys);
+        Assert.Equal(MemoryKeys, memory.Maximum.Keys);
         Assert.Equal((7L, 3L, null), (memory.Last["memory_current"], memory.Last["memory_peak"], memory.Last["msg_cnt"]));
         Assert.Equal((9L, 3L, 1L, null), (memory.Maximum["memory_current"], memory.Maximum["memory_peak"], memory.Maximum["msg_cnt"], memory.Maximum["msg_size"]));
     }
@@ -643,7 +659,7 @@ public sealed class ProducerSubjectJudgementTests
     {
         var memory = Judge(JournalBuilder.Started()).Memory!;
         Assert.Equal(0, memory.Rows);
-        Assert.Equal(ProducerSubjectJudgement.MemoryKeys, memory.Last.Keys);
+        Assert.Equal(MemoryKeys, memory.Last.Keys);
         Assert.All(memory.Last.Values.Concat(memory.Maximum.Values), value => Assert.Null(value));
     }
 

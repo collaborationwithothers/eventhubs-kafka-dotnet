@@ -60,8 +60,8 @@ public sealed class ProducerSubjectJudgeHandlerTests
             Assert.Equal(["prepared", "accepted", "rejections", "first_queue_full_ms", "accepted_before_queue_full", "last_prepared_ms", "outstanding_max", "delivered_in_window", "failed_terminals"],
                 Keys(repeat.GetProperty("produce")));
             Assert.Equal(["rows", "last", "maximum"], Keys(repeat.GetProperty("memory")));
-            Assert.Equal(ProducerSubjectJudgement.MemoryKeys, Keys(repeat.GetProperty("memory").GetProperty("last")));
-            Assert.Equal(ProducerSubjectJudgement.MemoryKeys, Keys(repeat.GetProperty("memory").GetProperty("maximum")));
+            Assert.Equal(MemoryKeys, Keys(repeat.GetProperty("memory").GetProperty("last")));
+            Assert.Equal(MemoryKeys, Keys(repeat.GetProperty("memory").GetProperty("maximum")));
             Assert.Equal(1, repeat.GetProperty("client_errors").GetProperty("Local_Transport").GetInt32());
             Assert.Equal(["maximum"], Keys(repeat.GetProperty("broker_count")));
             Assert.Equal(1, repeat.GetProperty("broker_count").GetProperty("maximum").GetInt32());

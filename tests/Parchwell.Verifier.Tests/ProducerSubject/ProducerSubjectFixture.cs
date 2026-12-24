@@ -19,6 +19,13 @@ internal static class ProducerSubjectFixture
         ["client.id"] = "synthetic", ["queue.buffering.max.kbytes"] = "1048576",
     };
 
+    /// <summary>The keys the producer writes in a memory record, spelled out here so a renamed key in the judge fails.</summary>
+    internal static readonly string[] MemoryKeys =
+    [
+        "memory_current", "memory_peak", "memory_stat_anon", "memory_stat_file", "gc_heap_size_bytes", "gc_committed_bytes",
+        "gc_total_memory_bytes", "gc_gen0_collections", "gc_gen1_collections", "gc_gen2_collections", "msg_cnt", "msg_size", "statistics_age_ms",
+    ];
+
     private static readonly JsonSerializerOptions SnakeCase = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     internal static ProducerSubjectJudgeLimits Limits { get; } = new(660, 30, 10, 67108864, 262144, 65536, 16777216);
@@ -168,7 +175,7 @@ internal sealed class JournalBuilder
 
     /// <summary>A memory record. Values not given are null.</summary>
     internal JournalBuilder Memory(params (string Name, long Value)[] values) => Add("memory", 0,
-        [.. ProducerSubjectJudgement.MemoryKeys.Select(key => (key, values.Any(value => value.Name == key) ? (JsonNode?)values.First(value => value.Name == key).Value : null))]);
+        [.. ProducerSubjectFixture.MemoryKeys.Select(key => (key, values.Any(value => value.Name == key) ? (JsonNode?)values.First(value => value.Name == key).Value : null))]);
 
     internal JournalBuilder Statistics(params (string Source, string State)[] brokers)
     {
