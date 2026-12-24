@@ -1,5 +1,8 @@
 """Synthetic subprocess fixtures; no infrastructure executables are invoked."""
 
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/tests/test_command.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/tests/test_command.py')
 import os
 from pathlib import Path
 import signal

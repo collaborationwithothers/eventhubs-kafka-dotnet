@@ -6,6 +6,8 @@
 
 The supported .NET verification environment is Linux with Bash and .NET SDK **10.0.402** on `PATH`. Install prerequisites separately. `global.json` disallows SDK roll-forward and prereleases, and selects Microsoft Testing Platform. The verification script checks the selected SDK and never installs or upgrades tools.
 
+On a Mac the script stops. Run it through [`./scripts/mac-checks.sh`](mac-checks.md) instead.
+
 From the repository root:
 
 ```bash

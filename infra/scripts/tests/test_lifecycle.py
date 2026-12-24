@@ -1,4 +1,7 @@
 """Synthetic executable transcripts; never fall through to installed cloud tools."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/tests/test_lifecycle.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/tests/test_lifecycle.py')
 import json
 import os
 from pathlib import Path

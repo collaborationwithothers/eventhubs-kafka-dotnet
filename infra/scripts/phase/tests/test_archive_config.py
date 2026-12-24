@@ -1,4 +1,7 @@
 """Offline checks of the archive configuration boundary."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_archive_config.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_archive_config.py')
 import copy
 import tempfile
 import importlib.util

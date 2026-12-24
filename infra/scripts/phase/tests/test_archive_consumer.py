@@ -1,4 +1,7 @@
 """Offline tests for archiving the consumer scenarios C01, C03 and C10 (issue 531 plan, section 6)."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_archive_consumer.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_archive_consumer.py')
 import copy
 import importlib.util
 import json

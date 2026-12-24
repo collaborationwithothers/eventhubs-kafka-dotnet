@@ -1,4 +1,7 @@
 """V2 candidate body exclusion through the archive adapter and transport."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_archive_v2_candidate_projection.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_archive_v2_candidate_projection.py')
 import base64
 import contextlib
 import hashlib

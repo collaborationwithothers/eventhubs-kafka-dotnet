@@ -1,4 +1,7 @@
 """Fixed issue-124 inventory: synthetic assertions and processes; no Azure calls."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('scripts/tests/test_azure_cli_session.py: not supported on macOS; run ./scripts/mac-checks.sh --python scripts/tests/test_azure_cli_session.py')
 import base64
 import contextlib
 import fcntl

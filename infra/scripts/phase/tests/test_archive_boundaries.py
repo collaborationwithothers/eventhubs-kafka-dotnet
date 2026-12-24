@@ -1,4 +1,7 @@
 """Literal offline boundaries for archive controls, accounting and deadlines."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_archive_boundaries.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_archive_boundaries.py')
 import copy
 import hashlib
 import importlib.util

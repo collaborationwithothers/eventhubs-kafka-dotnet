@@ -90,6 +90,11 @@ if [[ -n "${PARCHWELL_BUILD_MAX_CPU:-}" ]]; then
     build_cpu_args=("-maxcpucount:$PARCHWELL_BUILD_MAX_CPU")
 fi
 
+if [[ "$(uname -s)" == Darwin ]]; then
+    echo "scripts/verify-dotnet.sh: not supported on macOS; run ./scripts/mac-checks.sh --group dotnet" >&2
+    exit 2
+fi
+
 # Each --project name must be a test project of the solution. Checked before any build.
 if ((${#selected_projects[@]} > 0)); then
     shopt -s globstar nullglob
