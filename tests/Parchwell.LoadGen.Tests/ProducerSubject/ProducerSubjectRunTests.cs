@@ -240,6 +240,7 @@ public sealed class ProducerSubjectRunTests : IDisposable
             Assert.True(SpinWait.SpinUntil(() => MemoryRecords().Count > 0, TimeSpan.FromSeconds(30)));
             // Extra young collections set the generations' counts apart, so a count under another's key is noticed.
             for (int round = 0; round < 5; round++) GC.Collect(0);
+            for (int round = 0; round < 5; round++) GC.Collect(1);
             GC.Collect();
             collected = Counts();
         });

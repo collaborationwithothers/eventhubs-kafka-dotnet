@@ -111,7 +111,7 @@ It leaves no gap in that writer's numbers.
 - `gc_environment` holds the `DOTNET_GC*` and `DOTNET_gc*` variables.
 - `effective_settings` holds the Kafka client settings without any `sasl.` key.
 - Every `memory` value is an integer, or null when it cannot be read.
-- `gc_heap_size_bytes` and `gc_committed_bytes` come from `GC.GetGCMemoryInfo()`. It describes the last garbage collection, and [every value is 0 before the first one](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo?view=net-10.0#remarks).
+- `gc_heap_size_bytes` and `gc_committed_bytes` come from `GC.GetGCMemoryInfo()`. They describe the last garbage collection, and [both are 0 before the first one](https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo?view=net-10.0#remarks).
 - `gc_gen0_collections`, `gc_gen1_collections` and `gc_gen2_collections` are the `GC.CollectionCount` of each generation since the process started. When all three are 0, read the two values above as "no reading", not as an empty heap.
 - `gc_total_memory_bytes` is `GC.GetTotalMemory(false)`, the managed heap's size without fragmentation. It does not wait for a collection.
 - `msg_cnt` and `msg_size` come from the latest librdkafka statistics report. The baseline reports every 15 s, and `statistics_age_ms` says how old the report is.
