@@ -57,7 +57,7 @@ Process and Kubernetes API boundaries, including the test-only worker-process ex
 
 Rules:
 - A behaviour change and the test that proves it land in the same pull request.
-- Never loosen, skip or delete an assertion in the same pull request as the code it tests. If an assertion is wrong, fix it in its own pull request with the reason.
+- Never loosen, skip or delete an assertion in the same pull request as the code it tests. If an assertion is wrong, fix it in its own pull request with the reason. Under `tests/` outside the verifier, gate G5 ([factory-merge-autonomy.md](../agents/factory-merge-autonomy.md#merge-autonomy)) sends such a change to Hari for approval, also in its own pull request.
 - Every comparison and boundary in verifier code has tests at the boundary, just below it and just above it, and every empty input has a test (#85 decision 4).
 - Test names state the behaviour: `Given_<state>_When_<action>_Then_<outcome>`.
 
