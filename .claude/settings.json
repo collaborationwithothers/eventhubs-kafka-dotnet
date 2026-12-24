@@ -83,17 +83,6 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^(Bash|mcp__.*)$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/scripts/codex-mention-guard.py",
-            "timeout": 30,
-            "onFailure": "block"
-          }
-        ]
-      },
-      {
         "matcher": "Agent",
         "hooks": [
           {

@@ -50,7 +50,7 @@ COMPLETE_RE = re.compile(r"^\s*(?:[-*+>]\s+)?[*_`]*Report:\s*complete[*_`.\s]*$"
 ROW_RE = re.compile(
     r"^\s*(?:[-*+]\s+)?[*_`]*(P[012])[*_`]*[\s:]+`?([^\s`:]+):(-?)(\d+)[^\s`]*`?\s+(.+?)\s*$"
 )
-# Matches the restricted mention the way scripts/codex-mention-guard.py does:
+# Matches the mention that AGENTS.md hard safety rule 10 restricts:
 # any at-sign directly before "codex", in any case, with no word boundary.
 MENTION_RE = re.compile(r"@(?=codex)", re.IGNORECASE)
 RECORD_JSON_RE = re.compile(r"```json\r?\n(.*?)\r?\n```", re.DOTALL)

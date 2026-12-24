@@ -33,4 +33,4 @@ Antigravity loads `.agents/skills/` natively, but does not auto-load `.claude/ag
 
 ## Hooks
 
-The hooks in `.claude/settings.json` and `.codex/hooks.json` do not run in Antigravity sessions. Until harness-neutral enforcement lands (proposed in [#726](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/726)), Antigravity sessions check AGENTS.md hard safety rule 10 and GOVERNANCE "Handoffs" explicitly before posting any GitHub issue or pull request comment.
+The hooks in `.claude/settings.json` do not run in Antigravity sessions. Until harness-neutral enforcement lands (proposed in [#726](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/726)), Antigravity sessions check AGENTS.md hard safety rule 10, which no hook checks in any tool, and GOVERNANCE "Handoffs" explicitly before posting any GitHub issue or pull request comment.
