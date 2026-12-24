@@ -51,7 +51,8 @@
       "VerifyRun/Consumer/ConsumerRepeatExtension.cs",
       "VerifyRun/Consumer/Judgement/C14Judgement.cs",
       "VerifyRun/Consumer/Judgement/K02Judgement.cs",
-      "VerifyRun/Consumer/Judgement/K03Judgement.cs"
+      "VerifyRun/Consumer/Judgement/K03Judgement.cs",
+      "VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs"
     ],
     "coverage-analysis": "perTest"
   }

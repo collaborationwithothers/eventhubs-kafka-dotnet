@@ -92,6 +92,123 @@ The candidate has `schema_version` 1, `mode` `idle-observation-judge`, `syntheti
 
 The judge publishes every candidate, then stops and disposes its host, then writes the receipt, then exits. The exit code is 1 if any receipt entry has `status` other than `complete_valid` or `reason` `incomplete_configuration`, else 0. `handler_exit_code` in the receipt is that code. A handler, cleanup or receipt failure exits 1 and writes no receipt. Under [ADR-017](../adr/ADR-017.md) an invalid or incomplete judgement causes a non-zero exit. Unlike the single-action judge, this judge writes the receipt in that case too, so the phase module can still download the candidates and fail the Job.
 
+## Producer-subject judgement
+
+`--producer-subject-judge` judges the five repeats of one K03-producer phase: whether each repeat is valid evidence, and what ended its producer while delivery was stalled.
+It writes one candidate and one receipt, and proposes no verdict.
+It builds no Kafka client and changes no other judgement.
+
+The producer, its journal, the manifest and the receipt it reads are defined in [k03-producer-subject.md](k03-producer-subject.md).
+The endings and the rules for an invalid repeat are [ADR-024](../adr/ADR-024.md)'s.
+The code is `src/Parchwell.Verifier/VerifyRun/ProducerSubject/`.
+
+### Judge settings
+
+Every setting is an environment variable with the prefix `ProducerSubjectJudge__`, and every name is required.
+A missing, unknown or unaccepted value stops the start with `producer_subject_judge_options:<name>`.
+A variable with another worker's prefix stops it the same way.
+`--validate-producer-subject-judge-configuration` checks the settings, prints `{"producer_subject_judge_configuration_valid":true}` and starts nothing.
+
+| Name | Accepted value |
+|---|---|
+| `RunId` | 1 to 29 lowercase letters, digits and inner hyphens |
+| `Phase`, `ConfigurationId` | `C0` or `C1`, both the same |
+| `ScenarioId` | `K03-producer` |
+| `SourceCommit` | 40 lowercase hexadecimal digits |
+| `JobName` | `<run>-<lowercase phase>-judge` |
+| `PodName`, `PodUid` | a DNS label that starts with the Job name and a hyphen; not blank |
+| `NamespaceName` | a DNS label without `azure` |
+| `ServiceAccount`, `WorkloadIdentityClientId` | `verifier`; a GUID equal to `AZURE_CLIENT_ID` |
+| `ScenarioRoot`, `BlobServiceUri` | an absolute path; an `https` account URL with no path, user, query or fragment |
+| `LedgerContainer`, `VerifierContainer` | `ledger`, `verifier` |
+| `LoadGenImage`, `VerifierImage` | an image reference with a SHA-256 digest |
+| `RepeatEvidence` | the JSON below, at most 16384 characters |
+| `Limits__ProcessLifetimeSeconds`, `Limits__BlobIoSeconds`, `Limits__CleanupSeconds` | `660`, `30`, `10` |
+| `Limits__MaxJournalBytes`, `Limits__MaxRecordBytes`, `Limits__MaxControlBytes`, `Limits__MaxCandidateBytes` | `67108864`, `262144`, `65536`, `16777216` |
+| `ScenarioLoadOptions__MaxDocumentCharacters`, `ScenarioLoadOptions__MaxNestingDepth`, `ScenarioLoadOptions__MaxScalarCharacters`, `ScenarioLoadOptions__MaxParserEvents` | `1048576`, `32`, `65536`, `100000` |
+
+`AZURE_TENANT_ID` must be a GUID and `AZURE_FEDERATED_TOKEN_FILE` an absolute path.
+`PARCHWELL_SOURCE_COMMIT`, `PARCHWELL_JOB_NAME`, `PARCHWELL_POD_NAME` and `PARCHWELL_POD_UID` must match the settings when they are present.
+`Telemetry__ConnectionString` is required too; the judge sets its other telemetry fields itself, with scenario `K03-producer`.
+
+`RepeatEvidence` holds what the workflow saw of each pod.
+It is an array of exactly five objects, for repeats 1 to 5 in order, each with exactly these keys.
+
+| Key | Value |
+|---|---|
+| `repeat` | 1 to 5 |
+| `observed` | true when the repeat ran and its pod ended |
+| `pod_name`, `pod_uid`, `pod_reason` | from the pod, or null |
+| `producer_reason`, `producer_exit_code` | the `producer` container's terminated state, or null |
+| `publisher_reason`, `publisher_exit_code` | the same for the `publisher` container |
+| `policy_confirmed`, `policy_deleted` | whether the workflow confirmed that it applied the NetworkPolicy and that it deleted it |
+| `policy_late` | true, false or null; recorded only |
+
+### Producer repeat status
+
+For each observed repeat the judge reads `manifest.json`, `completion.json` and `journal.jsonl` under `<run>/<phase>/r<repeat>/producer-subject/<pod_name>/` in container `ledger`, each within 30 s.
+Every check runs when its input exists, and every reason found is listed, in this order.
+
+| Reason | Raised when |
+|---|---|
+| `repeat_not_observed` | `observed` is false. No other check runs. |
+| `publication_incomplete` | an object is missing, unreadable, over its limit or malformed; `journal_status` is not `published`; the journal's length or hash, or the manifest's hash, does not match; or an identity key is not this repeat's |
+| `journal_invalid` | the first record is not this repeat's registration; a record does not have exactly a documented shape; a writer's `sequence` has a gap; there is no `window_start`; a record follows `producer_end`; or the last record is torn and the producer did not end `OOMKilled` |
+| `late_delivery` | a message whose `prepared` record was written more than `late_delivery_ms` after `window_start` was delivered |
+| `publisher_oom_kill` | `oom_kill_after` is larger than `oom_kill_before`, or either is null |
+| `producer_end_unrecognised` | the producer ended with none of: reason `OOMKilled`; exit code 0 with a `producer_end` record; exit code 70 |
+| `pod_evicted` | `pod_reason` is `Evicted` |
+| `warmup_not_delivered` | no successful `terminal` record exists for index -1 |
+| `policy_unconfirmed` | `policy_confirmed` or `policy_deleted` is false |
+| `configuration_mismatch` | the registered memory limit, stall mode or topic is not the scenario's; a garbage collector variable is set; or a client setting, `sasl.` keys aside, differs from the one the scenario resolver gives |
+| `ending_missing` | nothing else is wrong and no ending holds; it guards the judge itself |
+
+- A torn record is one without its final newline. It is dropped and not read.
+- With `late_delivery_ms` 0, a message of the load counts as prepared after `window_start` when its `main` sequence is higher, so equal timestamps cannot hide a delivery.
+- Exit code 0 is not checked against `producer_end` when there is no journal. The repeat is already `publication_incomplete`.
+- A `client_error` record, a late policy and a missing broker count never make a repeat invalid.
+
+A repeat is `incomplete` when it was not observed, else `invalid` with any reason, else `complete_valid`.
+The phase is `invalid` when any repeat is, else `incomplete` when any repeat is, else `complete_valid`.
+
+### Producer endings
+
+A `complete_valid` repeat has exactly one ending, the first in this order that holds.
+Every other repeat's ending is null.
+
+| Ending | Holds when |
+|---|---|
+| `queuefull_before_oom` | a `synchronous_rejection` record has `Local_QueueFull` |
+| `oom_before_queuefull` | the producer container ended with reason `OOMKilled` |
+| `managed_oom` | it ended with exit code 70 |
+| `neither` | the journal has `producer_end` |
+
+### Producer candidate and receipt
+
+`<run>/<phase>/candidate.json` and `<run>/<phase>/judge-completion.json` are written once each to container `verifier`.
+The candidate holds `schema_version` 1, `mode` `producer-subject-judge`, `synthetic` true, `scenario_id`, `run_id`, `phase`, `configuration_id`, `source_commit`, `image_digests`, `status`, `gate` null, `memory_limit_mib`, `stall_mode`, `late_delivery_ms`, `managed_version`, `native_version` and `repeats`.
+A version is null when the `complete_valid` repeats differ or there is none.
+
+Each of the five repeats holds `repeat`, `status`, `reasons`, `ending`, `pod` and the parts below, which are null unless the repeat is `complete_valid`.
+
+| Part | Keys |
+|---|---|
+| `registration` | `memory_max`, `cpu_max`, `server_gc`, `gc_total_available_memory_bytes`, `gc_environment` |
+| `produce` | `prepared`, `accepted`, `rejections` and `failed_terminals` (count by error code), `first_queue_full_ms`, `accepted_before_queue_full`, `last_prepared_ms`, `outstanding_max`, `delivered_in_window` |
+| `memory` | `rows`, and `last` and `maximum`, each with the thirteen values of a `memory` record |
+| `client_errors` | count by error code |
+| `broker_count` | `maximum`: over the statistics reports, the largest number of brokers with `source` `learned`, `configured` or `logical` and `state` `UP`; null with no report |
+
+- `produce` leaves out the warm-up message. Its `_ms` values are whole milliseconds after `window_start`.
+- `outstanding_max` is the largest number of messages accepted and not yet ended.
+- `gc_heap_size_bytes` and `gc_committed_bytes` are null in a row whose three collection counts are all 0, because no collection had filled them.
+
+The receipt is written last, after the host has stopped.
+It holds `schema_version` 1, `mode`, `run_id`, `scenario_id`, `phase`, `configuration_id`, `source_commit`, `job_name`, `pod_name`, `pod_uid`, `candidate_sha256` and `status`.
+The judge exits 0 when both are written and `status` is `complete_valid`.
+Under [ADR-017](../adr/ADR-017.md) it exits 1 for `invalid` or `incomplete`, after writing both.
+It also exits 1 when either is not written, and 124 when `Limits__ProcessLifetimeSeconds` expires first.
+
 ## C5 phase, blob and receipt contract
 
 The run ID `U` is 1-29 lowercase ASCII alphanumerics/hyphens with alphanumeric ends. Executable scenario phases and their configuration mappings are owned by `ScenarioPhases`: A01 uses `probe`/`C0`, `C0`/`C0` and `C3`/`C3`; B04, B06, B07 and B10 each use `C0`/`C0` and `C1`/`C1`. The consumer pairs C01, C02, C03, C04, C06, C07, C10, C14, K02 and K03 (and C18) with `C0`/`C0` and `C1`/`C1` are not in `ScenarioPhases`; `start-line`, `consumer-verify` and `judge` accept them, and `verify`, `b10-sweep-line`, `b10-sweep`, `b10-final-sweep`, `b10-abrupt-verify` and `single-action-judge` reject them at option validation. B10 uses the committed [scenario](../../scenarios/B10/scenario.yaml) and its synthetic timeout profile. Repeat is 1-5. Blob paths retain original phase case while Kubernetes Job names lowercase it. For example, `synthetic-c5`, `C0`, repeat 1 uses Job `synthetic-c5-c0-r1-loadgen` and blob repeat prefix `synthetic-c5/C0/r1/`. Every producer result's `run_id` remains `U`; phase and repeat are separate fields. Authority: [approved C5 plan, revision 4](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/162#issuecomment-6388329508), [adopted probe usability decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6384660536), and [adopted Job-case and bounds decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/162#issuecomment-6388194126).

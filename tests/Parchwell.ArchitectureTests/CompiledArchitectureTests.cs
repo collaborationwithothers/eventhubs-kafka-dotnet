@@ -116,6 +116,16 @@ public sealed class CompiledArchitectureTests
     }
 
     [Fact]
+    public void Given_ProducerSubjectJudge_When_CompiledDependenciesAreChecked_Then_NoKafkaClientOrBuilderDependency()
+    {
+        var architecture=Architecture.Value;
+        var judges=Types().That().Are(architecture.Types.Where(type=>type.Namespace.FullName.StartsWith("Parchwell.Verifier.VerifyRun.ProducerSubject",StringComparison.Ordinal)));
+        var kafkaClients=architecture.Types.Concat(architecture.ReferencedTypes).Where(type=>
+            type.Namespace.FullName=="Confluent.Kafka"&&KafkaClientTypeNames.Any(name=>type.Name.StartsWith(name,StringComparison.Ordinal)));
+        Check(judges.Should().NotDependOnAny(kafkaClients),architecture);
+    }
+
+    [Fact]
     public void Given_ConsumerJudgement_When_CompiledDependenciesAreChecked_Then_NoConfluentKafkaDependency()
     {
         var architecture = Architecture.Value;
