@@ -1,4 +1,7 @@
 """Offline contract tests for the shared scenario workflow and batch smoke."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_workflow.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_workflow.py')
 from pathlib import Path
 import copy
 import importlib.util

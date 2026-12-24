@@ -513,7 +513,7 @@ class ImageAndGuardTests(MacChecksCase):
         expected = [f'infra/scripts/phase/tests/test_{name}.py' for name in (
             'archive_boundaries', 'archive_config', 'archive_consumer', 'archive_inventory_integration',
             'archive_projection_schema', 'archive_transfer', 'archive_v2_candidate_projection',
-            'probe_v2_access', 'rehearsal')]
+            'probe_v2_access', 'rehearsal', 'workflow')]
         expected += [f'infra/scripts/tests/test_{name}.py' for name in (
             'archive_smoke', 'command', 'lifecycle', 'tools_offline')]
         expected += [f'scripts/tests/test_{name}.py' for name in (
