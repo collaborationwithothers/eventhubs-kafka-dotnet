@@ -3,6 +3,9 @@
 Every test builds its own repository, commits a base and a head, and runs the gate
 on that pair. The rows follow the test map of the approved plan for issue 728.
 """
+import sys
+if sys.platform == 'darwin':
+    sys.exit('scripts/tests/test_check_verifier_tests.py: not supported on macOS; run ./scripts/mac-checks.sh --python scripts/tests/test_check_verifier_tests.py')
 import os
 from pathlib import Path
 import stat

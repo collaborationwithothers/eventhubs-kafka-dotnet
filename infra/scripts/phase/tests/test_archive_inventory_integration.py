@@ -1,4 +1,7 @@
 """Offline archive command integration against the real transfer protocol."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_archive_inventory_integration.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_archive_inventory_integration.py')
 import base64
 import hashlib
 import importlib.util

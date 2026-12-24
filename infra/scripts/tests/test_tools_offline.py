@@ -1,4 +1,7 @@
 """Offline cases; downloaded tools only validate local synthetic inputs."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/tests/test_tools_offline.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/tests/test_tools_offline.py')
 from pathlib import Path
 import os
 import re

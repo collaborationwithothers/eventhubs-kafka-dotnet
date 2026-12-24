@@ -4,6 +4,10 @@
 # installed. Run: ./scripts/test-verify-dotnet.sh
 set -euo pipefail
 
+if [[ "$(uname -s)" == Darwin ]]; then
+    echo "scripts/test-verify-dotnet.sh: not supported on macOS; run ./scripts/mac-checks.sh --group dotnet" >&2
+    exit 2
+fi
 if ! command -v jq >/dev/null 2>&1; then
     echo "jq is required to read summary.json." >&2
     exit 1
@@ -480,6 +484,16 @@ last_index=$((${#summary_unwritable_lines[@]} - 1))
 [[ "${summary_unwritable_lines[last_index - 1]}" == "summary.json could not be written." && "${summary_unwritable_lines[last_index]}" == "Verification logs and reports: "* ]] \
     || fail "an unwritable summary must be reported just before the exit line"
 [[ -d "$results_dir/summary.json" ]] || fail "the summary_unwritable fixture must block summary.json with a directory"
+
+# On macOS the script stops before it reads the --project names or calls dotnet (issue 1001).
+mkdir "$work/macbin"
+printf '#!/usr/bin/env bash\necho Darwin\n' > "$work/macbin/uname"
+chmod +x "$work/macbin/uname"
+mac_message="scripts/verify-dotnet.sh: not supported on macOS; run ./scripts/mac-checks.sh --group dotnet"
+run_case mac_tier PATH="$work/macbin:$work/bin:$PATH" -- --tier fast
+[[ $status -eq 2 && "$output" == "$mac_message" && -z "$log" ]] || fail "macOS --tier fast (status $status, output $output)"
+run_case mac_project PATH="$work/macbin:$work/bin:$PATH" -- --project No.Such.Project
+[[ $status -eq 2 && "$output" == "$mac_message" && -z "$log" ]] || fail "macOS --project (status $status, output $output)"
 
 if [[ $failures -gt 0 ]]; then
     echo "$failures check(s) failed. Outputs: $work" >&2

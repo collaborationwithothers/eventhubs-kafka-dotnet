@@ -3,6 +3,9 @@
 The runner tests use scripted hosts: a small Python program stands in for each rehearsal host class, and `docker` and the certificate
 host are replaced. Only `test_rehearsal_jobs_render_with_pinned_helm` needs the pinned `helm` 4.3.1 on PATH; it fails without it.
 """
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_rehearsal.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_rehearsal.py')
 import contextlib
 import io
 import json

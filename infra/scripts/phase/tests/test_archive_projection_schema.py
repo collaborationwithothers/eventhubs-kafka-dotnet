@@ -1,4 +1,7 @@
 """Regression coverage for the closed legacy capture projection wire."""
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/phase/tests/test_archive_projection_schema.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/phase/tests/test_archive_projection_schema.py')
 import base64
 import hashlib
 import importlib.util

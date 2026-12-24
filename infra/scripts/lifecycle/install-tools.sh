@@ -51,7 +51,8 @@ def prerequisites(mode):
     if mode == 'live' and not (linux and platform.machine() == 'x86_64'):
         raise ValueError('live mode supports Linux x86_64 only; supply pinned Mac prerequisites locally')
     if mode == 'ci' and not (linux and platform.machine() in ('x86_64', 'aarch64')):
-        raise ValueError('ci mode supports Linux x86_64 and aarch64 only')
+        hint = '; on a Mac run ./scripts/mac-checks.sh' if platform.system() == 'Darwin' else ''
+        raise ValueError('ci mode supports Linux x86_64 and aarch64 only' + hint)
     if mode == 'ci' and (platform.python_implementation() != 'CPython' or sys.version_info[:2] != (3, 12)):
         raise ValueError('PyYAML wheel requires CPython 3.12')
 

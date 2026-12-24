@@ -1,5 +1,8 @@
 """Tests for scripts/mutation-gate-inputs.py, one test per row of the plan's test map."""
 
+import sys
+if sys.platform == 'darwin':
+    sys.exit('scripts/tests/test_mutation_gate_inputs.py: not supported on macOS; run ./scripts/mac-checks.sh --python scripts/tests/test_mutation_gate_inputs.py')
 import hashlib
 import json
 import os

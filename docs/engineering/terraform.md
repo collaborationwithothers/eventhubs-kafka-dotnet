@@ -39,6 +39,8 @@ Every fallback is recorded in ADR-011's table with the reason.
 - The cluster and ephemeral layers read the persistent layer only through `terraform_remote_state` outputs or data sources, never by guessing names.
 - No `count` or `for_each` keyed on values unknown until apply.
 
+On macOS, `terraform validate` and `terraform test` stop with `does not match any of the checksums recorded in the dependency lock file`, because the lock files hold `h1:` hashes for Linux only. Run `./scripts/mac-checks.sh --group terraform` instead ([Checks on a Mac](mac-checks.md)).
+
 ## Checks (CI, required)
 
 - `terraform fmt -check -recursive`

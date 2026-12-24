@@ -1,3 +1,6 @@
+import sys
+if sys.platform == 'darwin':
+    sys.exit('infra/scripts/tests/test_archive_smoke.py: not supported on macOS; run ./scripts/mac-checks.sh --python infra/scripts/tests/test_archive_smoke.py')
 import hashlib
 import io
 import ssl

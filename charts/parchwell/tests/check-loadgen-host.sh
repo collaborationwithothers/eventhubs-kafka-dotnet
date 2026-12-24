@@ -1,5 +1,9 @@
 #!/bin/bash
 set -euo pipefail
+if [[ "$(uname -s)" == Darwin ]]; then
+    echo "charts/parchwell/tests/check-loadgen-host.sh: not supported on macOS; run ./scripts/mac-checks.sh --group chart" >&2
+    exit 2
+fi
 : "${PARCHWELL_TOOLS_DIRECTORY:?set the pinned tools installation directory}"
 export PATH="$PARCHWELL_TOOLS_DIRECTORY:$PATH"
 python="$PARCHWELL_TOOLS_DIRECTORY/venv/bin/python"
