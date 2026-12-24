@@ -253,6 +253,9 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
 
     private void AppendMemory(ProducerSubjectJournal.Writer writer)
     {
+        // Read before the heap figures, which describe the last collection: a collection that falls between the two
+        // reads then cannot put its count beside figures from before it.
+        (int gen0, int gen1, int gen2) = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         writer.Append("memory", (
             current: cgroup.MemoryCurrent,
@@ -261,6 +264,10 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
             file: cgroup.MemoryStat("file"),
             heap: memory.HeapSizeBytes,
             committed: memory.TotalCommittedBytes,
+            total: GC.GetTotalMemory(forceFullCollection: false),
+            gen0,
+            gen1,
+            gen2,
             statistics: latestStatistics,
             age: latestStatistics is { } latest ? (long?)clock.GetElapsedTime(latest.Received).TotalMilliseconds : null),
             static (json, state) =>
@@ -271,6 +278,10 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
                 Number(json, "memory_stat_file", state.file);
                 Number(json, "gc_heap_size_bytes", state.heap);
                 Number(json, "gc_committed_bytes", state.committed);
+                Number(json, "gc_total_memory_bytes", state.total);
+                Number(json, "gc_gen0_collections", state.gen0);
+                Number(json, "gc_gen1_collections", state.gen1);
+                Number(json, "gc_gen2_collections", state.gen2);
                 Number(json, "msg_cnt", state.statistics?.Count);
                 Number(json, "msg_size", state.statistics?.Size);
                 Number(json, "statistics_age_ms", state.age);
@@ -311,6 +322,8 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
         json.WriteString("cpu_max", cgroup.CpuMax);
         json.WriteBoolean("server_gc", GCSettings.IsServerGC);
         json.WriteNumber("gc_total_available_memory_bytes", GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
+        json.WriteString("managed_version", typeof(ProducerConfig).Assembly.GetName().Version!.ToString());
+        json.WriteString("native_version", Library.VersionString);
         json.WriteStartObject("gc_environment");
         foreach (string name in environment.Keys.Cast<string>().Where(name => name.StartsWith("DOTNET_GC", StringComparison.Ordinal) ||
                      name.StartsWith("DOTNET_gc", StringComparison.Ordinal)).Order(StringComparer.Ordinal))

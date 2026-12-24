@@ -24,7 +24,7 @@ internal static class DefinitionReader
             throw new InvalidOperationException("Unreachable");
         }
         validation.TryFields(rootMap, "",
-            ["schema_version", "id", "baseline", "roles", "profile", "configurations", "fault", "repeats", "gate", "measures", "single_action", "probe_v2", "idle_observation", "consumer_processing"],
+            ["schema_version", "id", "baseline", "roles", "profile", "configurations", "fault", "repeats", "gate", "measures", "single_action", "probe_v2", "idle_observation", "consumer_processing", "producer_subject"],
             ["schema_version", "id", "baseline", "roles", "profile", "configurations", "fault", "repeats", "gate", "measures"]);
 
         var version = ReadLiteralVersion(validation, rootMap, "schema_version", "");
@@ -58,8 +58,9 @@ internal static class DefinitionReader
             validation.Error(idleNode, "idle_observation", "idle_observation_combined", "Idle observation cannot be combined with another probe generation.");
         var consumerProcessing = ConsumerProcessingDefinitionReader.Read(validation, rootMap.Fields.GetValueOrDefault("consumer_processing"), definition,
             rootMap.Fields.ContainsKey("single_action") || rootMap.Fields.ContainsKey("probe_v2") || rootMap.Fields.ContainsKey("idle_observation"));
+        var producerSubject = ProducerSubjectDefinitionReader.Read(validation, rootMap, definition, requestedId);
         validation.ThrowIfErrors();
-        return definition with { SingleAction = singleAction, ProbeV2 = probeV2, IdleObservation = idleObservation, ConsumerProcessing = consumerProcessing };
+        return definition with { SingleAction = singleAction, ProbeV2 = probeV2, IdleObservation = idleObservation, ConsumerProcessing = consumerProcessing, ProducerSubject = producerSubject };
     }
 
     private static int ReadLiteralVersion(NodeValidation validation, MapNode map, string key, string path)

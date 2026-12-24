@@ -1,0 +1,116 @@
+schema_version: 1
+id: K03-producer
+subject: >-
+  librdkafka holds messages that are waiting for delivery in a producer
+  queue. Its size cap, queue.buffering.max.kbytes, defaults to 1048576
+  kilobytes, and Produce reports Local_QueueFull when the queue is full.
+  Kubernetes enforces a container's memory limit with an out-of-memory kill,
+  reported with the reason OOMKilled. The research catalogue (K-16) infers
+  that a pod with a smaller memory limit can be killed for memory before the
+  producer reports a full queue. K03-producer asks whether that happens when
+  delivery to Event Hubs is stalled.
+
+assessment_rules:
+  counted_repeats: complete_valid only
+  repeats_per_configuration: 5
+  replacements: 0
+  evidence: >-
+    The phase candidate's repeats (docs/operations/verifier-contract.md,
+    "Producer-subject judgement"): status, reasons, ending, produce, memory,
+    registration, client_errors and broker_count.
+  producer_limit: >-
+    The producer container's memory limit is 4096 MiB in C0 and 512 MiB in
+    C1. Nothing else differs. The publisher container has the same limits in
+    both.
+  endings: >-
+    ADR-024 "Endings". queuefull_before_oom: the journal holds a
+    Local_QueueFull rejection. oom_before_queuefull: the producer container
+    ended OOMKilled and the journal holds no such rejection. managed_oom: the
+    producer container exited with code 70 and the journal holds no such
+    rejection. neither: the producer finished with none of these.
+  load: >-
+    One producer offers 200 messages of 65536 bytes per second for 120 s, to
+    a topic of its own. 16384 messages reach the size cap, after 81.92 s.
+  stall: >-
+    A network policy blocks the producer pod's traffic to the Event Hubs
+    private endpoint after one warm-up message is delivered and before the
+    load starts. A repeat in which any message of the load is delivered is
+    invalid.
+  bounds_policy: >-
+    The rate, payload, window, delays and limits are policy values chosen
+    from smoke run 51425270495, not measurements.
+
+configurations:
+  both:
+    H1_oom_before_queuefull:
+      question: >-
+        With delivery stalled, is the producer at 512 MiB killed for memory
+        before Produce reports Local_QueueFull, when the same producer at
+        4096 MiB reaches Local_QueueFull?
+      holds_when: >-
+        All 5 repeats of C0 and of C1 are counted; every C0 ending is
+        queuefull_before_oom; every C1 ending is oom_before_queuefull.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 are counted; every C0 ending is
+        queuefull_before_oom; at least one C1 ending is queuefull_before_oom.
+      control_failed_when: >-
+        All 5 repeats of C0 and of C1 are counted, and at least one C0 ending
+        is not queuefull_before_oom.
+      otherwise: inconclusive
+    memory:
+      mode: recorded_only
+      value: >-
+        Per repeat, the last and largest sampled memory values and the
+        accepted message count.
+    gc_heap:
+      mode: recorded_only
+      value: >-
+        Per repeat, gc_total_memory_bytes, the three collection counts, and
+        the heap size and committed bytes of the last collection, which are
+        null when no collection had run.
+    client_errors:
+      mode: recorded_only
+      value: Per repeat, the count of client_error records by error code.
+    broker_count:
+      mode: recorded_only
+      value: Per repeat, broker_count.maximum.
+
+verdict:
+  confirmed_when: H1 holds.
+  contradicted_when: H1 is contradicted.
+  untestable_when: >-
+    H1's control failed, because the producer at 4096 MiB did not reach
+    Local_QueueFull in every repeat, so the comparison shows nothing.
+  no_verdict_when: >-
+    H1 is inconclusive: fewer than 5 repeats of either configuration are
+    counted, or a C1 repeat ended managed_oom or neither and no C1 repeat
+    ended queuefull_before_oom. The run is investigated, not published.
+  smoke_run: never published as a result; it gives no verdict.
+  separate_lines: >-
+    The memory values, the GC values, the client errors and the broker counts
+    are published on their own lines and do not change the verdict.
+  text_must_state:
+    - The limits, the endings, the load, the stall and the bounds policy in assessment_rules.
+    - >-
+      An OOM ending shows that the kernel killed the producer's container, not
+      which allocation caused it. That the queue is outside the GC heap is
+      inference.
+    - >-
+      Sampled memory maxima are lower bounds: the producer samples once per
+      second, so the memory at the kill was not recorded.
+    - >-
+      Not tested: memory limits other than 4096 and 512 MiB; other payload
+      sizes and rates; a stall caused by broker throttling instead of a
+      network block; a stall present before the first connection; and which
+      thread's allocation caused the kill.
+    - >-
+      The GC heap hard limit and the GC mode are not tested here. K03-heap
+      and K03-gcmode test them at this item's 512 MiB limit.
+    - The workload is synthetic.
+
+sources:
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
+  - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_int.h
+  - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  - https://github.com/torvalds/linux/blob/e1a93c1918306748a44cba93fdb3acc0cbfc2c68/Documentation/admin-guide/cgroup-v2.rst
+  - https://learn.microsoft.com/en-us/dotnet/api/system.gcmemoryinfo.heapsizebytes
