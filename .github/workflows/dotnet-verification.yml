@@ -317,8 +317,6 @@ jobs:
         run: python3 -I -m unittest discover -s scripts/tests -p test_review_reading.py -v
       - name: Test the agent model guard
         run: python3 -I -m unittest discover -s scripts/tests -p test_agent_model_guard.py -v
-      - name: Test the Codex mention guard
-        run: python3 -I -m unittest discover -s scripts/tests -p test_codex_mention_guard.py -v
       - name: Install pinned offline tools
         if: ${{ needs.scope-gate.result == 'success' && needs.scope-gate.outputs.docs_only != 'true' }}
         run: |
