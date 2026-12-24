@@ -92,6 +92,44 @@ public sealed class ProducerSubjectDefinitionTests
         Assert.Equal([(code, path)], await Errors(Replace(Text(ScenarioPath), from, to)));
     }
 
+    public static TheoryData<string> PlainNonStrings() =>
+    [
+        "", "~", "null", "Null", "NULL", "true", "True", "TRUE", "false", "False", "FALSE",
+        "5", "-5", "+5", "5.", "5.5", ".5", "5e3", "5E3", "5e-3", "5e+3", "0o17", "0x1f", "0xAB", "0x19",
+        ".inf", ".Inf", ".INF", "-.inf", "+.inf", ".nan", ".NaN", ".NAN"
+    ];
+
+    // Unquoted, these are not strings, so the value has the wrong type.
+    [Theory]
+    [MemberData(nameof(PlainNonStrings))]
+    public async Task Given_APlainNonString_When_LoadingAStringField_Then_ItIsAShapeError(string scalar)
+    {
+        await AssertStringFields("producer_subject_shape", scalar);
+    }
+
+    // Quoted, the same text is a string with a wrong value. So is plain text that only resembles a null, a boolean or a number.
+    [Theory]
+    [MemberData(nameof(PlainNonStrings))]
+    [InlineData("nulls", true)]
+    [InlineData("truE", true)]
+    [InlineData("5a", true)]
+    [InlineData("0x", true)]
+    [InlineData("0o8", true)]
+    [InlineData("5e", true)]
+    [InlineData(".", true)]
+    [InlineData("-.nan", true)]
+    public async Task Given_AWrongString_When_LoadingAStringField_Then_ItIsALiteralError(string scalar, bool plain = false)
+    {
+        await AssertStringFields("producer_subject_literal", plain ? scalar : $"\"{scalar}\"");
+    }
+
+    private static async Task AssertStringFields(string code, string yamlScalar)
+    {
+        foreach (var (field, committed) in new[] { ("topic", "k03-producer"), ("stall_mode", "after_warmup") })
+            Assert.Equal([(code, "producer_subject." + field)],
+                await Errors(Replace(Text(ScenarioPath), $"  {field}: {committed}\n", $"  {field}: {yamlScalar}\n")));
+    }
+
     // Each limit is judged by its configuration ID, so two valid limits under the wrong IDs fail.
     [Fact]
     public async Task Given_TheLimitsSwapped_When_Loading_Then_BothAreWrongLiterals()

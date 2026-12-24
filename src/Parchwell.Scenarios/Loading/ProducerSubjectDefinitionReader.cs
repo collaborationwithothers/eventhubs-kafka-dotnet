@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Parchwell.Kafka.Configuration;
 
 namespace Parchwell.Scenarios;
@@ -7,8 +8,9 @@ namespace Parchwell.Scenarios;
 /// <summary>Checks the closed producer-subject declaration owned by scenario-contract.md, "Producer subject declaration".</summary>
 /// <remarks>
 /// The producer subject is the producer whose memory K03 studies while its delivery to Event Hubs is stalled
-/// (docs/adr/ADR-024.md). Every accepted value is a constant here, so a changed scenario file is rejected
-/// instead of running a different experiment.
+/// (docs/adr/ADR-024.md). The accepted values of the declaration, the roles, repeats, fault, gate and measures are
+/// constants here. The profile reference and the set of root configurations are not checked here, except that no
+/// configuration may replace a Kafka setting.
 /// </remarks>
 internal static class ProducerSubjectDefinitionReader
 {
@@ -28,6 +30,12 @@ internal static class ProducerSubjectDefinitionReader
 
     private static readonly ImmutableDictionary<string, int> MemoryLimitsMib =
         ImmutableDictionary.CreateRange(StringComparer.Ordinal, new KeyValuePair<string, int>[] { new("C0", 4096), new("C1", 512) });
+
+    // The plain scalars that the YAML 1.2.2 core schema (section 10.3.2, tag resolution) reads as null, a boolean, an integer or a float.
+    private static readonly Regex NonStringPattern = new(
+        @"\A(?:|~|null|Null|NULL|true|True|TRUE|false|False|FALSE" +
+        @"|[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][-+]?[0-9]+)?|0o[0-7]+|0x[0-9a-fA-F]+" +
+        @"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))\z", RegexOptions.CultureInvariant);
 
     internal static ProducerSubjectDefinition? Read(NodeValidation validation, MapNode root, ScenarioDefinition definition, string requestedId)
     {
@@ -79,7 +87,8 @@ internal static class ProducerSubjectDefinitionReader
 
     private static void CheckString(NodeValidation validation, InputNode node, string path, string expected)
     {
-        if (node is not ScalarNode scalar)
+        // Quotes make any text a string, so a quoted "5" is a wrong value while a plain 5 is a wrong type.
+        if (node is not ScalarNode scalar || (scalar.IsPlain && NonStringPattern.IsMatch(scalar.Value)))
             validation.Error(node, path, "producer_subject_shape", "Expected a string.");
         else if (!StringComparer.Ordinal.Equals(scalar.Value, expected))
             validation.Error(node, path, "producer_subject_literal", $"The value must be {expected}.");

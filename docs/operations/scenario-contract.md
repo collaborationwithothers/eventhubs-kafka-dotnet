@@ -243,6 +243,6 @@ These values are configuration literals, not measurements. The numbers are plain
 
 1. Admission: only `K03-producer` may declare `producer_subject` (`producer_subject_unexpected`), and it must (`producer_subject_required`).
 2. Exclusivity: `producer_subject` cannot appear with `single_action`, `probe_v2`, `idle_observation` or `consumer_processing` (`producer_subject_combined`).
-3. Shape: exactly the fields of the table, each a string or a plain integer as the table shows (`producer_subject_shape`).
+3. Shape: exactly the fields of the table, each a string or a plain integer as the table shows (`producer_subject_shape`). An unquoted value that YAML reads as null, a boolean or a number is not a string.
 4. Literals: exactly the values of the table (`producer_subject_literal`).
 5. Fixed experiment: the role `LoadGenProducer` only, five repeats, no fault, no gate, the one measure `client.fatal_error` for `LoadGenProducer`, and no Kafka replacement in any configuration (`producer_subject_experiment`). The stall is not a `fault`, because the fault kinds are throttling and Toxiproxy latency.
