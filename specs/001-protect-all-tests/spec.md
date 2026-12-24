@@ -81,11 +81,11 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 ### Functional Requirements
 
 - **FR-001**: The new gate MUST cover every test project under `tests/` outside the verifier, including one added later, without a list that someone has to update. The verifier gate keeps covering the verifier tests.
-- **FR-002**: In these test projects the gate MUST detect each kind of clear weakening: a deleted test, a deleted or changed test case, a removed or changed assertion, an added skip, and a change that stops a test from being found. A call to a helper that holds assertions counts as an assertion. The gate cannot tell a tightened assertion or a better test case from a loosened one, so each change to one counts.
-- **FR-003**: Outside the verifier, only the clear weakening of FR-002 MUST go to Hari. Any other edit to an existing test MUST pass, such as a changed setup value or a renamed variable that no assertion uses.
+- **FR-002**: In these test projects the gate MUST detect each kind of clear weakening: a deleted test, a deleted or changed test case, a removed or changed assertion, an added skip, and a change that stops a test from being found. A call to a helper that holds assertions counts as an assertion. When such a helper returns a value, only a removed call counts, not a changed argument. The gate cannot tell a tightened assertion or a better test case from a loosened one, so each change to one counts.
+- **FR-003**: Outside the verifier, only the clear weakening of FR-002 MUST go to Hari. Any other edit to an existing test MUST pass, such as a changed setup value or a renamed variable that no assertion uses. In three cases the gate cannot tell a harmless edit from a harmful one, so the edit goes to Hari: a changed declaration line of a test class, a changed member that builds its test cases in code instead of listing them, and a changed class that supplies test cases.
 - **FR-004**: A pull request that changes or deletes an existing file in the shared test data folders, `tests/fixtures/` and `tests/verification-fixtures/`, MUST go to Hari. Adding a new file there MUST pass.
 - **FR-005**: A pull request with a finding MUST NOT merge unless Hari has approved its current version. A later push cancels that approval.
-- **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result.
+- **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result. As with a finding, only Hari's approval of the current version lets such a pull request merge.
 - **FR-007**: The output MUST name each weakened test, its file, the kind of weakening and the fix.
 - **FR-008**: Protection of the verifier tests MUST stay at least as strict as it is today.
 - **FR-009**: The protection outside the verifier MUST be a separate gate with its own name and its own result, so that it can be judged and changed without changing the verifier gate's rules. One approval by Hari of the pull request's current version MUST clear both gates.
@@ -93,13 +93,14 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - **FR-011**: The rules that describe the gate MUST state its new coverage and what it still does not catch.
 - **FR-012**: A pull request that changes or deletes an existing Terraform test file under `tests/terraform/` MUST go to Hari, whatever the change is. Adding a new file there MUST pass.
 - **FR-013**: The gate MUST block from the moment it is merged, with no report-only period.
+- **FR-014**: Inside a test project outside the verifier, a kind of file that the gate has no rule for MUST go to Hari when it is added, changed or deleted. So MUST a file placed directly in `tests/`, outside every folder. Files that another gate already judges, such as project files, are left to that gate.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: For every test project under `tests/` outside the verifier, one example of each kind of weakening in FR-002 is stopped.
-- **SC-002**: A pull request that only adds tests passes in every test project.
+- **SC-002**: A pull request that only adds tests that run passes in every test project. A new test that is skipped, or that a compiler condition can leave out, goes to Hari.
 - **SC-003**: Every example that the gate stops in the verifier tests today is still stopped.
 - **SC-004**: Before Hari merges the gate, he sees how many recently merged pull requests it would have sent to him, measured with the gate itself, and how many of those needed his approval anyway.
 - **SC-005**: For the shared test data and for the Terraform tests, one example of a changed file and one of a deleted file is stopped, and one of an added file passes.
@@ -108,7 +109,6 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 
 - The gate judges the difference between a pull request and `main`, as it does today.
 - Tests outside `tests/`, such as those beside the repository's scripts, infrastructure and charts, are out of scope, because issue 841 covers `tests/` only.
-- The Python tests that issue 841 mentions under `tests/` all belong to the verifier today and are already covered. A Python test added later in another test project is covered by FR-001.
+- The Python tests that issue 841 mentions under `tests/` all belong to the verifier today and are already covered. A Python test added later in another test project is covered by FR-001, with two limits that the gate's rules state: a changed list of cases and a removed call to a checking helper are not found in Python.
 - Hari's approval works the same way as for the existing gates.
-- A kind of file that the gate has no rule for, inside a test project outside the verifier, goes to Hari when it is added, changed or deleted. So does a file placed directly in `tests/`, outside every folder. Files that another gate already judges, such as project files, are left to that gate.
 - Letting agents merge more kinds of change is out of scope.

@@ -8,10 +8,12 @@ The gate stores nothing. These are the things it works with in one run.
 | Path class | kind: verifier, shared data, Terraform test, test project or loose file | Decides which rules apply |
 | Test member | file, type path, name, modifiers, assertions, case attributes, is a test | Compared by file and full name, so a move or rename counts as deleted |
 | Checking helper | name, returns a value or not | A non-test member of the same test project that holds an assertion or calls another checking helper, at the merge base |
-| Case source | member name, entries | A member that a `MemberData` attribute names, or a class that `ClassData` names |
+| Case source | member name, entries | A member that a `MemberData` attribute names, or a class that `ClassData` names, at the merge base. Looked up in the whole test project, see the contract |
 | Finding | code, path, subject | One line of output. Any finding fails the gate |
 
 ## Path classes
+
+An entry that is not a regular file, or whose path has a control character or a backslash, is `unsupported-entry` in every class except Verifier. That comes before "Passes".
 
 | Class | Paths | Changed or deleted | Added |
 |---|---|---|---|

@@ -18,9 +18,10 @@ Read on 2026-12-24 at `origin/main` `f109fa5d`. The counts come from a throwaway
 ## 3. Weakening that the kept rules miss
 
 - **Removed call to a checking helper**: A test can lose `VerifyIndexDescriptors(...)`, a helper that holds assertions. The reader counts only `Assert.X(...)` and calls whose name starts with `Assert`. The prototype found 134 helpers that hold assertions. **Decision**: count calls to such helpers as assertions.
-- **Shrunk list of cases**: 26 `MemberData` attributes name a member that supplies cases. The reader sees the attribute, not the list. **Decision**: a removed or changed entry in such a member is a `deleted-test-case`. Added entries pass.
+- **Shrunk list of cases**: 26 `MemberData` attributes name a member that supplies cases. The reader sees the attribute, not the list. **Decision**: a removed or changed entry in such a member is a `deleted-test-case`. Added entries pass where the source lists its entries.
 - **Test method made undiscoverable**: `abstract` added, or `public` removed, on an existing test method. **Decision**: report `changed-test-discovery`.
-- **Alternatives considered**: Accept these as known gaps. Rejected: FR-002 names all three kinds.
+- **Swapped skip**: The reused rule counts skips per file. Removing one skip and adding another in the same file leaves the count as it was; a run of the reader on 2026-12-24 confirmed that only the dropped `changed-test-attribute` sees it. **Decision**: also compare the skips of each existing test.
+- **Alternatives considered**: Accept these as known gaps. Rejected: FR-002 names all four kinds.
 
 ## 4. A renamed variable that an assertion uses
 

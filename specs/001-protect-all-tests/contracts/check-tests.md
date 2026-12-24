@@ -12,7 +12,7 @@ Without arguments it compares `HEAD` with its merge base with `refs/remotes/orig
 | 1 | One or more findings |
 | 2 | Error: wrong usage, a commit that does not resolve, or a git failure |
 
-`scripts/gate-route.py` treats 1 and 2 alike as a failed gate.
+`scripts/gate-route.py` treats 1 and 2 alike as a failed gate, so Hari's approval of the head commit clears either.
 
 ## Output
 
@@ -25,6 +25,16 @@ check-tests: fix <code>: <what to do>
 check-tests: <n> findings
 ```
 
+The subject is the full name of the test or helper. For a finding about a class it is the class name. For a finding about a whole file it is `-`.
+
+On exit status 2 the output is one line `check-tests: <code>: <message>`, then the rule and fix lines of that code, and no count.
+
+The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, reworded where they name the verifier's folder. The new codes have these:
+
+- `changed-test-data`: restore the shared test data file; add new data as a new file
+- `changed-terraform-test`: restore the Terraform test file; add new checks as a new file
+- `unchecked-file`: move the file out of the test project, or hand off to Hari for approval of the head commit
+
 ## Codes
 
 | Code | Reported when | Source |
@@ -32,7 +42,7 @@ check-tests: <n> findings
 | `deleted-test-method` | A test is gone from its file, also when renamed or moved | existing rule |
 | `deleted-test-case` | A case attribute is gone, or an entry of a case source is removed or changed | existing rule, extended |
 | `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed | existing rule, extended |
-| `added-skip` | A file holds more skips than before | existing rule |
+| `added-skip` | A file holds more skips than before, or an existing test holds more skips than before in its attributes or body | existing rule, extended |
 | `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a compiler directive or assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
 | `shadowed-assert` | A name hides the assertion library | existing rule |
 | `changed-test-data` | An existing shared data file is changed or deleted | new |
@@ -47,11 +57,18 @@ check-tests: <n> findings
 - A helper that returns nothing (`void`, `Task` or `ValueTask`) counts by the full text of the call, so `CheckTotal(5)` changed to `CheckTotal(4)` is a finding.
 - A helper that returns a value counts by the number of calls, so a changed argument passes.
 
+- The lookup is by name in the test's own project, at the merge base. Members with the same name count as one: if any of them holds an assertion, all calls of that name count, and if any of them returns nothing, the full text counts. The error is then on the side of asking Hari.
+
 ## Case sources
 
+- `MemberData(nameof(X))` names member `X` of the test's own class, or of the class that `MemberType` names, in any file of the project. So a pull request that changes only the source's file is judged too.
 - The entries are the top-level elements of the member's collection initialiser. Every old entry must still be there, and the text around the initialiser must be unchanged.
 - A member without a collection initialiser is compared as a whole. Any change is a finding.
 - A `ClassData` class is compared as a whole.
+
+## Added files and added tests
+
+A new file is compared with an empty one. A new test passes, unless it brings a skip, a conditional compiler directive, an assembly attribute or a name that hides the assertion library.
 
 ## Not caught
 
@@ -60,4 +77,7 @@ check-tests: <n> findings
 - A removed call to a checking helper that lives in another folder under `tests/`. On 2026-12-24 no test project references another one, and the one shared C# file holds no assertion.
 - In Python: a changed list of cases, and a removed call to a checking helper. No Python test exists in these projects on 2026-12-24.
 - A weaker check inside production code that a test calls.
+- A case source built from another member, when only that other member changes.
+- A changed `Trait("Tier", ...)`. It passes on purpose, because the required check runs every tier.
+- A change outside `tests/` that leaves tests out. A solution file is left to G4. `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
 - Tests outside `tests/`.

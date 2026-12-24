@@ -4,11 +4,11 @@
 
 ## Summary
 
-A new gate, G5, stops a pull request that clearly weakens a test outside the verifier until Hari approves that exact version. It is a new script that reuses the reader of the verifier gate without editing it. It adds rules for shared test data, Terraform tests and three kinds of weakening that the reused rules would miss. It runs in the required check directly after the verifier gate, and it blocks from the day it is merged.
+This repository's merge gates are numbered: G1 is the Codex review, G2 protects verifier tests, G3 the mutation test settings, and G4 the build files. A new gate, G5, stops a pull request that clearly weakens a test outside the verifier until Hari approves that exact version. It is a new script that reuses the reader of the verifier gate without editing it. It adds rules for shared test data, Terraform tests and four kinds of weakening that the reused rules would miss. It runs in the required check directly after the verifier gate, and it blocks from the day it is merged.
 
 ## Technical Context
 
-**Language/Version**: Python 3, standard library only, run as `python3 -I`
+**Language/Version**: Python 3.12 or later, standard library only, run as `python3 -I`
 
 **Primary Dependencies**: `scripts/check-verifier-tests.py`, loaded as a library and not edited; `scripts/gate-route.py`; git
 
@@ -41,7 +41,7 @@ Checked again after the design: no change.
 ## Design
 
 1. **Reuse without editing.** `scripts/check-tests.py` loads `scripts/check-verifier-tests.py` from its own folder and calls its git access, readers and per-file rules. It drops the three findings that flag any edit ([research 1 and 2](./research.md)).
-2. **Three rules of its own.** Calls to checking helpers, entries of case sources, and the modifiers of a test method ([contract](./contracts/check-tests.md)).
+2. **Four rules of its own.** Calls to checking helpers, entries of case sources, the modifiers of a test method, and skips compared test by test ([contract](./contracts/check-tests.md)).
 3. **Path rules.** Every folder under `tests/` falls in one path class ([data model](./data-model.md)). A new test project is covered with no list to update (FR-001).
 4. **Routing.** `scripts/gate-route.py` accepts `G5`. Nothing else in it changes, so one approval of the head commit clears G2 and G5 together (FR-005, FR-009).
 5. **Wiring.** One step after "Check verifier tests against main", with the same `GH_TOKEN` setting, and one step that runs the gate's tests after "Test the verifier test gate".
@@ -50,8 +50,8 @@ Checked again after the design: no change.
 
 | Requirement | Where |
 |---|---|
-| FR-001, FR-004, FR-012 | Path classes |
-| FR-002, FR-003 | Reused findings plus the three new rules |
+| FR-001, FR-004, FR-012, FR-014 | Path classes |
+| FR-002, FR-003 | Reused findings plus the four new rules |
 | FR-005, FR-009 | `gate-route.py` with `G5` |
 | FR-006 | `unparsable-file`, `unsupported-entry`, exit status 2 |
 | FR-007 | Output contract |
@@ -59,7 +59,7 @@ Checked again after the design: no change.
 | FR-010 | The gate, its router, its tests, its workflow and its rules are under `/scripts/`, `/.github/` and `/docs/`. The `main-protection` ruleset requires Hari's review there (patterns `/scripts/`, `/.*/` and `/docs/`, read on 2026-12-24). The hash in `infra/scripts/phase/tests/test_workflow.py` is outside those paths, but it does not decide the gate's result |
 | FR-011 | Gate row, "Not caught" list and corrected statements in the documents below |
 | FR-013 | The step is in the required check from the first merge |
-| SC-001, SC-002, SC-005 | One test per code and path class, and one that only adds tests, in `test_check_tests.py` |
+| SC-001, SC-002, SC-005 | One test per code, trigger and path class, SC-001's examples in each of the five projects, and add-only cases, in `test_check_tests.py` |
 | SC-003 | The verifier gate's existing tests |
 | SC-004 | Replay in [quickstart](./quickstart.md) step 5, reported in the pull request |
 
