@@ -33,12 +33,12 @@
 
 ### Tests for User Story 1
 
-- [ ] T006 [US1] In `scripts/tests/test_check_tests.py`, add one test for each reused code and each of its triggers in contracts/check-tests.md "Codes" in a C# file (including an added directive, an added assembly attribute, and a skip removed from one test while another existing test, a new test or a helper gains one), one each for a deleted test, a removed assertion, a changed assertion, an added skip and a test that is no longer found in a Python file, and SC-001's examples in each of the five existing test projects
-- [ ] T007 [US1] In `scripts/tests/test_check_tests.py`, add tests for checking helpers: a removed call, a changed argument to a helper that returns nothing, a changed argument to a helper that returns a value (passes), and a helper that reaches an assertion only through another helper, and two members with the same name
+- [ ] T006 [US1] In `scripts/tests/test_check_tests.py`, add one test for each reused code and each of its triggers in contracts/check-tests.md "Codes" in a C# file (including an added directive, an added assembly attribute, and a skip removed from one test while another existing test, a new test or a helper gains one), one each for a deleted test, a removed assertion, a changed assertion, an added skip, a skip moved between two tests, a changed class line, changed module-level code and a lost `test` name in a Python file, and SC-001's examples in each of the five existing test projects
+- [ ] T007 [US1] In `scripts/tests/test_check_tests.py`, add tests for checking helpers: a removed call, a changed argument to a helper that returns nothing, a changed argument to a helper that returns a value (passes), and a helper that reaches an assertion only through another helper, two members with the same name, and a helper with assertions that is moved to another file
 - [ ] T008 [US1] In `scripts/tests/test_check_tests.py`, add tests for case sources: a removed entry, a changed entry, an added entry (passes), a changed member without a collection initialiser, a changed `ClassData` class, an inherited source, one named through `MemberType`, one named as text, and a pull request that changes only the file holding the source
 - [ ] T009 [US1] In `scripts/tests/test_check_tests.py`, add tests for a test method, and for a test class, that gains `abstract` or loses `public`
 - [ ] T010 [US1] In `scripts/tests/test_check_tests.py`, add tests for `tests/fixtures/`, `tests/verification-fixtures/` and `tests/terraform/` (changed, deleted, and added, which passes), for a loose file, for an added symbolic link in shared data, and for an unknown kind of file added, changed and deleted
-- [ ] T011 [US1] In `scripts/tests/test_check_tests.py`, add tests for the edge cases of spec.md: a renamed test, a moved test, a new test project whose tests are protected by the next change, a removed test project, an unreadable test file, a new file and a new test in an existing file that each bring a skip, a conditional directive, an assembly attribute or a hiding name, and the three errors `usage`, `missing-base` and `git-failed` (exit status 2)
+- [ ] T011 [US1] In `scripts/tests/test_check_tests.py`, add tests for the edge cases of spec.md: a renamed test, a moved test, a new test project whose tests are protected by the next change, a removed test project, an unreadable C# file, an unreadable Python file, a new file and a new test in an existing file that each bring a skip, a conditional directive, an assembly attribute or a hiding name, and the three errors `usage`, `missing-base` and `git-failed` (exit status 2)
 
 ### Implementation for User Story 1
 
@@ -62,7 +62,7 @@
 
 **Independent Test**: A commit that only adds tests gives 0 findings.
 
-- [ ] T021 [US2] In `scripts/tests/test_check_tests.py`, add tests that pass: a new test in an existing file of each of the five test projects, a new test file, a new test project, a change outside `tests/`, a changed verifier test, a changed project file, a renamed variable that no assertion uses, a changed setup value, an added `#pragma`, a changed `Trait("Tier", ...)`, and a changed helper that keeps its assertions
+- [ ] T021 [US2] In `scripts/tests/test_check_tests.py`, add tests that pass: an added assertion and an added `InlineData` on an existing test, a new test in an existing file of each of the five test projects, a new test file, a new test project, a change outside `tests/`, a changed verifier test, a changed project file, a renamed variable that no assertion uses, a changed setup value, an added `#pragma`, a changed `Trait("Tier", ...)`, and a changed helper that keeps its assertions
 - [ ] T022 [US2] In `scripts/tests/test_check_tests.py`, add a test that a renamed variable used in an assertion is a finding, which is the exception Hari approved with the plan
 - [ ] T023 [US2] Correct `scripts/check-tests.py` where a test of T021 fails
 
@@ -96,7 +96,7 @@
 - T001 and T002 come first. T003 to T005 block every story.
 - User Story 1: T006 to T011 before T012 to T016. The tests of T018 before T017, and T017 before T019. T019 before T020.
 - User Story 2 and User Story 3 need T012 to T016.
-- T026 to T028 can run at the same time. T029 needs T027. T031 needs all of the gate's code.
+- T026 to T028 can run at the same time. T029 needs T027. T030 and T031 need T003 to T025. The counts of T031 go in the description of the pull request that T032 opens.
 
 ## Parallel Example
 

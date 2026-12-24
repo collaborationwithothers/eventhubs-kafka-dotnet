@@ -47,7 +47,7 @@ An agent adds a feature and new tests for it, and leaves the existing tests alon
 
 **Acceptance Scenarios**:
 
-1. **Given** a test project under `tests/` outside the verifier, **When** a pull request only adds new test methods or new test files, **Then** the gate passes.
+1. **Given** a test project under `tests/` outside the verifier, **When** a pull request only adds new test methods or new test files, **Then** the gate passes, except for the additions that SC-002 names.
 2. **Given** a pull request that touches no test, **When** the gate runs, **Then** it passes.
 
 ---
@@ -66,7 +66,7 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 
 ### Edge Cases
 
-- A test is renamed or moved to another file or another test project. It counts as deleted from its old place, as it does for verifier tests today.
+- A test is renamed or moved to another file or another test project. It counts as deleted from its old place, as it does for verifier tests today. A helper that holds assertions and is moved, renamed or deleted counts as removed assertions.
 - A whole test project is added. Its tests are protected from the first merge after it arrives, with no change to the gate.
 - A whole test project is removed. Every test in it counts as deleted.
 - A new check is added to an existing Terraform test file. It goes to Hari, because the gate does not look inside these files.
@@ -82,10 +82,10 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 
 - **FR-001**: The new gate MUST cover every test project under `tests/` outside the verifier, including one added later, without a list that someone has to update. The verifier gate keeps covering the verifier tests.
 - **FR-002**: In these test projects the gate MUST detect each kind of clear weakening: a deleted test, a deleted or changed test case, a removed or changed assertion, an added skip, and a change that stops a test from being found. A call to a helper that holds assertions counts as an assertion. When such a helper returns a value, only a removed call counts, not a changed argument. The gate reads text and does not run the tests, so it has limits. They are listed in one place, "Not caught" in `contracts/check-tests.md`, and the gate's rules repeat that list (FR-011). The gate cannot tell a tightened assertion or a better test case from a loosened one, so each change to one counts.
-- **FR-003**: Outside the verifier, only the clear weakening of FR-002 MUST go to Hari. Any other edit to an existing test MUST pass, such as a changed setup value or a renamed variable that no assertion uses. In some cases the gate cannot tell a harmless edit from a harmful one, so the edit goes to Hari: a changed declaration line of a test class; a changed member or class that supplies test cases, other than an entry added to a plain list; an added conditional compiler directive or assembly attribute; a name that hides the assertion library; and a removed or changed call to a method that shares its name with a helper that holds assertions.
+- **FR-003**: Outside the verifier, only the clear weakening of FR-002 MUST go to Hari. Any other edit to an existing test MUST pass, such as a changed setup value or a renamed variable that no assertion uses. In some cases the gate cannot tell a harmless edit from a harmful one, so the edit goes to Hari: a changed declaration line of a test class; a changed member or class that supplies test cases, other than an entry added to a plain list; an added conditional compiler directive or assembly attribute; a name that hides the assertion library; changed module-level code in a Python test file; and a removed or changed call to a method that shares its name with a helper that holds assertions.
 - **FR-004**: A pull request that changes or deletes an existing file in the shared test data folders, `tests/fixtures/` and `tests/verification-fixtures/`, MUST go to Hari. Adding a new file there MUST pass.
 - **FR-005**: A pull request with a finding MUST NOT merge unless Hari has approved its current version. A later push cancels that approval.
-- **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result. As with a finding, only Hari's approval of the current version lets such a pull request merge.
+- **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result. As with a finding, only Hari's approval of the current version lets such a pull request merge. A path under `tests/` that is not a regular file, or that has an unsupported character, counts as one it cannot read, also when it is new.
 - **FR-007**: The output MUST name each weakened test, its file, the kind of weakening and the fix.
 - **FR-008**: Protection of the verifier tests MUST stay at least as strict as it is today.
 - **FR-009**: The protection outside the verifier MUST be a separate gate with its own name and its own result, so that it can be judged and changed without changing the verifier gate's rules. One approval by Hari of the pull request's current version MUST clear both gates.
@@ -100,7 +100,7 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 ### Measurable Outcomes
 
 - **SC-001**: For every test project under `tests/` outside the verifier, one example of each kind of weakening in FR-002 is stopped.
-- **SC-002**: A pull request that only adds tests that run passes in every test project. A new test that is skipped, or that a compiler condition can leave out, goes to Hari.
+- **SC-002**: A pull request that only adds tests that run passes in every test project. A new test that is skipped, or that brings a compiler condition, an assembly attribute or a name that hides the assertion library, goes to Hari.
 - **SC-003**: Every example that the gate stops in the verifier tests today is still stopped.
 - **SC-004**: Before Hari merges the gate, he sees how many recently merged pull requests it would have sent to him, measured with the gate itself, and how many of those needed his approval anyway.
 - **SC-005**: For the shared test data and for the Terraform tests, one example of a changed file and one of a deleted file is stopped, and one of an added file passes.

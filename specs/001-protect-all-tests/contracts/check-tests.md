@@ -82,7 +82,9 @@ A new file is compared with an empty one. A new test passes, unless it brings a 
 - In Python: a changed list of cases, and a removed call to a checking helper. No Python test exists in these projects on 2026-12-24.
 - A weaker check inside production code that a test calls.
 - A case source outside the test's own project.
-- An existing conditional compiler directive that is moved, or a test that is moved inside an existing pair.
+- An existing conditional compiler directive that is moved or whose condition changes, or a test that is moved into or added inside an existing pair.
+- A changed expected value that is held outside the assertion's own text, such as `var expected = 5;` changed to `var expected = 4;`.
+- A skip in a form that the reused `count_skips` functions do not recognise.
 - A case source built from another member, when only that other member changes.
 - A changed `Trait("Tier", ...)`. It passes on purpose, because the required check runs every tier.
 - A change outside `tests/` that leaves tests out. A solution file is left to G4. `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
