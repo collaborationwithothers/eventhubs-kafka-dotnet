@@ -63,7 +63,8 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - A whole test project is removed. Every test in it counts as deleted.
 - A test file cannot be read as source code. The gate does not pass.
 - The gate cannot reach a result. It does not pass.
-- A change weakens a helper that a test relies on, and leaves the test's own text alone. It counts as weakening, as it does for verifier tests today.
+- A pull request changes a helper that a test relies on, and leaves the test's own text alone. Outside the verifier it counts as weakening only when an assertion in the helper is removed or changed. For verifier tests any such change still counts, as today.
+- A pull request keeps every assertion and changes a test's setup so that the test no longer exercises anything real. Outside the verifier the gate does not catch this. Code review has to.
 
 ## Requirements *(mandatory)*
 
@@ -71,7 +72,7 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 
 - **FR-001**: The gate MUST cover every test project under `tests/`, including one added later, without a list that someone has to update.
 - **FR-002**: The gate MUST detect a deleted test, a deleted test case, a removed or loosened assertion, an added skip, and a change that stops a test from being found.
-- **FR-003**: Outside the verifier, an edit to an existing test that does not remove or loosen an assertion MUST be treated as [NEEDS CLARIFICATION: as strictly as in the verifier tests, where any edit to an existing test goes to Hari, or only clear weakening?]
+- **FR-003**: Outside the verifier, only clear weakening MUST go to Hari: a deleted test or test case, a removed or changed assertion, an added skip, or a change that stops a test from being found. Any other edit to an existing test MUST pass, such as a renamed variable or a changed setup value.
 - **FR-004**: A change to data that tests compare against or read, such as the files in `tests/fixtures/` and `tests/verification-fixtures/`, MUST be treated as [NEEDS CLARIFICATION: a possible weakening that goes to Hari, or outside this gate?]
 - **FR-005**: A pull request with a finding MUST NOT merge unless Hari has approved its current version. A later push cancels that approval.
 - **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result.
