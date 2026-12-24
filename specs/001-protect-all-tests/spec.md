@@ -4,17 +4,18 @@
 
 **Created**: 2026-12-24
 
-**Status**: Draft
+**Status**: Ready for Hari's approval
 
 **Input**: Issue 841, "Proposal: extend the test-weakening gate beyond verifier tests to all of tests/"
 
-Today a gate stops a pull request that weakens a test of the verifier, the component that judges results. A pull request that weakens any other test is not stopped by it, and agents can merge such a pull request without Hari. This feature gives every test project under `tests/` that protection.
+Today a gate stops a pull request that weakens a test of the verifier, the component that judges results. A pull request that weakens any other test is not stopped by it, and agents can merge such a pull request without Hari. This feature adds a second gate that protects the other tests under `tests/`, and blocks from the day it is merged.
 
 ## Clarifications
 
 ### Session 2026-12-24
 
 - Q: How should the new gate treat a change to an existing Terraform test file? -> A: Any change or deletion goes to Hari; adding a new file passes.
+- Q: Should the new gate block weakened tests from its first day? -> A: Yes, it blocks from day one; there is no report-only period.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -28,10 +29,10 @@ An agent changes the load generator and, in the same pull request, removes an as
 
 **Acceptance Scenarios**:
 
-1. **Given** a test in any test project under `tests/`, **When** a pull request deletes the test or one of its cases, **Then** the pull request cannot merge without Hari's approval of its current version.
+1. **Given** a test in any test project under `tests/` outside the verifier, **When** a pull request deletes the test or one of its cases, **Then** the pull request cannot merge without Hari's approval of its current version.
 2. **Given** a test with an assertion, **When** a pull request removes or loosens the assertion, **Then** the pull request cannot merge without Hari's approval of its current version.
 3. **Given** a test that runs, **When** a pull request makes it skip or stops it being found, **Then** the pull request cannot merge without Hari's approval of its current version.
-4. **Given** a saved file that a test compares against, **When** a pull request changes or deletes that file, **Then** the pull request cannot merge without Hari's approval of its current version.
+4. **Given** a saved file that a test compares against, **When** a pull request changes or deletes that file, or an existing Terraform test file, **Then** the pull request cannot merge without Hari's approval of its current version.
 5. **Given** Hari approved a version with a weakened test, **When** a new version is pushed, **Then** the earlier approval no longer counts.
 
 ---
@@ -46,7 +47,7 @@ An agent adds a feature and new tests for it, and leaves the existing tests alon
 
 **Acceptance Scenarios**:
 
-1. **Given** a test project under `tests/`, **When** a pull request only adds new test methods or new test files, **Then** the gate passes.
+1. **Given** a test project under `tests/` outside the verifier, **When** a pull request only adds new test methods or new test files, **Then** the gate passes.
 2. **Given** a pull request that touches no test, **When** the gate runs, **Then** it passes.
 
 ---
@@ -79,8 +80,8 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 
 ### Functional Requirements
 
-- **FR-001**: The gate MUST cover every test project under `tests/`, including one added later, without a list that someone has to update.
-- **FR-002**: The gate MUST detect a deleted test, a deleted test case, a removed or loosened assertion, an added skip, and a change that stops a test from being found.
+- **FR-001**: The new gate MUST cover every test project under `tests/` outside the verifier, including one added later, without a list that someone has to update. The verifier gate keeps covering the verifier tests.
+- **FR-002**: In these test projects the gate MUST detect a deleted test, a deleted test case, a removed or loosened assertion, an added skip, and a change that stops a test from being found.
 - **FR-003**: Outside the verifier, only clear weakening MUST go to Hari: a deleted test or test case, a removed or changed assertion, an added skip, or a change that stops a test from being found. Any other edit to an existing test MUST pass, such as a renamed variable or a changed setup value.
 - **FR-004**: A pull request that changes or deletes an existing file in the shared test data folders, `tests/fixtures/` and `tests/verification-fixtures/`, MUST go to Hari. Adding a new file there MUST pass.
 - **FR-005**: A pull request with a finding MUST NOT merge unless Hari has approved its current version. A later push cancels that approval.
@@ -91,15 +92,17 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - **FR-010**: A pull request MUST NOT be able to change the gate that judges it without Hari's approval.
 - **FR-011**: The rules that describe the gate MUST state its new coverage and what it still does not catch.
 - **FR-012**: A pull request that changes or deletes an existing Terraform test file under `tests/terraform/` MUST go to Hari, whatever the change is. Adding a new file there MUST pass.
+- **FR-013**: The gate MUST block from the moment it is merged, with no report-only period.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: For every test project under `tests/`, one example of each kind of weakening in FR-002 is stopped.
+- **SC-001**: For every test project under `tests/` outside the verifier, one example of each kind of weakening in FR-002 is stopped.
 - **SC-002**: A pull request that only adds tests passes in every test project.
 - **SC-003**: Every example that the gate stops in the verifier tests today is still stopped.
-- **SC-004**: The share of recently merged pull requests that the wider gate would have sent to Hari is measured before it is switched on, and Hari sees it.
+- **SC-004**: Before Hari merges the gate, he sees how many recently merged pull requests it would have sent to him, measured with the gate itself, and how many of those needed his approval anyway.
+- **SC-005**: For the shared test data and for the Terraform tests, one example of a changed file and one of a deleted file is stopped, and one of an added file passes.
 
 ## Assumptions
 
@@ -107,4 +110,5 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - Tests outside `tests/`, such as those beside the repository's scripts, infrastructure and charts, are out of scope, because issue 841 covers `tests/` only.
 - The Python tests that issue 841 mentions under `tests/` all belong to the verifier today and are already covered. A Python test added later in another test project is covered by FR-001.
 - Hari's approval works the same way as for the existing gates.
+- A kind of file that the gate has no rule for, inside a test project outside the verifier, goes to Hari when it is added, changed or deleted. Files that another gate already judges, such as project files, are left to that gate.
 - Letting agents merge more kinds of change is out of scope.
