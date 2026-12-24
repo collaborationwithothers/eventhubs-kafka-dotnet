@@ -36,6 +36,8 @@ public sealed class ProducerSubjectRunTests : IDisposable
 
     private List<JsonElement> Main() => [.. ProducerSubjectFixture.Records(Journal).Where(record => record.Text("writer") == "main")];
 
+    private List<JsonElement> MemoryRecords() => [.. ProducerSubjectFixture.Records(Journal).Where(record => record.Text("kind") == "memory")];
+
     private string[] MainKinds() => [.. Main().Select(record => record.TryGetProperty("index", out JsonElement index)
         ? record.Text("kind") + " " + index.GetInt64() : record.Text("kind"))];
 
@@ -226,6 +228,38 @@ public sealed class ProducerSubjectRunTests : IDisposable
             record.GetProperty("msg_cnt").ValueKind == JsonValueKind.Number && record.Number("msg_size") == 448);
     }
 
+    // The heap figures describe the last collection, so the counts beside them must show whether one has happened.
+    [Fact]
+    public void Given_ACollectionBetweenTwoSamples_When_Run_Then_MemoryKeysFollowTheContractAndTheCountsRise()
+    {
+        int[] collected = [];
+        (int exit, _) = Execute(onSleep: _ =>
+        {
+            if (collected.Length > 0) return;
+            // The sampler runs on its own thread in real time; the manual clock stands still while this waits.
+            Assert.True(SpinWait.SpinUntil(() => MemoryRecords().Count > 0, TimeSpan.FromSeconds(30)));
+            // Extra young collections set the generations' counts apart, so a count under another's key is noticed.
+            for (int round = 0; round < 5; round++) GC.Collect(0);
+            GC.Collect();
+            collected = Counts();
+        });
+        int[] ended = Counts();
+
+        Assert.Equal(0, exit);
+        List<JsonElement> samples = MemoryRecords();
+        Assert.All(samples, sample => Assert.Equal(["schema_version", "kind", "writer", "sequence", "written_utc", "memory_current",
+            "memory_peak", "memory_stat_anon", "memory_stat_file", "gc_heap_size_bytes", "gc_committed_bytes", "gc_total_memory_bytes",
+            "gc_gen0_collections", "gc_gen1_collections", "gc_gen2_collections", "msg_cnt", "msg_size", "statistics_age_ms"],
+            sample.EnumerateObject().Select(property => property.Name)));
+        Assert.True(samples[^1].Number("gc_gen2_collections") >= samples[0].Number("gc_gen2_collections") + 1);
+        for (int generation = 0; generation < ended.Length; generation++)
+            Assert.InRange(samples[^1].Number($"gc_gen{generation}_collections"), collected[generation], ended[generation]);
+        Assert.All(samples, sample => Assert.True(sample.Number("gc_total_memory_bytes") > 0));
+        Assert.True(samples[^1].Number("gc_heap_size_bytes") > 0);
+
+        static int[] Counts() => [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)];
+    }
+
     // The registration record is what the smoke compares with the baseline, without any authentication value.
     [Fact]
     public void Given_Registration_When_Written_Then_KeysFollowTheContractAndAuthenticationIsLeftOut()
@@ -246,9 +280,12 @@ public sealed class ProducerSubjectRunTests : IDisposable
         JsonElement record = JsonDocument.Parse(stream.ToArray()).RootElement;
         Assert.Equal(["run_id", "scenario_id", "configuration_id", "phase", "repeat", "job_name", "pod_name", "pod_uid", "instance_id",
             "source_commit", "topic", "stall_mode", "configured_memory_limit_mib", "cgroup_v2", "memory_max", "cpu_max", "server_gc",
-            "gc_total_available_memory_bytes", "gc_environment", "effective_settings"], record.EnumerateObject().Select(property => property.Name));
+            "gc_total_available_memory_bytes", "managed_version", "native_version", "gc_environment", "effective_settings"],
+            record.EnumerateObject().Select(property => property.Name));
         Assert.Equal(536870912, record.Number("memory_max"));
         Assert.Equal("200000 100000", record.Text("cpu_max"));
+        Assert.Equal("2.16.0.0", record.Text("managed_version"));
+        Assert.Equal("2.16.0", record.Text("native_version"));
         Assert.Equal("1", record.GetProperty("gc_environment").Text("DOTNET_gcServer"));
         Assert.Equal(["queue.buffering.max.kbytes"], record.GetProperty("effective_settings").EnumerateObject().Select(property => property.Name));
     }
