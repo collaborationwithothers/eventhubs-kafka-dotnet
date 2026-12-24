@@ -205,7 +205,9 @@ Each of the five repeats holds `repeat`, `status`, `reasons`, `ending`, `pod` an
 
 The receipt is written last, after the host has stopped.
 It holds `schema_version` 1, `mode`, `run_id`, `scenario_id`, `phase`, `configuration_id`, `source_commit`, `job_name`, `pod_name`, `pod_uid`, `candidate_sha256` and `status`.
-The judge exits 0 when both are written, whatever the status, 124 when `Limits__ProcessLifetimeSeconds` expires first, and 1 otherwise.
+The judge exits 0 when both are written and `status` is `complete_valid`.
+Under [ADR-017](../adr/ADR-017.md) it exits 1 for `invalid` or `incomplete`, after writing both.
+It also exits 1 when either is not written, and 124 when `Limits__ProcessLifetimeSeconds` expires first.
 
 ## C5 phase, blob and receipt contract
 

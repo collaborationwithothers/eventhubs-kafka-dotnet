@@ -78,12 +78,12 @@ public sealed class ProducerSubjectJudgeHandlerTests
         Assert.Equal((Hash(fixture.Store.Files[$"{Run}/{phase}/candidate.json"]), "complete_valid"), (receipt.GetProperty("candidate_sha256").GetString(), receipt.GetProperty("status").GetString()));
     }
 
-    // An invalid or missing repeat is a finding for the run to report, so the Job itself succeeds.
+    // Every repeat is still reported when some are invalid or missing.
     [Fact]
-    public async Task Given_OneInvalidAndOneMissingRepeat_When_HostRuns_Then_BothAreReportedAndTheJobSucceeds()
+    public async Task Given_OneInvalidAndOneMissingRepeat_When_HostRuns_Then_BothAreReportedAndTheJobFails()
     {
         var fixture = new Fixture(pods: [Pod(1), Pod(2) with { PodReason = "Evicted" }, Pod(3), Pod(4), NotObserved(5)]);
-        Assert.Equal(0, await fixture.RunAsync());
+        Assert.Equal(1, await fixture.RunAsync());
         Assert.Equal("invalid", fixture.Candidate.GetProperty("status").GetString());
         Assert.Equal("invalid", fixture.Receipt.GetProperty("status").GetString());
         Assert.Equal(["complete_valid", "invalid", "complete_valid", "complete_valid", "incomplete"], fixture.Statuses);
@@ -91,6 +91,16 @@ public sealed class ProducerSubjectJudgeHandlerTests
         Assert.Equal(["pod_evicted"], evicted.GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString()));
         Assert.All(RepeatKeys[5..].Append("ending"), key => Assert.Equal(JsonValueKind.Null, evicted.GetProperty(key).ValueKind));
         Assert.DoesNotContain(fixture.Ledger.Reads, path => path.Contains("/r5/", StringComparison.Ordinal));
+    }
+
+    // ADR-017: a phase that did not complete fails its Job, but only after its status is recorded.
+    [Fact]
+    public async Task Given_OnlyAMissingRepeat_When_HostRuns_Then_TheReceiptSaysIncompleteAndTheJobFails()
+    {
+        var fixture = new Fixture(pods: [Pod(1), Pod(2), Pod(3), Pod(4), NotObserved(5)]);
+        Assert.Equal(1, await fixture.RunAsync());
+        Assert.Equal(["candidate", "stop", "dispose", "receipt"], fixture.Events);
+        Assert.Equal("incomplete", fixture.Receipt.GetProperty("status").GetString());
     }
 
     [Fact]
@@ -116,7 +126,8 @@ public sealed class ProducerSubjectJudgeHandlerTests
     {
         var fixture = new Fixture();
         fixture.Ledger.Faults[$"{Run}/C1/r2/producer-subject/{PodName(2)}/{name}"] = fault;
-        Assert.Equal(0, await fixture.RunAsync());
+        Assert.Equal(1, await fixture.RunAsync());
+        Assert.Equal("invalid", fixture.Receipt.GetProperty("status").GetString());
         Assert.Equal(["complete_valid", "invalid", "complete_valid", "complete_valid", "complete_valid"], fixture.Statuses);
         Assert.Equal(["publication_incomplete"], fixture.Candidate.GetProperty("repeats")[1].GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString()));
     }
@@ -125,7 +136,8 @@ public sealed class ProducerSubjectJudgeHandlerTests
     public async Task Given_AnObservedRepeatWithoutAPodName_When_HostRuns_Then_ItsPublicationIsIncomplete()
     {
         var fixture = new Fixture(pods: [Pod(1) with { PodName = null }, Pod(2), Pod(3), Pod(4), Pod(5)]);
-        Assert.Equal(0, await fixture.RunAsync());
+        Assert.Equal(1, await fixture.RunAsync());
+        Assert.Equal("invalid", fixture.Receipt.GetProperty("status").GetString());
         Assert.Equal(["publication_incomplete"], fixture.Candidate.GetProperty("repeats")[0].GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString()));
     }
 
@@ -140,7 +152,8 @@ public sealed class ProducerSubjectJudgeHandlerTests
     {
         var fixture = new Fixture();
         fixture.BreakText(2, source, key);
-        Assert.Equal(0, await fixture.RunAsync());
+        Assert.Equal(1, await fixture.RunAsync());
+        Assert.Equal("invalid", fixture.Receipt.GetProperty("status").GetString());
         Assert.Equal(["complete_valid", "invalid", "complete_valid", "complete_valid", "complete_valid"], fixture.Statuses);
         Assert.Contains(reason, fixture.Candidate.GetProperty("repeats")[1].GetProperty("reasons").EnumerateArray().Select(value => value.GetString()));
     }
@@ -190,7 +203,7 @@ public sealed class ProducerSubjectJudgeHandlerTests
         Assert.Equal("1048576", resolved["queue.buffering.max.kbytes"]);
     }
 
-    private sealed class Fixture
+    internal sealed class Fixture
     {
         private readonly ProducerSubjectJudgeOptions options;
         private readonly ManualKafkaTimeProvider clock = new();
@@ -265,7 +278,7 @@ public sealed class ProducerSubjectJudgeHandlerTests
         }
     }
 
-    private sealed class Ledger(ManualKafkaTimeProvider clock) : IProducerSubjectLedger
+    internal sealed class Ledger(ManualKafkaTimeProvider clock) : IProducerSubjectLedger
     {
         internal Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, string> Faults { get; } = new(StringComparer.Ordinal);
@@ -291,7 +304,7 @@ public sealed class ProducerSubjectJudgeHandlerTests
         }
     }
 
-    private sealed class Store(List<string> events) : IVerifierArtifactStore
+    internal sealed class Store(List<string> events) : IVerifierArtifactStore
     {
         internal Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
         internal string? Failing { get; set; }

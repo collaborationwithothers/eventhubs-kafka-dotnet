@@ -58,8 +58,8 @@ internal static class ProducerSubjectJudgeHost
     }
 
     /// <summary>
-    /// Judges the phase, stops the host, then writes the receipt. Exits 0 when the candidate and the receipt are both
-    /// written, whatever the status: an invalid repeat is a finding, not a failed Job.
+    /// Judges the phase, stops the host, then writes the receipt. Exits 0 only for a <c>complete_valid</c> phase. An
+    /// invalid or incomplete one exits 1 after both files are written (docs/adr/ADR-017.md), so its status is kept.
     /// </summary>
     internal static async Task<int> RunAsync(Func<IHost>? factory = null)
     {
@@ -91,7 +91,7 @@ internal static class ProducerSubjectJudgeHost
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(options.Limits.BlobIoSeconds), clock);
             await store.CreateAsync(PhasePaths.JudgeCompletion(options.RunId, options.Phase), SingleActionWire.Write(receipt, options.Limits.MaxControlBytes), deadline.Token)
                 .WaitAsync(deadline.Token).ConfigureAwait(false);
-            return 0;
+            return candidate.Status == ProducerSubjectJudgement.CompleteValid ? 0 : FailureExitCode;
         }
         catch (Exception exception) { Report("producer_subject_judge_failed", exception, ids); return FailureExitCode; }
         finally

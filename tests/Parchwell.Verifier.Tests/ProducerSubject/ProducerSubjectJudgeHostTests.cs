@@ -42,19 +42,42 @@ public sealed class ProducerSubjectJudgeHostTests
         });
     }
 
+    [Fact]
+    public async Task Given_AFailedReadAndAFailedWrite_When_HostRuns_Then_BothLinesNameTheScenarioAndTheRun()
+    {
+        string blob = $"{ProducerSubjectFixture.Run}/C1/r2/producer-subject/{ProducerSubjectFixture.PodName(2)}/journal.jsonl";
+        string ids = " scenario_id=K03-producer run_id=" + ProducerSubjectFixture.Run;
+        var fixture = new ProducerSubjectJudgeHandlerTests.Fixture();
+        fixture.Ledger.Faults[blob] = "throws";
+        fixture.Store.Failing = "candidate.json";
+        (int exitCode, _, string error) = await CaptureAsync(fixture.RunAsync);
+        Assert.Equal(1, exitCode);
+        Assert.Equal([$"producer_subject_judge_read_failed:RequestFailedException{ids} blob={blob}", "producer_subject_judge_failed:IOException" + ids],
+            error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+    }
+
     private static async Task<(int ExitCode, string Output, string Error)> RunAsync(string argument, Hashtable settings)
+    {
+        int exitCode = -1;
+        return await CaptureAsync(async () =>
+        {
+            await WithSettingsAsync(settings, async () => exitCode = await Program.Main([argument]));
+            return exitCode;
+        });
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> CaptureAsync(Func<Task<int>> action)
     {
         TextWriter previousOutput = Console.Out, previousError = Console.Error;
         using StringWriter output = new(), error = new();
-        int exitCode = -1;
         try
         {
             Console.SetOut(output);
             Console.SetError(error);
-            await WithSettingsAsync(settings, async () => exitCode = await Program.Main([argument]));
+            int exitCode = await action();
+            return (exitCode, output.ToString(), error.ToString());
         }
         finally { Console.SetOut(previousOutput); Console.SetError(previousError); }
-        return (exitCode, output.ToString(), error.ToString());
     }
 
     private static async Task WithSettingsAsync(Hashtable settings, Func<Task> action)
