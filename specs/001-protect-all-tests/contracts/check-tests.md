@@ -1,0 +1,61 @@
+# Contract: scripts/check-tests.py
+
+```text
+python3 -I scripts/check-tests.py [--base REV] [--head REV]
+```
+
+Without arguments it compares `HEAD` with its merge base with `refs/remotes/origin/main`, as `scripts/check-verifier-tests.py` does. It reads commits through git only. It never reads the working tree and never imports, compiles or runs a file it judges.
+
+| Exit status | Meaning |
+|---|---|
+| 0 | No finding |
+| 1 | One or more findings |
+| 2 | Error: wrong usage, a commit that does not resolve, or a git failure |
+
+`scripts/gate-route.py` treats 1 and 2 alike as a failed gate.
+
+## Output
+
+One line per finding, then two lines per distinct code, then the count:
+
+```text
+check-tests: <code>: <path>: <subject>
+check-tests: rule <code>: docs/agents/factory-merge-autonomy.md "Merge autonomy" G5
+check-tests: fix <code>: <what to do>
+check-tests: <n> findings
+```
+
+## Codes
+
+| Code | Reported when | Source |
+|---|---|---|
+| `deleted-test-method` | A test is gone from its file, also when renamed or moved | existing rule |
+| `deleted-test-case` | A case attribute is gone, or an entry of a case source is removed or changed | existing rule, extended |
+| `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed | existing rule, extended |
+| `added-skip` | A file holds more skips than before | existing rule |
+| `changed-test-discovery` | A test class header changes, a compiler directive or assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
+| `shadowed-assert` | A name hides the assertion library | existing rule |
+| `changed-test-data` | An existing shared data file is changed or deleted | new |
+| `changed-terraform-test` | An existing Terraform test file is changed or deleted | new |
+| `unchecked-file` | A kind of file without a rule is added, changed or deleted | new for these projects |
+| `unparsable-file` | A C# or Python test file cannot be read | existing rule |
+| `unsupported-entry` | A path is not a regular file or has a control character or backslash | existing rule |
+| `usage`, `missing-base`, `git-failed` | The gate cannot reach a result (exit status 2) | existing |
+
+## Checking helpers
+
+- A helper that returns nothing (`void`, `Task` or `ValueTask`) counts by the full text of the call, so `CheckTotal(5)` changed to `CheckTotal(4)` is a finding.
+- A helper that returns a value counts by the number of calls, so a changed argument passes.
+
+## Case sources
+
+- The entries are the top-level elements of the member's collection initialiser. Every old entry must still be there, and the text around the initialiser must be unchanged.
+- A member without a collection initialiser is compared as a whole. Any change is a finding.
+- A `ClassData` class is compared as a whole.
+
+## Not caught
+
+- A test that keeps its assertions but no longer reaches them, or whose setup no longer exercises anything real.
+- A changed argument to a helper that returns a value.
+- A weaker check inside production code that a test calls.
+- Tests outside `tests/`.
