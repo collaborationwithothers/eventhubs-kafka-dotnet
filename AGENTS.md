@@ -16,6 +16,7 @@ Load only what your role or task triggers:
 | `implement-plan` | [factory.md](docs/agents/factory.md), [factory-implementation.md](docs/agents/factory-implementation.md), [session-rules.md](docs/agents/session-rules.md), [pull-requests.md](docs/agents/pull-requests.md) |
 | `control-session` | [factory.md](docs/agents/factory.md), [factory-control.md](docs/agents/factory-control.md), [session-rules.md](docs/agents/session-rules.md) |
 | `repo-review` | [session-rules.md](docs/agents/session-rules.md), [pull-requests.md](docs/agents/pull-requests.md), `.agents/skills/repo-review/SKILL.md` |
+| Cold review in a Codex session | [codex.md](docs/agents/codex.md) |
 | Merging or requesting merge | [merge-procedure.md](docs/agents/merge-procedure.md) |
 | `stacked` | [factory-stacked.md](docs/agents/factory-stacked.md) |
 | `scenarios/`, `results/`, `verdict`, mutation | [factory-scenarios.md](docs/agents/factory-scenarios.md) |
