@@ -2,7 +2,7 @@
 
 A statistics session can report `capture_loss` for a report that it accepted and saved, because the callback stays registered as in flight for a moment after its report is queued. This plan ends the registration while the session's state gate is still held, so completion can never see it. One pull request changes the session, adds a test that holds a callback after acceptance, and corrects one paragraph of the operations page.
 
-Revision: r1
+Revision: r2
 Base commit: `af6d4c74f8863dfd982cad9f92d7733bc29bf7fc` (`main`, 2026-12-24)
 Plan branch: `claude/1009-plan`
 Pull request name: `statistics-accepted-callback` (one pull request, no split)
@@ -41,13 +41,13 @@ Files allowed to change:
 | File | Change |
 |---|---|
 | `src/Parchwell.Kafka/Statistics/KafkaStatisticsSession.cs` | R1, and the observer of C2 |
-| `tests/Parchwell.Kafka.Tests/Statistics/KafkaStatisticsLateCaptureTests.cs` | The new test (test map). Additions only |
+| `tests/Parchwell.Kafka.Tests/Statistics/KafkaStatisticsLateCaptureTests.cs` | The two new tests (test map). Additions only |
 | `docs/operations/statistics-bridge.md` | C1. Nothing else |
 | `tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json` | Only what `c5_runtime.py renew` writes (R5) |
 
 Must not change: `results/`, `scenarios/`, `src/Parchwell.Verifier/`, every workflow, every other test file, and every file not in the table.
 
-Size (estimate, 2026-12-24, from the scratch prototype's diff): about 85 changed lines in 4 files, about 20 of them written by `renew`.
+Size (estimate, 2026-12-24, from the scratch prototype's diff): about 105 changed lines in 4 files, about 20 of them written by `renew`.
 
 The qualification file matches the protected pattern `Parchwell.Verifier*/`, so Hari approves this plan and merges the pull request.
 
@@ -107,11 +107,12 @@ Input: a controlled clock that starts at 9,000,000 microseconds, `nativeClockCom
 | Req | Test | Expected |
 |---|---|---|
 | R1, R4 | New theory, both cases | Before release: completion has returned and the callback task has not completed. Joined diagnostic codes equal the empty string; `IsComplete` true; `MissingBrokers` empty; exactly one written report, timestamp 10,000,001. After release `TryCapture` returns true |
+| R4, refused report | New fact `Given_RefusedReport_When_CallbackReturns_Then_AcceptedCaptureObserverDoesNotRun`: the same session with an observer that counts its calls; the clock advances 1 s, then 1 ms | `TryCapture` of 16,385 characters `x` (limit 16,384) returns false and the count is 0; `TryCapture` of the standard report at 10,000,001 returns true and the count is 1 |
 | R1 on the old order | The same theory, registration ended after the observer call (A1) | Both cases fail: joined codes are `capture_loss` |
 | R3, no broker list | Existing `KafkaStatisticsCaptureCompletionTests.Given_CallbackPausedBeforeGate_When_CompletionSeals_Then_ReturnedLossCannotBeRewritten` | Unchanged and passing: incomplete, `capture_loss` alone |
 | R3, broker list | Existing `KafkaStatisticsBoundaryTests.Given_CallbackPausesBeforeAdmissionGate_When_CompletionSeals_Then_ResultIncludesCaptureLoss`, cases `timestamp` and `utc` | Unchanged and passing: incomplete, `capture_loss` alone |
 | R2 | Existing `KafkaStatisticsCaptureCompletionTests.Given_CaptureContendsWithCompletionGate_When_FreshReportFollows_Then_LossStaysLatched` | Unchanged and passing: `capture_contention` and `capture_loss` |
-| R1, refused paths | Existing `KafkaStatisticsLateCaptureTests.Given_CallbackAdmittedBeforeCaptureClosed_When_ItReachesGateAfterClose_Then_LossIsReported`, and the queue overflow and oversized tests of the project | Unchanged and passing |
+| R1, refused paths | Existing `KafkaStatisticsLateCaptureTests.Given_CallbackAdmittedBeforeCaptureClosed_When_ItReachesGateAfterClose_Then_LossIsReported`, `KafkaStatisticsCaptureCompletionTests.Given_BlockedWorkerAndFullQueue_When_FreshReportFollows_Then_OverflowRemainsIncomplete` and `KafkaStatisticsLifetimeTests.Given_OversizedInputIsCaptured_When_ValidCoverageWouldOtherwiseBePossible_Then_InputLossStaysLatched` | Unchanged and passing |
 | R5, R6 | A4, and the required `.NET verification` check | `qualified` |
 
 ## Deployment assumptions
@@ -126,16 +127,15 @@ One item: mutation acceptance on `main`.
 - Verdict path: it blocks the next evidence-pack publication, not this merge.
 - Who and when. Issue 982 (K03-producer) is the next publication in progress. [Its plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/ad5b12c0e5b5a9e0e41905d59ac8232b1a2d6df0/items/982/plan-k03-producer-run.md), section 9, caps its fast mutation run (run 2) at one and starts its cluster run (run 4) only when run 2 covers every mutation input on that commit.
   - WHEN this pull request merges before run 2 is dispatched, THEN run 2 covers it and no extra run is needed. This is the wanted order. It also puts the fix into the cluster run.
-  - WHEN run 2 has already been dispatched and run 4 has not, THEN this pull request waits until run 4 has been dispatched, because merging would leave run 4 without its precondition. The session that finds this hands off.
-  - WHEN it merges after run 4 is dispatched, THEN run 5 of that plan (the full-suite `verifier-c5-mutation.yml` run before the verdict) covers it, when it passes and tests a commit that includes this merge.
-  - WHEN none of those runs covers it by the time an evidence pack is published, THEN the control session of that publication dispatches one run, full or scoped as the Evidence pack rule decides. Cap: 1. Exhaustion action: open a fix issue and hand off to Hari; nothing is published.
+  - WHEN run 2 has already been dispatched, THEN this pull request waits until the K03-producer verdict pull request has merged. Merging earlier would change a mutation input after the acceptance run (run 2), which run 4, run 5 and the publication rest on. Run 5, the full-suite run, cannot cover this change by itself: it belongs to the commit of the fast acceptance run ([Full-suite check before publication](../../docs/operations/verifier-mutation.md#full-suite-check-before-publication), steps 1 and 5). The session that finds this hands off.
+  - WHEN run 2 has not covered it by the time a later evidence pack is to be published, and that publication has no acceptance run of its own that does, THEN the control session of that publication dispatches one run, full or scoped as the Evidence pack rule decides. Cap: 1. Exhaustion action: open a fix issue and hand off to Hari; nothing is published.
 - Completion evidence: a `summary.json` with `measurement_complete: true` and `break_passed: true` for a commit that includes the merge.
 
 The mutation workflows reach no Azure resource.
 
 ## Acceptance commands
 
-- A1. In a scratch clone at the final head, move the end of the registration to after the observer call, build, and run the class with `--filter-class Parchwell.Kafka.Tests.Statistics.KafkaStatisticsLateCaptureTests`. Evidence: 9 tests, 2 failed, both the new theory, each with actual value `capture_loss`. At the unmodified head: 9 tests, 0 failed.
+- A1. In a scratch clone at the final head, move the end of the registration to after the observer call, build, and run the class with `--filter-class Parchwell.Kafka.Tests.Statistics.KafkaStatisticsLateCaptureTests`. Evidence: 10 tests, 2 failed, both the new theory, each with actual value `capture_loss`. At the unmodified head: 10 tests, 0 failed.
 - A2. On a Mac `./scripts/mac-checks.sh --project Parchwell.Kafka.Tests --project Parchwell.LoadGen.Tests`; on Linux `./scripts/verify-dotnet.sh --tier fast` with the same two `--project` options. Evidence: exit 0. LoadGen is the other project that builds sessions. Hosted CI is the gate.
 - A3. `bash load-runs.sh <final head> <new directory>`, with `items/1009/load-runs.sh` copied from the approved commit of the plan branch and run from the repository root, with no other heavy work on the machine. Evidence: exit 0 and the line `20 runs, 0 failed`. Record the command and the printed lines in the PR implementation notes. One run of the script is the 20 consecutive runs. WHEN a test fails, THEN apply "When A3 shows a failure" below.
 - A4. `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py renew --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json --basis "<C3>"`, then `check --base $(git merge-base origin/main HEAD) --head HEAD` with the same `--qualification`. Evidence: `renewed` naming only `KafkaStatisticsSession.cs`, then `"status": "qualified"` with no reasons.
@@ -153,7 +153,7 @@ When A3 shows a failure:
 
 Made on 2026-12-24 in a scratch clone at the base commit, in the `parchwell-mac-checks` linux/arm64 image. The clone is not committed.
 
-- The new theory with the old order: 9 tests in the class, 2 failed, each with `capture_loss`. With the fix: 9 tests, 0 failed.
+- The class with both new tests, old order: 10 tests, 2 failed, both the theory, each with `capture_loss`. With the fix: 10 tests, 0 failed. The load runs below were made before the second new test was added, so they count 579 tests per run and the final head has 580.
 - `check` before the renewal: `rejected`, `stale_inputs` and `unaccounted_inputs`. `renew` with the C3 basis: `renewed`, `KafkaStatisticsSession.cs` only. `check` after it: `qualified`.
 - Four lanes of five runs with the fix: 20 runs, 0 failed, 579 tests per run, 248 s.
 - The same with the old order, as a control for the load: 20 runs, 20 failed. The new theory failed in both cases of every run (40 failures), each naming `capture_loss`. Existing tests failed 16 times in 7 methods, all on the `IsComplete` assertion.
@@ -175,6 +175,7 @@ Made on 2026-12-24 in a scratch clone at the base commit, in the `parchwell-mac-
   - `.NET verification`, qualification tests: the same step first runs the `test_c5_*.py` suite, which reads the qualification file. Commit `0982f131`, on `main`, is the same kind of renewal of shared inputs, and it merged through this check.
   - `.NET verification`, "Verify Kafka mapping coverage": `scripts/verify-kafka-coverage.sh` runs only the `Configuration` tests, which this change does not touch.
   - Lifecycle verification: its script, chart and workflow checks pin none of the four files (`scripts/pin-search.py`). It runs the load generator host against the chart environment, and no option or signature that the host uses changes.
+  - Worker image smoke: starts the worker images; no option, signature or build file changes.
   - Codex review gate: judges the review of the head, not file content.
   - Later step, mutation acceptance: "Deferred work".
 - (e) Inputs of each check the plan defines: none. The plan adds no validator, predicate or gate.
@@ -217,7 +218,11 @@ section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol renew
 section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol renew_v2
 section .github/workflows/dotnet-verification.yml lines 45-88
 section .github/workflows/dotnet-verification.yml lines 197-237
+section .github/workflows/dotnet-verification.yml lines 350-424
+section docs/operations/verifier-mutation.md lines 843-855
 section scripts/mutation-gate-inputs.py lines 1-40
+section scripts/pin-search.py lines 1-20
+section AGENTS.md heading Handoffs
 section scripts/check-verifier-tests.py lines 1-40
 section scripts/dotnet-test-shards.tsv lines 1-19
 section scripts/mac-checks.sh lines 1-30
@@ -231,4 +236,4 @@ None.
 
 ## Stop rule
 
-The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope, when R6 or the A3 failure rules say so, or when run 2 of issue 982 has been dispatched and run 4 has not.
+The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope, when R6 or the A3 failure rules say so, or when run 2 of issue 982 has been dispatched and the K03-producer verdict pull request has not merged.
