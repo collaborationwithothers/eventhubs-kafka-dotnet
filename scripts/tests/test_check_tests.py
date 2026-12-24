@@ -805,6 +805,274 @@ public class TupleTests
                     ("removed-assertion", self.path, "TupleTests.Execute"), base=base)
 
 
+def local_file(body, members=""):
+    """A test class whose one test has the given body."""
+    return ("namespace Helpers;\n\npublic class LocalTests\n{\n    [Fact]\n    public async Task Uses()\n    {\n"
+            + body + "\n    }\n\n    private static void CheckTotal(int value) => Assert.Equal(5, value);\n\n"
+            "    private static void Log(int value) { }\n" + members + "}\n")
+
+
+class LocalFunctionTests(GateCase):
+    """A call to a local function that holds an assertion counts inside the same member."""
+
+    path = "tests/Parchwell.LoadGen.Tests/Helpers/LocalTests.cs"
+    key = "LocalTests.Uses"
+
+    def change(self, body, old, new, members=""):
+        text = local_file(body, members)
+        base = self.commit_base({self.path: text}, parent=self.base)
+        return self.findings({self.path: sub(text, old, new)}, base)
+
+    def flagged(self, body, old, new, members=""):
+        self.assertEqual(self.change(body, old, new, members), [("removed-assertion", self.path, self.key)])
+
+    def passes(self, body, old, new, members=""):
+        self.assertEqual(self.change(body, old, new, members), [])
+
+    def test_each_form_of_local_function(self):
+        forms = {
+            "block": "void Check(int v) { Assert.True(v > 0); }",
+            "expression": "void Check(int v) => Assert.True(v > 0);",
+            "expression with a statement lambda": "void Check(int v) => Run(() => { var a = v; Assert.True(a > 0); });",
+            "static async": "static async Task Check(int v) { await Task.Yield(); Assert.True(v > 0); }",
+            "generic return": "Task<int> Check(int v) { Assert.True(v > 0); return null; }",
+            "array return": "int[] Check(int v) { Assert.True(v > 0); return []; }",
+            "nullable return": "string? Check(int v) { Assert.True(v > 0); return null; }",
+            "tuple return": "(int, int) Check(int v) { Assert.True(v > 0); return (v, v); }",
+            "generic with a constraint": "void Check<T>(T v) where T : notnull { Assert.NotNull(v); }",
+            "assert-named assertion": "void Check(int v) { AssertPositive(v); }",
+            "assert-named function": "void AssertCheck(int v) { Assert.True(v > 0); }",
+            "through a checking helper": "void Check(int v) { CheckTotal(v); }",
+            "through a later local function": "void Check(int v) { Inner(v); }\n        void Inner(int v) { Assert.True(v > 0); }",
+            "constraint and expression body": "void Check<T>(T v) where T : notnull => Assert.NotNull(v);",
+        }
+        for label, form in forms.items():
+            name = "AssertCheck" if label == "assert-named function" else "Check"
+            body = "        %s\n        %s(1);" % (form, name)
+            with self.subTest(label):
+                self.flagged(body, "        %s(1);" % name, "")
+
+    def test_call_after_a_condition_is_a_call(self):
+        self.flagged("        void Check() { Assert.True(true); }\n        if (ready) Check();\n        if (a) { }",
+                     "if (ready) Check();", "")
+
+    def test_void_compares_the_call_text(self):
+        self.flagged("        void Check(int v) { Assert.True(v > 0); }\n        Check(1);", "Check(1)", "Check(2)")
+
+    def test_value_compares_the_number_of_calls(self):
+        for name in ("Check", "AssertCheck"):
+            body = "        int %s(int v) { Assert.True(v > 0); return v; }\n        var a = %s(1);" % (name, name)
+            with self.subTest(name):
+                self.passes(body, "= %s(1)" % name, "= %s(2)" % name)
+                self.flagged(body, "= %s(1)" % name, "= 1")
+
+    def test_lost_await(self):
+        self.flagged("        async Task Check() { Assert.True(true); }\n        await Check();",
+                     "await Check();", "_ = Check();")
+
+    def test_two_functions_with_one_name(self):
+        body = ("        { int Check(int v) { Assert.True(v > 0); return v; } Check(1); }\n"
+                "        { void Check(int v) { Assert.True(v > 0); } Check(2); }")
+        self.flagged(body, "Check(2)", "Check(3)")
+
+    def test_same_name_as_a_member_helper(self):
+        body = "        int CheckTotal(int v) { Assert.True(v > 0); return v; }\n        CheckTotal(1);"
+        self.flagged(body, "        CheckTotal(1);", "        CheckTotal(2);")
+
+    def test_call_without_assertions_is_free(self):
+        bodies = {
+            "no check": "        void Check() { }\n        Check();\n        Assert.True(true);",
+            "expression": "        int Check() => 1;\n        Check();\n        Assert.True(true);",
+            "block then an assertion": "        void Check() { }\n        Assert.True(true);\n        Check();",
+            "after an assertion": "        Assert.True(true);\n        void Check() { }\n        Check();",
+            "calls a helper without checks": "        void Check() { Log(1); }\n        Check();",
+            "calls a helper on another object": "        void Check() { other.CheckTotal(1); }\n        Check();",
+            "framework Assert method": "        void Check() { Debug.Assert(true); }\n        Check();",
+            "calls a namesake on another object": "        void Inner() { Assert.True(true); }\n"
+                                                  "        void Check() { other.Inner(); }\n        Check();",
+        }
+        for label, body in bodies.items():
+            with self.subTest(label):
+                self.passes(body, "        Check();", "")
+
+    def test_call_on_another_object_with_the_same_name_is_free(self):
+        self.passes("        void Check() { Assert.True(true); }\n        other.Check();", "other.Check();", "")
+
+    def test_the_declaration_is_not_a_call(self):
+        for name in ("Check", "AssertCheck"):
+            with self.subTest(name):
+                self.passes("        void %s(int v) { Assert.True(true); }\n        %s(1);" % (name, name),
+                            "void %s(int v)" % name, "void %s(int other)" % name)
+
+    def test_the_test_method_is_not_its_own_local_function(self):
+        self.passes("        Assert.True(true);\n        Uses(1);", "        Uses(1);", "",
+                    members="    private static void Uses(int value) { }\n")
+
+    def test_a_query_clause_is_not_a_constraint(self):
+        body = ("        int[] Items() { Assert.True(true); return []; }\n"
+                "        var q = from a in Items() where a > 0 select new { a };")
+        self.flagged(body, "in Items()", "in Other()")
+
+    def test_a_nested_conditional_is_not_a_constraint(self):
+        body = ("        var v = a ? b ? Pick(1) : c : d;\n"
+                "        if (ready) { Assert.True(true); }\n        Pick(2);")
+        self.passes(body, "Pick(2);", "")
+
+    def test_two_local_functions_keep_their_own_return_type(self):
+        body = ("        int Count(int v) { Assert.True(v > 0); return v; }\n        var a = Count(1);\n"
+                "        void Check() { Assert.True(true); }\n        Check();")
+        self.passes(body, "Count(1)", "Count(2)")
+
+    def test_one_name_in_two_members_of_one_key(self):
+        void = "void Check(int v) { Assert.True(v > 0); } Check(1);"
+        value = "int Check(int v) { Assert.True(v > 0); return v; } Check(2);"
+        for label, first, second in (("void first", void, value), ("value first", value, void)):
+            members = ("    private void Run(int a) { %s }\n    private void Run(string a) { %s }\n"
+                       % (first, second))
+            with self.subTest(label):
+                self.assertEqual(self.change("", "Check(1);", "Check(3);", members),
+                                 [("removed-assertion", self.path, "LocalTests.Run")])
+
+    def test_assert_named_local_called_on_another_object(self):
+        body = "        void AssertCheck(int v) { Assert.True(v > 0); }\n        other.AssertCheck(1);"
+        self.flagged(body, "other.AssertCheck(1);", "")
+
+    def test_assert_named_value_helper_that_is_awaited(self):
+        body = ("        async Task<int> AssertCount(int v) { Assert.True(v > 0); return v; }\n"
+                "        var a = await AssertCount(1);")
+        self.passes(body, "await AssertCount(1)", "await AssertCount(2)")
+
+    def test_declaration_of_an_assert_named_function_without_assertions(self):
+        self.passes("        void AssertNothing(int v) { }\n        Assert.True(true);",
+                    "AssertNothing(int v)", "AssertNothing(int other)")
+
+    def test_parameter_of_a_member_helper_can_be_renamed(self):
+        members = "    private static void Verify(int v) { Assert.True(true); }\n"
+        self.passes("        Verify(1);", "Verify(int v)", "Verify(int other)", members=members)
+
+    def test_statements_are_not_local_functions(self):
+        """Each statement holds an assertion; a second use of its keyword must not count as a call."""
+        check = "{ Assert.True(true); }"
+        cases = {
+            "if": ("if (a) if (b) " + check, "if (c) x();"),
+            "for": ("if (a) for (;;) " + check, "for (;;) x();"),
+            "foreach": ("if (a) foreach (var x in y) " + check, "foreach (var z in y) x();"),
+            "while": ("if (a) while (b) " + check, "while (c) x();"),
+            "switch": ("if (a) switch (b) { default: Assert.True(true); break; }", "switch (c) { }"),
+            "using": ("if (a) using (b) " + check, "using (c) x();"),
+            "lock": ("if (a) lock (b) " + check, "lock (c) x();"),
+            "fixed": ("if (a) fixed (int* p = y) " + check, "fixed (int* r = y) x();"),
+            "catch filter": ("try { } catch (Exception e) when (b) " + check,
+                             "switch (p) { case 1 when (c): break; }"),
+            "async lambda": ("var run = a ? async () => " + check + " : null;", "Run(async () => 1);"),
+            "static lambda": ("var run = a ? static () => " + check + " : null;", "Run(static () => 1);"),
+            "anonymous method": ("var run = a ? delegate () " + check + " : null;", "Run(delegate () { });"),
+        }
+        for label, (statement, other) in cases.items():
+            with self.subTest(label):
+                self.passes("        %s\n        %s" % (statement, other), other, "")
+
+    def test_expressions_and_patterns_are_not_local_functions(self):
+        """Each names something followed by a body; a call of that name elsewhere must not count."""
+        arm = "var x = p switch { Point(1) => CheckTotal(1), _ => 0 };"
+        cases = {
+            "first arm": (arm, "Point"),
+            "new": ("var x = new Box(1) { A = Assert.Single(y) };", "Box"),
+            "is": ("var x = p is Point(1) { A: CheckTotal(1) };", "Point"),
+            "case": ("switch (p) { case Point(1) { A: CheckTotal(1) }: break; }", "Point"),
+            "not": ("var x = p is not Point(1) { A: CheckTotal(1) };", "Point"),
+            "and": ("var x = p is Q and Point(1) { A: CheckTotal(1) };", "Point"),
+            "or": ("var x = p is Q or Point(1) { A: CheckTotal(1) };", "Point"),
+            "arm guard": ("var x = p switch { _ when Point(1) => CheckTotal(1), _ => 0 };", "Point"),
+        }
+        for label, (statement, name) in cases.items():
+            with self.subTest(label):
+                self.passes("        %s\n        %s(2);" % (statement, name), "%s(2);" % name, "")
+
+
+class AssertNameTests(GateCase):
+    """A member, parameter or local named Assert hides the assertion library."""
+
+    def test_new_names(self):
+        cases = {
+            "property": (ADDS, "    private static Fake Assert => new();\n\n" + ADDS),
+            "field": (ADDS, "    private static Fake Assert;\n\n" + ADDS),
+            "auto property": (ADDS, "    private static Fake Assert { get; }\n\n" + ADDS),
+            "method": (ADDS, "    private static void Assert() { }\n\n" + ADDS),
+            "local": ("var total = 1 + 1;", "var Assert = new Fake();\n        var total = 1 + 1;"),
+            "verbatim local": ("var total = 1 + 1;", "var @Assert = new Fake();\n        var total = 1 + 1;"),
+            "parameter": ("Positive(int value)", "Positive(int value, Fake Assert)"),
+            "lambda parameter": ("var total = 1 + 1;", "Run(Assert => 1);\n        var total = 1 + 1;"),
+        }
+        for label, (old, new) in cases.items():
+            with self.subTest(label):
+                self.expect(self.p(old, new), ("shadowed-assert", P, "-"))
+
+    def test_new_file(self):
+        path = "tests/Parchwell.LoadGen.Tests/Sample/Other.cs"
+        self.expect({path: "class Other { private static Fake Assert; }\n"}, ("shadowed-assert", path, "-"))
+
+    def test_uses_of_the_library_pass(self):
+        for label, line in (("member of another type", "Debug.Assert(true);"),
+                            ("nameof", "var n = nameof(Assert);"), ("typeof", "var t = typeof(Assert);"),
+                            ("call", "Assert.True(true);")):
+            with self.subTest(label):
+                self.expect(self.p("var total = 1 + 1;", line + "\n        var total = 1 + 1;"))
+
+    def test_a_name_that_was_there_already(self):
+        text = sub(P_BASE, "var total = 1 + 1;", "var Assert = 0;\n        var total = 1 + 1;")
+        base = self.commit_base({P: text}, parent=self.base)
+        self.expect({P: sub(text, "1 + 1;", "2 + 0;")}, base=base)
+
+
+class NamedMemberDataTests(GateCase):
+    def test_member_name_argument(self):
+        for argument in ('memberName: "Short"', "memberName: nameof(Short)"):
+            with self.subTest(argument):
+                text = sub(S_BASE, "[MemberData(nameof(Short))]", "[MemberData(%s)]" % argument)
+                base = self.commit_base({S: text}, parent=self.base)
+                self.expect({S: sub(text, "= new() { 1, 2 };", "= new() { 1 };")},
+                            ("deleted-test-case", S, "Short"), base=base)
+
+
+class ExplicitImplementationTests(GateCase):
+    path = "tests/Parchwell.LoadGen.Tests/Helpers/ExplicitTests.cs"
+    text = """namespace Helpers;
+
+public class ExplicitTests : IC, IC<int>, IValue
+{
+    [Fact]
+    public void Uses()
+    {
+        ((IC)this).Plain(1);
+        ((IC)this).Global(1);
+        ((IC<int>)this).Generic(1);
+        ((IValue)this).Value(1);
+    }
+
+    void IC.Plain(int v) => Assert.True(v > 0);
+
+    void global::Helpers.IC.Global(int v) => Assert.True(v > 0);
+
+    void IC<int>.Generic(int v) => Assert.True(v > 0);
+
+    Task<int> IValue.Value(int v)
+    {
+        Assert.True(v > 0);
+        return null;
+    }
+}
+"""
+
+    def test_returns_nothing_is_read_through_the_interface_name(self):
+        base = self.commit_base({self.path: self.text}, parent=self.base)
+        for name in ("Plain", "Global", "Generic"):
+            with self.subTest(name):
+                self.expect({self.path: sub(self.text, "%s(1);" % name, "%s(2);" % name)},
+                            ("removed-assertion", self.path, "ExplicitTests.Uses"), base=base)
+        self.expect({self.path: sub(self.text, "Value(1);", "Value(2);")}, base=base)
+
+
 class OrdinaryWorkTests(GateCase):
     """Work that weakens nothing passes (SC-002)."""
 

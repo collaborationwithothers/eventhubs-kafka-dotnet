@@ -79,14 +79,21 @@ def path_class(path):
 
 # ----------------------------------------------------------------------------
 # Reading C#. The verifier gate's reader is used as it is. This subclass keeps
-# where each member's tokens are, so attributes can be read too, and names a
-# member that returns a tuple correctly.
+# where each member's tokens are, so attributes can be read too, names a member
+# that returns a tuple correctly, and finds the local functions inside a member.
 
 # The reused findings that flag any edit. This gate flags clear weakening only.
 DROPPED = ("changed-test-body", "changed-test-attribute", "changed-test-dependency")
 RETURNS_NOTHING = ("void", "Task", "ValueTask")
 MODIFIERS = ("public", "private", "protected", "internal", "static", "readonly", "sealed", "override", "virtual",
              "abstract", "async", "new", "unsafe", "extern", "volatile", "required", "partial", "const", "ref")
+# Words that can stand before "name (... ) {" or "=>" without being a return type,
+# as in "new Box(1) {" and "is Point(1) {", so no local function is declared there.
+NOT_A_RETURN_TYPE = ("new", "case", "is", "not", "and", "or", "when")
+# Words that can follow ")" or "?" and be followed by "(... ) {" without naming a
+# function, as in "if (a) if (b) {" and "a ? static () =>".
+NOT_A_FUNCTION_NAME = ("if", "for", "foreach", "while", "switch", "using", "lock", "fixed", "when", "async",
+                       "static", "delegate")
 
 
 class CsFile(V.CsFile):
@@ -157,21 +164,89 @@ class CsFile(V.CsFile):
             index += 1
         return found
 
-    def call_at(self, index, end):
-        """The text of the call that starts at the name at index, or None when it is not a call."""
+    def parameters_at(self, index, end):
+        """The index of the "(" after the name at index and any type arguments, or None."""
         after = index + 1
         if after < end and self.is_op(after, "<"):
             after = self.skip_generic(after, end)
         if after is None or after >= end or not self.is_op(after, "("):
             return None
-        return " ".join(self.texts[index:self.match[after] + 1])
+        return after
+
+    def call_at(self, index, end):
+        """The text of the call that starts at the name at index, or None when it is not a call."""
+        opened = self.parameters_at(index, end)
+        return None if opened is None else " ".join(self.texts[index:self.match[opened] + 1])
+
+    def local_functions(self, member):
+        """(name index, body start, body end) of each local function declared inside a member."""
+        texts, kinds = self.texts, self.kinds
+        start, end = member["span"]
+        declared = self.declaration(member)
+        for index in range(start + 1, end):
+            name, before = texts[index], texts[index - 1]
+            if index == declared or name in NOT_A_FUNCTION_NAME:
+                continue
+            # A declaration has its return type before the name.
+            if not (before in (">", "]", "?", ")")
+                    or (kinds[index - 1] == "id" and before not in NOT_A_RETURN_TYPE)):
+                continue
+            opened = self.parameters_at(index, end)
+            if opened is None:
+                continue
+            body = self.match[opened] + 1
+            # A type constraint, "where T : ...". A query's "where" has no ":" there.
+            if texts[body] == "where" and texts[body + 2] == ":":
+                while texts[body] not in ("{", "=>"):
+                    body += 1
+            if texts[body] not in ("{", "=>"):
+                continue
+            if texts[body] == "{":
+                close = self.match[body]
+            else:
+                close = body
+                while texts[close] != ";":
+                    close = self.match[close] + 1 if texts[close] == "{" else close + 1
+            yield index, body, close
+
+    def local_helpers(self, member, helpers, types):
+        """{name: returns nothing} for the local functions of a member that hold assertions.
+
+        A local function holds one directly, or through a checking helper or
+        another local function of the same member.
+        """
+        texts = self.texts
+        start = member["span"][0]
+        functions = list(self.local_functions(member))
+        found = set()
+
+        def checks_something(index):
+            name = texts[index]
+            return ((name.startswith("Assert") and len(name) > 6)
+                    or texts[index - 2:index] == ["Assert", "."]
+                    or (name in helpers and self.names_a_helper(index, start, types))
+                    or (name in found and texts[index - 1] != "."))
+
+        grew = True
+        while grew:
+            grew = False
+            for declared, low, high in functions:
+                if texts[declared] not in found and any(
+                        low < index < high and checks_something(index) for index, _ in self.calls(member)):
+                    found.add(texts[declared])
+                    grew = True
+        return {name: any(self.returns_nothing_at(index) for index, _, _ in functions if texts[index] == name)
+                for name in found}
 
     def calls(self, member):
-        """(name index, call text) for each call in a member, leaving its own declaration out."""
-        declared = self.declaration(member)
+        """(name index, call text) for each call in a member.
+
+        The declarations of the member and of its local functions are left out.
+        """
+        declarations = {self.declaration(member)} | {index for index, _, _ in self.local_functions(member)}
         start, end = member["span"]
         for index in range(start, end):
-            if self.kinds[index] == "id" and index != declared:
+            if self.kinds[index] == "id" and index not in declarations:
                 text = self.call_at(index, end)
                 if text is not None:
                     yield index, text
@@ -234,11 +309,13 @@ class CsFile(V.CsFile):
         return at >= start and texts[at] == "await"
 
     def own_assertions(self, member):
-        """The reader's assertions, without the one it reads from the declaration of an Assert... method."""
+        """The reader's assertions, without those it reads from the declarations of Assert... methods."""
         assertions = Counter(member["assertions"])
         declared = self.declaration(member)
         if declared is not None and member["name"].startswith("Assert"):
             assertions -= Counter([self.call_at(declared, member["span"][1])])
+        for index, _, _ in self.local_functions(member):
+            assertions -= Counter([self.call_at(index, member["span"][1])])
         return assertions
 
     def returns_nothing(self, member):
@@ -248,7 +325,31 @@ class CsFile(V.CsFile):
         # call text is compared in full, the side that asks Hari.
         if after is None or not (self.is_op(after, "(") or self.is_op(after, "<")):
             return True
-        return declared > 0 and self.texts[declared - 1] in RETURNS_NOTHING
+        return self.returns_nothing_at(declared)
+
+    def returns_nothing_at(self, declared):
+        """Whether the function whose name is at declared returns void, Task or ValueTask."""
+        at = declared - 1
+        # An explicit interface implementation has the interface before the name.
+        while self.texts[at] in (".", "::"):
+            at -= 1
+            if self.texts[at] == ">":  # IC<int>.Check
+                at = self.opener(at) - 1
+            at -= 1
+        return self.texts[at] in RETURNS_NOTHING
+
+    def assert_names(self):
+        """How many times Assert stands alone, as the name of a member, parameter or local would."""
+        texts = self.texts
+        return sum(1 for index, token in enumerate(texts)
+                   if token.lstrip("@") == "Assert"
+                   and texts[index + 1:index + 2] != ["."]
+                   and texts[index - 1] != "."
+                   and texts[index - 2] not in ("nameof", "typeof"))
+
+
+def project_types(files):
+    return {name for info in files for path, _ in info.types for name in path}
 
 
 def checking_helpers(files):
@@ -259,7 +360,7 @@ def checking_helpers(files):
     set, every call of that name counts. Members with one name count as one.
     """
     members = [(info, member) for info in files for member in info.members]
-    types = {name for info in files for path, _ in info.types for name in path}
+    types = project_types(files)
     helpers = set()
     grew = True
     while grew:
@@ -277,8 +378,20 @@ def checking_helpers(files):
             for name in helpers}
 
 
-def checks(info, members, helpers):
+def local_helpers_of(info, members, helpers, types):
+    """The checking local functions of the members that share one key; one name counts as one."""
+    found = {}
+    for member in members:
+        for name, nothing in info.local_helpers(member, helpers, types).items():
+            found[name] = nothing or found.get(name, False)
+    return found
+
+
+def checks(info, members, helpers, local):
     """What one member key asserts: its assertions, and its calls to checking helpers.
+
+    local holds the checking local functions of this key, which only an
+    unqualified call, or one the reader takes for an assertion, can mean.
 
     Each one that is awaited is counted a second time as "await ...", so that a
     lost await is a removal and an added one is not.
@@ -286,18 +399,19 @@ def checks(info, members, helpers):
     found = Counter()
     for member in members:
         for text, count in info.own_assertions(member).items():
-            if text.split(" ", 1)[0] not in helpers:
+            head = text.split(" ", 1)[0]
+            if head not in helpers and head not in local:
                 found[text] += count
         start = member["span"][0]
         for index, text in info.calls(member):
             name = info.texts[index]
             items = []
-            if name in helpers:
-                items.append(text if helpers[name] else name)
+            if name in helpers or (name in local and (info.texts[index - 1] != "." or name.startswith("Assert"))):
+                items.append(text if helpers.get(name) or local.get(name) else name)
                 found[items[0]] += 1
             if index - 2 >= start and info.texts[index - 1] == "." and info.texts[index - 2] == "Assert":
                 items.append("Assert . " + text)
-            elif name not in helpers and name.startswith("Assert") and len(name) > 6:
+            elif not items and name.startswith("Assert") and len(name) > 6:
                 items.append(text)
             if items and info.awaited(index, start):
                 found.update("await " + item for item in items)
@@ -337,6 +451,8 @@ def case_source_names(files):
                             if texts[i] == ",":
                                 break
                             argument.append(i)
+                    if [texts[i] for i in argument[:2]] == ["memberName", ":"]:
+                        argument = argument[2:]
                     ids = [texts[i] for i in argument if kinds[i] == "id"]
                     if attribute == "ClassData":
                         classes.update((generic or ids)[-1:])
@@ -432,7 +548,7 @@ def check_case_sources(findings, shown, old, new, names):
 # ----------------------------------------------------------------------------
 # The rules for one C# file.
 
-def check_members(findings, shown, old, new, helpers):
+def check_members(findings, shown, old, new, helpers, types):
     """Removed assertions, added skips and hidden test methods, compared member by member."""
     old_keyed = by_key(old.members if old else [])
     new_keyed = by_key(new.members if new else [])
@@ -441,7 +557,9 @@ def check_members(findings, shown, old, new, helpers):
         news = new_keyed.get(key, [])
         if not news and was_test:
             continue  # reported as a deleted test
-        if checks(old, olds, helpers) - checks(new, news, helpers):
+        # Local functions are read at the merge base, as other helpers are.
+        local = local_helpers_of(old, olds, helpers, types)
+        if checks(old, olds, helpers, local) - checks(new, news, helpers, local):
             findings.add(shown, "removed-assertion", key)
         if not was_test or not any(member["is_test"] for member in news):
             continue
@@ -475,13 +593,16 @@ def check_test_classes(findings, shown, old, new, project_old):
             findings.add(shown, "changed-test-discovery", name)
 
 
-def check_cs(findings, shown, old, new, project_old, helpers, sources):
+def check_cs(findings, shown, old, new, project_old, helpers, types, sources):
     reused = V.Findings()
     V.check_cs_file(reused, shown, old, new, {}, {})
     # removed-assertion is recomputed below so that a helper's calls count, and
     # a changed argument to a helper that returns a value does not.
     findings.items.update(item for item in reused.items if item[1] not in DROPPED + ("removed-assertion",))
-    check_members(findings, shown, old, new, helpers)
+    check_members(findings, shown, old, new, helpers, types)
+    # The reused rule for names that hide Assert looks at types and aliases only.
+    if new and new.assert_names() > (old.assert_names() if old else 0):
+        findings.add(shown, "shadowed-assert", "-")
     check_test_classes(findings, shown, old, new, project_old)
     if old:
         check_case_sources(findings, shown, old, new, sources)
@@ -592,7 +713,7 @@ def analyse(scope_old, scope_new, changed):
                     findings.add(V.display(path), "unparsable-file", "-")
                 elif info is not None:
                     files.append(info)
-        projects[project] = (files, checking_helpers(files), case_source_names(files))
+        projects[project] = (files, checking_helpers(files), project_types(files), case_source_names(files))
 
     for path in test_files:
         shown = V.display(path)
@@ -604,8 +725,8 @@ def analyse(scope_old, scope_new, changed):
         elif path.endswith(b".py"):
             check_py(findings, shown, old, new, V.is_test_file(path))
         else:
-            project_old, helpers, sources = projects[project_of(path)]
-            check_cs(findings, shown, old, new, project_old, helpers, sources)
+            project_old, helpers, types, sources = projects[project_of(path)]
+            check_cs(findings, shown, old, new, project_old, helpers, types, sources)
 
     # The file-level skip count says something only when no member explains it.
     explained = {path for path, code, subject in findings.items if code == "added-skip" and subject != "-"}
