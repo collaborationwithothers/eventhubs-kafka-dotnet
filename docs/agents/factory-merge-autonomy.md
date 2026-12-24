@@ -28,7 +28,8 @@ What G5 does not catch. G5 guards paths that no class below holds, so no admissi
 - A changed argument to a helper that returns a value, even when that argument is the expected value.
 - A removed call to a checking helper that lives in another folder under `tests/`.
 - A helper with assertions that is passed by name, such as `ForEach(Check)`, when that use is removed.
-- A changed object that a helper is called on, or a removed `await` before an assertion or a helper call.
+- A changed object that a helper is called on.
+- A helper that reaches an assertion only through a call on another object, such as `other.Verify()`: it is not recognised as a checking helper, so a removed call to it passes. Calls that are unqualified, or on `this`, `base` or a type of the same test project, are followed.
 - In Python: a changed list of cases inside a function or a helper module, and a removed call to a checking helper.
 - A weaker check inside production code that a test calls.
 - A case source outside the test's own project, or a new member that hides an inherited case source.
