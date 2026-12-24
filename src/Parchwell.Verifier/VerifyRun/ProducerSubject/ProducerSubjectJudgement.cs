@@ -20,24 +20,26 @@ internal static class ProducerSubjectJudgement
     private const string NoError = "NoError", QueueFull = "Local_QueueFull", OomKilled = "OOMKilled";
     private const int ManagedOutOfMemoryExitCode = 70;
 
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly string[] UpSources = ["learned", "configured", "logical"];
-    private static readonly string[] IdentityKeys =
+    // These tables are properties and a method, not fields: the mutation check runs every verifier test for each mutant
+    // of a static field, and only the covering tests for any other (docs/operations/verifier-mutation.md).
+    private static UTF8Encoding StrictUtf8 => new(false, true);
+    private static string[] UpSources => ["learned", "configured", "logical"];
+    private static string[] IdentityKeys =>
         ["schema_version", "run_id", "scenario_id", "configuration_id", "phase", "repeat", "job_name", "pod_name", "pod_uid", "source_commit"];
-    private static readonly string[] ManifestKeys =
+    private static string[] ManifestKeys =>
         [.. IdentityKeys, "producer_process", "journal_status", "journal_bytes", "journal_sha256", "oom_kill_before", "oom_kill_after"];
-    private static readonly string[] CompletionKeys = [.. IdentityKeys, "manifest_sha256"];
-    private static readonly string[] CommonKeys = ["schema_version", "kind", "writer", "sequence", "written_utc"];
-    internal static readonly string[] MemoryKeys =
+    private static string[] CompletionKeys => [.. IdentityKeys, "manifest_sha256"];
+    private static string[] CommonKeys => ["schema_version", "kind", "writer", "sequence", "written_utc"];
+    internal static string[] MemoryKeys =>
     [
         "memory_current", "memory_peak", "memory_stat_anon", "memory_stat_file", "gc_heap_size_bytes", "gc_committed_bytes",
         "gc_total_memory_bytes", "gc_gen0_collections", "gc_gen1_collections", "gc_gen2_collections", "msg_cnt", "msg_size", "statistics_age_ms",
     ];
 
-    // Each record kind with the one writer that may write it and its own keys, each with the type of its value.
-    private static readonly Dictionary<string, (string Writer, (string Name, Func<JsonElement, bool> Accepts)[] Keys)> Shapes = new(StringComparer.Ordinal)
+    /// <summary>The one writer that may write this kind of record and the kind's own keys, or null for an unknown kind.</summary>
+    private static (string Writer, (string Name, Func<JsonElement, bool> Accepts)[] Keys)? Shape(string kind) => kind switch
     {
-        ["registration"] = ("main",
+        "registration" => ("main",
         [
             ("run_id", IsText), ("scenario_id", IsText), ("configuration_id", IsText), ("phase", IsText), ("repeat", IsInteger), ("job_name", IsText),
             ("pod_name", IsText), ("pod_uid", IsText), ("instance_id", IsText), ("source_commit", IsText), ("topic", IsText), ("stall_mode", IsText),
@@ -45,18 +47,16 @@ internal static class ProducerSubjectJudgement
             ("server_gc", IsBoolean), ("gc_total_available_memory_bytes", IsInteger), ("managed_version", IsText), ("native_version", IsText),
             ("gc_environment", IsTextMap), ("effective_settings", IsTextMap),
         ]),
-        ["prepared"] = ("main", [("index", IsInteger), ("partition", IsInteger)]),
-        ["accepted"] = ("main", [("index", IsInteger)]),
-        ["synchronous_rejection"] = ("main", [("index", IsInteger), ("error_code", IsText)]),
-        ["window_start"] = ("main", []),
-        ["window_end"] = ("main", []),
-        ["warmup_failed"] = ("main", []),
-        ["producer_end"] = ("main", []),
-        ["terminal"] = ("delivery", [("index", IsInteger), ("error_code", IsText), ("persistence_status", IsText)]),
-        ["memory"] = ("sampler", [.. MemoryKeys.Select(name => (name, (Func<JsonElement, bool>)IsIntegerOrNull))]),
-        ["statistics"] = ("sampler", [("report", IsObject)]),
-        ["client_error"] = ("sampler", [("error_code", IsText), ("is_fatal", IsBoolean)]),
-        ["managed_out_of_memory"] = ("oom", []),
+        "prepared" => ("main", [("index", IsInteger), ("partition", IsInteger)]),
+        "accepted" => ("main", [("index", IsInteger)]),
+        "synchronous_rejection" => ("main", [("index", IsInteger), ("error_code", IsText)]),
+        "window_start" or "window_end" or "warmup_failed" or "producer_end" => ("main", []),
+        "terminal" => ("delivery", [("index", IsInteger), ("error_code", IsText), ("persistence_status", IsText)]),
+        "memory" => ("sampler", [.. MemoryKeys.Select(name => (name, (Func<JsonElement, bool>)IsIntegerOrNull))]),
+        "statistics" => ("sampler", [("report", IsObject)]),
+        "client_error" => ("sampler", [("error_code", IsText), ("is_fatal", IsBoolean)]),
+        "managed_out_of_memory" => ("oom", []),
+        _ => null,
     };
 
     /// <summary>Judges one repeat from the workflow's pod evidence and the objects its publisher left.</summary>
@@ -280,7 +280,7 @@ internal static class ProducerSubjectJudgement
     {
         if (!IsObject(root) || !root.TryGetProperty("kind", out JsonElement kindValue) || !IsText(kindValue)) return null;
         string kind = kindValue.GetString()!;
-        if (!Shapes.TryGetValue(kind, out var shape) || !HasKeys(root, [.. CommonKeys, .. shape.Keys.Select(key => key.Name)]) ||
+        if (Shape(kind) is not { } shape || !HasKeys(root, [.. CommonKeys, .. shape.Keys.Select(key => key.Name)]) ||
             !Is(root.GetProperty("schema_version"), 1) || !Is(root.GetProperty("writer"), shape.Writer) || !IsInteger(root.GetProperty("sequence")) ||
             !TryReadTime(root.GetProperty("written_utc"), out DateTime written) || shape.Keys.Any(key => !key.Accepts(root.GetProperty(key.Name))))
             return null;
