@@ -7,7 +7,7 @@ On an ARM Mac, `./scripts/mac-checks.sh` runs the repository's checks in a throw
 - An ARM Mac. An Intel Mac is refused.
 - `git`, `python3` and `docker` on `PATH`, and a running Docker server that reports `linux/arm64`.
 - A clone or worktree of this repository.
-- Network access for the first run: the pinned download hosts, NuGet, the Terraform registry and GitHub for its modules, and the Kubernetes schema host.
+- Network access. The first run downloads the pinned tools. Every run needs NuGet, the Terraform registry and GitHub for its modules, and the Kubernetes schema host, for the groups that use them.
 
 The command checks the host and the first three before it builds, copies or starts anything.
 
@@ -67,7 +67,7 @@ The command does not run `.claude/hooks/tests/require-handoff.test.sh` or `.clau
 
 ## Versions
 
-The image uses the tool versions of hosted CI, and every download is checked against a SHA-256 in `scripts/mac-checks.Dockerfile` or `infra/scripts/lifecycle/install-tools.sh`. Python is 3.12.3 and jq is 1.7.1. The [GitHub `ubuntu-24.04` runner readme](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md) for image 20261129.29.1 lists Python 3.12.3, jq 1.7 and Git 2.56.1. Hosted CI follows that image as it changes. Git is the one exception: the container has 2.43.0, from the pinned .NET SDK base image.
+The image uses the tool versions of hosted CI, and every download is checked against a SHA-256 in `scripts/mac-checks.Dockerfile` or `infra/scripts/lifecycle/install-tools.sh`. Python is 3.12.3 and jq is 1.7.1. The [GitHub `ubuntu-24.04` runner readme](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md) for image 20261129.29.1 lists Python 3.12.3, Git 2.56.1 and jq: 1.7 in its tool list, and Ubuntu package `1.7.1-3ubuntu0.24.04.2` in its package table. Hosted CI follows that image as it changes. Git is the one exception: the container has 2.43.0, from the pinned .NET SDK base image.
 
 The container is linux/arm64 and hosted CI is x86_64.
 
