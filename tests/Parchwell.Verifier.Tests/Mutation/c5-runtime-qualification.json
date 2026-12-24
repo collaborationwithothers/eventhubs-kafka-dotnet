@@ -42,6 +42,7 @@
     "scenarios/profiles/c04-consumer.yaml": "54bac7f975e461fa278d661ae1435a72f1e60b337778e12f2e72ed06f2959c3b",
     "scenarios/profiles/c07-consumer.yaml": "0316298385b47b12dea10858cc3545e6efdc31438f8f6000519149f30ffb51fc",
     "scenarios/profiles/k03-consumer.yaml": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d",
+    "scenarios/profiles/k03-producer.yaml": "b6cc82b458ad64ef45d58e1130ec4e0eec5ddacd26c9022492d9f312c728a618",
     "scenarios/profiles/saturation-ramp.yaml": "20627a8282fd81730867fb2d10bca8a6d4198cb59d6dc70aab8eebd22528c215",
     "src/Parchwell.Enrichment/packages.lock.json": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271",
     "src/Parchwell.Kafka/Authentication/IKafkaTokenProvider.cs": "ac09c1464f9df6c704dd70a9e56ce8a35377abe51c30339dc4568802f6081325",
@@ -108,17 +109,18 @@
     "src/Parchwell.Scenarios/Contracts/IScenarioSource.cs": "35fa8562d38f5fce099455619d3df22c361915ad0adba899f558abe484b75098",
     "src/Parchwell.Scenarios/Contracts/InputNodes.cs": "8ae64bb0353a415e7bf9fc679395b803dc5a8880c0ed584f987ef42898f7146c",
     "src/Parchwell.Scenarios/Contracts/MeasurementCatalog.cs": "2ff7f3595a5d97d6141c0c8201ca01c147c92688b8aabcf9b040a185d460a4d8",
-    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "2aa0565c3ea4f0fba9a87a3ceb32bb242e78c8de3fcf5f6ba76a59bee7f625a1",
+    "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": "e74bd0ad99ce7ca9c62b0f0354b90e99019d7c4d2236c58a7ac37b00738dfe07",
     "src/Parchwell.Scenarios/Contracts/ScenarioLoadOptions.cs": "8fbd29e1439f2b7f01fe8cb82e43435bf71bce29dddc690f36050fa70680ab29",
     "src/Parchwell.Scenarios/Contracts/ScenarioPhases.cs": "60f7da34292fa587bb9ff8b8e44775b59cea04b7fdf33682955357a57aa82adf",
     "src/Parchwell.Scenarios/Contracts/ScenarioValidationException.cs": "9fef8c2801eb8891732bed8c325308588259c9b122e2f47f6b9e59da3b61d69b",
     "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": "a22bdbd1b48cb91dfc2ad126c8cb437cf8f34aec38bd040e99e1cbc8fd89b40c",
-    "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "1e8e2155891196a0bd05e720465236b5a8d6eb76c4bab454d9c082f2d795e50e",
+    "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32",
     "src/Parchwell.Scenarios/Loading/IdleObservationDefinitionReader.cs": "f287a76f0c2bbc2bd752d789782a472a732bca3f3ba713dbf7a6cff9c88ef22f",
     "src/Parchwell.Scenarios/Loading/NodeValidation.cs": "15d18dcf5cb50a819af9b2d05abbfb288de44c31dac89c07779a4f00212ee4d4",
     "src/Parchwell.Scenarios/Loading/ProbeV2DefinitionReader.cs": "1ca197c92283c960c0dc30084caec8cb96d33993468140315028f5ffa9ab2ed6",
+    "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": "3f788de52bd78c55e21680127d5c1550884fff9f248b6137e962c095119ca8f2",
     "src/Parchwell.Scenarios/Loading/ProfileReader.cs": "6d64f24a6e063d98531b7d819521e2be5250bb2c2e4c46ef5ecd5fc536525a49",
-    "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "0397b71d9bf22327ee0d4babf6360dad31cda60d286c69a3b3747c12f5cb8acc",
+    "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": "ee5bf2d5a188582c093db7257654be4024de86d4673610eda422333cee941779",
     "src/Parchwell.Scenarios/Loading/SingleActionDefinitionReader.cs": "6398490b00cb855877de3a53437d348468327e0d66c5a85d6400c492dc8f0958",
     "src/Parchwell.Scenarios/Loading/YamlInput.cs": "66ff5388db93785432bf24c82c6722f10fff5e113951b87bfe3619472ea7e998",
     "src/Parchwell.Scenarios/Parchwell.Scenarios.csproj": "2430b704445cd856081232b12b34bdd40edca0c8d4602ba130497a8bcc522f8e",
@@ -2775,6 +2777,12 @@
             ],
             "current_sha256": "c1e582a7c214d38b5405c14f7336007fd1bc5cf04242dd6b103f6049b4804159"
           },
+          "scenarios/profiles/k03-producer.yaml": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "b6cc82b458ad64ef45d58e1130ec4e0eec5ddacd26c9022492d9f312c728a618"
+          },
           "src/Parchwell.Enrichment/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -2786,6 +2794,30 @@
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
             ],
             "current_sha256": "718878acbb57efeb0bd2a295e0ae6bd3ac87f6fa4084feb66fa8ee1c7f267271"
+          },
+          "src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "e74bd0ad99ce7ca9c62b0f0354b90e99019d7c4d2236c58a7ac37b00738dfe07"
+          },
+          "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32"
+          },
+          "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "3f788de52bd78c55e21680127d5c1550884fff9f248b6137e962c095119ca8f2"
+          },
+          "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "ee5bf2d5a188582c093db7257654be4024de86d4673610eda422333cee941779"
           },
           "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
             "basis": [
@@ -3359,6 +3391,12 @@
             ],
             "current_sha256": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d"
           },
+          "scenarios/profiles/k03-producer.yaml": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "b6cc82b458ad64ef45d58e1130ec4e0eec5ddacd26c9022492d9f312c728a618"
+          },
           "src/Parchwell.Enrichment/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -3377,9 +3415,10 @@
               "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes.",
               "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes.",
               "K03 subject limit and load (issue 946, items/946/plan-k03-run.md): shared inputs only; no consumer target changes.",
-              "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
+              "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes.",
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
             ],
-            "current_sha256": "2aa0565c3ea4f0fba9a87a3ceb32bb242e78c8de3fcf5f6ba76a59bee7f625a1"
+            "current_sha256": "e74bd0ad99ce7ca9c62b0f0354b90e99019d7c4d2236c58a7ac37b00738dfe07"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -3390,6 +3429,24 @@
               "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
             ],
             "current_sha256": "a22bdbd1b48cb91dfc2ad126c8cb437cf8f34aec38bd040e99e1cbc8fd89b40c"
+          },
+          "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32"
+          },
+          "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "3f788de52bd78c55e21680127d5c1550884fff9f248b6137e962c095119ca8f2"
+          },
+          "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "ee5bf2d5a188582c093db7257654be4024de86d4673610eda422333cee941779"
           },
           "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
             "basis": [
@@ -4146,6 +4203,12 @@
             ],
             "current_sha256": "485e07ac9d0f31de58ff98adf03e4a2d88a3e657d32c1c9c532008522d53635d"
           },
+          "scenarios/profiles/k03-producer.yaml": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "b6cc82b458ad64ef45d58e1130ec4e0eec5ddacd26c9022492d9f312c728a618"
+          },
           "src/Parchwell.Enrichment/packages.lock.json": {
             "basis": [
               "YamlDotNet 18.1.0 to 18.1.2 for GHSA-r5w3-c3gf-w53h (issue 946, decisions 7939705182, 7940471700 and 7940493373): a patch release of the YAML parser used to load scenario files, its lock-file entries and two comment lines; no verifier source, test or mutation input other than these changes. The timing estimate is not re-measured; Hari authorized the renewal in decision 7940471700."
@@ -4164,9 +4227,10 @@
               "K02 subject limit (issue 922, items/922/plan-k02-run.md): shared inputs only; no consumer target changes.",
               "K03 member (issue 946, items/946/plan-k03-memory-smoke.md): shared inputs only; no consumer target changes.",
               "K03 subject limit and load (issue 946, items/946/plan-k03-run.md): shared inputs only; no consumer target changes.",
-              "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
+              "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes.",
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
             ],
-            "current_sha256": "2aa0565c3ea4f0fba9a87a3ceb32bb242e78c8de3fcf5f6ba76a59bee7f625a1"
+            "current_sha256": "e74bd0ad99ce7ca9c62b0f0354b90e99019d7c4d2236c58a7ac37b00738dfe07"
           },
           "src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs": {
             "basis": [
@@ -4177,6 +4241,24 @@
               "K03 C1 subject limit 192 MiB and expected outcome (issue 946, items/946/plan-k03-run.md, k03-run-scenario): shared inputs only; no consumer target changes."
             ],
             "current_sha256": "a22bdbd1b48cb91dfc2ad126c8cb437cf8f34aec38bd040e99e1cbc8fd89b40c"
+          },
+          "src/Parchwell.Scenarios/Loading/DefinitionReader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "e47844d9d72b542860c172aae73d9eb2c835785f8de7137417c1ee55b60afc32"
+          },
+          "src/Parchwell.Scenarios/Loading/ProducerSubjectDefinitionReader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "3f788de52bd78c55e21680127d5c1550884fff9f248b6137e962c095119ca8f2"
+          },
+          "src/Parchwell.Scenarios/Loading/ScenarioLoader.cs": {
+            "basis": [
+              "K03-producer scenario (issue 982): shared inputs only; no target changes."
+            ],
+            "current_sha256": "ee5bf2d5a188582c093db7257654be4024de86d4673610eda422333cee941779"
           },
           "src/Parchwell.Scenarios/Loading/YamlInput.cs": {
             "basis": [
