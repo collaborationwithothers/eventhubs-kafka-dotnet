@@ -47,6 +47,10 @@ internal static partial class Program
         ? VerifyRun.IdleObservation.IdleObservationJudgeHost.RunAsync()
         : args.Length == 1 && args[0] == "--validate-idle-observation-judge-configuration"
         ? Task.FromResult(VerifyRun.IdleObservation.IdleObservationJudgeHost.ValidateConfiguration())
+        : args.Length == 1 && args[0] == "--producer-subject-judge"
+        ? VerifyRun.ProducerSubject.ProducerSubjectJudgeHost.RunAsync()
+        : args.Length == 1 && args[0] == "--validate-producer-subject-judge-configuration"
+        ? Task.FromResult(VerifyRun.ProducerSubject.ProducerSubjectJudgeHost.ValidateConfiguration())
         : args.Length == 1 && args[0] == "--single-action-v2-judge"
         ? VerifyRun.SingleAction.ProbeV2Host.RunAsync()
         : args.Length == 1 && args[0] == "--validate-single-action-v2-judge-configuration"
