@@ -93,7 +93,7 @@ internal sealed class ProducerSubjectJudgeHandler(ProducerSubjectJudgeOptions op
         try { return await WithinIoLimitAsync(token => ledger.ReadAsync(path, maximum, token), cancellationToken).ConfigureAwait(false); }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            Console.Error.WriteLine($"producer_subject_judge_read_failed:{exception.GetType().Name} blob={path}");
+            Console.Error.WriteLine($"producer_subject_judge_read_failed:{exception.GetType().Name} scenario_id={options.ScenarioId} run_id={options.RunId} blob={path}");
             return null;
         }
     }

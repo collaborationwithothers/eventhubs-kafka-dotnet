@@ -9037,8 +9037,8 @@ class K02RuleTests(unittest.TestCase):
 
     def test_a_head_that_differs_from_a_pin_by_one_byte_is_rejected(self):
         head = self.K02_HEAD
-        # The K02-era target set and ledger: the K03 target and records do not exist at this head.
-        declared = {key: value for key, value in runtime.workflow.TARGETS.items() if 'K03' not in value[0]}
+        # The K02-era target set and ledger: the K03 and K03-producer targets and records do not exist at this head.
+        declared = {key: value for key, value in runtime.workflow.TARGETS.items() if 'K03' not in value[0] and 'ProducerSubject' not in value[0]}
         shared, targets = runtime.input_maps(head, declared)
         ledger = json.loads(runtime.blob(head, 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'))
         context = next(c for c in ledger['timing_inputs'].values() if c['source_commit'] in runtime.PERTEST_MEASUREMENT_COMMITS)

@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Azure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -127,6 +129,22 @@ public sealed class ProducerSubjectJudgeHandlerTests
         Assert.Equal(["publication_incomplete"], fixture.Candidate.GetProperty("repeats")[0].GetProperty("reasons").EnumerateArray().Select(reason => reason.GetString()));
     }
 
+    // Half of a surrogate pair is valid JSON syntax, but reading it as text throws.
+    [Theory]
+    [InlineData("manifest", "pod_uid", "publication_incomplete")]
+    [InlineData("manifest", "journal_status", "publication_incomplete")]
+    [InlineData("completion", "run_id", "publication_incomplete")]
+    [InlineData("registration", "pod_uid", "journal_invalid")]
+    [InlineData("registration", "instance_id", "journal_invalid")]
+    public async Task Given_TextThatCannotBeRead_When_HostRuns_Then_OnlyItsRepeatIsInvalid(string source, string key, string reason)
+    {
+        var fixture = new Fixture();
+        fixture.BreakText(2, source, key);
+        Assert.Equal(0, await fixture.RunAsync());
+        Assert.Equal(["complete_valid", "invalid", "complete_valid", "complete_valid", "complete_valid"], fixture.Statuses);
+        Assert.Contains(reason, fixture.Candidate.GetProperty("repeats")[1].GetProperty("reasons").EnumerateArray().Select(value => value.GetString()));
+    }
+
     // The receipt says that the judge finished, so none may follow a failed write.
     [Theory]
     [InlineData("candidate.json", 0)]
@@ -209,6 +227,28 @@ public sealed class ProducerSubjectJudgeHandlerTests
             var load = new ScenarioLoadOptions();
             options.CopyTo(load);
             return new(new FileSystemScenarioSource(AppContext.BaseDirectory), Microsoft.Extensions.Options.Options.Create(load));
+        }
+
+        /// <summary>Replaces one text value with half of a surrogate pair and binds the changed bytes, so nothing else is wrong.</summary>
+        internal void BreakText(int repeat, string source, string key)
+        {
+            string root = $"{Run}/{options.Phase}/r{repeat}/producer-subject/{PodName(repeat, options.Phase)}/";
+            // Three times the old length: a comparison returns false without reading a value too short or too long to match.
+            byte[] Break(byte[] content) => Encoding.UTF8.GetBytes(new Regex($"\"{key}\":\"([^\"]*)\"").Replace(Encoding.UTF8.GetString(content),
+                match => $"\"{key}\":\"{string.Concat(Enumerable.Repeat("\\ud800", match.Groups[1].Length / 2))}\"", 1));
+            byte[] journal = Ledger.Files[root + "journal.jsonl"];
+            if (source == "registration") journal = Break(journal);
+            ProducerSubjectPublication publication = Publish(journal, repeat, options.Phase);
+            byte[] manifest = publication.Manifest!, completion = publication.Completion!;
+            if (source == "manifest")
+            {
+                manifest = Break(manifest);
+                completion = Publish(journal, repeat, options.Phase, completion: value => value["manifest_sha256"] = Hash(manifest)).Completion!;
+            }
+            if (source == "completion") completion = Break(completion);
+            Ledger.Files[root + "manifest.json"] = manifest;
+            Ledger.Files[root + "completion.json"] = completion;
+            Ledger.Files[root + "journal.jsonl"] = journal;
         }
 
         internal Task<int> RunAsync() => ProducerSubjectJudgeHost.RunAsync(() =>

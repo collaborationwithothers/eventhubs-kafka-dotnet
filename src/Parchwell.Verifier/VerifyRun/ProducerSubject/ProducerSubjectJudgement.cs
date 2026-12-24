@@ -20,8 +20,8 @@ internal static class ProducerSubjectJudgement
     private const string NoError = "NoError", QueueFull = "Local_QueueFull", OomKilled = "OOMKilled";
     private const int ManagedOutOfMemoryExitCode = 70;
 
-    // These tables are properties and a method, not fields: the mutation check runs every verifier test for each mutant
-    // of a static field, and only the covering tests for any other (docs/operations/verifier-mutation.md).
+    // These tables are properties and a method, not static fields. Stryker ran every verifier test for each mutant of a
+    // static field in a local check of this file (2026-12-24), and only the covering tests once they were properties.
     private static UTF8Encoding StrictUtf8 => new(false, true);
     private static string[] UpSources => ["learned", "configured", "logical"];
     private static string[] IdentityKeys =>
@@ -140,7 +140,7 @@ internal static class ProducerSubjectJudgement
     private static Dictionary<string, JsonElement>? Control(byte[]? content, string[] keys, long maximum) =>
         Within(content, maximum) is { } bytes
             ? Parse(bytes, root => HasKeys(root, keys)
-                ? root.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal)
+                ? root.EnumerateObject().ToDictionary(property => property.Name, property => Readable(property.Value), StringComparer.Ordinal)
                 : null)
             : null;
 
@@ -297,7 +297,7 @@ internal static class ProducerSubjectJudgement
 
     private static Registration ReadRegistration(JsonElement root) => new(
         root.EnumerateObject().Where(property => IdentityKeys.Contains(property.Name) || property.Name == "instance_id")
-            .ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal),
+            .ToDictionary(property => property.Name, property => Readable(property.Value), StringComparer.Ordinal),
         root.GetProperty("topic").GetString()!, root.GetProperty("stall_mode").GetString()!, root.GetProperty("configured_memory_limit_mib").GetInt64(),
         IntegerOrNull(root.GetProperty("memory_max")), root.GetProperty("cpu_max").GetString(), root.GetProperty("server_gc").GetBoolean(),
         root.GetProperty("gc_total_available_memory_bytes").GetInt64(), root.GetProperty("managed_version").GetString()!,
@@ -331,6 +331,16 @@ internal static class ProducerSubjectJudgement
         }
         // Reading a string that holds half of a surrogate pair throws InvalidOperationException.
         catch (Exception exception) when (exception is JsonException or DecoderFallbackException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>
+    /// Copies a value that is compared after <see cref="Parse"/> has returned. It reads a string here, because a string
+    /// that holds half of a surrogate pair throws on its first read and only <see cref="Parse"/> turns that into null.
+    /// </summary>
+    private static JsonElement Readable(JsonElement value)
+    {
+        if (IsText(value)) _ = value.GetString();
+        return value.Clone();
     }
 
     private static bool TryReadTime(JsonElement value, out DateTime time)

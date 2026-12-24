@@ -27,7 +27,7 @@ internal static class ProducerSubjectJudgeHost
         catch (Exception exception) { Report("producer_subject_judge_configuration_invalid", exception); return InvalidConfigurationExitCode; }
     }
 
-    internal static IHost BuildHost(Action<IServiceCollection>? configure = null)
+    internal static IHost BuildHost()
     {
         // First, so nothing is registered, read or written for settings it refuses.
         ProducerSubjectJudgeOptions options = ProducerSubjectJudgeOptions.Read(Environment.GetEnvironmentVariables());
@@ -54,7 +54,6 @@ internal static class ProducerSubjectJudgeHost
         });
         builder.Services.AddSingleton<ProducerSubjectSettingsResolver>();
         builder.Services.AddSingleton<ProducerSubjectJudgeHandler>();
-        configure?.Invoke(builder.Services);
         return builder.Build();
     }
 
@@ -66,10 +65,12 @@ internal static class ProducerSubjectJudgeHost
     {
         IHost? host = null;
         ITimer? watchdog = null;
+        string ids = "";
         try
         {
             host = factory?.Invoke() ?? BuildHost();
             var options = host.Services.GetRequiredService<ProducerSubjectJudgeOptions>();
+            ids = $" scenario_id={options.ScenarioId} run_id={options.RunId}";
             var clock = host.Services.GetRequiredService<TimeProvider>();
             var store = host.Services.GetRequiredService<IVerifierArtifactStore>();
             TimeSpan lifetime = TimeSpan.FromSeconds(options.Limits.ProcessLifetimeSeconds);
@@ -92,7 +93,7 @@ internal static class ProducerSubjectJudgeHost
                 .WaitAsync(deadline.Token).ConfigureAwait(false);
             return 0;
         }
-        catch (Exception exception) { Report("producer_subject_judge_failed", exception); return FailureExitCode; }
+        catch (Exception exception) { Report("producer_subject_judge_failed", exception, ids); return FailureExitCode; }
         finally
         {
             host?.Dispose();
@@ -109,6 +110,6 @@ internal static class ProducerSubjectJudgeHost
 
     // Only this judge's own failure names are printed. A library's message can name a tenant or an account, and pod
     // logs are published (docs/adr/ADR-020.md).
-    private static void Report(string operation, Exception exception) => Console.Error.WriteLine(
-        exception.Message.StartsWith("producer_subject_judge_", StringComparison.Ordinal) ? exception.Message : operation + ":" + exception.GetType().Name);
+    private static void Report(string operation, Exception exception, string ids = "") => Console.Error.WriteLine(
+        exception.Message.StartsWith("producer_subject_judge_", StringComparison.Ordinal) ? exception.Message : operation + ":" + exception.GetType().Name + ids);
 }
