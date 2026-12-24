@@ -7,7 +7,7 @@ On an ARM Mac, `./scripts/mac-checks.sh` runs the repository's checks in a throw
 - An ARM Mac. An Intel Mac is refused.
 - `git`, `python3` and `docker` on `PATH`, and a running Docker server that reports `linux/arm64`.
 - A clone or worktree of this repository.
-- Network access. The first run downloads the pinned tools. Every run needs NuGet, the Terraform registry and GitHub for its modules, and the Kubernetes schema host, for the groups that use them.
+- Network access. The first run downloads the pinned tools. Every run needs NuGet, the Terraform registry, `releases.hashicorp.com` and GitHub for its providers and modules, and the Kubernetes schema host, for the groups that use them.
 
 The command checks the host and the first three before it builds, copies or starts anything.
 
