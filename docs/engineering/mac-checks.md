@@ -9,7 +9,7 @@ On an ARM Mac, `./scripts/mac-checks.sh` runs the repository's checks in a throw
 - A clone or worktree of this repository.
 - Network access for the first run: the pinned download hosts, NuGet, the Terraform registry and GitHub for its modules, and the Kubernetes schema host.
 
-The command checks the host and the first four before it builds, copies or starts anything.
+The command checks the host and the first three before it builds, copies or starts anything.
 
 ## Command
 
@@ -31,9 +31,9 @@ The command checks the host and the first four before it builds, copies or start
 | `chart` | `check-offline.sh` and `check-loadgen-host.sh` |
 | `terraform` | `fmt`, the test path check, and for each root `init`, `validate`, TFLint and `test` |
 
-Running all four groups took about 54 minutes in planning (estimate, 2026-12-23: a sum of runs that competed for the same 4 CPUs). Run the groups your change needs.
+Running all four groups took about 54 minutes in planning (estimate, 2026-12-23: a sum of runs that competed for the same 4 CPUs; [planning runs](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/0559c8a63275ece7316cc05ada7c11d38d30a969/items/1001/plan-mac-checks.md)). Run the groups your change needs.
 
-Exit status: 0 every selected check passed; 1 at least one check failed; 2 usage error, unsupported host or missing prerequisite; 3 the image build, the source copy or the container start failed.
+Exit status: 130 after an interrupt and 143 after termination. Otherwise: 0 every selected check passed; 1 at least one check failed; 2 usage error, unsupported host or missing prerequisite; 3 the image build, the source copy or the container start failed.
 
 A check also fails when it reports a skipped test. The command never retries a check.
 
@@ -63,17 +63,17 @@ Every run names these as not run:
 
 Groups that the options leave out are named too.
 
-The command does not run `.claude/hooks/tests/require-handoff.test.sh` or `.claude/hooks/tests/start-dockerd.test.sh`. Run them directly; both passed on macOS on 2026-12-23.
+The command does not run `.claude/hooks/tests/require-handoff.test.sh` or `.claude/hooks/tests/start-dockerd.test.sh`. Run them directly; both passed on macOS on 2026-12-23 ([planning runs](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/0559c8a63275ece7316cc05ada7c11d38d30a969/items/1001/plan-mac-checks.md)).
 
 ## Versions
 
-The image uses the tool versions of hosted CI, and every download is checked against a SHA-256 in `scripts/mac-checks.Dockerfile` or `infra/scripts/lifecycle/install-tools.sh`. Python is 3.12.3 and jq is 1.7.1, the versions the GitHub `ubuntu-24.04` runner listed for image 20261129.29.1. Hosted CI follows that image as it changes. Git is the one exception: the container has 2.43.0, from the pinned .NET SDK base image, while that runner listed 2.56.1.
+The image uses the tool versions of hosted CI, and every download is checked against a SHA-256 in `scripts/mac-checks.Dockerfile` or `infra/scripts/lifecycle/install-tools.sh`. Python is 3.12.3 and jq is 1.7.1. The [GitHub `ubuntu-24.04` runner readme](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md) for image 20261129.29.1 lists Python 3.12.3, jq 1.7 and Git 2.56.1. Hosted CI follows that image as it changes. Git is the one exception: the container has 2.43.0, from the pinned .NET SDK base image.
 
 The container is linux/arm64 and hosted CI is x86_64.
 
 ## Failures that come from the Mac
 
-- `scripts/tests/test_azure_cli_session.py` has cancellation tests that race. In planning on 2026-12-23, one such test failed in each of 2 full runs of `scripts/tests` beside three busy containers, a different test each time, and the file alone passed 7 of 7 runs. Machine load is the likely cause; that is an inference. Rerun the file alone: `./scripts/mac-checks.sh --python scripts/tests/test_azure_cli_session.py`.
+- `scripts/tests/test_azure_cli_session.py` has cancellation tests that race. In planning on 2026-12-23, one such test failed in each of 2 full runs of `scripts/tests` beside three busy containers, a different test each time, and the file alone passed 7 of 7 runs ([planning runs](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/blob/0559c8a63275ece7316cc05ada7c11d38d30a969/items/1001/plan-mac-checks.md)). Machine load is the likely cause; that is an inference. Rerun the file alone: `./scripts/mac-checks.sh --python scripts/tests/test_azure_cli_session.py`.
 - A check can reach its hosted time limit on a loaded Mac. It is then reported as that check's failure with exit status 124.
 
 ## Old images

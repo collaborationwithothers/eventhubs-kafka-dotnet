@@ -39,6 +39,8 @@ Every fallback is recorded in ADR-011's table with the reason.
 - The cluster and ephemeral layers read the persistent layer only through `terraform_remote_state` outputs or data sources, never by guessing names.
 - No `count` or `for_each` keyed on values unknown until apply.
 
+On macOS, `terraform validate` and `terraform test` stop with `does not match any of the checksums recorded in the dependency lock file`, because the lock files hold hashes for Linux only. Run `./scripts/mac-checks.sh --group terraform` instead ([Checks on a Mac](mac-checks.md)).
+
 ## Checks (CI, required)
 
 - `terraform fmt -check -recursive`
@@ -48,8 +50,6 @@ Every fallback is recorded in ADR-011's table with the reason.
 Cluster and ephemeral Azure-backed plans run only in the repository's protected scenario or smoke workflows immediately before apply, using environment-bound OIDC identity. Persistent plans and applies are run by Hari. Pull-request checks run offline and hold no Azure identity. This records [the adopted plan-location decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/109#issuecomment-6313658165).
 
 All three roots use Hari's existing external Entra-authenticated private backend. Each root has its own backend key; the cluster has no state migration from an active ephemeral environment under [ADR-020](../adr/ADR-020.md). This repository does not provision, import, modify or destroy that account or its networking. Backend permissions and connectivity are deployment prerequisites, not conclusions from mock tests. The external backend and shared tag map follow [Hari's decision on #112](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/112#issuecomment-6318488448); the unsupported provider field was checked against the [pinned AzureRM provider schema](https://github.com/hashicorp/terraform-provider-azurerm/blob/5782a75422c68a0d0804ac16d97dcaf3df5ee2fa/internal/provider/provider.go).
-
-On macOS, `terraform validate` and `terraform test` stop with `does not match any of the checksums recorded in the dependency lock file`, because the lock files hold hashes for Linux only. Run `./scripts/mac-checks.sh --group terraform` instead ([Checks on a Mac](mac-checks.md)).
 
 ## What reviewers should not flag
 
