@@ -9118,7 +9118,7 @@ class K03RuleTests(unittest.TestCase):
             with self.subTest(path=path):
                 pin = runtime.K03_SHARED_PINS[path]
                 self.assertTrue(runtime.k02_shared_pin(self.K03_HEAD, path, pin))
-                self.assertFalse(runtime.k02_shared_pin(self.K03_HEAD, path, '0' + pin[1:]))
+                self.assertFalse(runtime.k02_shared_pin(self.K03_HEAD, path, ('1' if pin[0] == '0' else '0') + pin[1:]))
                 if runtime.K03P_SHARED_PINS[path] != pin:
                     self.assertFalse(runtime.k02_shared_pin(runtime.K03P_S, path, pin))
 
@@ -9254,14 +9254,16 @@ class K03PRuleTests(unittest.TestCase):
         for earlier in (runtime.K02_S, runtime.K03_S):
             self.assertNotIn(earlier, runtime.pertest_measurement_commits(head))
 
-    def test_a_record_that_names_k03_s_is_not_admitted_at_a_k03p_head(self):
-        ledger = json.loads(self.QUALIFICATION.read_text())
-        binding = next(k for k, v in ledger['timing_inputs'].items() if v['source_commit'] == runtime.K03P_S)
-        ledger['timing_inputs'][binding]['source_commit'] = runtime.K03_S
-        ledger['timing_evidence'][self.SHARD]['source_commit'] = runtime.K03_S
-        result = self.check(ledger)
-        self.assertEqual('rejected', result['status'])
-        self.assertEqual(['missing_measurement'], sorted(result['reasons']))
+    def test_a_record_that_names_k02_s_or_k03_s_is_not_admitted_at_a_k03p_head(self):
+        for earlier in (runtime.K02_S, runtime.K03_S):
+            with self.subTest(earlier=earlier):
+                ledger = json.loads(self.QUALIFICATION.read_text())
+                binding = next(k for k, v in ledger['timing_inputs'].items() if v['source_commit'] == runtime.K03P_S)
+                ledger['timing_inputs'][binding]['source_commit'] = earlier
+                ledger['timing_evidence'][self.SHARD]['source_commit'] = earlier
+                result = self.check(ledger)
+                self.assertEqual('rejected', result['status'])
+                self.assertEqual(['missing_measurement'], sorted(result['reasons']))
 
     def test_the_job_names_are_78(self):
         self.assertEqual(78, len(runtime.workflow.SHARDS))
