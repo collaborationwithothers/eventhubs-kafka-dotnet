@@ -41,7 +41,7 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 |---|---|---|
 | `deleted-test-method` | A test is gone from its file, also when renamed or moved | existing rule |
 | `deleted-test-case` | A case attribute is gone, or an entry of a case source is removed or changed | existing rule, extended |
-| `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed | existing rule, extended |
+| `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed; or one of these loses the `await` directly before it | existing rule, extended |
 | `added-skip` | A file holds more skips than before, or a test or helper holds more skips than before in its attributes or body. One that is new had none before | existing rule, extended |
 | `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a conditional compiler directive (`#if`, `#elif`, `#else`, `#endif`) or an assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
 | `shadowed-assert` | A name hides the assertion library | existing rule |
@@ -57,6 +57,9 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 - A helper that returns nothing (`void`, `Task` or `ValueTask`) counts by the full text of the call, so `CheckTotal(5)` changed to `CheckTotal(4)` is a finding.
 - A helper that returns a value counts by the number of calls, so a changed argument passes.
 
+- A member is a checking helper when it holds an assertion, or when it calls another checking helper unqualified or on `this`, `base` or a type of the same project. A call on another object does not make its caller a helper: matched by name alone, ordinary calls such as `list.Add(x)` did, and in the load generator tests 232 names counted instead of 61.
+- A local function that holds an assertion is a checking helper for the calls inside the same member.
+- Once a name is a checking helper, a call of that name on any object counts.
 - The lookup is by name in the test's own project, at the merge base. Members with the same name count as one: if any of them holds an assertion, all calls of that name count, and if any of them returns nothing, the full text counts. The error is then on the side of asking Hari.
 
 ## Case sources
@@ -86,6 +89,15 @@ A new file is compared with an empty one. A new test passes, unless it brings a 
 - A changed expected value that is held outside the assertion's own text, such as `var expected = 5;` changed to `var expected = 4;`.
 - A skip in a form that the reused `count_skips` functions do not recognise.
 - A case source built from another member, when only that other member changes.
+- A helper that reaches an assertion only through a call on another object, such as `other.Verify()`.
+- A changed object that a helper is called on.
+- A helper with assertions that is passed by name, such as `ForEach(Check)`, when that use is removed.
+- A removed `await` that does not stand directly before the assertion or helper call, such as one on a stored task or on `Task.WhenAll(...)`.
+- A new member that hides an inherited checking helper or an inherited case source.
+- A class that inherits its tests and holds none of its own, when it is deleted or stops being found, and an outer class that loses `public` or gains `abstract` around a nested test class.
+- A removed row in the base class of a class that `ClassData` names.
+- A removed `SkipUnless` or `SkipWhen` that makes a conditional skip unconditional.
+- A new type or alias that hides an xunit attribute, such as `class FactAttribute`.
 - A changed `Trait("Tier", ...)`. It passes on purpose, because the required check runs every tier.
 - A change outside `tests/` that leaves tests out. A solution file is left to G4. `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
 - Tests outside `tests/`.

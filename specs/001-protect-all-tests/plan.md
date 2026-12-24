@@ -96,6 +96,7 @@ infra/scripts/phase/tests/test_workflow.py        the pinned hash of that workfl
 docs/agents/factory-merge-autonomy.md             G5 row, G5 in "Gate routing", what it does not catch
 docs/agents/factory-implementation.md             correct "only in tests/Parchwell.Verifier*/" (line 15)
 docs/engineering/dotnet-verification.md           describe the G5 step; docs-only runs also run it
+docs/engineering/dotnet.md                        point from the assertion rule to G5
 docs/engineering/startup-budgets.md               new byte budget, because factory-implementation.md is a startup read
 ```
 

@@ -108,3 +108,12 @@ Almost all other tasks edit the same two files, so they run in order.
 ## Implementation Strategy
 
 User Story 1 is the smallest useful version. All three stories ship in one pull request, because the gate blocks from its first day and must not hold up ordinary work.
+
+## Phase 7: Convergence
+
+- [ ] T033 In `scripts/check-tests.py`, report `shadowed-assert` when a pull request adds a member or local variable named `Assert`, such as `private static Fake Assert => new();`, and add tests for it to `scripts/tests/test_check_tests.py`; or add this gap to both "Not caught" lists, per contracts/check-tests.md "Codes" `shadowed-assert` and FR-011 (partial)
+- [ ] T034 Make the definition of a checking helper agree between `names_a_helper` in `scripts/check-tests.py`, which does not follow a call on another object such as `checker.Verify(v)`, and data-model.md "Checking helper", which counts any member that calls another checking helper; if the narrower rule stays, take the document amendment to Hari, per FR-002 and T013 (contradicts)
+- [ ] T035 Make the two "Not caught" lists agree: `docs/agents/factory-merge-autonomy.md` "What G5 does not catch" names six limits that contracts/check-tests.md "Not caught" does not (some removed `await`s, a helper passed by name, a changed object that a helper is called on, a helper reached through another object, a new member that hides an inherited case source, and a class that only inherits its tests), per FR-002 and FR-011 (contradicts)
+- [ ] T036 In `scripts/check-tests.py`, let a new Python test class with a docstring or a class attribute pass when it is added to an existing test file, and add tests for both to `scripts/tests/test_check_tests.py`, per US2/AC1 and SC-002 (partial)
+- [ ] T037 In `scripts/check-tests.py`, let an added `global using` that does not hide the assertion library pass, such as `global using System.Text;`, with a test in `scripts/tests/test_check_tests.py`; or state in the gate's rules that every added `global using` goes to Hari, per FR-003 and US2/AC1 (contradicts)
+- [ ] T038 Justify or remove the lost-`await` rule in `checks` of `scripts/check-tests.py`, which no design document asks for and which also reports `await CheckAsync();` rewritten as `await Task.WhenAll(CheckAsync());`; if it stays, name it in the G5 row and among the harmless edits that go to Hari in `docs/agents/factory-merge-autonomy.md`, per FR-003 and FR-011 (unrequested)
