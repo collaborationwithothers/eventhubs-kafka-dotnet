@@ -10,6 +10,12 @@
 
 Today a gate stops a pull request that weakens a test of the verifier, the component that judges results. A pull request that weakens any other test is not stopped by it, and agents can merge such a pull request without Hari. This feature gives every test project under `tests/` that protection.
 
+## Clarifications
+
+### Session 2026-12-24
+
+- Q: How should the new gate treat a change to an existing Terraform test file? -> A: Any change or deletion goes to Hari; adding a new file passes.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A weakened test outside the verifier reaches Hari (Priority: P1)
@@ -62,6 +68,7 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - A test is renamed or moved to another file or another test project. It counts as deleted from its old place, as it does for verifier tests today.
 - A whole test project is added. Its tests are protected from the first merge after it arrives, with no change to the gate.
 - A whole test project is removed. Every test in it counts as deleted.
+- A new check is added to an existing Terraform test file. It goes to Hari, because the gate does not look inside these files.
 - A test file cannot be read as source code. The gate does not pass.
 - The gate cannot reach a result. It does not pass.
 - The program's output format changes on purpose, so its saved copy in the shared test data must change too. The gate cannot tell a good new copy from a bad one, so the change goes to Hari.
@@ -83,6 +90,7 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - **FR-009**: The protection outside the verifier MUST be a separate gate with its own name and its own result, so that it can be judged and changed without changing the verifier gate's rules. One approval by Hari of the pull request's current version MUST clear both gates.
 - **FR-010**: A pull request MUST NOT be able to change the gate that judges it without Hari's approval.
 - **FR-011**: The rules that describe the gate MUST state its new coverage and what it still does not catch.
+- **FR-012**: A pull request that changes or deletes an existing Terraform test file under `tests/terraform/` MUST go to Hari, whatever the change is. Adding a new file there MUST pass.
 
 ## Success Criteria *(mandatory)*
 
