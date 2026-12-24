@@ -27,6 +27,7 @@ What G5 does not catch. G5 guards paths that no class below holds, so no admissi
 - A test that keeps its assertions but no longer reaches them, or whose setup no longer exercises anything real.
 - A changed argument to a helper that returns a value, even when that argument is the expected value.
 - A removed call to a checking helper that lives in another folder under `tests/`.
+- A removed `await` that does not stand directly before the assertion or helper call, such as one on a stored task or on `Task.WhenAll(...)`.
 - A helper with assertions that is passed by name, such as `ForEach(Check)`, when that use is removed.
 - A changed object that a helper is called on.
 - A helper that reaches an assertion only through a call on another object, such as `other.Verify()`: it is not recognised as a checking helper, so a removed call to it passes. Calls that are unqualified, or on `this`, `base` or a type of the same test project, are followed.
