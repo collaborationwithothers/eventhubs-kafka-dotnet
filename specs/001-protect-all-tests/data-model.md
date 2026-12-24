@@ -4,8 +4,8 @@ The gate stores nothing. These are the things it works with in one run.
 
 | Entity | Fields | Rules |
 |---|---|---|
-| Changed file | path, state at the merge base, state at the head | Belongs to exactly one path class below |
-| Path class | verifier, shared data, Terraform test, test project | Decides which rules apply |
+| Changed file | path, state at the merge base, state at the head | `Changed file.path` belongs to exactly one path class below |
+| Path class | kind: verifier, shared data, Terraform test, test project or loose file | Decides which rules apply |
 | Test member | file, type path, name, modifiers, assertions, case attributes, is a test | Compared by file and full name, so a move or rename counts as deleted |
 | Checking helper | name, returns a value or not | A non-test member of the same test project that holds an assertion or calls another checking helper, at the merge base |
 | Case source | member name, entries | A member that a `MemberData` attribute names, or a class that `ClassData` names |
@@ -21,4 +21,4 @@ The gate stores nothing. These are the things it works with in one run.
 | Test project | every other folder under `tests/` | by file kind | by file kind |
 | Loose file | a file directly in `tests/` | `unchecked-file` | `unchecked-file` |
 
-File kinds in a test project: `.cs` and `.py` get the test rules; `*.csproj` and `packages.lock.json` are ignored because G4 judges them; any other kind is `unchecked-file`.
+File kinds in a test project: `.cs` and `.py` get the test rules; `*.csproj` and `packages.lock.json` are ignored because G4 judges them (`scripts/build-file-gate.py` rejects every line that is not an allowlisted reference, and `test_T5_removed_compile_item_is_rejected` shows it for a compile item); any other kind is `unchecked-file`.

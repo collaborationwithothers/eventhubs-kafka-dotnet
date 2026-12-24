@@ -4,7 +4,7 @@
 
 **Prerequisites**: plan.md and spec.md (approved), research.md, data-model.md, contracts/check-tests.md, quickstart.md
 
-**Tests**: Included. The spec's success criteria ask for one example of each kind of weakening. In each story, write its tests first and see them fail.
+**Tests**: Included. The spec's success criteria ask for one example of each kind of weakening. For each new rule, write its test first and see it fail. Tests of what must pass (T021) can pass at once.
 
 **Organization**: Tasks are grouped by user story. The change is built on its own branch and merged as one pull request.
 
@@ -18,7 +18,7 @@
 ## Phase 2: Foundational (blocks all user stories)
 
 - [ ] T003 Create `scripts/check-tests.py` with the arguments, exit statuses and `RULE_POINTERS` of contracts/check-tests.md. Load `scripts/check-verifier-tests.py` from the script's own resolved folder and use its git access. Do not edit that file
-- [ ] T004 Implement the path classes of data-model.md "Path classes" in `scripts/check-tests.py`, deciding by path only, so that a new folder under `tests/` is a test project with no list to update
+- [ ] T004 Implement the path classes of data-model.md "Path classes" in `scripts/check-tests.py`, citing `Changed file.path` and `Path class.kind` as defined there, and deciding by path only, so that a new folder under `tests/` is a test project with no list to update
 - [ ] T005 Create `scripts/tests/test_check_tests.py` with a helper that builds a temporary git repository holding a base and a head commit. The tests must run on Linux and macOS
 
 **Checkpoint**: the script runs on two commits and reports `check-tests: 0 findings` for an unchanged tree
@@ -33,10 +33,10 @@
 
 ### Tests for User Story 1
 
-- [ ] T006 [US1] In `scripts/tests/test_check_tests.py`, add one test for each reused code of contracts/check-tests.md "Codes" in a C# file, one each for a deleted test, a removed assertion and an added skip in a Python file, and SC-001's examples in each of the five existing test projects
+- [ ] T006 [US1] In `scripts/tests/test_check_tests.py`, add one test for each reused code of contracts/check-tests.md "Codes" in a C# file, one each for a deleted test, a removed assertion, a changed assertion, an added skip and a test that is no longer found in a Python file, and SC-001's examples in each of the five existing test projects
 - [ ] T007 [US1] In `scripts/tests/test_check_tests.py`, add tests for checking helpers: a removed call, a changed argument to a helper that returns nothing, a changed argument to a helper that returns a value (passes), and a helper that reaches an assertion only through another helper
 - [ ] T008 [US1] In `scripts/tests/test_check_tests.py`, add tests for case sources: a removed entry, a changed entry, an added entry (passes), a changed member without a collection initialiser, and a changed `ClassData` class
-- [ ] T009 [US1] In `scripts/tests/test_check_tests.py`, add tests for a test method that gains `abstract` or loses `public`
+- [ ] T009 [US1] In `scripts/tests/test_check_tests.py`, add tests for a test method, and for a test class, that gains `abstract` or loses `public`
 - [ ] T010 [US1] In `scripts/tests/test_check_tests.py`, add tests for shared data and Terraform tests (changed, deleted, and added, which passes), for a loose file, and for an unknown kind of file added, changed and deleted
 - [ ] T011 [US1] In `scripts/tests/test_check_tests.py`, add tests for the edge cases of spec.md: a renamed test, a moved test, a new test project whose tests are protected by the next change, a removed test project, an unreadable test file, and a commit that does not resolve (exit status 2)
 
@@ -48,7 +48,7 @@
 - [ ] T015 [US1] In `scripts/check-tests.py`, report `changed-test-discovery` when an existing test method gains `abstract` or loses `public`
 - [ ] T016 [US1] In `scripts/check-tests.py`, report `changed-test-data`, `changed-terraform-test` and `unchecked-file` by path class and file kind
 - [ ] T017 [US1] Add `G5` to the gate list, usage text and messages of `scripts/gate-route.py`, and change nothing else there
-- [ ] T018 [US1] Update `scripts/tests/test_gate_route.py`: `G5` in the literal messages, the script and code lists, `GATE_TEST_FILES` and `REQUIRED_GATES`; a mutant without the G5 step; and one test that a failing G5 passes only with Hari's approval of the head commit
+- [ ] T018 [US1] Update `scripts/tests/test_gate_route.py`: `G5` in the literal messages, the script and code lists, `GATE_TEST_FILES` and `REQUIRED_GATES`; a mutant without the G5 step; a test that a failing G5 passes only with Hari's approval of the head commit; a test that one such approval clears G2 and G5 together; and a test that an approval of an older commit clears neither. Write these tests before T017
 - [ ] T019 [US1] In `.github/workflows/dotnet-verification.yml`, add the G5 gate step directly after "Check verifier tests against main" and the step that runs `scripts/tests/test_check_tests.py` directly after "Test the verifier test gate". Change no trigger
 - [ ] T020 [US1] Update the pinned hash of that workflow in `infra/scripts/phase/tests/test_workflow.py`
 
@@ -62,7 +62,7 @@
 
 **Independent Test**: A commit that only adds tests gives 0 findings.
 
-- [ ] T021 [US2] In `scripts/tests/test_check_tests.py`, add tests that pass: a new test in an existing file, a new test file, a new test project, a change outside `tests/`, a changed verifier test, a changed project file, a renamed variable that no assertion uses, a changed setup value, and a changed helper that keeps its assertions
+- [ ] T021 [US2] In `scripts/tests/test_check_tests.py`, add tests that pass: a new test in an existing file of each of the five test projects, a new test file, a new test project, a change outside `tests/`, a changed verifier test, a changed project file, a renamed variable that no assertion uses, a changed setup value, and a changed helper that keeps its assertions
 - [ ] T022 [US2] In `scripts/tests/test_check_tests.py`, add a test that a renamed variable used in an assertion is a finding, which is the exception Hari approved with the plan
 - [ ] T023 [US2] Correct `scripts/check-tests.py` where a test of T021 fails
 
@@ -85,15 +85,16 @@
 - [ ] T027 [P] In `docs/agents/factory-implementation.md` line 15, correct the statement that only `tests/Parchwell.Verifier*/` is protected
 - [ ] T028 [P] In `docs/engineering/dotnet-verification.md`, describe the G5 step, also for docs-only runs
 - [ ] T029 Update the byte budgets in `docs/engineering/startup-budgets.md` for the changed startup read, and run `python3 -I scripts/startup-bytes.py check --rev HEAD`
-- [ ] T030 Run every step of quickstart.md, including the unedited verifier gate (FR-008, SC-003), and record the results
-- [ ] T031 Run the replay of quickstart.md step 5 with the finished gate, record its run time, and put the counts and the command in the pull request (SC-004)
+- [ ] T030 Run every step of quickstart.md, including the unedited verifier gate (FR-008, SC-003), and record the results. Read the `main-protection` ruleset and record that it covers every file that decides the gate's result (FR-010)
+- [ ] T031 Run the replay of quickstart.md step 5 with the finished gate, record its run time, over the 30 days before the pull request, and put the counts and the command in the pull request (SC-004)
+- [ ] T032 Open the pull request with the cold review and the Codex review done, and hand it to Hari to merge
 
 ---
 
 ## Dependencies & Execution Order
 
 - T001 and T002 come first. T003 to T005 block every story.
-- User Story 1: T006 to T011 before T012 to T016. T017 before T018 and T019. T019 before T020.
+- User Story 1: T006 to T011 before T012 to T016. The tests of T018 before T017, and T017 before T019. T019 before T020.
 - User Story 2 and User Story 3 need T012 to T016.
 - T026 to T028 can run at the same time. T029 needs T027. T031 needs all of the gate's code.
 

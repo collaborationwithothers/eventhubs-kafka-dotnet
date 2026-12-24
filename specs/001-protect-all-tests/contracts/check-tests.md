@@ -33,7 +33,7 @@ check-tests: <n> findings
 | `deleted-test-case` | A case attribute is gone, or an entry of a case source is removed or changed | existing rule, extended |
 | `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed | existing rule, extended |
 | `added-skip` | A file holds more skips than before | existing rule |
-| `changed-test-discovery` | A test class header changes, a compiler directive or assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
+| `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a compiler directive or assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
 | `shadowed-assert` | A name hides the assertion library | existing rule |
 | `changed-test-data` | An existing shared data file is changed or deleted | new |
 | `changed-terraform-test` | An existing Terraform test file is changed or deleted | new |
@@ -56,6 +56,8 @@ check-tests: <n> findings
 ## Not caught
 
 - A test that keeps its assertions but no longer reaches them, or whose setup no longer exercises anything real.
-- A changed argument to a helper that returns a value.
+- A changed argument to a helper that returns a value, even when that argument is the expected value.
+- A removed call to a checking helper that lives in another folder under `tests/`. On 2026-12-24 no test project references another one, and the one shared C# file holds no assertion.
+- In Python: a changed list of cases, and a removed call to a checking helper. No Python test exists in these projects on 2026-12-24.
 - A weaker check inside production code that a test calls.
 - Tests outside `tests/`.

@@ -26,7 +26,7 @@ Read on 2026-12-24 at `origin/main` `f109fa5d`. The counts come from a throwaway
 
 - **Decision**: `Assert.Equal(2, total)` changed to `Assert.Equal(2, sum)` is reported as a changed assertion.
 - **Rationale**: From the text alone the gate cannot tell a renamed variable from a swapped one. Swapping what is checked is a real weakening.
-- **Effect**: This narrows FR-003's example. A renamed variable passes only when no assertion uses it. Hari has to accept this with the plan.
+- **Effect**: A renamed variable passes only when no assertion uses it. Hari accepted this with the plan (issue 841, comment 8046667176), and FR-003 now says so.
 
 ## 5. Files that are not test code
 

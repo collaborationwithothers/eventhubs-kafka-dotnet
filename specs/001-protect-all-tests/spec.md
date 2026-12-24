@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-24
 
-**Status**: Ready for Hari's approval
+**Status**: Approved at `ab03f8c189b4d9ab6815ee46467cfa0e93be2f6e`; amended after Spec Kit's analyze step, and the amendment waits for Hari's approval
 
 **Input**: Issue 841, "Proposal: extend the test-weakening gate beyond verifier tests to all of tests/"
 
@@ -29,8 +29,8 @@ An agent changes the load generator and, in the same pull request, removes an as
 
 **Acceptance Scenarios**:
 
-1. **Given** a test in any test project under `tests/` outside the verifier, **When** a pull request deletes the test or one of its cases, **Then** the pull request cannot merge without Hari's approval of its current version.
-2. **Given** a test with an assertion, **When** a pull request removes or loosens the assertion, **Then** the pull request cannot merge without Hari's approval of its current version.
+1. **Given** a test in any test project under `tests/` outside the verifier, **When** a pull request deletes the test, or deletes or changes one of its cases, **Then** the pull request cannot merge without Hari's approval of its current version.
+2. **Given** a test with an assertion, **When** a pull request removes or changes the assertion, **Then** the pull request cannot merge without Hari's approval of its current version.
 3. **Given** a test that runs, **When** a pull request makes it skip or stops it being found, **Then** the pull request cannot merge without Hari's approval of its current version.
 4. **Given** a saved file that a test compares against, **When** a pull request changes or deletes that file, or an existing Terraform test file, **Then** the pull request cannot merge without Hari's approval of its current version.
 5. **Given** Hari approved a version with a weakened test, **When** a new version is pushed, **Then** the earlier approval no longer counts.
@@ -81,8 +81,8 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 ### Functional Requirements
 
 - **FR-001**: The new gate MUST cover every test project under `tests/` outside the verifier, including one added later, without a list that someone has to update. The verifier gate keeps covering the verifier tests.
-- **FR-002**: In these test projects the gate MUST detect a deleted test, a deleted test case, a removed or loosened assertion, an added skip, and a change that stops a test from being found.
-- **FR-003**: Outside the verifier, only clear weakening MUST go to Hari: a deleted test or test case, a removed or changed assertion, an added skip, or a change that stops a test from being found. Any other edit to an existing test MUST pass, such as a renamed variable or a changed setup value.
+- **FR-002**: In these test projects the gate MUST detect each kind of clear weakening: a deleted test, a deleted or changed test case, a removed or changed assertion, an added skip, and a change that stops a test from being found. A call to a helper that holds assertions counts as an assertion. The gate cannot tell a tightened assertion or a better test case from a loosened one, so each change to one counts.
+- **FR-003**: Outside the verifier, only the clear weakening of FR-002 MUST go to Hari. Any other edit to an existing test MUST pass, such as a changed setup value or a renamed variable that no assertion uses.
 - **FR-004**: A pull request that changes or deletes an existing file in the shared test data folders, `tests/fixtures/` and `tests/verification-fixtures/`, MUST go to Hari. Adding a new file there MUST pass.
 - **FR-005**: A pull request with a finding MUST NOT merge unless Hari has approved its current version. A later push cancels that approval.
 - **FR-006**: The gate MUST NOT pass when it cannot read a test file or cannot reach a result.
@@ -110,5 +110,5 @@ An agent whose pull request is stopped sees which test was weakened, in which fi
 - Tests outside `tests/`, such as those beside the repository's scripts, infrastructure and charts, are out of scope, because issue 841 covers `tests/` only.
 - The Python tests that issue 841 mentions under `tests/` all belong to the verifier today and are already covered. A Python test added later in another test project is covered by FR-001.
 - Hari's approval works the same way as for the existing gates.
-- A kind of file that the gate has no rule for, inside a test project outside the verifier, goes to Hari when it is added, changed or deleted. Files that another gate already judges, such as project files, are left to that gate.
+- A kind of file that the gate has no rule for, inside a test project outside the verifier, goes to Hari when it is added, changed or deleted. So does a file placed directly in `tests/`, outside every folder. Files that another gate already judges, such as project files, are left to that gate.
 - Letting agents merge more kinds of change is out of scope.

@@ -1,6 +1,6 @@
 # Implementation Plan: Protect all tests from weakening
 
-**Branch**: `claude/841-spec-kit-trial` (trial files only); the change itself is built on its own branch | **Date**: 2026-12-24 | **Spec**: [spec.md](./spec.md), approved at `ab03f8c189b4d9ab6815ee46467cfa0e93be2f6e`
+**Branch**: `claude/841-spec-kit-trial` (trial files only); the change itself is built on its own branch | **Date**: 2026-12-24 | **Spec**: [spec.md](./spec.md), approved at `ab03f8c189b4d9ab6815ee46467cfa0e93be2f6e` and amended since; this plan was approved at `b68652dfa893fe1ac733fd954d66acce0fd4a7d5`
 
 ## Summary
 
@@ -32,7 +32,7 @@ A new gate, G5, stops a pull request that clearly weakens a test outside the ver
 |---|---|
 | I. Safety First | Pass. No Azure access. No trigger changes: one gate step and one test step are added to an existing workflow, which only Hari merges |
 | II. Verdict Integrity | Pass. No `results/` or `expected.yaml` file is touched |
-| III. Tests Are Not Weakened | Pass, with one point to review. Two existing tests hold literal copies that must change: the list of gate names in `scripts/tests/test_gate_route.py` and the workflow hash in `infra/scripts/phase/tests/test_workflow.py`. Both are updated to the new value. No assertion is removed |
+| III. Tests Are Not Weakened | Pass, with one point to review. Two existing tests hold literal copies that must change: the gate lists, literal messages and rule pointers in `scripts/tests/test_gate_route.py` and the workflow hash in `infra/scripts/phase/tests/test_workflow.py`. Both are updated to the new value. No assertion is removed |
 | IV. Gates Judge Independently | Pass. The gate, its tests and its wiring are on paths that only Hari merges. An error fails the gate. A test shows each rejection |
 | V. Verified Claims Only | Pass. Prototype counts are labelled. SC-004 is measured with the finished gate |
 
@@ -56,7 +56,7 @@ Checked again after the design: no change.
 | FR-006 | `unparsable-file`, `unsupported-entry`, exit status 2 |
 | FR-007 | Output contract |
 | FR-008 | `check-verifier-tests.py` and its tests stay unedited |
-| FR-010 | All changed files are on Hari-only paths |
+| FR-010 | The gate, its router, its tests, its workflow and its rules are under `/scripts/`, `/.github/` and `/docs/`. The `main-protection` ruleset requires Hari's review there (patterns `/scripts/`, `/.*/` and `/docs/`, read on 2026-12-24). The hash in `infra/scripts/phase/tests/test_workflow.py` is outside those paths, but it does not decide the gate's result |
 | FR-011 | Gate row, "Not caught" list and corrected statements in the documents below |
 | FR-013 | The step is in the required check from the first merge |
 | SC-001, SC-002, SC-005 | One test per code and path class, and one that only adds tests, in `test_check_tests.py` |
@@ -65,7 +65,7 @@ Checked again after the design: no change.
 
 ## Points for Hari
 
-1. **A renamed variable inside an assertion goes to Hari.** This narrows the example in FR-003 ([research 4](./research.md)).
+1. **A renamed variable inside an assertion goes to Hari.** Accepted on 2026-12-24 ([research 4](./research.md)).
 2. **An assertion that is changed for a good reason also goes to Hari**, such as a new expected value after an intended change.
 3. **A shared reader.** A later mistake in `check-verifier-tests.py` can affect both gates. Each gate's own tests run in the required check.
 
