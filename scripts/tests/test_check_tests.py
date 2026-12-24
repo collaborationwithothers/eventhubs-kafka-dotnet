@@ -3,6 +3,7 @@
 Every test commits a base and a head into its own repository and runs the gate on
 that pair. The repository helpers need only git, so the file runs on Linux and macOS.
 """
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -628,6 +629,104 @@ class EdgeCaseTests(GateCase):
         self.repo.git("rm", "-rq", "--cached", ".")
         orphan = self.repo.commit({"other.txt": "x\n"})
         self.expect_error(self.run_gate("--base", self.base, "--head", orphan), "git-failed")
+
+
+class OrdinaryWorkTests(GateCase):
+    """Work that weakens nothing passes (SC-002)."""
+
+    def test_added_assertion_and_case(self):
+        self.expect(self.p("Assert.Equal(2, total);", "Assert.Equal(2, total);\n        Assert.True(total > 0);"))
+        self.expect(self.p("    [InlineData(2)]\n", "    [InlineData(2)]\n    [InlineData(3)]\n"))
+
+    def test_new_test_in_each_project(self):
+        paths = ["tests/%s/Each/EachTests.cs" % project for project in PROJECTS]
+        base = self.commit_base({path: P_BASE for path in paths}, parent=self.base)
+        later = "    [Fact]\n    public void Later()\n    {\n        Assert.True(true);\n    }\n\n    [Theory]"
+        for path in paths:
+            with self.subTest(path=path):
+                self.expect({path: sub(P_BASE, "    [Theory]", later)}, base=base)
+
+    def test_new_files_and_project(self):
+        for path in ("tests/Parchwell.Kafka.Tests/NewTests.cs", "tests/Parchwell.New.Tests/NewTests.cs",
+                     "tests/Parchwell.Kafka.Tests/NewSources.cs"):
+            with self.subTest(path=path):
+                self.expect({path: S_BASE})
+
+    def test_new_python_tests(self):
+        added = ('import unittest\nfrom unittest import mock\n\nCASES = (1,)\n\n\n'
+                 '@mock.patch("os.sep", "/")\nclass NewTests(unittest.TestCase):\n    @mock.patch("os.sep", "/")\n'
+                 '    def test_new(self, sep):\n        self.assertEqual("/", sep)\n\n\n'
+                 'if __name__ == "__main__":\n    unittest.main()\n')
+        self.expect({"tests/Parchwell.Kafka.Tests/tools/test_new.py": added})
+        self.expect({PY: sub(PY_BASE, "    def test_cases", '    @unittest.mock.patch("os.sep", "/")\n'
+                             "    def test_new(self, sep):\n        self.assertTrue(sep)\n\n    def test_cases")})
+
+    def test_change_outside_tests_and_in_the_verifier(self):
+        self.expect({"src/Program.cs": "class Program { }\n"})
+        self.expect({VERIFIER: sub(P_BASE, ADDS, "")})
+        self.expect({VERIFIER: None})
+
+    def test_changed_project_file(self):
+        self.expect({PROJECT_FILE: "<Project><ItemGroup /></Project>\n"})
+        self.expect({"tests/Parchwell.Kafka.Tests/packages.lock.json": "{}\n"})
+
+    def test_edits_that_keep_the_checks(self):
+        unused = sub(P_BASE, "Assert.True(value > 0);", "var unused = 1;\n        Assert.True(value > 0);")
+        base = self.commit_base({P: unused}, parent=self.base)
+        cases = (
+            ("renamed variable", "var unused = 1;", "var other = 1;"),
+            ("setup value", "var total = 1 + 1;", "var total = 2 + 0;"),
+            ("pragma", "public class SampleTests", "#pragma warning disable\npublic class SampleTests"),
+            ("changed helper", "var unused = 1;", "var unused = 2;"),
+        )
+        for label, old, new in cases:
+            with self.subTest(label):
+                self.expect({P: sub(unused, old, new)}, base=base)
+        self.expect(self.h("return key;", "return key + 1;"))
+
+    def test_changed_tier_trait(self):
+        traited = sub(P_BASE, "[Fact]", '[Fact]\n    [Trait("Tier", "Fast")]')
+        base = self.commit_base({P: traited}, parent=self.base)
+        self.expect({P: sub(traited, '"Fast"', '"Slow"')}, base=base)
+
+    def test_renamed_variable_in_an_assertion_is_a_finding(self):
+        """The exception Hari approved with the plan: from the text, a rename looks like a swap."""
+        head = sub(sub(P_BASE, "var total", "var sum"), "Equal(2, total)", "Equal(2, sum)")
+        self.expect({P: head}, ("removed-assertion", P, ADDS_KEY))
+
+
+class OutputTests(GateCase):
+    def test_whole_output_for_two_weakened_tests(self):
+        head = sub(sub(P_BASE, "Assert.Equal(2, total);", "_ = total;"), "    [InlineData(2)]\n", "")
+        done = self.run_gate("--base", self.base, "--head", self.repo.commit({P: head}, parent=self.base))
+        rule = 'docs/agents/factory-merge-autonomy.md "Merge autonomy" G5'
+        self.assertEqual(done.stdout.splitlines(), [
+            "check-tests: deleted-test-case: %s: SampleTests.Positive" % P,
+            "check-tests: removed-assertion: %s: SampleTests.Adds" % P,
+            "check-tests: rule deleted-test-case: %s" % rule,
+            "check-tests: fix deleted-test-case: restore the removed InlineData, MemberData or ClassData case",
+            "check-tests: rule removed-assertion: %s" % rule,
+            "check-tests: fix removed-assertion: restore the removed or loosened assertion",
+            "check-tests: 2 findings",
+        ])
+        self.assertEqual((done.returncode, done.stderr), (1, ""))
+
+    def test_every_code_has_a_rule_and_a_fix(self):
+        spec = importlib.util.spec_from_file_location("check_tests", GATE)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        codes = ("deleted-test-method", "deleted-test-case", "removed-assertion", "added-skip",
+                 "changed-test-discovery", "shadowed-assert", "changed-test-data", "changed-terraform-test",
+                 "unchecked-file", "unparsable-file", "unsupported-entry", "usage", "missing-base", "git-failed")
+        self.assertEqual(sorted(module.RULE_POINTERS), sorted(codes))
+        for code in codes:
+            with self.subTest(code=code):
+                lines = module.pointer_lines([code])
+                self.assertEqual(len(lines), 2)
+                self.assertTrue(lines[0].endswith('"Merge autonomy" G5'), lines[0])
+                self.assertGreater(len(lines[1]), len("check-tests: fix %s: " % code))
+                self.assertNotIn("Verifier", lines[1])
+                self.assertNotIn("check-verifier-tests", lines[1])
 
 
 if __name__ == "__main__":
