@@ -225,7 +225,7 @@ def main():
             assert rendered.returncode == 0, (index, rendered.stderr)
             verify(rendered.stdout, values)
             output = directory / f'{index}.rendered.yaml'; output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
         negatives = []
         for values in positive_cases():

@@ -185,7 +185,7 @@ def main():
             verify(rendered.stdout, values)
             output = directory / f'{index}.rendered.yaml'
             output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
         bad_cases = negatives()
         assert len(bad_cases) == 8
@@ -207,7 +207,7 @@ def main():
             verify_judge(rendered.stdout, values)
             output = directory / f'judge-{index}.rendered.yaml'
             output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
         judge_bad = judge_negatives()
         assert len(judge_bad) == 5

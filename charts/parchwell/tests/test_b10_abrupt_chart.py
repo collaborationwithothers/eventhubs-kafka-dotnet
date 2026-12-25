@@ -251,7 +251,7 @@ def verify_scientific(directory):
         assert container['args'] == ['--b10-abrupt-parent' if suffix == 'restart' else '--b10-abrupt-successor']
         assert job['spec']['activeDeadlineSeconds'] == 1140
         assert any(volume['name'] == 'b10-abrupt-binding' for volume in job['spec']['template']['spec']['volumes'])
-        proc = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0',
+        proc = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh',
                     str(directory / ('science-' + str(index) + '.rendered.yaml'))])
         assert proc.returncode == 0, proc.stdout + proc.stderr
     reader = verify_reader_case()
@@ -298,12 +298,12 @@ def main():
             assert implicit == render(legacy, directory, 'legacy-false-' + mode)
         for case_name, values in zip(('first', 'successor'), diagnostic_cases(), strict=True):
             verify(render(values, directory, case_name), values)
-            proc = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0',
+            proc = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh',
                         str(directory / (case_name + '.rendered.yaml'))])
             assert proc.returncode == 0, proc.stdout + proc.stderr
         reader = verify_reader_case()
         verify_reader(render(reader, directory, 'reader'), reader)
-        proc = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0',
+        proc = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh',
                     str(directory / 'reader.rendered.yaml')])
         assert proc.returncode == 0, proc.stdout + proc.stderr
         reader_negatives = list(invalid_reader_cases())

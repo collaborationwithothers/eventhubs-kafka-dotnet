@@ -177,7 +177,7 @@ rendered=$(mktemp -d)
 trap 'rm -rf "$rendered"' EXIT
 render() {
   python3 "$script_directory/command.py" 120 --stdout-file "$rendered/chart.yaml" --max-bytes 4194304 -- helm template "$@"
-  run kubeconform -strict -summary -kubernetes-version 1.35.0 "$rendered/chart.yaml"
+  run bash "$script_directory/kubeconform.sh" "$rendered/chart.yaml"
   if [ "$2" = charts/smoke ]; then
     "$python" - "$rendered/chart.yaml" <<'PYSMOKE'
 from pathlib import Path
