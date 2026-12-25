@@ -14,6 +14,10 @@ The contract is the plan for issue 736, revision r4, sections 5.4 to 5.7. docs/o
 K03-producer is different (plan k03-producer-run 3E). Each configuration runs repeat 1 through the scenario's run module
 (k03_producer_run.py) and then the phase judge; repeats 2 to 5 are recorded as not attempted. Its subject Job holds two containers,
 a NetworkPolicy pauses the broker, and the producer of phase C1 is killed by a scripted signal.
+
+K04 is different again (plan k04-dns-smoke 3B.7). It has no scenario run yet, so its one configuration runs the DNS smoke's `run`,
+`collect` and `cleanup` (k04_dns_smoke.py). The members run the real worker and librdkafka against the local broker, so their pauses,
+idle closes, reconnects and connection rows are real. The `kube-system` commands are emulated, and every DNS query line is synthetic.
 """
 import importlib.util
 import json
@@ -33,7 +37,19 @@ from pathlib import Path
 
 import yaml
 
-SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer")
+SUPPORTED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04")
+DNS_SCENARIO = "K04"
+# The synthetic namespace of write_inputs, and the two hosts the emulated CoreDNS log names.
+NAMESPACE_NAME = "rehearsal"
+EVENTHUBS_HOST = f"{NAMESPACE_NAME}.servicebus.windows.net"
+BLOB_HOST = f"{NAMESPACE_NAME}.blob.core.windows.net"
+# The emulated CoreDNS log opens as the plan sets it: two other lines may come before the version line CoreDNS prints once it has started.
+COREDNS_LOG_HEAD = ("maxprocs: Leaving GOMAXPROCS=2: CPU quota undefined\n"
+                    "[WARNING] No files matching import glob pattern: custom/*.server\n"
+                    "CoreDNS-1.12.1\n")
+COREDNS_POD = {"metadata": {"name": "coredns-rehearsal", "uid": "coredns-rehearsal-uid"},
+               "spec": {"containers": [{"name": "coredns", "image": "rehearsal.invalid/coredns:v1.12.1"}]}}
+MEMBER_QUERY_LINES = 10
 PRODUCER_SCENARIO = "K03-producer"
 PRODUCER_TOPIC = "k03-producer"
 PRODUCER_MEMORY_STAT = "anon 0\nfile 0\n"
@@ -134,6 +150,7 @@ class HostProcess:
         self.deadline = deadline
         self.grace = grace  # the rendered Job's terminationGracePeriodSeconds, or None when the Job renders none
         self.deleted_at = None  # set by the pod delete form
+        self.ip = None  # the synthetic pod address, for K04 only
         self.grace_timer = None
         self.watch = None  # the emulated watch of this pod, when the repeat started one
         self.on_finish = None  # called once, inside finish(), when the end time is set: the emulated watch records the end there
@@ -202,6 +219,67 @@ class EmulatedLogStream:
             self.path.write_bytes(self.host.stdout.read_bytes() + self.host.stderr.read_bytes())
 
 
+class EmulatedCoreDns:
+    """The `kube-system` commands of the K04 DNS smoke (coredns_logging.py): one ConfigMap held in memory, one CoreDNS pod and its log."""
+
+    TAIL = ["-n", "kube-system", "--request-timeout=30s"]
+    QUESTIONS = (["get", "configmaps"], ["create", "configmaps"], ["patch", "configmaps"], ["delete", "configmaps"],
+                 ["get", "deployments.apps"], ["patch", "deployments.apps"], ["list", "pods"], ["get", "pods", "--subresource=log"])
+
+    def __init__(self):
+        self.configmap = None  # kube-system/coredns-custom; it starts absent
+        self.log = COREDNS_LOG_HEAD
+        self.queries = 0
+        self.hosts = 0
+
+    def address(self):
+        """The next unique synthetic pod address."""
+        self.hosts += 1
+        return f"10.244.{self.hosts // 250}.{self.hosts % 250 + 1}"
+
+    def query(self, address, name, count):
+        for _ in range(count):
+            self.queries += 1
+            self.log += (f'[INFO] {address}:{40000 + self.queries} - {self.queries} "A IN {name}. udp 60 false 1232" '
+                         "NOERROR qr,rd,ra 106 0.000100000s\n")
+
+    def command(self, args):
+        """(exit code, stdout) of one of the forms of plan 3B.4, or None for any other command."""
+        if args[:1] != ["kubectl"] or args[-3:] != self.TAIL:
+            return None
+        words = args[1:-3]
+        if words[:2] == ["auth", "can-i"] and words[2:] in self.QUESTIONS:
+            return 0, b"yes\n"
+        if words[:2] == ["get", "configmap"] and len(words) == 6 and words[3:] == ["--ignore-not-found", "-o", "json"]:
+            if words[2] == "coredns-custom" and self.configmap is not None:
+                return 0, json.dumps(self.configmap).encode()
+            return (0, b"") if words[2] in ("coredns-custom", "container-azm-ms-agentconfig") else None
+        if words[:2] == ["create", "-f"] and len(words) == 3:
+            self.configmap = json.loads(Path(words[2]).read_text(encoding="utf-8"))
+            return 0, b""
+        if words[:4] == ["patch", "configmap", "coredns-custom", "--type=merge"] and len(words) == 6 and words[4] == "-p":
+            if self.configmap is None:
+                return 1, b""
+            data = dict(self.configmap.get("data") or {})
+            for key, value in json.loads(words[5])["data"].items():
+                if value is None:
+                    data.pop(key, None)
+                else:
+                    data[key] = value
+            self.configmap = dict(self.configmap, data=data)
+            return 0, b""
+        if words == ["delete", "configmap", "coredns-custom", "--ignore-not-found"]:
+            self.configmap = None
+            return 0, b""
+        if words in (["rollout", "restart", "deployment/coredns"], ["rollout", "status", "deployment/coredns", "--timeout=180s"]):
+            return 0, b""
+        if words == ["get", "pods", "-l", "k8s-app=kube-dns", "-o", "json"]:
+            return 0, json.dumps({"items": [COREDNS_POD]}).encode()
+        if words == ["logs", COREDNS_POD["metadata"]["name"], "-c", "coredns"]:
+            return 0, self.log.encode()
+        return None
+
+
 class Emulator:
     """Answers the argv lists that Phase and ConsumerRepeats issue for one configuration, as Phase.run does (plan section 5.6)."""
 
@@ -218,6 +296,7 @@ class Emulator:
         self.pairs = {}  # K03-producer job name -> {container name: HostProcess} of its two containers
         self.policies = {}  # K03-producer NetworkPolicy name -> the applied document; the broker is paused while any exists
         self.broker = None  # set for K03-producer only: runs `docker <verb>` on the broker container and returns the exit code
+        self.coredns = None  # set for K04 only: the emulated CoreDNS that answers the kube-system commands
         self.unsupported = []
         self.abort_after_unsupported = False
         self.closed = False  # set when the configuration ends or the runner is told to stop: no command runs and no host starts afterwards
@@ -250,6 +329,11 @@ class Emulator:
         head = args[:2]
         if self.broker is not None:
             handled = self.policy_command(args)
+            if handled is not None:
+                return handled
+        if self.coredns is not None:
+            with self.lock:
+                handled = self.coredns.command(args)
             if handled is not None:
                 return handled
         if args[:3] == ["helm", "template", "parchwell"] and len(args) == 6 and args[3] == "charts/parchwell" and args[4] == "--values":
@@ -378,10 +462,20 @@ class Emulator:
             grace = spec["template"]["spec"].get("terminationGracePeriodSeconds")  # the chart renders it at _consumer.tpl line 48
             host = HostProcess(name, worker, pod, str(uuid.uuid4()), "rehearsal-node", container["name"], int(spec["activeDeadlineSeconds"]),
                                grace if isinstance(grace, int) and not isinstance(grace, bool) and grace > 0 else None)
+            if self.coredns is not None:
+                self.log_queries(host, container)
             self.start_host(host, container, name, {}, os.environ.get("PARCHWELL_SCENARIO") in CGROUP_SCENARIOS
                             and container.get("args") == ["--consumer-processing"])
             self.processes[name] = host
         return 0
+
+    def log_queries(self, host, container):
+        """K04 (plan k04-dns-smoke 3B.7): give the pod its synthetic address, and add the synthetic queries of a storage check or member host."""
+        host.ip = self.coredns.address()
+        if container.get("args") == ["--consumer-storage-check"]:
+            self.coredns.query(host.ip, BLOB_HOST, 1)
+        elif container.get("args") == ["--consumer-processing"]:
+            self.coredns.query(host.ip, EVENTHUBS_HOST, MEMBER_QUERY_LINES)
 
     def start_host(self, host, container, label, extra, cgroup_files):
         """Start the local process of one rendered container, with its log files and its deadline timer. The caller holds the lock."""
@@ -586,8 +680,10 @@ class Emulator:
             # (consumer_repeat.first_instance_running) and the C02 and C07 stop watch both see.
             metadata["deletionTimestamp"] = stamp(host.deleted_at + timedelta(seconds=host.grace))[:19] + "Z"
             metadata["deletionGracePeriodSeconds"] = host.grace
-        return {"metadata": metadata, "spec": {"nodeName": host.node},
-                "status": {"phase": phase, "containerStatuses": [{"name": host.container, "state": state}]}}
+        status = {"phase": phase, "containerStatuses": [{"name": host.container, "state": state}]}
+        if host.ip is not None:
+            status["podIP"] = host.ip
+        return {"metadata": metadata, "spec": {"nodeName": host.node}, "status": status}
 
     def pair_object(self, pair):
         """The pod object of a two-container Job: Running while either host runs, Succeeded only when both ended with exit 0."""
@@ -919,6 +1015,8 @@ class Rehearsal:
         emulator.abort_after_unsupported = True
         if selected == PRODUCER_SCENARIO:
             emulator.broker = lambda verb: self.docker([verb, container]).returncode
+        if selected == DNS_SCENARIO:
+            emulator.coredns = EmulatedCoreDns()
         self.emulators.append(emulator)
         try:
             if not self.start_broker(directory, container, run_id, port, certificate) or (
@@ -927,6 +1025,8 @@ class Rehearsal:
                 return self.entry(phase_name, "not_run")
             if selected == PRODUCER_SCENARIO:
                 return self.rehearse_producer(selected, phase_name, directory, run_id, emulator)
+            if selected == DNS_SCENARIO:
+                return self.rehearse_dns_smoke(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
         finally:
             emulator.stop_all()
@@ -1008,7 +1108,7 @@ class Rehearsal:
         private = directory / "private"
         digests = {worker: "sha256:" + digit * 64 for worker, digit in IMAGE_DIGITS.items()}
         images = {worker: {"digest": digest, "reference": f"rehearsal.invalid/parchwell/{worker}@{digest}"} for worker, digest in digests.items()}
-        namespace = "rehearsal"
+        namespace = NAMESPACE_NAME
         client = SYNTHETIC_GUID if selected == PRODUCER_SCENARIO else SYNTHETIC_CLIENT
         accounts = {role: {"name": role, "client_id": client, "subject": f"system:serviceaccount:parchwell:{role}"}
                     for role in ("loadgen", "verifier", "enrichment-consumer")}
@@ -1064,6 +1164,41 @@ class Rehearsal:
             reasons.append(f"repeat_status_{first.get('status')}")
         if first.get("ending") != PRODUCER_ENDINGS[phase_name.upper()]:
             reasons.append(f"ending_{first.get('ending')}")
+        return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
+
+    def rehearse_dns_smoke(self, selected, phase_name, directory, run_id, emulator):
+        """Run the K04 DNS smoke's `run`, `collect` and `cleanup` against the emulator (plan k04-dns-smoke 3B.7).
+
+        Counted when `run` and `collect` exit 0, trials 2 and 3 each show at least one subject reconnect, and `cleanup` then exits 0 with
+        the ConfigMap absent. The DNS counts are synthetic and are never evidence; the reconnects are librdkafka's, against the local broker.
+        """
+        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
+        spec = importlib.util.spec_from_file_location("parchwell_k04_dns_rehearsal", Path(__file__).with_name("k04_dns_smoke.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        smoke = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
+        reasons = []
+        try:
+            if smoke.run() != 0:
+                reasons.append("run_failed")
+            if smoke.collect() != 0:
+                reasons.append("collect_failed")
+            else:
+                evidence = json.loads((directory / "artifacts" / "k04-dns-smoke" / "k04-dns-smoke.json").read_text(encoding="utf-8"))
+                for trial in evidence["trials"]:
+                    subject = (trial["members"] or {}).get("subject") or {}
+                    handles = (subject.get("connections") or {}).get("handles") or []
+                    found = sum(handle["reconnects"] or 0 for handle in handles)
+                    print(f"rehearsal K04 trial={trial['trial']} outcome={trial['outcome']} dns_outcome={trial['dns_outcome']} "
+                          f"subject_reconnects={found}", flush=True)
+                    if trial["trial"] in (2, 3) and found < 1:
+                        reasons.append(f"no_reconnect_trial_{trial['trial']}")
+            if smoke.cleanup() != 0 or emulator.coredns.configmap is not None:
+                reasons.append("cleanup_failed")
+        except Aborted:
+            reasons.append("aborted")  # the emulator met an argv it does not handle; the failure is recorded below
+        if emulator.unsupported:
+            self.failure = "rehearsal_command_unsupported"
         return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
 
     def repeat(self, selected, phase_name, directory, run_id, emulator):
