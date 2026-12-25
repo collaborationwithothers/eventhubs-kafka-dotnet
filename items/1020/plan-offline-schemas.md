@@ -1,12 +1,14 @@
 # offline-schemas contract-grade plan
 
-Revision 1. Base commit: `5380f4807ee812489288b753706f4fd773bd42ed`.
+Revision 2. Base commit: `5380f4807ee812489288b753706f4fd773bd42ed`.
 
 Chart checks compare our rendered Kubernetes manifests with published JSON schemas using `kubeconform`. Today each check downloads the schemas while CI runs. This plan commits the schemas and makes every check read only that copy.
 
 ## 1. Goal and authority
 
 Authority: [issue 1020](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1020) and its `## Decision` comment of 2026-12-25, which chooses the committed copy.
+
+Changes since Revision 1, from [plan check 8063669799](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1020#issuecomment-8063669799): the call-site check compares exact line text instead of a count (R7, section 5 item 3, section 7); section 6 gains the fixture rule; the file count in section 2 is corrected; section 13 names one document that stays stale.
 
 The issue's `Outcome`:
 
@@ -25,7 +27,7 @@ The issue's `Acceptance criteria`:
 
 ## 2. Scope
 
-One pull request, on branch `claude/1020-offline-schemas`. Size estimate (2026-12-25, basis: the call sites counted on the base commit): 14 files besides the schemas, about 150 changed lines, plus the three schema files of 747,525 bytes.
+One pull request, on branch `claude/1020-offline-schemas`. Size estimate (2026-12-25, basis: the call sites counted on the base commit): 16 files besides the schemas, about 150 changed lines, plus the three schema files of 747,525 bytes.
 
 Files that may change or be created:
 
@@ -62,12 +64,14 @@ Must not change: `.github/`, `infra/scripts/lifecycle/install-tools.sh`, `charts
 
 1. C2's argument check, in `kubeconform.sh`. Input: its arguments. The rule is fixed in the script.
 2. The schema digest check (R6). It judges the schema files. Its expected values come from `SHA256SUMS`, and the test also holds the three digests of C3 as literals, so changing a schema and `SHA256SUMS` together still fails until the test is changed too.
-3. The call-site check (R7). It judges tracked files. Its expected value is a literal map in the test from path to the number of lines that name the executable, meaning the word `kubeconform` not followed by `.sh`. A path outside the map, or a different count, fails.
+3. The call-site check (R7). It judges every tracked file except Markdown files, the committed `.json` schemas and the test file itself. It collects each line that names the executable, meaning the word `kubeconform` not followed by `.sh`. Its expected value is a literal map in the test from path to the exact text of the allowed lines, in order, without leading and trailing spaces. A path outside the map, or any difference in a path's lines, fails. The allowed lines are: the `exec` line of `kubeconform.sh` and any comment there that names the tool; the two version pins in `install-tools.sh`; the version check in `charts/parchwell/tests/check.sh`; the tool-presence loop in `check-offline.sh`; and the tool-name list in `test_tools_offline.py`. The test file is left out because it holds these lines as literals. It runs the tool only through C1, which the cold review confirms.
 
 ## 6. Invariants and safety
 
 - `-ignore-missing-schemas`, `-skip` and `-insecure-skip-tls-verify` are used nowhere.
 - No test case or assertion is removed or loosened. Only the command under each existing assertion changes.
+- Fixture rule: when a check this plan adds rejects an existing test's fixture, the implementer does exactly one of: (a) change the fixture so it passes the new check, keeping every assertion and the boundary the test exercises; (b) where invalid input is the test's purpose, keep the input and change the expected values to exactly what this plan's checks produce. This never permits removing a case, loosening an assertion or changing a check. The pull request's implementation notes list each such change with the check that forces it.
+- The new test file does not contain the text `not supported on macOS`, because `test_python_guards` in `infra/scripts/tests/test_mac_checks.py` compares a fixed list with every test file that does.
 - No Azure access, no workflow change.
 
 ## 7. Test map
@@ -82,7 +86,7 @@ All in `infra/scripts/tests/test_kubeconform_offline.py` unless named. Tests of 
 | R4 | Secret `v1` | non-zero, `could not find schema for Secret`, no `failed downloading` |
 | R5 | no argument; `-skip`, `Job`, file; `-schema-location`, `default`, file; file, `-ignore-missing-schemas` | exit 2, the usage line, for each |
 | R6 | the committed directory; a copy with one byte changed; a copy with one schema deleted; a copy with an extra `.json` | the first passes; each other is reported |
-| R7 | the tracked files; a synthetic text with a bare call; a synthetic text with only `kubeconform.sh` | the first matches the map; counts 1 and 0 |
+| R7 | the tracked files; the allowed `check.sh` line replaced by `kubeconform -strict "$file"`, so the count stays 1; the `check-offline.sh` loop line with `; kubeconform x.yaml` appended; a path outside the map with a bare call; a path outside the map that names only `kubeconform.sh` | the first and last pass; each other is reported |
 
 ## 8. Deployment assumptions
 
@@ -105,7 +109,7 @@ None. Nothing here is deployed. The `kubeconform` 0.8.0 behaviour was read in it
 - (a) Unbounded effort: none. The call sites (19) and the schemas (3) are counted.
 - (b) Stricter or broader than the authority: C2's refusal of options implements the criterion that a check fails when code can download a schema. The licence file and `.gitattributes` accompany the copied files. Nothing drops a qualifier.
 - (c) Dependencies outside `main` and the pull request: the `kubeconform` 0.8.0 binary, pinned by SHA-256 in `install-tools.sh` and read in section 10.
-- (d) Routes: `.github/workflows/dotnet-verification.yml` job `Lifecycle verification` runs `infra/scripts/tests` by the pattern `test_*.py` and then `check-offline.sh`, so it runs the new test file and the new command with no workflow change. `scripts/docs-skip-gate.py` classifies the change as not documentation-only, because it changes scripts. `check-offline.sh` runs ShellCheck on every `infra/scripts/**/*.sh`, which includes the new script. `scripts/mac-checks.sh` runs the same two commands in its `python` and `chart` groups.
+- (d) Routes: `.github/workflows/dotnet-verification.yml` job `Lifecycle verification` runs `infra/scripts/tests` by the pattern `test_*.py` and then `check-offline.sh`, so it runs the new test file and the new command with no workflow change. `scripts/docs-skip-gate.py` classifies the change as not documentation-only, because it changes scripts. `check-offline.sh` runs ShellCheck on every `infra/scripts/**/*.sh`, which includes the new script. `scripts/mac-checks.sh` runs the same two commands in its `python` and `chart` groups, in a git clone, so tracked files can be listed there. The test gates of `.NET verification` cover only `tests/` (`scripts/check-tests.py` `path_class`, `scripts/check-verifier-tests.py` `in_scope`), and this plan changes nothing there.
 - (e) Check inputs: section 5 names each.
 - (f) none.
 
@@ -140,14 +144,20 @@ section charts/parchwell/tests/check.sh lines 1-21
 section infra/scripts/lifecycle/install-tools.sh lines 20-45
 section .github/workflows/dotnet-verification.yml lines 350-430
 section .github/CODEOWNERS lines 1-19
-section scripts/docs-skip-gate.py lines 1-60
+section scripts/docs-skip-gate.py lines 130-166
 section scripts/mac-checks.sh lines 340-387
+section docs/engineering/mac-checks.md lines 1-15
+section infra/scripts/tests/test_mac_checks.py lines 485-520
 ```
 
-## 13. Open questions for Hari
+## 13. Known stale text
+
+`docs/engineering/mac-checks.md` line 10 lists "the Kubernetes schema host" among the network needs of a Mac run. That becomes untrue after this merges. The file is on a Hari-only path, so this pull request leaves it and names it in its description. The stale words overstate a need and affect no check.
+
+## 14. Open questions for Hari
 
 None
 
-## 14. Stop rule
+## 15. Stop rule
 
 The implementer stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it needs to change a contract, a requirement or the scope.
