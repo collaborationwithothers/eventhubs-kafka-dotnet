@@ -1,14 +1,12 @@
 Revision: 2
 
-Changes since revision 1 (`fff59fe7cb9d21c19cb0a5f71b00daf0c9a0eccd`), for [plan check 8064763928](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064763928):
-- Finding 1: the truncation check no longer expects the banner first. It has a literal predicate and a test (3B.4, S8, D5).
-- Finding 2: enabling waits until no old CoreDNS pod is listed (3B.4 step 6).
-- Finding 3: `reconnects` has one exact formula, taken from when librdkafka raises `disconnects` (3B.5, S5).
-- Findings 4 and 5: the check's literal texts, in 1b, 3B.6 and D6.
-- Non-blocking findings: the order in `test_workflow.py` line 141; three step names (3C.1); how a shared pod address is judged, now from a log position taken at the start of each trial, so earlier pods cannot count (3B.4, 3B.5); answer (b); the reading list.
-- The extra log read raises the worst case of a trial from 4410 s to 4530 s (3B.3).
+Changes since revision 2 (`94462d1a3b5a53322f47bfa7c516a759bee19228`), under [decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418) and for [plan check 8064867985](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064867985):
+- Finding 1: the rehearsal's CoreDNS log holds a line for the storage check, so logging can be confirmed (3B.7, S9).
+- Finding 2: `reconnects` counts later `UP` reports and is a lower bound (1c, 3B.5, S5).
+- Smaller fixes: three CoreDNS restarts in D4; an unreadable load generator pod address (3B.5, S8); the 60 s logging confirmation in the bounds (3B.3).
+- Section 10 is `None`: Hari answered Q1 to Q6 and accepted D1 to D6 by name.
 
-Findings 1 to 3 change contracts, so this revision gets a new check.
+Findings 1 and 2 change contracts, so this revision gets a new check.
 
 # Plan: K04 DNS and reconnect smoke (k04-dns-smoke)
 
@@ -48,12 +46,13 @@ Authority, in creation order (catch-up of #1023 and its parent #911 on 2026-12-2
   - [7680682399](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680682399): the split, its order, and the item approval for every child.
   - [7680779863](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7680779863) points 4 and 7: the rehearsal extension; a CoreDNS restart before the test; attribution by pod address; an always-run cleanup; the ingestion and cost statement.
   - [7688749440](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7688749440) point 1: the K04 answers merged in ADR-022.
+- [decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418): Hari's answers to Q1 to Q6 of revision 2, his acceptance of D1 to D6 by name for this smoke only, and the two corrections this revision applies. Point 2 lets the cleanup remove only our key when `coredns-custom` already existed, where ADR-022 says the workflow deletes the ConfigMap.
 - docs/adr/ADR-022.md "Amendment 3: K02, K03-consumer and K04" (lines 148 to 181), and docs/adr/ADR-020.md line 20, which lets the workflow apply and delete the ConfigMap, restart `coredns` and collect its logs for K04 only.
 - docs/blueprint.md section 12, the K04 row (line 736) and note (line 752).
 
 Evidence, not authority: [control action 7729004855](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-7729004855) (section 1c answers it); the smoke plans of #922, #946 and #982, whose module, rehearsal and workflow shape this plan copies.
 
-Reading taken (docs/agents/factory.md "Act or ask"). Criterion 1 puts the smoke before approval of the reconnect cause and the expected outcome. I read that as two plans: this one, then the scenario plan. K02, K03-consumer and K03-producer did the same. Q1 asks Hari to confirm.
+Reading taken (docs/agents/factory.md "Act or ask"). Criterion 1 puts the smoke before approval of the reconnect cause and the expected outcome. I read that as two plans: this one, then the scenario plan. K02, K03-consumer and K03-producer did the same. Hari confirmed it ([decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418) point 1).
 
 Approval route. The plan names runs in the `parchwell-scenarios` environment and changes protected paths, so it is reserved to Hari (docs/agents/factory-control.md "Plan approval", reserved items 2, 4 and 9). Its `## Approval` needs his thumbs-up (docs/agents/factory.md "Item lifecycle" step 3).
 
@@ -86,8 +85,8 @@ This settles the issue's third open point as a reading of source, not a measurem
 ## 1c. Answers to control action 7729004855
 
 1. Limits rule. ADR-022 Amendment 3 gives K04 none. This smoke records each member's cgroup limits and judges nothing. Recommended for the scenario plan: both members must show the chart's 1500 millicores and 4 GiB, with one sentence added to the ADR, which Hari merges (section 11).
-2. Publication. The raw CoreDNS logs stay in the runner's private directory and are never uploaded, printed or archived. The public evidence holds counts, query types, response codes and three name classes, and no DNS name (3B.4). Q3 asks Hari to approve that.
-3. Showing a reconnect. A reconnect is a lost connection on a broker handle after which the same handle was `UP` again (3B.5). A disconnection alone is never counted.
+2. Publication. The raw CoreDNS logs stay in the runner's private directory and are never uploaded, printed or archived. The public evidence holds counts, query types, response codes and three name classes, and no DNS name (3B.4). Hari approved that ([decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418) point 3).
+3. Showing a reconnect. A reconnect is a rise of `disconnects` on a broker handle followed by a report in which the same handle is `UP` (3B.5). A disconnection alone is never counted.
 
 ## 2. Scope
 
@@ -211,7 +210,7 @@ A trial is the K02 module's steps 1 to 7 (`docs/operations/k02-cpu-smoke.md` "Tr
 
 Timeline. Pauses start 60, 120, 180, 240 and 300 s into the subject's 480 s window in trials 2 and 3, and the last ends at 320 s. In trial 4 the pause runs from 60 to 360 s. Every pause therefore ends at least 120 s, or eight statistics reports, before the window closes. The load is `c01-consumer`: 4 attempts per second for 150 s, after both members are ready. No verifier runs, so no verifier completion rule applies.
 
-Bounds (computed by script, 2026-12-25). Enabling takes at most 600 s and the storage check at most 1800 s. With three trials at their worst case that is 15990 s, inside the 16200 s budget. A fourth would reach 20520 s, so it would be `run_budget_exhausted`. Trial 4 is last because the other three matter more.
+Bounds (computed by script, 2026-12-25). Enabling takes at most 600 s, the storage check at most 1800 s and the logging confirmation at most 60 s. With three trials at their worst case that is 16050 s, inside the 16200 s budget. A fourth would reach 20580 s, so it would be `run_budget_exhausted`. Trial 4 is last because the other three matter more.
 
 Expected time: about 55 to 65 min for the `smoke` job (estimate, 2026-12-25, from the K03 memory smoke's 2959 s job 156345419919, with the same window and trial count, plus the CoreDNS steps; not measured).
 
@@ -249,7 +248,7 @@ No log line, DNS name or client address is printed, uploaded or archived. The pr
 - `coredns`: `permissions` (an object of the eight answers), `agent_config_present`, `custom_state`, `restart_completed`, `confirmed`, `pod_count`, `image_tags`, `log_bytes`;
 - `trials`: four objects.
 
-A trial holds the K03 memory smoke's trial keys, with the object `settings` (the row of 3B.2) in place of the memory limit, plus `dns_outcome`: `counted`, `coredns_pods_changed`, `coredns_log_truncated`, `coredns_log_unreadable`, `pod_ip_missing` or `pod_ip_shared`. The last applies when a member's pod IP equals that of the other member or of the load generator pod of the same trial, read from the pods' `status.podIP`. Pods from before the trial need no comparison, because their queries come before the start read's last line.
+A trial holds the K03 memory smoke's trial keys, with the object `settings` (the row of 3B.2) in place of the memory limit, plus `dns_outcome`: `counted`, `coredns_pods_changed`, `coredns_log_truncated`, `coredns_log_unreadable`, `pod_ip_missing` or `pod_ip_shared`. The last applies when a member's pod IP equals that of the other member or of the load generator pod of the same trial, read from the `status.podIP` that `kubectl get pods -l job-name=<job> -o json` lists. WHEN any of those three addresses cannot be read, THEN it is `pod_ip_missing`. Pods from before the trial need no comparison, because their queries come before the start read's last line.
 
 A member holds the K02 member keys without `resource`, with the six registration keys of 3A.5, plus:
 - `settings`: `broker_address_ttl` and `connections_max_idle`, from `effective_settings`.
@@ -257,9 +256,7 @@ A member holds the K02 member keys without `resource`, with the six registration
 - `connections`: `reports`, and `handles`, one object per (`source`, `node_id`) with `connects`, `disconnects`, `reconnects` and `last_state`.
 - `dns`, or null when `dns_outcome` is not `counted`: `event_hubs` and `other` (query totals), `unparsed`, `distinct_search_names`, and `rows`, a list of `{"class", "type", "rcode", "count"}`.
 
-Counting reconnects on one handle. Take its last report. Let D be that report's `disconnects`. WHEN its state is `UP` or `UPDATE`, THEN `reconnects` is D. Otherwise it is D - 1, or 0 when D is 0. WHEN `connects` is below `reconnects` + 1, or a counter is null or falls between reports, THEN `reconnects` is null.
-
-Why this is exact: librdkafka raises `disconnects` only when a connection that was `UP` closes (L1, `rd_kafka_broker_fail`, `rdkafka_broker.c` lines 714 to 718). So each disconnection after the first proves that the handle came up again after the one before it, and a final `UP` proves it for the last. A failed attempt raises `connects` alone and never counts.
+Counting reconnects on one handle. Take the handle's reports whose state is `UP`, in `row_sequence` order. `reconnects` is the number of those reports whose `disconnects` is higher than in the `UP` report before it. WHEN `connects` in the last report is below `reconnects` + 1, or a counter is null or falls between reports, THEN `reconnects` is null. Several reconnects between two `UP` reports count once, so this is a lower bound. librdkafka raises `disconnects` when a connection closes in any state from `UP` upwards, and the version query and authentication states are above `UP` (`rdkafka_broker.c` lines 714 to 718; `rdkafka_broker.h` lines 43 to 58). So a rise of `disconnects` alone, or with a rise of `connects`, does not prove a reconnect; a later `UP` report does.
 
 Counting queries. A query line is one that matches the CoreDNS default log format (L3), with or without a leading `[INFO] `. It belongs to a member when its client address equals the member's pod IP; no log time is compared with a member's time (ADR-022 Amendment 3 "DNS evidence"). A line with the member's address that does not match the format counts in `unparsed`. The name class is `absolute` when the name is the namespace host with a trailing dot, `search` when it starts with that host and a dot and is longer, and `other` for the rest. `event_hubs` is `absolute` plus `search`. `distinct_search_names` is a count; the names are never written.
 
@@ -284,12 +281,12 @@ The cost of one resolution is trial 1's `event_hubs` divided by the sum of its `
 
 `SUPPORTED` gains `"K04"`. Its rehearsal runs the smoke's `run` and `collect` against the emulator, with one configuration, C0. The runner method is `rehearse_dns_smoke`. The scenario plan replaces it with the scenario's rehearsal.
 
-- The emulator answers the exact command forms of 3B.4 for K04 only. `can-i` prints `yes`. The ConfigMap is held in memory and starts `absent`. There is one CoreDNS pod. Its log opens with a `maxprocs:` line and a `[WARNING]` line, then the line `CoreDNS-1.12.1`, and then, for each K04 member host started so far, ten synthetic query lines for the Event Hubs name from that member's pod IP.
+- The emulator answers the exact command forms of 3B.4 for K04 only. `can-i` prints `yes`. The ConfigMap is held in memory and starts `absent`. There is one CoreDNS pod. Its log opens with a `maxprocs:` line and a `[WARNING]` line, then the line `CoreDNS-1.12.1`, and then, in the order the hosts started, one synthetic query line for the blob account host from the pod IP of each K04 storage check host, and ten synthetic query lines for the Event Hubs name from the pod IP of each K04 member host.
 - K04 pod objects carry a unique synthetic `podIP`.
 - The members run the real worker and real librdkafka against the local broker. So the pauses, the idle closes, the reconnects and the connection rows are real.
 - The entry is `counted` when `run` and `collect` exit 0, trials 2 and 3 each show at least one subject `reconnects`, and `cleanup` then exits 0 with the ConfigMap absent. This tests the reconnect cause before any Azure time is spent.
 
-`test_h1_no_smoke_path_remains` (`test_rehearsal.py` line 447) keeps every assertion but one. `self.assertEqual([], [name for name in ... if 'smoke' in name.lower()])` becomes the same list compared with `['rehearse_dns_smoke']`. It gains one assertion: a K02 or K03 rehearsal never calls that method. This changes an existing assertion, so Q5 asks Hari to approve it.
+`test_h1_no_smoke_path_remains` (`test_rehearsal.py` line 447) keeps every assertion but one. `self.assertEqual([], [name for name in ... if 'smoke' in name.lower()])` becomes the same list compared with `['rehearse_dns_smoke']`. It gains one assertion: a K02 or K03 rehearsal never calls that method. This changes an existing assertion, and Hari approved it ([decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418) point 5).
 
 What this rehearsal cannot show: the `kube-system` permission; a real CoreDNS restart or log; `ndots:5`, search domains or any real DNS query; the number of queries per resolution; how Event Hubs or Azure closes connections; whether LocalDNS is in the path; log ingestion. Its DNS counts are synthetic. It is never evidence about K04.
 
@@ -329,7 +326,7 @@ Exhaustion action for both caps: `push -wip and hand off to the next session`. N
 - S2. WHEN cleanup runs, in any starting state, THEN our key is absent and `coredns` has restarted, or it exits 1. No other key changes.
 - S3. WHEN enabling fails after step 4 THEN no trial runs, and the workflow's cleanup still removes the key.
 - S4. WHEN `run` executes THEN each trial renders the subject with its row of 3B.2 and the witness with none.
-- S5. WHEN reports are read THEN `reconnects` follows the formula of 3B.5, and a disconnection with no later `UP` counts 0.
+- S5. WHEN reports are read THEN `reconnects` follows the rule of 3B.5, and a disconnection with no later `UP` counts 0.
 - S6. WHEN log lines are read THEN only a member's own pod IP counts, and classes and totals follow 3B.5.
 - S7. WHEN the evidence is written THEN it has exactly the keys of 3B.5 and contains no DNS name and no IP address.
 - S8. WHEN any condition of 3B.4 "Logs" holds, or a pod IP is missing or shared, THEN `dns` is null, `dns_outcome` names the cause, and `run` returns 1.
@@ -363,11 +360,11 @@ Exhaustion action for both caps: `push -wip and hand off to the next session`. N
 - S1 (`test_coredns_logging.py`): one case per stop reason of 3B.4, each asserting the exact command list issued and that no write command ran for `coredns_not_permitted`, `log_agent_configured` and `coredns_custom_in_use`.
 - S2, S3: cleanup from `absent`, `empty` with our key, `ours` with our label, and `in_use` with our key added. The last keeps the other key. An old pod listed with a `deletionTimestamp` twice and then gone is not in the recorded set; one still listed at 120 s gives `coredns_restart_failed`. A failed rollout and a key still present each exit 1.
 - S4: the rendered `consumer_reconnect` values in trials 1 to 4 equal the rows of 3B.2; the witness has none.
-- S5: reports (connects, disconnects, state) `(1,0,UP) (1,1,INIT) (2,1,UP)` give 1. `(1,0,UP) (2,1,UP)` gives 1. `(1,0,UP) (1,1,INIT)` gives 0. `(1,0,UP) (1,1,INIT) (2,1,CONNECT)` gives 0. `(1,0,UP) (4,1,UP)` gives 1. `(1,0,UP) (1,1,INIT) (2,1,CONNECT) (3,1,UP)` gives 1. `(1,0,UP) (3,2,INIT)` gives 1. `(1,0,UP) (3,2,UP)` gives 2. A single report `(2,0,UP)` gives 0. `(1,0,UP) (1,1,UP)` gives null.
+- S5: reports (connects, disconnects, state) `(1,0,UP) (1,1,INIT) (2,1,UP)` give 1. `(1,0,UP) (2,1,UP)` gives 1. `(1,0,UP) (1,1,INIT)` gives 0. `(1,0,UP) (1,1,INIT) (2,1,CONNECT)` gives 0. `(1,0,UP) (4,1,UP)` gives 1. `(1,0,UP) (1,1,INIT) (2,1,CONNECT) (3,1,UP)` gives 1. `(1,0,UP) (3,2,INIT)` gives 0. `(1,0,UP) (3,2,UP)` gives 1. `(1,0,UP) (2,2,DOWN)` gives 0. `(1,1,DOWN) (2,1,UP)` gives 0. A single report `(2,0,UP)` gives 0. `(1,0,UP) (1,1,UP)` gives null.
 - S6: for pod IP `10.244.0.5` and host `ns.servicebus.windows.net`, lines for `ns.servicebus.windows.net.` (type A and AAAA), `ns.servicebus.windows.net.svc.cluster.local.` (A), `login.microsoftonline.com.` (A), the first name from `10.244.0.50`, and one malformed line from `10.244.0.5` give `event_hubs` 3, `other` 1, `unparsed` 1 and `distinct_search_names` 1.
 - S7: the key sets equal 3B.5. The serialized file of the S6 case contains none of `servicebus`, `cluster.local`, `microsoftonline` and `10.244`.
-- S8: one case per `dns_outcome` value. A log that opens with a `maxprocs:` line and a `[WARNING]` line before `CoreDNS-1.12.1` is `counted`. The same log without the `CoreDNS-` line is `coredns_log_truncated`, and so is an end read that lacks the start read's first line. Ten lines from the member's address before the start read's last line are not counted.
-- S9 (`test_rehearsal.py`): a K04 rehearsal with scripted hosts is `counted`; with 0 reconnects in trial 3 it is `not_counted`; `test_h1_no_smoke_path_remains` is as 3B.7 sets.
+- S8: one case per `dns_outcome` value, with `pod_ip_missing` tested for a member and for the load generator. A log that opens with a `maxprocs:` line and a `[WARNING]` line before `CoreDNS-1.12.1` is `counted`. The same log without the `CoreDNS-` line is `coredns_log_truncated`, and so is an end read that lacks the start read's first line. Ten lines from the member's address before the start read's last line are not counted.
+- S9 (`test_rehearsal.py`): a K04 rehearsal with scripted hosts is `counted`; with 0 reconnects in trial 3 it is `not_counted`; `test_h1_no_smoke_path_remains` is as 3B.7 sets. After the storage check and before any member host starts, the log holds exactly one query line, and step 3 confirms logging.
 - S10 (`test_phase.py`): `consumer-witness`, `loadgen` and scenario K03 each raise and run no command.
 
 `k04-smoke-workflow`: W1 is a structural comparison of the two parsed workflows with the 3C.1 changes applied. W2 is the list edits of 2.3, and gate cases for a run titled `Rehearsal K04` (pass), one titled `Rehearsal K03` (fail) and an empty list (fail).
@@ -380,11 +377,11 @@ Live facts read for this plan (docs/agents/factory-planning.md "Live facts"):
 - LocalDNS, which would hide pod addresses from CoreDNS, was off. Read: docs/traces/K09.md lines 21 to 27, Hari's reading of 2026-10-28: Kubernetes `1.36.5`, and no LocalDNS profile on any pool. AKS turns it on by default only from 1.37.2 (L6). The current version is not in the logs of run 51756467980.
 - The consumer image is Ubuntu Noble (`Parchwell.Enrichment.csproj` line 8), so glibc's resolver applies.
 
-Assumptions no test covers and no read shows, for Hari to accept by name (Q4). The smoke observes each:
+Assumptions no test covers and no read shows. Hari accepted each by name, for this smoke only ([decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418) point 4). The smoke observes each:
 - D1. The workflow identity may make the `kube-system` changes of 3B.4, in both jobs. The `smoke` job checks first and stops at once if not.
 - D2. CoreDNS on AKS picks up `parchwell-k04.override` and logs in the default format with the pod's own address. Microsoft documents the ConfigMap and the restart (L4). If the format or address differs, the counts are 0 or `unparsed`, and the smoke shows it.
 - D3. The query logs are not ingested into Log Analytics, so ingestion costs nothing. The add-on is on (`infra/cluster/aks.tf` lines 12 to 18). Microsoft's agent template states that without its ConfigMap the default is `exclude_namespaces = ["kube-system","gatekeeper-system"]` for stdout (L7, line 25). Nothing in this repository creates that ConfigMap, and the smoke stops if it exists. If the logs were ingested after all, the volume would be `log_bytes`. I could not read the price: the price API is blocked from this session.
-- D4. Restarting `coredns` twice does not break name resolution for the run. Microsoft describes the rolling restart as "without downtime" (L4).
+- D4. Restarting `coredns` three times in a normal run (once to enable, once in each job's cleanup) does not break name resolution for the run. Microsoft describes the rolling restart as "without downtime" (L4).
 - D5. The CoreDNS log is not rotated within one run, and no CoreDNS pod is replaced. If it is rotated, the trial says `coredns_log_truncated`.
 - D6. If both workflow jobs are lost, or the cleanup exits 1 in both, query logging can stay on until someone runs the cleanup. The sweeper does not turn it off, but it stops the cluster 60 minutes after the dispatch ends. Criterion 7 would not hold for that run.
 
@@ -401,7 +398,7 @@ Assumptions no test covers and no read shows, for Hari to accept by name (Q4). T
 ## 8a. Plan-check answers
 
 - (a) Effort that scales with an unknown number: the dispatches (capped in 3D), the CoreDNS log size (capped at 64 MiB per pod; the start read at 120 s, the end read inside the final read's 300 s), and the fixture changes (bounded by the files of section 2). No other.
-- (b) Stricter or broader than the authority: cleanup removes only our key when `coredns-custom` already existed, where ADR-022 says the workflow deletes the ConfigMap (Q2). The smoke also stops when the ConfigMap is in use or the agent is configured. Trials 2 and 3 set `connections.max.idle.ms`, which no authority names (Q2). The reconnect rule is stricter than ADR-022 Amendment 3 "Reconnects", which counts a rise of `disconnects` alone; acceptance criterion 4 asks for that.
+- (b) Stricter or broader than the authority: cleanup removes only our key when `coredns-custom` already existed, where ADR-022 says the workflow deletes the ConfigMap; Hari decided that ([decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418) point 2). The smoke also stops when the ConfigMap is in use or the agent is configured. Trials 2 and 3 set `connections.max.idle.ms`, which the same point adopts. The reconnect rule is stricter than ADR-022 Amendment 3 "Reconnects", which counts a rise of `disconnects` alone; acceptance criterion 4 asks for that.
 - (c) Tests that depend on something neither on `main` nor in the pull requests: none. The rehearsal's reconnects rest on librdkafka 2.16.0, whose source section 1b cites.
 - (d) Routes: (1) the hosted `.NET verification` check, `.github/workflows/dotnet-verification.yml`; (2) `infra/scripts/lifecycle/check-offline.sh` lines 58, 165 and 168, extended by 2.3; (3) the C5 qualification, by 3A.7; (4) `scenario-rehearsal.yml` and `require_rehearsal` (`phase.py` lines 1897 to 1945), extended by 2.3; (5) `dispatch-state.py` line 19, extended by 2.3; (6) the `parchwell-scenarios` environment, which admits only `main` (docs/adr/ADR-023.md); (7) `test_h1_no_smoke_path_remains`, which rejects a smoke path today and changes by 3B.7.
 - (e) Inputs of each check. (1) The loader takes its expected key and value from reader constants, and its rule from the requested inventory ID. (2) The worker takes the four allowed rows from its own constants. It reads the scenario and role from the options it judges; the chart and check 4 set those from `phase.json` and the caller's mode, and M3's refusals show that a wrong pair fails. (3) The chart schema takes the rows from the schema file, with the same scenario and mode source as (2); M7's refusals show it. (4) phase.py reads the scenario from `phase.json` and the mode from its caller. (5) The CoreDNS preconditions take the expected answer `yes`, the ConfigMap names and our key from module constants. The `dns_outcome` checks compare against the pod UIDs recorded at enable time and the pod IPs from the pods' own status, not from the log they judge. The truncation check compares with the constant `CoreDNS-` and with the start read, which is an earlier read of the same log; a rotated log loses its first lines and so fails both (S8).
@@ -421,21 +418,14 @@ Read on 2026-12-25 with `curl`:
 
 ## 10. Open questions for Hari
 
-Each states the recommended answer, which the text above already carries.
-
-1. **Is K04 still worth a full run, and is a smoke first the right shape?** Recommended: yes to the smoke, then decide. The source says the two settings will probably show the same count. If trials 2 and 3 agree, the choice is between publishing "no difference, and why" from a full run of 2 to 2.5 hours, and dropping the second half of the item. The first half, queries per resolution, stands either way. Alternative: drop the comparison now and plan only the first half.
-2. **Reconnect cause and cleanup.** Recommended: the subject pauses its own partitions, and trials 2 and 3 set `connections.max.idle.ms` to 10000 on the subject so the idle connection closes quickly. Both trials use the same value, so only the TTL differs. Trial 4 tests a long pause without that setting. Also recommended: when `coredns-custom` already exists, remove only our key instead of deleting the ConfigMap, because its other content is not ours. Alternative for the cause: a workflow action such as K03's network block, which needs an ADR-020 amendment.
-3. **Publication.** Recommended: publish only counts, query types, response codes and the classes `absolute`, `search` and `other`. No DNS name or address is published, and the raw logs are not kept. Alternative: keep the raw logs in the private archive, which would let a later reader recount them.
-4. **Risks D1 to D6** (section 7): accept each by name, for this smoke only.
-5. **The rehearsal test.** Recommended: change the one assertion of `test_h1_no_smoke_path_remains` as 3B.7 sets, until the scenario plan removes the smoke path. K03's two smokes did the same.
-6. **Runs and order.** Recommended: approve the runs of 3D (up to 2 rehearsals and 1 smoke), and let the smoke run as soon as the environment is free. The approved order puts K04's dispatch after K03's runs, and the redesigned heap test (#1024) is not planned yet. I read that order as covering the scenario run. Alternative: hold the smoke until #1024 has run. Environment time is about 1.25 to 1.5 h (estimate, 2026-12-25, from 3B.3 plus the start, apply and stop steps; not measured).
+None. [decision 8064895418](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064895418) answers Q1 to Q6 of revision 2. The plan itself, with the runs of 3D, still needs Hari's `## Approval` and his thumbs-up.
 
 ## 11. Deferred work
 
 | Item | On the verdict path? | Responsible step | Prerequisites and why deferred | Completion evidence | Gate it blocks |
 |---|---|---|---|---|---|
-| K04 scenario plan: reconnect cause, `broker.address.ttl` per configuration, hypotheses, decision rules, expected outcome, verifier, evidence and publication | Yes | A `plan-pr` session on #1023 | The smoke's evidence, by criterion 1 | An approved plan on #1023 | The K04 dispatch |
-| The K04 limits rule, and any ADR-022 wording for the reconnect rule and the ConfigMap cleanup | Yes | The scenario plan proposes it; Hari merges | Q2's answer and the smoke | The merged ADR text | Approval of the scenario plan |
+| K04 scenario plan, after Hari decides whether the `broker.address.ttl` comparison is worth a full run (decision 8064895418 point 1): reconnect cause, `broker.address.ttl` per configuration, hypotheses, decision rules, expected outcome, verifier, evidence and publication | Yes | A `plan-pr` session on #1023 | The smoke's evidence, by criterion 1 | An approved plan on #1023 | The K04 dispatch |
+| The K04 limits rule, and any ADR-022 wording for the reconnect rule and the ConfigMap cleanup | Yes | The scenario plan proposes it; Hari merges | The smoke | The merged ADR text | Approval of the scenario plan |
 | Removing the four trial options, `consumer_reconnect` and `rehearse_dns_smoke` | Yes | The scenario plan's pull requests | The declared configurations replace them | `test_h1_no_smoke_path_remains` back to an empty list | The K04 dispatch's rehearsal gate |
 | Mutation acceptance on `main` for the shared inputs of `k04-member` and the later verifier change | Yes | The scenario plan budgets it; the control session dispatches | The K04 verifier pull request | A passing applicable run (docs/agents/factory-scenarios.md "Evidence pack") | Publication of the K04 evidence pack |
 
