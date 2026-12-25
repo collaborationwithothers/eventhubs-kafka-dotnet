@@ -215,11 +215,11 @@ class ScriptedEmulator(rehearsal.Emulator):
         name = phase.job_name(runtime['run_id'], runtime['phase'], mode, runtime.get('repeat'))
         if mode == 'producer-subject':
             return 0, producer_job_text(name, runtime).encode()
-        worker = {'start-line': 'verifier', 'verify': 'verifier', 'loadgen': 'loadgen'}.get(mode, 'enrichment')
+        worker = {'start-line': 'verifier', 'verify': 'verifier', 'judge': 'verifier', 'loadgen': 'loadgen'}.get(mode, 'enrichment')
         image = f'rehearsal.invalid/parchwell/{worker}@sha256:' + {'loadgen': '1', 'verifier': '2', 'enrichment': '3'}[worker] * 64
         args = {'consumer-storage-check': ['--consumer-storage-check'], 'consumer-subject': ['--consumer-processing'],
                 'consumer-witness': ['--consumer-processing'], 'consumer-zombie': ['--consumer-processing'],
-                'consumer-overlap': ['--consumer-processing']}.get(mode, [])
+                'consumer-overlap': ['--consumer-processing'], 'judge': ['--producer-subject-judge']}.get(mode, [])
         env = [('PARCHWELL_JOB_NAME', name), ('Verifier__Phase', runtime['phase']), ('Verifier__RunId', runtime['run_id']),
                ('Verifier__Mode', 'consumer-verify' if mode == 'verify' else mode), ('LoadGen__ScenarioSourceRoot', '/app'),
                ('ConsumerProcessing__Role', 'subject' if mode == 'consumer-overlap' else mode.removeprefix('consumer-')),  # _consumer.tpl line 11
@@ -228,7 +228,7 @@ class ScriptedEmulator(rehearsal.Emulator):
                ('ConsumerProcessing__RunId', runtime['run_id']),
                ('ConsumerProcessing__PodName', {'fieldRef': {'fieldPath': 'metadata.name'}})]
         deadline = {'consumer-storage-check': 120, 'consumer-subject': 1800, 'consumer-witness': 1800, 'consumer-zombie': 1800, 'consumer-overlap': 1800, 'start-line': 150, 'loadgen': 1140,
-                    'verify': 750}[mode]
+                    'verify': 750, 'judge': 720}[mode]
         text = job_text(name, deadline, 'enrichment-consumer' if worker == 'enrichment' else worker, image, args, env, grace=30)  # values.schema.json: 30
         return 0, text.encode()
 
