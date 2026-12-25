@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The producer subject Job of K03-producer (docs/operations/chart-contract.md "Producer subject Job")."""
+"""The producer subject Job of K03-producer and K03-heap-limit (docs/operations/chart-contract.md "Producer subject Job")."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -19,6 +19,70 @@ def case(limit=512, stall_mode='after_warmup', configuration='C0'):
                    producer_subject={'memory_limit_mib': limit, 'stall_mode': stall_mode})
     runtime['bounds'] = deepcopy(DEFAULTS)
     return values
+
+
+def heap_case(queue=229376, percent=49, repeat=2):
+    values = case(stall_mode='after_warmup')
+    values['scenario_id'] = 'K03-heap-limit'
+    values['runtime'].update(repeat=repeat, run_id='k03h-1-1')
+    subject = values['runtime']['producer_subject']
+    subject['queue_limit_kbytes'] = queue
+    if percent is not None:
+        subject['heap_limit_percent'] = percent
+    return values
+
+
+def verify_heap(document, values):
+    """K03-heap-limit is the K03-producer pod with the queue limit and payload mode on both containers, and the heap limit
+    variable on the producer only."""
+    [job] = jobs_of(document)
+    runtime = values['runtime']
+    subject = runtime['producer_subject']
+    name = f"k03h-1-1-c0-r{runtime['repeat']}-producer-subject"
+    assert job['metadata']['name'] == name
+    plain = deepcopy(case(stall_mode=subject['stall_mode']))
+    plain['runtime'].update(run_id='k03h-1-1')  # the K03-producer pod to compare with; it counts repeats to 5 only
+    publisher, producer = job['spec']['template']['spec']['containers']
+    percent = subject.get('heap_limit_percent')
+    for container, role in ((publisher, 'publisher'), (producer, 'producer')):
+        expected = expected_environment(plain, role, name)
+        expected['ProducerSubject__ScenarioId'] = ('value', 'K03-heap-limit')
+        expected['ProducerSubject__RepeatNumber'] = ('value', str(runtime['repeat']))
+        expected['ProducerSubject__QueueLimitKbytes'] = ('value', str(subject['queue_limit_kbytes']))
+        expected['ProducerSubject__PayloadMode'] = ('value', 'new_per_message')
+        if role == 'producer' and percent is not None:
+            expected['DOTNET_GCHeapHardLimitPercent'] = ('value', {49: '0x31', 10: '0x0A', 90: '0x5A'}[percent])
+        assert len(container['env']) == len(environment(container))
+        assert environment(container) == expected, role
+    with tempfile.TemporaryDirectory() as temporary:
+        base = render(Path(temporary), 'base', plain)
+        other = jobs_of(base.stdout)[0]['spec']['template']['spec']
+    pod = job['spec']['template']['spec']
+    assert {k: v for k, v in pod.items() if k != 'containers'} == {k: v for k, v in other.items() if k != 'containers'}
+    for mine, theirs in zip(pod['containers'], other['containers']):
+        assert {k: v for k, v in mine.items() if k != 'env'} == {k: v for k, v in theirs.items() if k != 'env'}
+
+
+def heap_refusals():
+    for queue in (65535, 1048577):
+        yield heap_case(queue=queue)
+    for percent in (9, 91):
+        yield heap_case(percent=percent)
+    yield heap_case(repeat=32)
+    values = heap_case()
+    del values['runtime']['producer_subject']['queue_limit_kbytes']
+    yield values
+    for mode in ('judge', 'loadgen'):
+        values = heap_case()
+        values['runtime']['mode'] = mode
+        yield values
+    values = heap_case()
+    values['runtime']['phase'] = 'C1'
+    yield values
+    for key, value in (('queue_limit_kbytes', 229376), ('heap_limit_percent', 49)):
+        values = case()
+        values['runtime']['producer_subject'][key] = value
+        yield values
 
 
 def judge_case(configuration='C0', client_id='00000000-0000-0000-0000-000000000020'):
@@ -155,6 +219,9 @@ def judge_refusals():
 def refusals():
     for limit in (255, 8193):
         yield case(limit=limit)
+    values = case()
+    values['runtime']['repeat'] = 6  # only K03-heap-limit counts past 5
+    yield values
     for key in ('memory_limit_mib', 'stall_mode'):
         values = case()
         del values['runtime']['producer_subject'][key]
@@ -212,7 +279,16 @@ def main():
             output.write_text(rendered.stdout)
             checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
-        for index, values in enumerate([*refusals(), *judge_refusals()]):
+        for index, values in enumerate((heap_case(), heap_case(percent=None), heap_case(queue=65536, percent=10),
+                                        heap_case(queue=1048576, percent=90, repeat=31))):
+            rendered = render(directory, f'heap-{index}', values)
+            assert rendered.returncode == 0, (index, rendered.stderr)
+            verify_heap(rendered.stdout, values)
+            output = directory / f'heap-{index}.rendered.yaml'
+            output.write_text(rendered.stdout)
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+            assert checked.returncode == 0, checked.stdout + checked.stderr
+        for index, values in enumerate([*refusals(), *judge_refusals(), *heap_refusals()]):
             rendered = render(directory, f'refused-{index}', values)
             assert rendered.returncode != 0, index
             assert not rendered.stdout.strip(), index

@@ -216,12 +216,13 @@ def idle_observation_judge_host_acceptance(td, verifier_publish):
 
 def producer_subject_host_acceptance(td, loadgen_publish):
     # Both containers' rendered settings pass the worker's own check, started as the chart starts each of them.
-    from test_producer_subject_chart import case
+    from test_producer_subject_chart import case, heap_case
     executable = [str(loadgen_publish / 'Parchwell.LoadGen'), '--validate-k03-producer-subject-configuration']
     library = ['dotnet', str(loadgen_publish / 'Parchwell.LoadGen.dll'), '--validate-k03-producer-subject-configuration']
     expected = b'{"k03_producer_subject_configuration_valid":true}\n'
     broken = None
-    for index, values in enumerate((case(512, 'after_warmup', 'C0'), case(4096, 'from_start', 'C1'))):
+    for index, values in enumerate((case(512, 'after_warmup', 'C0'), case(4096, 'from_start', 'C1'), heap_case(),
+                                    heap_case(queue=212992, percent=None))):
         fixture = td / f'subject-{index}.yaml'
         with_case(values, fixture)
         out = td / f'subject-{index}.rendered.yaml'
@@ -239,7 +240,7 @@ def producer_subject_host_acceptance(td, loadgen_publish):
     del broken['ProducerSubject__PodUid']
     proc = bounded(60, library, td / 'subject-missing.host.out', host_environment(broken, td))
     assert proc.returncode == 1 and 'k03_producer_subject_configuration_invalid:InvalidOperationException:k03_producer_subject_configuration_invalid:PodUid scenario_id=unknown run_id=unknown' in proc.stderr, proc.stderr
-    print('producer subject host checks passed: 4 rendered container environments, 1 missing-setting regression')
+    print('producer subject host checks passed: 8 rendered container environments, 1 missing-setting regression')
 
 
 def producer_subject_judge_host_acceptance(td, verifier_publish):

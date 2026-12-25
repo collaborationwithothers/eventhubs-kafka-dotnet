@@ -506,8 +506,11 @@ class CleanupTests(SmokeCase):
                           ['kubectl', 'get', 'networkpolicies', '-n', 'parchwell', '-l', 'app.kubernetes.io/instance=' + RUN,
                            '-o', 'json', '--request-timeout=30s']], [args for _, _, args in self.cluster.commands])
 
+    def test_s6_the_heap_limit_trials_run_id_is_accepted(self):
+        self.assertEqual(0, self.cleanup('k03h-1-1'))
+
     def test_s6_another_run_id_runs_no_command(self):
-        for run_id in ('k03s-1-1', 'k03p-1', '', 'k03p-1-1 --all'):
+        for run_id in ('k03x-1-1', 'k03s-1-1', 'k03p-1', '', 'k03p-1-1 --all'):
             with self.subTest(run_id):
                 self.assertNotEqual(0, self.cleanup(run_id))
                 self.assertEqual([], self.cluster.commands)

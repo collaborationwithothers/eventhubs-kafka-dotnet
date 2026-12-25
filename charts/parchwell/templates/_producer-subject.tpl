@@ -1,13 +1,14 @@
 {{- /*
-The producer subject pod of K03-producer (docs/operations/chart-contract.md "Producer subject Job"): the producer whose
+The producer subject pod of K03-producer and K03-heap-limit (docs/operations/chart-contract.md "Producer subject Job"): the producer whose
 memory is studied, and beside it the publisher that keeps its journal when the producer is killed (docs/adr/ADR-024.md).
-values.schema.json accepts the mode only for scenario K03-producer with runtime.producer_subject present.
+values.schema.json accepts the mode only for those two scenarios with runtime.producer_subject present.
 */ -}}
 {{- define "parchwell.producerSubjectJob" -}}
 {{- $r := .Values.runtime -}}
 {{- $bounds := $r.bounds.producer_subject -}}
 {{- $job := include "parchwell.jobName" . -}}
 {{- $memory := printf "%dMi" (int $r.producer_subject.memory_limit_mib) -}}
+{{- $heapLimit := eq .Values.scenario_id "K03-heap-limit" -}}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -86,6 +87,17 @@ spec:
               memory: 1Gi
             {{- end }}
           env:
+            {{- if $heapLimit }}
+            - name: ProducerSubject__QueueLimitKbytes
+              value: {{ include "parchwell.envValue" $r.producer_subject.queue_limit_kbytes | quote }}
+            - name: ProducerSubject__PayloadMode
+              value: "new_per_message"
+            {{- if and $isProducer (hasKey $r.producer_subject "heap_limit_percent") }}
+            # The runtime reads this variable as hexadecimal.
+            - name: DOTNET_GCHeapHardLimitPercent
+              value: {{ printf "0x%02X" (int $r.producer_subject.heap_limit_percent) | quote }}
+            {{- end }}
+            {{- end }}
             {{- range $name, $value := dict "Role" $role "RunId" $r.run_id "Phase" $r.phase "ConfigurationId" $.Values.configuration_id "RepeatNumber" (printf "%d" (int $r.repeat)) "JobName" $job "SourceCommit" $r.source_commit "NamespaceName" $r.eventhubs.namespace_name "ScenarioId" $.Values.scenario_id "Topic" "k03-producer" "BlobEndpoint" $r.blob.account_url "BlobContainer" "ledger" "StallMode" $r.producer_subject.stall_mode "MemoryLimitMib" (printf "%d" (int $r.producer_subject.memory_limit_mib)) "ProcessLifetimeSeconds" (include "parchwell.envValue" (ternary $bounds.ProducerProcessLifetimeSeconds $bounds.PublisherProcessLifetimeSeconds $isProducer)) }}
             - name: {{ printf "ProducerSubject__%s" $name }}
               value: {{ $value | quote }}

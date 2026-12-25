@@ -186,10 +186,12 @@ Scenario `K03-producer` renders one Job that runs the [K03 producer subject](k03
 `K03-producer` is the harness name for the producer half of inventory item K03, not a new inventory item.
 The published `K03` scenario keeps its own name and rules.
 
-The mode `producer-subject` and the value `runtime.producer_subject` are accepted only together, and only for scenario `K03-producer`.
-That scenario renders this Job or the judge Job below, and no other.
-`configuration_id` and `phase` are both `C0` or both `C1`, and `repeat` is required.
-`runtime.producer_subject` has exactly two required keys: `memory_limit_mib`, an integer from 256 to 8192, and `stall_mode`, `after_warmup` or `from_start`.
+The mode `producer-subject` and the value `runtime.producer_subject` are accepted only together, and only for scenarios `K03-producer` and `K03-heap-limit`.
+`K03-producer` renders this Job or the judge Job below, and no other.
+`K03-heap-limit` is the harness name for the [heap-limit cluster trial](k03-heap-cluster-trial.md) of K03, and renders this Job only.
+`configuration_id` and `phase` are both `C0` or both `C1`, and `repeat` is required: 1 to 5 for `K03-producer`, 1 to 31 for `K03-heap-limit`, where it is the trial's number.
+For `K03-producer`, `runtime.producer_subject` has exactly two required keys: `memory_limit_mib`, an integer from 256 to 8192, and `stall_mode`, `after_warmup` or `from_start`.
+For `K03-heap-limit` it also requires `queue_limit_kbytes`, an integer from 65536 to 1048576, and may hold `heap_limit_percent`, an integer from 10 to 90.
 `bounds.producer_subject` holds the worker's fixed settings and the two process lifetimes, and the schema accepts only the values in `values.yaml`.
 
 The Job is `<run_id>-<lowercase phase>-r<repeat>-producer-subject`.
@@ -201,6 +203,11 @@ It uses the `loadgen` service account, node selector and toleration, and the loa
 |---|---|---|---|
 | `publisher` | `dotnet /app/Parchwell.LoadGen.dll`, `--k03-publisher` | 500m CPU, 1Gi | 1 CPU, 1Gi |
 | `producer` | `/app/Parchwell.LoadGen`, `--k03-producer` | 1 CPU, `<memory_limit_mib>Mi` | 2 CPU, `<memory_limit_mib>Mi` |
+
+For `K03-heap-limit` both containers also get `ProducerSubject__QueueLimitKbytes` and `ProducerSubject__PayloadMode` `new_per_message`.
+Only the `producer` container gets `DOTNET_GCHeapHardLimitPercent`, and only when `heap_limit_percent` is present.
+Its value is `0x` and two uppercase hexadecimal digits, because the runtime reads the variable as hexadecimal ([Runtime configuration options for garbage collection](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector), "Heap hard limit percent"); 49 percent is `0x31`.
+Everything else is the `K03-producer` pod.
 
 The producer's memory request equals its limit, so the node reserves what the trial may use.
 The publisher recognises the producer by its command, so that command is fixed.
