@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Route a failing merge-autonomy gate to Hari instead of blocking every change.
 
-A merge-autonomy gate (G2, G3 or G4 of docs/agents/factory-merge-autonomy.md
+A merge-autonomy gate (G2, G3, G4 or G5 of docs/agents/factory-merge-autonomy.md
 "Merge autonomy") decides who merges a change, not whether it can merge. This
 script runs one gate command and turns its exit status into a route.
 
-  python3 scripts/gate-route.py --gate <G2|G3|G4> -- <gate command> [<argument> ...]
+  python3 scripts/gate-route.py --gate <G2|G3|G4|G5> -- <gate command> [<argument> ...]
 
 The gate command runs once, as a child process with no shell, and inherits the
 step's standard output, standard error and environment. Exit status 0 is a
@@ -79,7 +79,7 @@ import urllib.error
 import urllib.request
 
 PREFIX = "gate-route: "
-GATES = ("G2", "G3", "G4")
+GATES = ("G2", "G3", "G4", "G5")
 HARI_ID = 32069184
 HARI_TYPE = "User"
 IGNORED_STATES = ("COMMENTED", "PENDING")
@@ -110,7 +110,7 @@ RULE_POINTERS = {
     "binding-parents": _ROUTING + (OPS_FIX,),
     "binding-pull-request": _ROUTING + (OPS_FIX,),
     "api-error": _ROUTING + (OPS_FIX,),
-    "usage": _ROUTING + ("run as gate-route.py --gate <G2, G3 or G4> -- <gate command> on a merge_group, "
+    "usage": _ROUTING + ("run as gate-route.py --gate <G2, G3, G4 or G5> -- <gate command> on a merge_group, "
                          "pull_request, push or workflow_dispatch event",),
 }
 
@@ -237,7 +237,7 @@ def parse_arguments(argv):
     split = argv.index("--")
     options, command = argv[:split], argv[split + 1:]
     if len(options) != 2 or options[0] != "--gate":
-        raise UsageError("--gate <G2|G3|G4> is required before --")
+        raise UsageError("--gate <G2|G3|G4|G5> is required before --")
     if options[1] not in GATES:
         raise UsageError(f"--gate must be one of {', '.join(GATES)}")
     if not command:
