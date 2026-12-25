@@ -1,4 +1,12 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`d0858cc1e98139b6c421f9ee8b7ff26e678db9bb`), for [plan check 8064387985](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8064387985):
+- Finding 1: Hari decided after revision 1 was pushed that one redesigned heap-limit test replaces K03-heap and K03-gcmode ([decision 8064351190](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8064351190)). The two alternative wordings become one (3.1, 3.2 item 19, 3.3.2 item 2, 3.3.4). Q1 now asks him to approve that wording. Prerequisite P2 is gone. Sections 1, 1.4, 11, 12 and 13 follow.
+- Finding 2 (`apply in revision`): section 6 gains the check's rows for R1, R2 and R6.
+- The P2s: 3.2 item 18 names the ZIP hash `summary_zip_sha256`; 3.3.2 item 6 says that the producer reuses one payload array. The reading list gains the files the check named.
+- Findings 3 and 4 are Q2 and Q3, open for Hari.
+
+Finding 1 changes published wording and a JSON value, so this revision gets a fresh check.
 
 # k03-producer-verdict: K03-producer evidence pack and proposed verdict for scenario.yml run 51756467980
 
@@ -13,6 +21,8 @@ Goal. After the merge, `results/K03/2026-12-25.json` and `results/K03/2026-12-25
 The issue's `Outcome`:
 
 > A published result says whether, with delivery to Event Hubs stalled, a producer at a lower pod memory limit is killed for memory before `Produce` reports `Local_QueueFull`, compared with the same producer at the baseline memory limit. The result rests on evidence that survives the kill, and it fixes the lower limit that K03-heap and K03-gcmode reuse.
+
+The run fixes the lower limit at 512 MiB. K03-heap and K03-gcmode, which the `Outcome` names as reusing it, no longer run ([decision 8064351190](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8064351190)); the limits of the test that replaces them are not decided.
 
 The issue's `Acceptance criteria`. The issue lists them as bullets; the numbers are this plan's.
 
@@ -112,10 +122,11 @@ Read on 2026-12-25 with `python3 scripts/issue-context.py catchup --issue 982 --
 - [#982 approval 8022289826](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8022289826), with Hari's thumbs-up. It approves the expected outcome, accepts risks R1 to R3, and names the runs. Run 5, the full suite and `prove`, comes before this pull request. Its Q5 answer: client errors are recorded and published, and invalidate nothing.
 - [#982 decision 8036765256](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8036765256): the judge exits 0 only for `complete_valid`.
 - [#982 decision 8063201964](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8063201964): the full suite runs on the `main` head at dispatch and is treated as covering `a87244ed`, while `input_maps` is equal at both.
+- [#982 decision 8064351190](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8064351190) adopts [#911 decision 8064350959](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-8064350959): K03-heap and K03-gcmode as designed do not run; one redesigned heap-limit test replaces them; the GC mode is not tested in this batch; this verdict does not wait for the new test; and this plan proposes the corrected sentence for Hari's approval. The new test's plan, limits and expected outcome are not decided.
 - The other decisions and approvals on #982 concern earlier pull requests, runs or review rounds.
 - docs/adr/ADR-024.md "Endings", "Invalid repeat" and "Consequences"; docs/adr/ADR-019.md; docs/agents/factory-scenarios.md "Evidence pack"; docs/blueprint.md line 750, the K03 note.
 
-Evidence, not authority: [control action 8064135711](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8064135711), the control session's reading of the run; [control action 8046292177](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8046292177), which asks for `producer_process` to be read before a verdict; [#911 decision 8063232153](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-8063232153) and [#911 question 8064135995](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-8064135995), on whether K03-heap and K03-gcmode run (Q1). No #982 decision adopts the last two.
+Evidence, not authority: [control action 8064135711](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8064135711), the control session's reading of the run; [control action 8046292177](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8046292177), which asks for `producer_process` to be read before a verdict.
 
 Approval route. Reserved to Hari (docs/agents/factory-control.md "Plan approval", items 2 and 3): the pull request is labelled `verdict` and changes `results/` and README.md. The plan names no new workflow run, so approval needs no thumbs-up.
 
@@ -150,16 +161,10 @@ Producer text:
 Producer: with delivery to Event Hubs stalled by a network policy, a producer offering 200 messages of 65536 bytes per second was killed for memory (`OOMKilled`, exit code 137) at a 512 MiB memory limit in all five repeats before `Produce` reported `Local_QueueFull`, after 7243 to 7324 accepted messages (452.7 to 457.8 MiB of payload; the client's default queue cap is 1024 MiB); at 4096 MiB it reported `Local_QueueFull` after 16384 accepted messages in all five and was not killed. No other producer memory limit, message size, rate or kind of stall was tested.
 ```
 
-Tail under Q1 (A):
+Tail (Q1):
 
 ```
-The GC heap hard limit and GC mode dispatches were dropped, so those settings are not tested. Five repeats each; synthetic workload.
-```
-
-Tail under Q1 (B):
-
-```
-The GC heap hard limit and GC mode dispatches are unpublished. Five repeats each; synthetic workload.
+The GC heap hard limit is not tested yet; the GC mode is not tested. Five repeats each; synthetic workload.
 ```
 
 2. The verdict cell `consumer: confirmed` becomes `consumer: confirmed; producer: confirmed`.
@@ -186,8 +191,8 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline. Tw
 15. `versions`: `confluent_kafka_assembly` `"2.16.0.0"` and `librdkafka` `"2.16.0"`, from the candidates' `managed_version` and `native_version`.
 16. `timings`: the two job windows of 1.1.
 17. `rehearsals`: the two pairs of 1.2, each with both run IDs and the commit.
-18. `mutation_acceptance`: `fast` and `full_suite`, each with `run`, `commit`, `suite`, `measurement_complete`, `break_passed`, `numerator`, `denominator` and `summary_sha256`; `full_suite` also with `prove` `"equivalent"` and `source`, the URL of the P1 control action; `coverage_decision`, the URL of decision 8063201964; and `relevance_check`, the output of A3.
-19. `gc_dispatches`: `state` `"dropped"` (Q1 A) or `"unpublished"` (Q1 B), and `source`, the URL of the decision that says so.
+18. `mutation_acceptance`: `fast` and `full_suite`, each with `run`, `commit`, `suite`, `measurement_complete`, `break_passed`, `numerator`, `denominator` and `summary_zip_sha256` (the SHA-256 of the artifact ZIP); `full_suite` also with `prove` `"equivalent"` and `source`, the URL of the P1 control action; `coverage_decision`, the URL of decision 8063201964; and `relevance_check`, the output of A3.
+19. `gc_settings`: `heap_hard_limit` `"not tested here; a redesigned test is planned"`, `gc_mode` `"not tested"`, and `source`, the URL of #911 decision 8064350959.
 20. `inputs`: one entry per pinned input of R1, with `name`, `source` and `sha256`.
 
 ### 3.3 `results/K03/2026-12-25.md`
@@ -211,7 +216,7 @@ Then an empty line and ``Proposed verdict: `confirmed`.`` on its own line.
 #### 3.3.2 Sections, in this order
 
 1. `## In plain words`: what was run and what it shows, for a reader new to Kafka. It defines the producer queue in one sentence. It says that at 512 MiB the application got no queue-full error to react to before the kill.
-2. `## What was tested`: the limits, the four endings, the load, the stall and the bounds policy of `expected.yaml` `assessment_rules`, facts unchanged. It says that the limits, rate, payload and stall mode were chosen from smoke run 51425270495, which is never published as a result; that the publisher container had the same limits in both configurations; and that 512 MiB is the lower limit set for K03-heap and K03-gcmode.
+2. `## What was tested`: the limits, the four endings, the load, the stall and the bounds policy of `expected.yaml` `assessment_rules`, facts unchanged. It says that the limits, rate, payload and stall mode were chosen from smoke run 51425270495, which is never published as a result, and that the publisher container had the same limits in both configurations. It does not say that a later test uses this limit or load.
 3. `## What Kubernetes, the Linux kernel, .NET and librdkafka say`: P1 to P7 of section 9, each with its source and version.
 4. `## Results by repeat`: one table per configuration with the columns of the 1.1 table except client errors and broker maximum, plus the container reason and exit code, and the last sampled `msg_size` in MiB with its `statistics_age_ms`. Below them:
    - Sampled maxima are lower bounds, because the producer samples once per second, so the memory at the kill was not recorded.
@@ -219,7 +224,7 @@ Then an empty line and ``Proposed verdict: `confirmed`.`` on its own line.
    - The accepted payload comes from the journal's `accepted` records. `msg_size` comes from a statistics report that was 6470 to 7564 ms old at the last sample in C1, so it is lower.
    - In every C1 repeat the journal holds one `prepared` record without an `accepted` record.
 5. `## Hypothesis`: H1 with its question, its rule quoted from `expected.yaml`, the endings it reads and its outcome.
-6. `## Garbage collection (recorded only)`: every sampled collection count is 0 in all ten repeats, so the heap size and committed bytes of the last collection have no reading and are not zero. The largest sampled `gc_total_memory_bytes` is 40.4 to 40.5 MiB in C0 and 18.5 to 18.6 MiB in C1. `gc_total_available_memory_bytes` is 3072.0 and 384.0 MiB, 75 percent of each limit. Labelled inference: the queued payload was held outside the GC heap, because the accepted payload is far larger than the managed memory sampled.
+6. `## Garbage collection (recorded only)`: every sampled collection count is 0 in all ten repeats, so the heap size and committed bytes of the last collection have no reading and are not zero. The largest sampled `gc_total_memory_bytes` is 40.4 to 40.5 MiB in C0 and 18.5 to 18.6 MiB in C1. `gc_total_available_memory_bytes` is 3072.0 and 384.0 MiB, 75 percent of each limit. Labelled inference: the queued payload was held outside the GC heap, because the accepted payload is far larger than the managed memory sampled. The producer sends one payload array for every message (`src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectRun.cs` lines 98 and 168), so this load makes little managed garbage, and the zero counts do not describe producers in general; "little managed garbage" is inference from those lines.
 7. `## Client errors and broker connections (recorded only)`: each C0 repeat recorded one `Local_AllBrokersDown`, and no C1 repeat recorded a client error before its journal ends. The broker maximum per repeat, with its definition from docs/operations/verifier-contract.md. Neither changes the verdict.
 8. `## Run validity and evidence`: per-repeat validity and policy state; that the publisher wrote the journal after the producer ended, and that each publisher ended `Completed`, exit code 0; the R5 result and method, with control action 8046292177 as the reason it was checked; the pod JSON and log paths; links to the six artifacts and two job logs; the archive state; that verifier counts are not applicable and absent, not zero (Q3).
 9. `## Rehearsals and cleanup`: the two pairs of 1.2, that a rehearsal is never evidence about K03, and that no network policy of the run remained.
@@ -236,18 +241,10 @@ No number appears that is not a candidate value, a pod JSON value, an archive ma
 
 #### 3.3.4 Not tested
 
-The section states, in substance, all of `expected.yaml` `verdict.text_must_state` item 4: memory limits other than 4096 and 512 MiB; other payload sizes and rates; a stall caused by broker throttling instead of a network block; a stall present before the first connection; and which thread's allocation caused the kill. Then exactly one of these, by the answer to Q1.
-
-Under Q1 (A), where `<decision>` is a link to Hari's decision:
+The section states, in substance, all of `expected.yaml` `verdict.text_must_state` item 4: memory limits other than 4096 and 512 MiB; other payload sizes and rates; a stall caused by broker throttling instead of a network block; a stall present before the first connection; and which thread's allocation caused the kill. Then exactly this text (Q1):
 
 ```
-The GC heap hard limit and the GC mode are not tested. The approved expected outcome says that K03-heap and K03-gcmode test them at this item's 512 MiB limit. Those two dispatches were dropped after this run (<decision>), so that sentence no longer holds and this report departs from it. The hypothesis, the decision rules and the verdict are unchanged.
-```
-
-Under Q1 (B):
-
-```
-The GC heap hard limit and the GC mode are not tested here. K03-heap and K03-gcmode test them at this item's 512 MiB limit.
+The GC heap hard limit and the GC mode are not tested here. The approved expected outcome says that K03-heap and K03-gcmode test them at this item's 512 MiB limit. That is no longer true, and this report departs from it: after this run, one redesigned test of the heap hard limit replaced those two dispatches, and the GC mode is not tested in this batch ([decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-8064350959)). The redesigned test has not run, and its limits are not decided. The hypothesis, the decision rules and the verdict are unchanged.
 ```
 
 ### 3.4 Generator `make_results.py`
@@ -302,6 +299,20 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 
 | Requirement | Case | Expected |
 |---|---|---|
+| R1 | a synthetic input file whose SHA-256 equals its pin | accepted |
+| R1 | the same file with one byte changed | fails, naming the file |
+| R1 | the same file missing | fails, naming the file |
+| R1 | the environment lines with `capacity` 2 | fails |
+| R2 | C1 repeat 2 `status` `invalid` | fails |
+| R2 | C1 with four repeats | fails |
+| R2 | C1 repeat 1 `memory_max` 536870911, 536870912, 536870913 | fails, accepted, fails |
+| R2 | C1 repeat 1 `delivered_in_window` 1 | fails |
+| R2 | C1 repeat 1 `failed_terminals` `{"Local_MsgTimedOut": 1}` | fails |
+| R2 | C1 repeat 1 pod JSON producer exit code 0, candidate 137 | fails |
+| R2 | C0 repeat 5 `policy_deleted` false | fails |
+| R2 | C0 archive with one entry in `gaps` | fails |
+| R2 | full summary with `break_passed` false | fails |
+| R6 | C1 repeat 2 `accepted` 7242, 7243, 7244 | fails, accepted, fails |
 | R3 | 5 C0 `queuefull_before_oom`, 5 C1 `oom_before_queuefull` | `holds` |
 | R3 | as above, C1 repeat 3 `queuefull_before_oom` | `contradicted` |
 | R3 | all 5 C1 `queuefull_before_oom` | `contradicted` |
@@ -331,7 +342,7 @@ None. Every published fact is read from pinned artifacts, `git` objects, cited d
 
 ## 8. Acceptance commands
 
-- A1. `python3 -I docs/operations/evidence/issue-982-k03-producer-verdict/make_results.py --inputs "$IN"`, then `--check --inputs "$IN"`, then `--self-test`. Evidence: exit 0 each, `PASS check`, and `PASS self-test: <n> predicate checks` with n at least 20.
+- A1. `python3 -I docs/operations/evidence/issue-982-k03-producer-verdict/make_results.py --inputs "$IN"`, then `--check --inputs "$IN"`, then `--self-test`. Evidence: exit 0 each, `PASS check`, and `PASS self-test: <n> predicate checks` with n at least 34.
 - A2. `python3 -m json.tool results/K03/2026-12-25.json > /dev/null`. Evidence: exit 0.
 - A3. `python3 tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py check --base $(git merge-base origin/main HEAD) --head HEAD --qualification tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json`. Evidence: `not_applicable` with no reasons.
 - A4. `git diff --name-only $(git merge-base origin/main HEAD) HEAD` lists exactly the five files of 2.1. `git diff --word-diff=porcelain $(git merge-base origin/main HEAD) HEAD -- README.md` shows one changed line with only the replacements of 3.1.
@@ -352,9 +363,7 @@ Read on 2026-12-25 with `curl`; no other documentation tool was used. Each quote
 
 ## 10. Open questions for Hari
 
-1. Q1, the sentence on K03-heap and K03-gcmode. `expected.yaml` requires the report to say that they "test them at this item's 512 MiB limit". Whether they run is open on #911 ([question 8064135995](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-8064135995)). The answer there picks the wording here.
-   - (A) They are dropped, as the control session recommends there. The report and README row carry the (A) texts of 3.3.4 and 3.1. `expected.yaml` stays as approved, and the report states its departure. Recommended if you drop them: editing an approved expected outcome after its run would weaken the record more than a stated departure does.
-   - (B) They still run. The (B) texts apply, and nothing departs from `expected.yaml`.
+1. Q1, the wording that replaces "K03-heap and K03-gcmode test them at this item's 512 MiB limit". `expected.yaml` requires that sentence, and it would now be false. Recommended: the text of 3.3.4, the README tail of 3.1 and 3.2 item 19. `expected.yaml` stays as approved, and the report states its departure from it, because editing an approved expected outcome after its run would weaken the record. Alternative: a separate pull request first corrects that sentence in `expected.yaml`; the report then needs no departure, but the file no longer equals the one the run used.
 2. Q2, the README row. Recommended: the row of 3.1, one K03 row with both halves, two labelled verdicts and two report links. Alternative: leave the row unchanged until every K03 dispatch is published or dropped; README.md then leaves 2.1, which needs a revision.
 3. Q3, the verifier counts. docs/agents/factory-scenarios.md "Evidence pack" asks every verdict pull request for `ok`, `loss`, `phantom`, `reported_failure`, `duplicate` and `reorder`, and its only named exceptions are single-action probes and traced items. The producer-subject judge gives no such counts, and ADR-024 says that ADR-012's ledger does not apply and that these dispatches publish "endings, memory evidence and the broker count". Recommended: publish the counts as not applicable and absent, never zero, for K03-producer. Alternative: none that this run's evidence supports.
 
@@ -363,12 +372,12 @@ Read on 2026-12-25 with `curl`; no other documentation tool was used. Each quote
 | Item | On the verdict path? | Why deferral is permitted | Responsible step and stage | Bound and exhaustion action | Completion evidence | Gate it blocks |
 |---|---|---|---|---|---|---|
 | P1: full-suite run 51774360674 and `prove` | Yes | The run was dispatched before this plan and had not finished | The control session of #911, before building starts | Cap 1, used (decision 8063201964). On a failed, incomplete or `not_equivalent` result: hand off to Hari (docs/operations/verifier-mutation.md "Full-suite check before publication" steps 3 and 4) | A `## Control action` with the conclusion, the summary artifact's ID and ZIP SHA-256, the summary fields of R2, and `prove` `equivalent` | Building this pull request |
-| P2: the answer to Q1 | Yes | Only Hari can change K03's approved scope | Hari, on #911; adopted on #982 by the approval of this plan or a `## Decision` | None needed | The link that 3.2 item 19 publishes | Building this pull request |
-| Under Q1 (A): the K03 note in docs/blueprint.md line 750, ADR-024 and docs/research say or imply that the two dispatches run, and the published consumer report says that K03's later dispatches test the GC settings | No | The consumer report may not change under criterion 10. The design documents are a separate change for Hari | The control session of #911 raises it with the decision to drop | None needed | Hari's merge, or his decision to leave the texts | None here |
+| The redesigned heap-limit test | No | #911 decision 8064350959 point 6: this verdict does not wait for it | The control session of #911, under its own plan and approval | Set by that plan | That plan's own evidence | None here |
+| docs/blueprint.md line 750 and ADR-024 still describe K03-heap and K03-gcmode as dispatches that run, and the published consumer report says that K03's later dispatches test the GC settings | No | The consumer report may not change under criterion 10. The design documents are Hari's, and the redesigned test changes them anyway | The control session of #911, with the redesigned test's plan | None needed | Hari's merge, or his decision to leave the texts | None here |
 
 ## 12. Stop rule
 
-The implementer does not start until P1 and P2 are recorded. It stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it would need to change a contract, a requirement or the scope; when R1, R2, R5, R6 or R7 fails; when R9 finds a difference; when a source of section 9 no longer says what this plan quotes; or when `main` has changed `scenarios/K03-producer/`, `results/K03/` or README.md line 81 since the base commit.
+The implementer does not start until P1 is recorded. It stops and hands off under AGENTS.md GOVERNANCE "Handoffs" when it would need to change a contract, a requirement or the scope; when R1, R2, R5, R6 or R7 fails; when R9 finds a difference; when a source of section 9 no longer says what this plan quotes; or when `main` has changed `scenarios/K03-producer/`, `results/K03/` or README.md line 81 since the base commit.
 
 ## 13. Plan-check answers
 
@@ -376,10 +385,11 @@ The implementer does not start until P1 and P2 are recorded. It stops and hands 
 
 (b) Stricter: R2 and R6 fail on any other outcome, because the pinned text assumes this one. R5 is stricter than the judge, which accepts `not_observed`; control action 8046292177 asks for the check. R3 tests `control_failed` before `contradicted`; the two rules cannot both hold, because `contradicted` needs every C0 ending to be `queuefull_before_oom`. Broader: nothing. The README row is part of publication (run plan section 11, "report, results JSON, README row").
 
-(c) The run's artifacts and logs, read and hashed in 1.1; the full-suite summary and `prove` (P1, pending); Q1's answer (P2, pending). R5 depends on `ProducerSubjectPublisher.cs` and `ProducerSubjectIdentity.cs`, checked against the archived hashes of all ten repeats.
+(c) The run's artifacts and logs, read and hashed in 1.1; the full-suite summary and `prove` (P1, pending). R5 depends on `ProducerSubjectPublisher.cs` and `ProducerSubjectIdentity.cs`, checked against the archived hashes of all ten repeats.
 
 (d) Routes, at `5380f480`:
 - `.NET verification` (`.github/workflows/dotnet-verification.yml`): `scripts/docs-skip-gate.py` `is_allowlisted_doc` admits only root docs and `docs/**.md`, so `results/*.json` and a `.py` file make every test run. No file under `tests/`, `scripts/`, `src/`, `infra/`, `charts/` or `.github/` reads `results/K03` (`git grep -l 'results/K03'` over them finds none). Gates G2 to G5 judge tests and build files (docs/agents/factory-merge-autonomy.md, the gate table), and the pull request changes neither. Pull request 980 had the same file classes and merged; G5 is newer (pull request 1019) and reads only `tests/`.
+- `Codex review gate` is a required check whose result follows a review, which is a judgement.
 - `Lifecycle verification` judges `infra/`, which does not change.
 - Mutation acceptance: no mutation input changes (A3), and R9 holds the cover of run 51670288554.
 - The full-suite check: decision 8063201964 settles the commit. Its acceptance is P1.
@@ -415,6 +425,8 @@ section docs/operations/rehearsal.md lines 110-128
 section src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectPublisher.cs lines 14-45
 section src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectIdentity.cs lines 1-38
 section src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectOptions.cs lines 17-55
+section src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectRun.cs lines 95-170
+section .github/workflows/scenario.yml lines 1-40
 section docs/adr/ADR-024.md lines 1-49
 section docs/adr/ADR-019.md lines 25-40
 section docs/blueprint.md line 750
