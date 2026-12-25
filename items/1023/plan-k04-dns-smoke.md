@@ -6,7 +6,7 @@ This plan builds a diagnostic smoke for K04. The smoke turns on CoreDNS query lo
 
 **Read this first.** The librdkafka 2.16.0 source shows that K04's two configurations probably cannot differ (section 1b). A reconnect resolves the name again whenever the last resolution is older than `broker.address.ttl`. The connections here live for tens of seconds, so 1000 ms has always passed. The smoke tests that reading before Hari pays for a scenario run of 2 to 2.5 hours.
 
-Base commit: `main` at `5380f4807ee812489288b753706f4fd773bd42ed`. Every repository citation is read at that commit unless another ref is named. Plan branch `claude/1023-plan`.
+Base commit: `main` at `114f319c078f06e4c694d6142b76b2b7f6629b5a`. Every repository citation is read at that commit unless another ref is named. Plan branch `claude/1023-plan`.
 
 ## 1. Goal and authority
 
@@ -434,7 +434,7 @@ Estimates, 2026-12-25, by comparison with the K02 and K03 smoke pull requests; n
 ## Reading list
 
 ```reading-list
-base 5380f4807ee812489288b753706f4fd773bd42ed
+base 114f319c078f06e4c694d6142b76b2b7f6629b5a
 change scenarios/K04/scenario.yaml
 change src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs
 change src/Parchwell.Scenarios/Contracts/ScenarioContracts.cs
