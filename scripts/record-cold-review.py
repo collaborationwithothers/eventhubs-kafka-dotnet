@@ -13,12 +13,14 @@ recorded, and it uses `gh api` REST routes only, without `--paginate`.
 import argparse
 import json
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
 
 
-DEFAULT_REPO = "collaborationwithothers/eventhubs-kafka-dotnet"
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name("repository-settings.py")))["load"]()
+DEFAULT_REPO = SETTINGS["repository"]
 DEFAULT_MAX_PAGES = 20
 MAX_PAGES_BOUND = 100
 PAGE_SIZE = 100

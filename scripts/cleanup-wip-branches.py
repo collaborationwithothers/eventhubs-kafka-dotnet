@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import signal
 import subprocess
@@ -19,7 +20,8 @@ import time
 from urllib import error, request
 
 
-REPOSITORY = 'collaborationwithothers/eventhubs-kafka-dotnet'
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name('repository-settings.py')))['load']()
+REPOSITORY = SETTINGS['repository']
 MAIN = 'refs/heads/main'
 RULESET_ID = 24907776
 API = f'https://api.github.com/repos/{REPOSITORY}'

@@ -14,6 +14,7 @@ import tempfile
 from types import SimpleNamespace
 
 
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name("repository-settings.py")))["load"]()
 COLLECTOR = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("session-usage.py"))))
 MAX_BYTES = 20 * 1024 * 1024
 MAX_PAGES = 20
@@ -23,7 +24,7 @@ MAX_RESPONSES = 40
 MAX_COUNTER = 10**12
 SCOPE = "hosted_native_clear_after_drain"
 VERSION = "braintrust-whole-v1"
-REPOSITORY = "collaborationwithothers/eventhubs-kafka-dotnet"
+REPOSITORY = SETTINGS["repository"]
 ENVIRONMENT = "telemetry-682-probe"
 PROJECT = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 COMMIT = re.compile(r"[0-9a-f]{40}")

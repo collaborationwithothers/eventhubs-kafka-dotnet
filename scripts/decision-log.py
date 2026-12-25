@@ -6,14 +6,16 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 
 
-REPOSITORY = "collaborationwithothers/eventhubs-kafka-dotnet"
-HARI_ACCOUNT = "haripraghash"
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name("repository-settings.py")))["load"]()
+REPOSITORY = SETTINGS["repository"]
+HARI_ACCOUNT = SETTINGS["owner_login"]
 # Agent sessions post as the machine account; docs/agents/factory.md "Decision log".
-DECISION_ACCOUNTS = (HARI_ACCOUNT, "haripraghash-bot")
+DECISION_ACCOUNTS = (HARI_ACCOUNT, SETTINGS["agent_login"])
 # A recording comment carries this line when its decision or approval authorizes a
 # parchwell-scenarios run; docs/agents/factory.md "Item lifecycle" step 3.
 CONFIRMATION_MARKER = "Confirmation: thumbs-up required"
@@ -23,7 +25,7 @@ CONTROL_HEADING = "## Control action"
 CONTROL_MARKER = "Engineering choice: decided by the control session"
 API = f"repos/{REPOSITORY}/issues"
 COMMENT_URL = re.compile(
-    rf"https://github\.com/{REPOSITORY}/(?:issues|pull)/(\d+)#issuecomment-(\d+)"
+    rf"https://github\.com/{re.escape(REPOSITORY)}/(?:issues|pull)/(\d+)#issuecomment-(\d+)"
 )
 READ_ERRORS = (OSError, ValueError, subprocess.CalledProcessError)
 
