@@ -1,4 +1,14 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`fff59fe7cb9d21c19cb0a5f71b00daf0c9a0eccd`), for [plan check 8064763928](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8064763928):
+- Finding 1: the truncation check no longer expects the banner first. It has a literal predicate and a test (3B.4, S8, D5).
+- Finding 2: enabling waits until no old CoreDNS pod is listed (3B.4 step 6).
+- Finding 3: `reconnects` has one exact formula, taken from when librdkafka raises `disconnects` (3B.5, S5).
+- Findings 4 and 5: the check's literal texts, in 1b, 3B.6 and D6.
+- Non-blocking findings: the order in `test_workflow.py` line 141; three step names (3C.1); how a shared pod address is judged, now from a log position taken at the start of each trial, so earlier pods cannot count (3B.4, 3B.5); answer (b); the reading list.
+- The extra log read raises the worst case of a trial from 4410 s to 4530 s (3B.3).
+
+Findings 1 to 3 change contracts, so this revision gets a new check.
 
 # Plan: K04 DNS and reconnect smoke (k04-dns-smoke)
 
@@ -66,7 +76,7 @@ Expected outcome file: none; the smoke is not scientific.
 ## 1b. What the source says about the two settings
 
 Read at tag v2.16.0, the pinned version (`Directory.Packages.props` line 9), L1:
-- `rd_kafka_broker_resolve` (`rdkafka_broker.c` line 1185) drops the cached address list when `last resolution + broker.address.ttl < now`, or when the broker's node name changed, and then calls `getaddrinfo`. `rd_kafka_broker_connect` (line 2366) calls it on every connection attempt.
+- `rd_kafka_broker_resolve` (`rdkafka_broker.c` line 1185) drops the cached address list when `last resolution + broker.address.ttl < now`, or when the broker's node name changed, and then calls `getaddrinfo`. `rd_kafka_broker_connect` (line 2366) raises `connects` and then calls it, except on a handle that has no address yet, where it returns first (lines 2375 to 2394).
 - So a reconnect more than 1000 ms after that broker handle's last resolution resolves again at 1000 and at 0 alike. Only an attempt within 1000 ms of the last resolution can differ. That needs a connection that fails almost at once.
 - The cache belongs to one broker handle, not to the client. `rd_kafka_broker_update` (line 6026) adds a new handle for a broker learned from metadata. So one consumer resolves the same name separately for its bootstrap, learned and group coordinator handles (inference from the code).
 - A paused partition is not fetched (`rdkafka_fetcher.c` line 3754), and an idle connection closes after `connections.max.idle.ms` (`rd_kafka_broker_idle_check`, line 4774). After a resume, the fetch needs a connection, so the client reconnects (inference from `rd_kafka_broker_consumer_serve`).
@@ -77,7 +87,7 @@ This settles the issue's third open point as a reading of source, not a measurem
 
 1. Limits rule. ADR-022 Amendment 3 gives K04 none. This smoke records each member's cgroup limits and judges nothing. Recommended for the scenario plan: both members must show the chart's 1500 millicores and 4 GiB, with one sentence added to the ADR, which Hari merges (section 11).
 2. Publication. The raw CoreDNS logs stay in the runner's private directory and are never uploaded, printed or archived. The public evidence holds counts, query types, response codes and three name classes, and no DNS name (3B.4). Q3 asks Hari to approve that.
-3. Showing a reconnect. A reconnect is a rise of `disconnects` on a broker handle, then a rise of `connects` on the same handle, then state `UP` (3B.5). A disconnection alone is never counted.
+3. Showing a reconnect. A reconnect is a lost connection on a broker handle after which the same handle was `UP` again (3B.5). A disconnection alone is never counted.
 
 ## 2. Scope
 
@@ -102,7 +112,7 @@ Hari merges it, because it changes `/scenarios/` and `*.csproj`.
 1. `infra/scripts/phase/coredns_logging.py` and `infra/scripts/phase/k04_dns_smoke.py` (new).
 2. `infra/scripts/phase/phase.py`: `SCENARIOS`, `CONSUMER_SCENARIOS`, `Phase.values`, `Phase.render` and the `smoke` table in `main` (3B.1). Nothing else.
 3. `infra/scripts/phase/rehearsal.py` (3B.7).
-4. Tests: `infra/scripts/phase/tests/test_coredns_logging.py` and `test_k04_dns_smoke.py` (new); `test_rehearsal.py` and `test_phase.py` (new cases, and `test_h1_no_smoke_path_remains` as 3B.7 sets); and these pinned lists, each gaining `'K04'` after `'K03'` and nothing else: `test_workflow.py` line 141, `test_c06_static_smoke.py` line 411, and the `CONSUMER_SCENARIOS[-2:]` assertions of `test_k02_cpu_smoke.py` line 336 and `test_k03_memory_smoke.py` line 360, which become `[-3:]` with `('K02', 'K03', 'K04')`.
+4. Tests: `infra/scripts/phase/tests/test_coredns_logging.py` and `test_k04_dns_smoke.py` (new); `test_rehearsal.py` and `test_phase.py` (new cases, and `test_h1_no_smoke_path_remains` as 3B.7 sets); and these pinned lists, each gaining `'K04'` at its end and nothing else: `test_workflow.py` line 141 (which then ends `'K02', 'K03', 'K03-producer', 'K04'`), `test_c06_static_smoke.py` line 411, and the `CONSUMER_SCENARIOS[-2:]` assertions of `test_k02_cpu_smoke.py` line 336 and `test_k03_memory_smoke.py` line 360, which become `[-3:]` with `('K02', 'K03', 'K04')`.
 5. `docs/operations/k04-dns-smoke.md` (new) and `docs/operations/rehearsal.md`.
 
 ### 2.3 Pull request 3: `k04-smoke-workflow`
@@ -197,11 +207,11 @@ Why these values:
 3. Confirm logging: poll every 5 s, for at most 60 s, until some CoreDNS pod log holds a query line. The storage check resolves names, so it causes some. WHEN none appears, THEN the reason is `query_logging_not_confirmed`.
 4. The four trials, each saved before the next starts.
 
-A trial is the K02 module's steps 1 to 7 (`docs/operations/k02-cpu-smoke.md` "Trials and bounds") with these changes: step 1 renders the subject with its row of 3B.2; step 3 also records each pod's `status.podIP`; and after the final read, before the Jobs are deleted, it reads the CoreDNS logs and counts (3B.5). The caps are the K02 module's: readiness 300 s, member end 900 s, final read 300 s, trial worst case 4410 s, run budget 16200 s. The log read has its own cap of 120 s, inside the final read's 300 s.
+A trial is the K02 module's steps 1 to 7 (`docs/operations/k02-cpu-smoke.md` "Trials and bounds") with these changes: step 1 renders the subject with its row of 3B.2; step 3 also records each pod's `status.podIP`; and it reads the CoreDNS logs at its start and its end (3B.4) and counts (3B.5). The caps are the K02 module's: readiness 300 s, member end 900 s, final read 300 s and run budget 16200 s. The start read has its own cap of 120 s, so a trial's worst case is 4410 + 120 = 4530 s. The end read falls inside the final read's 300 s.
 
 Timeline. Pauses start 60, 120, 180, 240 and 300 s into the subject's 480 s window in trials 2 and 3, and the last ends at 320 s. In trial 4 the pause runs from 60 to 360 s. Every pause therefore ends at least 120 s, or eight statistics reports, before the window closes. The load is `c01-consumer`: 4 attempts per second for 150 s, after both members are ready. No verifier runs, so no verifier completion rule applies.
 
-Bounds (computed by script, 2026-12-25). Enabling takes at most 600 s and the storage check at most 1800 s. With three trials at their worst case that is 15630 s, inside the 16200 s budget. A fourth would reach 20040 s, so it would be `run_budget_exhausted`. Trial 4 is last because the other three matter more.
+Bounds (computed by script, 2026-12-25). Enabling takes at most 600 s and the storage check at most 1800 s. With three trials at their worst case that is 15990 s, inside the 16200 s budget. A fourth would reach 20520 s, so it would be `run_budget_exhausted`. Trial 4 is last because the other three matter more.
 
 Expected time: about 55 to 65 min for the `smoke` job (estimate, 2026-12-25, from the K03 memory smoke's 2959 s job 156345419919, with the same window and trial count, plus the CoreDNS steps; not measured).
 
@@ -215,14 +225,20 @@ Enable, in order:
 3. Read ConfigMap `coredns-custom` and record its state: `absent`, `empty` (no `data` key), `ours` (only our key) or `in_use` (any other key). WHEN it is `in_use`, THEN stop with `coredns_custom_in_use` and change nothing.
 4. Write the one key `parchwell-k04.override` with the value `log` and a newline. WHEN the state is `absent`, THEN create the ConfigMap with the label `parchwell.io/created-by: k04`. Otherwise merge-patch the key in.
 5. `kubectl rollout restart deployment/coredns`, then `kubectl rollout status deployment/coredns --timeout=180s`. WHEN it does not complete, THEN stop with `coredns_restart_failed`.
-6. List the pods with label `k8s-app=kube-dns` and record each name, UID and `coredns` image tag.
+6. List the pods with label `k8s-app=kube-dns` every 5 s, for at most 120 s, until no listed pod has a `metadata.deletionTimestamp`. A rollout can report success while an old pod is still ending. WHEN one is still listed at the cap, THEN stop with `coredns_restart_failed`. Then record each name, UID and `coredns` image tag from that last list.
+
+The whole of enable has a cap of 600 s.
 
 Disable (`cleanup-k04-dns-smoke`) reads no phase file, so both workflow jobs can run it. It always does all of this, whatever it finds:
 1. WHEN `coredns-custom` carries our label, THEN delete the ConfigMap. WHEN it does not and holds our key, THEN merge-patch that key to null. Any other key is left alone.
 2. Restart `coredns` and wait for the rollout, as in enable step 5. It restarts even when the key is already gone, because an earlier cleanup may have stopped between the two steps.
 3. Read `coredns-custom` again. Exit 0 only when our key is absent and the rollout completed; otherwise exit 1.
 
-Logs. `kubectl logs <pod> -c coredns` for each recorded pod, into the private directory, at most 64 MiB each. The set of pods must equal the recorded set by UID, or the trial's DNS outcome is `coredns_pods_changed`. A log that does not start with the CoreDNS start-up banner has been rotated, and gives `coredns_log_truncated`. A failed read gives `coredns_log_unreadable`.
+Logs. `kubectl logs <pod> -c coredns` for each recorded pod, into the private directory, at most 64 MiB each. Each trial reads every log twice: just before it applies its first Job (the start read), and after the final read, before its Jobs are deleted (the end read). Each read lists the CoreDNS pods first. The trial counts only the lines of the end read that come after the start read's last complete line.
+- WHEN the listed UIDs differ from the recorded set in either read, a pod with a `deletionTimestamp` included, THEN `dns_outcome` is `coredns_pods_changed`.
+- WHEN a log holds no line that starts with `CoreDNS-`, or the end read does not begin with the start read's complete lines, byte for byte, THEN it is `coredns_log_truncated`. CoreDNS prints `CoreDNS-<version>` once, after it has started (L3), so other lines may come before it.
+- WHEN a read fails, THEN it is `coredns_log_unreadable`.
+The first of these that applies, in this order, is recorded. A failed start read does not stop the trial.
 
 No log line, DNS name or client address is printed, uploaded or archived. The private directory is not an artifact path and goes with the runner.
 
@@ -233,7 +249,7 @@ No log line, DNS name or client address is printed, uploaded or archived. The pr
 - `coredns`: `permissions` (an object of the eight answers), `agent_config_present`, `custom_state`, `restart_completed`, `confirmed`, `pod_count`, `image_tags`, `log_bytes`;
 - `trials`: four objects.
 
-A trial holds the K03 memory smoke's trial keys, with the object `settings` (the row of 3B.2) in place of the memory limit, plus `dns_outcome`: `counted`, `coredns_pods_changed`, `coredns_log_truncated`, `coredns_log_unreadable`, `pod_ip_missing` or `pod_ip_shared`. The last applies when a member's pod IP was held by any other pod this run created, in any trial.
+A trial holds the K03 memory smoke's trial keys, with the object `settings` (the row of 3B.2) in place of the memory limit, plus `dns_outcome`: `counted`, `coredns_pods_changed`, `coredns_log_truncated`, `coredns_log_unreadable`, `pod_ip_missing` or `pod_ip_shared`. The last applies when a member's pod IP equals that of the other member or of the load generator pod of the same trial, read from the pods' `status.podIP`. Pods from before the trial need no comparison, because their queries come before the start read's last line.
 
 A member holds the K02 member keys without `resource`, with the six registration keys of 3A.5, plus:
 - `settings`: `broker_address_ttl` and `connections_max_idle`, from `effective_settings`.
@@ -241,7 +257,9 @@ A member holds the K02 member keys without `resource`, with the six registration
 - `connections`: `reports`, and `handles`, one object per (`source`, `node_id`) with `connects`, `disconnects`, `reconnects` and `last_state`.
 - `dns`, or null when `dns_outcome` is not `counted`: `event_hubs` and `other` (query totals), `unparsed`, `distinct_search_names`, and `rows`, a list of `{"class", "type", "rcode", "count"}`.
 
-Counting reconnects on one handle, over its reports in `row_sequence` order: a rise of `disconnects` adds to a pending count. A rise of `connects` in the same or a later report, while the count is above 0, makes the smaller of the two numbers `reopening`. The first report from there on with state `UP` turns `reopening` into `reconnects`. The first report's `connects` are the first connections and are never reconnects.
+Counting reconnects on one handle. Take its last report. Let D be that report's `disconnects`. WHEN its state is `UP` or `UPDATE`, THEN `reconnects` is D. Otherwise it is D - 1, or 0 when D is 0. WHEN `connects` is below `reconnects` + 1, or a counter is null or falls between reports, THEN `reconnects` is null.
+
+Why this is exact: librdkafka raises `disconnects` only when a connection that was `UP` closes (L1, `rd_kafka_broker_fail`, `rdkafka_broker.c` lines 714 to 718). So each disconnection after the first proves that the handle came up again after the one before it, and a final `UP` proves it for the last. A failed attempt raises `connects` alone and never counts.
 
 Counting queries. A query line is one that matches the CoreDNS default log format (L3), with or without a leading `[INFO] `. It belongs to a member when its client address equals the member's pod IP; no log time is compared with a member's time (ADR-022 Amendment 3 "DNS evidence"). A line with the member's address that does not match the format counts in `unparsed`. The name class is `absolute` when the name is the namespace host with a trailing dot, `search` when it starts with that host and a dot and is longer, and `other` for the rest. `event_hubs` is `absolute` plus `search`. `distinct_search_names` is a count; the names are never written.
 
@@ -260,13 +278,13 @@ Counting queries. A query line is one that matches the CoreDNS default log forma
 | Are the logs ingested, and at what cost? | Section 7 D3; `agent_config_present` and `log_bytes` |
 | How does the rehearsal cover this? | 3B.7 |
 
-The cost of one resolution is trial 1's `event_hubs` divided by the sum of its `connects`, if every connection attempt resolved once. Section 1b supports that for attempts more than 1000 ms apart.
+The cost of one resolution is trial 1's `event_hubs` divided by the sum of its `connects`, if every connection attempt resolved once. Section 1b supports that only for attempts more than 1000 ms apart on a handle that has an address. The coordinator handle can make an attempt before it has one, which raises `connects` and sends no query, so this quotient can understate the cost.
 
 #### 3B.7 Rehearsal
 
 `SUPPORTED` gains `"K04"`. Its rehearsal runs the smoke's `run` and `collect` against the emulator, with one configuration, C0. The runner method is `rehearse_dns_smoke`. The scenario plan replaces it with the scenario's rehearsal.
 
-- The emulator answers the exact command forms of 3B.4 for K04 only. `can-i` prints `yes`. The ConfigMap is held in memory and starts `absent`. There is one CoreDNS pod. Its log is the banner and, for each K04 member host, ten synthetic query lines for the Event Hubs name from that member's pod IP.
+- The emulator answers the exact command forms of 3B.4 for K04 only. `can-i` prints `yes`. The ConfigMap is held in memory and starts `absent`. There is one CoreDNS pod. Its log opens with a `maxprocs:` line and a `[WARNING]` line, then the line `CoreDNS-1.12.1`, and then, for each K04 member host started so far, ten synthetic query lines for the Event Hubs name from that member's pod IP.
 - K04 pod objects carry a unique synthetic `podIP`.
 - The members run the real worker and real librdkafka against the local broker. So the pauses, the idle closes, the reconnects and the connection rows are real.
 - The entry is `counted` when `run` and `collect` exit 0, trials 2 and 3 each show at least one subject `reconnects`, and `cleanup` then exits 0 with the ConfigMap absent. This tests the reconnect cause before any Azure time is spent.
@@ -284,6 +302,7 @@ What this rehearsal cannot show: the `kube-system` permission; a real CoreDNS re
 `.github/workflows/k04-dns-smoke.yml` is `.github/workflows/k03-producer-smoke.yml` at the base commit with exactly these changes:
 - `name: K04 DNS smoke`; the one input `confirm_dns_smoke`, described as `Confirm the K04 DNS smoke, which applies and destroys the ephemeral environment and logs cluster DNS queries while it runs`; and its guard variable `PARCHWELL_CONFIRM_DNS_SMOKE`.
 - `PARCHWELL_SCENARIO: K04` in both jobs and the gate step; `PARCHWELL_PURPOSE: k04_dns_smoke`; the producer topic variable `TF_VAR_k03_producer_topic_enabled` is removed.
+- The step names `Run the four producer trials`, `Collect the producer smoke evidence` and `Upload the producer smoke evidence` become `Run the four DNS trials`, `Collect the DNS smoke evidence` and `Upload the DNS smoke evidence`.
 - The four commands are the `-k04-dns-smoke` ones, and the artifact and its path are named `k04-dns-smoke`.
 - In both jobs the step `delete_policies` becomes `disable_dns_logging`, named `Turn off CoreDNS query logging`, with the same conditions. It takes no run ID. The two step lists in `report` name it.
 
@@ -310,10 +329,10 @@ Exhaustion action for both caps: `push -wip and hand off to the next session`. N
 - S2. WHEN cleanup runs, in any starting state, THEN our key is absent and `coredns` has restarted, or it exits 1. No other key changes.
 - S3. WHEN enabling fails after step 4 THEN no trial runs, and the workflow's cleanup still removes the key.
 - S4. WHEN `run` executes THEN each trial renders the subject with its row of 3B.2 and the witness with none.
-- S5. WHEN reports are read THEN `reconnects` follows the rule of 3B.5, and a disconnection with no later connection to `UP` counts 0.
+- S5. WHEN reports are read THEN `reconnects` follows the formula of 3B.5, and a disconnection with no later `UP` counts 0.
 - S6. WHEN log lines are read THEN only a member's own pod IP counts, and classes and totals follow 3B.5.
 - S7. WHEN the evidence is written THEN it has exactly the keys of 3B.5 and contains no DNS name and no IP address.
-- S8. WHEN the CoreDNS pods changed, a log is truncated or unreadable, or a pod IP is missing or shared THEN `dns` is null, `dns_outcome` names the cause, and `run` returns 1.
+- S8. WHEN any condition of 3B.4 "Logs" holds, or a pod IP is missing or shared, THEN `dns` is null, `dns_outcome` names the cause, and `run` returns 1.
 - S9. WHEN K04 is rehearsed THEN 3B.7 holds, and every other rehearsal is unchanged.
 - S10. WHEN `consumer_reconnect` is passed for another mode or scenario THEN phase.py raises `consumer_reconnect_unsupported` and runs no command.
 - W1. WHEN the workflow is compared with `k03-producer-smoke.yml` THEN it differs only as 3C.1 lists.
@@ -331,7 +350,7 @@ Exhaustion action for both caps: `push -wip and hand off to the next session`. N
 
 ## 6. Test map
 
-`k04-member`:
+`k04-member` (the worker tests go in a new `K04ConnectionAndPauseTests.cs`; admission cases go in `C03AdmissionTests.cs`):
 - M1, M2 (`K04ConsumerProcessingDefinitionTests`): the packaged file loads with M1's values. One case each: missing key, extra key `resource_interval_ms: 1000`, `"true"` quoted, `1`, `false`, a missing C1, and a `broker.address.ttl` override in C1.
 - M3: each of the four rows is accepted and appears in `effective_settings` (`broker.address.ttl` `0` in row 3; `connections.max.idle.ms` `10000` in rows 2 and 3). Refused: three of the four options; `BrokerAddressTtlMs` 999; `PauseCount` 4; row 2 on a witness; row 2 on K03.
 - M4: with the test clock and row 2, `Pause` is called at 60000 ms and not at 59999 ms, `Resume` at 80000 ms, five of each in all, with ten `pause` rows. A message returned during a pause is processed once, after `Resume`. A partition revoked during a pause is not resumed.
@@ -342,12 +361,12 @@ Exhaustion action for both caps: `push -wip and hand off to the next session`. N
 
 `k04-smoke-script`, with stub commands and a fake clock:
 - S1 (`test_coredns_logging.py`): one case per stop reason of 3B.4, each asserting the exact command list issued and that no write command ran for `coredns_not_permitted`, `log_agent_configured` and `coredns_custom_in_use`.
-- S2, S3: cleanup from `absent`, `empty` with our key, `ours` with our label, and `in_use` with our key added. The last keeps the other key. A failed rollout and a key still present each exit 1.
+- S2, S3: cleanup from `absent`, `empty` with our key, `ours` with our label, and `in_use` with our key added. The last keeps the other key. An old pod listed with a `deletionTimestamp` twice and then gone is not in the recorded set; one still listed at 120 s gives `coredns_restart_failed`. A failed rollout and a key still present each exit 1.
 - S4: the rendered `consumer_reconnect` values in trials 1 to 4 equal the rows of 3B.2; the witness has none.
-- S5: reports (connects, disconnects, state) `(1,0,UP) (1,1,INIT) (2,1,UP)` give 1. `(1,0,UP) (2,1,UP)` gives 1. `(1,0,UP) (1,1,INIT)` gives 0. `(1,0,UP) (1,1,INIT) (2,1,CONNECT)` gives 0. `(1,0,UP) (4,1,UP)` gives 1. A single report `(2,0,UP)` gives 0.
+- S5: reports (connects, disconnects, state) `(1,0,UP) (1,1,INIT) (2,1,UP)` give 1. `(1,0,UP) (2,1,UP)` gives 1. `(1,0,UP) (1,1,INIT)` gives 0. `(1,0,UP) (1,1,INIT) (2,1,CONNECT)` gives 0. `(1,0,UP) (4,1,UP)` gives 1. `(1,0,UP) (1,1,INIT) (2,1,CONNECT) (3,1,UP)` gives 1. `(1,0,UP) (3,2,INIT)` gives 1. `(1,0,UP) (3,2,UP)` gives 2. A single report `(2,0,UP)` gives 0. `(1,0,UP) (1,1,UP)` gives null.
 - S6: for pod IP `10.244.0.5` and host `ns.servicebus.windows.net`, lines for `ns.servicebus.windows.net.` (type A and AAAA), `ns.servicebus.windows.net.svc.cluster.local.` (A), `login.microsoftonline.com.` (A), the first name from `10.244.0.50`, and one malformed line from `10.244.0.5` give `event_hubs` 3, `other` 1, `unparsed` 1 and `distinct_search_names` 1.
 - S7: the key sets equal 3B.5. The serialized file of the S6 case contains none of `servicebus`, `cluster.local`, `microsoftonline` and `10.244`.
-- S8: one case per `dns_outcome` value.
+- S8: one case per `dns_outcome` value. A log that opens with a `maxprocs:` line and a `[WARNING]` line before `CoreDNS-1.12.1` is `counted`. The same log without the `CoreDNS-` line is `coredns_log_truncated`, and so is an end read that lacks the start read's first line. Ten lines from the member's address before the start read's last line are not counted.
 - S9 (`test_rehearsal.py`): a K04 rehearsal with scripted hosts is `counted`; with 0 reconnects in trial 3 it is `not_counted`; `test_h1_no_smoke_path_remains` is as 3B.7 sets.
 - S10 (`test_phase.py`): `consumer-witness`, `loadgen` and scenario K03 each raise and run no command.
 
@@ -366,8 +385,8 @@ Assumptions no test covers and no read shows, for Hari to accept by name (Q4). T
 - D2. CoreDNS on AKS picks up `parchwell-k04.override` and logs in the default format with the pod's own address. Microsoft documents the ConfigMap and the restart (L4). If the format or address differs, the counts are 0 or `unparsed`, and the smoke shows it.
 - D3. The query logs are not ingested into Log Analytics, so ingestion costs nothing. The add-on is on (`infra/cluster/aks.tf` lines 12 to 18). Microsoft's agent template states that without its ConfigMap the default is `exclude_namespaces = ["kube-system","gatekeeper-system"]` for stdout (L7, line 25). Nothing in this repository creates that ConfigMap, and the smoke stops if it exists. If the logs were ingested after all, the volume would be `log_bytes`. I could not read the price: the price API is blocked from this session.
 - D4. Restarting `coredns` twice does not break name resolution for the run. Microsoft describes the rolling restart as "without downtime" (L4).
-- D5. CoreDNS does not rotate its log within one run. If it does, the trial says `coredns_log_truncated`.
-- D6. If both workflow jobs are lost, query logging stays on until someone runs the cleanup. The sweeper does not turn it off, but it stops the cluster 60 minutes after the dispatch ends. Criterion 7 would not hold for that run.
+- D5. The CoreDNS log is not rotated within one run, and no CoreDNS pod is replaced. If it is rotated, the trial says `coredns_log_truncated`.
+- D6. If both workflow jobs are lost, or the cleanup exits 1 in both, query logging can stay on until someone runs the cleanup. The sweeper does not turn it off, but it stops the cluster 60 minutes after the dispatch ends. Criterion 7 would not hold for that run.
 
 ## 8. Acceptance commands
 
@@ -381,11 +400,11 @@ Assumptions no test covers and no read shows, for Hari to accept by name (Q4). T
 
 ## 8a. Plan-check answers
 
-- (a) Effort that scales with an unknown number: the dispatches (capped in 3D), the CoreDNS log size (capped at 64 MiB per pod and 120 s per read), and the fixture changes (bounded by the files of section 2). No other.
-- (b) Stricter or broader than the authority: cleanup removes only our key when `coredns-custom` already existed, where ADR-022 says the workflow deletes the ConfigMap (Q2). The smoke also stops when the ConfigMap is in use or the agent is configured. Trials 2 and 3 set `connections.max.idle.ms`, which no authority names (Q2).
+- (a) Effort that scales with an unknown number: the dispatches (capped in 3D), the CoreDNS log size (capped at 64 MiB per pod; the start read at 120 s, the end read inside the final read's 300 s), and the fixture changes (bounded by the files of section 2). No other.
+- (b) Stricter or broader than the authority: cleanup removes only our key when `coredns-custom` already existed, where ADR-022 says the workflow deletes the ConfigMap (Q2). The smoke also stops when the ConfigMap is in use or the agent is configured. Trials 2 and 3 set `connections.max.idle.ms`, which no authority names (Q2). The reconnect rule is stricter than ADR-022 Amendment 3 "Reconnects", which counts a rise of `disconnects` alone; acceptance criterion 4 asks for that.
 - (c) Tests that depend on something neither on `main` nor in the pull requests: none. The rehearsal's reconnects rest on librdkafka 2.16.0, whose source section 1b cites.
 - (d) Routes: (1) the hosted `.NET verification` check, `.github/workflows/dotnet-verification.yml`; (2) `infra/scripts/lifecycle/check-offline.sh` lines 58, 165 and 168, extended by 2.3; (3) the C5 qualification, by 3A.7; (4) `scenario-rehearsal.yml` and `require_rehearsal` (`phase.py` lines 1897 to 1945), extended by 2.3; (5) `dispatch-state.py` line 19, extended by 2.3; (6) the `parchwell-scenarios` environment, which admits only `main` (docs/adr/ADR-023.md); (7) `test_h1_no_smoke_path_remains`, which rejects a smoke path today and changes by 3B.7.
-- (e) Inputs of each check. (1) The loader takes its expected key and value from reader constants, and its rule from the requested inventory ID. (2) The worker takes the four allowed rows from its own constants. It reads the scenario and role from the options it judges; the chart and check 4 set those from `phase.json` and the caller's mode, and M3's refusals show that a wrong pair fails. (3) The chart schema takes the rows from the schema file, with the same scenario and mode source as (2); M7's refusals show it. (4) phase.py reads the scenario from `phase.json` and the mode from its caller. (5) The CoreDNS preconditions take the expected answer `yes`, the ConfigMap names and our key from module constants. The `dns_outcome` checks compare against the pod UIDs recorded at enable time and the pod IPs from the pods' own status, not from the log they judge.
+- (e) Inputs of each check. (1) The loader takes its expected key and value from reader constants, and its rule from the requested inventory ID. (2) The worker takes the four allowed rows from its own constants. It reads the scenario and role from the options it judges; the chart and check 4 set those from `phase.json` and the caller's mode, and M3's refusals show that a wrong pair fails. (3) The chart schema takes the rows from the schema file, with the same scenario and mode source as (2); M7's refusals show it. (4) phase.py reads the scenario from `phase.json` and the mode from its caller. (5) The CoreDNS preconditions take the expected answer `yes`, the ConfigMap names and our key from module constants. The `dns_outcome` checks compare against the pod UIDs recorded at enable time and the pod IPs from the pods' own status, not from the log they judge. The truncation check compares with the constant `CoreDNS-` and with the start read, which is an earlier read of the same log; a rotated log loses its first lines and so fails both (S8).
 - (f) none.
 
 ## 9. Sources
@@ -393,7 +412,7 @@ Assumptions no test covers and no read shows, for Hari to accept by name (Q4). T
 Read on 2026-12-25 with `curl`:
 - L1: librdkafka v2.16.0 [rdkafka_broker.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c) and [rdkafka_fetcher.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_fetcher.c), at the lines given.
 - L2: librdkafka v2.16.0 [STATISTICS.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md) lines 85 to 111. `connects` is the "Number of connection attempts, including successful and failed, and name resolution failures"; `disconnects` the "Number of disconnects (triggered by broker, network, load-balancer, etc.)".
-- L3: CoreDNS v1.12.1 [log plugin README](https://github.com/coredns/coredns/blob/v1.12.1/plugin/log/README.md), "Log Format". The version on our cluster is not known; the smoke records it.
+- L3: CoreDNS v1.12.1 [log plugin README](https://github.com/coredns/coredns/blob/v1.12.1/plugin/log/README.md), "Log Format", and [coremain/run.go](https://github.com/coredns/coredns/blob/v1.12.1/coremain/run.go) lines 61, 74 to 80 and 146 to 148. The version on our cluster is not known; the smoke records it.
 - L4: AKS, [Troubleshoot DNS resolution failures](https://learn.microsoft.com/en-us/azure/aks/coredns-troubleshoot), "Enable DNS query logging", and [Customize CoreDNS](https://learn.microsoft.com/en-us/azure/aks/coredns-custom).
 - L5: [Event Hubs Kafka configurations](https://learn.microsoft.com/en-us/azure/event-hubs/apache-kafka-configurations): "Azure closes idle connections after 240 seconds".
 - L6: AKS, [LocalDNS](https://learn.microsoft.com/en-us/azure/aks/localdns-custom).
@@ -453,6 +472,9 @@ change charts/parchwell/tests/test_consumer_chart.py
 change tests/Parchwell.ArchitectureTests/DeploymentContracts/EnrichmentScenarioPackagingTests.cs
 change tests/Parchwell.ArchitectureTests/DeploymentContracts/ChartContractTests.cs
 change tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json
+change tests/Parchwell.Scenarios.Tests/K04ConsumerProcessingDefinitionTests.cs
+change tests/Parchwell.Enrichment.Tests/ConsumerProcessing/K04ConnectionAndPauseTests.cs
+change tests/Parchwell.LoadGen.Tests/Host/C03AdmissionTests.cs
 change docs/operations/scenario-contract.md
 change docs/operations/chart-contract.md
 change infra/scripts/phase/coredns_logging.py
@@ -476,6 +498,13 @@ change infra/scripts/lifecycle/dispatch-state.py
 change infra/scripts/lifecycle/check-offline.sh
 change infra/scripts/tests/test_k04_dns_smoke_workflow.py
 change infra/scripts/tests/test_dispatch_state.py
+section AGENTS.md heading Hard safety rules
+section CLAUDE.md heading Model bindings
+section docs/agents/factory-planning.md heading Item lifecycle step 1: Plan and plan check
+section .github/workflows/scenario.yml lines 775-790
+section charts/parchwell/tests/check.sh lines 1-16
+section infra/scripts/lifecycle/lifecycle.sh lines 242-262
+section tests/Parchwell.Verifier.Tests/Mutation/c5_runtime.py symbol input_maps
 section docs/adr/ADR-022.md lines 148-181
 section docs/adr/ADR-020.md lines 19-20
 section docs/adr/ADR-023.md lines 1-16
