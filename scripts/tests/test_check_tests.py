@@ -1154,8 +1154,8 @@ class OrdinaryWorkTests(GateCase):
         self.expect({P: head}, ("removed-assertion", P, ADDS_KEY))
 
 
-class ReturnedCheckTests(GateCase):
-    """A check that a task-returning function hands back counts like an awaited one."""
+class ReturnedCase(GateCase):
+    """One test class with a member under test and two checking helpers."""
 
     path = "tests/Parchwell.LoadGen.Tests/Helpers/ReturnedTests.cs"
     text = """namespace Helpers;
@@ -1187,6 +1187,9 @@ public class ReturnedTests
 
     def kept(self, old, new):
         self.assertEqual(self.change(old, new), [])
+
+class ReturnedCheckTests(ReturnedCase):
+    """A check that a task-returning function hands back counts like an awaited one."""
 
     def test_returned_then_dropped(self):
         dropped = "    public Task Uses() { _ = %s; return Task.CompletedTask; }"
@@ -1290,6 +1293,77 @@ public class ReturnedTests
         self.lost(member, member.replace("=> CheckAsync()", "=> Drop(CheckAsync())"))
 
 
+class ReturnedInBlockTests(ReturnedCase):
+    """Which "return", "=>" and "{" hand a check back to the caller."""
+
+    local = "    public async Task Uses()\n    {\n        %s\n        await Start();\n    }"
+
+    def in_local(self, old, new):
+        return self.change(self.local % old, self.local % new)
+
+    def test_local_function_block(self):
+        finding = [("removed-assertion", self.path, self.key)]
+        thrown = "Assert.ThrowsAsync<Exception>(() => Run())"
+        for label, call, new in (
+                ("helper dropped first", "CheckAsync()", "%s; return Task.CompletedTask;"),
+                ("assertion dropped first", thrown, "%s; return Task.CompletedTask;"),
+                ("discarded", "CheckAsync()", "_ = %s; return Task.CompletedTask;")):
+            with self.subTest(label):
+                self.assertEqual(self.in_local("Task Start() { return %s; }" % call,
+                                               "Task Start() { %s }" % (new % call)), finding)
+        value = "Task<int> Start(int v) { %sAssert.Equal(1, v); return Task.FromResult(v); }"
+        other = "Task Start() { %sAssert.Equal(1, Value); return RunAsync(); }"
+        for label, shape, added in (("setup in a value function", value, "calls++; "),
+                                    ("setup line", other, "calls++; "),
+                                    ("another assertion", other, "Assert.True(true); ")):
+            with self.subTest(label):
+                self.assertEqual(self.in_local(shape % "", shape % added), [])
+
+    def test_parenthesised_receiver(self):
+        call = "((IRuns)x).CheckAsync()"
+        awaited = "    public async Task Uses() { await %s; }" % call
+        returned = "    public Task Uses() { return %s; }" % call
+        arrow = "    public Task Uses() => %s;" % call
+        for old, new in ((awaited, returned), (returned, awaited), (awaited, arrow), (arrow, returned)):
+            with self.subTest(old=old, new=new):
+                self.kept(old, new)
+        for old in (returned, arrow, awaited):
+            with self.subTest(dropped=old):
+                self.lost(old, "    public Task Uses() { _ = %s; return Task.CompletedTask; }" % call)
+
+    def test_thrown_is_not_returned(self):
+        self.kept("    public Task Uses() => throw ((IRuns)x).CheckAsync();",
+                  "    public Task Uses() { throw ((IRuns)x).CheckAsync(); }")
+
+    def test_return_in_a_lambda_block(self):
+        item = "return Assert.Single(Items);"
+        kept = "var i = Assert.Single(Items); return i;"
+        for label, opening in (("lambda", "() =>"), ("async lambda", "async () =>"), ("static lambda", "static x =>"),
+                               ("anonymous method", "delegate"), ("anonymous method with parameters",
+                                                                  "delegate (int a)")):
+            member = "    public Task Uses() { return Run(%s { %%s }); }" % opening
+            with self.subTest(label):
+                self.kept(member % item, member % kept)
+            with self.subTest(label, place="in a local function"):
+                local = "    public Task Uses() { Task Start() { return Run(%s { %%s }); } return Start(); }" % opening
+                self.kept(local % item, local % kept)
+
+    def test_local_function_inside_a_lambda_counts_by_its_own_type(self):
+        for opening in ("() =>", "delegate"):
+            member = ("    public void Uses() { Run(%s { Task Start() { return CheckAsync(); } return Start(); }); }"
+                      % opening)
+            with self.subTest(opening):
+                self.lost(member, member.replace("return CheckAsync();", "CheckAsync(); return Task.CompletedTask;"))
+
+    def test_lambda_block_beside_the_return(self):
+        for label, member in (
+                ("before", "    public Task Uses() { Run(() => { Go(); }); return CheckAsync(); }"),
+                ("after", "    public Task Uses() { return CheckAsync(); Run(() => { Go(); }); }"),
+                ("plain block", "    public Task Uses() { if (ready) { return CheckAsync(); } return null; }")):
+            with self.subTest(label):
+                self.lost(member, member.replace("return CheckAsync()", "return Drop(CheckAsync())"))
+
+
 class TruncatedInputTests(unittest.TestCase):
     """The new readers stop at the end of a member, whatever the text holds there.
 
@@ -1364,6 +1438,14 @@ class TruncatedInputTests(unittest.TestCase):
                 info, member = self.read(text)
                 self.assertEqual(info.texts[index], "F")
                 self.assertFalse(info.waited_for(index, member, []))
+
+    def test_block_after_an_own_arrow_is_not_a_lambda(self):
+        """C# does not compile this. The declaration's own "=>" opens no lambda."""
+        for text in ("Task M() => { return F(); }", "void M() { Task S() => { return F(); } }"):
+            with self.subTest(text):
+                info, member = self.read(text)
+                index = info.texts.index("F")
+                self.assertTrue(info.waited_for(index, member, list(info.local_functions(member))))
 
     def test_assert_at_either_end(self):
         for text, count in (("Assert ; x .", 1), ("Assert ; nameof", 1), ("nameof ( Assert )", 0), ("x Assert", 1)):

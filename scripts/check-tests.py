@@ -308,7 +308,8 @@ class CsFile(V.CsFile):
                 if opened is None:
                     return None
                 at = opened - 1
-            if at >= start and self.kinds[at] == "id" and texts[at] != "await":
+            # A keyword before "(x).Name()" is not the name of a method that was called.
+            if at >= start and self.kinds[at] == "id" and texts[at] not in ("await", "return", "throw"):
                 at -= 1
             if at >= start and texts[at] == "new":
                 at -= 1
@@ -329,12 +330,26 @@ class CsFile(V.CsFile):
             at += 1
         return None
 
+    def lambda_blocks(self, member, own_arrows):
+        """The index of each "{" that opens the block of a lambda or anonymous method in a member."""
+        texts = self.texts
+        start, end = member["span"]
+        for index in range(start + 1, end):
+            if texts[index] != "{":
+                continue
+            before = texts[index - 1]
+            if ((before == "=>" and index - 1 not in own_arrows) or before == "delegate"
+                    or (before == ")" and texts[self.opener(index - 1) - 1] == "delegate")):
+                yield index
+
     def waited_for(self, index, member, functions):
         """Whether the call at index is waited for, where it stands.
 
         It is when "await" stands before it. It also is when its task is what a
         member or local function hands back: "return" stands before it, or it is
-        that declaration's own expression body, not a lambda's.
+        that declaration's own expression body, not a lambda's. The innermost
+        function that holds the call decides. A "return" in the block of a lambda
+        or anonymous method is that block's own, so it does not count.
         """
         start, end = member["span"]
         at = self.before_call(index, start)
@@ -342,17 +357,20 @@ class CsFile(V.CsFile):
             return False
         if self.texts[at] == "await":
             return True
-        # The innermost local function that holds the call, else the member. A
-        # local function's body starts at its "=>" or at its "{".
-        inner = [(low, declared) for declared, low, high in functions if low < index < high]
-        if inner:
-            arrow, declared = max(inner)
-        else:
-            declared = self.declaration(member)
-            if declared is None:
-                return False
-            arrow = self.own_arrow(declared, end)
-        return (self.texts[at] == "return" or at == arrow) and self.returns_task(declared, start)
+        declared = self.declaration(member)
+        arrow = None if declared is None else self.own_arrow(declared, end)
+        # The innermost local function or lambda block that holds the call, else
+        # the member. A local function's body starts at its "=>" or at its "{".
+        own = {arrow} | {low for _, low, _ in functions}
+        holding = [(low, name) for name, low, high in functions if low < index < high]
+        holding += [(opened, None) for opened in self.lambda_blocks(member, own)
+                    if opened < index < self.match[opened]]
+        if holding:
+            arrow, declared = max(holding)
+        if declared is None:  # a lambda's block, or a member with no name
+            return False
+        handed_back = self.texts[at] == "return" or (at == arrow and self.texts[at] == "=>")
+        return handed_back and self.returns_task(declared, start)
 
     def own_assertions(self, member):
         """The reader's assertions, without those it reads from the declarations of Assert... methods."""
