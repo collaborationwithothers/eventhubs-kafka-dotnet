@@ -271,7 +271,7 @@ Counting queries. A query line is one that matches the CoreDNS default log forma
 | Can the configurations differ? | `event_hubs` divided by the sum of `connects`, trial 2 against trial 3 |
 | How is a reconnect shown? | `handles`, by the rule above |
 | Which limits rule? | Section 1c point 1; `cpu_max` and `memory_max` |
-| What is published? | Section 1c point 2 and Q3 |
+| What is published? | Section 1c point 2 and decision 8064895418 point 3 |
 | Are the logs ingested, and at what cost? | Section 7 D3; `agent_config_present` and `log_bytes` |
 | How does the rehearsal cover this? | 3B.7 |
 
