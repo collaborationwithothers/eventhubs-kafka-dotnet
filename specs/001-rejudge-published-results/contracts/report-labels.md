@@ -17,7 +17,7 @@ Each entry of `values` and `checks` has `path`, `published`, `new`, `equal`, `la
 | The message-list part of check 6 | carried over | the rebuilt list assumes it |
 | `consumer_processed_unjoined`, the message-list half | carried over | the rebuilt list is made from the same rows; the ledger half is rechecked |
 | `consumer.offset_read.*` | carried over | the original live read is the input |
-| `consumer_completion_deadline` | carried over | the start of the watermark read was not stored |
+| `consumer_completion_deadline` | carried over | the start of the watermark read was not stored; the replay uses a derived start with which this check cannot fail |
 | Every `status` and `reasons` | see below | they join checks of different labels |
 | All other compared fields | rechecked | computed again from stored files |
 

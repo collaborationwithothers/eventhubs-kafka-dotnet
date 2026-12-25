@@ -1,6 +1,6 @@
 # Research: Re-judge published results from stored data
 
-Facts were read on `main` at `c76c1bca2dc57350dc2382f1e8702508cee22bf6` on 2026-12-25, from the 22 public archive manifests, and from the public pod files and judge outputs of the 11 runs.
+Facts were read on `main` at `c76c1bca2dc57350dc2382f1e8702508cee22bf6` on 2026-12-25 (no cited code changed up to `5380f480`), from the 22 public archive manifests, and from the public pod files and judge outputs of the 11 runs.
 
 ## R1. Where kept inputs live
 
@@ -117,3 +117,13 @@ The pods artifacts, their GitHub digests and expiry times:
 | K02 | C1 | 17218048584 | 17216083892 | `0b7cd5ff681f715b531e5db569bdfffd0b4ef728d606c52e6d2e057426da4385` | 2027-03-18T07:34:22Z |
 | K03 | C0 | 17542060369 | 17538962499 | `dcbbc75968df77d3ec0305ba8731bec55e75e7fe879c1e9441240f29ff919bdd` | 2027-03-22T09:48:22Z |
 | K03 | C1 | 17547942871 | 17546443054 | `e403d750c221aefd7a1d70773e8ccb9ed442ba68393a21a6420f9dcb43496276` | 2027-03-22T09:48:22Z |
+
+## R10. Time of the keep and re-judge runs
+
+**Decision**: three calls per file for keeping, one for fetching, one file at a time, 180 minutes per job, and resumable work.
+
+**Measured**: the 22 archive steps of the old runs took 23526 seconds for 5052 files, 4.66 seconds per file (job steps read through the GitHub API, 2026-12-25). `archive.py` makes about six CLI calls per file, so one call takes about 0.8 seconds.
+
+**Estimates** (2026-12-25, from that rate): keeping 2406 files takes about 5600 seconds, or 1.6 hours. Fetching them for `all-old` takes about 1900 seconds, or half an hour, plus the build and the judging, which are not measured. Even at the archive's own rate, keeping would take 3.1 hours and fit in two of the three runs.
+
+**Alternatives considered**: `az storage blob download-batch` and `upload-batch` (the CLI wrapper stops a call after 60 seconds, and one call would cover a whole phase); parallel calls (the wrapper runs them one at a time); a server-side copy (the bytes would not pass the scan).
