@@ -305,7 +305,7 @@ metadata:
   name: synthetic
 unknownSyntheticField: true
 ''')
-            result = subprocess.run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(manifest)], capture_output=True, text=True, timeout=60)
+            result = subprocess.run(['bash', str(SCRIPTS / 'kubeconform.sh'), str(manifest)], capture_output=True, text=True, timeout=60)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('unknownSyntheticField', result.stdout + result.stderr)
             self.assertIn('not allowed', result.stdout + result.stderr)

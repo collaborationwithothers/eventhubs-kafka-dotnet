@@ -540,7 +540,7 @@ def k02_checks(directory):
             assert job['metadata']['name'].startswith(values['runtime']['run_id']), (mode, job['metadata']['name'])
         output = directory / f'k02-{index}.rendered.yaml'
         output.write_text(rendered.stdout)
-        checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
         assert checked.returncode == 0, checked.stdout + checked.stderr
     rendered = render(directory, 'k02-c1-loadgen', {**case('K02', 'C1', 'loadgen')})
     assert rendered.returncode == 0, rendered.stderr
@@ -554,7 +554,7 @@ def k02_checks(directory):
                                           'limits': {'cpu': f'{limit}m', 'memory': '4Gi'}}, (limit, container['resources'])
         output = directory / f'k02-limit-{limit}.rendered.yaml'
         output.write_text(rendered.stdout)
-        checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
         assert checked.returncode == 0, checked.stdout + checked.stderr
     # Without the value the subject's resources are the chart's own.
     unset = jobs_of(render(directory, 'k02-unset', k02_case('consumer-subject')).stdout)[0]['spec']['template']['spec']['containers'][0]
@@ -588,7 +588,7 @@ def k03_checks(directory):
             verify_member(rendered.stdout, values)
         output = directory / f'k03-{index}.rendered.yaml'
         output.write_text(rendered.stdout)
-        checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
         assert checked.returncode == 0, checked.stdout + checked.stderr
     # The request is the lower of 1024 MiB and the value, so it never exceeds the limit; CPU is unchanged.
     for limit, request in ((4096, '1024Mi'), (1024, '1024Mi'), (1023, '1023Mi'), (512, '512Mi'), (256, '256Mi'), (128, '128Mi')):
@@ -600,7 +600,7 @@ def k03_checks(directory):
                                           'limits': {'cpu': '1500m', 'memory': f'{limit}Mi'}}, (limit, container['resources'])
         output = directory / f'k03-limit-{limit}.rendered.yaml'
         output.write_text(rendered.stdout)
-        checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
         assert checked.returncode == 0, checked.stdout + checked.stderr
     # Without the value the member's resources are byte-equal to the chart's own.
     unset = jobs_of(render(directory, 'k03-unset', k03_case('consumer-subject')).stdout)[0]['spec']['template']['spec']['containers'][0]
@@ -634,7 +634,7 @@ def k03_oom_checks(directory):
             assert env['Verifier__ConsumerSubjectOomKilled'] == subject and env['Verifier__ConsumerWitnessOomKilled'] == witness
             output = directory / f'k03-oom-{configuration}-{subject}-{witness}.rendered.yaml'
             output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
     def mutate(base, change):
         bad = deepcopy(base)
@@ -685,7 +685,7 @@ def main():
                 verify_verifier(rendered.stdout, values)
             output = directory / f'{index}.rendered.yaml'
             output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
         for configuration in ('C0', 'C1'):
             for member in MEMBERS:
@@ -706,7 +706,7 @@ def main():
             verify_storage_check(rendered.stdout, values)
             output = directory / f'storage-check-{index}.rendered.yaml'
             output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
         baseline = render(directory, 'a01-verify-baseline', other_scenario_verify())
         assert baseline.returncode == 0, baseline.stderr  # the A01 rejection below is the two values, nothing else

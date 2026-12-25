@@ -1,0 +1,3 @@
+# Byte-exact upstream copies: no line-ending conversion, and collapsed in pull request diffs.
+*.json -text linguist-generated=true
+LICENSE -text

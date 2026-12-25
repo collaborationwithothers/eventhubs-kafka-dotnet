@@ -18,6 +18,8 @@ The scripts use `/bin/bash` with Bash 3.2-compatible syntax and Python 3.10 or l
 
 The [installer](../../infra/scripts/lifecycle/install-tools.sh) pins Terraform 1.16.6, Helm 4.3.1, kubectl 1.36.5 and kubelogin 0.2.21 for live commands. CI additionally pins actionlint 1.7.12, ShellCheck 0.11.0, kubeconform 0.8.0, TFLint 0.65.0 and PyYAML 6.0.3. The existing azurerm TFLint plugin remains 0.32.0. CI's PyYAML wheel requires CPython 3.12 on Ubuntu 24.04. The CI tools and wheel have one pinned SHA-256 for Linux x86_64 and one for Linux aarch64, at the same version. A pull request that changes such a version changes both. The plan's [integrity table](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/158#issuecomment-6385938476) records each exact upstream x86_64 URL and digest source; the aarch64 pins are recorded in the [ARM64 Linux plan](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1001#issuecomment-7989364328), section 3.1. Each artifact download is limited to 120 seconds and 128 MiB, checked before extraction or execution, with no automatic retry. A missing tool, wrong version or integrity failure prevents provisioning.
 
+Chart checks validate rendered manifests with [kubeconform.sh](../../infra/scripts/lifecycle/kubeconform.sh). It reads only the [committed Kubernetes schemas](../../infra/scripts/lifecycle/kubernetes-schemas/README.md) and downloads nothing. That page also says how to add a schema.
+
 | Variable | Value |
 |---|---|
 | `PARCHWELL_CLUSTER_BACKEND_CONFIG` | Absolute path to the cluster backend HCL file |
