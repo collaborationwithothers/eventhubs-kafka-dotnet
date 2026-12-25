@@ -415,7 +415,7 @@ class EveryProjectTests(GateCase):
             ("Assert.Equal(2, total);", "_ = total;", "removed-assertion", ADDS_KEY),
             ("Assert.Equal(2, total);", "Assert.NotNull(total);", "removed-assertion", ADDS_KEY),
             ("[Fact]", "[Fact(Skip = \"x\")]", "added-skip", ADDS_KEY),
-            ("public void Adds", "private void Adds", "changed-test-discovery", ADDS_KEY),
+            ("public void Adds", "public abstract void Adds", "changed-test-discovery", ADDS_KEY),
         )
         for project, path in paths.items():
             for old, new, code, subject in kinds:
@@ -580,6 +580,35 @@ public class GenericTests
                 self.assertEqual(gate.case_source_names([info])[1], classes)
 
 
+class BuildFileNameTests(GateCase):
+    """G5 leaves to G4 the project and lock files that G4 takes as its own, and no other file."""
+
+    folder = "tests/Parchwell.Kafka.Tests/"
+
+    def test_files_that_g4_judges(self):
+        for name in ("packages.lock.json", "Packages.Lock.JSON", "packages.linux-x64.lock.json",
+                     "PACKAGES.a.b.LOCK.json", "Extra.csproj", "Extra.CSPROJ"):
+            with self.subTest(name):
+                self.expect({self.folder + name: "{}\n"})
+
+    def test_other_files(self):
+        for name in ("packages-lock.json", "my.packages.lock.json", "packages.lock.jsonc", "packages.lock",
+                     "packagesXlock.json", "Extra.csproj.user", "Extra.sln"):
+            with self.subTest(name):
+                self.expect({self.folder + name: "{}\n"}, ("unchecked-file", self.folder + name, "-"))
+
+    def test_loose_lock_file(self):
+        self.expect({"tests/packages.a.lock.json": "{}\n"}, ("unchecked-file", "tests/packages.a.lock.json", "-"))
+
+    def test_name_that_is_not_utf_8(self):
+        spec = importlib.util.spec_from_file_location("check_tests", GATE)
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        path = self.folder.encode() + b"data\xff.bin"
+        found = gate.analyse({}, {path: ("100644", "blob", "a" * 40)}, [path]).items
+        self.assertEqual(sorted(code for _, code, _ in found), ["unchecked-file", "unsupported-entry"])
+
+
 class DiscoveryTests(GateCase):
     def test_method_gains_abstract(self):
         base = self.commit_base({P: sub(P_BASE, "public class", "public abstract class")}, parent=self.base)
@@ -589,8 +618,33 @@ class DiscoveryTests(GateCase):
         self.expect({P: head}, ("changed-test-discovery", P, ADDS_KEY), ("removed-assertion", P, ADDS_KEY),
                     base=base)
 
-    def test_method_loses_public(self):
-        self.expect(self.p("public void Adds", "void Adds"), ("changed-test-discovery", P, ADDS_KEY))
+    def test_method_that_loses_public_still_runs(self):
+        for head in ("void Adds", "private void Adds", "internal void Adds"):
+            with self.subTest(head):
+                self.expect(self.p("public void Adds", head))
+
+    def test_only_a_test_that_gains_abstract_is_a_finding(self):
+        path = "tests/Parchwell.LoadGen.Tests/Sample/AbstractTests.cs"
+        text = """namespace Sample;
+
+public abstract class AbstractTests
+{
+    [Fact]
+    public abstract void Declared();
+
+    [Fact]
+    public void Runs() => Assert.True(true);
+
+    public void Help() { }
+}
+"""
+        base = self.commit_base({path: text}, parent=self.base)
+        for label, old, new in (("not a test", "public void Help() { }", "public abstract void Help();"),
+                                ("a test loses it", "public abstract void Declared();", "public void Declared() { }"),
+                                ("a test keeps it", "public abstract void Declared();",
+                                 "public abstract void Declared(); // unchanged")):
+            with self.subTest(label):
+                self.expect({path: sub(text, old, new)}, base=base)
 
     def test_class_gains_abstract(self):
         self.expect(self.p("public class", "public abstract class"), ("changed-test-discovery", P, "SampleTests"))
@@ -1395,6 +1449,12 @@ class ReturnedInBlockTests(ReturnedCase):
     def test_thrown_is_not_returned(self):
         self.kept("    public Task Uses() => throw ((IRuns)x).CheckAsync();",
                   "    public Task Uses() { throw ((IRuns)x).CheckAsync(); }")
+
+    def test_member_with_no_name(self):
+        indexer = "    public Task this[int i] { get { %s } }"
+        self.kept(indexer % "return CheckAsync();", indexer % "calls++; return CheckAsync();")
+        found = self.change(indexer % "return CheckAsync();", indexer % "return Task.CompletedTask;")
+        self.assertEqual([code for code, _, _ in found], ["removed-assertion"])
 
     def test_return_in_a_lambda_block(self):
         item = "return Assert.Single(Items);"

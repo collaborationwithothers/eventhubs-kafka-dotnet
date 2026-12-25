@@ -8,6 +8,7 @@ clear weakening, so ordinary test work can pass.
 
 It loads check-verifier-tests.py from its own folder and reuses its git access,
 its C# and Python readers and its per-file rules, without editing that file. It
+loads build-file-gate.py too, to leave to G4 exactly the files that G4 judges. It
 reads both commits through git only. It never reads the working tree and never
 imports, compiles or executes a file it judges. What it does not catch is listed
 in docs/agents/factory-merge-autonomy.md "Merge autonomy".
@@ -25,17 +26,18 @@ from types import SimpleNamespace
 PREFIX = "check-tests"
 
 
-def load_verifier_gate():
+def load_gate(name):
     # "python3 -I" leaves this script's folder off the import path, and the
     # file name has hyphens, so an import statement cannot find it.
-    path = Path(__file__).resolve().with_name("check-verifier-tests.py")
-    spec = importlib.util.spec_from_file_location("check_verifier_tests", path)
+    path = Path(__file__).resolve().with_name(name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-V = load_verifier_gate()
+V = load_gate("check-verifier-tests")
+G4 = load_gate("build-file-gate")
 
 # Where each failure code's rule lives, and what fixes it.
 _G5 = ("docs/agents/factory-merge-autonomy.md", "Merge autonomy", "G5")
@@ -674,12 +676,11 @@ def check_members(findings, shown, old, new, helpers, types):
             findings.add(shown, "removed-assertion", key)
         if not was_test or not any(member["is_test"] for member in news):
             continue
-        # xunit finds a test method only while it is public and not abstract.
-        for word, sign in (("public", 1), ("abstract", -1)):
-            counts = [sum(word in member["text"].split("(", 1)[0].split() for member in members if member["is_test"])
-                      for members in (olds, news)]
-            if (counts[0] - counts[1]) * sign > 0:
-                findings.add(shown, "changed-test-discovery", key)
+        # xUnit 4.0.2 runs a test method that is not public, but not an abstract one.
+        before, after = [sum("abstract" in member["text"].split("(", 1)[0].split()
+                             for member in members if member["is_test"]) for members in (olds, news)]
+        if after > before:
+            findings.add(shown, "changed-test-discovery", key)
     for key, news in new_keyed.items():
         if sum(new.skips(m) for m in news) > sum(old.skips(m) for m in old_keyed.get(key, [])):
             findings.add(shown, "added-skip", key)
@@ -808,8 +809,8 @@ def analyse(scope_old, scope_new, changed):
                 findings.add(V.display(path), code, "-")
         elif kind == PROJECT and path.endswith((b".cs", b".py")):
             test_files.append(path)
-        # Project files and lock files are judged by gate G4.
-        elif kind == LOOSE or not (name.endswith(b".csproj") or name == b"packages.lock.json"):
+        # Project files and lock files are judged by gate G4, which matches their names without regard to case.
+        elif kind == LOOSE or G4.kind_of(name.decode("utf-8", "surrogateescape")) not in (G4.PROJECT, G4.LOCK):
             findings.add(V.display(path), "unchecked-file", "-")
 
     # Helpers and case sources are looked up in the whole project at the merge
