@@ -86,7 +86,7 @@ Dividing trial 1's `event_hubs` by the sum of its `connects` estimates the queri
 
 ## Workflow
 
-`.github/workflows/k04-dns-smoke.yml` runs the smoke. It triggers only on `workflow_dispatch`, with one input, `confirm_dns_smoke`, and only on `main`. Its `smoke` job uses the `parchwell-scenarios` environment. It first requires a successful `Rehearsal K04` run of the same commit ([the gate](rehearsal.md#the-gate)). It then creates the ephemeral environment, runs `prepare`, `run` and `collect`, uploads the `k04-dns-smoke` artifact, runs `cleanup` and destroys the environment. Its `stop` job runs `cleanup` a second time, on another runner, before it stops the cluster. The second run covers a lost first runner. A dispatch needs an approval or a decision that names it (AGENTS.md hard safety rule 8).
+`.github/workflows/k04-dns-smoke.yml` runs the smoke. It triggers only on `workflow_dispatch`, with one input, `confirm_dns_smoke`, and only on `main`. Its `smoke` job uses the `parchwell-scenarios` environment. It first requires a successful `Rehearsal K04` run of the same commit ([the gate](rehearsal.md#the-gate)). It then runs `prepare`, creates the ephemeral environment, runs `run` and `collect`, uploads the `k04-dns-smoke` artifact, runs `cleanup` and destroys the environment. Its `stop` job runs `cleanup` a second time, on another runner, before it stops the cluster. The second run covers a lost first runner. A dispatch needs an approval or a decision that names it (AGENTS.md hard safety rule 8).
 
 ## Offline checks
 

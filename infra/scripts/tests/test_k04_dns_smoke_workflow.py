@@ -62,6 +62,8 @@ def planned():
 
 
 class GuardTests(unittest.TestCase):
+    """Only a confirmed dispatch of main gets past the step before the Azure login."""
+
     def test_guard_refuses_without_confirmation_or_main(self):
         script = by_id(load()['jobs']['smoke'])['guard']['run']
 
@@ -77,6 +79,8 @@ class GuardTests(unittest.TestCase):
 
 
 class ShapeTests(unittest.TestCase):
+    """The workflow differs from its template only as planned, and both jobs turn query logging off."""
+
     @classmethod
     def setUpClass(cls):
         cls.document = load()
