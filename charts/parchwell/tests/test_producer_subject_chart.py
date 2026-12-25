@@ -198,7 +198,7 @@ def main():
             verify(rendered.stdout, values)
             output = directory / f'subject-{index}.rendered.yaml'
             output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
         for limit in (256, 8192):
             rendered = render(directory, f'bound-{limit}', case(limit=limit))
@@ -210,7 +210,7 @@ def main():
             verify_judge(rendered.stdout, values)
             output = directory / f'judge-{configuration}.rendered.yaml'
             output.write_text(rendered.stdout)
-            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert checked.returncode == 0, checked.stdout + checked.stderr
         for index, values in enumerate([*refusals(), *judge_refusals()]):
             rendered = render(directory, f'refused-{index}', values)

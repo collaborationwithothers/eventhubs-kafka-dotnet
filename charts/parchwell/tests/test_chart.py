@@ -231,7 +231,7 @@ def main():
       assert lint.returncode==0,lint.stderr
       templ=run(['python3','infra/scripts/lifecycle/command.py','120','--stdout-file',str(out),'--max-bytes','4194304','--','helm','template','synthetic',str(CHART),'--namespace','parchwell','-f',str(f)])
       assert templ.returncode==0 and not Path(str(out)+'.incomplete').exists(),templ.stderr
-      valid=run(['python3','infra/scripts/lifecycle/command.py','120','--','kubeconform','-strict','-summary','-kubernetes-version','1.35.0',str(out)])
+      valid=run(['python3','infra/scripts/lifecycle/command.py','120','--','bash', 'infra/scripts/lifecycle/kubeconform.sh',str(out)])
       assert valid.returncode==0,valid.stdout+valid.stderr
       document=out.read_text()
       verify(document,d)

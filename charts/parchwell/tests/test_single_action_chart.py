@@ -261,7 +261,7 @@ def main():
                           '--namespace', 'parchwell', '-f', str(fixture)])
             assert render.returncode == 0 and not Path(str(output) + '.incomplete').exists(), render.stderr
             valid = run(['python3', 'infra/scripts/lifecycle/command.py', '120', '--',
-                         'kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+                         'bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
             assert valid.returncode == 0, valid.stdout + valid.stderr
             verify(output.read_text(), values)
         negatives = []
