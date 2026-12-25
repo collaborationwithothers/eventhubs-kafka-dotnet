@@ -303,6 +303,12 @@ class FifthGateTests(GateRouteTest):
                 result = self.route("merge_group", 1, FakeGitHub(reviews=reviews), gate=gate)
                 self.assertRoute(result, 0, f"{gate} APPROVED pr=7 head={H} review=11")
 
+    def test_g5_error_status_passes_nothing(self):
+        result = self.route("merge_group", 2, FakeGitHub(reviews=[]), gate="G5")
+        self.assertRoute(result, 1, f"G5 FAIL pr=7 head={H} reason=not-approved")
+        result = self.route("pull_request", 2, FakeGitHub(reviews=[]), gate="G5")
+        self.assertRoute(result, 0, f"G5 REPORT ROUTED-TO-HARI pr=7 head={H} reason=not-approved")
+
     def test_approval_of_an_older_commit_clears_neither(self):
         reviews = [review(HARI, "APPROVED", commit=O)]
         for gate in ("G2", "G5"):
@@ -351,7 +357,7 @@ class RulePointerTests(unittest.TestCase):
         "check-tests": {
             "deleted-test-method", "deleted-test-case", "removed-assertion", "added-skip", "changed-test-discovery",
             "shadowed-assert", "changed-test-data", "changed-terraform-test", "unchecked-file", "unparsable-file",
-            "unsupported-entry", "git-failed", "missing-base", "usage"},
+            "unsupported-entry", "git-failed", "missing-base", "usage", "internal-error"},
     }
 
     @classmethod

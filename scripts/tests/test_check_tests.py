@@ -345,6 +345,23 @@ class ReusedRuleTests(GateCase):
         self.expect(self.p("namespace Sample;\n", "namespace Sample;\nusing Assert = Other.Assert;\n"),
                     ("shadowed-assert", P, "-"))
 
+    def test_added_global_using(self):
+        self.expect(self.p("namespace Sample;\n", "global using System.Text;\nnamespace Sample;\n"),
+                    ("shadowed-assert", P, "-"))
+        path = "tests/Parchwell.Kafka.Tests/Usings.cs"
+        self.expect({path: "global using System.Text;\n"}, ("shadowed-assert", path, "-"))
+
+    def test_python_new_class_that_holds_more_than_methods(self):
+        for label, held in (("docstring", '    """Doc."""\n'), ("class attribute", "    LIMIT = 1\n")):
+            with self.subTest(label):
+                added = ("\n\nclass MoreTests(unittest.TestCase):\n" + held +
+                         "\n    def test_more(self):\n        self.assertTrue(True)\n")
+                self.expect({PY: PY_BASE + added}, ("changed-test-discovery", PY, "MoreTests"))
+
+    def test_python_statement_added_to_a_class_body(self):
+        self.expect({PY: sub(PY_BASE, "    def test_add", "    LIMIT = 1\n\n    def test_add")},
+                    ("changed-test-discovery", PY, "ToolTests"))
+
     def test_python_deleted_test(self):
         self.expect({PY: sub(PY_BASE, "    def test_add(self):\n        self.assertEqual(2, 1 + 1)\n\n", "")},
                     ("deleted-test-method", PY, "ToolTests.test_add"))
@@ -1137,6 +1154,239 @@ class OrdinaryWorkTests(GateCase):
         self.expect({P: head}, ("removed-assertion", P, ADDS_KEY))
 
 
+class ReturnedCheckTests(GateCase):
+    """A check that a task-returning function hands back counts like an awaited one."""
+
+    path = "tests/Parchwell.LoadGen.Tests/Helpers/ReturnedTests.cs"
+    text = """namespace Helpers;
+
+public class ReturnedTests
+{
+    [Fact]
+    public void Placeholder() => Assert.True(true);
+
+%s
+
+    private static async Task CheckAsync() => Assert.True(true);
+
+    private static async Task<int> CountAsync(int value)
+    {
+        Assert.True(value > 0);
+        return value;
+    }
+}
+"""
+    key = "ReturnedTests.Uses"
+
+    def change(self, old_member, new_member):
+        base = self.commit_base({self.path: self.text % old_member}, parent=self.base)
+        return self.findings({self.path: self.text % new_member}, base)
+
+    def lost(self, old, new, key=None):
+        self.assertEqual(self.change(old, new), [("removed-assertion", self.path, key or self.key)])
+
+    def kept(self, old, new):
+        self.assertEqual(self.change(old, new), [])
+
+    def test_returned_then_dropped(self):
+        dropped = "    public Task Uses() { _ = %s; return Task.CompletedTask; }"
+        for label, head, call in (
+                ("Task", "Task", "CheckAsync()"),
+                ("ValueTask", "ValueTask", "CheckAsync()"),
+                ("Task of a value", "Task<int>", "CountAsync(1)"),
+                ("ValueTask of a value", "ValueTask<int>", "CountAsync(1)"),
+                ("nested generic", "Task<List<int>>", "CountAsync(1)"),
+                ("qualified type", "System.Threading.Tasks.Task", "CheckAsync()"),
+                ("on an object", "Task", "fixture.CheckAsync()"),
+                ("assertion", "Task", "Assert.ThrowsAsync<Exception>(() => Run())"),
+                ("Assert method", "Task", "AssertDoneAsync()")):
+            for body in ("=> %s;", "{ return %s; }"):
+                with self.subTest(label, body=body):
+                    self.lost("    public %s Uses() %s" % (head, body % call), dropped % call)
+
+    def test_other_task_declarations(self):
+        for label, declaration in (
+                ("generic method", "public Task Uses<T>()"),
+                ("constraint", "public Task Uses<T>() where T : new()"),
+                ("explicit interface", "Task IRuns.Uses()"),
+                ("generic interface", "Task IRuns<int>.Uses()"),
+                ("property", "public Task Uses")):
+            with self.subTest(label):
+                key = "ReturnedTests.Uses"
+                self.lost("    %s => CheckAsync();" % declaration,
+                          "    %s => Drop(CheckAsync());" % declaration, key)
+
+    def test_await_and_return_are_the_same_wait(self):
+        forms = ("    public Task Uses() => CheckAsync();",
+                 "    public Task Uses() { return CheckAsync(); }",
+                 "    public async Task Uses() { await CheckAsync(); }",
+                 "    public async Task Uses() => await CheckAsync();")
+        for old in forms:
+            for new in forms:
+                with self.subTest(old=old, new=new):
+                    self.kept(old, new)
+
+    def test_local_function(self):
+        member = "    public void Uses()\n    {\n        %s\n        Run(Start);\n    }"
+        for body in ("Task Start() => CheckAsync();", "Task Start() { return CheckAsync(); }",
+                     "static Task<int> Start() => CountAsync(1);"):
+            call = "CountAsync(1)" if "Count" in body else "CheckAsync()"
+            with self.subTest(body):
+                self.lost(member % body, member % body.replace(call, "Drop(%s)" % call))
+
+    def test_the_innermost_local_function_decides(self):
+        member = ("    public %s Uses()\n    {\n        %s Outer()\n        {\n            %s Inner() => "
+                  "CheckAsync();\n            return default;\n        }\n    }")
+        # Only the inner function returns a task, so only it can hand the check back.
+        self.lost(member % ("void", "int", "Task"),
+                  (member % ("void", "int", "Task")).replace("=> CheckAsync()", "=> Drop(CheckAsync())"))
+        self.kept(member % ("Task", "Task", "void"),
+                  (member % ("Task", "Task", "void")).replace("=> CheckAsync();", "{ CheckAsync(); }"))
+
+    def test_return_that_is_no_task(self):
+        for label, old, new in (
+                ("void arrow to block", "public void Uses() => Assert.Equal(1, Value);",
+                 "public void Uses() { Assert.Equal(1, Value); }"),
+                ("the item is returned", "public int Uses() { return Assert.Single(Items); }",
+                 "public int Uses() { var item = Assert.Single(Items); return item; }"),
+                ("async returns a result", "public async Task<int> Uses() { return Assert.Single(Items); }",
+                 "public async Task<int> Uses() { var item = Assert.Single(Items); return item; }"),
+                ("async arrow is a statement", "public async Task Uses() => Assert.True(true);",
+                 "public async Task Uses() { Assert.True(true); }"),
+                ("a lambda's arrow", "public Task Uses() => Run(() => CheckAsync());",
+                 "public Task Uses() => Run(() => { CheckAsync(); });"),
+                ("not the whole body", "public Task Uses() => Both(1, CheckAsync());",
+                 "public Task Uses() => Both(2, CheckAsync());"),
+                ("a field's lambda", "public Func<Task> Uses = () => CheckAsync();",
+                 "public Func<Task> Uses = () => { CheckAsync(); };")):
+            with self.subTest(label):
+                self.kept("    " + old, "    " + new)
+        for label, old, new in (("an async local function",
+                                 "async Task<int> Start() { return Assert.Single(Items); }",
+                                 "async Task<int> Start() { var item = Assert.Single(Items); return item; }"),):
+            with self.subTest(label):
+                member = "    public Task Uses()\n    {\n        %s\n        return Start();\n    }"
+                self.kept(member % old, member % new)
+
+    def test_the_local_function_that_holds_the_return_decides(self):
+        for label, member in (
+                ("one before", "    public Task Uses() { int Other() => 1; return CheckAsync(); }"),
+                ("one after", "    public Task Uses() { return CheckAsync(); int Other() => 1; }")):
+            with self.subTest(label):
+                self.lost(member, member.replace("return CheckAsync()", "return Drop(CheckAsync())"))
+
+    def test_default_value_in_the_parameters(self):
+        member = "    public Task Uses(int n = 1) => CheckAsync();"
+        self.lost(member, member.replace("=> CheckAsync()", "=> Drop(CheckAsync())"))
+
+    def test_async_of_the_enclosing_member_is_not_read(self):
+        member = ("    public async Task Uses()\n    {\n        Task Start() => CheckAsync();\n"
+                  "        await Start();\n    }")
+        self.lost(member, member.replace("=> CheckAsync()", "=> Drop(CheckAsync())"))
+
+    def test_async_is_read_from_this_declaration_only(self):
+        member = ("    public Task Uses()\n    {\n        Run(async () => 1);\n        Task Start() => CheckAsync();"
+                  "\n        return Task.CompletedTask;\n    }")
+        self.lost(member, member.replace("=> CheckAsync()", "=> Drop(CheckAsync())"))
+
+
+class TruncatedInputTests(unittest.TestCase):
+    """The new readers stop at the end of a member, whatever the text holds there.
+
+    The reader takes any text whose brackets balance, so these reach the bounds
+    that C# which compiles may not.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("check_tests", GATE)
+        cls.gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.gate)
+
+    def read(self, text):
+        info = self.gate.CsFile(text.encode())
+        return info, info.members[-1]
+
+    def locals_of(self, text):
+        info, member = self.read(text)
+        return [info.texts[index] for index, _, _ in info.local_functions(member)]
+
+    def test_local_function_scans(self):
+        for text, names in (("void M() T F()", []),
+                            ("void M() T F() where", []),
+                            ("void M() T F() where T : X", []),
+                            ("void M() T F() => x", ["F"]),
+                            ("void M() { foreach (var x in Where((a, i) => i)) { } }", [])):
+            with self.subTest(text):
+                self.assertEqual(self.locals_of(text), names)
+
+    def test_return_type_scans(self):
+        for text, declared in (("int x", 1), ("Check() ; void", 0), ("Check .", 0),
+                               ("x > . Check() ; Task", 3), ("x . Check() ; y Task >", 2)):
+            with self.subTest(text):
+                info, _ = self.read(text)
+                info.return_type_end(declared, 0)
+                self.assertFalse(info.returns_nothing_at(declared, 0))
+                self.assertFalse(info.returns_task(declared, 0))
+
+    def test_last_token_as_a_name(self):
+        info, member = self.read("int x")
+        self.assertTrue(info.returns_nothing(member))
+        self.assertIsNone(info.own_arrow(info.declaration(member), member["span"][1]))
+
+    def test_generic_return_type_without_its_opener(self):
+        info, _ = self.read("> F() ; y Task")
+        self.assertFalse(info.returns_task(1, 0))
+
+    def test_modifier_scan(self):
+        info, _ = self.read("Task F()")
+        self.assertTrue(info.returns_task(1, 0))
+        info, _ = self.read("{ async } Task F()")
+        self.assertTrue(info.returns_task(4, 0))
+
+    def test_walk_back_from_a_call(self):
+        for text, index in (("x > . F()", 3), ("F() await", 0)):
+            with self.subTest(text):
+                self.assertIsNone(self.read(text)[0].before_call(index, 0))
+
+    def test_expression_body_search(self):
+        for text in ("F { get => x }", "F = x => x", "F ; => x", "F [ = ] ( ; ) x"):
+            with self.subTest(text):
+                info = self.gate.CsFile(text.encode())
+                self.assertIsNone(info.own_arrow(0, len(info.texts)))
+        info = self.gate.CsFile(b"F [ = ] ( ; ) => x")
+        self.assertEqual(info.own_arrow(0, len(info.texts)), 7)
+
+    def test_a_call_that_nothing_can_wait_for(self):
+        for label, text, index in (("nothing before it", "F()", 0), ("no declaration", "=> F()", 1),
+                                   ("indexer", "Task this[int i] => F();", 7)):
+            with self.subTest(label):
+                info, member = self.read(text)
+                self.assertEqual(info.texts[index], "F")
+                self.assertFalse(info.waited_for(index, member, []))
+
+    def test_assert_at_either_end(self):
+        for text, count in (("Assert ; x .", 1), ("Assert ; nameof", 1), ("nameof ( Assert )", 0), ("x Assert", 1)):
+            with self.subTest(text):
+                self.assertEqual(self.read(text)[0].assert_names(), count)
+
+
+class InternalErrorTests(unittest.TestCase):
+    def test_unexpected_exception_has_the_error_form(self):
+        program = ("import importlib.util, sys\n"
+                   "spec = importlib.util.spec_from_file_location('gate', sys.argv[1])\n"
+                   "gate = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(gate)\n"
+                   "def broken(argv):\n    raise IndexError('list index\\nout of range \\u00e9')\n"
+                   "gate.run = broken\nsys.exit(gate.main([]))\n")
+        done = subprocess.run((sys.executable, "-I", "-c", program, str(GATE)), stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, check=False)
+        lines = done.stderr.splitlines()
+        self.assertEqual((done.returncode, done.stdout, len(lines)), (2, "", 3), done.stderr)
+        self.assertEqual(lines[0], "check-tests: error: internal-error: IndexError: list index out of range \\xe9")
+        self.assertTrue(lines[1].startswith("check-tests: rule internal-error: "), lines[1])
+        self.assertTrue(lines[2].startswith("check-tests: fix internal-error: "), lines[2])
+
+
 class OutputTests(GateCase):
     def test_whole_output_for_two_weakened_tests(self):
         head = sub(sub(P_BASE, "Assert.Equal(2, total);", "_ = total;"), "    [InlineData(2)]\n", "")
@@ -1159,7 +1409,8 @@ class OutputTests(GateCase):
         spec.loader.exec_module(module)
         codes = ("deleted-test-method", "deleted-test-case", "removed-assertion", "added-skip",
                  "changed-test-discovery", "shadowed-assert", "changed-test-data", "changed-terraform-test",
-                 "unchecked-file", "unparsable-file", "unsupported-entry", "usage", "missing-base", "git-failed")
+                 "unchecked-file", "unparsable-file", "unsupported-entry", "usage", "missing-base", "git-failed",
+                 "internal-error")
         self.assertEqual(sorted(module.RULE_POINTERS), sorted(codes))
         for code in codes:
             with self.subTest(code=code):

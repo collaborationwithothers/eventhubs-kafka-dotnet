@@ -50,6 +50,7 @@ RULE_POINTERS.update({
                                      + _HANDOFF,),
     "unchecked-file": _G5 + ("restore a changed or deleted file, move an added one out of tests/, " + _HANDOFF,),
     "usage": _G5 + ("run as check-tests.py [--base REV] [--head REV]",),
+    "internal-error": _G5 + ("report the gate's failure on the pull request, " + _HANDOFF,),
 })
 
 
@@ -85,6 +86,8 @@ def path_class(path):
 # The reused findings that flag any edit. This gate flags clear weakening only.
 DROPPED = ("changed-test-body", "changed-test-attribute", "changed-test-dependency")
 RETURNS_NOTHING = ("void", "Task", "ValueTask")
+# The return types whose caller can wait for the value, with or without <...>.
+TASKS = ("Task", "ValueTask")
 MODIFIERS = ("public", "private", "protected", "internal", "static", "readonly", "sealed", "override", "virtual",
              "abstract", "async", "new", "unsafe", "extern", "volatile", "required", "partial", "const", "ref")
 # Words that can stand before "name (... ) {" or "=>" without being a return type,
@@ -185,7 +188,8 @@ class CsFile(V.CsFile):
         declared = self.declaration(member)
         for index in range(start + 1, end):
             name, before = texts[index], texts[index - 1]
-            if index == declared or name in NOT_A_FUNCTION_NAME:
+            # The identifier check keeps out the "(" of "Where((a, i) => i > 0)".
+            if kinds[index] != "id" or index == declared or name in NOT_A_FUNCTION_NAME:
                 continue
             # A declaration has its return type before the name.
             if not (before in (">", "]", "?", ")")
@@ -194,18 +198,19 @@ class CsFile(V.CsFile):
             opened = self.parameters_at(index, end)
             if opened is None:
                 continue
+            # Every scan stops at the member's end, so no text can run past the file.
             body = self.match[opened] + 1
             # A type constraint, "where T : ...". A query's "where" has no ":" there.
-            if texts[body] == "where" and texts[body + 2] == ":":
-                while texts[body] not in ("{", "=>"):
+            if body + 2 < end and texts[body] == "where" and texts[body + 2] == ":":
+                while body < end and texts[body] not in ("{", "=>"):
                     body += 1
-            if texts[body] not in ("{", "=>"):
+            if body >= end or texts[body] not in ("{", "=>"):
                 continue
             if texts[body] == "{":
                 close = self.match[body]
             else:
                 close = body
-                while texts[close] != ";":
+                while close < end and texts[close] != ";":
                     close = self.match[close] + 1 if texts[close] == "{" else close + 1
             yield index, body, close
 
@@ -235,7 +240,8 @@ class CsFile(V.CsFile):
                         low < index < high and checks_something(index) for index, _ in self.calls(member)):
                     found.add(texts[declared])
                     grew = True
-        return {name: any(self.returns_nothing_at(index) for index, _, _ in functions if texts[index] == name)
+        return {name: any(self.returns_nothing_at(index, start)
+                          for index, _, _ in functions if texts[index] == name)
                 for name in found}
 
     def calls(self, member):
@@ -287,8 +293,8 @@ class CsFile(V.CsFile):
             receiver = opened - 1 if opened else receiver
         return self.texts[receiver] in ("this", "base") or self.texts[receiver] in types
 
-    def awaited(self, index, start):
-        """Whether "await" stands before the call at index or before its receiver chain."""
+    def before_call(self, index, start):
+        """The index of the token before the call at index and its receiver chain, or None."""
         texts = self.texts
         at = index - 1
         if at >= start and texts[at] == "new":
@@ -300,13 +306,53 @@ class CsFile(V.CsFile):
             while at >= start and texts[at] in (")", "]", ">"):
                 opened = self.opener(at)
                 if opened is None:
-                    return False
+                    return None
                 at = opened - 1
             if at >= start and self.kinds[at] == "id" and texts[at] != "await":
                 at -= 1
             if at >= start and texts[at] == "new":
                 at -= 1
-        return at >= start and texts[at] == "await"
+        return at if at >= start else None
+
+    def own_arrow(self, declared, end):
+        """The index of the "=>" of the expression body of the declaration at declared, or None."""
+        at = declared + 1
+        while at < end:
+            token = self.texts[at]
+            if token in ("(", "["):
+                at = self.match[at] + 1
+                continue
+            if token == "=>":
+                return at
+            if token in ("{", "=", ";"):
+                break
+            at += 1
+        return None
+
+    def waited_for(self, index, member, functions):
+        """Whether the call at index is waited for, where it stands.
+
+        It is when "await" stands before it. It also is when its task is what a
+        member or local function hands back: "return" stands before it, or it is
+        that declaration's own expression body, not a lambda's.
+        """
+        start, end = member["span"]
+        at = self.before_call(index, start)
+        if at is None:
+            return False
+        if self.texts[at] == "await":
+            return True
+        # The innermost local function that holds the call, else the member. A
+        # local function's body starts at its "=>" or at its "{".
+        inner = [(low, declared) for declared, low, high in functions if low < index < high]
+        if inner:
+            arrow, declared = max(inner)
+        else:
+            declared = self.declaration(member)
+            if declared is None:
+                return False
+            arrow = self.own_arrow(declared, end)
+        return (self.texts[at] == "return" or at == arrow) and self.returns_task(declared, start)
 
     def own_assertions(self, member):
         """The reader's assertions, without those it reads from the declarations of Assert... methods."""
@@ -323,29 +369,52 @@ class CsFile(V.CsFile):
         after = declared + 1 if declared is not None else None
         # A field or property that holds a delegate has no return type here; its
         # call text is compared in full, the side that asks Hari.
-        if after is None or not (self.is_op(after, "(") or self.is_op(after, "<")):
+        start, end = member["span"]
+        if after is None or after >= end or not (self.is_op(after, "(") or self.is_op(after, "<")):
             return True
-        return self.returns_nothing_at(declared)
+        return self.returns_nothing_at(declared, start)
 
-    def returns_nothing_at(self, declared):
-        """Whether the function whose name is at declared returns void, Task or ValueTask."""
+    def return_type_end(self, declared, start):
+        """The index of the last token of the return type before the name at declared, or None."""
         at = declared - 1
         # An explicit interface implementation has the interface before the name.
-        while self.texts[at] in (".", "::"):
+        while at >= start and self.texts[at] in (".", "::"):
             at -= 1
-            if self.texts[at] == ">":  # IC<int>.Check
-                at = self.opener(at) - 1
+            if at >= start and self.texts[at] == ">":  # IC<int>.Check
+                at = (self.opener(at) or 0) - 1
             at -= 1
-        return self.texts[at] in RETURNS_NOTHING
+        return at if at >= start else None
+
+    def returns_nothing_at(self, declared, start):
+        """Whether the function whose name is at declared returns void, Task or ValueTask."""
+        at = self.return_type_end(declared, start)
+        return at is not None and self.texts[at] in RETURNS_NOTHING
+
+    def returns_task(self, declared, start):
+        """Whether the value that the function at declared returns is a task its caller waits for.
+
+        It is not for an "async" function: there, what "return" or "=>" holds is
+        the task's result, or a statement that nothing waits for.
+        """
+        at = self.return_type_end(declared, start)
+        if at is not None and self.texts[at] == ">":
+            at = (self.opener(at) or 0) - 1
+        if at is None or at < start or self.texts[at] not in TASKS:
+            return False
+        # The modifiers reach back to the end of what stands before.
+        while at >= start and self.texts[at] not in (";", "{", "}"):
+            if self.texts[at] == "async":
+                return False
+            at -= 1
+        return True
 
     def assert_names(self):
         """How many times Assert stands alone, as the name of a member, parameter or local would."""
-        texts = self.texts
-        return sum(1 for index, token in enumerate(texts)
-                   if token.lstrip("@") == "Assert"
-                   and texts[index + 1:index + 2] != ["."]
-                   and texts[index - 1] != "."
-                   and texts[index - 2] not in ("nameof", "typeof"))
+        # Padded, so the first and last tokens have neighbours to compare.
+        padded = ["", ""] + self.texts + [""]
+        return sum(1 for two_before, before, token, after in zip(padded, padded[1:], padded[2:], padded[3:])
+                   if token.lstrip("@") == "Assert" and after != "." and before != "."
+                   and two_before not in ("nameof", "typeof"))
 
 
 def project_types(files):
@@ -393,8 +462,9 @@ def checks(info, members, helpers, local):
     local holds the checking local functions of this key, which only an
     unqualified call, or one the reader takes for an assertion, can mean.
 
-    Each one that is awaited is counted a second time as "await ...", so that a
-    lost await is a removal and an added one is not.
+    Each one that is waited for (awaited, or returned as a task) is counted a
+    second time as "await ...", so that losing the wait is a removal and gaining
+    one is not.
     """
     found = Counter()
     for member in members:
@@ -403,6 +473,7 @@ def checks(info, members, helpers, local):
             if head not in helpers and head not in local:
                 found[text] += count
         start = member["span"][0]
+        functions = list(info.local_functions(member))
         for index, text in info.calls(member):
             name = info.texts[index]
             items = []
@@ -413,7 +484,7 @@ def checks(info, members, helpers, local):
                 items.append("Assert . " + text)
             elif not items and name.startswith("Assert") and len(name) > 6:
                 items.append(text)
-            if items and info.awaited(index, start):
+            if items and info.waited_for(index, member, functions):
                 found.update("await " + item for item in items)
     return found
 
@@ -768,10 +839,19 @@ def main(argv):
     try:
         return run(argv)
     except V.GateError as error:
-        print("%s: error: %s: %s" % (PREFIX, error.code, error.detail), file=sys.stderr)
-        for line in pointer_lines([error.code]):
-            print(line, file=sys.stderr)
-        return 2
+        return fail(error.code, error.detail)
+    except Exception as error:
+        # A defect in the gate ends in the same form as any other error, not in
+        # a traceback. Its message goes on one ASCII line.
+        message = " ".join(str(error).split()).encode("ascii", "backslashreplace").decode()
+        return fail("internal-error", "%s: %s" % (type(error).__name__, message))
+
+
+def fail(code, message):
+    print("%s: error: %s: %s" % (PREFIX, code, message), file=sys.stderr)
+    for line in pointer_lines([code]):
+        print(line, file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":
