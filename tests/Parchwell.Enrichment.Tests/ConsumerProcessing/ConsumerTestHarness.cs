@@ -195,6 +195,8 @@ public class RecordingConsumer : DispatchProxy
     internal List<List<TopicPartition>> Resumes { get; } = [];
     internal Action? BeforeClose { get; set; }
     internal Action? OnClose { get; set; }
+    // Runs inside Dispose, which follows a returned Close while the record is still open.
+    internal Action? OnDispose { get; set; }
     internal Action<ConsumeResult<byte[], byte[]>>? OnStore { get; set; }
     internal int CloseCalls { get; private set; }
     internal int CommitCalls { get; private set; }
@@ -234,7 +236,7 @@ public class RecordingConsumer : DispatchProxy
                 return null;
             case "Commit": CommitCalls++; throw new InvalidOperationException("unexpected_explicit_commit");
             case "Unsubscribe": throw new InvalidOperationException("unexpected_unsubscribe");
-            case "Dispose": Harness.Calls.Add("dispose"); return null;
+            case "Dispose": Harness.Calls.Add("dispose"); OnDispose?.Invoke(); return null;
             default: throw new InvalidOperationException(targetMethod.Name);
         }
     }

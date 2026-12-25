@@ -144,6 +144,8 @@ public sealed class K04ConnectionAndPauseTests
         Assert.Equal(new ResolvConfFacts(null, 0, 2), new ResolvConfReader(file.Path).Read());
         using var last = new TemporaryFile("search a b\nsearch c\noptions ndots:2 ndots:5\n");
         Assert.Equal(new ResolvConfFacts(5, 1, 0), new ResolvConfReader(last.Path).Read());
+        using var others = new TemporaryFile("options ndots:5 timeout:2 attempts:3\n");
+        Assert.Equal(new ResolvConfFacts(5, 0, 0), new ResolvConfReader(others.Path).Read());
     }
 
     [Fact]
@@ -157,6 +159,7 @@ public sealed class K04ConnectionAndPauseTests
         harness.Recorded.Polls.Enqueue(() => { harness.Handlers.StatisticsReported!(harness.Consumer, raw); return null; });
         harness.Recorded.Polls.Enqueue(() => { harness.Handlers.StatisticsReported!(harness.Consumer, "not json"); return null; });
         harness.Recorded.OnClose = () => harness.Handlers.StatisticsReported!(harness.Consumer, raw);
+        harness.Recorded.OnDispose = () => harness.Handlers.StatisticsReported!(harness.Consumer, raw);
         Assert.Equal(0, await Run(harness));
         List<JsonElement> rows = Rows(harness, "connections");
         // The callback during Close appends one more row; the one after Close returns appends none.
@@ -171,6 +174,61 @@ public sealed class K04ConnectionAndPauseTests
         Assert.Empty(rows[1].GetProperty("brokers").EnumerateArray());
         Assert.Empty(Rows(harness, "statistics"));
         Assert.Empty(Rows(harness, "resource"));
+    }
+
+    // A failed append ends the run through the consume loop, never by throwing into librdkafka's callback.
+    [Fact]
+    public async Task Given_a_failing_append_When_a_statistics_callback_arrives_Then_the_callback_does_not_throw_and_the_run_fails()
+    {
+        using var harness = K04Harness(1000, "subject");
+        harness.Store.FailAppend = row => row.GetProperty("kind").GetString() == "connections";
+        Exception? thrown = null;
+        harness.Recorded.Polls.Enqueue(() => { thrown = Record.Exception(() => harness.Handlers.StatisticsReported!(harness.Consumer, "{}")); return null; });
+        Assert.Equal(1, await Run(harness));
+        Assert.Null(thrown);
+        Assert.Contains("reason=consumer_record_append_failed", harness.Error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Given_a_resolv_conf_of_65536_and_65537_characters_When_read_Then_only_the_longer_one_is_unreadable()
+    {
+        const string Line = "nameserver 10.0.0.10\n";
+        using var atCap = new TemporaryFile(Line + new string('#', 65536 - Line.Length));
+        Assert.Equal(new ResolvConfFacts(null, 0, 1), new ResolvConfReader(atCap.Path).Read());
+        using var over = new TemporaryFile(Line + new string('#', 65537 - Line.Length));
+        Assert.Equal(new ResolvConfFacts(null, null, null), new ResolvConfReader(over.Path).Read());
+    }
+
+    [Fact]
+    public void Given_indented_keywords_When_read_Then_they_do_not_count()
+    {
+        using var file = new TemporaryFile(" nameserver 10.0.0.10\n\tsearch a b\n options ndots:5\n");
+        Assert.Equal(new ResolvConfFacts(null, 0, 0), new ResolvConfReader(file.Path).Read());
+    }
+
+    [Fact]
+    public void Given_broken_broker_entries_When_the_row_is_built_Then_only_the_broken_part_is_lost()
+    {
+        const string Raw = "{\"brokers\":{\"a\":1,\"b\":{\"source\":\"\\ud800\",\"nodeid\":3}}}";
+        JsonElement broker = Assert.Single(Brokers(Raw));
+        Assert.Equal(JsonValueKind.Null, broker.GetProperty("source").ValueKind);
+        Assert.Equal(3, broker.GetProperty("node_id").GetInt32());
+        Assert.Empty(Brokers("[]"));
+        Assert.Empty(Brokers("{}"));
+        Assert.Empty(Brokers("{\"brokers\":[]}"));
+    }
+
+    [Fact]
+    public void Given_a_nameserver_line_without_a_value_When_read_Then_it_does_not_count()
+    {
+        using var file = new TemporaryFile("nameserver\noptions timeout:5\n");
+        Assert.Equal(new ResolvConfFacts(null, 0, 0), new ResolvConfReader(file.Path).Read());
+    }
+
+    private static JsonElement[] Brokers(string raw)
+    {
+        using JsonDocument row = JsonDocument.Parse(ConsumerRecordCodec.Connections("instance", 0, raw, DateTimeOffset.UnixEpoch));
+        return row.RootElement.Clone().GetProperty("brokers").EnumerateArray().ToArray();
     }
 
     [Theory]

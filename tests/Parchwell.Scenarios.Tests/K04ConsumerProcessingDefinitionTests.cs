@@ -58,8 +58,7 @@ public sealed class K04ConsumerProcessingDefinitionTests
     public async Task Given_AnAddressTtlOverrideInC1_When_Loading_Then_ItFails()
     {
         string yaml = Replace(Text(Path), "  C1: {}\n", "  C1:\n    EnrichmentConsumer:\n      broker.address.ttl: 0\n");
-        var error = await Assert.ThrowsAsync<ScenarioValidationException>(async () => await Load(yaml));
-        Assert.NotEmpty(error.Diagnostics);
+        await AssertOnly("consumer_processing_experiment", "consumer_processing", yaml);
     }
 
     private static async Task AssertOnly(string code, string path, string yaml)
