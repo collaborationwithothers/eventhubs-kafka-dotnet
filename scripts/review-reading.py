@@ -10,6 +10,9 @@ one pin-count row per touched file by kind, and warns when output exceeds
 30000 bytes. Linked plan output is not emitted. Contract: E1 to E4 of
 items/948/plan-review-reading-bound-pins.md (Revision 7) on branch
 antigravity/948-plan, approved in Approval 7960635114.
+
+It also prints the decision records that the review must read, as
+adr-reading.py from --main-rev lists them for the same revisions.
 """
 
 import argparse
@@ -355,13 +358,11 @@ def match_rubric(touched):
             note += "; check .agents/skills/repo-review/SKILL.md \"Prose retirement\" manually if an analyzer rule is added or widened"
         rows.append(("dotnet", note))
     if any(p.endswith((".tf", ".tfvars", ".tftest.hcl")) for p in touched):
-        rows.append(("terraform", "prints docs/engineering/terraform.md, docs/adr/ADR-011.md, and ADR summary"))
+        rows.append(("terraform", "prints docs/engineering/terraform.md and ADR summary"))
     if any(p.startswith(("scenarios/", "results/")) for p in touched):
         rows.append(("scenarios", "AGENTS.md verdict integrity applies; prints ADR summary"))
     if any(p.startswith(".github/workflows/") for p in touched):
         rows.append(("workflows", "AGENTS.md hard safety rules 8 and 9 apply; prints ADR summary"))
-    if any(p.startswith(("charts/", "infra/scripts/", "scripts/")) for p in touched):
-        rows.append(("scripts", "prints ADR summary"))
     if any(p.startswith("docs/adr/") for p in touched):
         rows.append(("adr", "prints docs/blueprint.md section 4. Key decisions; changed ADR files are reviewed in diff"))
     if any(
@@ -419,6 +420,20 @@ def first_stderr_line(completed, fallback):
     lines = completed.stderr.splitlines()
     raw = lines[0] if lines else fallback.encode("ascii")
     return raw.decode("utf-8", "replace")
+
+
+def decision_records(helpers, comp_sha, reviewed_sha, main_sha, warnings):
+    """Return the lines of == decision records ==.
+
+    The byte budget does not apply to them: a cut list would hide a record.
+    """
+    reviewed = ["--reviewed", reviewed_sha] if reviewed_sha else ["--staged"]
+    run = helpers.run("adr-reading.py", ["--comparison", comp_sha, *reviewed, "--main-rev", main_sha])
+    if run.returncode == 0:
+        return run.stdout.decode("utf-8", "surrogateescape").rstrip("\n").split("\n")
+    err = first_stderr_line(run, f"adr-reading.py exited {run.returncode}")
+    warnings.append(f"adr-reading exited {run.returncode}: {err}")
+    return ["read every record in docs/adr/"]
 
 
 def parse_markdown_sections(text):
@@ -884,9 +899,8 @@ def render(args):
             docs.add_adr_summary()
         if "terraform" in row_ids:
             docs.add_full_file("docs/engineering/terraform.md")
-            docs.add_full_file("docs/adr/ADR-011.md")
             docs.add_adr_summary()
-        if "scenarios" in row_ids or "workflows" in row_ids or "scripts" in row_ids:
+        if "scenarios" in row_ids or "workflows" in row_ids:
             docs.add_adr_summary()
         if "adr" in row_ids:
             docs.add_adr_index()
@@ -897,6 +911,8 @@ def render(args):
             grep_blocks, grep_commands = build_governance_read_set(
                 root, touched, hunks, comp_sha, reviewed_sha, args.staged, main_sha, args.max_lines, docs, warnings
             )
+
+        records = decision_records(helpers, comp_sha, reviewed_sha, main_sha, warnings)
 
         pin_outputs = []
         for path in touched:
@@ -924,6 +940,8 @@ def render(args):
             *(f"{row_id}\t{note}" for row_id, note in rubric),
             "== rubric documents ==",
             *bounded_docs,
+            "== decision records ==",
+            *records,
         ]
         if "governance" in row_ids:
             lines.append("== governance grep ==")

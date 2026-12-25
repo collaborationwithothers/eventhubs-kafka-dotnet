@@ -10,7 +10,7 @@ Applies to every pull request, documentation included. Authority refreshes follo
 
 Apply the current authority, gates, commands, checkpoints and review budget throughout implementation. Apply [Outcome responsibility](factory.md#outcome-responsibility) to premerge readiness and finding disposition. For verifier work, cover each changed or affected predicate at below, at and above each boundary, empty input and precedence interactions. Explain unreachable cases. Keep unrelated evidence valid so another invalid field cannot mask the predicate under test. The approved plan's test map and the actual tests are the sources for this coverage.
 
-3. Before every push, including pushes that only contain review fixes, re-read the applicable review scope defined by rule 8 against the ADRs under docs/adr/, docs/engineering/ and the merge rule. A fix can break another decision.
+3. Before every push, including pushes that only contain review fixes, re-read the applicable review scope defined by rule 8 against the decision records that `git show origin/main:scripts/adr-reading.py | python3 -I - --comparison origin/main --staged` lists (every record in docs/adr/ when it prints no list) and any other record you are unsure about, docs/engineering/ and the merge rule. A stacked build names its stacked base in place of the first `origin/main` after `--comparison`. A fix can break another decision.
 
 <!-- -->
 
