@@ -48,9 +48,9 @@ Any other kind stops the phase. The names were compared with the 22 old manifest
 
 - `Verifier__*` names that `VerifierHostOptions` binds, except `BlobServiceUri`, `TenantId`, `WorkloadIdentityClientId` and `FederatedTokenFilePath`;
 - `ProducerSubjectJudge__*` names that `ProducerSubjectJudgeOptions` reads, except `BlobServiceUri`;
-- `PARCHWELL_SOURCE_COMMIT`, `PARCHWELL_JOB_NAME`, `PARCHWELL_POD_NAME` and `PARCHWELL_POD_UID`. The last two are filled from the pod's metadata, because the environment holds only a reference.
+- `PARCHWELL_SOURCE_COMMIT`, `PARCHWELL_JOB_NAME`, `PARCHWELL_POD_NAME` and `PARCHWELL_POD_UID`. A name whose environment entry is only a reference (`valueFrom.fieldRef`: the pod name, the pod UID and `Verifier__VerifierClientId`) is filled from the pod's metadata.
 
-`Verifier__VerifierClientId` is the Kafka client name of the verifier, not an Azure client ID. The scan still covers the file.
+`Verifier__VerifierClientId` is the pod name used as the Kafka client name (`charts/parchwell/templates/jobs.yaml:215`), not an Azure client ID. The scan still covers the file.
 
 ## Live readings (`<repeat>/live-readings.json`, future runs)
 
