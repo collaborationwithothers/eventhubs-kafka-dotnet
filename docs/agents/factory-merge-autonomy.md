@@ -42,6 +42,7 @@ What G5 does not catch. G5 guards paths that no class below holds, so no admissi
 - A new member that hides an inherited checking helper or an inherited case source.
 - A new local function, lambda variable or overload that takes over calls to a checking helper.
 - A removed `.Wait()` or `.GetAwaiter().GetResult()` on a check.
+- A check that is returned inside a larger expression, such as `=> ready ? CheckAsync() : Task.CompletedTask`, and then no longer returned.
 - A removed use of a property that holds assertions, or of a constructor that does when it is written `new(...)`.
 - A case source named through a constant, or one that a custom data attribute supplies.
 - A class that inherits its tests and holds none of its own, when it is deleted or stops being found, and an outer class that loses `public` or gains `abstract` around a nested test class.
@@ -53,7 +54,7 @@ What G5 does not catch. G5 guards paths that no class below holds, so no admissi
 - A change outside `tests/` that leaves tests out. G4 judges solution files; `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
 - Tests outside `tests/`.
 
-A harmless edit goes to Hari when G5 cannot tell it from a harmful one, such as a renamed variable that an assertion uses. The other cases are: a changed declaration line of a test class; a changed member or class that supplies test cases, other than an entry added to a plain list; an added conditional compiler directive or assembly attribute; a name that hides the assertion library; changed module-level code in a Python test file, a new Python test class there that holds more than methods, or a statement added to or changed in the body of an existing Python class; an added `global using`; a removed `await` when the task is still awaited in another way; and a removed or changed call to a method that shares its name with a helper that holds assertions.
+A harmless edit goes to Hari when G5 cannot tell it from a harmful one, such as a renamed variable that an assertion uses. The other cases are: a changed declaration line of a test class; a changed member or class that supplies test cases, other than an entry added to a plain list; an added conditional compiler directive or assembly attribute; a name that hides the assertion library; changed module-level code in a Python test file, a new Python test class there that holds more than methods, or a statement added to or changed in the body of an existing Python class; an added `global using`; a removed `await` or `return` of a check whose task is still waited for in another way; and a removed or changed call to a method that shares its name with a helper that holds assertions.
 
 Each protected path belongs to the first class below whose paths match it. A protected path that no class matches stays with Hari.
 
