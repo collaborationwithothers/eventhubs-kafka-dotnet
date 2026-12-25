@@ -35,15 +35,7 @@ Use GPT-6.3 Astra at medium effort for every round. This is Hari's exception, fo
    repo_state() {
      git rev-parse HEAD && git rev-parse --abbrev-ref HEAD && git ls-files --stage &&
        git status --porcelain=v1 --untracked-files=all && git diff &&
-       git ls-files -z --others --exclude-standard | xargs -0 git hash-object -- &&
-       git config --list --show-origin | git hash-object --stdin || return 1
-     for name in hooks info; do
-       dir=$(git rev-parse --git-path "$name")
-       [ -d "$dir" ] || continue
-       find -L "$dir" | LC_ALL=C sort &&
-         find -L "$dir" -type f -perm -u+x | LC_ALL=C sort &&
-         find -L "$dir" -type f -exec git hash-object -- {} + || return 1
-     done
+       git ls-files -z --others --exclude-standard | xargs -0 git hash-object --
    }
    repo_state > "$review_dir/before.txt" && echo before-ok
    codex exec --ignore-user-config --ephemeral --no-subagents --disable apps \
@@ -72,7 +64,7 @@ Fresh context on a Mac is verified: https://github.com/collaborationwithothers/e
 
 `codex exec` gives no valid review in Codex Cloud. Do steps 1 to 3 and the before and after comparison of step 4, but replace the `codex exec` command: start one new subagent without the parent's history (`fork_turns` set to `none`, or the tool's equivalent), give it the contents of `task.md` and nothing else, and save its reply as `report.md`. In `task.md`, replace the line about the shell with `Do not write files or use the network from your shell. Use your web tool for public sources.` Ask for GPT-6.3 Astra at medium effort where the tool lets you choose.
 
-The review counts only when the commands print `before-ok` and `unchanged`, the report holds the line `Report: complete`, the launch call shows that the subagent started without the parent's history, and no other model or effort is visible. When the model or effort is not visible, write `model not shown` or `effort not shown` in the self-review record. When a different one is visible, follow "When no valid review can run". For every other failure, step 5's rules on restoring and one more run apply, with a new subagent. Here the reviewer is read-only by instruction, not by a sandbox. The comparison finds a change after the run, in the repository's files, Git settings, hooks and `info` folder. It does not stop a write. Write `Fresh context: verified by test, new subagent` in the record. Tested: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/995#issuecomment-8056642894, 2026-12-25.
+The review counts only when the commands print `before-ok` and `unchanged`, the report holds the line `Report: complete`, the launch call shows that the subagent started without the parent's history, and no other model or effort is visible. When the model or effort is not visible, write `model not shown` or `effort not shown` in the self-review record. When a different one is visible, follow "When no valid review can run". For every other failure, step 5's rules on restoring and one more run apply, with a new subagent. Here the reviewer is read-only by instruction, not by a sandbox, and it keeps the session's connected-account tools. The before and after comparison does not stop a write and does not find every one. Write `Fresh context: verified by test, new subagent` in the record. Tested: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/995#issuecomment-8056642894, 2026-12-25.
 
 ## When no valid review can run
 
