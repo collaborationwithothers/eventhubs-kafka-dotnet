@@ -1,6 +1,6 @@
 # Codex bindings
 
-This file tells a Codex session how to run the cold review that docs/agents/pull-requests.md rule 8 requires. The reviewer is a separate `codex exec` run, so it starts without the author's conversation. Every tool-neutral rule stays in [AGENTS.md](../../AGENTS.md) and [pull-requests.md](pull-requests.md).
+This file tells a Codex session how to run the cold review that docs/agents/pull-requests.md rule 8 requires. On a Mac the reviewer is a separate `codex exec` run, so it starts without the author's conversation. Codex Cloud uses the route in "Codex Cloud". Every tool-neutral rule stays in [AGENTS.md](../../AGENTS.md) and [pull-requests.md](pull-requests.md).
 
 ## Cold review
 
@@ -62,9 +62,9 @@ Fresh context on a Mac is verified: https://github.com/collaborationwithothers/e
 
 ## Codex Cloud
 
-`codex exec` gives no valid review in Codex Cloud. Do steps 1 to 3 and the before and after comparison of step 4, but replace the `codex exec` command: start one new subagent, give it the contents of `task.md` and nothing else, and save its reply as `report.md`. Ask for GPT-6.3 Astra at medium effort where the tool lets you choose.
+`codex exec` gives no valid review in Codex Cloud. Do steps 1 to 3 and the before and after comparison of step 4, but replace the `codex exec` command: start one new subagent without the parent's history (`fork_turns` set to `none`, or the tool's equivalent), give it the contents of `task.md` and nothing else, and save its reply as `report.md`. In `task.md`, replace the line about the shell with `Do not write files or use the network from your shell.` Ask for GPT-6.3 Astra at medium effort where the tool lets you choose.
 
-The review counts only when the commands print `before-ok` and `unchanged`, the report holds the line `Report: complete`, and no other model or effort is visible. When the model or effort is not visible, write `model not shown` or `effort not shown` in the self-review record. When a different one is visible, follow "When no valid review can run". For every other failure, step 5's rules on restoring and one more run apply, with a new subagent. Here the reviewer is read-only by instruction, not by a sandbox. Write `Fresh context: verified by test, new subagent` in the record. Tested: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/995#issuecomment-8056642894, 2026-12-25.
+The review counts only when the commands print `before-ok` and `unchanged`, the report holds the line `Report: complete`, the launch call shows that setting, and no other model or effort is visible. When the model or effort is not visible, write `model not shown` or `effort not shown` in the self-review record. When a different one is visible, follow "When no valid review can run". For every other failure, step 5's rules on restoring and one more run apply, with a new subagent. Here the reviewer is read-only by instruction, not by a sandbox. Write `Fresh context: verified by test, new subagent` in the record. Tested: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/995#issuecomment-8056642894, 2026-12-25.
 
 ## When no valid review can run
 
