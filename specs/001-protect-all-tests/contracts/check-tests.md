@@ -41,7 +41,7 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 |---|---|---|
 | `deleted-test-method` | A test is gone from its file, also when renamed or moved | existing rule |
 | `deleted-test-case` | A case attribute is gone, or an entry of a case source is removed or changed | existing rule, extended |
-| `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed; or one of these loses the `await` directly before it | existing rule, extended |
+| `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed; or one of these loses the `await` directly before it, or is no longer the task that a member or local function returns | existing rule, extended |
 | `added-skip` | A file holds more skips than before, or a test or helper holds more skips than before in its attributes or body. One that is new had none before | existing rule, extended |
 | `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a conditional compiler directive (`#if`, `#elif`, `#else`, `#endif`) or an assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
 | `shadowed-assert` | A name hides the assertion library | existing rule |
@@ -51,6 +51,7 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 | `unparsable-file` | A C# or Python test file cannot be read | existing rule |
 | `unsupported-entry` | A path is not a regular file or has a control character or backslash | existing rule |
 | `usage`, `missing-base`, `git-failed` | The gate cannot reach a result (exit status 2) | existing |
+| `internal-error` | The gate itself fails with an unexpected error (exit status 2) | new |
 
 ## Checking helpers
 
@@ -71,13 +72,15 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 
 ## Added files and added tests
 
-A new file is compared with an empty one. A new test passes, unless it brings a skip, a conditional compiler directive, an assembly attribute or a name that hides the assertion library.
+A new file is compared with an empty one. A new test passes, unless it brings a skip, a conditional compiler directive, an assembly attribute, an added `global using`, a name that hides the assertion library, or a new Python test class that holds more than methods.
 
 ## Python test files
 
 `deleted-test-method`, `removed-assertion`, `added-skip` and `changed-test-discovery` apply as in the reused Python rules, with skips compared function by function too. A changed class line, changed module-level code or a lost `test` name are the discovery triggers.
 
 ## Not caught
+
+This list holds the known cases. It is not complete, because the gate reads text and does not run the tests.
 
 - A test that keeps its assertions but no longer reaches them, or whose setup no longer exercises anything real.
 - A changed argument to a helper that returns a value, even when that argument is the expected value.
@@ -95,6 +98,11 @@ A new file is compared with an empty one. A new test passes, unless it brings a 
 - A removed call to a function with assertions that is held in a variable, such as `act()` after `Action act = () => Assert.Equal(...)`. A change to the assertions inside it is caught.
 - A removed `await` that does not stand directly before the assertion or helper call, such as one on a stored task or on `Task.WhenAll(...)`.
 - A new member that hides an inherited checking helper or an inherited case source.
+- A new local function, lambda variable or overload that takes over calls to a checking helper.
+- A removed `.Wait()` or `.GetAwaiter().GetResult()` on a check.
+- A check that is returned inside a larger expression, such as `=> ready ? CheckAsync() : Task.CompletedTask`, and then no longer returned.
+- A removed use of a property that holds assertions, or of a constructor that does when it is written `new(...)`.
+- A case source named through a constant, or one that a custom data attribute supplies.
 - A class that inherits its tests and holds none of its own, when it is deleted or stops being found, and an outer class that loses `public` or gains `abstract` around a nested test class.
 - A removed row in the base class of a class that `ClassData` names.
 - A removed `SkipUnless` or `SkipWhen` that makes a conditional skip unconditional.
