@@ -977,7 +977,7 @@ class PhaseTests(unittest.TestCase):
                     instance(scenario).render(mode, 1, producer_subject=given)
 
     def test_producer_smoke_has_its_scenario_and_four_commands(self):
-        self.assertEqual({'C0': 'C0'}, phase.SCENARIOS['K03-producer'])
+        self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03-producer'])
         for command in ('prepare', 'run', 'collect', 'cleanup'):
             self.assertIn(f'{command}-k03-producer-smoke', Path(phase.__file__).read_text())
 

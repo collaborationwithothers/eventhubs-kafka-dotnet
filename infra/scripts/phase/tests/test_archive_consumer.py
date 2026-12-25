@@ -1235,6 +1235,51 @@ class K03ArchiveTests(unittest.TestCase):
         self.assertNotEqual('subject_oom_killed', self.index_of(manifest, name)['gap_code'])
 
 
+class K03ProducerArchiveTests(unittest.TestCase):
+    """Plan k03-producer-run 3D.5 and test U5: five producer-subject repeats and one judge, four ledger objects per started repeat, and
+    no native-monitoring index."""
+    LEAVES = ('registration.json', 'journal.jsonl', 'manifest.json', 'completion.json')
+
+    def harness(self, started=(1, 2, 3, 4, 5)):
+        run = 'k03-producer-42-1'
+        h = integration.Harness('K03-producer', 'C1', run, 'scientific')
+        self.addCleanup(h.close)
+        for repeat in (1, 2, 3, 4, 5):
+            job = f'{run}-c1-r{repeat}-producer-subject'
+            if repeat not in started:
+                h.status['modes'].append({'job': job, 'repeat': repeat, 'mode': 'producer-subject', 'apply': None,
+                                          'outcome': 'not_attempted'})
+                continue
+            pod = h.job('producer-subject', job, repeat=repeat)
+            for leaf in self.LEAVES:
+                h.cli.put('ledger', f'{run}/C1/r{repeat}/producer-subject/{pod}/{leaf}', {'leaf': leaf})
+        h.job('judge', f'{run}-c1-judge')
+        for leaf in ('candidate.json', 'judge-completion.json'):
+            h.cli.put('verifier', f'{run}/C1/{leaf}', {'leaf': leaf})
+        return h
+
+    def archived(self, manifest):
+        return sorted(o['source']['name'] for o in manifest['objects'] if o['source']['container'] == 'ledger')
+
+    def test_every_repeat_and_the_judge_are_archived_with_no_gap(self):
+        code, manifest, _ = self.harness().run()
+        self.assertEqual(([], 0), (manifest['gaps'], code))
+        self.assertEqual(('K03-producer', 'k03-producer-42-1'), (manifest['run']['scenario_id'], manifest['run']['run_id']))
+        names = self.archived(manifest)
+        self.assertEqual(20, len(names))
+        self.assertEqual(sorted(self.LEAVES), sorted(name.rsplit('/', 1)[1] for name in names if '/r3/' in name))
+        self.assertEqual([], [o for o in manifest['objects'] if o['source']['container'] == 'native-monitoring'])
+        self.assertEqual(6, len(manifest['expected_units']))
+
+    def test_a_repeat_that_was_not_attempted_is_not_started_and_has_no_object(self):
+        _, manifest, _ = self.harness(started=(1,)).run()
+        self.assertEqual(4, len(self.archived(manifest)))
+        self.assertEqual(['not_started'] * 4, [unit['state'] for unit in manifest['expected_units']
+                                               if unit['mode'] == 'producer-subject' and unit['repeat'] > 1])
+        self.assertEqual([], gaps(manifest, 'expected unit inventory'))
+        self.assertEqual([], gaps(manifest, 'missing job status'))
+
+
 class C14ArchiveTests(unittest.TestCase):
     """Plan c14-run 3C.4 and test T3-8: C14 is admitted with its zombie member in phase C0 and the no-stop overlap in phase C1."""
     names = StopArchiveTests.names

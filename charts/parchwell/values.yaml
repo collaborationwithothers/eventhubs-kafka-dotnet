@@ -58,6 +58,18 @@ runtime:
       MaxRecordBytes: 262144
       ProducerProcessLifetimeSeconds: 600
       PublisherProcessLifetimeSeconds: 840
+    producer_subject_judge:
+      execution:
+        judge_job_seconds: 720
+        termination_grace_seconds: 30
+      judge:
+        ProcessLifetimeSeconds: 660
+        BlobIoSeconds: 30
+        CleanupSeconds: 10
+        MaxJournalBytes: 67108864
+        MaxRecordBytes: 262144
+        MaxControlBytes: 65536
+        MaxCandidateBytes: 16777216
     b10_capture:
       B10SettleIntervalMilliseconds: 60000
     consumed_metadata:

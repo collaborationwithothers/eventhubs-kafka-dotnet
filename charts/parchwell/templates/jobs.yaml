@@ -8,6 +8,8 @@
 {{- include "parchwell.consumerJob" . -}}
 {{- else if eq .Values.runtime.mode "producer-subject" -}}
 {{- include "parchwell.producerSubjectJob" . -}}
+{{- else if and (eq .Values.scenario_id "K03-producer") (eq .Values.runtime.mode "judge") -}}
+{{- include "parchwell.producerSubjectJudgeJob" . -}}
 {{- else if eq .Values.runtime.mode "consumer-storage-check" -}}
 {{- include "parchwell.consumerStorageCheckJob" . -}}
 {{- else -}}
