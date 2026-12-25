@@ -36,12 +36,12 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | 016 | `c27eb089ce9fa1606688b475a37ad6d84914ab1b` | | nothing in `results/` cites it |
 | 017 | `990454f67817c3ed5b5d2a931d274cc3a314d338` | | Each Job sets `backoffLimit: 0` and `restartPolicy: Never`. |
 | 018 | `26b6a959eba72492e6b3f9db29c73fe48bcd9925` | | The merge rule requires a completed Codex review of the head commit |
-| 019 | `4572149b30e000538a8a43ca911c16ae87acd064` | | no new content check is added to `Parchwell.LoadGen` |
+| 019 | `f171bf04cbcfe422cbd66ef52d7a19a53ace2482` | | no new content check is added to `Parchwell.LoadGen` |
 | 020 | `0b51bde8faa6559a313605ea10f46b15290b29df` | | No production .NET code in this repository starts a CLI tool or uses the Kubernetes API in any form. |
 | 021 | `cd03c6683a624e0e3c20175be170f939eb6fceae` | B10, abrupt, restart, self-kill, selfkill, successor | This ADR applies only to repeats of scenario B10. |
-| 022 | `7843e96360c241e17b6ada2cf06fe77a043c47a0` | C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03, K04, consumer, enrichment | Every other scenario keeps ADR-012, ADR-013, ADR-019 and ADR-020 unchanged. |
+| 022 | `8ee25aa6dee41736c55553bfc97666041557331c` | C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03, K04, consumer, enrichment | Every other scenario keeps ADR-012, ADR-013, ADR-019 and ADR-020 unchanged. |
 | 023 | `f511d925cfd5679762e4cd5de1b4e91878511b27` | | the environment admits only `main` |
-| 024 | `90b7043efa916b3cb32df4eea6082322646092ee` | K03, producer-subject, producersubject, producer_subject, stall | These bullets apply to repeats of K03-producer, K03-heap and K03-gcmode, the producer-subject dispatches, only. |
+| 024 | `f85e9af1ac8ff5b87b5a6eba41a5e42d8eb5ca9a` | K03, producer-subject, producersubject, producer_subject, stall | These bullets apply to repeats of K03-producer and K03-heap-limit, the producer-subject dispatches, only. |
 
 ## Paths
 
