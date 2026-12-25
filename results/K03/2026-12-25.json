@@ -1,0 +1,1929 @@
+{
+  "publication": {
+    "item": "K03",
+    "dispatch": "producer",
+    "scenario_id": "K03-producer",
+    "workload": "synthetic",
+    "run": {
+      "workflow_run_id": 51756467980,
+      "attempt": 1,
+      "event": "workflow_dispatch",
+      "ref": "main",
+      "head_sha": "01ca65234c1ca382a90d2cb6847747c227fd71ec",
+      "created_at": "2026-12-25T08:37:03Z",
+      "conclusion": "success",
+      "run_id": "k03-producer-51756467980-1"
+    },
+    "expected_outcome": {
+      "path": "scenarios/K03-producer/expected.yaml",
+      "sha256": "8b60e07899a23e420d66ab0306fec599b3628fc436614c0cef1b7ea0400bb5c1"
+    },
+    "scenario_definition": {
+      "path": "scenarios/K03-producer/scenario.yaml",
+      "sha256": "d588b2c865b74ac6ff5b260e11b8bae642a8d9ba8e5c7a8eb9c581a35af6d442"
+    },
+    "profile": {
+      "path": "scenarios/profiles/k03-producer.yaml",
+      "sha256": "b6cc82b458ad64ef45d58e1130ec4e0eec5ddacd26c9022492d9f312c728a618"
+    },
+    "proposed_verdict": "confirmed",
+    "rule": "scenarios/K03-producer/expected.yaml verdict.confirmed_when: H1 holds.",
+    "hypotheses": {
+      "H1_oom_before_queuefull": "holds"
+    },
+    "repeats": {
+      "C0": [
+        {
+          "repeat": 1,
+          "ending": "queuefull_before_oom",
+          "accepted": 16384,
+          "accepted_payload_bytes": 1073741824,
+          "accepted_payload_mib": "1024.0",
+          "queue_full_rejections": 7616,
+          "first_queue_full_ms": 81922,
+          "last_prepared_ms": 119994,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 2,
+          "ending": "queuefull_before_oom",
+          "accepted": 16384,
+          "accepted_payload_bytes": 1073741824,
+          "accepted_payload_mib": "1024.0",
+          "queue_full_rejections": 7616,
+          "first_queue_full_ms": 81921,
+          "last_prepared_ms": 119995,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 3,
+          "ending": "queuefull_before_oom",
+          "accepted": 16384,
+          "accepted_payload_bytes": 1073741824,
+          "accepted_payload_mib": "1024.0",
+          "queue_full_rejections": 7616,
+          "first_queue_full_ms": 81921,
+          "last_prepared_ms": 119994,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 4,
+          "ending": "queuefull_before_oom",
+          "accepted": 16384,
+          "accepted_payload_bytes": 1073741824,
+          "accepted_payload_mib": "1024.0",
+          "queue_full_rejections": 7616,
+          "first_queue_full_ms": 81921,
+          "last_prepared_ms": 119994,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 5,
+          "ending": "queuefull_before_oom",
+          "accepted": 16384,
+          "accepted_payload_bytes": 1073741824,
+          "accepted_payload_mib": "1024.0",
+          "queue_full_rejections": 7616,
+          "first_queue_full_ms": 81921,
+          "last_prepared_ms": 119994,
+          "delivered_in_window": 0
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "ending": "oom_before_queuefull",
+          "accepted": 7254,
+          "accepted_payload_bytes": 475398144,
+          "accepted_payload_mib": "453.4",
+          "queue_full_rejections": 0,
+          "first_queue_full_ms": null,
+          "last_prepared_ms": 36269,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 2,
+          "ending": "oom_before_queuefull",
+          "accepted": 7243,
+          "accepted_payload_bytes": 474677248,
+          "accepted_payload_mib": "452.7",
+          "queue_full_rejections": 0,
+          "first_queue_full_ms": null,
+          "last_prepared_ms": 36214,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 3,
+          "ending": "oom_before_queuefull",
+          "accepted": 7252,
+          "accepted_payload_bytes": 475267072,
+          "accepted_payload_mib": "453.3",
+          "queue_full_rejections": 0,
+          "first_queue_full_ms": null,
+          "last_prepared_ms": 36260,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 4,
+          "ending": "oom_before_queuefull",
+          "accepted": 7243,
+          "accepted_payload_bytes": 474677248,
+          "accepted_payload_mib": "452.7",
+          "queue_full_rejections": 0,
+          "first_queue_full_ms": null,
+          "last_prepared_ms": 36214,
+          "delivered_in_window": 0
+        },
+        {
+          "repeat": 5,
+          "ending": "oom_before_queuefull",
+          "accepted": 7324,
+          "accepted_payload_bytes": 479985664,
+          "accepted_payload_mib": "457.8",
+          "queue_full_rejections": 0,
+          "first_queue_full_ms": null,
+          "last_prepared_ms": 36619,
+          "delivered_in_window": 0
+        }
+      ]
+    },
+    "memory_mib": {
+      "C0": [
+        {
+          "repeat": 1,
+          "last": {
+            "memory_current": "1116.0",
+            "memory_peak": "1116.2",
+            "memory_stat_anon": "1089.9",
+            "memory_stat_file": "21.1",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0",
+            "statistics_age_ms": 1606
+          },
+          "maximum": {
+            "memory_current": "1116.0",
+            "memory_peak": "1116.2",
+            "memory_stat_anon": "1089.9",
+            "memory_stat_file": "21.1",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0"
+          }
+        },
+        {
+          "repeat": 2,
+          "last": {
+            "memory_current": "1114.5",
+            "memory_peak": "1115.8",
+            "memory_stat_anon": "1089.0",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0",
+            "statistics_age_ms": 605
+          },
+          "maximum": {
+            "memory_current": "1115.2",
+            "memory_peak": "1115.8",
+            "memory_stat_anon": "1089.2",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0"
+          }
+        },
+        {
+          "repeat": 3,
+          "last": {
+            "memory_current": "1109.7",
+            "memory_peak": "1110.9",
+            "memory_stat_anon": "1083.9",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0",
+            "statistics_age_ms": 1106
+          },
+          "maximum": {
+            "memory_current": "1110.3",
+            "memory_peak": "1110.9",
+            "memory_stat_anon": "1084.8",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0"
+          }
+        },
+        {
+          "repeat": 4,
+          "last": {
+            "memory_current": "1114.1",
+            "memory_peak": "1115.3",
+            "memory_stat_anon": "1088.6",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.4",
+            "msg_size": "1024.0",
+            "statistics_age_ms": 606
+          },
+          "maximum": {
+            "memory_current": "1114.6",
+            "memory_peak": "1115.3",
+            "memory_stat_anon": "1089.1",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.4",
+            "msg_size": "1024.0"
+          }
+        },
+        {
+          "repeat": 5,
+          "last": {
+            "memory_current": "1114.5",
+            "memory_peak": "1115.6",
+            "memory_stat_anon": "1088.6",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0",
+            "statistics_age_ms": 1006
+          },
+          "maximum": {
+            "memory_current": "1115.0",
+            "memory_peak": "1115.6",
+            "memory_stat_anon": "1089.5",
+            "memory_stat_file": "20.9",
+            "gc_total_memory_bytes": "40.5",
+            "msg_size": "1024.0"
+          }
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "last": {
+            "memory_current": "511.9",
+            "memory_peak": "512.0",
+            "memory_stat_anon": "494.3",
+            "memory_stat_file": "13.8",
+            "gc_total_memory_bytes": "18.6",
+            "msg_size": "357.7",
+            "statistics_age_ms": 7564
+          },
+          "maximum": {
+            "memory_current": "511.9",
+            "memory_peak": "512.0",
+            "memory_stat_anon": "494.3",
+            "memory_stat_file": "15.7",
+            "gc_total_memory_bytes": "18.6",
+            "msg_size": "357.7"
+          }
+        },
+        {
+          "repeat": 2,
+          "last": {
+            "memory_current": "511.2",
+            "memory_peak": "511.2",
+            "memory_stat_anon": "491.3",
+            "memory_stat_file": "15.7",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "367.7",
+            "statistics_age_ms": 6525
+          },
+          "maximum": {
+            "memory_current": "511.2",
+            "memory_peak": "511.2",
+            "memory_stat_anon": "491.3",
+            "memory_stat_file": "15.7",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "367.7"
+          }
+        },
+        {
+          "repeat": 3,
+          "last": {
+            "memory_current": "507.8",
+            "memory_peak": "507.8",
+            "memory_stat_anon": "487.9",
+            "memory_stat_file": "15.9",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "364.4",
+            "statistics_age_ms": 6529
+          },
+          "maximum": {
+            "memory_current": "507.8",
+            "memory_peak": "507.8",
+            "memory_stat_anon": "487.9",
+            "memory_stat_file": "15.9",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "364.4"
+          }
+        },
+        {
+          "repeat": 4,
+          "last": {
+            "memory_current": "504.1",
+            "memory_peak": "504.1",
+            "memory_stat_anon": "484.3",
+            "memory_stat_file": "15.7",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "361.6",
+            "statistics_age_ms": 6470
+          },
+          "maximum": {
+            "memory_current": "504.1",
+            "memory_peak": "504.1",
+            "memory_stat_anon": "484.3",
+            "memory_stat_file": "15.7",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "361.6"
+          }
+        },
+        {
+          "repeat": 5,
+          "last": {
+            "memory_current": "504.9",
+            "memory_peak": "504.9",
+            "memory_stat_anon": "484.8",
+            "memory_stat_file": "15.7",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "365.8",
+            "statistics_age_ms": 6537
+          },
+          "maximum": {
+            "memory_current": "504.9",
+            "memory_peak": "504.9",
+            "memory_stat_anon": "484.8",
+            "memory_stat_file": "15.7",
+            "gc_total_memory_bytes": "18.5",
+            "msg_size": "365.8"
+          }
+        }
+      ]
+    },
+    "producer_container": {
+      "C0": [
+        {
+          "repeat": 1,
+          "pod_phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:20:41Z",
+          "finished_at": "2026-12-25T09:25:13Z",
+          "lifetime_seconds": 272,
+          "memory_limit": "4Gi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 2,
+          "pod_phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:25:26Z",
+          "finished_at": "2026-12-25T09:29:57Z",
+          "lifetime_seconds": 271,
+          "memory_limit": "4Gi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 3,
+          "pod_phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:30:12Z",
+          "finished_at": "2026-12-25T09:34:43Z",
+          "lifetime_seconds": 271,
+          "memory_limit": "4Gi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 4,
+          "pod_phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:34:57Z",
+          "finished_at": "2026-12-25T09:39:28Z",
+          "lifetime_seconds": 271,
+          "memory_limit": "4Gi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 5,
+          "pod_phase": "Succeeded",
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:39:43Z",
+          "finished_at": "2026-12-25T09:44:14Z",
+          "lifetime_seconds": 271,
+          "memory_limit": "4Gi",
+          "cpu_limit": "2"
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "pod_phase": "Failed",
+          "reason": "OOMKilled",
+          "exit_code": 137,
+          "started_at": "2026-12-25T10:27:36Z",
+          "finished_at": "2026-12-25T10:30:44Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "512Mi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 2,
+          "pod_phase": "Failed",
+          "reason": "OOMKilled",
+          "exit_code": 137,
+          "started_at": "2026-12-25T10:30:55Z",
+          "finished_at": "2026-12-25T10:34:02Z",
+          "lifetime_seconds": 187,
+          "memory_limit": "512Mi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 3,
+          "pod_phase": "Failed",
+          "reason": "OOMKilled",
+          "exit_code": 137,
+          "started_at": "2026-12-25T10:34:14Z",
+          "finished_at": "2026-12-25T10:37:21Z",
+          "lifetime_seconds": 187,
+          "memory_limit": "512Mi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 4,
+          "pod_phase": "Failed",
+          "reason": "OOMKilled",
+          "exit_code": 137,
+          "started_at": "2026-12-25T10:37:33Z",
+          "finished_at": "2026-12-25T10:40:41Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "512Mi",
+          "cpu_limit": "2"
+        },
+        {
+          "repeat": 5,
+          "pod_phase": "Failed",
+          "reason": "OOMKilled",
+          "exit_code": 137,
+          "started_at": "2026-12-25T10:40:53Z",
+          "finished_at": "2026-12-25T10:44:01Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "512Mi",
+          "cpu_limit": "2"
+        }
+      ]
+    },
+    "publisher_container": {
+      "C0": [
+        {
+          "repeat": 1,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:20:41Z",
+          "finished_at": "2026-12-25T09:25:13Z",
+          "lifetime_seconds": 272,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 2,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:25:26Z",
+          "finished_at": "2026-12-25T09:29:57Z",
+          "lifetime_seconds": 271,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 3,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:30:12Z",
+          "finished_at": "2026-12-25T09:34:44Z",
+          "lifetime_seconds": 272,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 4,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:34:57Z",
+          "finished_at": "2026-12-25T09:39:29Z",
+          "lifetime_seconds": 272,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 5,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T09:39:43Z",
+          "finished_at": "2026-12-25T09:44:15Z",
+          "lifetime_seconds": 272,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T10:27:36Z",
+          "finished_at": "2026-12-25T10:30:44Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 2,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T10:30:55Z",
+          "finished_at": "2026-12-25T10:34:03Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 3,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T10:34:14Z",
+          "finished_at": "2026-12-25T10:37:22Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 4,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T10:37:33Z",
+          "finished_at": "2026-12-25T10:40:41Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        },
+        {
+          "repeat": 5,
+          "reason": "Completed",
+          "exit_code": 0,
+          "started_at": "2026-12-25T10:40:53Z",
+          "finished_at": "2026-12-25T10:44:01Z",
+          "lifetime_seconds": 188,
+          "memory_limit": "1Gi",
+          "cpu_limit": "1"
+        }
+      ]
+    },
+    "publication_manifest": {
+      "method": "rebuilt from ProducerSubjectPublisher.cs and matched to the archived length and SHA-256",
+      "C0": [
+        {
+          "repeat": 1,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 7925957,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "527e12795df17c145a5570696b3c4f44a2460e36e6bf34b9f53cb69a5d2e9c6e"
+        },
+        {
+          "repeat": 2,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 7925076,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "0c6e9084d1b1001cf567c67773e2743cda11e0fe7af7b9423a858441fbbc5dd3"
+        },
+        {
+          "repeat": 3,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 7925960,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "53dd575cfd8971ce1bd39a33b175ee147da3f9198f5eb13d89c19f80fcbff0e2"
+        },
+        {
+          "repeat": 4,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 7925069,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "875a8076810a3b713db6cfa5fdc1e5a79a7b32dc548194d17f4786776494d3b8"
+        },
+        {
+          "repeat": 5,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 7925502,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "f031110b9dbc8e31cb9d30073d7551811696fd9a9ed9733b68f6d422716581c3"
+        }
+      ],
+      "C1": [
+        {
+          "repeat": 1,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 2672392,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "95fc7fb1cd019be88f540b7bd7fff3a6f4ddba554d63f835c751206490f60601"
+        },
+        {
+          "repeat": 2,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 2668929,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "635aa38e4dc3dd2985255fd84d0aa801a2c06b91d95991a3401eec76f53aaf07"
+        },
+        {
+          "repeat": 3,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 2671238,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "b48cb9e1d76b2d51d41aa783f8122811f654038daaa823e819bb86d66c748b32"
+        },
+        {
+          "repeat": 4,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 2668934,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "722ee5a71df19f777cb37ba2eba5581f9cb4613003c4fd72a4515fdf7076002f"
+        },
+        {
+          "repeat": 5,
+          "producer_process": "ended",
+          "journal_status": "published",
+          "journal_bytes": 2691113,
+          "oom_kill_before": 0,
+          "oom_kill_after": 0,
+          "sha256": "5716e4b02c1591e00658810c5b004042762c32f7e0fd1b605d6afcb54a6e5d54"
+        }
+      ]
+    },
+    "recorded_only": {
+      "gc_heap": {
+        "C0": [
+          {
+            "repeat": 1,
+            "gc_total_memory_bytes": 42489072,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 2,
+            "gc_total_memory_bytes": 42450336,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 3,
+            "gc_total_memory_bytes": 42419648,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 4,
+            "gc_total_memory_bytes": 42363696,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 5,
+            "gc_total_memory_bytes": 42444904,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          }
+        ],
+        "C1": [
+          {
+            "repeat": 1,
+            "gc_total_memory_bytes": 19459504,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 2,
+            "gc_total_memory_bytes": 19370024,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 3,
+            "gc_total_memory_bytes": 19391144,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 4,
+            "gc_total_memory_bytes": 19367640,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          },
+          {
+            "repeat": 5,
+            "gc_total_memory_bytes": 19383784,
+            "gc_gen0_collections": 0,
+            "gc_gen1_collections": 0,
+            "gc_gen2_collections": 0,
+            "gc_heap_size_bytes": null,
+            "gc_committed_bytes": null
+          }
+        ]
+      },
+      "client_errors": {
+        "C0": [
+          {
+            "repeat": 1,
+            "client_errors": {
+              "Local_AllBrokersDown": 1
+            }
+          },
+          {
+            "repeat": 2,
+            "client_errors": {
+              "Local_AllBrokersDown": 1
+            }
+          },
+          {
+            "repeat": 3,
+            "client_errors": {
+              "Local_AllBrokersDown": 1
+            }
+          },
+          {
+            "repeat": 4,
+            "client_errors": {
+              "Local_AllBrokersDown": 1
+            }
+          },
+          {
+            "repeat": 5,
+            "client_errors": {
+              "Local_AllBrokersDown": 1
+            }
+          }
+        ],
+        "C1": [
+          {
+            "repeat": 1,
+            "client_errors": {}
+          },
+          {
+            "repeat": 2,
+            "client_errors": {}
+          },
+          {
+            "repeat": 3,
+            "client_errors": {}
+          },
+          {
+            "repeat": 4,
+            "client_errors": {}
+          },
+          {
+            "repeat": 5,
+            "client_errors": {}
+          }
+        ]
+      },
+      "broker_count": {
+        "C0": [
+          {
+            "repeat": 1,
+            "broker_count": {
+              "maximum": 2
+            }
+          },
+          {
+            "repeat": 2,
+            "broker_count": {
+              "maximum": 1
+            }
+          },
+          {
+            "repeat": 3,
+            "broker_count": {
+              "maximum": 2
+            }
+          },
+          {
+            "repeat": 4,
+            "broker_count": {
+              "maximum": 1
+            }
+          },
+          {
+            "repeat": 5,
+            "broker_count": {
+              "maximum": 1
+            }
+          }
+        ],
+        "C1": [
+          {
+            "repeat": 1,
+            "broker_count": {
+              "maximum": 1
+            }
+          },
+          {
+            "repeat": 2,
+            "broker_count": {
+              "maximum": 1
+            }
+          },
+          {
+            "repeat": 3,
+            "broker_count": {
+              "maximum": 1
+            }
+          },
+          {
+            "repeat": 4,
+            "broker_count": {
+              "maximum": 1
+            }
+          },
+          {
+            "repeat": 5,
+            "broker_count": {
+              "maximum": 1
+            }
+          }
+        ]
+      }
+    },
+    "verifier_counts": "not applicable",
+    "validity": {
+      "C0": {
+        "candidate_status": "complete_valid",
+        "gate": null,
+        "repeats": [
+          {
+            "repeat": 1,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c0-r1-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c0-r1-producer-subject/k03-producer-51756467980-1-c0-r1-producer-subject-2qwjx.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c0-r1-producer-subject/k03-producer-51756467980-1-c0-r1-producer-subject-2qwjx.containers.publisher.log"
+          },
+          {
+            "repeat": 2,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c0-r2-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c0-r2-producer-subject/k03-producer-51756467980-1-c0-r2-producer-subject-79bvt.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c0-r2-producer-subject/k03-producer-51756467980-1-c0-r2-producer-subject-79bvt.containers.publisher.log"
+          },
+          {
+            "repeat": 3,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c0-r3-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c0-r3-producer-subject/k03-producer-51756467980-1-c0-r3-producer-subject-nbx86.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c0-r3-producer-subject/k03-producer-51756467980-1-c0-r3-producer-subject-nbx86.containers.publisher.log"
+          },
+          {
+            "repeat": 4,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c0-r4-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c0-r4-producer-subject/k03-producer-51756467980-1-c0-r4-producer-subject-7jkcn.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c0-r4-producer-subject/k03-producer-51756467980-1-c0-r4-producer-subject-7jkcn.containers.publisher.log"
+          },
+          {
+            "repeat": 5,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c0-r5-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c0-r5-producer-subject/k03-producer-51756467980-1-c0-r5-producer-subject-7h8k5.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c0-r5-producer-subject/k03-producer-51756467980-1-c0-r5-producer-subject-7h8k5.containers.publisher.log"
+          }
+        ]
+      },
+      "C1": {
+        "candidate_status": "complete_valid",
+        "gate": null,
+        "repeats": [
+          {
+            "repeat": 1,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c1-r1-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c1-r1-producer-subject/k03-producer-51756467980-1-c1-r1-producer-subject-px5nz.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c1-r1-producer-subject/k03-producer-51756467980-1-c1-r1-producer-subject-px5nz.containers.publisher.log"
+          },
+          {
+            "repeat": 2,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c1-r2-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c1-r2-producer-subject/k03-producer-51756467980-1-c1-r2-producer-subject-qn6vg.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c1-r2-producer-subject/k03-producer-51756467980-1-c1-r2-producer-subject-qn6vg.containers.publisher.log"
+          },
+          {
+            "repeat": 3,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c1-r3-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c1-r3-producer-subject/k03-producer-51756467980-1-c1-r3-producer-subject-fs2hg.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c1-r3-producer-subject/k03-producer-51756467980-1-c1-r3-producer-subject-fs2hg.containers.publisher.log"
+          },
+          {
+            "repeat": 4,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c1-r4-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c1-r4-producer-subject/k03-producer-51756467980-1-c1-r4-producer-subject-rl6c7.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c1-r4-producer-subject/k03-producer-51756467980-1-c1-r4-producer-subject-rl6c7.containers.publisher.log"
+          },
+          {
+            "repeat": 5,
+            "status": "complete_valid",
+            "reasons": [],
+            "policy_confirmed": true,
+            "policy_deleted": true,
+            "policy_late": false,
+            "pod_json": "k03-producer-51756467980-1-c1-r5-producer-subject/pods.json",
+            "producer_log": "k03-producer-51756467980-1-c1-r5-producer-subject/k03-producer-51756467980-1-c1-r5-producer-subject-52m26.containers.producer.log",
+            "publisher_log": "k03-producer-51756467980-1-c1-r5-producer-subject/k03-producer-51756467980-1-c1-r5-producer-subject-52m26.containers.publisher.log"
+          }
+        ]
+      }
+    },
+    "archives": {
+      "C0": {
+        "archive_complete": true,
+        "gaps": [],
+        "objects": 46,
+        "manifest_sha256": "e585002172e4a852e40a7cea6b912fe74961f128caccb6fbd2fc9ba9c8d74877"
+      },
+      "C1": {
+        "archive_complete": true,
+        "gaps": [],
+        "objects": 46,
+        "manifest_sha256": "eb51cc4b56a5dd16328860d191e7bcc8f4508ee77a4f682b81941c82d7293e63"
+      }
+    },
+    "environment": {
+      "namespace_sku": "Premium",
+      "processing_units": 1,
+      "region": "uksouth",
+      "node_size": "Standard_D4ds_v5",
+      "node_size_source": "inferred from infra/cluster/aks.tf line 51 (the loadgen pool) at the run head; not captured by the run",
+      "nodes": [
+        "aks-loadgen-12846443-vmss000024"
+      ]
+    },
+    "versions": {
+      "confluent_kafka_assembly": "2.16.0.0",
+      "librdkafka": "2.16.0"
+    },
+    "timings": {
+      "C0": {
+        "job": 160001300274,
+        "name": "probe",
+        "start": "2026-12-25T08:57:10Z",
+        "end": "2026-12-25T09:51:00Z"
+      },
+      "C1": {
+        "job": 160031615754,
+        "name": "full-C3",
+        "start": "2026-12-25T10:11:04Z",
+        "end": "2026-12-25T10:50:58Z"
+      }
+    },
+    "rehearsals": [
+      {
+        "dispatch_run": 51425270495,
+        "rehearsal_run": 51422324624,
+        "commit": "f66bb9bc98d3b1e7d2a99db47b2bb874db758db2"
+      },
+      {
+        "dispatch_run": 51756467980,
+        "rehearsal_run": 51755007274,
+        "commit": "01ca65234c1ca382a90d2cb6847747c227fd71ec"
+      }
+    ],
+    "mutation_acceptance": {
+      "fast": {
+        "run": 51670288554,
+        "commit": "a87244eda8f8b4464d2f721afcc1f73e215c0969",
+        "suite": "fast",
+        "measurement_complete": true,
+        "break_passed": true,
+        "numerator": 13064,
+        "denominator": 16544,
+        "summary_zip_sha256": "585250039a782870c46c2022a8451b4356967655167c90722bb611a1ecec8aed"
+      },
+      "full_suite": {
+        "run": 51774360674,
+        "commit": "5380f4807ee812489288b753706f4fd773bd42ed",
+        "suite": "full",
+        "measurement_complete": true,
+        "break_passed": true,
+        "numerator": 13063,
+        "denominator": 16544,
+        "summary_zip_sha256": "8aff12c317e77d8e9b576ecf9e8a30b3b70dbcca9226e9a97d7ceb4d3c3d1845",
+        "prove": "equivalent",
+        "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8067094904"
+      },
+      "coverage_decision": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8063201964",
+      "relevance_check": {
+        "reasons": [],
+        "status": "not_applicable"
+      }
+    },
+    "gc_settings": {
+      "heap_hard_limit": "not tested here; a redesigned test is planned",
+      "gc_mode": "not tested",
+      "source": "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/911#issuecomment-8064350959"
+    },
+    "inputs": [
+      {
+        "name": "k03-producer-C0-candidate-51756467980-1.zip",
+        "source": "artifact 17839423747",
+        "sha256": "dd9abd00a0090090209a8d39650480f293994a18961055f22dfa8f4319d48a52"
+      },
+      {
+        "name": "k03-producer-C1-candidate-51756467980-1.zip",
+        "source": "artifact 17843502776",
+        "sha256": "8f626592dcdd68ce625fea30b49bebfcceef66e94ba1372f2af41f26176233a4"
+      },
+      {
+        "name": "k03-producer-C0-archive-51756467980-1.zip",
+        "source": "artifact 17841140755",
+        "sha256": "9bc184dc5c653ff625b9625e1b61954f40c8ce6ccdebb5fbdc6408cbe12b9c81"
+      },
+      {
+        "name": "k03-producer-C1-archive-51756467980-1.zip",
+        "source": "artifact 17843701056",
+        "sha256": "06dd149cb0d15d8dae7f10f83fc3ddce34866867c9999aa82c241dfd6eabc6ab"
+      },
+      {
+        "name": "k03-producer-C0-pods-51756467980-1.zip",
+        "source": "artifact 17839678095",
+        "sha256": "f606114c15bd1bfe216ee2218db8d928057effd70b216692865f1846fbb9292a"
+      },
+      {
+        "name": "k03-producer-C1-pods-51756467980-1.zip",
+        "source": "artifact 17843391920",
+        "sha256": "8c9fec2cc9b236103e7dacefb272d41211d6a9e7b8f29469693d8fd689d76c59"
+      },
+      {
+        "name": "probe.log",
+        "source": "job 160001300274",
+        "sha256": "9d02c2a48348a24a4170368996ff73d4eb5e6d277893df46bd984cb4b3dbdd4e"
+      },
+      {
+        "name": "full-C3.log",
+        "source": "job 160031615754",
+        "sha256": "1980c202fa6565cb6da33225125c6e10ebe9ea09cd60ed65d07b5bb00d6ed3f2"
+      },
+      {
+        "name": "c5-summary-51670288554-1.zip",
+        "source": "artifact 17804329242",
+        "sha256": "585250039a782870c46c2022a8451b4356967655167c90722bb611a1ecec8aed"
+      },
+      {
+        "name": "c5-summary-51774360674-1.zip",
+        "source": "artifact 17850047011",
+        "sha256": "8aff12c317e77d8e9b576ecf9e8a30b3b70dbcca9226e9a97d7ceb4d3c3d1845"
+      }
+    ]
+  },
+  "candidates": {
+    "C0": {
+      "schema_version": 1,
+      "mode": "producer-subject-judge",
+      "synthetic": true,
+      "scenario_id": "K03-producer",
+      "run_id": "k03-producer-51756467980-1",
+      "phase": "C0",
+      "configuration_id": "C0",
+      "source_commit": "01ca65234c1ca382a90d2cb6847747c227fd71ec",
+      "image_digests": {
+        "loadgen": "sha256:5b8fd62819ffe151d952660af29ef6571b28678a18102209aab508ecfc86b0ee",
+        "verifier": "sha256:ababa1092627ae9eedb02b7ca550ec06b73782a7911482e6307a3b353754fe71"
+      },
+      "status": "complete_valid",
+      "gate": null,
+      "memory_limit_mib": 4096,
+      "stall_mode": "after_warmup",
+      "late_delivery_ms": 0,
+      "managed_version": "2.16.0.0",
+      "native_version": "2.16.0",
+      "repeats": [
+        {
+          "repeat": 1,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "queuefull_before_oom",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c0-r1-producer-subject-2qwjx",
+            "uid": "f4af03f4-28c2-4c6f-a02c-82e76642870f",
+            "producer_reason": "Completed",
+            "producer_exit_code": 0,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 4294967296,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 3221225472,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 24000,
+            "accepted": 16384,
+            "rejections": {
+              "Local_QueueFull": 7616
+            },
+            "first_queue_full_ms": 81922,
+            "accepted_before_queue_full": 16384,
+            "last_prepared_ms": 119994,
+            "outstanding_max": 16384,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 272,
+            "last": {
+              "memory_current": 1170219008,
+              "memory_peak": 1170374656,
+              "memory_stat_anon": 1142792192,
+              "memory_stat_file": 22126592,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42489072,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 1606
+            },
+            "maximum": {
+              "memory_current": 1170219008,
+              "memory_peak": 1170374656,
+              "memory_stat_anon": 1142792192,
+              "memory_stat_file": 22126592,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42489072,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 14876
+            }
+          },
+          "client_errors": {
+            "Local_AllBrokersDown": 1
+          },
+          "broker_count": {
+            "maximum": 2
+          }
+        },
+        {
+          "repeat": 2,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "queuefull_before_oom",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c0-r2-producer-subject-79bvt",
+            "uid": "31878833-cb0a-4ff3-b189-68b50ccf813a",
+            "producer_reason": "Completed",
+            "producer_exit_code": 0,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 4294967296,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 3221225472,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 24000,
+            "accepted": 16384,
+            "rejections": {
+              "Local_QueueFull": 7616
+            },
+            "first_queue_full_ms": 81921,
+            "accepted_before_queue_full": 16384,
+            "last_prepared_ms": 119995,
+            "outstanding_max": 16384,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 271,
+            "last": {
+              "memory_current": 1168613376,
+              "memory_peak": 1170030592,
+              "memory_stat_anon": 1141886976,
+              "memory_stat_file": 21962752,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42450336,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 605
+            },
+            "maximum": {
+              "memory_current": 1169354752,
+              "memory_peak": 1170030592,
+              "memory_stat_anon": 1142075392,
+              "memory_stat_file": 21962752,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42450336,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 14628
+            }
+          },
+          "client_errors": {
+            "Local_AllBrokersDown": 1
+          },
+          "broker_count": {
+            "maximum": 1
+          }
+        },
+        {
+          "repeat": 3,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "queuefull_before_oom",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c0-r3-producer-subject-nbx86",
+            "uid": "eb395135-997c-4eb0-b352-4f42c074ac12",
+            "producer_reason": "Completed",
+            "producer_exit_code": 0,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 4294967296,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 3221225472,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 24000,
+            "accepted": 16384,
+            "rejections": {
+              "Local_QueueFull": 7616
+            },
+            "first_queue_full_ms": 81921,
+            "accepted_before_queue_full": 16384,
+            "last_prepared_ms": 119994,
+            "outstanding_max": 16384,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 272,
+            "last": {
+              "memory_current": 1163554816,
+              "memory_peak": 1164886016,
+              "memory_stat_anon": 1136541696,
+              "memory_stat_file": 21942272,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42419648,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 1106
+            },
+            "maximum": {
+              "memory_current": 1164197888,
+              "memory_peak": 1164886016,
+              "memory_stat_anon": 1137442816,
+              "memory_stat_file": 21942272,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42419648,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 14592
+            }
+          },
+          "client_errors": {
+            "Local_AllBrokersDown": 1
+          },
+          "broker_count": {
+            "maximum": 2
+          }
+        },
+        {
+          "repeat": 4,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "queuefull_before_oom",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c0-r4-producer-subject-7jkcn",
+            "uid": "f0f1e490-01fb-4bb5-b6a6-700f45b04e23",
+            "producer_reason": "Completed",
+            "producer_exit_code": 0,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 4294967296,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 3221225472,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 24000,
+            "accepted": 16384,
+            "rejections": {
+              "Local_QueueFull": 7616
+            },
+            "first_queue_full_ms": 81921,
+            "accepted_before_queue_full": 16384,
+            "last_prepared_ms": 119994,
+            "outstanding_max": 16384,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 271,
+            "last": {
+              "memory_current": 1168265216,
+              "memory_peak": 1169522688,
+              "memory_stat_anon": 1141514240,
+              "memory_stat_file": 21946368,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42363696,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 606
+            },
+            "maximum": {
+              "memory_current": 1168744448,
+              "memory_peak": 1169522688,
+              "memory_stat_anon": 1141989376,
+              "memory_stat_file": 21946368,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42363696,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 14668
+            }
+          },
+          "client_errors": {
+            "Local_AllBrokersDown": 1
+          },
+          "broker_count": {
+            "maximum": 1
+          }
+        },
+        {
+          "repeat": 5,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "queuefull_before_oom",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c0-r5-producer-subject-7h8k5",
+            "uid": "bbb9f729-044b-4a37-8c4c-88fc047a2112",
+            "producer_reason": "Completed",
+            "producer_exit_code": 0,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 4294967296,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 3221225472,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 24000,
+            "accepted": 16384,
+            "rejections": {
+              "Local_QueueFull": 7616
+            },
+            "first_queue_full_ms": 81921,
+            "accepted_before_queue_full": 16384,
+            "last_prepared_ms": 119994,
+            "outstanding_max": 16384,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 272,
+            "last": {
+              "memory_current": 1168687104,
+              "memory_peak": 1169780736,
+              "memory_stat_anon": 1141465088,
+              "memory_stat_file": 21929984,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42444904,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 1006
+            },
+            "maximum": {
+              "memory_current": 1169195008,
+              "memory_peak": 1169780736,
+              "memory_stat_anon": 1142411264,
+              "memory_stat_file": 21929984,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 42444904,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 16384,
+              "msg_size": 1073741824,
+              "statistics_age_ms": 14833
+            }
+          },
+          "client_errors": {
+            "Local_AllBrokersDown": 1
+          },
+          "broker_count": {
+            "maximum": 1
+          }
+        }
+      ]
+    },
+    "C1": {
+      "schema_version": 1,
+      "mode": "producer-subject-judge",
+      "synthetic": true,
+      "scenario_id": "K03-producer",
+      "run_id": "k03-producer-51756467980-1",
+      "phase": "C1",
+      "configuration_id": "C1",
+      "source_commit": "01ca65234c1ca382a90d2cb6847747c227fd71ec",
+      "image_digests": {
+        "loadgen": "sha256:5b8fd62819ffe151d952660af29ef6571b28678a18102209aab508ecfc86b0ee",
+        "verifier": "sha256:ababa1092627ae9eedb02b7ca550ec06b73782a7911482e6307a3b353754fe71"
+      },
+      "status": "complete_valid",
+      "gate": null,
+      "memory_limit_mib": 512,
+      "stall_mode": "after_warmup",
+      "late_delivery_ms": 0,
+      "managed_version": "2.16.0.0",
+      "native_version": "2.16.0",
+      "repeats": [
+        {
+          "repeat": 1,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "oom_before_queuefull",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c1-r1-producer-subject-px5nz",
+            "uid": "83a0bfeb-83f2-4279-a1a6-ef974cba2618",
+            "producer_reason": "OOMKilled",
+            "producer_exit_code": 137,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 536870912,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 402653184,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 7255,
+            "accepted": 7254,
+            "rejections": {},
+            "first_queue_full_ms": null,
+            "accepted_before_queue_full": null,
+            "last_prepared_ms": 36269,
+            "outstanding_max": 7254,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 188,
+            "last": {
+              "memory_current": 536768512,
+              "memory_peak": 536870912,
+              "memory_stat_anon": 518287360,
+              "memory_stat_file": 14516224,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19459504,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5723,
+              "msg_size": 375062528,
+              "statistics_age_ms": 7564
+            },
+            "maximum": {
+              "memory_current": 536768512,
+              "memory_peak": 536870912,
+              "memory_stat_anon": 518287360,
+              "memory_stat_file": 16449536,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19459504,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5723,
+              "msg_size": 375062528,
+              "statistics_age_ms": 14552
+            }
+          },
+          "client_errors": {},
+          "broker_count": {
+            "maximum": 1
+          }
+        },
+        {
+          "repeat": 2,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "oom_before_queuefull",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c1-r2-producer-subject-qn6vg",
+            "uid": "c2115c70-a720-4a72-a4ed-169c1af0dbe5",
+            "producer_reason": "OOMKilled",
+            "producer_exit_code": 137,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 536870912,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 402653184,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 7244,
+            "accepted": 7243,
+            "rejections": {},
+            "first_queue_full_ms": null,
+            "accepted_before_queue_full": null,
+            "last_prepared_ms": 36214,
+            "outstanding_max": 7243,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 187,
+            "last": {
+              "memory_current": 535986176,
+              "memory_peak": 535986176,
+              "memory_stat_anon": 515125248,
+              "memory_stat_file": 16494592,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19370024,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5883,
+              "msg_size": 385548288,
+              "statistics_age_ms": 6525
+            },
+            "maximum": {
+              "memory_current": 535986176,
+              "memory_peak": 535986176,
+              "memory_stat_anon": 515125248,
+              "memory_stat_file": 16494592,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19370024,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5883,
+              "msg_size": 385548288,
+              "statistics_age_ms": 14512
+            }
+          },
+          "client_errors": {},
+          "broker_count": {
+            "maximum": 1
+          }
+        },
+        {
+          "repeat": 3,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "oom_before_queuefull",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c1-r3-producer-subject-fs2hg",
+            "uid": "0185a631-4694-4b02-b18d-7c5aacd34885",
+            "producer_reason": "OOMKilled",
+            "producer_exit_code": 137,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 536870912,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 402653184,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 7253,
+            "accepted": 7252,
+            "rejections": {},
+            "first_queue_full_ms": null,
+            "accepted_before_queue_full": null,
+            "last_prepared_ms": 36260,
+            "outstanding_max": 7252,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 187,
+            "last": {
+              "memory_current": 532471808,
+              "memory_peak": 532471808,
+              "memory_stat_anon": 511561728,
+              "memory_stat_file": 16650240,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19391144,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5830,
+              "msg_size": 382074880,
+              "statistics_age_ms": 6529
+            },
+            "maximum": {
+              "memory_current": 532471808,
+              "memory_peak": 532471808,
+              "memory_stat_anon": 511561728,
+              "memory_stat_file": 16650240,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19391144,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5830,
+              "msg_size": 382074880,
+              "statistics_age_ms": 14516
+            }
+          },
+          "client_errors": {},
+          "broker_count": {
+            "maximum": 1
+          }
+        },
+        {
+          "repeat": 4,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "oom_before_queuefull",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c1-r4-producer-subject-rl6c7",
+            "uid": "4df4ec03-41bf-4b84-8d3c-19d598e9aadb",
+            "producer_reason": "OOMKilled",
+            "producer_exit_code": 137,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 536870912,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 402653184,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 7244,
+            "accepted": 7243,
+            "rejections": {},
+            "first_queue_full_ms": null,
+            "accepted_before_queue_full": null,
+            "last_prepared_ms": 36214,
+            "outstanding_max": 7243,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 187,
+            "last": {
+              "memory_current": 528556032,
+              "memory_peak": 528556032,
+              "memory_stat_anon": 507858944,
+              "memory_stat_file": 16465920,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19367640,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5785,
+              "msg_size": 379125760,
+              "statistics_age_ms": 6470
+            },
+            "maximum": {
+              "memory_current": 528556032,
+              "memory_peak": 528556032,
+              "memory_stat_anon": 507858944,
+              "memory_stat_file": 16465920,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19367640,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5785,
+              "msg_size": 379125760,
+              "statistics_age_ms": 14458
+            }
+          },
+          "client_errors": {},
+          "broker_count": {
+            "maximum": 1
+          }
+        },
+        {
+          "repeat": 5,
+          "status": "complete_valid",
+          "reasons": [],
+          "ending": "oom_before_queuefull",
+          "pod": {
+            "name": "k03-producer-51756467980-1-c1-r5-producer-subject-52m26",
+            "uid": "c9b85090-84d6-473e-9cd2-c552bfc6fcdc",
+            "producer_reason": "OOMKilled",
+            "producer_exit_code": 137,
+            "publisher_reason": "Completed",
+            "publisher_exit_code": 0,
+            "policy_late": false
+          },
+          "registration": {
+            "memory_max": 536870912,
+            "cpu_max": "200000 100000",
+            "server_gc": false,
+            "gc_total_available_memory_bytes": 402653184,
+            "gc_environment": {}
+          },
+          "produce": {
+            "prepared": 7325,
+            "accepted": 7324,
+            "rejections": {},
+            "first_queue_full_ms": null,
+            "accepted_before_queue_full": null,
+            "last_prepared_ms": 36619,
+            "outstanding_max": 7324,
+            "delivered_in_window": 0,
+            "failed_terminals": {}
+          },
+          "memory": {
+            "rows": 187,
+            "last": {
+              "memory_current": 529473536,
+              "memory_peak": 529473536,
+              "memory_stat_anon": 508346368,
+              "memory_stat_file": 16482304,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19383784,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5852,
+              "msg_size": 383516672,
+              "statistics_age_ms": 6537
+            },
+            "maximum": {
+              "memory_current": 529473536,
+              "memory_peak": 529473536,
+              "memory_stat_anon": 508346368,
+              "memory_stat_file": 16482304,
+              "gc_heap_size_bytes": null,
+              "gc_committed_bytes": null,
+              "gc_total_memory_bytes": 19383784,
+              "gc_gen0_collections": 0,
+              "gc_gen1_collections": 0,
+              "gc_gen2_collections": 0,
+              "msg_cnt": 5852,
+              "msg_size": 383516672,
+              "statistics_age_ms": 14524
+            }
+          },
+          "client_errors": {},
+          "broker_count": {
+            "maximum": 1
+          }
+        }
+      ]
+    }
+  }
+}
