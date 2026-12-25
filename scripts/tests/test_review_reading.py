@@ -1307,6 +1307,10 @@ SAMPLES = {
 ONCE_LEFT_OUT = {
     "charts/parchwell/templates/serviceaccounts.yaml": ["003"],
     "scenarios/F02/expected.yaml": ["003"],
+    "src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs": ["024"],
+    "docs/networking/hub-firewall.md": ["003", "006", "007"],
+    "docs/operations/a01-workflow.md": ["004", "006"],
+    "docs/operations/rehearsal.md": ["024"],
     ".github/workflows/scenario.yml": ["002", "011", "019"],
 }
 

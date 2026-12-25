@@ -47,7 +47,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 
 | Path | Records | Why |
 |---|---|---|
-| `src/Parchwell.Kafka/` | 001 002 003 005 006 007 012 013 014 015 019 020 021 022 | Client settings, sign-in, statistics and telemetry that every worker uses |
+| `src/Parchwell.Kafka/` | 001 002 003 005 006 007 012 013 014 015 019 020 021 022 024 | Client settings, sign-in, statistics and telemetry that every worker uses |
 | `src/Parchwell.LoadGen/` | 001 002 003 005 006 007 008 012 013 014 015 017 019 020 021? 022? 024? | Producer, ledger, manifest and evidence capture |
 | `src/Parchwell.LoadGen/Run/` | 021 | Shared run code that B10's exceptions change |
 | `src/Parchwell.LoadGen/ProducerSubject/` | 024 | K03's producer subject and publisher |
@@ -68,7 +68,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `src/Parchwell.Verifier/VerifyRun/ProducerSubject/` | 024 | Judges K03's producer subject |
 | `src/Parchwell.Enrichment/` | 001 002 003 005 006 007 012 014 015 017 019 020 022 | The consumer under test |
 | `src/Parchwell.Scenarios/` | 001 002 003 005 006 007 008 012 013 014 015 016 019 020 021 022 024 | Loads and checks every scenario definition |
-| `tests/Parchwell.Kafka.Tests/` | 001 002 003 005 007 012 013 014 015 016 019 020 021 022 | As the client code, and component tests |
+| `tests/Parchwell.Kafka.Tests/` | 001 002 003 005 007 012 013 014 015 016 019 020 021 022 024 | As the client code, and component tests |
 | `tests/Parchwell.LoadGen.Tests/` | 001 002 003 005 006 007 008 012 013 014 015 016 017 019 020 021? 022? 023 024? | As the load generator, and component tests |
 | `tests/Parchwell.LoadGen.Tests/Abrupt/` | 021 | Tests of B10's producer end |
 | `tests/Parchwell.LoadGen.Tests/Restart/` | 021 | Tests of B10's restart |
@@ -181,10 +181,10 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `docs/agents/factory-planning.md` | 014 018 019 024 | What a plan fixes before a run |
 | `docs/agents/factory-scenarios.md` | 012 013 014 015 016 019 020 021 | The evidence pack and the verdict |
 | `docs/engineering/` | 003 004 005 006 007 010 011 012 014 015 016 017 018 020 | Engineering rules for code and Terraform |
-| `docs/networking/` | 004 010 020 | Network layout |
+| `docs/networking/` | 003 004 006 007 010 020 | Network layout, and the egress rules for sign-in, blobs and telemetry |
 | `docs/operations/kafka-authentication.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
-| `docs/operations/kafka-baseline.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
-| `docs/operations/kafka-configuration-explained.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
+| `docs/operations/kafka-baseline.md` | 001 002 003 005 007 012 013 015 019 020 021 022 024 | Settings, sign-in and telemetry of the client |
+| `docs/operations/kafka-configuration-explained.md` | 001 002 003 005 007 012 013 015 019 020 021 022 024 | Settings, sign-in and telemetry of the client |
 | `docs/operations/statistics-bridge.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
 | `docs/operations/telemetry.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
 | `docs/operations/loadgen-contract.md` | 001 002 003 004 005 006 007 008 012 013 014 015 016 017 019 020 021 022 024 | Contract that several records change |
@@ -205,12 +205,12 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `docs/operations/k03-producer-subject.md` | 002 014 015 016 017 019 020 022 023 024 | How the producer subject runs |
 | `docs/operations/terraform.md` | 002 003 004 006 007 008 010 011 012 020 022 023 | Creating and removing the environment |
 | `docs/operations/lifecycle.md` | 002 003 004 006 007 008 010 011 012 020 022 023 | Creating and removing the environment |
-| `docs/operations/archive-smoke.md` | 003 006 012 020 022 024 | Keeping the evidence |
-| `docs/operations/rehearsal.md` | 002 003 006 013 016 020 021 022 023 | Runs without Azure, and waits |
+| `docs/operations/archive-smoke.md` | 003 004 006 012 020 022 024 | Keeping the evidence |
+| `docs/operations/rehearsal.md` | 002 003 006 013 016 020 021 022 023 024 | Runs without Azure, and waits |
 | `docs/operations/wait-timer-test.md` | 016 023 | Runs without Azure, and waits |
 | `docs/operations/a01-runner.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/a01-runtime-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
-| `docs/operations/a01-workflow.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/a01-workflow.md` | 001 002 003 004 006 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/authentication-lifecycle-observation.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/b04-workflow.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
 | `docs/operations/idle-connection-capture-core-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
