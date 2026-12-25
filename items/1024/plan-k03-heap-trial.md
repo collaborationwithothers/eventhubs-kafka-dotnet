@@ -1,6 +1,6 @@
 # k03-heap-trial contract-grade plan
 
-Issue: [#1024](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024). Parent: #911. Revision 1.
+Issue: [#1024](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024). Parent: #911. Revision 2.
 Base commit: `114f319c078f06e4c694d6142b76b2b7f6629b5a`.
 
 This plan covers the trial of the heap-limit test that uses no Azure. It has two pull requests and one kind of workflow run. The cluster trial, the ADR and blueprint text, the scenario and the verdict come in later plans, because their numbers rest on this trial (section 11).
@@ -36,7 +36,7 @@ What this plan delivers toward the criteria: a producer that creates a new paylo
 These findings change how the later numbers must be chosen. F1 is fact from source and was reproduced. F2 to F4 come from a throwaway program on the planning machine (appendix A). They are not results of the repository's worker and are never published.
 
 - **F1. A queued message is held twice.** The baseline sets `dotnet.producer.delivery.report.fields` to `all` (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 129). With `all`, Confluent.Kafka 2.16.0 stores the message value in the delivery handler object of each `Produce` call and keeps that object alive with a `GCHandle` until the delivery report (S1). librdkafka also takes its own copy (`MSG_F_COPY`, S2). While delivery is stalled no report arrives. So a queue of Q MiB holds Q MiB of native memory and Q MiB of managed memory that no collection can free. In the program, managed memory after a forced full collection was 256 MiB for a 256 MiB queue with a new payload for each message, and 0 MiB with one reused payload.
-- **F2. The gap that a lowered limit can close is narrow.** In a 512 MiB container the default limit survived at queue limits of 192 to 224 MiB and was killed at 232 and 240 MiB. A lowered limit reduced peak use by 24 to 34 MiB at 192, 208, 216 and 224 MiB. At 232 MiB, where the default was killed, limits of 48, 50 and 51 percent all ended in a managed out-of-memory error. So it is possible that no tested pair gives "killed / survives".
+- **F2. The band where a lowered limit helps is narrow.** In a 512 MiB container the default limit survived at queue limits of 192 to 224 MiB and was killed at 228, 232 and 240 MiB. Where both survived, the lowered limit cut peak use by 23 to 34 MiB. At 228 MiB, limits of 50 and 52 percent survived, so a lowered limit did prevent the kill there; 56 percent did not. At 232 MiB no lowered limit survived: 48, 50 and 51 percent ended in a managed out-of-memory error, and 53, 56, 60 and 65 percent were killed. Each of these is one run, except two default runs at 232 MiB. The case table of 4.3 is therefore dense around 224 to 232 MiB. The worker's own memory differs from the program's, so the band may sit elsewhere.
 - **F3. A producer can fill its queue and still die.** At 232 MiB with 50 percent, the queue filled at 18562 ms and the process ended with a managed out-of-memory error after 332 further refused calls, which is about 1.7 s at 200 calls per second. Decision 8064350959 point 5 says that "survives" means the producer reaches `Local_QueueFull`. By that wording this producer survived. Open question 2 asks Hari to tighten it.
 - **F4. A managed out-of-memory error does not always mean that the limit was too low.** Because of F1, a queue limit somewhat below half the pod already cannot fit under any heap limit. Then a lower limit gives a managed error, and a higher one gives a kill. The reading table of the issue needs that caveat when results are published.
 
@@ -83,24 +83,27 @@ A missing, unknown, refused or unaccepted setting gives the existing failure `k0
 
 Constants of the module, which no argument changes: pod limit 512 MiB, 3 repeats of each case, 2 CPUs, a wait limit of 240 s for each run, and these cases.
 
-| Group | Case | Scenario | Queue limit, MiB (`QueueLimitKbytes`) | `DOTNET_GCHeapHardLimitPercent` |
-|---|---|---|---|---|
-| `control` | `control` | `K03-producer` | baseline | unset |
-| `control` | `q224-h40` | `K03-heap-limit` | 224 (229376) | `0x28` (40) |
-| `q192` | `q192-default`, `q192-h43` | `K03-heap-limit` | 192 (196608) | unset, `0x2B` (43) |
-| `q208` | `q208-default`, `q208-h46` | `K03-heap-limit` | 208 (212992) | unset, `0x2E` (46) |
-| `q216` | `q216-default`, `q216-h47` | `K03-heap-limit` | 216 (221184) | unset, `0x2F` (47) |
-| `q224` | `q224-default`, `q224-h49` | `K03-heap-limit` | 224 (229376) | unset, `0x31` (49) |
-| `q232` | `q232-default`, `q232-h50` | `K03-heap-limit` | 232 (237568) | unset, `0x32` (50) |
-| `q240` | `q240-default`, `q240-h52` | `K03-heap-limit` | 240 (245760) | unset, `0x34` (52) |
+| Group | Queue limit, MiB (`QueueLimitKbytes`) | Cases, with `DOTNET_GCHeapHardLimitPercent` |
+|---|---|---|
+| `control` | baseline; 224 (229376) | `control`: unset, scenario `K03-producer`. `q224-h40`: `0x28` |
+| `q208` | 208 (212992) | `q208-default`: unset. `q208-h46`: `0x2E`. `q208-h48`: `0x30` |
+| `q216` | 216 (221184) | `q216-default`: unset. `q216-h47`: `0x2F`. `q216-h50`: `0x32` |
+| `q220` | 220 (225280) | `q220-default`: unset. `q220-h48`: `0x30`. `q220-h50`: `0x32` |
+| `q224` | 224 (229376) | `q224-default`: unset. `q224-h49`: `0x31`. `q224-h51`: `0x33` |
+| `q228` | 228 (233472) | `q228-default`: unset. `q228-h50`: `0x32`. `q228-h52`: `0x34` |
+| `q232` | 232 (237568) | `q232-default`: unset. `q232-h50`: `0x32`. `q232-h53`: `0x35` |
+| `q240` | 240 (245760) | `q240-default`: unset. `q240-h52`: `0x34`. `q240-h54`: `0x36` |
 
-Within a group the runs alternate: repeat 1 of each case, then repeat 2, then repeat 3.
+Every case but `control` has the scenario `K03-heap-limit`. The number after `h` is the percent in decimal. There are 23 cases and 69 runs.
+
+Within a group the runs alternate: repeat 1 of each case in the table's order, then repeat 2, then repeat 3.
 
 Why these values:
 
 - 512 MiB is the lower limit of K03-producer, so its cluster records can be compared.
 - The queue limits surround the point where the default limit began to fail in F2.
-- Each lowered percent is the smallest whole percent whose limit is at least 24 MiB above the queue limit. The program survived with 24.6 MiB and failed with 16.6 MiB. This is a policy value.
+- Each queue limit has two lowered percents: the smallest whole percents whose limits are at least 24 MiB and at least 36 MiB above the queue limit. In the program, survivors had 24.6 to 38.2 MiB above the queue, and 16.6 MiB failed. A margin alone does not decide the ending: at 232 MiB, margins of 24.0 and 29.1 MiB failed too. The two margins are policy values.
+- What stays untested: percents above the second value of each queue limit, and below the first. In the program every higher percent tried, at 228 and 232 MiB, was killed.
 - `q224-h40` sets the heap limit 19.2 MiB below the queue limit, so it should always end in a managed out-of-memory error. It answers whether that error leaves a usable record.
 - `control` repeats a case the cluster has already run. It shows how close this trial comes to the cluster.
 - The load is K03-producer's: 65536 bytes, 200 messages per second, 120 s. That is 24000 messages and 1500 MiB offered. A 240 MiB queue fills after 19.2 s, which leaves about 100 s of steady garbage.
@@ -116,7 +119,8 @@ docker run --detach --name <run name> --network none --memory 512m --memory-swap
 ```
 
 - The environment holds the `ProducerSubject__` names of 4.1 with `Role` `producer`, `StallMode` `from_start` and `MemoryLimitMib` `512`, the case's `DOTNET_GCHeapHardLimitPercent` when it has one, and three synthetic identity values: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_FEDERATED_TOKEN_FILE` `/tmp/no-token`, a file that does not exist.
-- The run directory is new and empty for each run.
+- The run directory is new and empty for each run. The script sets its mode to 0777 with `chmod` after creating it, because the container's user 1654 must create `/work/producer-subject` in it and the runner's user is another one.
+- The run name is `k03h-<case>-r<repeat>`. The identity settings are fixed: `RunId` `k03h-trial`, `Phase` and `ConfigurationId` `C0`, `RepeatNumber` the repeat, `JobName` and `PodName` the run name, `PodUid` `00000000-0000-4000-8000-000000000001`, `SourceCommit` the checked-out commit, `NamespaceName` `synthetic-ns` and `BlobEndpoint` `https://storage.example.invalid`. `AZURE_TENANT_ID` and `AZURE_CLIENT_ID` are both `00000000-0000-0000-0000-000000000001`.
 - The script waits with `docker wait`, reads the container's state with `docker inspect`, then always removes the container. WHEN the wait limit passes, THEN it kills the container, and the run is invalid with the reason `timed_out`.
 - `from_start` is used because no connection exists to stall. The queue fills without topic metadata (`ProducerQueueWithoutMetadataTests`).
 
@@ -145,7 +149,7 @@ A run is invalid, with every reason that applies:
 6. `heap_limit_mismatch`: `gc_environment` is not exactly the case's variable, or `gc_total_available_memory_bytes` differs from the expected limit by more than 1048576 bytes. The expected limit is 536870912 times the percent divided by 100, rounded down, with 75 where the variable is unset (S3).
 7. `delivered`: a message has a `terminal` record with `NoError`.
 
-An invalid run stays in the file, counts in no total and is not replaced.
+An invalid run stays in the file, counts in no total and is not replaced. `summarise` lists it.
 
 ### 4.6 Evidence file
 
@@ -158,25 +162,27 @@ Strict JSON, keys sorted, no other keys:
 
 `summarise` prints one row for each case with: valid runs; counts of `survived`, `killed`, `managed_oom` and `completed`; the least and greatest `accepted`; the greatest `memory_peak` in MiB; the least and greatest last collection count of each generation; and for `managed_oom` runs, how many hold the `managed_out_of_memory` record.
 
+Below the table it prints one line for each invalid run: case, repeat, reasons, `end_state`, exit code, whether the queue had filled, and whether the record exists. A managed out-of-memory error can also end with another exit code or a torn journal, and ADR-024 "Consequences" expects this item to show how often. Those runs are invalid, so the table alone would hide them. The comment of 4.8 carries both parts.
+
 ### 4.7 The workflow
 
 `.github/workflows/k03-heap-trial.yml`:
 
 - `name: K03 heap trial`. The only trigger is `workflow_dispatch`, with no input.
 - `permissions: contents: read`. No `environment`, no secret, no `id-token`, no Azure step.
-- One job `trial` on `ubuntu-24.04`, `timeout-minutes: 45`, with a matrix `group` of the seven groups of 4.3 and `fail-fast: false`.
+- One job `trial` on `ubuntu-24.04`, `timeout-minutes: 60`, with a matrix `group` of the eight groups of 4.3 and `fail-fast: false`.
 - Steps: require `refs/heads/main`; check out `github.sha` with `persist-credentials: false`; set up the SDK from `global.json`; build the LoadGen image as `scripts/verify-worker-images.sh` does (linux-x64, locked restore, `PublishContainer` to an archive, then `docker load`); run the script; and, under `always()`, upload `k03-heap-trial-<group>-<run id>-<attempt>` with `retention-days: 90` and `if-no-files-found: error`. Actions are pinned to the SHAs that `scenario-rehearsal.yml` and `k03-producer-smoke.yml` use.
 
 ### 4.8 The runs and what they decide
 
-After pull request 2 merges, the control session dispatches the workflow on `main`. Cap: 2 runs, one to use and one spare for a run with an invalid group. Exhaustion action: `push -wip and hand off to the next session`. No code is in progress then, so the session posts what it has and the decision Hari must take. Each run is recorded in a `## Control action` comment. Expected time is about 20 minutes for each run (estimate, 2026-12-25: six containers of about 125 s for each group, side by side, plus the build).
+After pull request 2 merges, the control session dispatches the workflow on `main`. Cap: 2 runs, one to use and one spare for a run with an invalid group. Exhaustion action: `push -wip and hand off to the next session`. No code is in progress then, so the session posts what it has and the decision Hari must take. Each run is recorded in a `## Control action` comment. Expected time is about 25 minutes for each run (estimate, 2026-12-25: nine containers of at most about 125 s for each group, side by side, plus the build). WHEN every container of a group reaches its 240 s limit, THEN the group takes 36 minutes plus the build, inside the 60 minutes.
 
-The session that reads the run posts the `summarise` table on #1024 with the run link, and states which of these holds. The rules are fixed here, before the data exists. Each needs 3 valid runs of the cases it names.
+The session that reads the run posts the `summarise` table on #1024 with the run link, and states which of these holds. The rules are fixed here, before the data exists. Each needs 3 valid runs of the cases it names, and R3 needs them of every default case.
 
 | Rule | Holds when | What is proposed to Hari |
 |---|---|---|
-| R1 | at some queue limit the default case is `killed` 3 of 3 and its lowered case `survived` 3 of 3 | a cluster trial around that queue limit and percent |
-| R2 | R1 does not hold, and some default case is `killed` 3 of 3 | whether the test is worth its Azure time. The trial then found a queue limit that the default limit does not protect, and no tested lowered limit that does |
+| R1 | at some queue limit the default case is `killed` 3 of 3 and at least one of its lowered cases `survived` 3 of 3 | a cluster trial around that queue limit and percent |
+| R2 | R1 does not hold, some default case is `killed` 3 of 3, and every lowered case at those queue limits has 3 valid runs, none of which `survived` | whether the test is worth its Azure time. The trial then found a queue limit that the default limit does not protect, and no tested lowered limit that does. The comment names the percents tried |
 | R3 | no default case is `killed` in any run | whether the test is worth its Azure time. The trial then found no kill once the queue limit is set at or below 240 MiB |
 | R4 | anything else, mixed repeats included | the table as it is, with no reading |
 
@@ -196,10 +202,10 @@ Pull request 1:
 
 Pull request 2:
 
-- T1. WHEN `run` executes a group, THEN it starts six containers with the options and environments of 4.3, in the alternating order.
+- T1. WHEN `run` executes a group, THEN it starts three containers for each case of the group, with the options and environments of 4.3, in the alternating order.
 - T2. WHEN a container ends, times out or cannot be started, THEN it is removed, the run is recorded, and the next run starts.
 - T3. WHEN a run's evidence is read, THEN `end_state`, `queue_full`, `survived` and `reasons` follow 4.4 and 4.5.
-- T4. WHEN `summarise` reads seven groups of one commit, THEN it prints the table of 4.6 and counts valid runs only. WHEN a group is missing, repeated, unreadable or of another commit, THEN it exits 1.
+- T4. WHEN `summarise` reads eight groups of one commit, THEN it prints the table of 4.6, counts valid runs only, and lists every invalid run below it. WHEN a group is missing, repeated, unreadable or of another commit, THEN it exits 1.
 - T5. WHEN the workflow file is read, THEN it has the trigger, permissions, matrix and steps of 4.7, and nothing that reaches Azure.
 
 ## 6. Invariants and safety rules
@@ -220,10 +226,10 @@ Pull request 1:
 
 Pull request 2, `test_k03_heap_trial.py` with a scripted command runner:
 
-- T1: the exact argument list of `q224-default` repeat 1 and `q224-h49` repeat 1, which differ only in run name, run directory, repeat values and `DOTNET_GCHeapHardLimitPercent=0x31`; the `control` case has no new setting and no heap variable; the six runs of `q208` start in the order default, h46, default, h46, default, h46. A table test gives each percent of 4.3 as the smallest whole percent that leaves at least 24 MiB.
+- T1: the exact argument list of `q224-default` repeat 1 and `q224-h49` repeat 1, which differ only in run name, run directory, repeat values and `DOTNET_GCHeapHardLimitPercent=0x31`; the `control` case has no new setting and no heap variable; the nine runs of `q208` start in the order default, h46, h48, three times. The run directory has mode 0777 under a umask of 0077. A table test gives the two percents of each queue limit as the smallest whole percents that leave at least 24 and at least 36 MiB.
 - T2: a failing start, a wait that passes 240 s and a failing inspect each still issue the remove, and the next run starts.
 - T3, one journal for each: `killed` with a torn last line (valid); exit code 137 with `OOMKilled` false (`end_state_other`); exit code 70 with and without the record (both valid); exit code 70 with a torn last line (`journal_unreadable`); exit code 0 without `producer_end` (`end_state_other`); a queue-full rejection followed by exit code 70 (`queue_full` true, `survived` false); a completed run without a rejection (`survived` false); a gap; `cgroup_v2` false; `memory_max` 536870911; a wrong queue limit; a missing and an extra GC variable; `gc_total_available_memory_bytes` for 49 percent at 263066746 (valid) minus 1048576 (valid) and minus 1048577 (`heap_limit_mismatch`); one `NoError` terminal (`delivered`).
-- T4: seven groups give 14 rows; an invalid run is left out of every count; a missing group, a repeated group, a cut file and a second commit each exit 1.
+- T4: eight groups give 23 rows; an invalid run is left out of every count and has its line, with exit code 1 and `end_state_other` in one case and exit code 70 and `journal_unreadable` in another; a missing group, a repeated group, a cut file and a second commit each exit 1.
 - T5 `test_k03_heap_trial_workflow.py`: `on` is exactly `workflow_dispatch`; `permissions` is exactly `contents: read`; no `environment`, no `secrets.`, no `azure/` action; the matrix equals the module's groups; the guard fails for `refs/heads/x`.
 
 ## 8. Deployment assumptions
@@ -231,11 +237,11 @@ Pull request 2, `test_k03_heap_trial.py` with a scripted command runner:
 Live facts read from this repository's records:
 
 - `scenario-rehearsal.yml` runs on GitHub-hosted `ubuntu-24.04` with Docker: job 159996549485 of run 51755007274, 2026-12-25, runner group `GitHub Actions`, image version 20261129.29.1.
-- That job's log does not show the runner's cgroup version, and no other record that was searched does (`git grep` for `cgroup` in docs/operations, tests, scripts and infra).
+- Hosted `ubuntu-24.04` runners use cgroup v2. In job 160060690117 (run 51774883743, 2026-12-25, runner group `GitHub Actions`) the shard `b10-end-to-end` passed. Its test has the trait `CGroupV2` (`tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptEndToEndTests.cs` line 21), and the code it runs accepts only a `cgroup2` mount (`src/Parchwell.LoadGen/Run/Abrupt/B10AbruptCgroup.cs` line 84). Run 46239081499 (2026-11-29) passed the same capture inside a Docker container with a memory limit, as the [plan check 8064820324](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024#issuecomment-8064820324) read it.
 
 Assumptions that only the run can settle. No Kafka connection is involved in any of them. A failure costs one run without Azure and cannot give a wrong number, because check 2 marks the run invalid.
 
-- D1. The hosted runner's Docker uses cgroup v2, so the worker can read its limit and memory use. The planning machine uses cgroup v1, where those values are null.
+- D1. Inside the container, the worker reads its limit from `memory.max` and its use from `memory.current`, `memory.peak` and `memory.stat` on that runner. The planning machine uses cgroup v1, where these values are null.
 - D2. Docker reports `OOMKilled` for the kernel's kill on that runner, as it did on the planning machine.
 - D3. The runner has room for one 512 MiB container at a time.
 
@@ -253,8 +259,8 @@ What this trial cannot show, and the cluster trial must: the kubelet, containerd
 
 ### Plan-check questions
 
-- (a) No step's effort scales with an unknown number. A run has 42 containers, with a wait limit of 240 s each. At most 2 runs.
-- (b) Broader than the authority: the `control` case, and six queue limits where the decision asks for a trial. Both exist so that the numbers can rest on evidence. Stricter: `survived` needs a completed window (open question 2). The outcome is quoted, not restated.
+- (a) No step's effort scales with an unknown number. A run has 69 containers, with a wait limit of 240 s each. At most 2 runs.
+- (b) Broader than the authority: the `control` case, and seven queue limits where the decision asks for a trial. Both exist so that the numbers can rest on evidence. Stricter: `survived` needs a completed window (open question 2). The outcome is quoted, not restated.
 - (c) Section 8, D1 to D3. The worker's journal format is on `main` (`ProducerSubjectJournal.cs`, `ProducerSubjectRun.cs`), and the route check read a real journal.
 - (d) Routes. (1) `.github/workflows/dotnet-verification.yml` runs the .NET, Python and offline checks. (2) `check-offline.sh` lines 76 to 98 compare triggers only for listed names, and the `actionlint` loop from line 166 lints every workflow; the new file has no `queue` key. (3) The C5 qualification: `input_maps` in `c5_runtime.py` lines 878 to 912, run at `5380f480`, selects no `src/Parchwell.LoadGen` source and nothing under `infra/`. (4) `scripts/verify-worker-images.sh` builds the same image. (5) The workflow file on `main` must exist before it can be dispatched, which pull request 2 gives. (6) No rehearsal gate applies, because no Azure run is started.
 - (e) Check 1 reads its names and ranges from worker constants and judges the environment. It selects its rule from `ScenarioId`, which is part of that environment; the W2 tests show that each mixed set is refused. Check 2 takes the expected limits and settings from the module's case table, chosen by the group argument and the run order, never from the journal it judges.
@@ -300,7 +306,12 @@ section .github/workflows/scenario-rehearsal.yml lines 1-60
 section .github/workflows/k03-producer-smoke.yml lines 1-40
 section .github/workflows/dotnet-verification.yml lines 400-420
 section docs/adr/ADR-024.md lines 1-49
+section docs/blueprint.md line 275
 section docs/blueprint.md line 750
+section docs/adr/ADR-019.md lines 22-36
+section AGENTS.md heading Handoffs
+section tests/Parchwell.LoadGen.Tests/Abrupt/B10AbruptEndToEndTests.cs lines 14-25
+section src/Parchwell.LoadGen/Run/Abrupt/B10AbruptCgroup.cs lines 50-90
 section global.json lines 1-5
 section docs/agents/factory-scenarios.md lines 1-30
 section docs/operations/rehearsal.md lines 108-145
@@ -313,9 +324,9 @@ section src/Parchwell.LoadGen/Parchwell.LoadGen.csproj lines 1-12
 
 The text above already carries each recommended answer.
 
-1. **The second copy of each message.** With the default client setting, every queued message is held once by librdkafka and once by .NET (F1). Recommended: keep the default. It is the baseline and Confluent.Kafka's own default, so it is what a reader most likely runs, and "a queue limit that fits the pod" must then count each message twice. Alternative: set `dotnet.producer.delivery.report.fields` to `key,status`, which drops the .NET copy. In the program a 416 MiB queue then survived in 512 MiB with the default heap limit. That answers a different question, about garbage alone, and the setting is not inventoried for K03.
+1. **The second copy of each message.** With the default client setting, every queued message is held once by librdkafka and once by .NET (F1). Recommended: keep the default. It is the baseline and Confluent.Kafka's own default, so it is what a reader most likely runs, and "a queue limit that fits the pod" must then count each message twice. Alternative: set `dotnet.producer.delivery.report.fields` to `key,status`, which drops the .NET copy. In the program a 416 MiB queue then survived in 512 MiB with the default heap limit (appendix A). That answers a different question, about garbage alone, and the setting is not inventoried for K03.
 2. **What "survives" means.** Decision 8064350959 says that the producer reaches `Local_QueueFull`. Recommended: it reaches `Local_QueueFull` and also finishes its window. Otherwise a producer that dies about 1.7 s after its queue fills counts as a survivor (F3). Both facts are recorded either way.
-3. **The trial.** Recommended: the 14 cases of 4.3, three times each, on GitHub-hosted runners in a new manual workflow without Azure, at most 2 runs, with rules R1 to R4. Alternative: run the script in an agent's workspace, which needs no workflow. This one has cgroup v1, so the worker could not record its memory use, and no run record would exist to link.
+3. **The trial.** Recommended: the 23 cases of 4.3, three times each, on GitHub-hosted runners in a new manual workflow without Azure, at most 2 runs, with rules R1 to R4. Alternative: run the script in an agent's workspace, which needs no workflow. This one has cgroup v1, so the worker could not record its memory use, and no run record would exist to link.
 4. **Risks D1 to D3** (section 8). Recommended: accept each by name for this trial. The first run shows each of them, at no Azure cost.
 
 ## 11. Deferred work
@@ -351,5 +362,14 @@ In a 512 MiB container, new payload for each message, fields `all`:
 | 208 | completed, peak 478 | 46 percent: completed, peak 454 |
 | 216 | completed, peak 494 | 47 percent: completed, peak 468 |
 | 224 | completed, peak 510 to 511 (3 runs) | 40 percent: managed error before the queue filled (2 runs); 46 and 47 percent: managed error after it filled; 49 percent: completed, peak 487 |
-| 232 | killed (2 runs) | 48, 50 and 51 percent: managed error after the queue filled |
+| 228 | killed | 50 percent: completed, peak 496; 52 percent: completed, peak 512; 56 percent: killed |
+| 232 | killed (2 runs) | 48, 50 and 51 percent: managed error after the queue filled; 53, 56, 60 and 65 percent: killed |
 | 240 | killed | 50 and 51 percent: managed error after the queue filled; 52 percent: killed |
+
+In a 512 MiB container, new payload for each message, fields `key,status`:
+
+| Queue limit, MiB | Default (75 percent) | Lowered limit |
+|---|---|---|
+| 320 | completed, peak 375 | not run |
+| 384 | completed, peak 441 | 20 percent: completed, peak 413 |
+| 416 | completed, peak 471 | 10 percent: completed, peak 438 |
