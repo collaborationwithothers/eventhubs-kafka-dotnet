@@ -517,6 +517,21 @@ def by_key(members):
 # ----------------------------------------------------------------------------
 # Case sources: the members and classes that supply a theory's cases.
 
+def type_name(info, index, end):
+    """The own name of the type written from index: the last identifier of its qualified name, outside any <...>."""
+    name = None
+    while index < end:
+        if info.texts[index] == "<":
+            index = info.skip_generic(index, end) or end
+            continue
+        if info.kinds[index] == "id":
+            name = info.texts[index]
+        elif info.texts[index] not in (".", "::"):
+            break
+        index += 1
+    return name
+
+
 def case_source_names(files):
     """(member names, class names) that MemberData and ClassData attributes name."""
     members, classes = set(), set()
@@ -529,10 +544,10 @@ def case_source_names(files):
                     if kinds[index] != "id" or attribute not in ("MemberData", "ClassData"):
                         continue
                     after = index + 1
-                    generic = []
+                    written = None  # (from, to) of the type a ClassData names
                     if after < high and texts[after] == "<":
                         end = info.skip_generic(after, high) or after
-                        generic = [texts[i] for i in range(after, end) if kinds[i] == "id"]
+                        written = (after + 1, end - 1)
                         after = end
                     argument = []
                     if after < high and texts[after] == "(":
@@ -544,7 +559,14 @@ def case_source_names(files):
                         argument = argument[2:]
                     ids = [texts[i] for i in argument if kinds[i] == "id"]
                     if attribute == "ClassData":
-                        classes.update((generic or ids)[-1:])
+                        if written is None:
+                            at = next((i for i in argument if texts[i] == "typeof"), None)
+                            if at is not None and texts[at + 1:at + 2] == ["("]:
+                                written = (at + 2, info.match[at + 1])
+                        if written:
+                            classes.add(type_name(info, *written))
+                        else:
+                            classes.update(ids[-1:])
                     elif len(argument) == 1 and kinds[argument[0]] == "lit":
                         members.add(texts[argument[0]].strip('@$"'))
                     else:

@@ -519,6 +519,67 @@ class CaseSourceTests(GateCase):
                     ("deleted-test-case", SHARED, "Elsewhere"))
 
 
+class ClassDataTypeTests(GateCase):
+    """The source class is the outer type's own name, however ClassData spells it."""
+
+    path = "tests/Parchwell.Kafka.Tests/Sources/GenericTests.cs"
+    source = "tests/Parchwell.Kafka.Tests/Sources/Rows.cs"
+    rows = """namespace N;
+
+public class Rows<T> : TheoryData<T>
+{
+    public Rows()
+    {
+        Add(default);
+        Add(default(T));
+    }
+}
+"""
+    test = """namespace N;
+
+public class GenericTests
+{
+    [Theory]
+    [%s]
+    public void Uses(int number) => Assert.True(number > 0);
+}
+"""
+    spellings = ("Rows", "Rows<int>", "N.Rows", "N.Rows<int>", "global::N.Rows<int>", "Outer.Rows<A, B<C>>",
+                 "Outer<int>.Rows", "Outer<int, string>.Rows", "Rows<(int, string)>", "Rows<int[]>",
+                 "Rows<N.T?>")
+
+    def test_each_spelling(self):
+        for spelling in self.spellings:
+            for attribute in ("ClassData(typeof(%s))", "ClassData<%s>", "ClassDataAttribute(typeof(%s))",
+                              "ClassData(@class: typeof(%s))"):
+                attribute %= spelling
+                with self.subTest(attribute):
+                    base = self.commit_base({self.path: self.test % attribute, self.source: self.rows},
+                                            parent=self.base)
+                    # A ClassData class is compared as a whole, so an added row is a finding too.
+                    for new in ("", "        Add(default);\n        Add(default);\n"):
+                        head = sub(self.rows, "        Add(default);\n", new)
+                        self.expect({self.source: head}, ("deleted-test-case", self.source, "Rows"), base=base)
+
+    def test_a_type_argument_is_not_the_source(self):
+        other = "tests/Parchwell.Kafka.Tests/Sources/C.cs"
+        text = "namespace N;\n\npublic class C\n{\n    public int Value => 1;\n}\n"
+        base = self.commit_base({self.path: self.test % "ClassData(typeof(Rows<C>))", other: text},
+                                parent=self.base)
+        self.expect({other: sub(text, "=> 1", "=> 2")}, base=base)
+
+    def test_spellings_that_do_not_compile(self):
+        spec = importlib.util.spec_from_file_location("check_tests", GATE)
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        for attribute, classes in (("ClassData(typeof Rows)", {"Rows"}), ("ClassData(typeof)", {"typeof"}),
+                                   ("ClassData(typeof(Rows<*>))", {"Rows"}), ("ClassData(typeof(int * x))", {"int"}),
+                                   ("ClassData(Rows)", {"Rows"}), ("ClassData<Rows>(typeof(Other))", {"Rows"})):
+            with self.subTest(attribute):
+                info = gate.CsFile((self.test % attribute).encode())
+                self.assertEqual(gate.case_source_names([info])[1], classes)
+
+
 class DiscoveryTests(GateCase):
     def test_method_gains_abstract(self):
         base = self.commit_base({P: sub(P_BASE, "public class", "public abstract class")}, parent=self.base)
