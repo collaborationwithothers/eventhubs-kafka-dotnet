@@ -1,4 +1,4 @@
-"""Offline checks of the manual K03 heap-limit trial workflow (plan k03-heap-limit-trial, requirement T5)."""
+"""Offline checks of the manual K03 heap-limit trial workflow (plan k03-heap-trial, requirement T5)."""
 import importlib.util
 import os
 from pathlib import Path

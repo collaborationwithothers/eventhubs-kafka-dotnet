@@ -5,7 +5,7 @@ It runs the [producer subject](k03-producer-subject.md) in Docker containers on 
 It publishes no result, and nothing on this page is a measured result.
 
 It comes before the trial on the cluster, and it helps to choose that trial's numbers.
-The design is plan k03-heap-limit-trial (issue 1024, revision 2).
+The design is plan k03-heap-trial (issue 1024, revision 2), as [the approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024#issuecomment-8065016157) amends it.
 The code is `infra/scripts/phase/k03_heap_trial.py` and `.github/workflows/k03-heap-trial.yml`.
 
 ## Run it
@@ -14,7 +14,7 @@ Dispatch the workflow `K03 heap trial` on `main`.
 It has no input.
 It runs one job for each group of cases, side by side.
 Each job uploads an artifact `k03-heap-trial-<group>-<run id>-<attempt>` with the evidence file and every run's journal.
-The approved plan caps the runs and says when a second one is allowed.
+[The approval](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024#issuecomment-8065016157), point 4, caps the runs and says when a second one is allowed.
 
 Then download the artifacts into one new directory and print the table:
 
@@ -82,6 +82,7 @@ It has one or more of these reasons.
 | `delivered` | a message was delivered, so delivery was not stalled |
 
 A run with no registration record also has `cgroup_mismatch`, `queue_limit_mismatch` and `heap_limit_mismatch`, because nothing shows the expected values.
+Those are reasons other than `end_state_other` and `journal_unreadable`, which matters for whether a second run is allowed.
 
 ## Evidence
 
@@ -91,6 +92,7 @@ Times that end in `_ms` count from the journal's `window_start`.
 
 `summarise` prints one row for each case, then one line for each invalid run, then whether the `control` case agrees with the cluster.
 It agrees when all 3 control runs are valid and `killed`, with 6812 to 8324 accepted messages.
+That is within 10 percent, a policy value, of the 7568 that the same setting accepted on the cluster ([run 51425270495](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/51425270495), trial 2).
 It exits 1 when a group is missing, repeated or unreadable, or when the groups name different commits.
 
 ## What the trial cannot show

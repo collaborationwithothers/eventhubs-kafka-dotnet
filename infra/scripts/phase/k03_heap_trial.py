@@ -2,7 +2,7 @@
 
 The question is whether a lowered .NET heap limit keeps a producer whose delivery is stalled from being killed for memory.
 Each run is one Docker container with no network and a 512 MiB limit. The producer cannot reach a broker, so its queue fills
-and stays full. Nothing here is a published result. The design is plan k03-heap-limit-trial (issue 1024, revision 2);
+and stays full. Nothing here is a published result. The design is plan k03-heap-trial (issue 1024, revision 2);
 docs/operations/k03-heap-trial.md describes the commands and the evidence.
 
     k03_heap_trial.py run --group <group> --image <reference> --output <directory>
