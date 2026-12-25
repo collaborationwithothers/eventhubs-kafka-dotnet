@@ -51,7 +51,7 @@ internal sealed class ProducerSubjectCallbacks(TimeProvider clock)
 /// (<c>delivery</c>) and one samples memory and drains the client's statistics and errors (<c>sampler</c>).
 /// </remarks>
 internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, ProducerSubjectLoad load, ProducerSubjectJournal journal,
-    ProducerSubjectCgroup cgroup, TimeProvider clock, Action<TimeSpan> sleep)
+    ProducerSubjectCgroup cgroup, TimeProvider clock, Action<TimeSpan> sleep, Func<byte[], byte[]>? copyPayload = null)
 {
     internal const int CompletedExitCode = 0;
     internal const int WarmupFailedExitCode = 3;
@@ -95,12 +95,12 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
         bool stopped = false;
         try
         {
-            byte[] value = new byte[load.PayloadBytes];
-            new Random(0).NextBytes(value); // synthetic payload
+            byte[] content = new byte[load.PayloadBytes];
+            new Random(0).NextBytes(content); // synthetic payload
             long start = clock.GetTimestamp();
             if (options.StartsAfterWarmup)
             {
-                Send(producer, main, WarmupIndex, 0, value);
+                Send(producer, main, WarmupIndex, 0, Payload(content));
                 while (Volatile.Read(ref warmupResult) is null && writerFault is null && clock.GetElapsedTime(processStarted) < load.WarmupCap)
                     sleep(SamplerSlice);
                 ThrowIfWriterFaulted();
@@ -122,7 +122,7 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
             {
                 WaitUntil(start + (long)(index * ticksPerMessage));
                 ThrowIfWriterFaulted();
-                Send(producer, main, index, index % load.PartitionCount, value);
+                Send(producer, main, index, index % load.PartitionCount, Payload(content));
             }
             WaitUntil(start + (long)(load.Window.TotalSeconds * clock.TimestampFrequency));
             main.Append("window_end");
@@ -155,6 +155,10 @@ internal sealed class ProducerSubjectRun(ProducerSubjectOptions options, Produce
         samplerStop.Set();
         sampler.Join();
     }
+
+    // Called as an argument of Send, so a failed allocation leaves no "prepared" record for its message.
+    private byte[] Payload(byte[] content) =>
+        !options.NewPayloadPerMessage ? content : copyPayload is null ? content.AsSpan().ToArray() : copyPayload(content);
 
     private void Send(IProducer<byte[], byte[]> producer, ProducerSubjectJournal.Writer main, long index, int partition, byte[] value)
     {

@@ -27,6 +27,16 @@ internal static class ProducerSubjectFixture
         return values.ToDictionary(pair => ProducerSubjectOptions.Prefix + pair.Key, pair => pair.Value, StringComparer.Ordinal);
     }
 
+    /// <summary>The environment of the heap-limit scenario.</summary>
+    internal static Dictionary<string, string> HeapLimitEnvironment(string role = "producer", string stallMode = "from_start")
+    {
+        Dictionary<string, string> values = Environment(role, stallMode);
+        values[ProducerSubjectOptions.Prefix + "ScenarioId"] = "K03-heap-limit";
+        values[ProducerSubjectOptions.Prefix + "QueueLimitKbytes"] = "229376";
+        values[ProducerSubjectOptions.Prefix + "PayloadMode"] = "new_per_message";
+        return values;
+    }
+
     internal static ProducerSubjectOptions Options(string role = "producer", string stallMode = "from_start") =>
         ProducerSubjectOptions.Read(Environment(role, stallMode), role);
 
@@ -60,6 +70,7 @@ internal sealed class ManualClock : TimeProvider
 public class FakeProducer : DispatchProxy
 {
     internal List<(TimeSpan At, int Partition, Action<DeliveryReport<byte[], byte[]>> Handler)> Calls { get; } = [];
+    internal List<byte[]> Values { get; } = [];
     internal Action<int> OnProduce { get; set; } = _ => { };
     internal Action OnDispose { get; set; } = () => { };
     internal bool Disposed { get; private set; }
@@ -87,6 +98,7 @@ public class FakeProducer : DispatchProxy
         {
             case nameof(IProducer<byte[], byte[]>.Produce):
                 Assert.NotNull(args);
+                Values.Add(((Message<byte[], byte[]>)args[1]!).Value);
                 Calls.Add((now(), ((TopicPartition)args[0]!).Partition.Value, (Action<DeliveryReport<byte[], byte[]>>)args[2]!));
                 OnProduce(Calls.Count - 1);
                 return null;

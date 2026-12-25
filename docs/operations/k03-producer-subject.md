@@ -24,7 +24,8 @@ Both would add memory and network traffic to the container under test.
 ## Settings
 
 Every setting is an environment variable with the prefix `ProducerSubject__`.
-Every name is required.
+Every name in the first table is required.
+The two names in the second table are required for `K03-heap-limit` and refused for `K03-producer`.
 A missing, unknown or unaccepted value stops the start with `k03_producer_subject_configuration_invalid:<name>`.
 A variable with another worker's prefix stops it the same way.
 
@@ -37,7 +38,7 @@ A variable with another worker's prefix stops it the same way.
 | `JobName`, `PodName`, `NamespaceName` | a DNS label |
 | `PodUid` | not blank |
 | `SourceCommit` | 40 lowercase hexadecimal digits |
-| `ScenarioId` | `K03-producer` |
+| `ScenarioId` | `K03-producer` or `K03-heap-limit` |
 | `Topic` | `k03-producer` |
 | `BlobEndpoint` | an `https` account URL with no path, user, query or fragment |
 | `BlobContainer` | `ledger` |
@@ -47,6 +48,17 @@ A variable with another worker's prefix stops it the same way.
 | `MemoryIntervalMs`, `PartitionCount` | `1000`, `32` |
 | `MaxJournalBytes`, `MaxRecordBytes` | `67108864`, `262144` |
 | `ProcessLifetimeSeconds` | `600` for the producer, `840` for the publisher |
+
+`K03-heap-limit` is the harness name of the trial of whether a lowered .NET heap limit keeps the producer from being killed for memory.
+It is not a new inventory item.
+
+| Name, for `K03-heap-limit` only | Accepted value |
+|---|---|
+| `QueueLimitKbytes` | a decimal integer from 65536 to 1048576 |
+| `PayloadMode` | `new_per_message` |
+
+`QueueLimitKbytes` sets the client setting `queue.buffering.max.kbytes`; every other client setting stays the baseline's.
+The .NET runtime reads `DOTNET_GCHeapHardLimitPercent` itself, and the registration record shows it in `gc_environment`.
 
 `MemoryLimitMib` is recorded beside the limit the producer reads from its cgroup.
 The worker does not enforce it.
@@ -65,6 +77,8 @@ With `from_start` there is no warm-up and the window starts at once.
 In the window the producer calls `Produce` every 5 ms for 120 s, whatever earlier calls returned.
 Message `i` goes to partition `i` modulo 32.
 Every message carries the same 65536 synthetic bytes, with no key and no headers.
+`K03-producer` reuses one array for every message.
+`K03-heap-limit` gives each message, the warm-up included, an array of its own, allocated before that message's `prepared` record.
 At the end the producer is disposed without a flush.
 
 | Exit code | Meaning |

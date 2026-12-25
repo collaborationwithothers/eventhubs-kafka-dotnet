@@ -58,6 +58,34 @@ public sealed class ProducerSubjectRunTests : IDisposable
         Assert.Contains(all, record => record.Text("kind") == "memory" && record.Text("writer") == "sampler");
     }
 
+    // The heap-limit scenario needs real garbage; K03-producer keeps the one array its published runs used.
+    [Theory]
+    [InlineData(true, 4)]
+    [InlineData(false, 1)]
+    public void Given_AScenario_When_WarmupAndThreeMessagesRun_Then_ItsCallsGetThatManyArrays(bool heapLimit, int arrays)
+    {
+        ProducerSubjectOptions options = ProducerSubjectOptions.Read(heapLimit
+            ? ProducerSubjectFixture.HeapLimitEnvironment(stallMode: "after_warmup")
+            : ProducerSubjectFixture.Environment(stallMode: "after_warmup"), "producer");
+        using var journal = new ProducerSubjectJournal(Journal, clock, options.MaxRecordBytes, options.MaxJournalBytes, _ => { });
+        (IProducer<byte[], byte[]> client, FakeProducer producer) = FakeProducer.Create(clock);
+        bool delivered = false;
+        var run = new ProducerSubjectRun(options, Load(), journal, new ProducerSubjectCgroup(directory), clock, wait =>
+        {
+            clock.Advance(wait);
+            if (delivered || producer.Calls.Count != 1) return;
+            delivered = true;
+            producer.Deliver(0);
+        });
+
+        Assert.Equal(0, run.Execute(_ => client, _ => { }, clock.GetTimestamp()));
+
+        Assert.Equal(4, producer.Values.Count);
+        Assert.Equal(arrays, producer.Values.Distinct(ReferenceEqualityComparer.Instance).Count());
+        Assert.All(producer.Values, value => Assert.Equal(producer.Values[0], value));
+        Assert.Equal(64, producer.Values[0].Length);
+    }
+
     // A full queue is the outcome under study, so the producer records it and keeps to the schedule.
     [Fact]
     public void Given_ProduceThrowsQueueFull_When_WindowRuns_Then_CodeIsJournaledAndTheNextCallKeepsItsTime()
