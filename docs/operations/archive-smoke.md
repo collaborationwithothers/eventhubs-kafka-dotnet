@@ -22,7 +22,7 @@ After those prerequisites, Hari or a separately authorized successor may dispatc
 
 The workflow shares the existing ephemeral concurrency group and environment-bound OIDC identity. It prepares private inputs, enables the serialized renewable Azure CLI wrapper and runs version/configuration preflight before ephemeral provisioning. It then uses the existing lifecycle init, plan and apply commands, followed immediately by the existing private DNS check and storage-readiness wait. It does not apply persistent Terraform or start AKS.
 
-Only this workflow enables `TF_VAR_archive_smoke_enabled=true`. Its temporary `archive-smoke-source` container gives the existing workflow principal Blob Data Contributor on that container, allowing a synthetic fixture to be seeded without an account-wide grant. The archive grant is limited to `run-evidence`. Ordinary scenarios retain the default `false`; they do not create the source container or consume its new principal output. A default-config sweeper destroy still removes the smoke resources recorded in ephemeral state.
+Only this workflow enables `TF_VAR_archive_smoke_enabled=true`. Its temporary `archive-smoke-source` container gives the existing workflow principal Blob Data Contributor on that container, allowing a synthetic fixture to be seeded without an account-wide grant. This workflow uses the archive grant on `run-evidence` only; the grant on the second archive container is described in [Published inputs smoke](published-inputs-smoke.md). Ordinary scenarios retain the default `false`; they do not create the source container or consume its new principal output. A default-config sweeper destroy still removes the smoke resources recorded in ephemeral state.
 
 The probe commands are fixed:
 

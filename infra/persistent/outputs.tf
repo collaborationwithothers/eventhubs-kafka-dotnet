@@ -56,6 +56,13 @@ output "evidence_archive" {
   }
 }
 
+output "published_inputs" {
+  description = "Private container that keeps the judge inputs of published results. It has no deletion rule."
+  value = {
+    container_name = module.archive.containers.published_inputs.name
+  }
+}
+
 output "workflow_principal_id" {
   description = "Existing workflow principal for optional smoke source access."
   sensitive   = true
