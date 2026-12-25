@@ -202,4 +202,16 @@ It uses the `loadgen` service account, node selector and toleration, and the loa
 The producer's memory request equals its limit, so the node reserves what the trial may use.
 The publisher recognises the producer by its command, so that command is fixed.
 Both containers mount one `emptyDir` at `/work` (limit 1Gi) and another at `/tmp`.
-`charts/parchwell/tests/test_producer_subject_chart.py` checks this section.
+`charts/parchwell/tests/test_producer_subject_chart.py` checks this section and the next.
+
+## Producer subject judge Job
+
+Scenario `K03-producer` with mode `judge` renders one Job, `<run_id>-<lowercase phase>-judge`, that judges the five repeats of a phase.
+`runtime.producer_subject_repeats` is required: the five repeats' evidence as compact JSON, at most 16384 characters.
+`repeat` and `runtime.producer_subject` are refused, and `runtime.producer_subject_repeats` is refused in any other case.
+`bounds.producer_subject_judge` holds the Job deadline, the judge's process lifetime and its read limits, and the schema accepts only the values in `values.yaml`.
+
+The Job runs the verifier image with `--producer-subject-judge` and `activeDeadlineSeconds: 720`.
+It uses the `verifier` service account, the workload node pool and the security settings and volumes of the idle-observation judge Job.
+It requests 1 CPU and 2Gi, with limits of 3 CPU and 12Gi.
+It sets no `NativeMonitoring__` value, because the judge builds no Kafka client.

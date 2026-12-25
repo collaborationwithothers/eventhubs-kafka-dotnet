@@ -371,6 +371,7 @@
             "single_action_judge"
           ],
           "properties": {
+            "producer_subject_judge": {"type": "object", "const": {"execution": {"judge_job_seconds": 720, "termination_grace_seconds": 30}, "judge": {"ProcessLifetimeSeconds": 660, "BlobIoSeconds": 30, "CleanupSeconds": 10, "MaxJournalBytes": 67108864, "MaxRecordBytes": 262144, "MaxControlBytes": 65536, "MaxCandidateBytes": 16777216}}},
             "producer_subject": {"type": "object", "const": {"PayloadBytes": 65536, "RatePerSecond": 200, "WindowSeconds": 120, "WarmupCapSeconds": 45, "WindowDelaySeconds": 150, "MemoryIntervalMs": 1000, "PartitionCount": 32, "MaxJournalBytes": 67108864, "MaxRecordBytes": 262144, "ProducerProcessLifetimeSeconds": 600, "PublisherProcessLifetimeSeconds": 840}},
             "b10_abrupt": { "type": "object", "const": {"MaxRecordBytes": 65536, "QueueCapacity": 256, "MaxJournalBytes": 16777216, "MaxJournalEntries": 4096, "MaxAuxiliaryBytes": 65536, "MaxJsonDepth": 32, "ReleaseDelaySeconds": 120, "ProbeRate": 100, "CutOrdinal": 4} },
             "b10_capture": { "type": "object", "const": { "B10SettleIntervalMilliseconds": 60000 } },
@@ -685,6 +686,7 @@
             "stall_mode": { "enum": ["after_warmup", "from_start"] }
           }
         },
+        "producer_subject_repeats": { "type": "string", "minLength": 2, "maxLength": 16384 },
         "judge_items": {
           "enum": ["A02", "A03", "A04", "A02,A03", "A02,A04", "A03,A04", "A02,A03,A04"]
         }
@@ -977,24 +979,36 @@
   },
   "allOf": [
     {
-      "$comment": "Scenario K03-producer, mode producer-subject and runtime.producer_subject hold together or not at all (plan k03-producer-smoke 3B.7).",
+      "$comment": "Scenario K03-producer runs mode producer-subject with runtime.producer_subject and a repeat (plan k03-producer-smoke 3B.7), or mode judge with runtime.producer_subject_repeats and no repeat (plan k03-producer-run 3D.4). Each of the two values belongs to its own mode of this scenario only.",
       "if": {
         "anyOf": [
           { "properties": { "scenario_id": { "const": "K03-producer" } }, "required": ["scenario_id"] },
-          { "properties": { "runtime": { "anyOf": [ { "properties": { "mode": { "const": "producer-subject" } }, "required": ["mode"] }, { "required": ["producer_subject"] } ] } }, "required": ["runtime"] }
+          { "properties": { "runtime": { "anyOf": [ { "properties": { "mode": { "const": "producer-subject" } }, "required": ["mode"] }, { "required": ["producer_subject"] }, { "required": ["producer_subject_repeats"] } ] } }, "required": ["runtime"] }
         ]
       },
       "then": {
-        "properties": {
-          "scenario_id": { "const": "K03-producer" },
-          "runtime": {
-            "required": ["mode", "producer_subject", "repeat", "bounds", "service_accounts"],
-            "properties": { "mode": { "const": "producer-subject" }, "bounds": { "required": ["producer_subject"] } }
+        "allOf": [
+          {
+            "properties": { "scenario_id": { "const": "K03-producer" }, "runtime": { "required": ["mode", "bounds", "service_accounts"] } },
+            "oneOf": [
+              { "properties": { "configuration_id": { "const": "C0" }, "runtime": { "properties": { "phase": { "const": "C0" } } } } },
+              { "properties": { "configuration_id": { "const": "C1" }, "runtime": { "properties": { "phase": { "const": "C1" } } } } }
+            ]
+          },
+          {
+            "properties": { "runtime": { "oneOf": [
+              {
+                "required": ["producer_subject", "repeat"],
+                "properties": { "mode": { "const": "producer-subject" }, "bounds": { "required": ["producer_subject"] } },
+                "not": { "required": ["producer_subject_repeats"] }
+              },
+              {
+                "required": ["producer_subject_repeats"],
+                "properties": { "mode": { "const": "judge" }, "bounds": { "required": ["producer_subject_judge"] } },
+                "not": { "anyOf": [ { "required": ["repeat"] }, { "required": ["producer_subject"] } ] }
+              }
+            ] } }
           }
-        },
-        "oneOf": [
-          { "properties": { "configuration_id": { "const": "C0" }, "runtime": { "properties": { "phase": { "const": "C0" } } } } },
-          { "properties": { "configuration_id": { "const": "C1" }, "runtime": { "properties": { "phase": { "const": "C1" } } } } }
         ]
       }
     },

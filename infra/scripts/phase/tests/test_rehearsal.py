@@ -105,15 +105,30 @@ STUB = textwrap.dedent('''
     sys.exit(0)
 ''')
 
-# The stand-ins for the two hosts of a K03-producer Job: a producer that writes its journal, and a publisher that uploads it to the store.
+# The stand-ins for the hosts of K03-producer: a producer that writes its journal, a publisher that uploads it to the store, and a phase
+# judge that reads repeat 1's journal there and writes the candidate.
 PRODUCER_STUB = textwrap.dedent('''
     import hashlib, json, os, subprocess, sys, time
     from pathlib import Path
     env = os.environ
+    if "ProducerSubject__Role" not in env:  # the judge
+        run, part = env["Verifier__RunId"], env["Verifier__Phase"]
+        store = Path(env["PARCHWELL_REHEARSAL_STORE"])
+        found = list((store / "ledger" / run / part / "r1" / "producer-subject").glob("*/journal.jsonl"))
+        ending = None
+        if found:
+            ending = "queuefull_before_oom" if "Local_QueueFull" in found[0].read_text() else "oom_before_queuefull"
+        first = {"repeat": 1, "status": "complete_valid" if found else "incomplete", "reasons": [] if found else ["journal_missing"],
+                 "ending": env.get("STUB_ENDING") or ending}
+        path = store / "verifier" / run / part / "candidate.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"status": "incomplete", "repeats": [first]}))
+        sys.exit(1)  # repeats 2 to 5 are not attempted, so the phase is never complete
     root = Path(env["PARCHWELL_REHEARSAL_OUTPUT_ROOT"])
     journal = root / "journal.jsonl"
     if env["ProducerSubject__Role"] == "producer":
-        keys = {"run_id": env["ProducerSubject__RunId"], "scenario_id": "K03-producer", "configuration_id": "C0", "phase": "C0",
+        keys = {"run_id": env["ProducerSubject__RunId"], "scenario_id": "K03-producer", "configuration_id": env["ProducerSubject__Phase"],
+                "phase": env["ProducerSubject__Phase"],
                 "repeat": int(env["ProducerSubject__RepeatNumber"]), "job_name": env["ProducerSubject__JobName"],
                 "pod_name": env["ProducerSubject__PodName"], "pod_uid": env["ProducerSubject__PodUid"],
                 "source_commit": env["ProducerSubject__SourceCommit"]}
@@ -140,7 +155,7 @@ PRODUCER_STUB = textwrap.dedent('''
     content = journal.read_bytes()
     manifest = json.dumps({"journal_status": "published", "journal_bytes": len(content),
                            "journal_sha256": hashlib.sha256(content).hexdigest(), "producer_process": "ended"}).encode()
-    prefix = (Path(env["PARCHWELL_REHEARSAL_STORE"]) / "ledger" / env["ProducerSubject__RunId"] / "C0"
+    prefix = (Path(env["PARCHWELL_REHEARSAL_STORE"]) / "ledger" / env["ProducerSubject__RunId"] / env["ProducerSubject__Phase"]
               / ("r" + env["ProducerSubject__RepeatNumber"]) / "producer-subject" / env["ProducerSubject__PodName"])
     prefix.mkdir(parents=True)
     (prefix / "registration.json").write_text("{}")
@@ -176,7 +191,7 @@ def producer_job_text(name, runtime):
     containers = []
     for role, memory in (('publisher', '1Gi'), ('producer', f'{limit}Mi')):
         values = {'Role': role, 'RunId': runtime['run_id'], 'RepeatNumber': str(runtime['repeat']), 'JobName': name,
-                  'SourceCommit': runtime['source_commit'], 'MemoryLimitMib': str(limit)}
+                  'SourceCommit': runtime['source_commit'], 'MemoryLimitMib': str(limit), 'Phase': runtime.get('phase', 'C0')}
         env = [{'name': 'ProducerSubject__' + key, 'value': value} for key, value in values.items()]
         env += [{'name': 'ProducerSubject__' + key, 'valueFrom': {'fieldRef': {'fieldPath': path}}}
                 for key, path in (('PodName', 'metadata.name'), ('PodUid', 'metadata.uid'))]
@@ -441,15 +456,14 @@ class RehearsalTests(unittest.TestCase):
         for name in ('smoke', 'smoke_reasons', 'rehearse_smoke'):
             self.assertFalse(hasattr(runner, name), name)
         self.assertEqual(['C0', 'C1'], runner.phases('K03'))
-        # Plan k03-producer-smoke 3C.6: one scenario has no configurations to compare yet. It has the one phase C0, and the only runner
-        # method that runs a smoke module is `rehearse_producer_smoke`, which a K02 or K03 rehearsal never calls.
-        self.assertEqual(['C0'], runner.phases('K03-producer'))
-        self.assertEqual(['rehearse_producer_smoke'], [name for name in dir(runner) if 'smoke' in name])
+        # Plan k03-producer-run 3E: K03-producer rehearses its scenario too, so no runner method or constant runs a smoke.
+        self.assertEqual(['C0', 'C1'], runner.phases('K03-producer'))
+        self.assertEqual([], [name for name in (*dir(runner), *dir(rehearsal)) if 'smoke' in name.lower()])
         for scenario in ('K02', 'K03'):
             os.environ['PARCHWELL_SCENARIO'] = scenario
             members = {name: {'subject': 'exit0', 'witness': 'exit0'} for name in ('C0', 'C1')}
             shutil_rmtree(self.output)
-            with patch.object(rehearsal.Rehearsal, 'rehearse_producer_smoke', side_effect=AssertionError(scenario)):
+            with patch.object(rehearsal.Rehearsal, 'rehearse_producer', side_effect=AssertionError(scenario)):
                 self.assertEqual(0, self.rehearse(self.script(members=members))[0])
 
     def test_h1_k02_with_an_invalid_verdict_is_not_counted(self):
@@ -1303,17 +1317,18 @@ class RehearsalTests(unittest.TestCase):
                           '--partitions', '32', '--replication-factor', '1'], calls[3])
         self.assertEqual(0o644, (directory / 'broker' / 'broker.properties').stat().st_mode & 0o777)
 
-    # -- K03-producer rehearses the smoke (plan k03-producer-smoke 3C.6, test S7) -----------------------------------------
+    # -- K03-producer (plan k03-producer-run 3E, test U6) ------------------------------------------------------------------
 
     def producer_runner(self):
         os.environ['PARCHWELL_SCENARIO'] = 'K03-producer'
         os.environ['STUB_PUBLISHES'] = 'yes'
+        os.environ['STUB_ENDING'] = ''
         runner = self.script()
 
         class ProducerEmulator(ScriptedEmulator):
             def __init__(self, *arguments, **options):
                 super().__init__(*arguments, **options)
-                self.inherited = (*self.inherited, 'STUB_PUBLISHES')
+                self.inherited = (*self.inherited, 'STUB_PUBLISHES', 'STUB_ENDING')
 
         runner.emulator_class = ProducerEmulator
         return runner
@@ -1325,27 +1340,41 @@ class RehearsalTests(unittest.TestCase):
     def docker_pauses(self, runner):
         return [call[0] for call in runner.docker_calls if call[0] in ('pause', 'unpause')]
 
-    def test_s7_the_four_trials_run_against_stand_in_hosts(self):
+    def producer_records(self, configuration):
+        status = json.loads((self.output / configuration / 'artifacts' / 'phase-status.json').read_text())
+        return status['modes']
+
+    def test_u6_both_configurations_run_repeat_1_and_the_judge_against_stand_in_hosts(self):
         runner = self.producer_runner()
         code, report, stderr = self.rehearse_producer(runner)
         self.assertEqual((0, 'pass', 'K03-producer', None), (code, report['result'], report['scenario'], report['failure']), (stderr, report))
-        self.assertEqual([('C0', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([('C0', 'counted'), ('C1', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
         self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
-        self.assertEqual(['pause', 'unpause'] * 4, self.docker_pauses(runner))
-        evidence = json.loads((self.output / 'C0' / 'artifacts' / 'k03-producer-smoke' / 'k03-producer-smoke.json').read_text())
-        self.assertEqual(list(rehearsal.PRODUCER_ENDINGS), [trial['ending'] for trial in evidence['trials']])
-        self.assertEqual(['Completed', 'OOMKilled', 'Completed', 'OOMKilled'],
-                         [trial['containers']['producer']['reason'] for trial in evidence['trials']])
+        self.assertEqual(['pause', 'unpause'] * 2, self.docker_pauses(runner))
+        for configuration, reason in (('C0', 'Completed'), ('C1', 'OOMKilled')):
+            records = self.producer_records(configuration)
+            self.assertEqual(['producer-subject'] * 5 + ['judge'], [record['mode'] for record in records])
+            self.assertEqual(reason, records[0]['producer_subject']['producer_reason'])
+            self.assertEqual(['run_not_started'] * 4, [record['reason'] for record in records[1:5]])
         topics = [call[call.index('--topic') + 1] for call in runner.docker_calls if '--create' in call]
-        self.assertEqual(['document-events', 'k03-producer'], topics)
+        self.assertEqual(['document-events', 'k03-producer'] * 2, topics)
 
-    def test_s7_the_broker_is_resumed_when_a_trial_fails_and_the_rehearsal_is_not_counted(self):
+    def test_u6_the_broker_is_resumed_when_the_repeat_fails_and_neither_configuration_is_counted(self):
         runner = self.producer_runner()
-        os.environ['STUB_PUBLISHES'] = 'no'  # every publisher fails, so no trial has a journal or an ending
+        os.environ['STUB_PUBLISHES'] = 'no'  # every publisher fails, so the judge finds no journal
         code, report, _ = self.rehearse_producer(runner)
         self.assertEqual((1, 'fail'), (code, report['result']))
-        self.assertEqual('not_counted', report['configurations'][0]['outcome'])
-        self.assertEqual(['pause', 'unpause'] * 4, self.docker_pauses(runner))
+        self.assertEqual(['not_counted'] * 2, [item['outcome'] for item in report['configurations']])
+        self.assertEqual(['journal_missing', 'ending_None'], report['configurations'][0]['reasons'])
+        self.assertEqual(['pause', 'unpause'] * 2, self.docker_pauses(runner))
+
+    def test_u6_a_c1_repeat_that_ends_queuefull_before_oom_is_not_counted(self):
+        runner = self.producer_runner()
+        os.environ['STUB_ENDING'] = 'queuefull_before_oom'
+        code, report, _ = self.rehearse_producer(runner)
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        self.assertEqual(['counted', 'not_counted'], [item['outcome'] for item in report['configurations']])
+        self.assertEqual(['ending_queuefull_before_oom'], report['configurations'][1]['reasons'])
 
     def test_s7_a_two_container_job_with_one_failing_host_is_a_failed_job(self):
         runner = self.producer_runner()
@@ -1407,7 +1436,7 @@ class RehearsalTests(unittest.TestCase):
         runner.report = {'source_commit': 'a' * 40}
         for scenario in rehearsal.SUPPORTED:
             if scenario == 'K03-producer':
-                continue  # its Job is not a consumer mode: its own rehearsal renders it with this helm (plan k03-producer-smoke 3C.6)
+                continue  # its Job is not a consumer mode: its own rehearsal renders it with this helm (plan k03-producer-run 3E)
             for configuration in runner.phases(scenario):
                 with self.subTest(scenario=scenario, configuration=configuration), tempfile.TemporaryDirectory() as directory:
                     base = Path(directory)
