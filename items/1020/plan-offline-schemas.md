@@ -133,15 +133,15 @@ change charts/parchwell/tests/test_producer_subject_chart.py
 change charts/parchwell/tests/test_consumer_chart.py
 change docs/operations/lifecycle.md
 section infra/scripts/lifecycle/check-offline.sh lines 148-184
-section infra/scripts/tests/test_tools_offline.py symbol test_strict_kubernetes_schema_rejects_unknown_field
+section infra/scripts/tests/test_tools_offline.py symbol ToolsOfflineTests.test_strict_kubernetes_schema_rejects_unknown_field
 section charts/parchwell/tests/test_chart.py symbol run
 section docs/operations/lifecycle.md heading Tools and private inputs
 section charts/parchwell/tests/check.sh lines 1-21
 section infra/scripts/lifecycle/install-tools.sh lines 20-45
 section .github/workflows/dotnet-verification.yml lines 350-430
-section .github/CODEOWNERS lines 1-60
+section .github/CODEOWNERS lines 1-19
 section scripts/docs-skip-gate.py lines 1-60
-section scripts/mac-checks.sh lines 395-430
+section scripts/mac-checks.sh lines 340-387
 ```
 
 ## 13. Open questions for Hari
