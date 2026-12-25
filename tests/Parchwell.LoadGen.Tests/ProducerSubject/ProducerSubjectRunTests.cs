@@ -58,7 +58,7 @@ public sealed class ProducerSubjectRunTests : IDisposable
         Assert.Contains(all, record => record.Text("kind") == "memory" && record.Text("writer") == "sampler");
     }
 
-    // The heap-limit scenario needs real garbage; K03-producer keeps the one array its published runs used.
+    // The heap-limit scenario needs real garbage; K03-producer keeps the one array its cluster runs used.
     [Theory]
     [InlineData(true, 4)]
     [InlineData(false, 1)]
