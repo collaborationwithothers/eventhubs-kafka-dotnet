@@ -578,6 +578,9 @@ public class GenericTests
             with self.subTest(attribute):
                 info = gate.CsFile((self.test % attribute).encode())
                 self.assertEqual(gate.case_source_names([info])[1], classes)
+        # A type argument list that does not close names no source, and nothing after it is read.
+        info = gate.CsFile((self.test % "ClassData<Rows").encode())
+        self.assertEqual(gate.case_source_names([info])[1] - {None}, set())
 
 
 class BuildFileNameTests(GateCase):
