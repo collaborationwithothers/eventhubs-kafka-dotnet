@@ -2,7 +2,7 @@
 
 `K03-producer` runs the [K03 producer subject](k03-producer-subject.md) five times in each of two phases and then judges the phase.
 The two phases differ only in the producer's memory limit.
-The scenario workflow does not offer `K03-producer` yet, so only the rehearsal and the tests run this path.
+`.github/workflows/scenario.yml` offers it, as "Dispatch" describes.
 
 `K03-producer` is the harness name for the producer half of inventory item K03, not a new inventory item.
 The design is plan k03-producer-run (issue 982, revision 2).
@@ -15,6 +15,31 @@ The design is plan k03-producer-run (issue 982, revision 2).
 | `C1` | 512 MiB |
 
 Both limits are the values of `scenarios/K03-producer/scenario.yaml`, and a test compares them with the run module's.
+
+## Dispatch
+
+A dispatch of `scenario.yml` with scenario `K03-producer` runs `C0` in job `probe` and `C1` in job `full-C3`, and skips job `full-C0`, as K03 does.
+Both jobs set `TF_VAR_k03_producer_topic_enabled` to `true`, so their environment has the `k03-producer` topic.
+The artifacts' names start with `k03-producer-C0` and `k03-producer-C1`.
+Before any Azure step, job `probe` requires a passing [rehearsal](rehearsal.md), "The gate", of the same commit.
+
+Job `full-C3` has one more cleanup for a network policy that job `C0` left.
+Suppose job `probe` sends no image digests, for example because its runner is lost.
+Job `full-C3` then skips its workload steps, `delete-workload` included.
+It can also skip them after it receives the digests, when it fails before its step `credentials` succeeds.
+Two steps before "Stop the cluster at dispatch end" cover both cases:
+
+| Step | Runs when | What it does |
+|---|---|---|
+| `leftover_credentials` | the scenario is `K03-producer`, step `credentials` did not succeed, and `azure_session` and `tools` did | `lifecycle.sh credentials` |
+| `leftover_policies` | `leftover_credentials` succeeded | the policy cleanup, with run ID `k03-producer-<run id>-<run attempt>` |
+
+For this, step `tools` of job `full-C3` also runs for `K03-producer` when the workload does not.
+A failure of either step fails the job, and the cluster is still stopped.
+The cleanup also runs when the dispatch failed before any cluster start, for example at the rehearsal gate.
+It may then fail too, because the cluster is not running; this is inferred, not tested.
+The workflow cannot cover the loss of job `C1`'s own runner.
+A policy can then remain until the next run resets the namespace; Hari accepted this risk (plan k03-producer-run, risk R2).
 
 ## Repeats
 
