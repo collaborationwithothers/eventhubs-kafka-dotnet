@@ -43,7 +43,7 @@ The fix texts of reused codes are those of `scripts/check-verifier-tests.py`, re
 | `deleted-test-case` | A case attribute is gone, or an entry of a case source is removed or changed | existing rule, extended |
 | `removed-assertion` | An assertion is removed or its text changed, in a test or a helper; or a call to a checking helper is removed; or one of these loses the `await` directly before it, or is no longer the task that a member or local function returns | existing rule, extended |
 | `added-skip` | A file holds more skips than before, or a test or helper holds more skips than before in its attributes or body. One that is new had none before | existing rule, extended |
-| `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a conditional compiler directive (`#if`, `#elif`, `#else`, `#endif`) or an assembly attribute is added, or a test method gains `abstract` or loses `public` | existing rule, extended |
+| `changed-test-discovery` | A test class header changes (also when it gains `abstract` or loses `public`), a conditional compiler directive (`#if`, `#elif`, `#else`, `#endif`) or an assembly attribute is added, or a test method gains `abstract` | existing rule, extended |
 | `shadowed-assert` | A name hides the assertion library | existing rule |
 | `changed-test-data` | An existing shared data file is changed or deleted | new |
 | `changed-terraform-test` | An existing Terraform test file is changed or deleted | new |
@@ -100,14 +100,15 @@ This list holds the known cases. It is not complete, because the gate reads text
 - A new member that hides an inherited checking helper or an inherited case source.
 - A new local function, lambda variable or overload that takes over calls to a checking helper.
 - A removed `.Wait()` or `.GetAwaiter().GetResult()` on a check.
+- A check that a lambda or anonymous method returns and then no longer returns, such as `Run(() => { return CheckAsync(); })`.
 - A check that is returned inside a larger expression, such as `=> ready ? CheckAsync() : Task.CompletedTask`, and then no longer returned.
 - A removed use of a property that holds assertions, or of a constructor that does when it is written `new(...)`.
 - A case source named through a constant, or one that a custom data attribute supplies.
 - A class that inherits its tests and holds none of its own, when it is deleted or stops being found, and an outer class that loses `public` or gains `abstract` around a nested test class.
 - A removed row in the base class of a class that `ClassData` names.
-- A removed `SkipUnless` or `SkipWhen` that makes a conditional skip unconditional.
+- A removed `SkipUnless` or `SkipWhen` that makes a conditional skip unconditional, or a changed condition that one of them names.
 - A new type or alias that hides an xunit attribute, such as `class FactAttribute`.
 - A new member, parameter or local named `Assert`, when another use of `Assert` as a name is removed from the same file. The gate compares how many there are.
 - A changed `Trait("Tier", ...)`. It passes on purpose, because the required check runs every tier.
-- A change outside `tests/` that leaves tests out. A solution file is left to G4. `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset.
+- A change outside `tests/` that leaves tests out. A solution file is left to G4. `Directory.*.props`, `scripts/` and `.github/` need Hari's review through the ruleset. No gate and no ruleset pattern covers a `*.targets` file outside those folders, such as a new `Directory.Build.targets`.
 - Tests outside `tests/`.

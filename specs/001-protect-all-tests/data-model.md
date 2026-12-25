@@ -23,4 +23,4 @@ An entry that is not a regular file, or whose path has a control character or a 
 | Test project | every other folder under `tests/` | by file kind | by file kind |
 | Loose file | a file directly in `tests/` | `unchecked-file` | `unchecked-file` |
 
-File kinds in a test project: `.cs` and `.py` get the test rules; `*.csproj` and `packages.lock.json` are ignored because G4 judges them (`scripts/build-file-gate.py` rejects every line that is not an allowlisted reference, and `test_T5_removed_compile_item_is_rejected` shows it for a compile item); any other kind is `unchecked-file`.
+File kinds in a test project: `.cs` and `.py` get the test rules; `*.csproj`, `packages.lock.json` and `packages.*.lock.json` are ignored because G4 judges them (`scripts/build-file-gate.py` rejects every line that is not an allowlisted reference, and `test_T5_removed_compile_item_is_rejected` shows it for a compile item); any other kind is `unchecked-file`.
