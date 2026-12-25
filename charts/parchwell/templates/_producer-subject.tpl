@@ -111,3 +111,97 @@ spec:
         - name: tmp
           emptyDir: {}
 {{- end -}}
+
+{{- /*
+The K03-producer phase judge (docs/operations/verifier-contract.md "Producer-subject judgement"): the verifier in its own mode, with the
+identity, node pool, security contexts, resources and volumes of the idle-observation judge. It builds no Kafka client and registers no
+native monitoring. values.schema.json accepts it only for scenario K03-producer mode judge with runtime.producer_subject_repeats.
+*/ -}}
+{{- define "parchwell.producerSubjectJudgeJob" -}}
+{{- $r := .Values.runtime -}}
+{{- $bounds := $r.bounds.producer_subject_judge -}}
+{{- if ne $r.phase .Values.configuration_id }}{{ fail "producer-subject judge phase and configuration must be equal" }}{{ end -}}
+{{- $job := include "parchwell.jobName" . -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $job | quote }}
+  namespace: parchwell
+  labels:
+    {{- include "parchwell.labels" . | nindent 4 }}
+    parchwell.io/role: "verifier"
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ int $bounds.execution.judge_job_seconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "parchwell.labels" . | nindent 8 }}
+        parchwell.io/role: "verifier"
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: {{ $r.service_accounts.verifier.name | quote }}
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      terminationGracePeriodSeconds: {{ $bounds.execution.termination_grace_seconds }}
+      nodeSelector:
+        workload: "workload"
+      securityContext:
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: verifier
+          image: {{ $r.verifier_image | quote }}
+          imagePullPolicy: IfNotPresent
+          args: ["--producer-subject-judge"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "3"
+              memory: 12Gi
+          env:
+            - name: Telemetry__ConnectionString
+              value: {{ $r.application_insights_connection_string | quote }}
+            - name: Telemetry__ServiceName
+              value: "Parchwell.Verifier"
+            - name: Telemetry__ServiceInstanceId
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: Telemetry__ScenarioId
+              value: {{ $.Values.scenario_id | quote }}
+            - name: Telemetry__RunId
+              value: {{ $r.run_id | quote }}
+            {{- $fields := dict "RunId" $r.run_id "Phase" $r.phase "ConfigurationId" $.Values.configuration_id "SourceCommit" $r.source_commit "JobName" $job "NamespaceName" $r.eventhubs.namespace_name "ServiceAccount" $r.service_accounts.verifier.name "WorkloadIdentityClientId" $r.service_accounts.verifier.client_id "ScenarioId" $.Values.scenario_id "ScenarioRoot" "/app" "BlobServiceUri" $r.blob.account_url "LedgerContainer" $r.blob.containers.ledger "VerifierContainer" "verifier" "LoadGenImage" $r.loadgen_image "VerifierImage" $r.verifier_image "RepeatEvidence" $r.producer_subject_repeats -}}
+            {{- range $key, $value := $bounds.judge -}}{{- $_ := set $fields (printf "Limits__%s" $key) $value -}}{{- end -}}
+            {{- range $key, $value := $r.bounds.scenario_parsing -}}{{- $_ := set $fields (printf "ScenarioLoadOptions__%s" $key) $value -}}{{- end }}
+            {{- range $key, $value := $fields }}
+            - name: {{ printf "ProducerSubjectJudge__%s" $key }}
+              value: {{ include "parchwell.envValue" $value | quote }}
+            {{- end }}
+            - name: ProducerSubjectJudge__PodName
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: ProducerSubjectJudge__PodUid
+              valueFrom: {fieldRef: {fieldPath: metadata.uid}}
+          volumeMounts:
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: work
+          emptyDir: {sizeLimit: 8Gi}
+        - name: tmp
+          emptyDir: {}
+{{- end -}}

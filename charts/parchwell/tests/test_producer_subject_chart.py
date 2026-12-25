@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The producer subject Job of K03-producer (docs/operations/chart-contract.md "Producer subject Job")."""
 from copy import deepcopy
+import json
 from pathlib import Path
 import tempfile
 
@@ -17,6 +18,19 @@ def case(limit=512, stall_mode='after_warmup', configuration='C0'):
     runtime.update(run_id='k03p-1-1', phase=configuration, repeat=2, mode='producer-subject',
                    producer_subject={'memory_limit_mib': limit, 'stall_mode': stall_mode})
     runtime['bounds'] = deepcopy(DEFAULTS)
+    return values
+
+
+def judge_case(configuration='C0', client_id='00000000-0000-0000-0000-000000000020'):
+    """The phase judge Job: no repeat and no subject, and the five repeats' evidence in one value."""
+    values = case(configuration=configuration)
+    runtime = values['runtime']
+    del runtime['repeat'], runtime['producer_subject']
+    evidence = [{'repeat': number, 'observed': False, 'pod_name': None, 'pod_uid': None, 'pod_reason': None, 'producer_reason': None,
+                 'producer_exit_code': None, 'publisher_reason': None, 'publisher_exit_code': None, 'policy_confirmed': False,
+                 'policy_deleted': False, 'policy_late': None} for number in (1, 2, 3, 4, 5)]
+    runtime.update(mode='judge', producer_subject_repeats=json.dumps(evidence, separators=(',', ':')))
+    runtime['service_accounts']['verifier']['client_id'] = client_id
     return values
 
 
@@ -92,6 +106,52 @@ def verify(document, values):
         assert environment(container) == expected_environment(values, role, name), role
 
 
+def verify_judge(document, values):
+    jobs = jobs_of(document)
+    assert len(jobs) == 1
+    job = jobs[0]
+    runtime = values['runtime']
+    name = f"k03p-1-1-{runtime['phase'].lower()}-judge"
+    assert job['metadata']['name'] == name and job['metadata']['namespace'] == 'parchwell'
+    spec = job['spec']
+    assert {k: spec[k] for k in ('completions', 'parallelism', 'backoffLimit', 'activeDeadlineSeconds')} == {
+        'completions': 1, 'parallelism': 1, 'backoffLimit': 0, 'activeDeadlineSeconds': 720}
+    pod = spec['template']['spec']
+    assert pod['serviceAccountName'] == 'verifier' and pod['nodeSelector'] == {'workload': 'workload'}
+    assert pod['securityContext'] == {'runAsUser': 1654, 'runAsGroup': 1654, 'fsGroup': 1654, 'runAsNonRoot': True,
+                                      'seccompProfile': {'type': 'RuntimeDefault'}}
+    assert pod['volumes'] == [{'name': 'work', 'emptyDir': {'sizeLimit': '8Gi'}}, {'name': 'tmp', 'emptyDir': {}}]
+    [container] = pod['containers']
+    assert container['image'] == runtime['verifier_image'] and container['args'] == ['--producer-subject-judge']
+    assert container['resources'] == {'requests': {'cpu': '1', 'memory': '2Gi'}, 'limits': {'cpu': '3', 'memory': '12Gi'}}
+    assert container['securityContext'] == {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True,
+                                            'capabilities': {'drop': ['ALL']}}
+    names = [item['name'] for item in container['env']]
+    assert len(names) == len(set(names))
+    assert not [name for name in names if name.startswith(('NativeMonitoring__', 'PARCHWELL_'))]
+    given = environment(container)
+    assert given['ProducerSubjectJudge__RepeatEvidence'] == ('value', runtime['producer_subject_repeats'])
+    assert given['ProducerSubjectJudge__JobName'] == ('value', name)
+
+
+def judge_refusals():
+    values = judge_case()
+    del values['runtime']['producer_subject_repeats']
+    yield values
+    values = judge_case()
+    values['runtime']['repeat'] = 1
+    yield values
+    values = case()
+    values['runtime']['producer_subject_repeats'] = judge_case()['runtime']['producer_subject_repeats']
+    yield values
+    values = judge_case()
+    values['scenario_id'] = 'K03'
+    yield values
+    values = judge_case()
+    values['runtime']['producer_subject_repeats'] = 'x' * 16385
+    yield values
+
+
 def refusals():
     for limit in (255, 8193):
         yield case(limit=limit)
@@ -143,7 +203,16 @@ def main():
         for limit in (256, 8192):
             rendered = render(directory, f'bound-{limit}', case(limit=limit))
             assert rendered.returncode == 0, (limit, rendered.stderr)
-        for index, values in enumerate(refusals()):
+        for configuration in ('C0', 'C1'):
+            values = judge_case(configuration)
+            rendered = render(directory, f'judge-{configuration}', values)
+            assert rendered.returncode == 0, rendered.stderr
+            verify_judge(rendered.stdout, values)
+            output = directory / f'judge-{configuration}.rendered.yaml'
+            output.write_text(rendered.stdout)
+            checked = run(['kubeconform', '-strict', '-summary', '-kubernetes-version', '1.35.0', str(output)])
+            assert checked.returncode == 0, checked.stdout + checked.stderr
+        for index, values in enumerate([*refusals(), *judge_refusals()]):
             rendered = render(directory, f'refused-{index}', values)
             assert rendered.returncode != 0, index
             assert not rendered.stdout.strip(), index

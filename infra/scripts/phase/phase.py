@@ -37,7 +37,7 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C14": {"C0": "C0", "C1": "C1"},
              "K02": {"C0": "C0", "C1": "C1"},
              "K03": {"C0": "C0", "C1": "C1"},
-             "K03-producer": {"C0": "C0"}}
+             "K03-producer": {"C0": "C0", "C1": "C1"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
 CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03")
 MODES = ("start-line", "loadgen", "verify")
@@ -354,6 +354,13 @@ class Phase:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module.IdleObservation(self)
+
+    def k03_producer_run(self):
+        source = Path(__file__).with_name("k03_producer_run.py")
+        spec = importlib.util.spec_from_file_location("parchwell_k03_producer_run", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
 
     def ledger_batch(self):
         source = Path(__file__).with_name("ledger_batch.py")
@@ -780,6 +787,8 @@ class Phase:
             runtime.update(self.consumer_overlap_start(phase, repeat))
         if consumer and phase["scenario"] == "K03" and mode == "verify":
             runtime.update(self.consumer_oom_endings(phase, repeat))
+        if phase["scenario"] == "K03-producer" and mode == "judge":
+            runtime["producer_subject_repeats"] = self.k03_producer_run().repeat_evidence(self.state()["modes"])
         return {"scenario_id": item if single or ledger else phase["scenario"],
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
 
@@ -927,6 +936,8 @@ class Phase:
             return self.run_b10_repeats()
         if self.read("phase.json")["scenario"] in CONSUMER_SCENARIOS:
             return self.consumer_repeats().run()
+        if self.read("phase.json")["scenario"] == "K03-producer":
+            return self.k03_producer_run().Run(self, Failure).run()
         records = [self.run_mode(mode, repeat) for repeat in SLOTS for mode in MODES]
         return int(any(record["outcome"] in BAD_OUTCOMES for record in records))
 
@@ -1828,12 +1839,18 @@ class Phase:
 
     def delete_workload(self):
         phase = self.read("phase.json")
+        # A K03-producer repeat blocks its pod's traffic with a network policy. None may outlive the run, and the Jobs go whatever
+        # that cleanup gives.
+        policies = 0
+        if phase["scenario"] == "K03-producer":
+            policies = self.k03_producer_run().Run(self, Failure).cleanup(phase["run_id"])
         selector = f"app.kubernetes.io/instance={phase['run_id']}"
         if phase["scenario"] == LEDGER_MODE:
             selector = "app.kubernetes.io/instance in (" + ",".join(f"{phase['run_id']}-{item.lower()}" for item in LEDGER_ITEMS) + ")"
-        return self.run(["kubectl", "delete", "jobs,configmaps" if phase["scenario"] in ("probe-batch", "probe-batch-2") or phase.get("b10_abrupt_diagnostic") is True or self.b10_scientific(phase) else "jobs", "-n", "parchwell", "-l",
+        jobs = self.run(["kubectl", "delete", "jobs,configmaps" if phase["scenario"] in ("probe-batch", "probe-batch-2") or phase.get("b10_abrupt_diagnostic") is True or self.b10_scientific(phase) else "jobs", "-n", "parchwell", "-l",
                          selector, "--ignore-not-found", "--wait=false",
                          "--request-timeout=30s"], 60)
+        return jobs or policies
 
     def report(self):
         results = strict_json(os.environ.get("STEP_RESULTS", ""))

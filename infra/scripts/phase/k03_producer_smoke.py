@@ -41,7 +41,7 @@ MODE = "producer-subject"
 TOPIC = "k03-producer"
 RECORD_CONTAINER = "ledger"
 STATE_KEY = "k03_producer_smoke"
-RUN_PATTERN = r"k03p-[0-9]+-[0-9]+"
+RUN_PATTERN = r"k03(?:p|-producer)-[0-9]+-[0-9]+"  # the smoke's runs and the scenario's (k03_producer_run.py)
 CONTAINERS = ("producer", "publisher")
 TRIALS = (1, 2, 3, 4)
 # Stall mode and producer memory limit of each trial (plan 3C.3). Trial n is repeat n.
@@ -365,9 +365,12 @@ class Smoke(k02.Smoke):
             print("k03_producer_smoke collect failed: " + type(error).__name__, flush=True)
             return 1
 
-    def cleanup(self):
-        """Delete every network policy of this run and confirm none remains. It reads no phase file, so both workflow jobs can run it."""
-        run_id = os.environ.get("PARCHWELL_RUN_ID", "")
+    def cleanup(self, run_id=None):
+        """Delete every network policy of this run and confirm none remains. It reads no phase file, so both workflow jobs can run it.
+
+        The run is `run_id`, or the environment's PARCHWELL_RUN_ID when the workflow calls it as a command.
+        """
+        run_id = os.environ.get("PARCHWELL_RUN_ID", "") if run_id is None else run_id
         if not re.fullmatch(RUN_PATTERN, run_id):
             print("k03_producer_smoke cleanup: invalid run id", flush=True)
             return 1
@@ -462,13 +465,18 @@ class Smoke(k02.Smoke):
 
     def stall_and_wait(self, number, phase, trial):
         """Steps 1 to 4: render, apply the Job and the policy in the order of the stall mode, and wait for the pod to end."""
-        job, after_warmup = trial["job"], STALL_MODES[number] == "after_warmup"
-        if self.p.render(MODE, number, producer_subject={"memory_limit_mib": LIMITS[number], "stall_mode": STALL_MODES[number]}) is None:
+        job, after_warmup = trial["job"], trial["stall_mode"] == "after_warmup"
+        self.codes = codes = {"render": None, "apply": None, "wait": None, "collect": None, "deadline": None}
+        codes["deadline"] = self.p.render(MODE, number, producer_subject={"memory_limit_mib": trial["memory_limit_mib"],
+                                                                        "stall_mode": trial["stall_mode"]})
+        codes["render"] = self.p.render_code
+        if codes["deadline"] is None:
             return "render_failed"
         if not after_warmup and not self.apply_policy(phase, job, trial["policy"]):
             return "policy_apply_failed"
         job_applied = self.monotonic()
-        if self.apply(job):
+        codes["apply"] = self.apply(job)
+        if codes["apply"]:
             return "apply_failed"
         started = self.await_producer(job, job_applied)
         if started is None:
@@ -483,8 +491,8 @@ class Smoke(k02.Smoke):
             if not applied:
                 return "policy_apply_failed"
         # A failed Job is expected when the producer is killed, so the wait's exit code is not read: the pod's phase is.
-        self.p.run(["bash", LIFECYCLE, "wait-job", job, str(JOB_WAIT_SECONDS)], JOB_WAIT_SECONDS + WAIT_MARGIN_SECONDS)
-        self.p.run(["bash", LIFECYCLE, "collect-job", job], COLLECT_SECONDS)
+        codes["wait"] = self.p.run(["bash", LIFECYCLE, "wait-job", job, str(JOB_WAIT_SECONDS)], JOB_WAIT_SECONDS + WAIT_MARGIN_SECONDS)
+        codes["collect"] = self.p.run(["bash", LIFECYCLE, "collect-job", job], COLLECT_SECONDS)
         pod = next(iter(self.pod_objects(job)), None)
         if pod is None:
             return "pod_not_ended"
@@ -583,7 +591,7 @@ class Smoke(k02.Smoke):
                     "phase": phase["phase"], "repeat": number, "job_name": job, "pod_name": pod["name"], "pod_uid": pod["uid"],
                     "source_commit": phase["source_commit"]}
         evidence = journal_evidence(blobs["journal.jsonl"], blobs["manifest.json"], manifest, receipt, identity,
-                                    (trial["containers"] or {}).get("producer"), STALL_MODES[number], self.consumer().strict_json)
+                                    (trial["containers"] or {}).get("producer"), trial["stall_mode"], self.consumer().strict_json)
         published = manifest or {}
         trial["publication"] = {
             "registration": blobs["registration.json"] is not None, "completion": blobs["completion.json"] is not None,

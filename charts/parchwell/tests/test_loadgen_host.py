@@ -242,6 +242,35 @@ def producer_subject_host_acceptance(td, loadgen_publish):
     print('producer subject host checks passed: 4 rendered container environments, 1 missing-setting regression')
 
 
+def producer_subject_judge_host_acceptance(td, verifier_publish):
+    # The judge Job's rendered settings pass the published verifier's own check.
+    from test_producer_subject_chart import judge_case
+    host = ['dotnet', str(verifier_publish / 'Parchwell.Verifier.dll'), '--validate-producer-subject-judge-configuration']
+    expected = b'{"producer_subject_judge_configuration_valid":true}\n'
+    broken = None
+    for configuration in ('C0', 'C1'):
+        fixture = td / f'subject-judge-{configuration}.yaml'
+        with_case(judge_case(configuration), fixture)
+        out = td / f'subject-judge-{configuration}.rendered.yaml'
+        proc = bounded(120, ['helm', 'template', 'synthetic', str(CHART), '--namespace', 'parchwell', '-f', str(fixture)], out)
+        assert proc.returncode == 0, proc.stderr
+        job = next(o for o in yaml.safe_load_all(out.read_text()) if o and o['kind'] == 'Job')
+        fields = {'metadata.name': job['metadata']['name'] + '-x7k2p', 'metadata.uid': POD_UID}
+        [container] = job['spec']['template']['spec']['containers']
+        rendered = {e['name']: e['value'] if 'value' in e else fields[e['valueFrom']['fieldRef']['fieldPath']] for e in container['env']}
+        env = host_environment(rendered, td)
+        env.update(AZURE_TENANT_ID='00000000-0000-0000-0000-000000000010',
+                   AZURE_CLIENT_ID=rendered['ProducerSubjectJudge__WorkloadIdentityClientId'])
+        output = td / f'subject-judge-{configuration}.host.out'
+        proc = bounded(60, host, output, env)
+        assert proc.returncode == 0 and output.read_bytes() == expected, (configuration, proc.stderr, output.read_bytes())
+        broken = broken or env
+    del broken['ProducerSubjectJudge__PodUid']
+    proc = bounded(60, host, td / 'subject-judge-missing.host.out', broken)
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    print('producer subject judge host checks passed: 2 rendered environments, 1 missing-setting regression')
+
+
 def main():
     from test_b10_abrupt_host import b10_abrupt_host_acceptance
     with tempfile.TemporaryDirectory(prefix='parchwell-loadgen-host-') as name:
@@ -290,6 +319,7 @@ def main():
         verifier_publish = td / 'idle-judge-verifier-publish'
         publish_worker('Verifier', verifier_publish)
         idle_observation_judge_host_acceptance(td, verifier_publish)
+        producer_subject_judge_host_acceptance(td, verifier_publish)
         b10_abrupt_host_acceptance(td, publish)
         producer_subject_host_acceptance(td, publish)
 

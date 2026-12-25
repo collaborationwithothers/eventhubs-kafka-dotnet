@@ -184,7 +184,8 @@ Scenario `K03-producer` renders one Job that runs the [K03 producer subject](k03
 `K03-producer` is the harness name for the producer half of inventory item K03, not a new inventory item.
 The published `K03` scenario keeps its own name and rules.
 
-The scenario `K03-producer`, the mode `producer-subject` and the value `runtime.producer_subject` are accepted only together.
+The mode `producer-subject` and the value `runtime.producer_subject` are accepted only together, and only for scenario `K03-producer`.
+That scenario renders this Job or the judge Job below, and no other.
 `configuration_id` and `phase` are both `C0` or both `C1`, and `repeat` is required.
 `runtime.producer_subject` has exactly two required keys: `memory_limit_mib`, an integer from 256 to 8192, and `stall_mode`, `after_warmup` or `from_start`.
 `bounds.producer_subject` holds the worker's fixed settings and the two process lifetimes, and the schema accepts only the values in `values.yaml`.
@@ -202,4 +203,16 @@ It uses the `loadgen` service account, node selector and toleration, and the loa
 The producer's memory request equals its limit, so the node reserves what the trial may use.
 The publisher recognises the producer by its command, so that command is fixed.
 Both containers mount one `emptyDir` at `/work` (limit 1Gi) and another at `/tmp`.
-`charts/parchwell/tests/test_producer_subject_chart.py` checks this section.
+`charts/parchwell/tests/test_producer_subject_chart.py` checks this section and the next.
+
+## Producer subject judge Job
+
+Scenario `K03-producer` with mode `judge` renders one Job, `<run_id>-<lowercase phase>-judge`, that judges the five repeats of a phase.
+`runtime.producer_subject_repeats` is required: the five repeats' evidence as compact JSON, at most 16384 characters.
+`repeat` and `runtime.producer_subject` are refused, and `runtime.producer_subject_repeats` is refused in any other case.
+`bounds.producer_subject_judge` holds the Job deadline, the judge's process lifetime and its read limits, and the schema accepts only the values in `values.yaml`.
+
+The Job runs the verifier image with `--producer-subject-judge` and `activeDeadlineSeconds: 720`.
+It uses the `verifier` service account, the workload node pool and the security settings and volumes of the idle-observation judge Job.
+It requests 1 CPU and 2Gi, with limits of 3 CPU and 12Gi.
+It sets no `NativeMonitoring__` value, because the judge builds no Kafka client.

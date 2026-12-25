@@ -167,5 +167,7 @@ Plan k03-producer-smoke names this as accepted risk D8.
 
 ## Rehearsal
 
-The smoke can be rehearsed on a Linux machine with a local broker, as [rehearsal.md](rehearsal.md) "The K03 producer rehearsal" describes.
+The `K03-producer` rehearsal no longer runs this smoke.
+It runs the [scenario's repeat and judge](k03-producer-run.md), as [rehearsal.md](rehearsal.md) "The K03 producer rehearsal" describes.
+The smoke's gate step still passes on a `Rehearsal K03-producer` run, so a smoke dispatch is no longer preceded by a local run of the smoke itself.
 A rehearsal result is never evidence.

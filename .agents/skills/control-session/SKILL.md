@@ -55,6 +55,10 @@ This catches no item you cannot see.
 
 Before a mutation sizing dispatch, apply docs/agents/factory-scenarios.md "Cohort source pins".
 
+## Session handover
+
+At the start and the end of each turn, and before you start a session or dispatch a workflow, apply docs/agents/factory-control.md "Session handover". That section, not "Act or ask", lets you start the replacement control session, and only on its route "In the cloud". When you start on an issue that has a handover comment, follow its "The new session".
+
 ## Working method
 
 Sessions you start use the model CLAUDE.md "Model bindings" gives their role.
