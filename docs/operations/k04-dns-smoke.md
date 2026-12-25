@@ -84,6 +84,10 @@ Dividing trial 1's `event_hubs` by the sum of its `connects` estimates the queri
 
 `PARCHWELL_SCENARIO=K04 python3 infra/scripts/phase/phase.py rehearse` runs `run`, `collect` and `cleanup` against the local broker and an emulated `kube-system`. The pauses, idle closes, reconnects and connection rows are real; every DNS count is synthetic. It is never evidence about K04. See [rehearsal](rehearsal.md).
 
+## Workflow
+
+`.github/workflows/k04-dns-smoke.yml` runs the smoke. It triggers only on `workflow_dispatch`, with one input, `confirm_dns_smoke`, and only on `main`. Its `smoke` job uses the `parchwell-scenarios` environment. It first requires a successful `Rehearsal K04` run of the same commit ([the gate](rehearsal.md#the-gate)). It then runs `prepare`, creates the ephemeral environment, runs `run` and `collect`, uploads the `k04-dns-smoke` artifact, runs `cleanup` and destroys the environment. Its `stop` job runs `cleanup` a second time, on another runner, before it stops the cluster. The second run covers a lost first runner. A dispatch needs an approval or a decision that names it (AGENTS.md hard safety rule 8).
+
 ## Offline checks
 
-`infra/scripts/phase/tests/test_coredns_logging.py` and `test_k04_dns_smoke.py` run the modules against stub commands and a fake clock, and `test_rehearsal.py` covers the rehearsal of K04.
+`infra/scripts/phase/tests/test_coredns_logging.py` and `test_k04_dns_smoke.py` run the modules against stub commands and a fake clock, and `test_rehearsal.py` covers the rehearsal of K04. `infra/scripts/tests/test_k04_dns_smoke_workflow.py` checks that the workflow differs from the K03 producer smoke workflow only as plan section 3C.1 lists.

@@ -19,6 +19,7 @@ on:
           - K02
           - K03
           - K03-producer
+          - K04
 permissions:
   contents: read
 jobs:
