@@ -18,6 +18,11 @@ internal sealed class ConsumerProcessingOptions
     public string SourceCommit { get; set; } = string.Empty;
     public string NamespaceName { get; set; } = string.Empty;
     public string BlobEndpoint { get; set; } = string.Empty;
+    // The K04 smoke's trial settings, all four set or all four absent (plan k04-dns-smoke 3A.3). The K04 scenario plan replaces them with declared configurations.
+    public int? BrokerAddressTtlMs { get; set; }
+    public int? ConnectionsMaxIdleMs { get; set; }
+    public int? PauseCount { get; set; }
+    public int? PauseMs { get; set; }
     public string GroupId => $"{RunId}-{Phase.ToLowerInvariant()}-r{RepeatNumber.ToString(CultureInfo.InvariantCulture)}-consumers";
     public string Prefix => $"{RunId}/{Phase}/r{RepeatNumber.ToString(CultureInfo.InvariantCulture)}/consumer/{Uri.EscapeDataString(PodName)}/";
 
@@ -27,7 +32,8 @@ internal sealed class ConsumerProcessingOptions
         // The second subject instance of C07, of C14 C1 and, in C06 C1, of the C14 fencing smoke runs as its own Job, so its Job name ends in "overlap", not in its role (ADR-022 Amendment 2, "Overlap"; plans c14-fencing-smoke 3A.1 and c14-run 3A.4).
         string overlapJob = $"{RunId}-{Phase.ToLowerInvariant()}-r{RepeatNumber.ToString(CultureInfo.InvariantCulture)}-consumer-overlap";
         bool overlapInstance = (ScenarioId == "C07" || (ScenarioId is "C14" or "C06") && Phase == "C1") && Role == "subject" && StringComparer.Ordinal.Equals(JobName, overlapJob);
-        if (!DnsLabel(RunId, 29) || ScenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04" or "C14" or "K02" or "K03") ||
+        if (!DnsLabel(RunId, 29) || ScenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C07" or "C06" or "C04" or "C14" or "K02" or "K03" or "K04") ||
+            !TrialSettingsValid() ||
             Phase is not ("C0" or "C1") || RepeatNumber is < 1 or > 5 || Role is not ("subject" or "witness" or "zombie") ||
             // The zombie exists only in C14 C0 (ADR-022 Amendment 2, "Zombie").
             Role == "zombie" && !(ScenarioId == "C14" && Phase == "C0") ||
@@ -39,6 +45,11 @@ internal sealed class ConsumerProcessingOptions
             !Uri.TryCreate(BlobEndpoint, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("consumer_identity_invalid");
     }
+
+    // Absent on every member but the K04 subject. When present they are one of the smoke's four trials, never another combination (plan k04-dns-smoke 3B.2).
+    private bool TrialSettingsValid() => (BrokerAddressTtlMs, ConnectionsMaxIdleMs, PauseCount, PauseMs) is (null, null, null, null) ||
+        ScenarioId == "K04" && Role == "subject" &&
+        (BrokerAddressTtlMs, ConnectionsMaxIdleMs, PauseCount, PauseMs) is (1000, 0, 0, 0) or (1000, 10000, 5, 20000) or (0, 10000, 5, 20000) or (1000, 0, 1, 300000);
 
     public void ValidateDeploymentIdentity(IConfiguration configuration)
     {

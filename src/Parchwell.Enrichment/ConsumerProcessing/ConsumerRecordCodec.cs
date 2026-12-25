@@ -11,6 +11,9 @@ internal sealed record RuntimeFacts(bool CgroupV2, string? CpuMax, string? Memor
 /// <summary>The five values K03's registration marker adds, read once before the consumer is built (plan k03-memory-smoke 3A.5).</summary>
 internal sealed record MemoryRuntimeFacts(bool CgroupV2, string? CpuMax, string? MemoryMax, bool ServerGc, long GcTotalAvailableMemoryBytes);
 
+/// <summary>The six values K04's registration marker adds, read once before the consumer is built (plan k04-dns-smoke 3A.5).</summary>
+internal sealed record ResolverFacts(bool CgroupV2, string? CpuMax, string? MemoryMax, int? ResolvNdots, int? ResolvSearchCount, int? ResolvNameserverCount);
+
 internal static class ConsumerRecordCodec
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -19,7 +22,8 @@ internal static class ConsumerRecordCodec
     private const int MaximumRebalanceReasonLength = 256;
 
     public static byte[] Registration(ConsumerProcessingOptions options, ConsumerProcessingPlan plan,
-        ConsumerConfig configuration, DateTimeOffset registered, RuntimeFacts? runtime = null, MemoryRuntimeFacts? memory = null)
+        ConsumerConfig configuration, DateTimeOffset registered, RuntimeFacts? runtime = null, MemoryRuntimeFacts? memory = null,
+        ResolverFacts? resolver = null)
     {
         var effectiveSettings = new SortedDictionary<string, string>(configuration.ToDictionary(
             pair => pair.Key, pair => pair.Value, StringComparer.Ordinal), StringComparer.Ordinal);
@@ -52,6 +56,16 @@ internal static class ConsumerRecordCodec
             registration["memory_max"] = memory.MemoryMax;
             registration["server_gc"] = memory.ServerGc;
             registration["gc_total_available_memory_bytes"] = memory.GcTotalAvailableMemoryBytes;
+        }
+        // K04 only (plan k04-dns-smoke 3A.5): the cgroup limits and the three counts from resolv.conf.
+        if (resolver is not null)
+        {
+            registration["cgroup_v2"] = resolver.CgroupV2;
+            registration["cpu_max"] = resolver.CpuMax;
+            registration["memory_max"] = resolver.MemoryMax;
+            registration["resolv_ndots"] = resolver.ResolvNdots;
+            registration["resolv_search_count"] = resolver.ResolvSearchCount;
+            registration["resolv_nameserver_count"] = resolver.ResolvNameserverCount;
         }
         registration["effective_settings"] = effectiveSettings;
         registration["registered_utc"] = Time(registered);
@@ -153,6 +167,55 @@ internal static class ConsumerRecordCodec
             cgrp_assignment_size = Integer("assignment_size"), event_utc = Time(time)
         });
     }
+
+    // One librdkafka statistics callback of a K04 member: one item per broker handle, ordered by source then node_id, without the broker's name, which can hold the namespace host (plan k04-dns-smoke 3A.5).
+    // Handles with source "internal" are left out. A missing or mistyped field is null, and text that is not a JSON object gives an empty list.
+    public static byte[] Connections(string instanceId, long rowSequence, string raw, DateTimeOffset time)
+    {
+        var brokers = new List<BrokerConnection>();
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(raw);
+            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("brokers", out JsonElement found) && found.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty entry in found.EnumerateObject())
+                {
+                    JsonElement broker = entry.Value;
+                    if (broker.ValueKind != JsonValueKind.Object) continue;
+                    string? source = Text(broker, "source");
+                    if (source == "internal") continue;
+                    brokers.Add(new BrokerConnection(source, Integer(broker, "nodeid"), Text(broker, "state"), Integer(broker, "connects"),
+                        Integer(broker, "disconnects"), Integer(broker, "txidle"), Integer(broker, "rxidle")));
+                }
+            }
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException) { brokers.Clear(); }
+        return Line(new
+        {
+            schema_version = 1, kind = "connections", instance_id = instanceId, row_sequence = rowSequence,
+            brokers = brokers.OrderBy(broker => broker.source, StringComparer.Ordinal).ThenBy(broker => broker.node_id).ToArray(),
+            event_utc = Time(time)
+        });
+
+        static string? Text(JsonElement broker, string name)
+        {
+            if (!broker.TryGetProperty(name, out JsonElement value) || value.ValueKind != JsonValueKind.String) return null;
+            // A JSON string holding a lone UTF-16 surrogate escape cannot be read as text; its field is null.
+            try { return value.GetString(); }
+            catch (InvalidOperationException) { return null; }
+        }
+        static long? Integer(JsonElement broker, string name) =>
+            broker.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long number) ? number : null;
+    }
+
+    private sealed record BrokerConnection(string? source, long? node_id, string? state, long? connects, long? disconnects, long? txidle_us, long? rxidle_us);
+
+    // One end of a K04 pause (plan k04-dns-smoke 3A.4).
+    public static byte[] Pause(string instanceId, long rowSequence, string eventName, int pauseNumber, DateTimeOffset time) => Line(new
+    {
+        schema_version = 1, kind = "pause", instance_id = instanceId, row_sequence = rowSequence,
+        @event = eventName, pause_number = pauseNumber, event_utc = Time(time)
+    });
 
     // Keeps the row inside the line limit. A cut that falls inside a surrogate pair leaves a lone surrogate,
     // which the JSON serializer writes as U+FFFD, so the row stays valid and the reason keeps the maximum number of UTF-16 units (1024 for an error reason, 256 for a rebalance reason).

@@ -74,7 +74,8 @@ public sealed class ConsumerProcessingHostTests
     internal static Dictionary<string, string?> HostConfiguration(ConsumerProcessingOptions options)
     {
         Dictionary<string, string?> values = typeof(ConsumerProcessingOptions).GetProperties()
-            .Where(property => property.CanWrite)
+            // An option that is unset has no environment name, as in the chart, which sets the K04 trial settings only on a trial's subject.
+            .Where(property => property.CanWrite && property.GetValue(options) is not null)
             .ToDictionary(property => "ConsumerProcessing:" + property.Name,
                 property => Convert.ToString(property.GetValue(options), CultureInfo.InvariantCulture), StringComparer.Ordinal);
         values["PARCHWELL_SOURCE_COMMIT"] = options.SourceCommit;

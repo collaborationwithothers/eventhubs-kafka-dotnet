@@ -195,6 +195,9 @@ public sealed record ConsumerProcessingDefinition(int WindowMs, int CompletionDe
     /// <summary>The memory limit in MiB of the subject of each configuration (ADR-022 Amendment 3, "Subject resources"; plan k03-run of issue 946). Holds K03's C0 (4096, the chart's limit) and C1 (192) and is empty for every other item. The witness keeps the chart's limit.</summary>
     public ImmutableDictionary<string, int> SubjectMemoryLimitsMib { get; init; } = ImmutableDictionary<string, int>.Empty;
 
+    /// <summary>The IDs of the configurations whose members record their broker connections from librdkafka's statistics (plan k04-dns-smoke 3A.2). Holds K04's C0 and C1 and is empty for every other item.</summary>
+    public ImmutableHashSet<string> RecordsConnections { get; init; } = ImmutableHashSet<string>.Empty;
+
     /// <summary>True for C02 and C07: the configuration's <c>EnrichmentConsumer</c> settings apply to every member, the witness included (ADR-022 Amendment 2, "Group settings"). False for every other item, whose witness keeps the baseline settings.</summary>
     public bool EveryMemberSettings { get; init; }
 

@@ -38,7 +38,8 @@
         "C18",
         "K02",
         "K03",
-        "K03-producer"
+        "K03-producer",
+        "K04"
       ]
     },
     "configuration_id": {
@@ -78,6 +79,23 @@
       "properties": {
         "consumer_cpu_limit_millicores": { "type": "integer", "minimum": 100, "maximum": 1500 },
         "consumer_memory_limit_mib": { "type": "integer", "minimum": 128, "maximum": 4096 },
+        "consumer_reconnect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["broker_address_ttl_ms", "connections_max_idle_ms", "pause_count", "pause_ms"],
+          "properties": {
+            "broker_address_ttl_ms": { "type": "integer" },
+            "connections_max_idle_ms": { "type": "integer" },
+            "pause_count": { "type": "integer" },
+            "pause_ms": { "type": "integer" }
+          },
+          "oneOf": [
+            { "properties": { "broker_address_ttl_ms": { "const": 1000 }, "connections_max_idle_ms": { "const": 0 }, "pause_count": { "const": 0 }, "pause_ms": { "const": 0 } } },
+            { "properties": { "broker_address_ttl_ms": { "const": 1000 }, "connections_max_idle_ms": { "const": 10000 }, "pause_count": { "const": 5 }, "pause_ms": { "const": 20000 } } },
+            { "properties": { "broker_address_ttl_ms": { "const": 0 }, "connections_max_idle_ms": { "const": 10000 }, "pause_count": { "const": 5 }, "pause_ms": { "const": 20000 } } },
+            { "properties": { "broker_address_ttl_ms": { "const": 1000 }, "connections_max_idle_ms": { "const": 0 }, "pause_count": { "const": 1 }, "pause_ms": { "const": 300000 } } }
+          ]
+        },
         "b10_abrupt_diagnostic": { "type": "boolean" },
         "b10_abrupt_science": { "type": "boolean", "default": false },
         "b10_abrupt_binding_configmap": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", "minLength": 1, "maxLength": 63 },
@@ -1262,7 +1280,8 @@
                       "C18",
                       "K02",
                       "K03",
-                      "K03-producer"
+                      "K03-producer",
+                      "K04"
                     ]
                   },
                   "configuration_id": {
@@ -1336,12 +1355,17 @@
       "else": { "properties": { "runtime": { "not": { "required": ["consumer_memory_limit_mib"] } } } }
     },
     {
+      "$comment": "consumer_reconnect is one of the K04 smoke's four trials and belongs to scenario K04 mode consumer-subject only (plan k04-dns-smoke 3A.6).",
+      "if": { "properties": { "scenario_id": { "const": "K04" }, "runtime": { "properties": { "mode": { "const": "consumer-subject" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
+      "else": { "properties": { "runtime": { "not": { "required": ["consumer_reconnect"] } } } }
+    },
+    {
       "$comment": "consumer-zombie is the zombie member of C14 configuration C0 only (plan c14-run 3A.5).",
       "if": { "properties": { "scenario_id": { "const": "C14" }, "configuration_id": { "const": "C0" } }, "required": ["scenario_id", "configuration_id"] },
       "else": { "properties": { "runtime": { "properties": { "mode": { "not": { "const": "consumer-zombie" } } } } } }
     },
     {
-      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03"] } }, "required": ["scenario_id"] },
+      "if": { "properties": { "scenario_id": { "enum": ["C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04"] } }, "required": ["scenario_id"] },
       "then": {
         "properties": {
           "runtime": {
