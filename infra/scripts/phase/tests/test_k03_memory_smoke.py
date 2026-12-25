@@ -357,7 +357,7 @@ class ValuesTests(SmokeTestCase):
 
     def test_s2_k03_is_a_consumer_scenario_with_two_phases(self):
         self.assertEqual({'C0': 'C0', 'C1': 'C1'}, phase.SCENARIOS['K03'])
-        self.assertEqual(('K02', 'K03'), phase.CONSUMER_SCENARIOS[-2:])
+        self.assertEqual(('K02', 'K03', 'K04'), phase.CONSUMER_SCENARIOS[-3:])
         self.assertIn('enrichment', phase.Phase().values('consumer-subject', 1)['runtime']['enrichment_image'])
 
     def test_the_workflow_scenario_is_accepted_and_prepare_stop_and_report_run(self):
