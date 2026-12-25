@@ -184,7 +184,8 @@ Scenario `K03-producer` renders one Job that runs the [K03 producer subject](k03
 `K03-producer` is the harness name for the producer half of inventory item K03, not a new inventory item.
 The published `K03` scenario keeps its own name and rules.
 
-The scenario `K03-producer`, the mode `producer-subject` and the value `runtime.producer_subject` are accepted only together.
+The mode `producer-subject` and the value `runtime.producer_subject` are accepted only together, and only for scenario `K03-producer`.
+That scenario renders this Job or the judge Job below, and no other.
 `configuration_id` and `phase` are both `C0` or both `C1`, and `repeat` is required.
 `runtime.producer_subject` has exactly two required keys: `memory_limit_mib`, an integer from 256 to 8192, and `stall_mode`, `after_warmup` or `from_start`.
 `bounds.producer_subject` holds the worker's fixed settings and the two process lifetimes, and the schema accepts only the values in `values.yaml`.

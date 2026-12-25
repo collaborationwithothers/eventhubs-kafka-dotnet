@@ -55,7 +55,9 @@ The step exits 1 when any repeat was not observed.
 Each repeat deletes its NetworkPolicy and confirms that it is gone, on every path out.
 A delete that is not confirmed sets the safety stop, so no later repeat runs.
 The workflow step that deletes the Jobs (`delete-workload`) first deletes every policy of the run and lists them.
-It deletes the Jobs whatever that gave, and it fails when a policy remains or a command fails.
+It deletes the Jobs whatever that gave.
+The step fails when a policy remains, when the policy list cannot be read or when the Job delete fails.
+A failed policy delete command alone does not fail it, if the list then shows no policy.
 
 ## Judge
 
