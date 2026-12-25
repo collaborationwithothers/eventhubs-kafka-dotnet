@@ -50,6 +50,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `src/Parchwell.Kafka/` | 001 002 003 005 006 007 012 013 014 015 019 020 021 022 024 | Client settings, sign-in, statistics and telemetry that every worker uses |
 | `src/Parchwell.LoadGen/` | 001 002 003 005 006 007 008 012 013 014 015 017 019 020 021? 022? 024? | Producer, ledger, manifest and evidence capture |
 | `src/Parchwell.LoadGen/Run/` | 021 | Shared run code that B10's exceptions change |
+| `src/Parchwell.LoadGen/Common/` | 021 | Monitoring that B10's producer uses too |
 | `src/Parchwell.LoadGen/ProducerSubject/` | 024 | K03's producer subject and publisher |
 | `src/Parchwell.LoadGen/Program.cs` | 021 024 | Starts every producer mode |
 | `src/Parchwell.LoadGen/*.csproj` | 021 024 | Decides what the producer image holds |
@@ -57,12 +58,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `src/Parchwell.Verifier/*.cs` | 021 022 024 | Host files that choose the verifier's mode |
 | `src/Parchwell.Verifier/*.csproj` | 021 022 024 | Decides what the verifier image holds |
 | `src/Parchwell.Verifier/StartLine/` | 021 | B10's repeats use the same start line |
-| `src/Parchwell.Verifier/Common/Window/` | 021 | The run window that B10's sweep extends |
-| `src/Parchwell.Verifier/Common/Kafka/` | 022 | The reader of the group's offsets |
-| `src/Parchwell.Verifier/Common/Storage/` | 022 | Reads the consumer records |
-| `src/Parchwell.Verifier/Common/Phase/` | 021 | Phase results, B10's included |
-| `src/Parchwell.Verifier/Common/Results/` | 021 | Result types, B10's included |
-| `src/Parchwell.Verifier/Common/Consumer/` | 022 | Consumer group evidence |
+| `src/Parchwell.Verifier/Common/` | 021 022 024 | Shared code of the judges, those of B10, the consumer items and K03 included |
 | `src/Parchwell.Verifier/Judge/` | 021 022 | Judges every scenario's phase |
 | `src/Parchwell.Verifier/VerifyRun/` | 021 022 | Checks each repeat, with the exceptions of B10 and the consumer items |
 | `src/Parchwell.Verifier/VerifyRun/ProducerSubject/` | 024 | Judges K03's producer subject |
@@ -83,14 +79,14 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `tests/Parchwell.Verifier.Tests/Consumer/` | 022 | Tests of the consumer judgement |
 | `tests/Parchwell.Verifier.Tests/Judge/` | 021 022 | Tests of the phase judge |
 | `tests/Parchwell.Verifier.Tests/Judgement/` | 021 022 | Tests of the repeat judgement |
-| `tests/Parchwell.Verifier.Tests/Window/` | 021 022 | Tests of the run window |
+| `tests/Parchwell.Verifier.Tests/Window/` | 021 022 024 | Tests of the run window |
 | `tests/Parchwell.Verifier.Tests/Input/` | 021 022 | Tests of the evidence input |
-| `tests/Parchwell.Verifier.Tests/Phase/` | 021 | Tests of the phase results |
-| `tests/Parchwell.Verifier.Tests/Results/` | 021 | Tests of the result types |
+| `tests/Parchwell.Verifier.Tests/Phase/` | 021 022 024 | Tests of the phase results |
+| `tests/Parchwell.Verifier.Tests/Results/` | 021 022 024 | Tests of the result types |
 | `tests/Parchwell.Verifier.Tests/A01/` | 021 022 | Tests of a judgement in shared code |
 | `tests/Parchwell.Verifier.Tests/B04/` | 021 022 | Tests of a judgement in shared code |
 | `tests/Parchwell.Verifier.Tests/LedgerBatch/` | 021 022 | Tests of a judgement in shared code |
-| `tests/Parchwell.Verifier.Tests/Storage/` | 022 | Tests of evidence storage |
+| `tests/Parchwell.Verifier.Tests/Storage/` | 021 022 024 | Tests of evidence storage |
 | `tests/Parchwell.Verifier.Tests/ProducerSubject/` | 024 | Tests of the K03 judgement |
 | `tests/Parchwell.Verifier.Tests/Component/Rehearsal/` | 021 022 | Whole configurations against a local broker |
 | `tests/Parchwell.Enrichment.Tests/` | 001 002 003 005 006 007 012 014 015 016 017 019 020 021? 022 023 | As the consumer, and component tests |

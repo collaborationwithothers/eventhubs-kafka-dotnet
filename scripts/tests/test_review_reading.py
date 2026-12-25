@@ -411,7 +411,6 @@ class ReviewReadingTests(GitRepository):
                 "dotnet",
                 "terraform",
                 "workflows",
-                "scripts",
                 "prose-retirement",
                 "items",
                 "docs/engineering",
@@ -424,6 +423,7 @@ class ReviewReadingTests(GitRepository):
         self.assertIn("docs/adr/ADR-001.md", docs_text)
         self.assertIn("docs/adr/ADR-011.md", docs_text)
         self.assertNotIn("FULL_ADR_001_SENTINEL", docs_text)
+        self.assertNotIn("TERRAFORM_ADR_011_SENTINEL", docs_text)
 
         # Verify top-level scripts/*.py alone triggers prose-retirement.
         top_diff = self.write_diff("top.patch", "diff --git a/scripts/only_top.py b/scripts/only_top.py\n")
@@ -1311,6 +1311,9 @@ ONCE_LEFT_OUT = {
     "docs/networking/hub-firewall.md": ["003", "006", "007"],
     "docs/operations/a01-workflow.md": ["004", "006"],
     "docs/operations/rehearsal.md": ["024"],
+    "src/Parchwell.Verifier/Common/Phase/PhaseIdentity.cs": ["022", "024"],
+    "src/Parchwell.Verifier/Common/Storage/BlobVerifierArtifactStore.cs": ["021", "024"],
+    "src/Parchwell.LoadGen/Common/Monitoring/NativeMonitoringHost.cs": ["021"],
     ".github/workflows/scenario.yml": ["002", "011", "019"],
 }
 

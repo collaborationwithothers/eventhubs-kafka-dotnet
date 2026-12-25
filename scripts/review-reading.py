@@ -358,13 +358,11 @@ def match_rubric(touched):
             note += "; check .agents/skills/repo-review/SKILL.md \"Prose retirement\" manually if an analyzer rule is added or widened"
         rows.append(("dotnet", note))
     if any(p.endswith((".tf", ".tfvars", ".tftest.hcl")) for p in touched):
-        rows.append(("terraform", "prints docs/engineering/terraform.md, docs/adr/ADR-011.md, and ADR summary"))
+        rows.append(("terraform", "prints docs/engineering/terraform.md and ADR summary"))
     if any(p.startswith(("scenarios/", "results/")) for p in touched):
         rows.append(("scenarios", "AGENTS.md verdict integrity applies; prints ADR summary"))
     if any(p.startswith(".github/workflows/") for p in touched):
         rows.append(("workflows", "AGENTS.md hard safety rules 8 and 9 apply; prints ADR summary"))
-    if any(p.startswith(("charts/", "infra/scripts/", "scripts/")) for p in touched):
-        rows.append(("scripts", "prints ADR summary"))
     if any(p.startswith("docs/adr/") for p in touched):
         rows.append(("adr", "prints docs/blueprint.md section 4. Key decisions; changed ADR files are reviewed in diff"))
     if any(
@@ -901,9 +899,8 @@ def render(args):
             docs.add_adr_summary()
         if "terraform" in row_ids:
             docs.add_full_file("docs/engineering/terraform.md")
-            docs.add_full_file("docs/adr/ADR-011.md")
             docs.add_adr_summary()
-        if "scenarios" in row_ids or "workflows" in row_ids or "scripts" in row_ids:
+        if "scenarios" in row_ids or "workflows" in row_ids:
             docs.add_adr_summary()
         if "adr" in row_ids:
             docs.add_adr_index()
