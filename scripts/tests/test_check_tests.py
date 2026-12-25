@@ -636,10 +636,14 @@ public abstract class AbstractTests
     public void Runs() => Assert.True(true);
 
     public void Help() { }
+
+    public void Runs(int times) { }
 }
 """
         base = self.commit_base({path: text}, parent=self.base)
         for label, old, new in (("not a test", "public void Help() { }", "public abstract void Help();"),
+                                ("an overload of a test", "public void Runs(int times) { }",
+                                 "public abstract void Runs(int times);"),
                                 ("a test loses it", "public abstract void Declared();", "public void Declared() { }"),
                                 ("a test keeps it", "public abstract void Declared();",
                                  "public abstract void Declared(); // unchanged")):
