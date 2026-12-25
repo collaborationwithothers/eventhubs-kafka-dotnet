@@ -18,6 +18,8 @@
 - **How**: the first list was saved before the second was made (sha256 `a4a8a849b2f51786a34f0719dff9ad1cfda8d7c544180262682b9bcc69690526`). The second reader read all 24 records in full. The first read 22 in full and, for ADR-021 and ADR-022, the decision and scope parts. The first list covers the kinds of file that today's rule covers; for other documents the links come from the second list, with its unsure entries.
 - **Records that limit themselves**: ADR-021 "applies only to repeats of scenario B10". ADR-022 and ADR-024 name their scenarios in the same way. Those three have scope words: a link marked `?` counts only when the file or its path holds such a word. Folders of shared code that serve those scenarios carry the link without `?`.
 - **Check**: a script compared the table with both lists for every file in the repository at `c76c1bca`. Nine links of the second list are not in the table: ADR-021 for eight smoke workflows, where the second list gives it to the B10 workflow only and the comparison script read the entry too widely, and ADR-021 for `tests/Parchwell.Verifier.Tests/Storage/BlobArtifactStoreTests.cs`, which tests blob storage and holds no scope word.
+- **Links that both readers missed**: the plan check found two, ADR-006 for the verifier's blob clients and ADR-015 for the check of the Kafka settings' documentation. A search of all files outside `items/` for words that belong to each of 23 records then found more, for example ADR-001 for the client settings, because one setting picks the partition for a key. Every match was read as file group, record and matched text. A link was added where a change to those files could break the record. Matches that only share a word stayed out, such as a web address of the Kafka library or a variable named `witness`. ADR-009 was not searched: it is deferred.
+- **Limit**: the search finds only the words it was given. The two lists and the search script are not in the repository.
 
 ## R4. A record that a file names
 
@@ -37,11 +39,11 @@ Measured on the last 200 merges into `main` at `c76c1bca` with a prototype of th
 
 | Changes | Merges | Today's rule asks for | New rule asks for, mean | Median |
 |---|---|---|---|---|
-| Kinds of file that today's rule covers | 146 | 218,695 bytes each | 165,774 bytes | 197,291 bytes |
-| All other changes | 54 | nothing | 85,016 bytes | 80,229 bytes |
+| Kinds of file that today's rule covers | 146 | 218,695 bytes each | 172,176 bytes | 201,192 bytes |
+| All other changes | 54 | nothing | 95,460 bytes | 105,980 bytes |
 
-- In total the new rule asks for 90 percent of the bytes.
-- 11 of the 146 still ask for all 24 records. 26 ask for less than half the bytes.
+- In total the new rule asks for 95 percent of the bytes. Before the links of the plan check and the search were added, it was 90 percent.
+- 12 of the 146 still ask for all 24 records. 23 ask for less than half the bytes.
 - These are bytes that the rules ask for, not bytes that reviewers read. Issue 1018 says that most reviews do not read every record today, so real reading can go up.
 
 ## R7. The comparison of the two rules
@@ -65,4 +67,18 @@ Measured on the last 200 merges into `main` at `c76c1bca` with a prototype of th
 - **Fairness**: each arm runs in its own scratch clone whose `origin/main` holds the old or the new rule and which holds no branch of this trial. A change carries a neutral description and does not name the record. The reviewer is not told that a conflict was planted. The ten patches and the sentence that each breaks are saved with their sha256 before the first review.
 - **Count**: a conflict is reported when a finding names the changed line and the decision it breaks, at any severity. For each review the result holds the records listed in the report, the bytes of records it opened, and its tokens.
 - **Limit**: one review per rule and change is a small sample. It can show a missed record. It cannot show a small difference in quality.
-- **Cost estimate**: about 3.5 million tokens for 20 reviews (estimate of 2026-12-25, from the size of earlier cold reviews in this trial).
+- **Cost estimate**: about 3.5 million tokens for 20 reviews (estimate of 2026-12-25: 20 times about 174,000 tokens, the size of one focused review, [decision 8062953260](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1018#issuecomment-8062953260)). Repeats come on top: about 7 million if all ten pairs were repeated (estimate, same basis).
+- **Bytes opened**: a record counts as opened when at least 80 percent of its long lines stand in the output of the reviewer's tools, the method of issue 1018. Its size is then added.
+
+## R8. The plan check
+
+The one plan check of this trial is [comment 8063411659](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1018#issuecomment-8063411659), on commit `1b6cedd7`. No second check covers these fixes ([decision 8062912574](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/902#issuecomment-8062912574) point 3).
+
+| Finding | What changed |
+|---|---|
+| 1. The table misses links | the two links, then a search for each record and the links it found (R3) |
+| 2. Wrong command for a record's version | `git hash-object` on the text that will be merged |
+| 3. The author's command can fail unseen | the rule texts say "prints no list" instead of "fails" |
+| 4. A check step cannot run as written | the right arguments in T012 and the quickstart |
+| 5. Review fixes can outdate the comparison | T017 says what is repeated |
+| Smaller points | output size stated; one place for ADR-011; the reviewer's and the author's commands compared; how bytes are measured; basis of the cost; the rule 3 wording |

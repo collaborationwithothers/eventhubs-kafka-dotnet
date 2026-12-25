@@ -6,7 +6,7 @@
 
 One table in the repository links each decision record to the files it bears on. One script reads the table and prints the records that a change must be read against. The author runs it before a push, and the reviewer gets the same list. When a file or a record is not covered, the script says to read more, never less.
 
-The gain is one checkable answer, not less reading in total. A replay of 200 merges asks for 90 percent of the text that today's rule asks for ([research.md](./research.md) R6). It asks for less on code changes and for more on document changes, for which today's rule names no record.
+The gain is one checkable answer, not less reading in total. A replay of 200 merges asks for 95 percent of the text that today's rule asks for ([research.md](./research.md) R6). It asks for less on code changes and for more on document changes, for which today's rule names no record.
 
 ## Technical Context
 
@@ -52,12 +52,12 @@ Checked again after the design: no change.
 
 One pull request holds the table, the script, the tests and the rule texts. Until it is on `main`, `origin/main` has no script, so its own reviews read every record. Only Hari merges it.
 
-The comparison of ten test changes ([research.md](./research.md) R7) runs before the pull request opens. If the new rule misses a conflict that the current rule reports, and misses it again on the repeat, the pull request does not open and Hari gets the result.
+The comparison of ten test changes ([research.md](./research.md) R7) runs before the pull request opens. When a review finding then changes the table, the script or the rule texts, the comparison is repeated for the changes that it affects. If the new rule misses a conflict that the current rule reports, and misses it again on the repeat, the pull request does not open and Hari gets the result.
 
 ## Limits
 
 - The script says what to read. It cannot show that a reviewer read it. The report's list is the evidence, and no script enforces that list.
-- The links are judgements. Two readers made them apart; research.md R3 says how differences were settled. A wrong `none` is the most harmful error, because nothing makes a reviewer look again.
+- The links are judgements. Two readers made them apart for the kinds of file that today's rule covers, and one for other documents. Both missed links that the plan check and a search then found (research.md R3), so more can be missing. A wrong `none` is the most harmful error, because nothing makes a reviewer look again.
 - A changed record is read in every review until someone checks its links and updates its version. If nobody does, reading grows back toward today's rule.
 - Scope words are plain text searches. Shared code that serves B10 or the consumer items without naming them is covered by path rows instead; a new shared file outside those paths is not.
 - The hosted Codex review does not use this rule.

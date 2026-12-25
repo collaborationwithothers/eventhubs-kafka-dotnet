@@ -17,7 +17,7 @@ docs/adr/ADR-010.md	2912 bytes	docs/networking/hub-firewall.md: `docs/networking
 - One line for each record, in number order, with tabs between the fields. The numbers above are examples.
 - The third field gives the first reason in path order: the row that covers the file, `named in <path>`, `<path> has no row in docs/adr/review-map.md`, or `links not checked since this record changed`.
 - When no record applies, the first line is `read 0 of 24 records` and one line for each matching row gives `none`, the row's path and its reason.
-- When the change adds or edits a file `docs/adr/ADR-<NNN>.md`, a last line asks for its row under "Records" to be added or checked.
+- When the change adds or edits a file `docs/adr/ADR-<NNN>.md`, a last line asks for its row under "Records" to be added or checked, with the version that `git hash-object` prints for the changed file.
 
 ## Failures, nothing on standard output
 
@@ -31,4 +31,4 @@ Each failure prints one line on standard error: `adr-reading: error: <what>; rea
 
 ## In `scripts/review-reading.py`
 
-A section `== decision records ==` stands between `== rubric documents ==` and `== governance grep ==` in every run. It holds the output above. The script is taken from `--main-rev`, like the other helpers, and gets the same comparison, reviewed revision or `--staged`, and main revision. If it fails, the section holds `read every record in docs/adr/` and the error goes under `== warnings ==`. The section is not cut by `--max-bytes`.
+A section `== decision records ==` stands between `== rubric documents ==` and `== governance grep ==` in every run. It holds the output above. The script is taken from `--main-rev`, like the other helpers, and gets the same comparison, reviewed revision or `--staged`, and main revision. If it fails, the section holds `read every record in docs/adr/` and the error goes under `== warnings ==`. The section is not cut by `--max-bytes`, because a list that is cut would hide a record. It is about 2,600 bytes at the median and 3,500 at most (plan check 8063411659, over 60 merges, before the last links were added). The existing warning above 30,000 bytes still counts the whole output.

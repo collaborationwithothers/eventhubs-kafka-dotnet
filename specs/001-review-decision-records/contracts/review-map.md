@@ -10,7 +10,7 @@ This file links the decision records in this folder to the files that they bear 
 - A number with `?` is read only when the file or its path, before or after the change, holds one of the record's scope words. Upper and lower case are the same.
 - A record that a changed file names is read too, except where every row that covers the file says `none`.
 - A changed record is read, with every record that it names.
-- Every review reads a record that has no row under "Records", or whose version there is not its version on `main`. To change that, check its links and set the version that `git rev-parse origin/main:docs/adr/ADR-<NNN>.md` prints.
+- Every review reads a record that has no row under "Records", or whose version there is not its version on `main`. To change that, check its links and set the version that `git hash-object docs/adr/ADR-<NNN>.md` prints for the text that will be merged.
 
 ## Records
 
@@ -47,13 +47,13 @@ Each row quotes one sentence that a change could contradict. Only records that l
 
 | Path | Records | Why |
 |---|---|---|
-| `src/Parchwell.Kafka/` | 002 003 005 006 007 012 013 014 015 019 020 021 022 | Client settings, sign-in, statistics and telemetry that every worker uses |
+| `src/Parchwell.Kafka/` | 001 002 003 005 006 007 012 013 014 015 019 020 021 022 | Client settings, sign-in, statistics and telemetry that every worker uses |
 | `src/Parchwell.LoadGen/` | 001 002 003 005 006 007 008 012 013 014 015 017 019 020 021? 022? 024? | Producer, ledger, manifest and evidence capture |
 | `src/Parchwell.LoadGen/Run/` | 021 | Shared run code that B10's exceptions change |
 | `src/Parchwell.LoadGen/ProducerSubject/` | 024 | K03's producer subject and publisher |
 | `src/Parchwell.LoadGen/Program.cs` | 021 024 | Starts every producer mode |
 | `src/Parchwell.LoadGen/*.csproj` | 021 024 | Decides what the producer image holds |
-| `src/Parchwell.Verifier/` | 001 003 005 007 012 013 014 015 017 019 020 021? 022? 024? | The judge of a run's evidence |
+| `src/Parchwell.Verifier/` | 001 002 003 005 006 007 012 013 014 015 017 019 020 021? 022? 024? | The judge of a run's evidence |
 | `src/Parchwell.Verifier/*.cs` | 021 022 024 | Host files that choose the verifier's mode |
 | `src/Parchwell.Verifier/*.csproj` | 021 022 024 | Decides what the verifier image holds |
 | `src/Parchwell.Verifier/StartLine/` | 021 | B10's repeats use the same start line |
@@ -66,10 +66,10 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `src/Parchwell.Verifier/Judge/` | 021 022 | Judges every scenario's phase |
 | `src/Parchwell.Verifier/VerifyRun/` | 021 022 | Checks each repeat, with the exceptions of B10 and the consumer items |
 | `src/Parchwell.Verifier/VerifyRun/ProducerSubject/` | 024 | Judges K03's producer subject |
-| `src/Parchwell.Enrichment/` | 001 002 003 005 006 007 014 015 017 019 020 022 | The consumer under test |
-| `src/Parchwell.Scenarios/` | 001 003 008 013 014 015 016 019 020 021 022 024 | Loads and checks every scenario definition |
-| `tests/Parchwell.Kafka.Tests/` | 002 003 005 007 012 013 014 015 016 019 020 021 022 | As the client code, and component tests |
-| `tests/Parchwell.LoadGen.Tests/` | 001 003 005 006 007 008 012 013 014 015 016 017 019 020 021? 022? 023 024? | As the load generator, and component tests |
+| `src/Parchwell.Enrichment/` | 001 002 003 005 006 007 012 014 015 017 019 020 022 | The consumer under test |
+| `src/Parchwell.Scenarios/` | 001 002 003 005 006 007 008 012 013 014 015 016 019 020 021 022 024 | Loads and checks every scenario definition |
+| `tests/Parchwell.Kafka.Tests/` | 001 002 003 005 007 012 013 014 015 016 019 020 021 022 | As the client code, and component tests |
+| `tests/Parchwell.LoadGen.Tests/` | 001 002 003 005 006 007 008 012 013 014 015 016 017 019 020 021? 022? 023 024? | As the load generator, and component tests |
 | `tests/Parchwell.LoadGen.Tests/Abrupt/` | 021 | Tests of B10's producer end |
 | `tests/Parchwell.LoadGen.Tests/Restart/` | 021 | Tests of B10's restart |
 | `tests/Parchwell.LoadGen.Tests/ProducerSubject/` | 024 | Tests of K03's producer subject |
@@ -79,7 +79,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `tests/Parchwell.LoadGen.Tests/Ledger/` | 021 | Tests of the shared run code that B10's exceptions change |
 | `tests/Parchwell.LoadGen.Tests/Publication/` | 021 | Tests of the shared run code that B10's exceptions change |
 | `tests/Parchwell.LoadGen.Tests/Rehearsal/` | 021 022 | Whole configurations against a local broker |
-| `tests/Parchwell.Verifier.Tests/` | 001 003 005 007 012 013 014 015 016 017 019 020 021? 022? 023 024? | As the verifier, and component tests |
+| `tests/Parchwell.Verifier.Tests/` | 001 002 003 005 006 007 012 013 014 015 016 017 019 020 021? 022? 023 024? | As the verifier, and component tests |
 | `tests/Parchwell.Verifier.Tests/Consumer/` | 022 | Tests of the consumer judgement |
 | `tests/Parchwell.Verifier.Tests/Judge/` | 021 022 | Tests of the phase judge |
 | `tests/Parchwell.Verifier.Tests/Judgement/` | 021 022 | Tests of the repeat judgement |
@@ -93,21 +93,21 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `tests/Parchwell.Verifier.Tests/Storage/` | 022 | Tests of evidence storage |
 | `tests/Parchwell.Verifier.Tests/ProducerSubject/` | 024 | Tests of the K03 judgement |
 | `tests/Parchwell.Verifier.Tests/Component/Rehearsal/` | 021 022 | Whole configurations against a local broker |
-| `tests/Parchwell.Enrichment.Tests/` | 001 003 005 007 014 015 016 017 019 020 021? 022 023 | As the consumer, and component tests |
+| `tests/Parchwell.Enrichment.Tests/` | 001 002 003 005 006 007 012 014 015 016 017 019 020 021? 022 023 | As the consumer, and component tests |
 | `tests/Parchwell.Enrichment.Tests/Rehearsal/` | 021 | Whole configurations against a local broker |
-| `tests/Parchwell.Scenarios.Tests/` | 001 003 008 013 014 015 016 019 020 021 022 024 | As the scenario loader |
-| `tests/Parchwell.ArchitectureTests/` | 003 014 016 017 019 020 021 022 023 | Rules about processes, identities and deployment |
-| `tests/fixtures/` | 003 012 013 015 016 019 | Saved evidence and a stand-in cluster |
+| `tests/Parchwell.Scenarios.Tests/` | 001 002 003 005 006 007 008 012 013 014 015 016 019 020 021 022 024 | As the scenario loader |
+| `tests/Parchwell.ArchitectureTests/` | 003 014 015 016 017 019 020 021 022 023 024 | Rules about processes, identities and deployment |
+| `tests/fixtures/` | 001 003 005 012 013 015 016 019 | Saved evidence and a stand-in cluster |
 | `tests/terraform/` | 002 003 004 006 007 008 010 011 012 020 022 024 | Checks of the infrastructure code |
 | `tests/verification-fixtures/` | none | Inputs for compiler and reference checks; they hold no design |
-| `charts/` | 003 004 007 008 012 013 014 017 019 020 021? 022? 024? | Jobs, identities, node pools, limits and telemetry |
+| `charts/` | 002 003 004 006 007 008 012 013 014 017 019 020 021? 022? 024? | Jobs, identities, node pools, limits and telemetry |
 | `charts/parchwell/values*` | 021 022 024 | Limits and switches for every kind of Job |
 | `charts/parchwell/Chart.yaml` | 021 022 024 | Version of the chart for every kind of Job |
 | `charts/parchwell/templates/serviceaccounts.yaml` | 022 024 | Identities of the consumer and producer pods |
 | `scenarios/` | 001 002 003 005 006 008 012 013 014 015 016 019 020 021? 022? 023 024? | What runs and what is predicted |
 | `scenarios/B10/` | 021 | The scenario itself |
 | `scenarios/K03-producer/` | 022 024 | The scenario itself |
-| `results/` | 005 012 013 014 016 019 020 021? 022? 024? | Published results and their evidence |
+| `results/` | 001 002 003 005 008 012 013 014 015 016 017 019 020 021? 022? 024? | Published results and their evidence |
 | `results/B10/` | 021 | The scenario itself |
 | `results/K03/` | 022 024 | The scenario itself |
 | `scenarios/C01/` | 022 | The scenario itself |
@@ -134,23 +134,34 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `infra/persistent/` | 003 004 006 007 010 011 012 020 | Network, identities, registry and archive that stay |
 | `infra/cluster/` | 003 004 007 008 010 011 020 022 024 | The cluster, its node pools and its monitoring |
 | `infra/ephemeral/` | 001 002 003 004 006 007 009 010 011 012 020 022 024 | The namespace, topics, storage and roles of a run |
-| `infra/scripts/` | 002 003 004 006 007 008 010 011 012 013 014 016 017 019 020 021? 022? 023 024? | Runs, waits, collects evidence and cleans up |
+| `infra/scripts/` | 002 003 004 005 006 007 008 010 011 012 013 014 015 016 017 019 020 021? 022? 023 024? | Runs, waits, collects evidence and cleans up |
 | `infra/scripts/phase/phase.py` | 021 022 024 | Runs every kind of repeat |
 | `infra/scripts/phase/phase.sh` | 021 022 024 | Runs every kind of repeat |
 | `infra/scripts/phase/archive*` | 021 022 024 | Keeps the evidence of every kind of repeat |
 | `infra/scripts/phase/pod_watch.py` | 022 | Watches the consumer pods |
 | `infra/scripts/phase/rehearsal.py` | 022 | Runs consumer configurations locally |
-| `.github/workflows/` | 002 003 004 008 011 013 014 016 017 018 019 020 021? 022? 023 024? | Runs, checks and reviews; image and Terraform steps |
+| `.github/workflows/` | 002 003 004 008 011 012 013 014 015 016 017 018 019 020 021? 022? 023 024? | Runs, checks and reviews; image and Terraform steps |
 | `.github/workflows/scenario.yml` | 021 022 024 | Runs every scenario |
 | `.github/CODEOWNERS` | 014 018 | Protects the predictions; names the reviewer |
 | `.github/ISSUE_TEMPLATE/` | 018 | How work reaches an implementer |
 | `.github/pull_request_template.md` | 018 | What a review reads |
 | `scripts/` | 018 | Checks and tools of the factory |
+| `scripts/verification/` | 015 | Checks that every setting names its inventory item |
+| `scripts/test-kafka-documentation.sh` | 015 | Tests that check |
+| `scripts/dotnet-verification.proj` | 012 015 016 | Runs that check and publishes the loss trial |
+| `scripts/verify-kafka-coverage.sh` | 015 | Coverage of the client settings |
+| `scripts/test-kafka-coverage.sh` | 015 | Coverage of the client settings |
+| `scripts/kafka-coverage.config` | 015 | Coverage of the client settings |
+| `scripts/mac-checks.Dockerfile` | 011 016 017 | The container of the checks |
+| `scripts/factory-baseline.py` | 014 | Counts changes to predictions |
+| `scripts/tests/test_factory_baseline.py` | 014 | Counts changes to predictions |
+| `scripts/tests/test_azure_trigger_gate.py` | 023 | Tests the guard on Azure events |
+| `scripts/decision-log.py` | 023 | Reads the approvals of Azure runs |
 | `scripts/prerequisites.ps1` | 003 004 010 011 020 | Creates the shared DNS zones |
 | `scripts/azure-trigger-gate.py` | 023 | Guards which events reach Azure |
 | `scripts/verify-worker-images.sh` | 016 017 020 | Checks the worker images |
 | `scripts/run-mutation-tests.py` | 016 017 020 | Runs the verifier's tests against mutants |
-| `scripts/mac-checks.sh` | 016 017 020 | Runs the checks in a container |
+| `scripts/mac-checks.sh` | 011 016 017 020 | Runs the checks in a container |
 | `docs/blueprint.md` | all | The design summary; it holds the index of the records |
 | `docs/adr/` | 018 | A changed record is always read, with the records it names |
 | `docs/agents/antigravity.md` | 018 | Which tool does and reviews what |
@@ -159,75 +170,75 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `docs/agents/factory-stacked.md` | 018 | Which tool does and reviews what |
 | `docs/agents/plan-check-moved-rules.md` | 018 | Which tool does and reviews what |
 | `docs/agents/session-rules.md` | 018 | Which tool does and reviews what |
-| `docs/agents/factory.md` | 018 020 021 023 | Review, runs and merges |
-| `docs/agents/factory-implementation.md` | 018 020 021 023 | Review, runs and merges |
-| `docs/agents/factory-merge-autonomy.md` | 018 020 021 023 | Review, runs and merges |
-| `docs/agents/merge-procedure.md` | 018 020 021 023 | Review, runs and merges |
-| `docs/agents/history.md` | 018 020 021 023 | Review, runs and merges |
-| `docs/agents/pull-requests.md` | 018 020 021 023 | Review, runs and merges |
-| `docs/agents/codex.md` | 018 020 021 023 | Review, runs and merges |
+| `docs/agents/factory.md` | 014 018 020 021 023 | Review, runs and merges |
+| `docs/agents/factory-implementation.md` | 014 018 020 021 023 | Review, runs and merges |
+| `docs/agents/factory-merge-autonomy.md` | 014 018 020 021 023 | Review, runs and merges |
+| `docs/agents/merge-procedure.md` | 014 018 020 021 023 | Review, runs and merges |
+| `docs/agents/history.md` | 014 018 020 021 023 | Review, runs and merges |
+| `docs/agents/pull-requests.md` | 014 018 020 021 023 | Review, runs and merges |
+| `docs/agents/codex.md` | 014 018 020 021 023 | Review, runs and merges |
 | `docs/agents/factory-control.md` | 018 020 023 | How runs are started |
 | `docs/agents/factory-planning.md` | 014 018 019 024 | What a plan fixes before a run |
-| `docs/agents/factory-scenarios.md` | 012 013 014 016 019 020 021 | The evidence pack and the verdict |
-| `docs/engineering/` | 003 005 010 011 014 016 017 020 | Engineering rules for code and Terraform |
-| `docs/networking/` | 004 010 | Network layout |
-| `docs/operations/kafka-authentication.md` | 002 003 005 007 012 013 015 020 | Settings, sign-in and telemetry of the client |
-| `docs/operations/kafka-baseline.md` | 002 003 005 007 012 013 015 020 | Settings, sign-in and telemetry of the client |
-| `docs/operations/kafka-configuration-explained.md` | 002 003 005 007 012 013 015 020 | Settings, sign-in and telemetry of the client |
-| `docs/operations/statistics-bridge.md` | 002 003 005 007 012 013 015 020 | Settings, sign-in and telemetry of the client |
-| `docs/operations/telemetry.md` | 002 003 005 007 012 013 015 020 | Settings, sign-in and telemetry of the client |
-| `docs/operations/loadgen-contract.md` | 003 008 012 013 014 015 017 019 020 021 022 024 | Contract that several records change |
-| `docs/operations/verifier-contract.md` | 003 008 012 013 014 015 017 019 020 021 022 024 | Contract that several records change |
-| `docs/operations/scenario-contract.md` | 003 008 012 013 014 015 017 019 020 021 022 024 | Contract that several records change |
-| `docs/operations/chart-contract.md` | 003 008 012 013 014 015 017 019 020 021 022 024 | Contract that several records change |
-| `docs/operations/b10-abrupt-contract.md` | 020 021 | How B10 runs |
-| `docs/operations/b10-workflow.md` | 020 021 | How B10 runs |
-| `docs/operations/consumer-workflow.md` | 020 022 | How the consumer items run |
-| `docs/operations/c06-static-smoke.md` | 020 022 | How the consumer items run |
-| `docs/operations/c14-fencing-smoke.md` | 020 022 | How the consumer items run |
-| `docs/operations/c18-attribution-extract.md` | 020 022 | How the consumer items run |
-| `docs/operations/c18-stop-smoke.md` | 020 022 | How the consumer items run |
-| `docs/operations/k02-cpu-smoke.md` | 020 022 | How the consumer items run |
-| `docs/operations/k03-memory-smoke.md` | 020 022 | How the consumer items run |
-| `docs/operations/k03-producer-run.md` | 020 024 | How the producer subject runs |
-| `docs/operations/k03-producer-smoke.md` | 020 024 | How the producer subject runs |
-| `docs/operations/k03-producer-subject.md` | 020 024 | How the producer subject runs |
-| `docs/operations/terraform.md` | 003 010 011 012 020 023 | Creating and removing the environment |
-| `docs/operations/lifecycle.md` | 003 010 011 012 020 023 | Creating and removing the environment |
-| `docs/operations/archive-smoke.md` | 012 020 | Keeping the evidence |
-| `docs/operations/rehearsal.md` | 016 023 | Runs without Azure, and waits |
+| `docs/agents/factory-scenarios.md` | 012 013 014 015 016 019 020 021 | The evidence pack and the verdict |
+| `docs/engineering/` | 003 004 005 006 007 010 011 012 014 015 016 017 018 020 | Engineering rules for code and Terraform |
+| `docs/networking/` | 004 010 020 | Network layout |
+| `docs/operations/kafka-authentication.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
+| `docs/operations/kafka-baseline.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
+| `docs/operations/kafka-configuration-explained.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
+| `docs/operations/statistics-bridge.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
+| `docs/operations/telemetry.md` | 001 002 003 005 007 012 013 015 019 020 021 022 | Settings, sign-in and telemetry of the client |
+| `docs/operations/loadgen-contract.md` | 001 002 003 004 005 006 007 008 012 013 014 015 016 017 019 020 021 022 024 | Contract that several records change |
+| `docs/operations/verifier-contract.md` | 001 002 003 004 005 006 007 008 012 013 014 015 016 017 019 020 021 022 024 | Contract that several records change |
+| `docs/operations/scenario-contract.md` | 001 002 003 004 005 006 007 008 012 013 014 015 016 017 019 020 021 022 024 | Contract that several records change |
+| `docs/operations/chart-contract.md` | 001 002 003 004 005 006 007 008 012 013 014 015 016 017 019 020 021 022 024 | Contract that several records change |
+| `docs/operations/b10-abrupt-contract.md` | 001 005 012 013 014 015 017 019 020 021 023 | How B10 runs |
+| `docs/operations/b10-workflow.md` | 001 005 012 013 014 015 017 019 020 021 023 | How B10 runs |
+| `docs/operations/consumer-workflow.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/c06-static-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/c14-fencing-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/c18-attribution-extract.md` | 002 004 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/c18-stop-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/k02-cpu-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/k03-memory-smoke.md` | 002 013 014 015 016 017 020 022 023 | How the consumer items run |
+| `docs/operations/k03-producer-run.md` | 002 014 015 016 017 019 020 022 023 024 | How the producer subject runs |
+| `docs/operations/k03-producer-smoke.md` | 002 014 015 016 017 019 020 022 023 024 | How the producer subject runs |
+| `docs/operations/k03-producer-subject.md` | 002 014 015 016 017 019 020 022 023 024 | How the producer subject runs |
+| `docs/operations/terraform.md` | 002 003 004 006 007 008 010 011 012 020 022 023 | Creating and removing the environment |
+| `docs/operations/lifecycle.md` | 002 003 004 006 007 008 010 011 012 020 022 023 | Creating and removing the environment |
+| `docs/operations/archive-smoke.md` | 003 006 012 020 022 024 | Keeping the evidence |
+| `docs/operations/rehearsal.md` | 002 003 006 013 016 020 021 022 023 | Runs without Azure, and waits |
 | `docs/operations/wait-timer-test.md` | 016 023 | Runs without Azure, and waits |
-| `docs/operations/a01-runner.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/a01-runtime-limits.json` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/a01-workflow.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/authentication-lifecycle-observation.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/b04-workflow.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-connection-capture-core-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-connection-capture-counter-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-connection-capture-design.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-connection-capture-file-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-connection-capture-flow-label-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-connection-capture-queue-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-observation-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/idle-observation-runtime-limits.json` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/ledger-batch-smoke.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/probe-v2-runtime-limits.json` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/probe-v2-smoke-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/single-action-contract.md` | 003 012 013 014 019 020 | Contract or runbook of one kind of run |
-| `docs/operations/phantom-spike/` | 012 013 016 | A trial of the loss count |
-| `docs/operations/evidence/` | 012 019 020 022 | Kept evidence |
+| `docs/operations/a01-runner.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/a01-runtime-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/a01-workflow.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/authentication-lifecycle-observation.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/b04-workflow.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-connection-capture-core-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-connection-capture-counter-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-connection-capture-design.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-connection-capture-file-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-connection-capture-flow-label-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-connection-capture-queue-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-observation-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/idle-observation-runtime-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/ledger-batch-smoke.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/probe-v2-runtime-limits.json` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/probe-v2-smoke-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/single-action-contract.md` | 001 002 003 012 013 014 015 017 019 020 023 | Contract or runbook of one kind of run |
+| `docs/operations/phantom-spike/` | 005 012 013 015 016 017 | A trial of the loss count |
+| `docs/operations/evidence/` | 005 012 013 014 015 017 019 020 021 022 024 | Kept evidence |
 | `docs/operations/factory-braintrust.md` | 018 023 | How the factory works |
 | `docs/operations/factory-overview/` | 018 023 | How the factory works |
 | `docs/operations/usage/` | 018 023 | How the factory works |
 | `docs/operations/issue-212-receipt.md` | 018 023 | How the factory works |
-| `docs/operations/verifier-c5-sizing.md` | 018 023 | How the factory works |
-| `docs/operations/verifier-mutation.md` | 018 023 | How the factory works |
-| `docs/research/` | 007 008 | Research notes behind the design |
-| `docs/traces/` | 002 003 004 005 007 008 010 012 013 017 022 | Traces of the design in use |
+| `docs/operations/verifier-c5-sizing.md` | 012 013 016 017 018 019 020 021 022 023 024 | Which verifier tests stay and why |
+| `docs/operations/verifier-mutation.md` | 012 013 016 017 018 019 020 021 022 023 024 | Which verifier tests stay and why |
+| `docs/research/` | 005 007 008 012 013 015 021 022 024 | Research notes behind the design |
+| `docs/traces/` | 002 003 004 005 007 008 010 012 013 015 017 019 022 | Traces of the design in use |
 | `items/` | none | Plans and receipts of single items; the plan check covers them |
-| `AGENTS.md` | 003 011 014 018 019 020 023 | Rules that restate decisions |
+| `AGENTS.md` | 003 011 014 015 018 019 020 023 | Rules that restate decisions |
 | `CLAUDE.md` | 018 | Which tool does what |
-| `README.md` | 005 018 019 021 | Public claims of the project |
+| `README.md` | 001 003 005 013 014 015 018 019 020 021 022 024 | Public claims of the project |
 | `CONTEXT.md` | none | A pointer to other documents |
 | `Directory.Packages.props` | 003 007 013 015 016 018 020 021 | Package versions of the client, telemetry and test tools |
 | `Directory.Build.props` | 017 | Settings of every build |
@@ -235,7 +246,7 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `Parchwell.slnx` | none | A list of projects |
 | `.terraform-version` | 011 | The Terraform version |
 | `.tflint.hcl` | 011 | Terraform lint rules |
-| `.agents/skills/` | 011 018 019 023 | Working instructions of the agents |
+| `.agents/skills/` | 011 014 015 018 019 023 | Working instructions of the agents |
 | `.agents/plugins/` | none | Tool configuration |
 | `.claude/` | none | Session tools; the agents' own files have the next row |
 | `.claude/agents/` | 018 | Who reviews and checks |
