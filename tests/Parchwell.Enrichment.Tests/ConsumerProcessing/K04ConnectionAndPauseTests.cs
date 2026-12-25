@@ -225,6 +225,19 @@ public sealed class K04ConnectionAndPauseTests
         Assert.Equal(new ResolvConfFacts(null, 0, 0), new ResolvConfReader(file.Path).Read());
     }
 
+    [Fact]
+    public void Given_a_count_that_is_not_an_integer_When_the_row_is_built_Then_it_is_null() =>
+        Assert.Equal(JsonValueKind.Null, Assert.Single(Brokers("{\"brokers\":{\"a\":{\"connects\":1.5}}}")).GetProperty("connects").ValueKind);
+
+    [Fact]
+    public void Given_an_ndots_value_that_is_not_a_number_or_a_path_that_cannot_be_opened_When_read_Then_nulls_follow()
+    {
+        using var file = new TemporaryFile("options ndots:x\n");
+        Assert.Equal(new ResolvConfFacts(null, 0, 0), new ResolvConfReader(file.Path).Read());
+        // Opening a directory is refused with UnauthorizedAccessException, as a file without read permission is, also when the test runs as root.
+        Assert.Equal(new ResolvConfFacts(null, null, null), new ResolvConfReader(System.IO.Path.GetTempPath()).Read());
+    }
+
     private static JsonElement[] Brokers(string raw)
     {
         using JsonDocument row = JsonDocument.Parse(ConsumerRecordCodec.Connections("instance", 0, raw, DateTimeOffset.UnixEpoch));

@@ -195,7 +195,7 @@ public class RecordingConsumer : DispatchProxy
     internal List<List<TopicPartition>> Resumes { get; } = [];
     internal Action? BeforeClose { get; set; }
     internal Action? OnClose { get; set; }
-    // Runs inside Dispose, which follows a returned Close while the record is still open.
+    // Runs inside Dispose. In a normal ending, Close has returned by then and the record is still open; a fenced or dispose-mode ending calls Dispose without Close.
     internal Action? OnDispose { get; set; }
     internal Action<ConsumeResult<byte[], byte[]>>? OnStore { get; set; }
     internal int CloseCalls { get; private set; }
