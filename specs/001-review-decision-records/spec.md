@@ -67,7 +67,8 @@ A reviewer of a small script change is not told to read long records about messa
 
 ### Edge Cases
 
-- A change touches a file for which the rule names no record: the reviewer reads all of them, because it is unclear what applies.
+- A change touches a file that the rule does not cover: the reviewer reads all records, because it is unclear what applies.
+- A change touches only files of a kind for which the rule states that no record applies, such as some process documents: nothing has to be read, and the report gives that reason.
 - A new record is added and nothing says yet which changes it bears on: every review reads it until something does.
 - A change edits a record, or the rule itself: the review uses the version on `main`, so a change cannot shorten its own review.
 - A record that is an option not taken up still bears on a change that would take it up.
@@ -82,7 +83,7 @@ A reviewer of a small script change is not told to read long records about messa
 - **FR-002**: The rule MUST give the same minimum set to any two readers of the same change.
 - **FR-003**: The minimum set MUST hold every record that bears on the change. The basis for linking a kind of change to a record MUST be written down so that a reader can check it.
 - **FR-004**: For changes under `charts/`, `scenarios/` and `.github/workflows/`, the minimum set MUST hold every record that finding 2 of plan check 7455395434 says was left out.
-- **FR-005**: When it is unclear whether a record applies, including when the rule names none for a file, the review or the author MUST read it.
+- **FR-005**: When it is unclear whether a record applies, including when the rule does not cover a file, the review or the author MUST read it. The rule MAY state that no record bears on a kind of change; it then gives the reason, and nothing has to be read for that kind.
 - **FR-006**: A new or changed record MUST NOT be left out of reviews because nobody updated the rule.
 - **FR-007**: A reviewer MUST be free to read records beyond the minimum set.
 - **FR-008**: Each cold-review report MUST list the records read and the reason for each, or say that none applied and why.
