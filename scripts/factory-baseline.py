@@ -15,13 +15,16 @@ from datetime import datetime, timezone
 import fnmatch
 import json
 import math
+from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import urllib.parse
 
 
-DEFAULT_REPO = "collaborationwithothers/eventhubs-kafka-dotnet"
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name("repository-settings.py")))["load"]()
+DEFAULT_REPO = SETTINGS["repository"]
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
 DEFAULT_MAX_PAGES = 20
@@ -29,8 +32,8 @@ MAX_PAGES_BOUND = 100
 PAGE_SIZE = 100
 DEFAULT_DISPOSITION_CUTOFF = "eb0e623cf33d4f8c08300b5214bef29829c83d84"
 
-HARI_LOGIN = "haripraghash"
-BOT_LOGIN = "haripraghash-bot"
+HARI_LOGIN = SETTINGS["owner_login"]
+BOT_LOGIN = SETTINGS["agent_login"]
 CODEX_ID = 199175422
 CODEX_TYPE = "Bot"
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})

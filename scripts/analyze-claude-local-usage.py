@@ -20,11 +20,12 @@ import urllib.error
 import urllib.request
 
 
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name("repository-settings.py")))["load"]()
 CLOUD = SimpleNamespace(**runpy.run_path(str(Path(__file__).with_name("analyze-claude-cloud-usage.py"))))
 PUBLISHER = CLOUD.PUBLISHER
 
 SCHEMA = "factory-claude-local-usage-v2"
-REPOSITORY_URL = "https://github.com/collaborationwithothers/eventhubs-kafka-dotnet"
+REPOSITORY_URL = f"https://github.com/{SETTINGS['repository']}"
 SELECT = "id,created,span_attributes,input,output,error,context,metadata,metrics"
 PAGE_ROWS = 50
 MAX_PAGES = 200

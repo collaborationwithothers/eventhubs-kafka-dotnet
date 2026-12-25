@@ -153,6 +153,8 @@ Each row quotes one sentence that a change could contradict. Only records that l
 | `scripts/tests/test_factory_baseline.py` | 014 | Counts changes to predictions |
 | `scripts/tests/test_azure_trigger_gate.py` | 023 | Tests the guard on Azure events |
 | `scripts/decision-log.py` | 023 | Reads the approvals of Azure runs |
+| `scripts/repository.json` | 023 | Names the account that approves Azure runs |
+| `scripts/repository-settings.py` | 023 | Reads the account that approves Azure runs |
 | `scripts/prerequisites.ps1` | 003 004 010 011 020 | Creates the shared DNS zones |
 | `scripts/azure-trigger-gate.py` | 023 | Guards which events reach Azure |
 | `scripts/verify-worker-images.sh` | 016 017 020 | Checks the worker images |

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import stat
 import subprocess
 import sys
@@ -17,7 +18,9 @@ import tempfile
 from uuid import uuid4
 
 
-REPOSITORY = "collaborationwithothers/eventhubs-kafka-dotnet"
+SETTINGS = runpy.run_path(str(Path(__file__).resolve().with_name("repository-settings.py")))["load"]()
+REPOSITORY = SETTINGS["repository"]
+OWNER_LOGIN = SETTINGS["owner_login"]
 API = f"repos/{REPOSITORY}/issues"
 API_URL = f"https://api.github.com/repos/{REPOSITORY}"
 WEB_URL = f"https://github.com/{REPOSITORY}"
@@ -297,7 +300,7 @@ def confirmation(comment):
             user = author(row.get("user"))
             created = row.get("created_at")
             time = None if created is None else timestamp(created)
-            if (row.get("content") == "+1" and (user["login"] or "").lower() == "haripraghash"
+            if (row.get("content") == "+1" and (user["login"] or "").lower() == OWNER_LOGIN
                     and time is not None and time >= edited):
                 choice = (time, reaction_id, created)
                 if earliest is None or choice < earliest:
