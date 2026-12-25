@@ -73,6 +73,15 @@ STUB = textwrap.dedent('''
         (prefix / "record").mkdir(parents=True, exist_ok=True)
         (prefix / "registration.json").write_text("{}\\n")
         (prefix / "record" / "000000.jsonl").write_text(event(list(range(16)) if role == "subject" else list(range(24, 32)) if role == "zombie" else list(range(16, 24)) if "zombie" in behaviours_roles else list(range(16, 32))))
+        if "k04" in script and role == "subject":  # K04: the connection reports of the trial's subject, with `reconnects` of them
+            def report(sequence, connects, disconnects):
+                broker = {"source": "learned", "node_id": 1, "state": "UP", "connects": connects, "disconnects": disconnects}
+                return json.dumps({"schema_version": 1, "kind": "connections", "instance_id": "x", "row_sequence": sequence,
+                                   "brokers": [broker], "event_utc": "2026-12-05T00:00:00.000Z"}) + "\\n"
+            number = os.environ["ConsumerProcessing__RepeatNumber"]
+            found = script["k04"].get(number, 1)
+            with (prefix / "record" / "000000.jsonl").open("a") as rows:
+                rows.write(report(2, 1, 0) + report(3, 1 + found, found))
         print("member " + role + " " + behaviour, flush=True)
         if behaviour == "kill":
             os.kill(os.getpid(), signal.SIGKILL)
@@ -92,6 +101,8 @@ STUB = textwrap.dedent('''
         if behaviour == "fenced":  # C14 phase C1: runs while the overlap Job is applied, leaves a fenced receipt, then ends by itself with exit 0
             time.sleep(4)
             (prefix / "fenced-receipt.json").write_text("{}\\n")
+        if behaviour == "linger":  # stays Running long enough for the K04 smoke to read both pods
+            time.sleep(3)
         if behaviour in ("sleep", "term", "ignoreterm"):
             time.sleep(60)
         sys.exit(1 if behaviour == "fail" else 0)
@@ -458,13 +469,53 @@ class RehearsalTests(unittest.TestCase):
         self.assertEqual(['C0', 'C1'], runner.phases('K03'))
         # Plan k03-producer-run 3E: K03-producer rehearses its scenario too, so no runner method or constant runs a smoke.
         self.assertEqual(['C0', 'C1'], runner.phases('K03-producer'))
-        self.assertEqual([], [name for name in (*dir(runner), *dir(rehearsal)) if 'smoke' in name.lower()])
+        # Plan k04-dns-smoke 3B.7: K04 has no scenario run yet, so it rehearses its DNS smoke, through this one method.
+        self.assertEqual(['rehearse_dns_smoke'], [name for name in (*dir(runner), *dir(rehearsal)) if 'smoke' in name.lower()])
         for scenario in ('K02', 'K03'):
             os.environ['PARCHWELL_SCENARIO'] = scenario
             members = {name: {'subject': 'exit0', 'witness': 'exit0'} for name in ('C0', 'C1')}
             shutil_rmtree(self.output)
-            with patch.object(rehearsal.Rehearsal, 'rehearse_producer', side_effect=AssertionError(scenario)):
+            with patch.object(rehearsal.Rehearsal, 'rehearse_producer', side_effect=AssertionError(scenario)), \
+                    patch.object(rehearsal.Rehearsal, 'rehearse_dns_smoke', side_effect=AssertionError(scenario)):
                 self.assertEqual(0, self.rehearse(self.script(members=members))[0])
+
+    # -- K04 rehearses its DNS smoke (plan k04-dns-smoke 3B.7, test S9) -----------------------------------------------------
+
+    def k04_runner(self, reconnects=None):
+        os.environ['PARCHWELL_SCENARIO'] = 'K04'
+        self.script_path.write_text(json.dumps({'members': {'C0': {'subject': 'linger', 'witness': 'linger'}}, 'verify': {},
+                                                'k04': reconnects or {}}))
+        return ScriptedRehearsal(self, None)
+
+    def test_s9_k04_is_counted_after_run_collect_and_cleanup(self):
+        runner = self.k04_runner()
+        logs_before_members = []
+
+        class Recording(runner.emulator_class):
+            def log_queries(self, host, container):
+                if container.get('args') == ['--consumer-processing'] and not logs_before_members:
+                    logs_before_members.append(self.coredns.log)
+                super().log_queries(host, container)
+
+        runner.emulator_class = Recording
+        code, report, stderr = self.rehearse(runner)
+        self.assertEqual((0, 'pass', 'K04', None), (code, report['result'], report['scenario'], report['failure']), stderr)
+        self.assertEqual([('C0', 'counted')], [(item['configuration'], item['outcome']) for item in report['configurations']])
+        self.assertEqual([], [argv for emulator in runner.emulators for argv in emulator.unsupported])
+        self.assertIsNone(runner.emulators[0].coredns.configmap)
+        # After the storage check and before any member host starts, the log holds exactly one query line.
+        self.assertEqual(1, logs_before_members[0].count(' IN '))
+        self.assertIn(f' IN {rehearsal.BLOB_HOST}. ', logs_before_members[0])
+        evidence = json.loads((self.output / 'C0' / 'artifacts' / 'k04-dns-smoke' / 'k04-dns-smoke.json').read_text())
+        self.assertEqual([rehearsal.MEMBER_QUERY_LINES] * 4,
+                         [trial['members']['subject']['dns']['event_hubs'] for trial in evidence['trials']])
+        self.assertIs(True, evidence['coredns']['confirmed'])
+
+    def test_s9_no_reconnect_in_trial_3_is_not_counted(self):
+        code, report, _ = self.rehearse(self.k04_runner({'3': 0}))
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        self.assertEqual([('not_counted', ['no_reconnect_trial_3'])],
+                         [(item['outcome'], item['reasons']) for item in report['configurations']])
 
     def test_h1_k02_with_an_invalid_verdict_is_not_counted(self):
         invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}

@@ -37,9 +37,10 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "C14": {"C0": "C0", "C1": "C1"},
              "K02": {"C0": "C0", "C1": "C1"},
              "K03": {"C0": "C0", "C1": "C1"},
-             "K03-producer": {"C0": "C0", "C1": "C1"}}
+             "K03-producer": {"C0": "C0", "C1": "C1"},
+             "K04": {"C0": "C0"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
-CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03")
+CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04")
 MODES = ("start-line", "loadgen", "verify")
 B10_SCIENTIFIC_RUN = r"b10-[0-9]+-[0-9]+"
 B10_MODES = ("start-line", "loadgen", "loadgen2", "verify")
@@ -731,7 +732,9 @@ class Phase:
         return {"consumer_subject_oom_killed": killed("consumer-subject"), "consumer_witness_oom_killed": killed("consumer-witness")}
 
     def values(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None,
-               subject_memory_limit_mib=None, producer_subject=None):
+               subject_memory_limit_mib=None, producer_subject=None, consumer_reconnect=None):
+        if consumer_reconnect is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K04"):
+            raise Failure("consumer_reconnect_unsupported")
         if subject_cpu_limit_millicores is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K02"):
             raise Failure("subject_cpu_limit_unsupported")
         if subject_memory_limit_mib is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K03"):
@@ -781,6 +784,8 @@ class Phase:
             runtime["consumer_memory_limit_mib"] = subject_memory_limit_mib
         if producer_subject is not None:
             runtime["producer_subject"] = dict(producer_subject)
+        if consumer_reconnect is not None:
+            runtime["consumer_reconnect"] = dict(consumer_reconnect)
         if consumer and phase["scenario"] in ("C18", "C06", "C02", "C07") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
         if consumer and (phase["scenario"] == "C07" or phase["scenario"] == "C14" and phase["phase"] == "C1") and mode == "verify":
@@ -793,14 +798,14 @@ class Phase:
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
 
     def render(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None,
-               subject_memory_limit_mib=None, producer_subject=None):
+               subject_memory_limit_mib=None, producer_subject=None, consumer_reconnect=None):
         phase = self.read("phase.json")
         job = self.mode_job(phase, mode, repeat, item, configuration, action_role)
         values = self.private / f"values-{job}.json"
         rendered = self.private / f"rendered-{job}.yaml"
         try:
             value_set = self.values(mode, repeat, item, configuration, action_role, subject_cpu_limit_millicores,
-                                     subject_memory_limit_mib, producer_subject)
+                                     subject_memory_limit_mib, producer_subject, consumer_reconnect)
         except Failure as error:
             if mode != "verify" or not (phase["scenario"] in ("C18", "C06", "C02", "C07") or phase["scenario"] == "C14" and phase["phase"] == "C1"):
                 raise
@@ -1969,7 +1974,9 @@ def main(argv):
                  "collect-k03-memory-smoke": ("k03_memory_smoke.py", "collect"),
                  "prepare-k03-producer-smoke": ("k03_producer_smoke.py", "prepare"), "run-k03-producer-smoke": ("k03_producer_smoke.py", "run"),
                  "collect-k03-producer-smoke": ("k03_producer_smoke.py", "collect"),
-                 "cleanup-k03-producer-smoke": ("k03_producer_smoke.py", "cleanup")}
+                 "cleanup-k03-producer-smoke": ("k03_producer_smoke.py", "cleanup"),
+                 "prepare-k04-dns-smoke": ("k04_dns_smoke.py", "prepare"), "run-k04-dns-smoke": ("k04_dns_smoke.py", "run"),
+                 "collect-k04-dns-smoke": ("k04_dns_smoke.py", "collect"), "cleanup-k04-dns-smoke": ("k04_dns_smoke.py", "cleanup")}
         if len(argv) == 1 and argv[0] in smoke:
             file, function = smoke[argv[0]]
             source = Path(__file__).with_name(file)

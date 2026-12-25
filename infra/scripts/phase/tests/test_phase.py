@@ -1733,6 +1733,25 @@ if name == 'az' and args[:3] == ['acr', 'repository', 'show']:
                     phase.Phase().render(mode, 1, subject_memory_limit_mib=256)
                 self.assertEqual('subject_memory_limit_unsupported', str(caught.exception))
 
+    # Plan k04-dns-smoke 3B.1 and S10: consumer_reconnect reaches runtime for K04 consumer-subject only, and is refused elsewhere before any
+    # command runs.
+    RECONNECT = {'broker_address_ttl_ms': 0, 'connections_max_idle_ms': 10000, 'pause_count': 5, 'pause_ms': 20000}
+
+    def test_consumer_reconnect_reaches_runtime_for_the_k04_subject_only(self):
+        self.prepare_consumer_values('K04')
+        runtime = phase.Phase().values('consumer-subject', 1, consumer_reconnect=self.RECONNECT)['runtime']
+        self.assertEqual(self.RECONNECT, runtime['consumer_reconnect'])
+        self.assertNotIn('consumer_reconnect', phase.Phase().values('consumer-subject', 1)['runtime'])
+
+    def test_consumer_reconnect_is_refused_for_another_mode_or_scenario_with_no_command_run(self):
+        for selected, mode in (('K04', 'consumer-witness'), ('K04', 'loadgen'), ('K03', 'consumer-subject')):
+            with self.subTest(scenario=selected, mode=mode), patch.object(phase.Phase, 'run', side_effect=AssertionError('no command may run')):
+                self.prepare_consumer_values(selected)
+                for call in (phase.Phase().values, phase.Phase().render):
+                    with self.assertRaises(phase.Failure) as caught:
+                        call(mode, 1, consumer_reconnect=self.RECONNECT)
+                    self.assertEqual('consumer_reconnect_unsupported', str(caught.exception))
+
     def test_subject_memory_limit_is_refused_for_another_consumer_scenario(self):
         for selected in ('K02', 'C02'):
             with self.subTest(scenario=selected), patch.object(phase.Phase, 'run', side_effect=AssertionError('no command may run')):
