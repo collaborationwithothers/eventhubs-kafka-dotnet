@@ -62,7 +62,9 @@ Fresh context on a Mac is verified: https://github.com/collaborationwithothers/e
 
 ## Codex Cloud
 
-The steps above also apply in Codex Cloud.
+`codex exec` gives no valid review in Codex Cloud. Do steps 1 to 3 and the before and after comparison of step 4, but replace the `codex exec` command: start one new subagent, give it the contents of `task.md` and nothing else, and save its reply as `report.md`. Ask for GPT-6.3 Astra at medium effort where the tool lets you choose.
+
+The review counts only when the commands print `before-ok` and `unchanged`, the report holds the line `Report: complete`, and no other model or effort is visible. When the model or effort is not visible, write `model not shown` or `effort not shown` in the self-review record. When a different one is visible, follow "When no valid review can run". For every other failure, step 5's rules on restoring and one more run apply, with a new subagent. Here the reviewer is read-only by instruction, not by a sandbox. Write `Fresh context: verified by test, new subagent` in the record. Tested: https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/995#issuecomment-8056642894, 2026-12-25.
 
 ## When no valid review can run
 
