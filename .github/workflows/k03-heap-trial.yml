@@ -1,0 +1,61 @@
+name: K03 heap trial
+# Runs the producer subject in memory-limited containers on GitHub-hosted runners, with no Azure and no network.
+# It publishes no result. See docs/operations/k03-heap-trial.md.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trial:
+    name: K03 heap trial ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [control, q208, q216, q220, q224, q228, q232, q240]
+    steps:
+      - name: Require the main branch
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+      - name: Check out the main head this run started from
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up pinned SDK
+        id: sdk
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Build the LoadGen image
+        id: image
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish src/Parchwell.LoadGen/Parchwell.LoadGen.csproj --configuration Release -r linux-x64 --self-contained false \
+            -t:PublishContainer -p:RestoreLockedMode=true -p:NuGetLockFilePath=packages.linux-x64.lock.json \
+            -p:ContainerImageTag=k03h "-p:ContainerArchiveOutputPath=$RUNNER_TEMP/loadgen.tar.gz"
+          docker load --input "$RUNNER_TEMP/loadgen.tar.gz"
+      - name: Run the group
+        id: trial
+        shell: bash
+        env:
+          PARCHWELL_GROUP: ${{ matrix.group }}
+        run: |
+          set -euo pipefail
+          python3 infra/scripts/phase/k03_heap_trial.py run --group "$PARCHWELL_GROUP" --image parchwell/loadgen:k03h \
+            --output "$RUNNER_TEMP/k03-heap-trial"
+      - name: Upload the group's evidence and journals
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: k03-heap-trial-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/k03-heap-trial
+          retention-days: 90
+          if-no-files-found: error
