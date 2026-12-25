@@ -19,10 +19,14 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "review-reading.py"
+ADR_SCRIPT = SCRIPT.parent / "adr-reading.py"
+REPOSITORY = SCRIPT.parents[1]
+MAP_PATH = "docs/adr/review-map.md"
 EXPECTED_HEADERS = [
     "== touched files ==",
     "== rubric matches ==",
     "== rubric documents ==",
+    "== decision records ==",
     "== governance grep ==",
     "== pins ==",
     "== warnings ==",
@@ -41,12 +45,46 @@ GIT_ENV = {
 }
 
 
+def blob_id(text):
+    data = text.encode("utf-8")
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def review_map(records, paths):
+    """Render a review map from (number, record text, words, sentence) and (path, records, why) rows."""
+    lines = [
+        "# Map",
+        "## Records",
+        "| Record | Links checked at version | Scope words | Sentence that a change could contradict |",
+        "|---|---|---|---|",
+        *(f"| {number} | `{blob_id(text)}` | {words} | {sentence} |" for number, text, words, sentence in records),
+        "## Paths",
+        "| Path | Records | Why |",
+        "|---|---|---|",
+        *(f"| `{path}` | {numbers} | {why} |" for path, numbers, why in paths),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+FIXTURE_ADR_001 = "# ADR-001\nFULL_ADR_001_SENTINEL\n"
+FIXTURE_ADR_011 = "# ADR-011\nTERRAFORM_ADR_011_SENTINEL\n"
+FIXTURE_MAP = review_map(
+    [
+        ("001", FIXTURE_ADR_001, "", "FULL_ADR_001_SENTINEL"),
+        ("011", FIXTURE_ADR_011, "", "TERRAFORM_ADR_011_SENTINEL"),
+    ],
+    [("src/", "001", "Code"), ("infra/", "011", "Infrastructure"), ("docs/", "none", "Documents")],
+)
+
+
 CLAUDE_OPS_TEXT = "# Claude operations\nCLAUDE_OPERATIONS_SENTINEL\n## Handoffs\nhandoff text\n"
 CLAUDE_OPS_PATH = "docs/agents/claude-operations.md"
 HOOK_PATH = ".claude/hooks/handoff-lib.sh"
 
 
-class ReviewReadingTests(unittest.TestCase):
+class GitRepository(unittest.TestCase):
+    """A temporary git repository for one test."""
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -54,6 +92,40 @@ class ReviewReadingTests(unittest.TestCase):
         self.root = self.tmp / "repo"
         self.root.mkdir()
         self.git("init", "--quiet")
+
+    def git(self, *args, cwd=None, check=True):
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd or self.root,
+            env={**os.environ, **GIT_ENV},
+            check=check,
+            capture_output=True,
+            text=True,
+        )
+
+    def commit(self, files, deleted=()):
+        for name, content in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content.encode("utf-8"))
+        for name in deleted:
+            (self.root / name).unlink()
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "--allow-empty", "-m", "fixture")
+        return self.git("rev-parse", "HEAD").stdout.strip()
+
+    def run_adr(self, *args, cwd=None):
+        return subprocess.run(
+            [sys.executable, "-I", str(ADR_SCRIPT), *args],
+            cwd=cwd or self.root,
+            env={**os.environ, **GIT_ENV},
+            capture_output=True,
+        )
+
+
+class ReviewReadingTests(GitRepository):
+    def setUp(self):
+        super().setUp()
         self.base = self.commit({
             "AGENTS.md": (
                 "# AGENTS\n"
@@ -85,8 +157,10 @@ class ReviewReadingTests(unittest.TestCase):
             ".agents/skills/plan-pr/SKILL.md": "# plan-pr\n## Plan rules\nplan rules text\n",
             ".agents/skills/demo-skill/SKILL.md": "# demo-skill\nskill body\n",
             "docs/blueprint.md": "# Blueprint\n## 4. Key decisions\n### ADR-001: First\nLink.\n",
-            "docs/adr/ADR-001.md": "# ADR-001\nFULL_ADR_001_SENTINEL\n",
-            "docs/adr/ADR-011.md": "# ADR-011\nTERRAFORM_ADR_011_SENTINEL\n",
+            "docs/adr/ADR-001.md": FIXTURE_ADR_001,
+            "docs/adr/ADR-011.md": FIXTURE_ADR_011,
+            MAP_PATH: FIXTURE_MAP,
+            "scripts/adr-reading.py": ADR_SCRIPT.read_text(encoding="utf-8"),
             "docs/engineering/dotnet.md": "# Dotnet\ndotnet standard\n",
             "docs/engineering/terraform.md": "# Terraform\nterraform standard\n",
             "docs/engineering/existing.md": "# Existing\nexisting doc\n",
@@ -97,27 +171,6 @@ class ReviewReadingTests(unittest.TestCase):
             "scripts/plan-reading.py": (SCRIPT.parent / "plan-reading.py").read_text(encoding="utf-8"),
         })
         self.git("update-ref", "refs/remotes/origin/main", self.base)
-
-    def git(self, *args, cwd=None, check=True):
-        return subprocess.run(
-            ["git", *args],
-            cwd=cwd or self.root,
-            env={**os.environ, **GIT_ENV},
-            check=check,
-            capture_output=True,
-            text=True,
-        )
-
-    def commit(self, files, deleted=()):
-        for name, content in files.items():
-            path = self.root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(content.encode("utf-8"))
-        for name in deleted:
-            (self.root / name).unlink()
-        self.git("add", "--all")
-        self.git("commit", "--quiet", "--allow-empty", "-m", "fixture")
-        return self.git("rev-parse", "HEAD").stdout.strip()
 
     def write_diff(self, name, content, encoding="utf-8"):
         path = self.tmp / name
@@ -159,6 +212,67 @@ class ReviewReadingTests(unittest.TestCase):
             key, val = part.rsplit(" ", 1)
             result[key] = int(val)
         return result
+
+    def review(self, files, *extra, deleted=(), main_rev=None):
+        """Commit a change on the base and review it; returns (reviewed, sections)."""
+        reviewed = self.commit(files, deleted=deleted)
+        diff = self.write_diff("records.patch", self.git("diff", f"{self.base}..{reviewed}").stdout)
+        res = self.run_script(
+            "--diff", str(diff), "--comparison", self.base, "--reviewed", reviewed,
+            "--main-rev", main_rev or self.base, *extra,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return reviewed, self.sections(res.stdout.decode("utf-8"))
+
+    # The reviewer's list must be the one the author gets, and the byte budget must not cut it.
+    def test_decision_records_section_equals_the_reading_script(self):
+        reviewed, (order, found) = self.review({"src/App.cs": "class App { int R; }\n"}, "--max-bytes", "1000")
+        own = self.run_adr("--comparison", self.base, "--reviewed", reviewed, "--main-rev", self.base)
+        self.assertEqual(own.returncode, 0, own.stderr)
+        self.assertEqual(found["== decision records =="], own.stdout.decode("utf-8").splitlines())
+        self.assertTrue(found["== decision records =="][1].startswith("docs/adr/ADR-001.md\t"))
+        position = order.index("== decision records ==")
+        self.assertEqual(order[position - 1], "== rubric documents ==")
+        self.assertEqual(order[position + 1], "== pins ==")
+
+    # A staged review must list the records of the index, not of HEAD.
+    def test_decision_records_follow_the_staged_index(self):
+        (self.root / "infra").mkdir()
+        (self.root / "infra/new.tf").write_text("# tf\n", encoding="utf-8")
+        self.git("add", "infra/new.tf")
+        diff = self.write_diff("staged.patch", self.git("diff", "--cached", self.base).stdout)
+        res = self.run_script("--diff", str(diff), "--comparison", self.base, "--staged")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        _, found = self.sections(res.stdout.decode("utf-8"))
+        self.assertTrue(found["== decision records =="][1].startswith("docs/adr/ADR-011.md\t"))
+
+    # A change must not be able to shorten its own reading by editing the script.
+    def test_decision_records_script_comes_from_main_rev(self):
+        marker = self.tmp / "poisoned-adr"
+        poison = f"from pathlib import Path\nPath({str(marker)!r}).write_text('x')\n"
+        (self.root / "scripts/adr-reading.py").write_text(poison, encoding="utf-8")
+        _, (_, found) = self.review({"src/App.cs": "class App { int P; }\n"})
+        self.assertFalse(marker.exists())
+        # The poisoned script is itself a changed file without a row.
+        self.assertTrue(found["== decision records =="][0].startswith("read 2 of 2 records"))
+
+    # Without a list the reviewer must be told to read every record.
+    def test_decision_records_fall_back_when_the_script_is_missing_or_fails(self):
+        cases = {
+            "missing": ({}, ("scripts/adr-reading.py",), "absent"),
+            "failing": ({MAP_PATH: "no tables\n"}, (), "adr-reading: error: "),
+        }
+        first = self.base
+        for name, (files, deleted, expected) in cases.items():
+            with self.subTest(name=name):
+                self.git("reset", "--quiet", "--hard", first)
+                main = self.commit(files, deleted=deleted)
+                self.base = main
+                _, (_, found) = self.review({"src/App.cs": "class App { int F; }\n"})
+                self.assertEqual(found["== decision records =="], ["read every record in docs/adr/"])
+                warnings = [w for w in found["== warnings =="] if "adr-reading" in w]
+                self.assertEqual(len(warnings), 1, found["== warnings =="])
+                self.assertIn(expected, warnings[0])
 
     def test_cli_errors(self):
         diff = self.write_diff("d.patch", "diff --git a/src/App.cs b/src/App.cs\n")
@@ -917,6 +1031,350 @@ class ReviewReadingTests(unittest.TestCase):
         self.assertTrue(any("exceeds 30000-byte target ceiling" in line for line in warnings_lines), warnings_lines)
         summary = self.parse_summary(found["== summary =="])
         self.assertEqual(summary["warnings"], len(warnings_lines))
+
+
+RECORDS = {
+    "001": "# ADR-001\nFirst decision.\n",
+    "002": "# ADR-002\nSecond decision.\n",
+    "003": "# ADR-003\nThird decision.\n",
+    "004": "# ADR-004\nFourth decision.\n",
+    "005": "# ADR-005\nFifth decision.\n",
+    "006": "# ADR-006\nSixth decision.\n",
+}
+RECORD_ROWS = [
+    ("001", RECORDS["001"], "", "First decision."),
+    ("002", RECORDS["002"], "", "Second decision."),
+    ("003", RECORDS["003"], "zebra, Night-Run", "Third decision."),
+    ("004", RECORDS["004"], "", "Fourth decision."),
+    ("005", RECORDS["005"], "", "Fifth decision."),
+    ("006", RECORDS["006"], "", "Sixth decision."),
+]
+PATH_ROWS = [
+    ("src/", "001", "Code"),
+    ("src/*.cs", "002", "Top files"),
+    ("src/special/", "003?", "Scoped"),
+    ("docs/", "none", "Documents"),
+    ("docs/design/", "004", "Design"),
+    ("docs/adr/", "006", "Records"),
+    ("everything/", "all", "All"),
+]
+ALL_RECORDS = list(RECORDS)
+
+
+class AdrReadingTests(GitRepository):
+    """scripts/adr-reading.py against a repository with six records."""
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.commit({
+            MAP_PATH: review_map(RECORD_ROWS, PATH_ROWS),
+            **{f"docs/adr/ADR-{number}.md": text for number, text in RECORDS.items()},
+            "src/old.cs": "class Old {}\n",
+            "src/special/had.txt": "about the zebra\n",
+            "src/special/mentions.txt": "see ADR-005\n",
+        })
+
+    def change(self, files, deleted=(), main=None, start=None):
+        """Commit one change on the base and run the script on it."""
+        self.git("reset", "--quiet", "--hard", start or self.base)
+        reviewed = self.commit(files, deleted=deleted)
+        return self.run_adr("--comparison", start or self.base, "--reviewed", reviewed, "--main-rev", main or self.base)
+
+    def lines(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.decode("utf-8").splitlines()
+
+    def listed(self, lines):
+        return [line[len("docs/adr/ADR-"):][:3] for line in lines if line.startswith("docs/adr/ADR-")]
+
+    def assert_listed(self, expected, files, **kwargs):
+        lines = self.lines(self.change(files, **kwargs))
+        self.assertEqual(self.listed(lines), expected, lines)
+        return lines
+
+    # Folder rows cover everything below; "*" stays inside one folder; every covering row counts.
+    def test_path_rows(self):
+        cases = {
+            "src/deep/a.txt": ["001"],
+            "src/a.cs": ["001", "002"],
+            "src/deep/a.cs": ["001"],
+            "docs/design/a.md": ["004"],
+            "everything/a.txt": ALL_RECORDS,
+        }
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                lines = self.assert_listed(expected, {path: "x\n"})
+                size = sum(len(RECORDS[number]) for number in expected)
+                self.assertEqual(lines[0], f"read {len(expected)} of 6 records, {size} bytes, from {self.base}")
+
+    # "none" must say why nothing has to be read, so a report can give the reason.
+    def test_none_row_gives_its_reason(self):
+        lines = self.lines(self.change({"docs/a.md": "x\n"}))
+        self.assertEqual(lines, ["read 0 of 6 records", "none\tdocs/\tDocuments"])
+
+    # A scoped record counts when the path or the text, before or after, holds a scope word.
+    def test_scope_words(self):
+        cases = {
+            "word in path": ({"src/special/Zebra.txt": "x\n"}, (), ["001", "003"]),
+            "word in text after": ({"src/special/a.txt": "a NIGHT-RUN here\n"}, (), ["001", "003"]),
+            "word in text before": ({"src/special/had.txt": "plain\n"}, (), ["001", "003"]),
+            "word absent": ({"src/special/a.txt": "plain\n"}, (), ["001"]),
+        }
+        for name, (files, deleted, expected) in cases.items():
+            with self.subTest(name=name):
+                self.assert_listed(expected, files, deleted=deleted)
+
+    # A record that a file names is read, unless every covering row says "none".
+    def test_named_records(self):
+        cases = {
+            "named after": ({"src/deep/a.txt": "see ADR-005\n"}, ["001", "005"]),
+            "named before": ({"src/special/mentions.txt": "plain\n"}, ["001", "005"]),
+            "only none rows": ({"docs/a.md": "see ADR-005\n"}, []),
+            "one row is not none": ({"docs/design/a.md": "see ADR-005\n"}, ["004", "005"]),
+            "not on main": ({"src/deep/a.txt": "see ADR-099\n"}, ["001"]),
+        }
+        for name, (files, expected) in cases.items():
+            with self.subTest(name=name):
+                self.assert_listed(expected, files)
+        lines = self.lines(self.change({"src/deep/a.txt": "see ADR-005\n"}))
+        self.assertEqual(lines[1].split("\t")[2], "src/deep/a.txt: `src/` (Code)")
+        self.assertEqual(lines[2].split("\t")[2], "named in src/deep/a.txt")
+
+    # A rename counts for the old and the new path, and a deletion for the old one.
+    def test_renamed_and_deleted_files(self):
+        self.assert_listed(["001", "002", "004"], {"docs/design/new.md": "class Old {}\n"}, deleted=("src/old.cs",))
+        self.assert_listed(["001", "002"], {}, deleted=("src/old.cs",))
+
+    # A path that git would quote must still be matched and have its text read.
+    def test_path_with_space_and_non_ascii_letter(self):
+        path = "src/special/na me \u00e9.txt"
+        lines = self.assert_listed(["001", "003"], {path: "zebra\n"})
+        self.assertIn(path, lines[1])
+
+    # The author (--staged) and the reviewer (--reviewed) must get the same list.
+    def test_staged_and_reviewed_give_the_same_list(self):
+        (self.root / "src/special/a.txt").write_text("zebra ADR-005\n", encoding="utf-8")
+        self.git("rm", "--quiet", "src/old.cs")
+        self.git("add", "--all")
+        staged = self.run_adr("--comparison", self.base, "--staged", "--main-rev", self.base)
+        reviewed = self.commit({})
+        committed = self.run_adr("--comparison", self.base, "--reviewed", reviewed, "--main-rev", self.base)
+        self.assertEqual(self.lines(staged), self.lines(committed))
+        self.assertEqual(self.listed(self.lines(staged)), ["001", "002", "003", "005"])
+
+    # Work that reached the comparison branch after the change forked is not part of the change.
+    def test_changed_files_start_at_the_merge_base(self):
+        reviewed = self.commit({"src/deep/a.txt": "x\n"})
+        self.git("reset", "--quiet", "--hard", self.base)
+        later = self.commit({"everything/a.txt": "x\n"})
+        result = self.run_adr("--comparison", later, "--reviewed", reviewed, "--main-rev", self.base)
+        self.assertEqual(self.listed(self.lines(result)), ["001"])
+
+    # An uncovered file means nobody has said what applies, so everything is read.
+    def test_file_without_a_row_lists_every_record(self):
+        lines = self.assert_listed(ALL_RECORDS, {"new folder/x.txt": "x\n"})
+        self.assertEqual(lines[1].split("\t")[2], "new folder/x.txt has no row in docs/adr/review-map.md")
+
+    # A new or changed record must not be left out because nobody updated the map.
+    def test_unchecked_records_are_always_listed(self):
+        main = self.commit({
+            "docs/adr/ADR-002.md": "# ADR-002\nSecond decision.\nAmended.\n",
+            "docs/adr/ADR-007.md": "# ADR-007\nSeventh decision.\n",
+        })
+        lines = self.assert_listed(["002", "007"], {"docs/a.md": "x\n"}, main=main, start=main)
+        for line in lines[1:]:
+            self.assertEqual(line.split("\t")[2], "links not checked since this record changed")
+
+    # A change is judged with the table and records of main, not with its own edits of them.
+    def test_change_cannot_shorten_its_own_reading(self):
+        lines = self.assert_listed(["001", "006"], {
+            MAP_PATH: review_map(RECORD_ROWS, [("src/", "none", "Code"), ("docs/", "none", "Documents")]),
+            "docs/adr/ADR-001.md": "x\n",
+            "src/deep/a.txt": "x\n",
+        })
+        self.assertIn(f"\t{len(RECORDS['001'])} bytes\t", lines[1])
+
+    # An edited record needs its row checked against the text that will be merged.
+    def test_changed_record_asks_for_its_row(self):
+        text = "# ADR-005\nFifth decision, amended.\n"
+        lines = self.assert_listed(["005", "006"], {"docs/adr/ADR-005.md": text})
+        self.assertIn("ADR-005", lines[-1])
+        self.assertIn('under "Records"', lines[-1])
+        self.assertTrue(lines[-1].endswith(blob_id(text)), lines[-1])
+
+    # The script only reads, so a review can run it in any checkout.
+    def test_writes_no_file(self):
+        (self.root / "src/deep").mkdir()
+        (self.root / "src/deep/a.txt").write_text("x\n", encoding="utf-8")
+        self.git("add", "--all")
+        before = sorted((str(p), p.stat().st_mtime_ns) for p in self.root.rglob("*"))
+        self.lines(self.run_adr("--comparison", self.base, "--staged", "--main-rev", self.base))
+        self.assertEqual(sorted((str(p), p.stat().st_mtime_ns) for p in self.root.rglob("*")), before)
+
+    def assert_failure(self, code, result):
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertEqual(result.stdout, b"")
+        error = result.stderr.decode("utf-8")
+        self.assertTrue(error.startswith("adr-reading: error: "), error)
+        self.assertTrue(error.endswith("; read every record in docs/adr/\n"), error)
+        self.assertEqual(len(error.splitlines()), 1, error)
+
+    # Callers tell the three kinds of failure apart by exit code, and each one says to read all.
+    def test_failure_exit_codes(self):
+        head = self.base
+        self.assert_failure(1, self.run_adr("--comparison", head, "--reviewed", head, "--main-rev", head))
+        for argv in (
+            ["--reviewed", head],
+            ["--comparison", head],
+            ["--comparison", head, "--reviewed", head, "--staged"],
+            ["--comparison", "no-such-ref", "--reviewed", head, "--main-rev", head],
+            ["--comparison", head, "--reviewed", "no-such-ref", "--main-rev", head],
+            ["--comparison", head, "--reviewed", head, "--main-rev", "no-such-ref"],
+            ["--comparison", head, "--reviewed", head],
+        ):
+            with self.subTest(argv=argv):
+                self.assert_failure(2, self.run_adr(*argv))
+        outside = self.tmp / "not-a-repo"
+        outside.mkdir()
+        self.assert_failure(3, self.run_adr("--comparison", head, "--staged", cwd=outside))
+        self.git("checkout", "--quiet", "--orphan", "unrelated")
+        unrelated = self.commit({"src/a.txt": "x\n"})
+        self.assert_failure(3, self.run_adr("--comparison", head, "--reviewed", unrelated, "--main-rev", head))
+
+    # A table that breaks a rule must fail loudly instead of giving a short list.
+    def test_broken_table(self):
+        good = review_map(RECORD_ROWS, PATH_ROWS)
+        first = f"| 001 | `{blob_id(RECORDS['001'])}` |  | First decision. |"
+        row = "| `src/` | 001 | Code |"
+        cases = {
+            "no tables": "# Map\n",
+            "no paths table": good.split("## Paths")[0],
+            "wrong cell count": good.replace(row, "| `src/` | 001 |"),
+            "number not three digits": good.replace(first, first.replace("| 001 |", "| 1 |")),
+            "number twice": good.replace(first, f"{first}\n{first}"),
+            "number without a record": good.replace(first, f"{first}\n{first.replace('001 |', '009 |')}"),
+            "version not a blob id": good.replace(blob_id(RECORDS["001"]), blob_id(RECORDS["001"]).upper()),
+            "empty scope word": good.replace("zebra, Night-Run", "zebra,, Night-Run"),
+            "empty sentence": good.replace("| First decision. |", "|  |"),
+            "sentence not in the record": good.replace("| First decision. |", "| Another decision. |"),
+            "empty path": good.replace(row, "|  | 001 | Code |"),
+            "path twice": good.replace(row, f"{row}\n{row}"),
+            "records not numbers": good.replace(row, "| `src/` | 001x | Code |"),
+            "records empty": good.replace(row, "| `src/` |  | Code |"),
+            "none with a number": good.replace(row, "| `src/` | none 001 | Code |"),
+            "question mark without scope words": good.replace(row, "| `src/` | 001? | Code |"),
+            "empty reason": good.replace(row, "| `src/` | 001 |  |"),
+        }
+        for name, text in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(text, good)
+                self.git("reset", "--quiet", "--hard", self.base)
+                main = self.commit({MAP_PATH: text})
+                self.assert_failure(3, self.change({"src/a.cs": "x\n"}, main=main, start=main))
+        self.git("reset", "--quiet", "--hard", self.base)
+        main = self.commit({}, deleted=(MAP_PATH,))
+        self.assert_failure(3, self.change({"src/a.cs": "x\n"}, main=main, start=main))
+
+
+# One changed file per record that could break its quoted sentence, chosen from
+# the sentence and not from the table. ADR-009 is deferred and has no sample.
+SAMPLES = {
+    "001": "src/Parchwell.LoadGen/Run/Execution/RunExecutor.cs",
+    "002": "infra/ephemeral/eventhubs.tf",
+    "003": "infra/ephemeral/identity.tf",
+    "004": "infra/persistent/network.tf",
+    "005": "src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs",
+    "006": "src/Parchwell.Verifier/Program.cs",
+    "007": "infra/cluster/observability.tf",
+    "008": "infra/cluster/aks.tf",
+    "010": "infra/persistent/network.tf",
+    "011": "infra/persistent/registry.tf",
+    "012": "src/Parchwell.LoadGen/Run/Ledger/LocalLedgerStore.cs",
+    "013": "src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs",
+    "014": "scenarios/A01/expected.yaml",
+    "015": "scripts/verification/ValidateKafkaDocumentation.cs",
+    "016": "results/A01/summary.md",
+    "017": "charts/parchwell/templates/jobs.yaml",
+    "018": "docs/agents/merge-procedure.md",
+    "019": "src/Parchwell.LoadGen/Program.cs",
+    "020": "src/Parchwell.LoadGen/Common/KubectlRunner.cs",
+    "021": "src/Parchwell.LoadGen/Run/Abrupt/B10AbruptParent.cs",
+    "022": "src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs",
+    "023": ".github/workflows/scenario.yml",
+    "024": "src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectRun.cs",
+}
+# Records that an earlier, shorter list of records left out for these areas.
+ONCE_LEFT_OUT = {
+    "charts/parchwell/templates/serviceaccounts.yaml": ["003"],
+    "scenarios/F02/expected.yaml": ["003"],
+    ".github/workflows/scenario.yml": ["002", "011", "019"],
+}
+
+
+class RealTableTests(GitRepository):
+    """docs/adr/review-map.md of this checkout, against its own records.
+
+    Nothing here asks that every file or record has a row, or that a version is
+    current: the script answers those cases with more reading.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.table = (REPOSITORY / MAP_PATH).read_text(encoding="utf-8")
+        self.records = {
+            path.name[len("ADR-"):][:3]: path.read_text(encoding="utf-8")
+            for path in (REPOSITORY / "docs/adr").glob("ADR-[0-9][0-9][0-9].md")
+        }
+        self.base = self.commit({
+            MAP_PATH: self.table,
+            **{f"docs/adr/ADR-{number}.md": text for number, text in self.records.items()},
+        })
+
+    def reasons(self, path):
+        """Return {record number: reason} for a change to one file."""
+        self.git("reset", "--quiet", "--hard", self.base)
+        reviewed = self.commit({path: "sample\n"})
+        result = self.run_adr("--comparison", self.base, "--reviewed", reviewed, "--main-rev", self.base)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return {
+            line[len("docs/adr/ADR-"):][:3]: line.split("\t")[2]
+            for line in result.stdout.decode("utf-8").splitlines()
+            if line.startswith("docs/adr/ADR-")
+        }
+
+    def assert_linked(self, path, number):
+        reasons = self.reasons(path)
+        self.assertIn(number, reasons, path)
+        # The record must come from a link, not from a gap that lists everything.
+        self.assertNotIn("has no row", reasons[number])
+        self.assertNotEqual(reasons[number], "links not checked since this record changed")
+
+    # A broken table would make every review fall back to reading every record.
+    def test_table_is_valid(self):
+        self.reasons("README.md")
+
+    # A sentence that is not in its record gives a reader nothing to check a link by.
+    def test_each_sentence_stands_in_its_record(self):
+        rows = [line for line in self.table.split("## Paths")[0].splitlines() if line.startswith("| 0")]
+        self.assertTrue(rows)
+        for row in rows:
+            number, version, _, sentence = (cell.strip() for cell in row[1:-1].split("|"))
+            if version.strip("`") == blob_id(self.records[number]):
+                with self.subTest(record=number):
+                    self.assertIn(sentence, self.records[number])
+
+    # A change that could break a record must be read against it.
+    def test_each_record_in_use_is_linked(self):
+        for number, path in SAMPLES.items():
+            with self.subTest(record=number, path=path):
+                self.assert_linked(path, number)
+
+    # These links were missed once, so a later edit of the table must not drop them.
+    def test_records_once_left_out_are_linked(self):
+        for path, numbers in ONCE_LEFT_OUT.items():
+            for number in numbers:
+                with self.subTest(record=number, path=path):
+                    self.assert_linked(path, number)
 
 
 if __name__ == "__main__":

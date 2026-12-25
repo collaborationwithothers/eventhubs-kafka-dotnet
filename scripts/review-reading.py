@@ -10,6 +10,9 @@ one pin-count row per touched file by kind, and warns when output exceeds
 30000 bytes. Linked plan output is not emitted. Contract: E1 to E4 of
 items/948/plan-review-reading-bound-pins.md (Revision 7) on branch
 antigravity/948-plan, approved in Approval 7960635114.
+
+It also prints the decision records that the review must read, as
+adr-reading.py from --main-rev lists them for the same revisions.
 """
 
 import argparse
@@ -419,6 +422,20 @@ def first_stderr_line(completed, fallback):
     lines = completed.stderr.splitlines()
     raw = lines[0] if lines else fallback.encode("ascii")
     return raw.decode("utf-8", "replace")
+
+
+def decision_records(helpers, comp_sha, reviewed_sha, main_sha, warnings):
+    """Return the lines of == decision records ==.
+
+    The byte budget does not apply to them: a cut list would hide a record.
+    """
+    reviewed = ["--reviewed", reviewed_sha] if reviewed_sha else ["--staged"]
+    run = helpers.run("adr-reading.py", ["--comparison", comp_sha, *reviewed, "--main-rev", main_sha])
+    if run.returncode == 0:
+        return run.stdout.decode("utf-8", "surrogateescape").rstrip("\n").split("\n")
+    err = first_stderr_line(run, f"adr-reading.py exited {run.returncode}")
+    warnings.append(f"adr-reading exited {run.returncode}: {err}")
+    return ["read every record in docs/adr/"]
 
 
 def parse_markdown_sections(text):
@@ -898,6 +915,8 @@ def render(args):
                 root, touched, hunks, comp_sha, reviewed_sha, args.staged, main_sha, args.max_lines, docs, warnings
             )
 
+        records = decision_records(helpers, comp_sha, reviewed_sha, main_sha, warnings)
+
         pin_outputs = []
         for path in touched:
             run = helpers.run("pin-search.py", [f"--rev={main_sha}", "--max-lines=1", "--", path])
@@ -924,6 +943,8 @@ def render(args):
             *(f"{row_id}\t{note}" for row_id, note in rubric),
             "== rubric documents ==",
             *bounded_docs,
+            "== decision records ==",
+            *records,
         ]
         if "governance" in row_ids:
             lines.append("== governance grep ==")
