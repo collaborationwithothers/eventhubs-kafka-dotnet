@@ -306,6 +306,7 @@ internal static class Program
         // The memory reads follow the registered cgroup reader, so a host that points that reader at another directory points them there too (plan k03-memory-smoke 3A.5).
         builder.Services.TryAddSingleton<ICgroupMemoryReader>(services => services.GetRequiredService<ICgroupReader>() as ICgroupMemoryReader ?? throw new InvalidOperationException("consumer_memory_reader_unavailable"));
         builder.Services.TryAddSingleton<IGcMemoryRuntime>(_ => new GcMemoryRuntime());
+        builder.Services.TryAddSingleton<IResolvConfReader>(_ => new ResolvConfReader(ResolvConfReader.DefaultPath));
         builder.Services.TryAddSingleton<Action<int>>(_ => Environment.Exit);
         builder.Services.TryAddSingleton<ConsumerSignalSender>(_ => ConsumerSelfSignal.Send);
         builder.Services.AddSingleton(services => new ConsumerProcessingWorker(
@@ -314,7 +315,8 @@ internal static class Program
             services.GetRequiredService<ConsumerProcessingConsumerFactory>(), services.GetRequiredService<TimeProvider>(),
             services.GetRequiredService<Action<int>>(), services.GetRequiredService<ConsumerSignalSender>(), monitoring: services.GetRequiredService<NativeClientCapture>(),
             cgroupReader: services.GetRequiredService<ICgroupReader>(), processRuntime: services.GetRequiredService<IProcessRuntime>(),
-            memoryReader: services.GetRequiredService<ICgroupMemoryReader>(), gcRuntime: services.GetRequiredService<IGcMemoryRuntime>()));
+            memoryReader: services.GetRequiredService<ICgroupMemoryReader>(), gcRuntime: services.GetRequiredService<IGcMemoryRuntime>(),
+            resolvReader: services.GetRequiredService<IResolvConfReader>()));
         return builder.Build();
     }
 

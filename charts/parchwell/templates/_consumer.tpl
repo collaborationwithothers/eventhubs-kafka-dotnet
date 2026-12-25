@@ -1,5 +1,5 @@
 {{- /* Scenarios that run consumer member Jobs and the consumer verifier modes. */ -}}
-{{- define "parchwell.consumerScenarios" -}}C01 C02 C03 C04 C06 C07 C10 C14 C18 K02 K03{{- end -}}
+{{- define "parchwell.consumerScenarios" -}}C01 C02 C03 C04 C06 C07 C10 C14 C18 K02 K03 K04{{- end -}}
 {{- define "parchwell.isConsumerScenario" -}}
 {{- if has .Values.scenario_id (splitList " " (include "parchwell.consumerScenarios" .)) -}}true{{- end -}}
 {{- end -}}
@@ -11,7 +11,7 @@
 {{- $role := ternary "subject" (trimPrefix "consumer-" $r.mode) (eq $r.mode "consumer-overlap") -}}
 {{- $job := include "parchwell.jobName" . -}}
 {{- $account := index $r.service_accounts "enrichment-consumer" -}}
-{{- if not (include "parchwell.isConsumerScenario" .) }}{{ fail "consumer member modes require scenario C01, C02, C03, C04, C06, C07, C10, C14, C18, K02 or K03" }}{{ end -}}
+{{- if not (include "parchwell.isConsumerScenario" .) }}{{ fail "consumer member modes require scenario C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03 or K04" }}{{ end -}}
 {{- if not (has .Values.configuration_id (list "C0" "C1")) }}{{ fail "consumer member modes require configuration C0 or C1" }}{{ end -}}
 {{- if ne $r.phase .Values.configuration_id }}{{ fail "phase must equal configuration for consumer members" }}{{ end -}}
 {{- if not $r.enrichment_image }}{{ fail "consumer members require enrichment_image" }}{{ end -}}
@@ -119,6 +119,17 @@ spec:
             - name: {{ printf "ConsumerProcessing__%s" $key | quote }}
               valueFrom: {fieldRef: {fieldPath: {{ $path }}}}
             {{- end }}
+            {{- /* The K04 smoke's trial settings on the subject (plan k04-dns-smoke 3A.6). The schema admits only its four trials. */}}
+            {{- with $r.consumer_reconnect }}
+            - name: "ConsumerProcessing__BrokerAddressTtlMs"
+              value: {{ printf "%d" (int .broker_address_ttl_ms) | quote }}
+            - name: "ConsumerProcessing__ConnectionsMaxIdleMs"
+              value: {{ printf "%d" (int .connections_max_idle_ms) | quote }}
+            - name: "ConsumerProcessing__PauseCount"
+              value: {{ printf "%d" (int .pause_count) | quote }}
+            - name: "ConsumerProcessing__PauseMs"
+              value: {{ printf "%d" (int .pause_ms) | quote }}
+            {{- end }}
           volumeMounts:
             - name: work
               mountPath: /work
@@ -136,7 +147,7 @@ spec:
 {{- $r := .Values.runtime -}}
 {{- $job := include "parchwell.jobName" . -}}
 {{- $account := index $r.service_accounts "enrichment-consumer" -}}
-{{- if not (include "parchwell.isConsumerScenario" .) }}{{ fail "the consumer storage check requires scenario C01, C02, C03, C04, C06, C07, C10, C14, C18, K02 or K03" }}{{ end -}}
+{{- if not (include "parchwell.isConsumerScenario" .) }}{{ fail "the consumer storage check requires scenario C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03 or K04" }}{{ end -}}
 {{- if not (has .Values.configuration_id (list "C0" "C1")) }}{{ fail "the consumer storage check requires configuration C0 or C1" }}{{ end -}}
 {{- if ne $r.phase .Values.configuration_id }}{{ fail "phase must equal configuration for the consumer storage check" }}{{ end -}}
 {{- if not $r.enrichment_image }}{{ fail "the consumer storage check requires enrichment_image" }}{{ end -}}

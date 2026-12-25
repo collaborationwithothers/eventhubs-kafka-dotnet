@@ -9,8 +9,11 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
     Func<IConsumerRecordStore> storeFactory, ConsumerProcessingConsumerFactory consumerFactory,
     TimeProvider clock, Action<int> exitProcess, ConsumerSignalSender signal, TextWriter? error = null, NativeClientCapture? monitoring = null,
     ICgroupReader? cgroupReader = null, IProcessRuntime? processRuntime = null,
-    ICgroupMemoryReader? memoryReader = null, IGcMemoryRuntime? gcRuntime = null)
+    ICgroupMemoryReader? memoryReader = null, IGcMemoryRuntime? gcRuntime = null, IResolvConfReader? resolvReader = null)
 {
+    // K04's pause k starts 60000 ms after the window starts plus 60000 ms for each earlier pause (plan k04-dns-smoke 3A.4).
+    private const int PauseSpacingMs = 60000;
+
     public async Task<int> ExecuteAsync(CancellationToken cancellationToken)
     {
         ConsumerProcessingOptions? identity = null;
@@ -39,6 +42,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
         // The memory reads follow an injected cgroup reader that has them, so a caller that points the cgroup reader at another directory points the memory reads there too (decision 7884381404).
         ICgroupMemoryReader memoryCgroup = memoryReader ?? cgroup as ICgroupMemoryReader ?? new CgroupReader(CgroupReader.DefaultRoot);
         IGcMemoryRuntime gc = gcRuntime ?? new GcMemoryRuntime();
+        IResolvConfReader resolv = resolvReader ?? new ResolvConfReader(ResolvConfReader.DefaultPath);
         var stop = new StopObservation();
         CancellationTokenRegistration stopRegistration = default;
         bool stopArmed = false;
@@ -80,7 +84,15 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 GcMemoryFigures figures = gc.Read();
                 memoryFacts = new MemoryRuntimeFacts(limits.CgroupV2, limits.CpuMax, limits.MemoryMax, figures.ServerGc, figures.TotalAvailableMemoryBytes);
             }
-            await store.RegisterAsync(ConsumerRecordCodec.Registration(identity, plan, configuration, clock.GetUtcNow(), facts, memoryFacts), cancellationToken).ConfigureAwait(false);
+            // K04 records the cgroup limits and three counts from resolv.conf, never a search domain or an address (plan k04-dns-smoke 3A.5).
+            ResolverFacts? resolverFacts = null;
+            if (identity.ScenarioId == "K04")
+            {
+                CgroupLimits limits = cgroup.ReadLimits();
+                ResolvConfFacts conf = resolv.Read();
+                resolverFacts = new ResolverFacts(limits.CgroupV2, limits.CpuMax, limits.MemoryMax, conf.Ndots, conf.SearchCount, conf.NameserverCount);
+            }
+            await store.RegisterAsync(ConsumerRecordCodec.Registration(identity, plan, configuration, clock.GetUtcNow(), facts, memoryFacts, resolverFacts), cancellationToken).ConfigureAwait(false);
             if (plan.ResourceIntervalMs is not null) AppendResource();
             failure = "consumer_fatal_error";
             var handlers = new ConsumerProcessingHandlers(
@@ -89,8 +101,9 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 (_, partitions) => PartitionEvent("lost", partitions),
                 (_, committed) => Append(() => ConsumerRecordCodec.Commit(identity.PodName, rows, committed, clock.GetUtcNow())),
                 plan.RecordsConsumerErrors ? (_, error) => RecordConsumerError("error_handler", error) : null,
-                // Only K02 records statistics rows; K03's resource rows read the cgroup and the garbage collector on the timer.
-                plan.ResourceIntervalMs is not null && identity.ScenarioId == "K02" ? (_, raw) => RecordStatistics(raw) : null);
+                // Only K02 records statistics rows and only K04 connections rows; K03's resource rows read the cgroup and the garbage collector on the timer.
+                plan.RecordsConnections ? (_, raw) => RecordConnections(raw)
+                    : plan.ResourceIntervalMs is not null && identity.ScenarioId == "K02" ? (_, raw) => RecordStatistics(raw) : null);
             consumer = consumerFactory(configuration, handlers);
             consumer.Subscribe("document-events");
             if (plan.ResourceIntervalMs is { } resourceInterval)
@@ -117,6 +130,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 watchdogFired = true;
                 exitProcess(124);
             }, null, TimeSpan.FromMilliseconds(plan.WindowMs + 120000), Timeout.InfiniteTimeSpan);
+            int pauseNumber = 1;
             while (clock.GetElapsedTime(windowStart) < TimeSpan.FromMilliseconds(plan.WindowMs))
             {
                 if (stopArmed)
@@ -124,6 +138,11 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                     if (stop.Observed is not null) break;
                 }
                 else cancellationToken.ThrowIfCancellationRequested();
+                if (pauseNumber <= (identity.PauseCount ?? 0) && clock.GetElapsedTime(windowStart) >= TimeSpan.FromMilliseconds((double)pauseNumber * PauseSpacingMs))
+                {
+                    await PauseScheduledAsync(pauseNumber++, identity.PauseMs!.Value).ConfigureAwait(false);
+                    continue;
+                }
                 ConsumeResult<byte[], byte[]>? message = Poll();
                 ThrowIfAppendFailed();
                 // A fenced instance stops at once and does not process the message Poll returned, if any (ADR-022 Amendment 2, "Fenced ending").
@@ -321,6 +340,48 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
             catch (Exception) { }
         }
 
+        // One connections row per statistics callback before Close returns (plan k04-dns-smoke 3A.5). As with statistics rows, no failure reaches Consume.
+        void RecordConnections(string raw)
+        {
+            if (Volatile.Read(ref closeReturned)) return;
+            try { Append(() => ConsumerRecordCodec.Connections(identity!.PodName, rows, raw, clock.GetUtcNow())); }
+            catch (Exception) { }
+        }
+
+        // K04's pause makes the broker connection idle: it pauses the whole assignment, keeps polling and keeps the messages, then resumes (plan k04-dns-smoke 3A.4).
+        async Task PauseScheduledAsync(int number, int durationMs)
+        {
+            TopicPartition[] paused = consumer!.Assignment.ToArray();
+            consumer.Pause(paused);
+            Append(() => ConsumerRecordCodec.Pause(identity!.PodName, rows, "started", number, clock.GetUtcNow()));
+            ThrowIfAppendFailed();
+            PollWhilePaused(durationMs);
+            Append(() => ConsumerRecordCodec.Pause(identity!.PodName, rows, "ended", number, clock.GetUtcNow()));
+            ThrowIfAppendFailed();
+            await ResumeAndProcessAsync(paused).ConfigureAwait(false);
+        }
+
+        void PollWhilePaused(int durationMs)
+        {
+            long pauseStarted = clock.GetTimestamp();
+            while (clock.GetElapsedTime(pauseStarted) < TimeSpan.FromMilliseconds(durationMs))
+            {
+                WorkToken().ThrowIfCancellationRequested();
+                ConsumeResult<byte[], byte[]>? next = Poll();
+                ThrowIfAppendFailed();
+                if (next is not null) buffered.Enqueue((next, ++ordinal));
+            }
+        }
+
+        // Resumes only the partitions the member still holds, then processes the buffer in order.
+        async Task ResumeAndProcessAsync(TopicPartition[] paused)
+        {
+            consumer!.Resume(paused.Where(held.Contains).ToArray());
+            while (buffered.TryDequeue(out var item))
+                if (held.Contains(item.Message.TopicPartition))
+                    await ProcessAsync(item.Message, item.Ordinal).ConfigureAwait(false);
+        }
+
         // One resource row: the cgroup's cpu.stat (K02) or memory files and the garbage collector's figures (K03), read under the append lock, so row_sequence follows the order of the reads (ADR-022 Amendment 3, "Resource rows").
         void AppendResource() =>
             Append(() => identity!.ScenarioId == "K03"
@@ -407,14 +468,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
             {
                 paused = consumer!.Assignment.ToArray();
                 consumer.Pause(paused);
-                long pauseStarted = clock.GetTimestamp();
-                while (clock.GetElapsedTime(pauseStarted) < TimeSpan.FromMilliseconds(duration))
-                {
-                    WorkToken().ThrowIfCancellationRequested();
-                    ConsumeResult<byte[], byte[]>? next = Poll();
-                    ThrowIfAppendFailed();
-                    if (next is not null) buffered.Enqueue((next, ++ordinal));
-                }
+                PollWhilePaused(duration);
             }
             else if (duration > 0 && plan.CpuBound)
                 CpuBurner.Burn(runtime, clock, duration, WorkToken());
@@ -429,11 +483,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 try { consumer!.StoreOffset(message); }
                 catch (KafkaException exception) when (exception.Error.Code == ErrorCode.Local_State) { }
             }
-            if (paused is null) return;
-            consumer!.Resume(paused.Where(held.Contains).ToArray());
-            while (buffered.TryDequeue(out var item))
-                if (held.Contains(item.Message.TopicPartition))
-                    await ProcessAsync(item.Message, item.Ordinal).ConfigureAwait(false);
+            if (paused is not null) await ResumeAndProcessAsync(paused).ConfigureAwait(false);
         }
     }
 
