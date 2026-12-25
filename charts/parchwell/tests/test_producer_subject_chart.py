@@ -79,6 +79,9 @@ def heap_refusals():
     values = heap_case()
     values['runtime']['phase'] = 'C1'
     yield values
+    values = judge_case()  # a well-formed judge Job, which K03-heap-limit does not have
+    values['scenario_id'] = 'K03-heap-limit'
+    yield values
     for key, value in (('queue_limit_kbytes', 229376), ('heap_limit_percent', 49)):
         values = case()
         values['runtime']['producer_subject'][key] = value

@@ -55,7 +55,7 @@ PARCHWELL_SCENARIO=C04 PARCHWELL_REHEARSAL_ROOT=<new directory> PARCHWELL_REHEAR
 
 It supports Ubuntu and macOS, except `K03-producer` and `K03-heap-limit`, which need Linux. CI runs it on Ubuntu only.
 
-For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1 (`K04` runs its smoke, and `K03-producer` creates a second topic and runs the producer repeat and the judge instead). The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
+For each configuration it starts a fresh broker (a Docker container of the image pinned in `OAuthKafkaFixture.cs`, with a SASL_SSL listener and OAUTHBEARER), then runs the storage check and repeat 1 (`K04` runs its smoke, `K03-producer` creates a second topic and runs the producer repeat and the judge, and `K03-heap-limit` creates the same second topic and runs one pair of heap-limit trials instead). The broker's properties file is copied into the waiting container with `docker cp`; no bind mount is used. The runner removes the container after the configuration, whatever the outcome.
 
 The emulator handles exactly the commands that `Phase.run_mode` and `ConsumerRepeats` issue for these seven scenarios:
 

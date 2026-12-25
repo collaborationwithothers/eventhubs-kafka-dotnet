@@ -161,6 +161,7 @@ PRODUCER_STUB = textwrap.dedent('''
         add("window_start")
         if heap and percent is not None and how != "kills_lowered":
             add("synchronous_rejection", index=0, error_code="Local_QueueFull")
+            time.sleep(1.5)  # alive past the scripted kill delay, so only the emulator's guard keeps this producer alive
             add("producer_end")
             sys.exit(0)
         if heap:

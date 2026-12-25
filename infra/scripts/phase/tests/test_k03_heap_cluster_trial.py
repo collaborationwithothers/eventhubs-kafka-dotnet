@@ -299,6 +299,13 @@ class SafetyTests(HeapCase):
         self.trial_run.run()
         self.assertEqual(1, len(self.cases()))
 
+    def test_delete_workload_deletes_the_network_policies_of_the_run(self):
+        self.cluster.policies['left'] = {'metadata': {'name': 'left'}}
+        self.assertEqual(0, self.trial_run.p.delete_workload())
+        self.assertEqual({}, self.cluster.policies)
+        self.assertIn('app.kubernetes.io/instance=' + RUN,
+                      next(args for _, name, args in self.cluster.commands if name == 'policy_delete'))
+
     def test_s6_each_failed_step_still_deletes_the_policy_and_the_job(self):
         for step, reason in (('render', 'render_failed'), ('job_apply', 'apply_failed'), ('never_running', 'producer_not_started')):
             with self.subTest(step=step):

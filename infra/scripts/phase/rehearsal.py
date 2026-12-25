@@ -304,7 +304,7 @@ class Emulator:
         self.processes = {}  # job name -> its latest HostProcess; `kubectl delete job` forgets it
         self.pairs = {}  # K03-producer job name -> {container name: HostProcess} of its two containers
         self.policies = {}  # K03-producer NetworkPolicy name -> the applied document; the broker is paused while any exists
-        self.broker = None  # set for K03-producer only: runs `docker <verb>` on the broker container and returns the exit code
+        self.broker = None  # set for PRODUCER_SCENARIOS only: runs `docker <verb>` on the broker container and returns the exit code
         self.coredns = None  # set for K04 only: the emulated CoreDNS that answers the kube-system commands
         self.unsupported = []
         self.abort_after_unsupported = False
