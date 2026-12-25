@@ -716,8 +716,8 @@ def render_md(data, rows, outcome, manifests):
     add("Inference, not measured: the queued payload was held outside the GC heap, because the accepted payload is "
         "far larger than the managed memory sampled.")
     add("The producer sends one payload array for every message "
-        "(`src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectRun.cs` lines 98 and 168). Inference from those "
-        "lines: this load makes little managed garbage. The zero counts therefore do not describe producers in "
+        "(`src/Parchwell.LoadGen/ProducerSubject/ProducerSubjectRun.cs` lines 98 and 168 at "
+        f"`{HEAD}`). Inference from those lines: this load makes little managed garbage. The zero counts therefore do not describe producers in "
         "general.")
 
     add("## Client errors and broker connections (recorded only)")
@@ -740,7 +740,9 @@ def render_md(data, rows, outcome, manifests):
         "matched to the archived length and SHA-256. In all ten repeats exactly one combination of the tried values "
         "matches: `producer_process` `ended`, `journal_status` `published`, `oom_kill_before` 0 and `oom_kill_after` "
         f"0. It was checked because [a control action]({ISSUE}8046292177) asked for `producer_process` to be read "
-        "before a verdict.")
+        "before a verdict. Both `oom_kill` values count kills in the publisher container's own cgroup "
+        "([publisher contract](../../docs/operations/k03-producer-subject.md#publisher)). They do not count the "
+        "producer container, which was `OOMKilled` in all five C1 repeats.")
     add("Pod JSON and container logs, as paths inside the pods artifact of each configuration:")
     add("\n".join(f"- {phase} repeat {number}: `{paths[0]}`, `{paths[1].split('/', 1)[1]}`, "
                   f"`{paths[2].split('/', 1)[1]}`"
