@@ -66,3 +66,11 @@ Run, job and artifact records were read with `gh api`.
 - The `prove` output is held from control action 8067094904 and not recomputed.
 - The job windows, artifact expiry, rehearsal records and cited source lines are recorded from reads, not recomputed.
 - The journals are only in the private archive. No agent session read Azure (AGENTS.md hard safety rule 3).
+
+## Correction after publication (2026-12-25)
+
+The report `results/K03/2026-12-25.md` was corrected after it was published, under [decision 8067918065](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8067918065). Two paragraphs changed. In "Garbage collection (recorded only)", the source citation now names the run's commit. In "Run validity and evidence", the report now says that the two `oom_kill` values count the publisher container's own cgroup, and not the producer container. No measured value, verdict, JSON text or README.md text changed. The sections above record the first publication.
+
+- `python3 -I make_results.py --self-test`: `PASS self-test: 52 predicate checks`.
+- `python3 -I make_results.py --inputs "$IN"`, then `--check`: `PASS check`. All ten inputs were downloaded again and passed their pins.
+- `sha256sum` of the report: `bc2ce956101abe43400fedb11012f6c2d5d60981af36a9ec9984c42ecf3cbd1e`. Of the results JSON, unchanged: `90824d49604117806189243570ce105ed276aad0f1c641b375ac71b3523d8f02`.
