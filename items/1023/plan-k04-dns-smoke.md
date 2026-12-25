@@ -486,9 +486,9 @@ section docs/blueprint.md lines 928-930
 section docs/research/kubernetes-kafka-clients.md line 64
 section docs/traces/K09.md lines 19-28
 section results/A04/2026-11-03.md lines 1-12
-section Directory.Packages.props line 9
+section Directory.Packages.props lines 9-9
 section infra/cluster/aks.tf lines 1-30
-section scenarios/K03/scenario.yaml lines 1-45
+section scenarios/K03/scenario.yaml lines 1-41
 section scenarios/profiles/c01-consumer.yaml lines 1-22
 section src/Parchwell.Scenarios/Loading/ConsumerProcessingDefinitionReader.cs lines 40-175
 section src/Parchwell.Enrichment/ConsumerProcessing/ConsumerProcessingWorker.cs lines 45-140
@@ -513,8 +513,8 @@ section infra/scripts/phase/rehearsal.py symbol Emulator.collect_job
 section infra/scripts/phase/rehearsal.py symbol Rehearsal.rehearse_producer
 section infra/scripts/phase/rehearsal.py symbol Rehearsal.repeat
 section infra/scripts/phase/tests/test_rehearsal.py lines 447-468
-section infra/scripts/lifecycle/dispatch-state.py line 19
-section infra/scripts/lifecycle/check-offline.sh line 58
+section infra/scripts/lifecycle/dispatch-state.py lines 19-19
+section infra/scripts/lifecycle/check-offline.sh lines 58-58
 section infra/scripts/lifecycle/check-offline.sh lines 165-168
 section .github/workflows/k03-producer-smoke.yml lines 1-307
 section .github/workflows/dotnet-verification.yml lines 404-420
