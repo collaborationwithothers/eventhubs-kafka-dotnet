@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Draft
+**Status**: Waits for Hari's approval
 
 **Input**: Issue 1018, "Cold review: read the decision records that bear on a change, and show which ones were read"
 
@@ -15,6 +15,7 @@ A cold review is a review by a fresh agent before a change is pushed. Its instru
 ### Session 2026-12-25
 
 - Q: How many test changes are reviewed for real under both rules? -> A: Ten: the five known omissions and five more picked by a fixed method before the first review.
+- Q: Does the author's own re-read before a push use the same minimum set? -> A: Yes, the same set.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -31,7 +32,8 @@ An agent changes the service account in the Kubernetes chart. The reviewer reads
 1. **Given** a change and the rule, **When** two readers each work out the records that must be read, **Then** both get the same minimum set.
 2. **Given** a change under `charts/`, `scenarios/` or `.github/workflows/`, **When** the minimum set is worked out, **Then** it holds every record that finding 2 of plan check 7455395434 says the earlier attempt left out for that area.
 3. **Given** a change that conflicts with one record, **When** it is reviewed under the new rule, **Then** the conflict is reported if a review under the current rule reports it.
-4. **Given** it is unclear whether a record applies, **When** the reviewer decides, **Then** the reviewer reads it.
+4. **Given** it is unclear whether a record applies, **When** the author or the reviewer decides, **Then** they read it.
+5. **Given** an author about to push a change, **When** the author works out which records to re-read, **Then** the minimum set is the same as the reviewer's.
 
 ---
 
@@ -76,17 +78,17 @@ A reviewer of a small script change is not told to read long records about messa
 
 ### Functional Requirements
 
-- **FR-001**: The review instructions MUST give one answer to the question "which records must this review read?". No other statement in them may contradict it.
+- **FR-001**: The review instructions MUST give one answer to the question "which records must this review read?", and the author's rule MUST point to the same answer. No other statement in them may contradict it.
 - **FR-002**: The rule MUST give the same minimum set to any two readers of the same change.
 - **FR-003**: The minimum set MUST hold every record that bears on the change. The basis for linking a kind of change to a record MUST be written down so that a reader can check it.
 - **FR-004**: For changes under `charts/`, `scenarios/` and `.github/workflows/`, the minimum set MUST hold every record that finding 2 of plan check 7455395434 says was left out.
-- **FR-005**: When it is unclear whether a record applies, including when the rule names none for a file, the review MUST read it.
+- **FR-005**: When it is unclear whether a record applies, including when the rule names none for a file, the review or the author MUST read it.
 - **FR-006**: A new or changed record MUST NOT be left out of reviews because nobody updated the rule.
 - **FR-007**: A reviewer MUST be free to read records beyond the minimum set.
 - **FR-008**: Each cold-review report MUST list the records read and the reason for each, or say that none applied and why.
 - **FR-009**: The reviewer MUST take the rule and the records from `main` when the change under review edits them.
 - **FR-010**: The rule MUST work the same for a reviewer in Claude Code, Codex and Antigravity.
-- **FR-011**: The duty of an author to re-read a change against the records before every push [NEEDS CLARIFICATION: does the smaller set also apply to the author, or does the author's duty stay as it is?]
+- **FR-011**: The duty of an author to re-read a change against the records before every push MUST use the same minimum set as the review. The other parts of that duty stay as they are.
 - **FR-012**: The feature MUST NOT remove a review, change a review budget, relax a severity rule, or change how plans are written or checked.
 
 ### Key Entities
