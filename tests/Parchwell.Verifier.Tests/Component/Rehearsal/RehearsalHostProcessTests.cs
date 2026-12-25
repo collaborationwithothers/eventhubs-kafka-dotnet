@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using Xunit;
 
 namespace Parchwell.Verifier.Tests.Component.Rehearsal;
@@ -68,6 +69,61 @@ public sealed class RehearsalHostProcessTests
 
         Assert.True(result.ExitCode == RehearsalHostRunner.InvalidHostInputs, $"{result.ExitCode}\n{result.Output}\n{result.Error}");
         Assert.False(Directory.Exists(Path.Combine(directory.Path, "store")), "the host wrote to the store");
+    }
+
+    // Plan k03-producer-run 3E: the K03-producer judge runs on the rehearsal's file store. With no published object, no repeat can be
+    // judged, so the judge writes an incomplete candidate and its receipt and exits 1.
+    [Fact]
+    public async Task Given_AnEmptyStore_When_ProducerSubjectJudgeRuns_Then_WritesAnIncompleteCandidateAndItsReceipt()
+    {
+        using var directory = new TemporaryDirectory();
+        string ca = Path.Combine(directory.Path, "ca.pem");
+        await File.WriteAllTextAsync(ca, "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n", TestContext.Current.CancellationToken);
+        string store = Path.Combine(directory.Path, "store");
+        var environment = new Dictionary<string, string?>
+        {
+            [RehearsalHostSettings.HostVariable] = "1",
+            [RehearsalHostSettings.BootstrapVariable] = "127.0.0.1:9",
+            [RehearsalHostSettings.CaVariable] = ca,
+            [RehearsalHostSettings.StoreVariable] = store,
+            [RehearsalHostSettings.ArgumentsVariable] = "[\"--producer-subject-judge\"]"
+        };
+        foreach ((string name, string value) in ProducerSubjectJudgeSettings())
+            environment["ProducerSubjectJudge__" + name] = value;
+
+        RehearsalHostProcess.Result result = await RehearsalHostProcess.RunAsync(Namespace + nameof(VerifierRehearsalHost), environment,
+            ProcessBudget, TestContext.Current.CancellationToken);
+
+        Assert.True(result.ExitCode == 1, $"expected 1, got {result.ExitCode}\n{result.Output}\n{result.Error}");
+        string phase = Path.Combine(store, "verifier", "rh0123456789ab", "C0");
+        Assert.True(File.Exists(Path.Combine(phase, "judge-completion.json")), $"{result.Output}\n{result.Error}");
+        using JsonDocument candidate = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(phase, "candidate.json"), TestContext.Current.CancellationToken));
+        Assert.Equal("incomplete", candidate.RootElement.GetProperty("status").GetString());
+        Assert.Equal(5, candidate.RootElement.GetProperty("repeats").GetArrayLength());
+    }
+
+    // The settings the chart's judge Job sets, with the rehearsal's synthetic values.
+    private static Dictionary<string, string> ProducerSubjectJudgeSettings()
+    {
+        string image = "rehearsal.invalid/parchwell/{0}@sha256:" + new string('1', 64);
+        string repeats = "[" + string.Join(",", Enumerable.Range(1, 5).Select(repeat => string.Create(CultureInfo.InvariantCulture,
+            $$"""{"repeat":{{repeat}},"observed":false,"pod_name":null,"pod_uid":null,"pod_reason":null,"producer_reason":null,"producer_exit_code":null,"publisher_reason":null,"publisher_exit_code":null,"policy_confirmed":false,"policy_deleted":false,"policy_late":null}"""))) + "]";
+        return new(StringComparer.Ordinal)
+        {
+            ["ScenarioId"] = "K03-producer", ["ServiceAccount"] = "verifier", ["LedgerContainer"] = "ledger", ["VerifierContainer"] = "verifier",
+            ["Limits__ProcessLifetimeSeconds"] = "660", ["Limits__BlobIoSeconds"] = "30", ["Limits__CleanupSeconds"] = "10",
+            ["Limits__MaxJournalBytes"] = "67108864", ["Limits__MaxRecordBytes"] = "262144", ["Limits__MaxControlBytes"] = "65536",
+            ["Limits__MaxCandidateBytes"] = "16777216", ["ScenarioLoadOptions__MaxDocumentCharacters"] = "1048576",
+            ["ScenarioLoadOptions__MaxNestingDepth"] = "32", ["ScenarioLoadOptions__MaxScalarCharacters"] = "65536",
+            ["ScenarioLoadOptions__MaxParserEvents"] = "100000", ["RunId"] = "rh0123456789ab", ["Phase"] = "C0", ["ConfigurationId"] = "C0",
+            ["SourceCommit"] = new('a', 40), ["JobName"] = "rh0123456789ab-c0-judge", ["PodName"] = "rh0123456789ab-c0-judge-abcde",
+            ["PodUid"] = "00000000-0000-0000-0000-000000000001", ["NamespaceName"] = "rehearsal",
+            ["WorkloadIdentityClientId"] = "00000000-0000-0000-0000-000000000000", ["ScenarioRoot"] = AppContext.BaseDirectory,
+            ["BlobServiceUri"] = "https://rehearsal.blob.core.windows.net",
+            ["LoadGenImage"] = string.Format(CultureInfo.InvariantCulture, image, "loadgen"),
+            ["VerifierImage"] = string.Format(CultureInfo.InvariantCulture, image, "verifier"),
+            ["RepeatEvidence"] = repeats
+        };
     }
 
     // R1.2: without PARCHWELL_REHEARSAL_HOST=1 each host class passes at once and writes nothing, even when every other variable is set.

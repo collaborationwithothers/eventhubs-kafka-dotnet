@@ -1,15 +1,19 @@
 using Confluent.Kafka;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Parchwell.Kafka.Authentication;
 using Parchwell.Kafka.Configuration;
 using Parchwell.Kafka.Statistics;
+using Parchwell.Scenarios;
 using Parchwell.Verifier.Common.Consumer;
 using Parchwell.Verifier.Common.Kafka;
+using Parchwell.Verifier.Common.Scenario;
 using Parchwell.Verifier.Common.Serialization;
 using Parchwell.Verifier.Common.Storage;
 using Parchwell.Verifier.VerifyRun.Consumer.Offsets;
+using Parchwell.Verifier.VerifyRun.ProducerSubject;
 using Parchwell.Verifier.VerifyRun.Storage;
 
 namespace Parchwell.Verifier.Tests.Component.Rehearsal;
@@ -17,7 +21,8 @@ namespace Parchwell.Verifier.Tests.Component.Rehearsal;
 /// <summary>
 /// Runs the production verifier host in mode start-line or consumer-verify with only the replacements of plan section 5.3:
 /// transform T at client build, the rehearsal token provider, the file store for every Blob store, and no Azure Monitor
-/// telemetry. No verifier judgement code is replaced.
+/// telemetry. No verifier judgement code is replaced. It also runs the K03-producer phase judge, with the file store in
+/// place of its two Blob stores and no telemetry (plan k03-producer-run 3E).
 /// </summary>
 /// <remarks>
 /// The replacements are registered through the production <c>configureForTests</c> hook, which runs after the mode's own
@@ -28,6 +33,9 @@ namespace Parchwell.Verifier.Tests.Component.Rehearsal;
 internal static class VerifierRehearsalRole
 {
     internal static readonly string[] SupportedModes = ["start-line", "consumer-verify"];
+    internal const string ProducerSubjectJudgeArgument = "--producer-subject-judge";
+    // The judge accepts only a GUID tenant. It is synthetic and names no directory.
+    private const string SyntheticTenantGuid = "00000000-0000-0000-0000-000000000000";
 
     /// <summary>The mode named by the Verifier__Mode variable, or null when it is not one this role supports.</summary>
     internal static string? SelectedMode()
@@ -40,9 +48,47 @@ internal static class VerifierRehearsalRole
     internal static Task<int> RunAsync(RehearsalHostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (settings.Arguments is [ProducerSubjectJudgeArgument]) return RunProducerSubjectJudgeAsync(settings);
         if (SelectedMode() is null) throw new InvalidOperationException("rehearsal_setting_invalid:Verifier__Mode");
         settings.PrepareSyntheticIdentity();
         return Program.RunAsync(settings.Arguments, services => Configure(services, settings), registerTelemetry: (_, _) => { });
+    }
+
+    private static Task<int> RunProducerSubjectJudgeAsync(RehearsalHostSettings settings)
+    {
+        settings.PrepareSyntheticIdentity();
+        // The judge refuses a process whose client id differs from the one it was given, as the workload identity webhook sets both.
+        Environment.SetEnvironmentVariable("AZURE_CLIENT_ID", Environment.GetEnvironmentVariable("ProducerSubjectJudge__WorkloadIdentityClientId"));
+        Environment.SetEnvironmentVariable("AZURE_TENANT_ID", SyntheticTenantGuid);
+        return ProducerSubjectJudgeHost.RunAsync(() => BuildProducerSubjectJudgeHost(settings.StoreRoot));
+    }
+
+    /// <summary>
+    /// The host of <see cref="ProducerSubjectJudgeHost.BuildHost"/> with the file store in place of the two Blob stores
+    /// and no telemetry.
+    /// </summary>
+    /// <remarks>BuildHost takes no replacements, so this restates it. It must follow that method apart from those registrations.</remarks>
+    private static IHost BuildProducerSubjectJudgeHost(string storeRoot)
+    {
+        ProducerSubjectJudgeOptions options = ProducerSubjectJudgeOptions.Read(Environment.GetEnvironmentVariables());
+        HostApplicationBuilder builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder([]);
+        builder.Services.Configure<ConsoleLifetimeOptions>(value => value.SuppressStatusMessages = true);
+        builder.Services.Configure<HostOptions>(value => value.ShutdownTimeout = TimeSpan.FromSeconds(options.Limits.CleanupSeconds));
+        builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+        builder.Services.AddParchwellScenarios(options.CopyTo);
+        builder.Services.AddSingleton<IScenarioSource>(_ => new FileSystemScenarioSource(options.ScenarioRoot));
+        builder.Services.AddSingleton<IProducerSubjectLedger>(new RehearsalProducerSubjectLedger(new RehearsalFileContainer(storeRoot, options.LedgerContainer)));
+        builder.Services.AddSingleton<IVerifierArtifactStore>(new RehearsalVerifierArtifactStore(storeRoot, options.VerifierContainer,
+            options.Limits.MaxCandidateBytes, options.Limits.MaxCandidateBytes));
+        builder.Services.AddSingleton<ProducerSubjectSettingsResolver>();
+        builder.Services.AddSingleton<ProducerSubjectJudgeHandler>();
+        return builder.Build();
+    }
+
+    private sealed class RehearsalProducerSubjectLedger(RehearsalFileContainer container) : IProducerSubjectLedger
+    {
+        public Task<byte[]?> ReadAsync(string path, long maximum, CancellationToken token) => container.ReadBoundedAsync(path, maximum, token);
     }
 
     internal static void Configure(IServiceCollection services, RehearsalHostSettings settings)

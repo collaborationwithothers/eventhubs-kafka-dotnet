@@ -11,8 +11,9 @@ section 5.3) that runs the production worker against a local SASL_SSL Kafka brok
 It tests the harness and the design of a scenario. It never tests Event Hubs or Kubernetes, and its result is never evidence.
 The contract is the plan for issue 736, revision r4, sections 5.4 to 5.7. docs/operations/rehearsal.md describes it for operators.
 
-K03-producer is different (plan k03-producer-smoke 3C.6): it has no scenario yet, so its rehearsal runs the producer smoke's `run` and
-`collect`. Its Jobs hold two containers, a NetworkPolicy pauses the broker, and a small producer is killed by a scripted signal.
+K03-producer is different (plan k03-producer-run 3E). Each configuration runs repeat 1 through the scenario's run module
+(k03_producer_run.py) and then the phase judge; repeats 2 to 5 are recorded as not attempted. Its subject Job holds two containers,
+a NetworkPolicy pauses the broker, and the producer of phase C1 is killed by a scripted signal.
 """
 import importlib.util
 import json
@@ -42,8 +43,10 @@ OUTPUT_ROOT_VARIABLE = "PARCHWELL_REHEARSAL_OUTPUT_ROOT"
 KILL_BELOW_MIB = 1024
 KILL_AFTER_SECONDS = 20
 KILL_POLL_SECONDS = 0.5
-# The endings the four trials must show for the rehearsal to count (plan 3C.6).
-PRODUCER_ENDINGS = ("queuefull_before_oom", "oom_before_queuefull", "queuefull_before_oom", "oom_before_queuefull")
+# The ending repeat 1 of each configuration must show for the rehearsal to count (plan k03-producer-run 3E).
+PRODUCER_ENDINGS = {"C0": "queuefull_before_oom", "C1": "oom_before_queuefull"}
+# The judge accepts only a GUID as a workload identity client id, so this synthetic one replaces SYNTHETIC_CLIENT for K03-producer.
+SYNTHETIC_GUID = "00000000-0000-0000-0000-000000000000"
 # The scenarios whose members read their limits from a cgroup (plan k02-run 3E.2; K03 from plan k03-memory-smoke 3B.6).
 CGROUP_SCENARIOS = ("K02", "K03")
 MEMORY_STATIC_FILES = {"memory.current": "0\n", "memory.peak": "0\n",
@@ -923,7 +926,7 @@ class Rehearsal:
                 self.failure = "rehearsal_broker_not_ready"
                 return self.entry(phase_name, "not_run")
             if selected == PRODUCER_SCENARIO:
-                return self.rehearse_producer_smoke(selected, phase_name, directory, run_id, emulator)
+                return self.rehearse_producer(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
         finally:
             emulator.stop_all()
@@ -1006,7 +1009,8 @@ class Rehearsal:
         digests = {worker: "sha256:" + digit * 64 for worker, digit in IMAGE_DIGITS.items()}
         images = {worker: {"digest": digest, "reference": f"rehearsal.invalid/parchwell/{worker}@{digest}"} for worker, digest in digests.items()}
         namespace = "rehearsal"
-        accounts = {role: {"name": role, "client_id": SYNTHETIC_CLIENT, "subject": f"system:serviceaccount:parchwell:{role}"}
+        client = SYNTHETIC_GUID if selected == PRODUCER_SCENARIO else SYNTHETIC_CLIENT
+        accounts = {role: {"name": role, "client_id": client, "subject": f"system:serviceaccount:parchwell:{role}"}
                     for role in ("loadgen", "verifier", "enrichment-consumer")}
         documents = {
             "phase.json": {"scenario": selected, "phase": phase_name, "configuration": self.scenarios[selected][phase_name],
@@ -1036,30 +1040,30 @@ class Rehearsal:
         phase.run = emulator.run  # every external command goes to the emulator; a repeat also replaces the two watch and log starts
         return phase
 
-    def rehearse_producer_smoke(self, selected, phase_name, directory, run_id, emulator):
-        """Run the producer smoke's `run` and `collect` (plan 3C.6). Counted when both exit 0 and the four endings are the expected ones."""
+    def rehearse_producer(self, selected, phase_name, directory, run_id, emulator):
+        """Run repeat 1 and the phase judge (plan k03-producer-run 3E). Counted from the candidate's first repeat.
+
+        The judge's exit code is not used: repeats 2 to 5 are not attempted, so the phase is never complete and the judge
+        always exits 1. There is no role assignment in the emulator, so there is no grant to wait for.
+        """
         phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
-        spec = importlib.util.spec_from_file_location("parchwell_k03_producer_smoke", Path(__file__).with_name("k03_producer_smoke.py"))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        smoke = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
-        codes, trials = {"run": None, "collect": None}, []
+        module = phase.k03_producer_run()
         try:
-            codes["run"] = smoke.run()
-            codes["collect"] = smoke.collect()
+            module.Run(phase, self.phase_class.read.__globals__["Failure"]).run(repeats=(1,), grant_wait_seconds=0)
+            phase.run_mode("judge", None)
         except Aborted:
             pass  # the emulator met an argv it does not handle; the failure is recorded below
-        evidence = directory / "artifacts" / "k03-producer-smoke" / "k03-producer-smoke.json"
-        if evidence.is_file():
-            trials = json.loads(evidence.read_text(encoding="utf-8"))["trials"]
         if emulator.unsupported:
             self.failure = "rehearsal_command_unsupported"
-        reasons = [f"{name}_exit_{code}" for name, code in codes.items() if code != 0]
-        endings = [trial["ending"] for trial in trials]
-        reasons += [f"trial_{number}_ending_{ending}" for number, (ending, expected) in enumerate(zip(endings, PRODUCER_ENDINGS), 1)
-                    if ending != expected]
-        if len(endings) != len(PRODUCER_ENDINGS):
-            reasons.append("trials_missing")
+        candidate = directory / "store" / "verifier" / run_id / phase_name.upper() / "candidate.json"
+        if not candidate.is_file():
+            return self.entry(phase_name, "not_counted", reasons=["candidate_missing"])
+        first = json.loads(candidate.read_text(encoding="utf-8"))["repeats"][0]
+        reasons = list(first.get("reasons") or [])
+        if first.get("status") != "complete_valid" and not reasons:
+            reasons.append(f"repeat_status_{first.get('status')}")
+        if first.get("ending") != PRODUCER_ENDINGS[phase_name.upper()]:
+            reasons.append(f"ending_{first.get('ending')}")
         return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
 
     def repeat(self, selected, phase_name, directory, run_id, emulator):

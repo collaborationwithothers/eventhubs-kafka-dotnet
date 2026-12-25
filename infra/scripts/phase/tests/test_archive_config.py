@@ -354,6 +354,7 @@ class RunIdentityTests(unittest.TestCase):
             'C14': ('c14', {'C0': 'C0', 'C1': 'C1'}),
             'K02': ('k02', {'C0': 'C0', 'C1': 'C1'}),
             'K03': ('k03', {'C0': 'C0', 'C1': 'C1'}),
+            'K03-producer': ('k03-producer', {'C0': 'C0', 'C1': 'C1'}),
             'C18': ('c18', {'C0': 'C0', 'C1': 'C1'}),
             'probe-batch': ('probe', {'single-action': None}),
             'probe-batch-2': ('probe', {'single-action': None}),
@@ -390,6 +391,14 @@ class RunIdentityTests(unittest.TestCase):
         identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'k03-42-1', 'phase': 'C2', 'source_commit': 'a' * 40}
         with self.assertRaises(archive.InvalidArchiveConfig):
             archive.manifest_run({'scenario': 'K03', 'phase': 'C2', 'configuration': 'C2'}, identity)
+
+    def test_k03_producer_admits_only_its_own_prefix_and_phases(self):
+        """Plan k03-producer-run test U5: the run prefix is k03-producer, not k03, and there is no probe phase."""
+        identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'k03-42-1', 'phase': 'C0', 'source_commit': 'a' * 40}
+        for phase, run_id in (('C0', 'k03-42-1'), ('probe', 'k03-producer-42-1')):
+            with self.subTest(phase=phase, run_id=run_id), self.assertRaises(archive.InvalidArchiveConfig):
+                archive.manifest_run({'scenario': 'K03-producer', 'phase': phase, 'configuration': phase},
+                                     {**identity, 'phase': phase, 'run_id': run_id})
 
     def test_b10_diagnostic_trial_is_not_scientifically_admissible(self):
         identity = {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'b10d-42-1', 'phase': 'C1', 'source_commit': 'a' * 40}
