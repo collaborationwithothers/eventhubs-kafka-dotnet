@@ -135,7 +135,7 @@ internal static class ProducerSubjectHost
         try
         {
             var cgroup = new ProducerSubjectCgroup(paths.CgroupRoot);
-            ProducerConfig configuration = services.GetRequiredService<KafkaConfigurationFactory>().CreateLoadGenProducer().Configuration;
+            ProducerConfig configuration = ClientConfiguration(services.GetRequiredService<KafkaConfigurationFactory>(), options);
             KafkaOAuthBearerSession session = services.GetRequiredService<KafkaAuthenticationFactory>()
                 .CreateSession(new(options.ScenarioId, options.RunId, KafkaClientRole.LoadGenProducer, options.PodName));
             ProducerSubjectClientFactory factory = services.GetRequiredService<ProducerSubjectClientFactory>();
@@ -152,6 +152,14 @@ internal static class ProducerSubjectHost
             return ProducerSubjectJournal.OutOfMemoryExitCode;
         }
         finally { AppDomain.CurrentDomain.UnhandledException -= outOfMemory; }
+    }
+
+    /// <summary>The baseline producer settings, with the queue limit replaced when the scenario sets one.</summary>
+    internal static ProducerConfig ClientConfiguration(KafkaConfigurationFactory factory, ProducerSubjectOptions options)
+    {
+        ProducerConfig configuration = factory.CreateLoadGenProducer().Configuration;
+        if (options.QueueLimitKbytes is { } kbytes) configuration.QueueBufferingMaxKbytes = kbytes;
+        return configuration;
     }
 
     private static ITimer Watchdog(TimeProvider clock, ProducerSubjectOptions options) => clock.CreateTimer(_ =>

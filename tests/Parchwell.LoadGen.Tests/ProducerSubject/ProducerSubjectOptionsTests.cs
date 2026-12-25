@@ -38,6 +38,75 @@ public sealed class ProducerSubjectOptionsTests
             }
     }
 
+    [Theory]
+    [InlineData("producer")]
+    [InlineData("publisher")]
+    public void Given_HeapLimitSettings_When_Read_Then_Accepted(string role)
+    {
+        ProducerSubjectOptions options = ProducerSubjectOptions.Read(ProducerSubjectFixture.HeapLimitEnvironment(role), role);
+
+        Assert.Equal("K03-heap-limit", options.ScenarioId);
+        Assert.Equal(229376, options.QueueLimitKbytes);
+        Assert.True(options.NewPayloadPerMessage);
+    }
+
+    [Fact]
+    public void Given_AnyMissingHeapLimitSetting_When_Read_Then_RefusedByName()
+    {
+        foreach (string role in new[] { "producer", "publisher" })
+            foreach (string key in ProducerSubjectFixture.HeapLimitEnvironment(role).Keys)
+            {
+                Dictionary<string, string> environment = ProducerSubjectFixture.HeapLimitEnvironment(role);
+                environment.Remove(key);
+
+                InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => ProducerSubjectOptions.Read(environment, role));
+
+                Assert.Equal(Failure + key[ProducerSubjectOptions.Prefix.Length..], failure.Message);
+            }
+    }
+
+    [Theory]
+    [InlineData("65536")]
+    [InlineData("1048576")]
+    public void Given_AQueueLimitAtABound_When_Read_Then_Accepted(string value)
+    {
+        Dictionary<string, string> environment = ProducerSubjectFixture.HeapLimitEnvironment();
+        environment[ProducerSubjectOptions.Prefix + "QueueLimitKbytes"] = value;
+
+        Assert.Equal(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture),
+            ProducerSubjectOptions.Read(environment, "producer").QueueLimitKbytes);
+    }
+
+    [Theory]
+    [InlineData("QueueLimitKbytes", "65535")]
+    [InlineData("QueueLimitKbytes", "1048577")]
+    [InlineData("QueueLimitKbytes", "0x10000")]
+    [InlineData("QueueLimitKbytes", "")]
+    [InlineData("PayloadMode", "reused")]
+    [InlineData("ScenarioId", "K03-heap")]
+    public void Given_AnUnacceptedHeapLimitValue_When_Read_Then_RefusedByName(string name, string value)
+    {
+        Dictionary<string, string> environment = ProducerSubjectFixture.HeapLimitEnvironment();
+        environment[ProducerSubjectOptions.Prefix + name] = value;
+
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => ProducerSubjectOptions.Read(environment, "producer"));
+
+        Assert.Equal(Failure + name, failure.Message);
+    }
+
+    [Theory]
+    [InlineData("QueueLimitKbytes", "229376")]
+    [InlineData("PayloadMode", "new_per_message")]
+    public void Given_AHeapLimitSettingForTheProducerScenario_When_Read_Then_RefusedByName(string name, string value)
+    {
+        Dictionary<string, string> environment = ProducerSubjectFixture.Environment();
+        environment[ProducerSubjectOptions.Prefix + name] = value;
+
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => ProducerSubjectOptions.Read(environment, "producer"));
+
+        Assert.Equal(Failure + name, failure.Message);
+    }
+
     // A misspelled or foreign name means the pod was not rendered for this worker.
     [Theory]
     [InlineData("ProducerSubject__OutputRoot", "OutputRoot")]

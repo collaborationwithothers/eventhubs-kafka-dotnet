@@ -17,6 +17,11 @@ internal sealed partial class ProducerSubjectOptions
     internal const string Prefix = "ProducerSubject__";
     internal const string ProducerRole = "producer";
     internal const string PublisherRole = "publisher";
+    private const string ProducerScenario = "K03-producer";
+    private const string HeapLimitScenario = "K03-heap-limit";
+
+    // Required for the heap-limit scenario and refused for the other, so neither runs with half of each.
+    private static readonly string[] HeapLimitNames = ["QueueLimitKbytes", "PayloadMode"];
 
     // Every other worker's prefix: finding one means the pod was rendered for more than one worker.
     private static readonly string[] OtherPrefixes =
@@ -30,7 +35,6 @@ internal sealed partial class ProducerSubjectOptions
 
     private static readonly Dictionary<string, string> FixedValues = new(StringComparer.Ordinal)
     {
-        ["ScenarioId"] = "K03-producer",
         ["Topic"] = "k03-producer",
         ["BlobContainer"] = "ledger",
         ["PayloadBytes"] = "65536",
@@ -54,6 +58,10 @@ internal sealed partial class ProducerSubjectOptions
     internal string ConfigurationId => values["ConfigurationId"];
     internal string Phase => values["Phase"];
     internal int Repeat => Number("RepeatNumber");
+    /// <summary>The client's queue limit for the heap-limit scenario, or null to keep the baseline's.</summary>
+    internal int? QueueLimitKbytes => values.ContainsKey("QueueLimitKbytes") ? Number("QueueLimitKbytes") : null;
+    /// <summary>Whether each message gets an array of its own, which gives the garbage collector real work.</summary>
+    internal bool NewPayloadPerMessage => values.ContainsKey("PayloadMode");
     internal string JobName => values["JobName"];
     internal string PodName => values["PodName"];
     internal string PodUid => values["PodUid"];
@@ -96,17 +104,29 @@ internal sealed partial class ProducerSubjectOptions
             if (!key.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) continue;
             string name = key[Prefix.Length..];
             bool known = key.StartsWith(Prefix, StringComparison.Ordinal) && (FixedValues.ContainsKey(name) || IdentityNames.Contains(name, StringComparer.Ordinal) ||
-                name is "Role" or "BlobEndpoint" or "StallMode" or "MemoryLimitMib" or "ProcessLifetimeSeconds");
+                name is "Role" or "ScenarioId" or "BlobEndpoint" or "StallMode" or "MemoryLimitMib" or "ProcessLifetimeSeconds" ||
+                HeapLimitNames.Contains(name, StringComparer.Ordinal));
             if (!known || !values.TryAdd(name, value)) throw Invalid(name);
         }
 
-        foreach (string name in FixedValues.Keys.Concat(IdentityNames).Concat(["Role", "BlobEndpoint", "StallMode", "MemoryLimitMib", "ProcessLifetimeSeconds"]))
+        foreach (string name in FixedValues.Keys.Concat(IdentityNames).Concat(["Role", "ScenarioId", "BlobEndpoint", "StallMode", "MemoryLimitMib", "ProcessLifetimeSeconds"]))
             if (!values.TryGetValue(name, out string? value) || string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl)) throw Invalid(name);
 
         foreach ((string name, string expected) in FixedValues)
             if (values[name] != expected) throw Invalid(name);
 
         Require(values, "Role", value => value is ProducerRole or PublisherRole && (role is null || value == role));
+        Require(values, "ScenarioId", value => value is ProducerScenario or HeapLimitScenario);
+        bool heapLimit = values["ScenarioId"] == HeapLimitScenario;
+        foreach (string name in HeapLimitNames)
+            if (values.ContainsKey(name) != heapLimit) throw Invalid(name);
+        if (heapLimit)
+        {
+            Require(values, "QueueLimitKbytes", value =>
+                int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int kbytes) && kbytes is >= 65536 and <= 1048576);
+            Require(values, "PayloadMode", value => value == "new_per_message");
+        }
+
         Require(values, "ProcessLifetimeSeconds", value => value == (values["Role"] == ProducerRole ? "600" : "840"));
         Require(values, "StallMode", value => value is "after_warmup" or "from_start");
         Require(values, "MemoryLimitMib", IsPositiveInteger);
