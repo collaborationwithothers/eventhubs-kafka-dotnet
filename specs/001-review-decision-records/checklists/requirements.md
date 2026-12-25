@@ -15,7 +15,7 @@
 
 - [ ] No [NEEDS CLARIFICATION] markers remain
 - [ ] Requirements are testable and unambiguous
-- [ ] Success criteria are measurable
+- [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- FR-011 and SC-002 wait for Hari's answers. The open items above depend on them.
+- FR-011 waits for Hari's answer. The open items above depend on it.
 - The spec names repository folders because they are the subject of the feature.

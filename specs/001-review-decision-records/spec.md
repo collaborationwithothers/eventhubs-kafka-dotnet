@@ -10,6 +10,12 @@
 
 A cold review is a review by a fresh agent before a change is pushed. Its instructions tell it to read every architecture decision record for most kinds of change, but most reviews do not, and their reports do not say so. This feature gives one rule for which records a review must read, and makes each report show which ones it read and why.
 
+## Clarifications
+
+### Session 2026-12-25
+
+- Q: How many test changes are reviewed for real under both rules? -> A: Ten: the five known omissions and five more picked by a fixed method before the first review.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The review reads every record that bears on the change (Priority: P1)
@@ -94,9 +100,10 @@ A reviewer of a small script change is not told to read long records about messa
 ### Measurable Outcomes
 
 - **SC-001**: Two readers who work apart get the same minimum set for every test change.
-- **SC-002**: Every conflict in the test changes that reviews under the current rule report is also reported by reviews under the new rule. The set of test changes is fixed before the first review and holds the counter-examples of FR-004. Its size is [NEEDS CLARIFICATION: how many test changes are reviewed for real under both rules?]
-- **SC-003**: Every report from those reviews lists the records read and a reason for each.
-- **SC-004**: The bytes of record text read per review are recorded for both rules on the same test changes. No saving is claimed without that record.
+- **SC-002**: Every conflict in the test changes that reviews under the current rule report is also reported by reviews under the new rule. The set of test changes is fixed before the first review and holds the counter-examples of FR-004. There are ten: the five omissions of FR-004 and five more picked by a fixed method. Each is reviewed once under each rule. Where the new rule misses a conflict that the current rule reports, that pair is repeated before a conclusion is drawn.
+- **SC-003**: For every record in use, a check without a review shows that the rule names that record for a sample change that conflicts with it.
+- **SC-004**: Every report from those reviews lists the records read and a reason for each.
+- **SC-005**: The bytes of record text read per review are recorded for both rules on the same test changes. No saving is claimed without that record.
 
 ## Assumptions
 
