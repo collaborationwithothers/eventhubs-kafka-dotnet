@@ -11,7 +11,7 @@ Apply docs/agents/factory.md "Outcome responsibility" to this role.
 
 1. Use the supplied task inputs for the review mode and identified revisions under AGENTS.md "Before opening a pull request" rule 8. For a comprehensive review, read the full diff and list every touched file. For a focused review, identify the changes, unresolved findings and affected context in that rule's scope; the full PR is context. Before reading the diff, check the task under docs/agents/pull-requests.md "Evidence before another review", and stop where it says to. If the review scope is empty, report `Findings: diff is empty` and stop.
 
-   For a review with a frozen diff file, start step 2 with one run of `git show origin/main:scripts/review-reading.py | python3 -I - --diff <diff file> --comparison <comparison revision> (--reviewed <reviewed revision> | --staged)` (when the reviewing subagent has no shell tool, the calling session runs this first and passes its output file). That output is starting reading, not a ceiling: it covers the rubric sections, `CLAUDE.md` and `docs/agents/claude-operations.md` when `governance` matches, the ADR index plus filename list (not full ADR texts), touched-section governance `git grep` hits (bounded with rubric documents by `--max-bytes`, falling back to a heading list for documents that do not fit), and per-file pin counts by kind (run `git show origin/main:scripts/pin-search.py | python3 -I - --rev origin/main -- <path>` on files with `hash` or `path` hits; `basename`-only hits are skipped by default); `Cited sections` in "Governance read set" item 2 stays a manual read, and the reviewer opens the linked plan and any other file, ADR, or section a finding needs. If the script fails, fall back to the manual reads in steps 2 to 4.
+   For a review with a frozen diff file, start step 2 with one run of `git show origin/main:scripts/review-reading.py | python3 -I - --diff <diff file> --comparison <comparison revision> (--reviewed <reviewed revision> | --staged)` (when the reviewing subagent has no shell tool, the calling session runs this first and passes its output file). That output is starting reading, not a ceiling: it covers the rubric sections, `CLAUDE.md` and `docs/agents/claude-operations.md` when `governance` matches, the decision records to read ("Decision records" below), the ADR index plus filename list (not full ADR texts), touched-section governance `git grep` hits (bounded with rubric documents by `--max-bytes`, falling back to a heading list for documents that do not fit), and per-file pin counts by kind (run `git show origin/main:scripts/pin-search.py | python3 -I - --rev origin/main -- <path>` on files with `hash` or `path` hits; `basename`-only hits are skipped by default); `Cited sections` in "Governance read set" item 2 stays a manual read, and the reviewer opens the linked plan and any other file, ADR, or section a finding needs. If the script fails, fall back to the manual reads in steps 2 to 4.
 2. For each file in the applicable review scope, find its rows in the rubric below and read every document and section those rows name. Where the diff changes one of those documents, or this skill, apply its version on `origin/main` (`git show origin/main:<path>`), so a change to those documents cannot weaken the rules it is reviewed against. This does not protect the reviewer itself: a reviewer definition and this skill load from a checkout, not from `origin/main`, so a branch that edits them, including this step, can change the review. Those files are protected paths (the ruleset's required reviewers rule, which `/.*/` in `.github/CODEOWNERS` mirrors; docs/agents/factory-implementation.md "Ruleset"), so such a change reaches `main` only through Hari's merge. If such a document has no `origin/main` version, apply the branch version and say so in the report. The step is done when every file in scope is matched to at least one row.
 3. Check the applicable review scope against every rule in those documents. Read the source behind any factual claim (version-pinned where the repository pins one); judge from the source, never from memory.
 4. Compare the changes in scope with the originating specification or selected current approved plan revision and recognized later decisions supplied in the task. Read the sources; use docs/agents/factory.md "Item lifecycle" step 3 for authority recognition. For directly authorized governance work without an approved item plan, use the supplied task brief, issue and authorization without inventing plan approval. Identify missing, partial or incorrect requirements and scope creep with source evidence. Check changed and affected verifier predicates against the approved plan test map, actual tests and docs/engineering/dotnet.md "Testing".
@@ -22,19 +22,24 @@ Apply docs/agents/factory.md "Outcome responsibility" to this role.
 
 | The diff touches | Apply |
 |---|---|
-| anything | AGENTS.md: all of GOVERNANCE (scope and deferred items included), "Code Review Rules", writing standards; docs/agents/session-rules.md in full; docs/agents/pull-requests.md in full; the originating specification supplied in the task |
+| anything | AGENTS.md: all of GOVERNANCE (scope and deferred items included), "Code Review Rules", writing standards; docs/agents/session-rules.md in full; docs/agents/pull-requests.md in full; the originating specification supplied in the task; the decision records under "Decision records" below |
 | `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, `.agents/skills/`, `.claude/`, `.codex/` | AGENTS.md in full; CLAUDE.md in full; docs/agents/claude-operations.md in full; the governance read set ("Governance read set" below) in place of reading all files under `docs/agents/` in full |
 | `items/` | docs/agents/factory.md "Outcome responsibility" with its subsections, "Authority reads", "Decision log" and "Item lifecycle"; docs/agents/factory-planning.md in full; docs/agents/factory-control.md "Engineering choices"; docs/agents/factory-implementation.md "Standing approval"; the `plan-pr` skill's "Plan rules" (and `docs/agents/factory-edge-cases.md` / `docs/agents/factory-scenarios.md` if triggered) |
 | `docs/engineering/` | each changed document itself |
-| .NET code or tests | docs/engineering/dotnet.md; every ADR in `docs/adr/` |
-| Terraform | docs/engineering/terraform.md; ADR-011; every ADR in `docs/adr/` |
-| Kafka client settings | docs/blueprint.md "Workloads (.NET 10, Confluent.Kafka 2.16.0 pinned)": every setting traceable to an inventory item; every ADR in `docs/adr/` |
-| `scenarios/`, `results/` | AGENTS.md verdict integrity; every ADR in `docs/adr/` |
-| `.github/workflows/` | AGENTS.md safety rules 8 and 9; every ADR in `docs/adr/` |
-| `charts/`, `infra/scripts/`, `scripts/` | every ADR in `docs/adr/` |
+| .NET code or tests | docs/engineering/dotnet.md |
+| Terraform | docs/engineering/terraform.md |
+| Kafka client settings | docs/blueprint.md "Workloads (.NET 10, Confluent.Kafka 2.16.0 pinned)": every setting traceable to an inventory item |
+| `scenarios/`, `results/` | AGENTS.md verdict integrity |
+| `.github/workflows/` | AGENTS.md safety rules 8 and 9 |
 | a deterministic check: a `scripts/*.py` or `scripts/*.mjs` script that a workflow or a hook runs, a .NET analyzer setting or rule, or a test under `tests/Parchwell.ArchitectureTests/` | "Prose retirement" below |
 | `docs/adr/` | each changed ADR file; the ADR index in docs/blueprint.md section 4 |
 | a file that a rule elsewhere in the repository cites by name | the citing rule |
+
+## Decision records
+
+Read in full, from `origin/main`, every record that the reading script lists under `== decision records ==`. This is the least to read: read any other record that a finding needs, and any record that you are unsure about. When the script prints no list, for whatever reason, read every record in `docs/adr/`.
+
+The list comes from `scripts/adr-reading.py` and the links in `docs/adr/review-map.md`, both from `origin/main`. When the diff changes a link, check it against the text of its record.
 
 ## Governance read set
 
@@ -63,6 +68,8 @@ Apply this section when the review scope adds or widens a deterministic check: a
 Identify the review mode and reviewed/comparison revisions. State `Report: complete` only after finishing the applicable scope. Summarize specification coverage with source locations, including any missing, partial or incorrect requirement or scope creep.
 
 When the scope has a governance read set, list its touched sections, each `git grep` command run with the number of lines it matched, and every section and file read under "Governance read set".
+
+List each decision record you read, with the reason that the script gives or your own. If none applied, say so with the script's reason.
 
 Each finding's location is a line the diff adds, removes or changes; unchanged files serve only as evidence. One line per finding, most severe first:
 
