@@ -28,6 +28,20 @@ locals {
           }
         }
       }
+      # Judge inputs of published results. The deletion rule below does not match this container, and only Hari
+      # may end their retention (ADR-020). The grant itself still lets the workflow delete a blob.
+      published_inputs = {
+        name          = "published-inputs"
+        public_access = "None"
+        role_assignments = {
+          workflow = {
+            role_definition_id_or_name       = "Storage Blob Data Contributor"
+            principal_id                     = var.workflow_principal_id
+            principal_type                   = "ServicePrincipal"
+            skip_service_principal_aad_check = true
+          }
+        }
+      }
     }
     blob_properties = {
       versioning_enabled                = false
