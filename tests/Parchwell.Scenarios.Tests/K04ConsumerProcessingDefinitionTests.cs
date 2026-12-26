@@ -100,6 +100,9 @@ public sealed class K04ConsumerProcessingDefinitionTests
     [InlineData("broker.address.ttl: 0", null)]
     [InlineData("broker.address.ttl: 86400000", null)]
     [InlineData("broker.address.ttl: 86400001", "setting_out_of_range")]
+    [InlineData("connections.max.idle.ms: -1", "setting_out_of_range")]
+    [InlineData("connections.max.idle.ms: 1", null)]
+    [InlineData("connections.max.idle.ms: 2147483647", null)]
     [InlineData("connections.max.idle.ms: omit", "setting_out_of_range")]
     public async Task Given_AReplacementOfTheConsumer_When_Resolving_Then_ThePolicyRangeApplies(string replacement, string? code)
     {

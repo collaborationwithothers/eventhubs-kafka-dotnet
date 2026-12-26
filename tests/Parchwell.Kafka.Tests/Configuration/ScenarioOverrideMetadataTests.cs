@@ -66,11 +66,8 @@ public sealed class ScenarioOverrideMetadataTests
             setting => AssertNewEntry(setting, "topic.metadata.refresh.interval.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "A03", -1, 3_600_000, inventories: ["A02", "A03", "A04"]),
             setting =>
             {
-                Assert.Equal("connections.max.idle.ms", setting.Key);
-                Assert.Equal(KafkaScenarioOverrideValueKind.Integer, setting.ValueKind);
-                Assert.Equal((0, int.MaxValue), (setting.Minimum, setting.Maximum));
-                Assert.Equal([KafkaClientRole.LoadGenProducer, KafkaClientRole.EnrichmentConsumer], setting.SupportedRoles);
-                Assert.Equal(["A04", "K04"], setting.InventoryIds);
+                AssertNewEntry(setting, "connections.max.idle.ms", KafkaScenarioOverrideValueKind.Integer, KafkaClientRole.LoadGenProducer, "A04", 0, int.MaxValue,
+                    inventories: ["A04", "K04"], alsoRole: KafkaClientRole.EnrichmentConsumer);
                 Assert.Equal(["A04"], setting.OmissionInventoryIds);
                 Assert.Equal(2, setting.Sources.Length);
             },
@@ -282,11 +279,11 @@ public sealed class ScenarioOverrideMetadataTests
 
     private static void AssertNewEntry(KafkaScenarioOverrideSetting setting, string key, KafkaScenarioOverrideValueKind kind,
         KafkaClientRole role, string inventory, int minimum, int maximum, string[]? allowed = null, bool any = false, bool activation = false,
-        string[]? inventories = null)
+        string[]? inventories = null, KafkaClientRole? alsoRole = null)
     {
         Assert.Equal(key, setting.Key);
         Assert.Equal(kind, setting.ValueKind);
-        Assert.Equal([role], setting.SupportedRoles);
+        Assert.Equal(alsoRole is { } second ? [role, second] : [role], setting.SupportedRoles);
         Assert.Equal(inventories ?? [inventory], setting.InventoryIds);
         Assert.Equal(minimum, setting.Minimum);
         Assert.Equal(maximum, setting.Maximum);

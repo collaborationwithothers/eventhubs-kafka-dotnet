@@ -368,6 +368,41 @@ public sealed class K04ConnectionAndPauseTests
         Assert.Equal(900, harness.Recorded.PollTimes[^1]);
     }
 
+    [Theory]
+    [InlineData("witness", 5, 60000, 20000)]
+    [InlineData("subject", 0, 60000, 20000)]
+    [InlineData("subject", 5, 0, 20000)]
+    [InlineData("subject", 5, 60000, 0)]
+    public void Given_idle_pauses_on_another_role_or_below_1_When_applied_Then_the_plan_is_invalid(string role, int count, int everyMs, int durationMs)
+    {
+        var plan = new ConsumerProcessingPlan { ConfigurationId = "C0", WindowMs = 480000, IdlePauses = new ConsumerIdlePauseDeclaration(count, everyMs, durationMs) };
+        var error = Assert.Throws<InvalidOperationException>(() => plan.ApplyAndValidate(ScenarioPlanSourceTests.Options("K04", "C0", role), new Confluent.Kafka.ConsumerConfig()));
+        Assert.Equal("consumer_plan_invalid", error.Message);
+    }
+
+    [Theory]
+    [InlineData("broker.address.ttl", "0", true)]
+    [InlineData("broker.address.ttl", "86400000", true)]
+    [InlineData("broker.address.ttl", "86400001", false)]
+    [InlineData("broker.address.ttl", "-1", false)]
+    [InlineData("connections.max.idle.ms", "0", true)]
+    [InlineData("connections.max.idle.ms", "2147483647", true)]
+    [InlineData("connections.max.idle.ms", "2147483648", false)]
+    [InlineData("connections.max.idle.ms", "-1", false)]
+    public void Given_a_declared_connection_setting_at_its_bounds_When_applied_Then_only_the_range_is_accepted(string key, string value, bool accepted)
+    {
+        var plan = new ConsumerProcessingPlan { ConfigurationId = "C0", WindowMs = 480000, ConsumerSettings = new Dictionary<string, string> { [key] = value } };
+        var configuration = new Confluent.Kafka.ConsumerConfig();
+        Exception? error = Record.Exception(() => plan.ApplyAndValidate(ScenarioPlanSourceTests.Options("K04", "C0", "subject"), configuration));
+        if (!accepted)
+        {
+            Assert.Equal("consumer_plan_invalid", Assert.IsType<InvalidOperationException>(error).Message);
+            return;
+        }
+        Assert.Null(error);
+        Assert.Equal(value, configuration.Get(key));
+    }
+
     private static IEnumerable<string?> Kinds(ConsumerTestHarness harness) => harness.Store.Rows.Select(row => row.GetProperty("kind").GetString());
 
     private static ConsumerTestHarness DeclaredHarness(int windowMs, int count)
