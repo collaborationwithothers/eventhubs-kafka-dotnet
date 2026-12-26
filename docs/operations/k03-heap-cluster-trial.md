@@ -16,7 +16,16 @@ The module is `infra/scripts/phase/k03_heap_cluster_trial.py`, and `phase.py` ru
 | `cleanup-k03-heap-cluster-trial` | Deletes the run's network policies, as the [producer smoke](k03-producer-smoke.md) does |
 
 `delete-workload` also deletes the run's network policies.
-The workflow that calls these commands arrives with the plan's third pull request.
+[The workflow](#workflow) calls these commands.
+
+## Workflow
+
+`.github/workflows/k03-heap-cluster-trial.yml` is the [producer smoke](k03-producer-smoke.md#workflow) workflow with the names, commands and scenario of this trial.
+It runs only on `workflow_dispatch` from `main`, with the input `confirm_heap_cluster_trial` set to true.
+It passes its rehearsal gate only when a run titled `Rehearsal K03-heap-limit` passed for the same commit.
+Its job applies and destroys the ephemeral environment, and the `stop` job stops the cluster.
+The evidence is the artifact `k03-heap-cluster-trial-<run id>-<attempt>`, kept for 90 days.
+The sweeper waits while a run is active.
 
 ## One trial
 
