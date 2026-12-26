@@ -35,6 +35,7 @@
     "scenarios/F04/scenario.yaml": "11409c59fd070b08473522d80ccee73a0c76fc9d83e0d4d79d2e2104ac9ceedb",
     "scenarios/F06/scenario.yaml": "3ca313515ec897c487a71c86e7e6bb2d3dbfdc6c63577726929b3509428133b0",
     "scenarios/K02/scenario.yaml": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761",
+    "scenarios/K03-heap-limit/scenario.yaml": "51c48f7753b50c823e777b5363db2b80c6d45201de3c20188067004015ba0d4c",
     "scenarios/K03-producer/scenario.yaml": "d588b2c865b74ac6ff5b260e11b8bae642a8d9ba8e5c7a8eb9c581a35af6d442",
     "scenarios/K03/scenario.yaml": "a2d38ca828e6ed56e130475d5faa6b162c91aac555c8c29da3826de2c34adac5",
     "scenarios/K04/scenario.yaml": "1150a150e7d3a220c7e8b3f9a868d4101237368ac6830d0630133be74c687e9f",
@@ -168,7 +169,7 @@
     "src/Parchwell.Verifier/ImageSmoke.cs": "d70b8871232ece0c670491906054a4937d27f3dcc9267d93b80c6a49e5ac60ac",
     "src/Parchwell.Verifier/Judge/JudgeHandler.cs": "b418e488ac4ca6ad902ccc17709413bfcb19476424d5292cfb178336af325d06",
     "src/Parchwell.Verifier/Judge/PhaseCandidate.cs": "c62b6c53761eed23ebcbd14803cc563437d2b80c6386b7cdb82274c8c5ff639d",
-    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "e06ae16ccbadccd81d8f2f9cc53ab6259f33ac77f7b74d527a447ca4a49053cd",
+    "src/Parchwell.Verifier/Parchwell.Verifier.csproj": "832f443e5dd4da7b5a8b1cffe54ab4f9881262f7f7f28a4d24727d1456a0ce92",
     "src/Parchwell.Verifier/ProbeGate/IProbeGateFileStore.cs": "7b0b302f3603dee035bb377eabc59d5a6299d3e96764df7a41b1e154789d3f0b",
     "src/Parchwell.Verifier/ProbeGate/LocalProbeGateFileStore.cs": "2e24e4d97767d598f227bc71ceb369351535668e9008f0b21dd61b6e45a03e1a",
     "src/Parchwell.Verifier/ProbeGate/ProbeGateEvaluator.cs": "f86cf11307e7e80c11733b391a764b72b6611a2482bc4db1774a9465ebba2d5e",
@@ -218,10 +219,10 @@
     "src/Parchwell.Verifier/VerifyRun/Judgement/LateWriteChecks.cs": "d40a9a5209ac476798d19f7af8cb33cfcb685a55fc5ec3dc41ae34eaaf6621b9",
     "src/Parchwell.Verifier/VerifyRun/Judgement/RunJudgement.cs": "723139f45dac31ef63a44040180459bb7f5b3814a17a6e68d5d880b2291a013d",
     "src/Parchwell.Verifier/VerifyRun/Judgement/StatisticsChecks.cs": "e5ada0f0548be096ffe3dccb5a9f84c9597e12a84f007be9fa20658c383756d9",
-    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHandler.cs": "425cd6d3bc7f65b6637df0f429209ee629d02b36031ff17c7f519b9647f894d9",
-    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHost.cs": "9e15b88675aeb1989d8d17d0d4a46ed0f766af6d8d5afcb295b081cd76876eb8",
-    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeOptions.cs": "9ccdcec4038a40105bf92c656f0fdd6860618950d82413134bf40a540b74ab94",
-    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectWire.cs": "e9f649a2578477fded8736f2a3d34addc979b8d00be3a4b70776fbe32c85e218",
+    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHandler.cs": "4d1ef80092e6c54a8f3c58a3a00170e61473b9160c165a82b0f23fb976d66e91",
+    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHost.cs": "2782cdeed9f71aa985218dde037c021910fcce031fb889776f34d9760e9368c6",
+    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeOptions.cs": "b3fc06013f2a0f2bdaa1a33e44c6a9f51563e4d9ba6c01af50e61dbc76a854c5",
+    "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectWire.cs": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a",
     "src/Parchwell.Verifier/VerifyRun/Publication/DiagnosticPublicationReader.cs": "fd8745d244e0e04d4d5ac843163d3334e6d2b99d6a6c60e2581523d8a81260e0",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Candidate.cs": "2fa5346b8ef8800ddc70e447ec3d89554bf2c7d29e6bb1c58a3004855c5d99a8",
     "src/Parchwell.Verifier/VerifyRun/SingleAction/ProbeV2Handler.cs": "aee2a473313198d9930a94cb23263558c79c6449d9aa15a293ebe6af08689a37",
@@ -374,11 +375,11 @@
     "tests/Parchwell.Verifier.Tests/Phase/B10SweepEvidenceTests.cs": "cbb3b90fce2f3abb7cc90cbc72ad3dcf4f1eaf438b9b41ca352cfb35fbebb5c4",
     "tests/Parchwell.Verifier.Tests/Phase/PhaseWireCodecTests.cs": "2665e7f8b45a71ce7feb376eab80671f6386d0706033d20b6b4b603dcce7b2c5",
     "tests/Parchwell.Verifier.Tests/ProbeGate/ProbeGateEvaluatorTests.cs": "d4c79c03d019ccf4c66105c19c8fd612ae991ea731682635c9c9638bcae91d11",
-    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectFixture.cs": "57bca6fc7f9a794e98d21003705ec4b0c9062cb6ef564a6ca7b6941dd1a0549e",
-    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": "c0623eba9138887ed9f15b164024dc7a7e237a23b2064b5bed6cde20de5f35cc",
+    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectFixture.cs": "3091b9283418f185e8926f282298fe46f9a3c0ae86593b7492d079efa45286e3",
+    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": "53bdd870c1202dbc902e8b39e3a84b410377a360fc2b2aec74867eebaa542ff7",
     "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHostTests.cs": "e233b4b912cd28f379e466399038b82f850478d8b845b123d3d793d3a6696f70",
-    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeOptionsTests.cs": "ac1ecd23d472ab6f8f710588b47ba32aa917fe534d2a55f38f0271546191da04",
-    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgementTests.cs": "9554f964ed39c9d625f546ab4c94493c1a94bbb3602a0fe35f538ca28b4af20b",
+    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeOptionsTests.cs": "586e5bce82d6fe60b4736a0600dcff46b9c69cd0e3acb7321248474882bbd14f",
+    "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgementTests.cs": "aa8d270af0de4d4b3d7dd2e7506e2842b0671cb8194a414defea7c7c718eb419",
     "tests/Parchwell.Verifier.Tests/Results/B10OneJobC0CodecTests.cs": "116ab54d5187bb2032d59ff4aa761d3aa5cce19121b81d0208f90f754b540072",
     "tests/Parchwell.Verifier.Tests/Results/B10ProducerObservationsCodecTests.cs": "08656a6c728f871d717b66a4c95f66b711a124ac13e318b61ce77b981d3f6a88",
     "tests/Parchwell.Verifier.Tests/Results/DuplicateBreakdownTests.cs": "118397b15974d96dd16098088ef775b11cd9d734050d8e6653028b82fdb6d7d1",
@@ -2883,6 +2884,12 @@
             ],
             "current_sha256": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761"
           },
+          "scenarios/K03-heap-limit/scenario.yaml": {
+            "basis": [
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
+            ],
+            "current_sha256": "51c48f7753b50c823e777b5363db2b80c6d45201de3c20188067004015ba0d4c"
+          },
           "scenarios/K03-producer/scenario.yaml": {
             "basis": [
               "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
@@ -3057,9 +3064,10 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "e06ae16ccbadccd81d8f2f9cc53ab6259f33ac77f7b74d527a447ca4a49053cd"
+            "current_sha256": "832f443e5dd4da7b5a8b1cffe54ab4f9881262f7f7f28a4d24727d1456a0ce92"
           },
           "src/Parchwell.Verifier/Program.cs": {
             "basis": [
@@ -3084,27 +3092,31 @@
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHandler.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "425cd6d3bc7f65b6637df0f429209ee629d02b36031ff17c7f519b9647f894d9"
+            "current_sha256": "4d1ef80092e6c54a8f3c58a3a00170e61473b9160c165a82b0f23fb976d66e91"
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHost.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "9e15b88675aeb1989d8d17d0d4a46ed0f766af6d8d5afcb295b081cd76876eb8"
+            "current_sha256": "2782cdeed9f71aa985218dde037c021910fcce031fb889776f34d9760e9368c6"
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeOptions.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "9ccdcec4038a40105bf92c656f0fdd6860618950d82413134bf40a540b74ab94"
+            "current_sha256": "b3fc06013f2a0f2bdaa1a33e44c6a9f51563e4d9ba6c01af50e61dbc76a854c5"
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectWire.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "e9f649a2578477fded8736f2a3d34addc979b8d00be3a4b70776fbe32c85e218"
+            "current_sha256": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a"
           },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
@@ -3261,15 +3273,17 @@
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectFixture.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "57bca6fc7f9a794e98d21003705ec4b0c9062cb6ef564a6ca7b6941dd1a0549e"
+            "current_sha256": "3091b9283418f185e8926f282298fe46f9a3c0ae86593b7492d079efa45286e3"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "c0623eba9138887ed9f15b164024dc7a7e237a23b2064b5bed6cde20de5f35cc"
+            "current_sha256": "53bdd870c1202dbc902e8b39e3a84b410377a360fc2b2aec74867eebaa542ff7"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHostTests.cs": {
             "basis": [
@@ -3279,15 +3293,17 @@
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeOptionsTests.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "ac1ecd23d472ab6f8f710588b47ba32aa917fe534d2a55f38f0271546191da04"
+            "current_sha256": "586e5bce82d6fe60b4736a0600dcff46b9c69cd0e3acb7321248474882bbd14f"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgementTests.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "9554f964ed39c9d625f546ab4c94493c1a94bbb3602a0fe35f538ca28b4af20b"
+            "current_sha256": "aa8d270af0de4d4b3d7dd2e7506e2842b0671cb8194a414defea7c7c718eb419"
           },
           "tests/Parchwell.Verifier.Tests/packages.lock.json": {
             "basis": [
@@ -3349,9 +3365,10 @@
           },
           "VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "d0834627f71fc7d5433b84ce7f9ec35d356a253e646ac326705bfdef5f435efc"
+            "current_sha256": "a0003b403c244939f98460aba7ee5cb0e30d8afc89565e1ab2dac5de41abc786"
           }
         }
       },
@@ -3843,6 +3860,12 @@
             ],
             "current_sha256": "182f264fdbfbaba040d41311c57bff4856b61c8c01a3d8c8aea2317411398761"
           },
+          "scenarios/K03-heap-limit/scenario.yaml": {
+            "basis": [
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
+            ],
+            "current_sha256": "51c48f7753b50c823e777b5363db2b80c6d45201de3c20188067004015ba0d4c"
+          },
           "scenarios/K03-producer/scenario.yaml": {
             "basis": [
               "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
@@ -4017,9 +4040,10 @@
               "K02 verifier (issue 922, items/922/plan-k02-run.md 3D.5): shared inputs only; the three targets are measured at K02_S.",
               "K03 verifier (issue 946, items/946/plan-k03-run.md 3D.5): shared inputs only; the four targets are measured at K03_S.",
               "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
-              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S."
+              "K04 verifier (issue 1023, items/1023/plan-k04-run.md 3C.6): shared inputs only; the six targets are measured at K04_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "e06ae16ccbadccd81d8f2f9cc53ab6259f33ac77f7b74d527a447ca4a49053cd"
+            "current_sha256": "832f443e5dd4da7b5a8b1cffe54ab4f9881262f7f7f28a4d24727d1456a0ce92"
           },
           "src/Parchwell.Verifier/Program.cs": {
             "basis": [
@@ -4044,27 +4068,31 @@
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHandler.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "425cd6d3bc7f65b6637df0f429209ee629d02b36031ff17c7f519b9647f894d9"
+            "current_sha256": "4d1ef80092e6c54a8f3c58a3a00170e61473b9160c165a82b0f23fb976d66e91"
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeHost.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "9e15b88675aeb1989d8d17d0d4a46ed0f766af6d8d5afcb295b081cd76876eb8"
+            "current_sha256": "2782cdeed9f71aa985218dde037c021910fcce031fb889776f34d9760e9368c6"
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectJudgeOptions.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "9ccdcec4038a40105bf92c656f0fdd6860618950d82413134bf40a540b74ab94"
+            "current_sha256": "b3fc06013f2a0f2bdaa1a33e44c6a9f51563e4d9ba6c01af50e61dbc76a854c5"
           },
           "src/Parchwell.Verifier/VerifyRun/ProducerSubject/ProducerSubjectWire.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "e9f649a2578477fded8736f2a3d34addc979b8d00be3a4b70776fbe32c85e218"
+            "current_sha256": "d7add9a927e21f2cee502a08feee2b13c4301aee12c1f5ee9b499d7afc022b3a"
           },
           "src/Parchwell.Verifier/packages.lock.json": {
             "basis": [
@@ -4221,15 +4249,17 @@
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectFixture.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "57bca6fc7f9a794e98d21003705ec4b0c9062cb6ef564a6ca7b6941dd1a0549e"
+            "current_sha256": "3091b9283418f185e8926f282298fe46f9a3c0ae86593b7492d079efa45286e3"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHandlerTests.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "c0623eba9138887ed9f15b164024dc7a7e237a23b2064b5bed6cde20de5f35cc"
+            "current_sha256": "53bdd870c1202dbc902e8b39e3a84b410377a360fc2b2aec74867eebaa542ff7"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeHostTests.cs": {
             "basis": [
@@ -4239,15 +4269,17 @@
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgeOptionsTests.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "ac1ecd23d472ab6f8f710588b47ba32aa917fe534d2a55f38f0271546191da04"
+            "current_sha256": "586e5bce82d6fe60b4736a0600dcff46b9c69cd0e3acb7321248474882bbd14f"
           },
           "tests/Parchwell.Verifier.Tests/ProducerSubject/ProducerSubjectJudgementTests.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "9554f964ed39c9d625f546ab4c94493c1a94bbb3602a0fe35f538ca28b4af20b"
+            "current_sha256": "aa8d270af0de4d4b3d7dd2e7506e2842b0671cb8194a414defea7c7c718eb419"
           },
           "tests/Parchwell.Verifier.Tests/packages.lock.json": {
             "basis": [
@@ -4309,9 +4341,10 @@
           },
           "VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs": {
             "basis": [
-              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S."
+              "K03-producer verifier (issue 982, items/982/plan-k03-producer-run.md 3C.6): shared inputs only; the five targets are measured at K03P_S.",
+              "K03-heap-limit verifier (issue 1024): shared inputs only for the shards that keep their records; the six targets are measured at K03H_S."
             ],
-            "current_sha256": "d0834627f71fc7d5433b84ce7f9ec35d356a253e646ac326705bfdef5f435efc"
+            "current_sha256": "a0003b403c244939f98460aba7ee5cb0e30d8afc89565e1ab2dac5de41abc786"
           }
         }
       },
