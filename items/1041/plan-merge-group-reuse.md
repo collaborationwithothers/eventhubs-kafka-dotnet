@@ -1,8 +1,15 @@
 # Merge-group reuse: contract-grade plan
 
-Revision r1. Issue: [#1041](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1041). One pull request.
+Revision r2. Issue: [#1041](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1041). One pull request.
 
-When the merge queue is about to test exactly the files that already passed on the pull request, it will skip the heavy tests and name the run it relied on. Every gate that compares a change with `main` still runs, and any doubt runs the full suite. The change adds one script and its tests, and edits the verification workflow, its hash pin and its engineering document.
+Changes since r1, all from [plan check 8094396888](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1041#issuecomment-8094396888):
+
+- The G4 row of docs/agents/factory-merge-autonomy.md joins the scope (R18), because `check-jobs` checks that gate's result on a reused run.
+- The unobserved issue-events read becomes open question 2.
+- AC1 runs the hash test from its real folder.
+- `check-jobs` names its environment values. The evidence for the jobs route and for the base-change events is corrected or added, and the reading list is completed.
+
+When the merge queue is about to test exactly the files that already passed on the pull request, it will skip the heavy tests and name the run it relied on. Every gate that compares a change with `main` still runs, and any doubt runs the full suite. The change adds one script and its tests, and edits the verification workflow, its hash pin and the two documents that describe it.
 
 Base commit: `565ff0ae627d0382d139c4bb1d5285e3d71e287e`.
 
@@ -48,13 +55,14 @@ May change:
 | `.github/workflows/dotnet-verification.yml` | Wiring, R10 to R16 |
 | `infra/scripts/phase/tests/test_workflow.py` | In `B10AbruptWorkflowTests`, only the `BASE_WORKFLOWS` hash of that workflow, and the comment above it, which gains "and the merge-group reuse of issue #1041" |
 | `docs/engineering/dotnet-verification.md` | "Hosted CI and completion", R17 |
+| `docs/agents/factory-merge-autonomy.md` | "Merge autonomy", only row G4 of the gate table, R18 |
 | `items/1041/receipt.md` | New: acceptance evidence, if the implementer needs a file for it |
 
 Must not change: any `on:` block; job names; the `codex-review-gate` and `build-file-gate` jobs; every step that calls `scripts/gate-route.py`; `scripts/docs-skip-gate.py`, `scripts/check-dotnet-matrix.py`, `scripts/gate-route.py`, `scripts/codex-review-gate.py` and their tests; anything under `tests/`; the ruleset; every other workflow.
 
 docs/agents/pull-requests.md "Verification gates" step 3 needs no edit. It describes the check on the pull request's final head, where this plan changes nothing.
 
-Size (estimate, 2026-12-26, basis: the 207-line `scripts/docs-skip-gate.py` and its test file, plus API reads): about 750 changed lines in 5 or 6 files.
+Size (estimate, 2026-12-26, basis: the 207-line `scripts/docs-skip-gate.py` and its test file, plus API reads): about 750 changed lines in 6 or 7 files.
 
 ## External contracts
 
@@ -84,7 +92,7 @@ Reasons, a closed list: `git-error`, `files-differ`, `binding-pull-request`, `ba
 | Any other result | stderr, one line per job: `merge-group-reuse: job-result: <job> is '<result>', expected '<expected>'` | 1 |
 | Missing, repeated or unknown job, or a run ID that is not a positive integer | stderr: `merge-group-reuse: error: <text>` | 2 |
 
-`<url>` is built as in `decide`.
+`<url>` is built as in `decide`, from `GITHUB_REPOSITORY` and the optional `GITHUB_SERVER_URL`. A missing or malformed `GITHUB_REPOSITORY` is exit 2, with the same stderr line as the last row.
 
 ### Workflow output
 
@@ -125,6 +133,7 @@ Workflow:
 - **R15 Script tests.** `dotnet-verification` gains a step `Test the merge-group reuse decision`, directly after `Test the docs skip gate`, that runs `python3 -I -m unittest discover -s scripts/tests -p test_merge_group_reuse.py -v`. It has no condition.
 - **R16 Hash pin.** The `BASE_WORKFLOWS` value is the SHA-256 of the final workflow file.
 - **R17 Document.** docs/engineering/dotnet-verification.md "Hosted CI and completion" states: when a merge group reuses an earlier run; what is skipped and what still runs; that any doubt runs the full suite; the reasons; and the added permissions of `scope-gate`. Its sentence on what makes `.NET verification` fail names the reuse case.
+- **R18 Gate table.** In docs/agents/factory-merge-autonomy.md "Merge autonomy", row G4, the text "`.NET verification` checks its result via `scripts/check-dotnet-matrix.py` (condition 1)" becomes "`.NET verification` checks its result via `scripts/check-dotnet-matrix.py`, or via `scripts/merge-group-reuse.py check-jobs` on a merge group that reuses an earlier run (condition 1)". Nothing else in that file changes.
 
 ## Invariants and safety rules
 
@@ -164,25 +173,25 @@ All tests are in `scripts/tests/test_merge_group_reuse.py` and use only the stan
 | T15 | R7 | Connection refused; the 50th events page is full; the total deadline has passed (in-process, with a replaced clock) | `api-error` each |
 | T16 | R1 | Event `pull_request`, `push`, `workflow_dispatch` and unset; `GH_TOKEN` unset; `GITHUB_SHA` `abc` | Exit 2; stderr starts `merge-group-reuse: error: `; output file empty |
 | T17 | R9 | `skipped`, `skipped`, `success`, `success` with run 100 | Exit 0; the line names `https://github.com/o/r/actions/runs/100`; summary holds it |
-| T18 | R9 | Each job in turn with `failure`, `cancelled`, and the other valid value (`success` for `skipped` and the reverse); then a missing, a repeated and an unknown job; run ID `0` and empty | Exit 1 with that job's `job-result` line; exit 2 for the rest |
+| T18 | R9 | Each job in turn with `failure`, `cancelled`, and the other valid value (`success` for `skipped` and the reverse); then a missing, a repeated and an unknown job; run ID `0` and empty; `GITHUB_REPOSITORY` unset | Exit 1 with that job's `job-result` line; exit 2 for the rest |
 | T19 | R10 to R15 | The workflow text | Each condition, permission, output and step position of R10 to R15 is present. The jobs and steps that R11 to R14 name are the only ones that mention `reused_run_id`, besides `scope-gate` |
 | T20 | R6 | The workflow's `name:` value of every job | Equals the script's required job names plus the `.NET tests (` job, so a renamed or added job fails here instead of turning reuse off unnoticed |
 
-R16 is covered by the existing hash test in `infra/scripts/phase/tests/test_workflow.py`. R17 has no test; the cold review checks it.
+R16 is covered by the existing hash test in `infra/scripts/phase/tests/test_workflow.py`. R17 and R18 have no test; the cold review checks them.
 
 ## Deployment assumptions
 
 | Assumption | Evidence |
 |---|---|
-| The workflow token can list runs and jobs with `actions: read` | S6. The scheduled sweeper reads both routes with that permission (`.github/workflows/sweeper.yml` lines 6 to 9; `infra/scripts/lifecycle/dispatch-state.py`, `lookup`). Its run 51953141574 on `565ff0a` succeeded on 2026-12-26. Fresh connections, normal load |
+| The workflow token can list runs and jobs with `actions: read` | S6 lists both routes under "Actions", read. With that permission, the scheduled sweeper reads the runs route and the per-attempt jobs route `/actions/runs/<id>/attempts/<n>/jobs` (`.github/workflows/sweeper.yml` lines 6 to 9; `infra/scripts/lifecycle/dispatch-state.py`, `lookup`). Its run 51953141574 on `565ff0a` succeeded on 2026-12-26. Fresh connections, normal load |
 | The workflow token can read a commit's pull requests in a merge group | `Codex review gate` makes the same read with `pull-requests: read`, and passed in merge-group run 51937049092 on 2026-12-26 |
-| The workflow token can read issue events with `pull-requests: read` | S6 lists the route under "Pull requests", read. Not yet seen in a hosted run. If it is refused, the result is `api-error` and the full suite runs |
+| The issue-events route returns base changes | On 2026-12-26 it returned `base_ref_changed` for #71 (event 33425053398) and `automatic_base_change_succeeded` for #423 (event 35652087903) |
 | A finished run is listed under its head with `event=pull_request` | On 2026-12-26 the exact query returned one completed, successful run for each of the 8 newest merge-group heads read, for example 51935716895 for `486865d` |
 | A rerun lists every job under `filter=latest` | Runs 51745882925, 50690258579 and 48427616103, each at attempt 2, listed 18 of 18 jobs |
 | A failed step with `continue-on-error: true` does not fail its job | S3 |
 | A job skipped by its `if` gives `needs.<job>.result` the value `skipped` | Docs-only runs show the job conclusion `skipped` (49628951318). If the value differed, `check-jobs` would fail and block the merge, not pass it |
 
-The implementing pull request tests these together: its own merge-group run executes the new wiring (AC2). Nothing here touches Azure.
+One more assumption waits for Hari: open question 2. The implementing pull request tests all of these together: its own merge-group run executes the new wiring (AC2). Nothing here touches Azure.
 
 ## Routes the plan depends on
 
@@ -192,15 +201,15 @@ The implementing pull request tests these together: its own merge-group run exec
 | `.NET verification`: `scripts/azure-trigger-gate.py` | It rejects a workflow that reaches Azure on a pull request or merge-group trigger. The change adds no Azure use |
 | `.NET verification`: G2, G3, G5; `Build-file gate`: G4 | The change touches nothing under `tests/`, no mutation input and no build file |
 | `Lifecycle verification`: `check-offline.sh` (`check_workflows`, `actionlint`) | Triggers are unchanged and no `id-token` is added; AC1 runs `actionlint` |
-| `Lifecycle verification`: `infra/scripts/tests`, which bridges the phase tests with the hash pin | R16 updates the pin |
-| Startup budgets (`scripts/startup-bytes.py check`) | No file this plan changes is read at startup; the check passes on the base commit |
+| `Lifecycle verification`: `infra/scripts/tests`, where `test_phase_bridge.py` loads the phase tests that hold the hash pin | R16 updates the pin |
+| Startup budgets (`scripts/startup-bytes.py check`) | No file this plan changes is in a `reads` list of docs/engineering/startup-budgets.md; the check passes on the base commit |
 | `main-protection` ruleset | Read on 2026-12-26: the three required contexts are job names this plan keeps, with GitHub Actions as their source |
 
 ## Acceptance commands and evidence
 
 | ID | Command or read | Evidence |
 |---|---|---|
-| AC1 | `python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'`; `python3 -m unittest discover -s infra/scripts/tests -p test_workflow.py`; `actionlint .github/workflows/dotnet-verification.yml`; `git diff origin/main -- .github/workflows/dotnet-verification.yml` | All pass; the diff shows no change to `on:`, to `codex-review-gate`, to `build-file-gate` or to a `gate-route.py` step |
+| AC1 | `python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'`; `python3 -m unittest discover -s infra/scripts/phase/tests -p test_workflow.py`; `actionlint .github/workflows/dotnet-verification.yml`; `git diff origin/main -- .github/workflows/dotnet-verification.yml` | All pass; the diff shows no change to `on:`, to `codex-review-gate`, to `build-file-gate` or to a `gate-route.py` step |
 | AC2 | The implementing pull request's own merge-group run | If its files equal the head's: `SKIP` naming the pull request run, the three heavy jobs `skipped`, the three required checks `success`, and the pull request merged. If they differ: `RUN reason=files-differ` and a full run; AC3 then supplies the skip evidence |
 | AC3 | After merge: the runs under "Deferred work" | The table that section names |
 
@@ -247,12 +256,15 @@ change scripts/tests/test_merge_group_reuse.py
 change .github/workflows/dotnet-verification.yml
 change infra/scripts/phase/tests/test_workflow.py
 change docs/engineering/dotnet-verification.md
+change docs/agents/factory-merge-autonomy.md
 change items/1041/receipt.md
 section .github/workflows/dotnet-verification.yml lines 1-519
 section infra/scripts/phase/tests/test_workflow.py lines 925-940
 section docs/engineering/dotnet-verification.md heading Hosted CI and completion
 section AGENTS.md heading Hard safety rules
 section scripts/decision-log.py symbol main
+section scripts/factory-baseline.py lines 1105-1125
+section scripts/issue-context.py lines 322-340
 section docs/agents/pull-requests.md heading Verification gates
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
 section docs/agents/factory-implementation.md heading Ruleset
@@ -270,6 +282,8 @@ section scripts/tests/test_azure_trigger_gate.py symbol WiringTests.test_t29_wir
 section scripts/tests/test_mutation_gate_inputs.py symbol WorkflowStepTests.test_t17_step_text_and_placement
 section scripts/tests/test_codex_review_gate.py symbol WorkflowContractTests.test_workflow_job_contract
 section scripts/tests/test_run_mutation_tests.py symbol RunnerTests.test_workflow_runs_runner_unit_tests
+section infra/scripts/tests/test_phase_bridge.py symbol load_tests
+section docs/engineering/startup-budgets.md lines 1-60
 section infra/scripts/tests/test_tools_offline.py symbol ToolsOfflineTests.run_workflow_installer
 section tests/Parchwell.Verifier.Tests/Mutation/test_c5_runtime.py symbol RequiredCheckIntegrationTests
 section infra/scripts/lifecycle/check-offline.sh lines 74-150
@@ -280,6 +294,7 @@ section .github/workflows/sweeper.yml lines 1-20
 ## Open questions for Hari
 
 1. **Do you accept this remaining risk by name: a forged earlier run?** GitHub's run record does not show which base branch a run was made against (finding 2). Someone with write access could open a second pull request from the same head into their own branch, where the workflow file is changed to do nothing, and get a "successful" run. R5 blocks this while the real run exists, because every run on the head must have passed. R4 blocks it when the real pull request's base was moved. It works only if the real run is also deleted or never started. The gates and `Codex review gate` would still run, so only the heavy tests could be avoided. My inference, not tested: the same person could already forge a required check on the merge-group commit in a similar way, so this adds no new kind of exposure. Recommendation: accept.
+2. **Do you accept this risk by name: the workflow token may be refused the issue-events read?** GitHub lists the route under "Pull requests", read (S6), which is the permission the plan grants. No workflow on `main` makes this read, so no run record can show it. The searches: `git grep` at the base commit finds callers only in `scripts/factory-baseline.py` and `scripts/issue-context.py`, which no workflow runs against GitHub (plan check 8094396888, finding 3). If the read is refused, every merge group reports `api-error` and runs the full suite. That is safe, but the time is not saved, and it shows first in the implementing pull request's own merge-group run. Recommendation: accept.
 
 ## Stop rule
 
