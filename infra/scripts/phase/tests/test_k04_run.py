@@ -357,7 +357,7 @@ class K04ConstantsTests(unittest.TestCase):
         self.assertIn('K04', consumer_repeat.EVICTION_SCENARIOS)
         rehearsal = load_rehearsal()
         runner = rehearsal.Rehearsal(phase.Phase, phase.SCENARIOS, HERE.parents[3])
-        self.assertEqual(['C0'], runner.phases('K04'))
+        self.assertEqual(['C0', 'C1'], runner.phases('K04'))
         self.assertEqual(['C0', 'C1'], runner.phases('K03'))
 
 

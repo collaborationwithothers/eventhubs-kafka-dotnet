@@ -55,7 +55,7 @@ def load_yaml(text):
 
 def check_queue(document, filename):
     expected = {'group': 'parchwell-ephemeral', 'queue': 'max', 'cancel-in-progress': 'false'}
-    required = filename in ('cluster-smoke.yml', 'sweeper.yml', 'b10-abrupt-trial.yml', 'archive-smoke.yml', 'c18-stop-smoke.yml', 'c06-static-smoke.yml', 'c14-fencing-smoke.yml', 'k02-cpu-smoke.yml', 'k03-memory-smoke.yml', 'k03-producer-smoke.yml', 'k04-dns-smoke.yml', 'k03-heap-cluster-trial.yml')
+    required = filename in ('cluster-smoke.yml', 'sweeper.yml', 'b10-abrupt-trial.yml', 'archive-smoke.yml', 'c18-stop-smoke.yml', 'c06-static-smoke.yml', 'c14-fencing-smoke.yml', 'k02-cpu-smoke.yml', 'k03-memory-smoke.yml', 'k03-producer-smoke.yml', 'k03-heap-cluster-trial.yml')
     allowed = required or filename == 'scenario.yml' and isinstance(document.get('concurrency'), dict) and 'queue' in document['concurrency']
     if allowed and document.get('concurrency') != expected:
         raise ValueError(f'{filename}: concurrency must be exactly {expected}')
@@ -163,10 +163,10 @@ for script in scripts/*.sh; do
     run shellcheck -x "$script"
   fi
 done
-run actionlint -ignore '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$' .github/workflows/cluster-smoke.yml .github/workflows/sweeper.yml .github/workflows/b10-abrupt-trial.yml .github/workflows/archive-smoke.yml .github/workflows/c18-stop-smoke.yml .github/workflows/c06-static-smoke.yml .github/workflows/c14-fencing-smoke.yml .github/workflows/k02-cpu-smoke.yml .github/workflows/k03-memory-smoke.yml .github/workflows/k03-producer-smoke.yml .github/workflows/k04-dns-smoke.yml .github/workflows/k03-heap-cluster-trial.yml
+run actionlint -ignore '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$' .github/workflows/cluster-smoke.yml .github/workflows/sweeper.yml .github/workflows/b10-abrupt-trial.yml .github/workflows/archive-smoke.yml .github/workflows/c18-stop-smoke.yml .github/workflows/c06-static-smoke.yml .github/workflows/c14-fencing-smoke.yml .github/workflows/k02-cpu-smoke.yml .github/workflows/k03-memory-smoke.yml .github/workflows/k03-producer-smoke.yml .github/workflows/k03-heap-cluster-trial.yml
 for workflow in .github/workflows/*.yml; do
   case "$workflow" in
-    .github/workflows/cluster-smoke.yml|.github/workflows/sweeper.yml|.github/workflows/b10-abrupt-trial.yml|.github/workflows/archive-smoke.yml|.github/workflows/c18-stop-smoke.yml|.github/workflows/c06-static-smoke.yml|.github/workflows/c14-fencing-smoke.yml|.github/workflows/k02-cpu-smoke.yml|.github/workflows/k03-memory-smoke.yml|.github/workflows/k03-producer-smoke.yml|.github/workflows/k04-dns-smoke.yml|.github/workflows/k03-heap-cluster-trial.yml) continue ;;
+    .github/workflows/cluster-smoke.yml|.github/workflows/sweeper.yml|.github/workflows/b10-abrupt-trial.yml|.github/workflows/archive-smoke.yml|.github/workflows/c18-stop-smoke.yml|.github/workflows/c06-static-smoke.yml|.github/workflows/c14-fencing-smoke.yml|.github/workflows/k02-cpu-smoke.yml|.github/workflows/k03-memory-smoke.yml|.github/workflows/k03-producer-smoke.yml|.github/workflows/k03-heap-cluster-trial.yml) continue ;;
   esac
   if [ "$workflow" = .github/workflows/scenario.yml ] && "$python" -c 'import sys,yaml; sys.exit("queue" not in yaml.load(open(sys.argv[1]), Loader=yaml.BaseLoader).get("concurrency", {}))' "$workflow"; then
     run actionlint -ignore '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$' "$workflow"

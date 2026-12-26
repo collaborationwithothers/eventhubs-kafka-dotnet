@@ -1,4 +1,4 @@
-"""Synthetic tests of CoreDNS query logging for the K04 DNS smoke (plan k04-dns-smoke 3B.4 and 3B.5; tests S1, S2, S3 and S6).
+"""Synthetic tests of CoreDNS query logging for K04 (plan k04-dns-smoke 3B.4 and 3B.5; tests S1, S2, S3 and S6).
 
 A scripted `kube-system` answers the kubectl commands and records each one. Offline only; the clock is fake.
 """
@@ -351,6 +351,32 @@ class CountTests(unittest.TestCase):
     def test_the_image_tag_drops_the_registry(self):
         self.assertEqual('v1.12.1', dns.image_tag(pod('a', image='registry.example:5000/coredns:v1.12.1@sha256:' + 'a' * 64)))
         self.assertIsNone(dns.image_tag(pod('a', image='registry.example:5000/coredns')))
+
+
+class OutcomeTests(unittest.TestCase):
+    ADDRESSES = {'subject': '10.244.0.1', 'witness': '10.244.0.2', 'loadgen': '10.244.0.3', 'start_line': '10.244.0.4'}
+
+    def test_the_log_causes_come_first_and_in_the_plans_order(self):
+        self.assertEqual('coredns_pods_changed', dns.dns_outcome(
+            {'coredns_log_unreadable', 'coredns_pods_changed', 'coredns_log_truncated'}, {}, {}, {}))
+        self.assertEqual('coredns_log_truncated', dns.dns_outcome(
+            {'coredns_log_unreadable'}, {'a': b'one\ntwo'}, {'a': b'two\n'}, {}))
+        # Only the start read's complete lines must lead the end read, and a log cause is named before a missing address.
+        self.assertEqual('pod_ip_missing', dns.dns_outcome(set(), {'a': b'one\npart'}, {'a': b'one\n'}, {}))
+
+    def test_a_pod_missing_from_the_end_read_keeps_the_readers_cause(self):
+        self.assertEqual('coredns_pods_changed', dns.dns_outcome({'coredns_pods_changed'}, {'b': b'one\n'}, {}, self.ADDRESSES))
+
+    def test_a_pod_without_an_address_is_missing(self):
+        for role in ('subject', 'witness', 'loadgen', 'start_line'):
+            with self.subTest(role=role):
+                self.assertEqual('pod_ip_missing', dns.dns_outcome(set(), {}, {}, dict(self.ADDRESSES, **{role: None})))
+
+    def test_two_pods_with_one_address_are_shared(self):
+        self.assertEqual('counted', dns.dns_outcome(set(), {}, {}, self.ADDRESSES))
+        for role, other in (('witness', 'subject'), ('loadgen', 'subject'), ('loadgen', 'witness'), ('start_line', 'subject')):
+            with self.subTest(role=role, other=other):
+                self.assertEqual('pod_ip_shared', dns.dns_outcome(set(), {}, {}, dict(self.ADDRESSES, **{role: self.ADDRESSES[other]})))
 
 
 if __name__ == '__main__':

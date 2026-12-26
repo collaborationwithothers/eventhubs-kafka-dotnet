@@ -11,8 +11,6 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
     ICgroupReader? cgroupReader = null, IProcessRuntime? processRuntime = null,
     ICgroupMemoryReader? memoryReader = null, IGcMemoryRuntime? gcRuntime = null, IResolvConfReader? resolvReader = null)
 {
-    // A K04 smoke trial's pause k starts k times 60000 ms after the window starts (plan k04-dns-smoke 3A.4).
-    private const int TrialPauseSpacingMs = 60000;
     // How long a K04 member waits for a statistics report after its window has elapsed; a policy value (plan k04-run 3A.4).
     private const int FinalReportWaitMs = 20000;
 
@@ -135,10 +133,7 @@ internal sealed class ConsumerProcessingWorker(IOptions<ConsumerProcessingOption
                 watchdogFired = true;
                 exitProcess(124);
             }, null, TimeSpan.FromMilliseconds(plan.WindowMs + 120000), Timeout.InfiniteTimeSpan);
-            // The smoke's trial options, when present, replace the declared pauses (plan k04-run 3A.3).
-            (int Count, int EveryMs, int DurationMs) pauses = identity.PauseCount is { } trialPauses
-                ? (trialPauses, TrialPauseSpacingMs, identity.PauseMs!.Value)
-                : plan.IdlePauses is { } declared ? (declared.Count, declared.EveryMs, declared.DurationMs) : default;
+            (int Count, int EveryMs, int DurationMs) pauses = plan.IdlePauses is { } declared ? (declared.Count, declared.EveryMs, declared.DurationMs) : default;
             int pauseNumber = 1;
             while (true)
             {
