@@ -1,6 +1,6 @@
 # k03-heap-limit-run contract-grade plan
 
-Issue: [#1024](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024). Parent: #911. Revision 1.
+Issue: [#1024](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1024). Parent: #911. Revision 2.
 Base commit: `26be7fb475f863b16aa2fd5cb813e668a55c2aac`. Every repository citation is read at that commit unless another is named.
 
 This plan turns the heap-limit trial into the scenario `K03-heap-limit`: five repeats with the default .NET heap limit and five with a 47 percent limit, in the same 512 MiB pod with the same 212 MiB queue. It has four pull requests and one Azure run. It publishes no result: the verdict pull request comes later, under its own plan.
@@ -212,21 +212,22 @@ configurations:
         With a queue limit that fits the pod, is the producer with the
         default heap limit killed for memory?
       holds_when: >-
-        All 5 repeats of C0 and of C1 are counted, and every C0 ending is
-        oom_killed.
-      contradicted_when: >-
         All 5 repeats of C0 and of C1 are counted, and at least one C0 ending
-        is survived.
+        is oom_killed.
+      contradicted_when: >-
+        All 5 repeats of C0 and of C1 are counted, and every C0 ending is
+        survived.
       otherwise: inconclusive
     H2_lowered_limit_survives:
       question: >-
         Does the same producer survive with a heap limit of 47 percent?
-      holds_when: H1 holds, and every C1 ending is survived.
+      holds_when: >-
+        All 5 repeats of C0 and of C1 are counted, every C0 ending is
+        oom_killed, and every C1 ending is survived.
       contradicted_when: >-
         H1 holds, and at least one C1 ending is oom_killed or managed_oom.
       not_decided_when: >-
-        H1 does not hold, because there is then no kill to prevent in every
-        repeat.
+        H1 is contradicted, because there is then no kill to prevent.
       otherwise: inconclusive
     memory:
       mode: recorded_only
@@ -252,6 +253,10 @@ configurations:
       value: Per repeat, broker_count.maximum.
 
 readings:
+  mixed_c0: >-
+    The default heap limit still lets the pod be killed, but not in every
+    repeat. If every C1 repeat survived, the run does not show that the
+    lowered limit was the reason, so H2 is inconclusive.
   killed_and_survived: >-
     Capping the queue was not enough for this load, and the lowered heap
     limit prevented the kill.
@@ -266,9 +271,11 @@ verdict:
   contradicted_when: H1 is contradicted, or H2 is contradicted.
   untestable_when: never
   no_verdict_when: >-
-    Neither of the two rules above holds, for example because fewer than 5
-    repeats of a configuration are counted. The run is investigated, not
-    published.
+    Neither of the two rules above holds: fewer than 5 repeats of a
+    configuration are counted, or C0 was killed in some repeats only while no
+    C1 repeat was killed or ended managed_oom, or an ending leaves a
+    hypothesis inconclusive. The run is investigated, and Hari decides what
+    is published.
   trial_runs: never published as a result; they give no verdict.
   separate_lines: >-
     Each hypothesis has its own line with the count of each ending in C0 and
@@ -317,11 +324,21 @@ sources:
   - https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md
   - https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_int.h
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Producer.cs
+  - https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Impl/SafeKafkaHandle.cs
   - https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
   - https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/actions/runs/51916273839
 ```
 
-The verdict rules exclude each other: H2 can be contradicted only when H1 holds.
+The verdict rules exclude each other: H2 holds or is contradicted only when H1 holds. With all 10 repeats counted, and endings of `oom_killed`, `managed_oom` or `survived` only:
+
+| C0 | C1 | H1 | H2 | Verdict |
+|---|---|---|---|---|
+| killed 5 of 5 | survived 5 of 5 | holds | holds | confirmed |
+| killed at least once | killed or `managed_oom` at least once | holds | contradicted | contradicted |
+| killed 1 to 4 times | survived 5 of 5 | holds | inconclusive | no verdict; goes to Hari |
+| survived 5 of 5 | any | contradicted | not decided | contradicted |
+| never killed, `managed_oom` at least once | any | inconclusive | inconclusive | no verdict; goes to Hari |
 
 ### 4.3 The judge (`k03h-verifier`, enforced check 2)
 
@@ -389,7 +406,7 @@ The row of record 024 in `docs/adr/review-map.md` gets the version that `git has
 - A new rule K03H (`K03H_S`, `K03H_RECEIPTS`, `K03H_SHARED_PINS`, `K03H_LIMIT_SECONDS` 4500, `K03H_TARGET_PATHS`) has the checks of the rule it replaces. At a head that descends from `K03H_S` it replaces every earlier rule of this form.
 - The sizing rows are the shards of the newest such rule on `main` when S is taken: the 19 of `K03P_RECEIPTS`, or the 20 of the K04 plan once its verifier pull request has merged.
 - **Order.** Only one rule can apply to a head. So the verifier pull requests of this plan and of the K04 plan run one after the other. The second takes its S from a `main` that holds the first. WHEN the K04 one is at or past its own S and not merged, THEN `k03h-verifier` waits for it. The control session orders them.
-- At S, tests of the qualification can fail only because the measurement does not exist yet. Run 1 may start when every failing test of `test_c5_*.py` is in a K02, K03, K03P, K04 or K03H rule class or in `PerTestSingleWorkflowTests` and reports that stale or missing measurement. Any other failure stops the step (docs/agents/factory-scenarios.md "Cohort source pins").
+- **An exception to a stop rule.** docs/agents/factory-scenarios.md "Cohort source pins" says of the `test_c5_*.py` run at S: "A failure stops the step." At S, tests of the qualification can fail only because the measurement does not exist yet. So this plan asks for the exception that Hari granted the producer run plan ([approval 8022289826](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8022289826) point 8), for run 1 of this plan only (Q5). Run 1 may start when every failing test of `test_c5_*.py` is in a K02, K03, K03P, K04 or K03H rule class or in `PerTestSingleWorkflowTests` and reports that stale or missing measurement. Any other failure stops the step, as that rule says.
 - WHEN a receipt is above 4500 s, or the rule needs a change to `c5_runtime.py` outside the rules of this form and their tests, THEN the implementer stops.
 
 `k03h-scenario` changes shared mutation inputs and no target. WHEN A3 reports only shared inputs there, THEN the implementer runs `renew` once, with the basis `K03-heap-limit scenario (issue 1024): shared inputs only; no verifier target changes.`
@@ -451,7 +468,7 @@ The row of record 024 in `docs/adr/review-map.md` gets the version that `git has
 | G5 | The K03H rule's tests mirror the K03P rule's: a receipt of 4500 s accepted and 4500.001 s refused; one changed byte in a pinned file refused; a record that names the replaced rule's S refused at a descendant of `K03H_S` |
 | U1 | `test_k03_producer_run.py`: the table equals both `scenario.yaml` files; Job names `-c0-r1-producer-subject` to `-c0-r5-producer-subject`; the exact chart values of each configuration; the C1 command order equals that of `K03-producer`; at 599 s after the permission checks no repeat has started, and at 600 s the first starts |
 | U2 | A failure injected at each step still deletes the policy; an unconfirmed deletion leaves the later repeats `not_attempted`. `k03-heap-limit-1-1`, `k03h-1-1`, `k03p-1-1` and `k03-producer-1-1` accepted; `k03-heap-1-1` refused |
-| U3 | `test_producer_subject_chart.py`: the judge Job of both phases differs from K03-producer's only in names and scenario ID; refused: judge with `repeat`, judge with `producer_subject`, judge without the evidence, the evidence with mode `producer-subject`; `repeat` 31 accepted and 32 refused. `test_loadgen_host.py`: the built worker accepts both rendered configurations |
+| U3 | `test_producer_subject_chart.py`: the judge Job of both phases differs from K03-producer's only in names and scenario ID; the refusal of a well-formed `K03-heap-limit` judge Job in `heap_refusals` (lines 82 to 84) becomes an accepted case for C0 and C1, and every other refusal there stays; refused: judge with `repeat`, judge with `producer_subject`, judge without the evidence, the evidence with mode `producer-subject`; `repeat` 31 accepted and 32 refused. `test_loadgen_host.py`: the built worker accepts both rendered configurations |
 | U4 | Prefix `k03-heap-limit` accepted, `k03-producer` and `k03h` refused; phase `probe` refused; four ledger objects for each started repeat |
 | U5 | `test_rehearsal.py`, with stand-in hosts: both configurations `counted`; a killed C1, a surviving C0 and a wrong queue setting each `not_counted`; no full queue gives `queue_never_full`; `phases('K03-heap-limit')` is `['C0', 'C1']`; `rehearse_heap_limit` is gone. `test_phase.py`: the `SCENARIOS` value |
 | W1 | `test_workflow.py`: each list and expression with the new entry; the Terraform variable `true` for both scenarios and `false` for K03, in exactly the two jobs; one trigger; the workflow's hash in `BASE_WORKFLOWS` and one clause in the comment above it |
@@ -508,10 +525,10 @@ Expected time of run 4: about 1.6 h for the two jobs, and about 1.9 h with the w
 ### Plan-check questions
 
 - (a) The mutants of the changed target are unknown until run 1; the receipt limit of 4500 s and the cap of 2 bound it. Everything else is fixed: 10 repeats, 19 or 20 sizing rows, and the caps above.
-- (b) Stricter than the authority: a verdict needs all 10 repeats counted; "prevents" is read as "survives", so a managed out-of-memory error in C1 contradicts H2, although the kernel did not kill the container. Decision 8064350959 point 5 reads that ending as "the limit was too low", and the reading is published. Broader: none. The control session asked for the narrow band in the expected outcome and for the wording of 4.7; both are open questions.
+- (b) Stricter than the authority: a verdict needs all 10 repeats counted; a default that is killed in only 1 to 4 repeats, with every lowered repeat surviving, gives no verdict, although it answers the issue's first question with yes (Q1); "prevents" is read as "survives", so a managed out-of-memory error in C1 contradicts H2, although the kernel did not kill the container. Decision 8064350959 point 5 reads that ending as "the limit was too low", and the reading is published. One stop rule is relaxed by name, for run 1 only (4.8, Q5). Broader: none. The control session asked for the narrow band in the expected outcome and for the wording of 4.7; both are open questions.
 - (c) Each pull request needs the ones before it. The worker, its journal and the trial steps are on `main` and ran on the cluster. The rest is R1 to R4.
 - (d) Routes, read at the base commit:
-  1. `.github/workflows/dotnet-verification.yml` runs the .NET, script, chart and offline checks (lines 84, 420, 428, 432). Its build-file gate (line 179) rejects the `Content` line, and its test gates (lines 265 and 269) reject changed assertions, until Hari's approving review; each is run through `gate-route.py`. Hari merges pull requests 1, 2 and 4 anyway. Pull request 3 waits for his review if a gate reports `ROUTED-TO-HARI`.
+  1. Gate G3, `scripts/mutation-gate-inputs.py` (`.github/workflows/dotnet-verification.yml` lines 203 to 213 and 251 to 261), rejects lowered thresholds, removed or excluded targets and changed settings; this plan makes none. The same workflow runs the .NET, script, chart and offline checks (lines 84, 420, 428, 432). Its build-file gate (line 179) rejects the `Content` line, and its test gates (lines 265 and 269) reject changed assertions, until Hari's approving review; each is run through `gate-route.py`. Hari merges pull requests 1, 2 and 4 anyway. Pull request 3 waits for his review if a gate reports `ROUTED-TO-HARI`.
   2. The loader rejects the ID today (`ScenarioLoader.cs` line 35); 4.1 and N2 change that. The resolver accepts an integer override without an item check (`ScenarioResolver.cs` lines 194 to 214).
   3. The judge rejects the ID, a GC variable and the endings today (`ProducerSubjectJudgeOptions.cs` `FixedValues`, `ProducerSubjectJudgement.cs` `IsConfigured` and `Ending`); 4.3 and G1 to G3 change that.
   4. The mutation check rejects the changed target until the K03H rule exists (4.8, G5). `project_closure` accepts `Content` entries under `../../scenarios/`.
@@ -531,7 +548,7 @@ Read on 2026-12-26. librdkafka files were read with `curl` at the pinned tag, th
 - S1: librdkafka v2.16.0 [CONFIGURATION.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md), SHA-256 `b68b3e195018f0b77f32ddf9f2dde9c71642631e963571e5e382255a5d326f89`, line 165: `queue.buffering.max.kbytes`, range 1 to 2147483647, default 1048576, "Maximum total message size sum allowed on the producer queue." Line 192: `message.timeout.ms`, default 300000.
 - S2: librdkafka v2.16.0 [rdkafka_int.h](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_int.h), SHA-256 `9c838e16e7ed67e85791c0285e298c9aeaae53005859b1a1d7291c917b705e48`, `rd_kafka_curr_msgs_add`: it returns `RD_KAFKA_RESP_ERR__QUEUE_FULL` when the count or the total size would pass its limit.
 - S3: .NET, [Runtime configuration options for garbage collection](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/garbage-collector), "Heap hard limit percent": "If the process runs inside an environment with a set memory limit (for example, a container), that limit is treated as the total physical memory. In such environments, the default value is 75%." and "If you're setting the option as an environment variable, specify a hexadecimal value." The page does not say what happens when the limit is reached. The trial saw a managed out-of-memory error.
-- S4: that .NET holds each queued message a second time rests on the Confluent.Kafka 2.16.0 sources in `items/1024/plan-k03-heap-trial.md` sections 2 and 10 at `d465547c0cc6ac89793ca3b65de42d200d705e54`. They were not read again.
+- S4: Confluent.Kafka v2.16.0 [Producer.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Producer.cs), SHA-256 `186a63c36c3024ffe7c01d23b05e4d4acdc80d22c33a02ed6f607840f82278af`, `Produce`: the delivery handler is built with the message's value, and a `GCHandle` keeps that handler. [SafeKafkaHandle.cs](https://github.com/confluentinc/confluent-kafka-dotnet/blob/v2.16.0/src/Confluent.Kafka/Impl/SafeKafkaHandle.cs), SHA-256 `c297a0f5963586d1e412ff0560560fc04513f99934ca538947109f551109b116`: `Produce` passes `MSG_F_COPY`, so librdkafka copies the payload. That the .NET copy stays in use until the delivery report is inference from these two.
 - Repository records: runs 51916273839, 51756467980 and 51425270495, and the artifact of section 2.
 
 ## Reading list
@@ -669,6 +686,7 @@ section .github/workflows/verifier-c5-sizing.yml lines 1-40
 section infra/scripts/lifecycle/check-offline.sh lines 87-87
 section infra/scripts/lifecycle/dispatch-state.py lines 19-19
 section scripts/azure-trigger-gate.py lines 1-40
+section scripts/mutation-gate-inputs.py lines 1-60
 section infra/cluster/aks.tf lines 30-75
 section docs/operations/rehearsal.md heading The K03 producer rehearsal
 section docs/operations/rehearsal.md heading The K03 heap-limit rehearsal
@@ -692,11 +710,14 @@ section tests/Parchwell.Verifier.Tests/Mutation/c5_equivalence.py lines 1-10
 
 The text above already carries each recommended answer.
 
-1. **The numbers and the expected outcome (4.1, 4.2).** Recommended: 512 MiB, a 212 MiB queue, the default against 47 percent, five repeats each, and the text of 4.2. Confirmed needs all five default repeats killed and all five lowered repeats surviving. One different ending contradicts it. The result supports a claim about these numbers only. Alternative: publish the heap limit as not tested, which saves the Azure time and leaves the issue's outcome unmet.
+1. **The numbers and the expected outcome (4.1, 4.2).** Recommended: 512 MiB, a 212 MiB queue, the default against 47 percent, five repeats each, and the text of 4.2. The table below 4.2 gives the verdict for each result. One kill in C0 is enough to say that the default still lets the pod be killed. Saying that the lowered limit prevents it needs five kills in C0 and five survivals in C1. The consequence to accept: with 4 of 5 default repeats killed and all lowered ones surviving, there is no verdict, and the result comes to you.
+   - Alternative A: call that mixed result confirmed. It would credit the lowered limit with a difference that chance may explain.
+   - Alternative B: call it contradicted, because the kill did not repeat. It would hide that the default does let the pod be killed.
+   - Alternative C: no run, and the heap limit is published as not tested. It saves the Azure time and leaves the issue's outcome unmet.
 2. **The narrower wording in ADR-024 and the blueprint (4.7).** Recommended: adopt it. It says what the trial's rule was.
-3. **Risks R1 to R4 (section 8).** Recommended: accept each by name for this run. The largest are R1 and R2: the band is under 8 MiB wide, so a small change on the node can change an ending. The run would then publish "contradicted" or give no verdict.
+3. **Risks R1 to R4 (section 8).** Recommended: accept each by name for this run. The largest are R1 and R2: the band is under 8 MiB wide, so a small change on the node can change an ending. The run could then give "contradicted" or no verdict.
 4. **The runs of section 9 with their caps.** Recommended: approve. Run 4 is one Azure run of about 1.9 h (estimate, 2026-12-26) and needs your thumbs-up. Any further run needs a new decision.
-5. **The mutation route (4.8).** Recommended: measure all 19 or 20 shards again, as for K03-producer, and run the two verifier pull requests one after the other. Alternative: a rule that accepts the old records and measures one shard. It saves runner time but makes the checker hold two sets of measurements at once, which you declined for K03-producer.
+5. **The mutation route, and an exception to a stop rule (4.8).** Recommended: grant the exception to "Cohort source pins" for run 1 only, as you did for K03-producer: run 1 may start while the named tests fail for the missing measurement. Without it, the measurement cannot be made. Also recommended: measure all 19 or 20 shards again, as for K03-producer, and run the two verifier pull requests one after the other. Alternative: a rule that accepts the old records and measures one shard. It saves runner time but makes the checker hold two sets of measurements at once, which you declined for K03-producer.
 
 ## 11. Deferred work
 
