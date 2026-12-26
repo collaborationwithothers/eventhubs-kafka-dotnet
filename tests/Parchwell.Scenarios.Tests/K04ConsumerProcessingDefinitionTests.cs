@@ -94,7 +94,8 @@ public sealed class K04ConsumerProcessingDefinitionTests
     public async Task Given_OtherReplacements_When_Loading_Then_TheFixedExperimentFails(string from, string to) =>
         await AssertOnly("consumer_processing_experiment", "consumer_processing", Replace(Text(Path), from, to));
 
-    // The override policy is applied when the scenario is resolved: both ranges at their ends, and omission stays A04's alone.
+    // The override policy is applied when the scenario is resolved, and omission stays A04's alone. The rows take both ranges to their ends, except that
+    // connections.max.idle.ms starts at 1: its range starts at 0, the baseline, and a replacement equal to the baseline is refused as no_op_override.
     [Theory]
     [InlineData("broker.address.ttl: -1", "setting_out_of_range")]
     [InlineData("broker.address.ttl: 0", null)]
