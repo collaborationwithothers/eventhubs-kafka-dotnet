@@ -34,6 +34,9 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         bool memoryVerify = mode == VerifierMode.ConsumerVerify && ConsumerPlanValidation.IsMemoryScenario(options.ScenarioId);
         if (!memoryVerify && (options.ConsumerSubjectOomKilled is not null || options.ConsumerWitnessOomKilled is not null))
             return ValidateOptionsResult.Fail("Verifier:ConsumerSubjectOomKilled and Verifier:ConsumerWitnessOomKilled are for a K03 consumer verify only.");
+        bool dnsVerify = mode == VerifierMode.ConsumerVerify && ConsumerPlanValidation.IsDnsScenario(options.ScenarioId);
+        if (!dnsVerify && options.ConsumerDnsEvidence is not null)
+            return ValidateOptionsResult.Fail("Verifier:ConsumerDnsEvidence is for a K04 consumer verify only.");
         if(mode==VerifierMode.SingleActionJudge)return ValidateSingleAction(options);
         if (mode is VerifierMode.Verify or VerifierMode.B10AbruptVerify or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep)
         {
@@ -53,7 +56,7 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
         RequireText(options.ScenarioId, "Verifier:ScenarioId", errors);
         if (mode is VerifierMode.ConsumerVerify or VerifierMode.StartLine or VerifierMode.Verify or VerifierMode.Judge or VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && !(mode is VerifierMode.StartLine or VerifierMode.ConsumerVerify or VerifierMode.Judge && ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) && !ScenarioPhases.IsExecutableScenario(options.ScenarioId))
             errors.Add("Verifier:ScenarioId must be A01 or B04 for C5 modes.");
-        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14, C18, K02 or K03.");
+        if (mode == VerifierMode.ConsumerVerify && !ConsumerPlanValidation.IsConsumerScenario(options.ScenarioId)) errors.Add("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03 or K04.");
         if (stopVerify) ValidateSubjectProcessEnd(options, errors);
         if (overlapVerify) ValidateOverlap(options, errors);
         if (memoryVerify)
@@ -61,6 +64,7 @@ internal sealed class VerifierHostOptionsValidator : IValidateOptions<VerifierHo
             if (options.ConsumerSubjectOomKilled is null) errors.Add("Verifier:ConsumerSubjectOomKilled must be true or false.");
             if (options.ConsumerWitnessOomKilled is null) errors.Add("Verifier:ConsumerWitnessOomKilled must be true or false.");
         }
+        if (dnsVerify && !ConsumerDnsEvidence.TryParse(options.ConsumerDnsEvidence, out _)) errors.Add("Verifier:ConsumerDnsEvidence must be the K04 DNS evidence document.");
         if (mode is VerifierMode.B10SweepLine or VerifierMode.B10Sweep or VerifierMode.B10FinalSweep && options.ScenarioId != "B10")
             errors.Add("Verifier:b10-sweep mode requires ScenarioId B10.");
         if ((mode is VerifierMode.B10Sweep or VerifierMode.B10FinalSweep || mode == VerifierMode.Judge && options.ScenarioId == "B10") &&

@@ -7,7 +7,7 @@ using Parchwell.Verifier.Common.Scenario;
 namespace Parchwell.Verifier.Common.Consumer;
 
 /// <summary>
-/// Builds the verifier's plan for C03, C10, C01, C18, C02, C06, C07, C04, C14, K02 or K03 from the packaged scenario files: the effective settings each member must have
+/// Builds the verifier's plan for C03, C10, C01, C18, C02, C06, C07, C04, C14, K02, K03 or K04 from the packaged scenario files: the effective settings each member must have
 /// registered, and the completion deadline. The subject carries the configuration's replaced setting; the witness runs the baseline, except in C02 and C07, whose
 /// definitions state that every member runs the configuration's replacements (ADR-022 Amendment 2, "Group settings"), so their witnesses expect the subject's settings. C10 and C01 add the subject's kill count; C18 adds the subject's shutdown mode.
 /// C06 adds the shutdown mode, its two subject instances and its member window, and holds every member to its <c>debug</c> contexts and, in C1, to its static <c>group.instance.id</c>.
@@ -15,6 +15,7 @@ namespace Parchwell.Verifier.Common.Consumer;
 /// C14 C0 adds the zombie's settings, the baseline with no <c>group.instance.id</c>; C14 C1 has C07's two subject instances, overlap values and member window with no shutdown mode, and a fenced ending.
 /// K02 adds the window and the subject's CPU limit in millicores from its definition; its members run the baseline settings (K02's configurations are empty), with one subject instance and no stop, kill count or slow message.
 /// K03 adds the window, the subject's memory limit in MiB from its definition and the two OOM values of its consumer-verify run; its members run the baseline settings, with one subject instance and no stop, kill count or slow message.
+/// K04 adds the window and the DNS query counts of its consumer-verify run; the subject's two overrides reach its expected settings from the packaged scenario file.
 /// C04 adds its subject instances (three in C0, each with the kill count, one in C1) and the scenario's window, which bounds each member's counted rebalance events, and holds every member to its <c>debug</c> contexts.
 /// </summary>
 internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions options, ScenarioLoadOptions loadOptions, string root) : IConsumerVerificationPlanSource
@@ -24,7 +25,7 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
     public bool TryGetPlan(string scenarioId, string configurationId, out ConsumerVerificationPlan? plan)
     {
         plan = null;
-        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C06" or "C07" or "C04" or "C14" or "K02" or "K03") || configurationId is not ("C0" or "C1")) return false;
+        if (scenarioId is not ("C03" or "C10" or "C01" or "C18" or "C02" or "C06" or "C07" or "C04" or "C14" or "K02" or "K03" or "K04") || configurationId is not ("C0" or "C1")) return false;
         try
         {
             var loader = new ScenarioLoader(new FileSystemScenarioSource(root), Options.Create(loadOptions));
@@ -59,6 +60,9 @@ internal sealed class ScenarioConsumerVerificationPlanSource(VerifierHostOptions
                 : scenarioId == "K03"
                 ? new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness, processing.WindowMs, null, null, 1, null, null, null, null, null, null, null, null, false,
                     null, processing.SubjectMemoryLimitsMib[configurationId], options.ConsumerSubjectOomKilled, options.ConsumerWitnessOomKilled)
+                : scenarioId == "K04"
+                ? new ConsumerVerificationPlan(null, processing.CompletionDeadlineMs, subject, witness, processing.WindowMs,
+                    DnsEvidence: ConsumerDnsEvidence.TryParse(options.ConsumerDnsEvidence, out ConsumerDnsEvidence? dns) ? dns : null)
                 : scenarioId == "C04"
                 ? new ConsumerVerificationPlan(processing.KillCounts.TryGetValue(configurationId, out int rebalanceKillCount) ? rebalanceKillCount : null,
                     processing.CompletionDeadlineMs, subject, witness, null, null, null, instances, null, null, debug, null, processing.WindowMs)

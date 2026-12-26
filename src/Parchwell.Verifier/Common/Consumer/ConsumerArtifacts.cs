@@ -4,7 +4,8 @@ internal sealed record ConsumerRegistration(string RunId, string ScenarioId, str
     int RepeatNumber, string Role, string InstanceId, string JobName, string PodName, string PodUid, string NodeName,
     string SourceCommit, string GroupId, IReadOnlyDictionary<string, string> EffectiveSettings, DateTimeOffset RegisteredUtc,
     string? ShutdownMode = null, bool? CgroupV2 = null, string? CpuMax = null, string? MemoryMax = null, int? ProcessorCount = null,
-    int? ThreadPoolMinWorkerThreads = null, int? ThreadPoolMaxWorkerThreads = null, bool? ServerGc = null, long? GcTotalAvailableMemoryBytes = null);
+    int? ThreadPoolMinWorkerThreads = null, int? ThreadPoolMaxWorkerThreads = null, bool? ServerGc = null, long? GcTotalAvailableMemoryBytes = null,
+    int? ResolvNdots = null, int? ResolvSearchCount = null, int? ResolvNameserverCount = null);
 internal sealed record ConsumerCompletion(string RunId, string ScenarioId, string ConfigurationId, string Phase,
     int RepeatNumber, string Role, string InstanceId, string JobName, string PodUid, string SourceCommit,
     long Rows, int RecordBlobs, long MessagesProcessed, DateTimeOffset ClosedUtc);
@@ -27,7 +28,10 @@ internal sealed record ConsumerRow(string Kind, string InstanceId, long RowSeque
     long? UsageUsec = null, long? NrPeriods = null, long? NrThrottled = null, long? ThrottledUsec = null,
     long? RebalanceCount = null, string? RebalanceReason = null,
     long? MemoryCurrent = null, long? MemoryPeak = null, long? MemoryEventsMax = null, long? MemoryEventsOom = null, long? MemoryEventsOomKill = null,
-    long? GcTotalMemoryBytes = null, long? GcHeapSizeBytes = null, long? GcCommittedBytes = null);
+    long? GcTotalMemoryBytes = null, long? GcHeapSizeBytes = null, long? GcCommittedBytes = null,
+    int PauseNumber = 0, IReadOnlyList<ConsumerBrokerStats>? Brokers = null);
+/// <summary>One broker handle of a K04 member's <c>connections</c> row: the librdkafka statistics fields, each null when the statistics lacked it (plan k04-dns-smoke 3A.5).</summary>
+internal sealed record ConsumerBrokerStats(string? Source, long? NodeId, string? State, long? Connects, long? Disconnects, long? TxIdleUs, long? RxIdleUs);
 internal sealed record ConsumerStartSnapshot(string GroupId, DateTimeOffset FirstReadStartedUtc,
     DateTimeOffset SecondReadEndedUtc, IReadOnlyList<ConsumerSnapshotMember> Members);
 internal sealed record ConsumerSnapshotMember(string InstanceId, string Role, long FirstReadLastRowSequence, long SecondReadLastRowSequence);

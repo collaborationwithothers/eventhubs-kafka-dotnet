@@ -1455,6 +1455,138 @@ public sealed class ConsumerPhaseJudgeTests
         Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }
 
+    // k04-run V4 (plan 3C.4): the one key of K04, after every other key and in the projection.
+    private const string K04MemberObject = """{"resolv_ndots":5,"resolv_search_count":4,"resolv_nameserver_count":1,"pauses":{"started":5,"ended":5},"consumer_errors":{"rows":0,"fatal_rows":0,"codes":[]},"connections":{"reports":32,"final_report":true,"handles":17,"connects":57,"reconnects":40},"dns":{"resolutions":58,"event_hubs":580,"absolute_a":58,"absolute_aaaa":58,"search_a":232,"search_aaaa":232,"other":9,"unparsed":0,"distinct_search_names":4,"rows":[{"class":"absolute","type":"A","rcode":"NOERROR","count":58},{"class":"absolute","type":"AAAA","rcode":"NOERROR","count":58},{"class":"other","type":"A","rcode":"NOERROR","count":9},{"class":"search","type":"A","rcode":"NXDOMAIN","count":232},{"class":"search","type":"AAAA","rcode":"NXDOMAIN","count":232}]}}""";
+
+    private static async Task<(int Exit, JsonNode Candidate)> JudgeK04(string phase, Action<JsonObject>? change = null, string scenario = "K04", bool withKey = true)
+    {
+        Stores stores = await BuildAsync(scenario, phase, addConsumer: false, sourceId: scenario);
+        for (int repeat = 1; repeat <= 5; repeat++)
+            Apply(stores, phase, repeat, result =>
+            {
+                JsonObject block = DefaultBlockWithoutMembership(repeat, phase);
+                if (withKey) block["k04"] = JsonNode.Parse($$$"""{"subject":{{{K04MemberObject}}},"witness":{{{K04MemberObject}}}}""");
+                if (repeat == 2) change?.Invoke(block);
+                result["consumer"] = block;
+            }, null);
+        (int exit, byte[] bytes) = await JudgeAsync(stores, scenario, phase);
+        return (exit, Parse(bytes));
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public async Task Given_ValidK04Blocks_When_Judged_Then_J3PassesAndTheProjectionEndsWithK04(string phase)
+    {
+        (int exit, JsonNode candidate) = await JudgeK04(phase);
+        Assert.Equal(0, exit);
+        JsonNode second = RepeatOf(candidate, 2);
+        Assert.True(second["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.Equal(["status", "reasons", "group_id", "kill_count", "offset_read", "counts", "k04"], second["consumer"]!.AsObject().Select(p => p.Key).ToArray());
+    }
+
+    [Theory]
+    [InlineData("missing_k04")]
+    [InlineData("missing_subject")]
+    [InlineData("extra_member")]
+    [InlineData("extra_member_key")]
+    [InlineData("missing_dns")]
+    [InlineData("ndots_negative")]
+    [InlineData("search_count_string")]
+    [InlineData("nameservers_negative")]
+    [InlineData("pauses_extra")]
+    [InlineData("started_negative")]
+    [InlineData("ended_negative")]
+    [InlineData("errors_rows_negative")]
+    [InlineData("fatal_rows_negative")]
+    [InlineData("codes_unsorted")]
+    [InlineData("connections_extra")]
+    [InlineData("reports_negative")]
+    [InlineData("final_report_null")]
+    [InlineData("handles_negative")]
+    [InlineData("connects_negative")]
+    [InlineData("reconnects_negative")]
+    [InlineData("resolutions")]
+    [InlineData("event_hubs")]
+    [InlineData("absolute_a")]
+    [InlineData("absolute_aaaa")]
+    [InlineData("search_a")]
+    [InlineData("search_aaaa")]
+    [InlineData("other")]
+    [InlineData("unparsed_negative")]
+    [InlineData("search_names_negative")]
+    [InlineData("row_count_zero")]
+    [InlineData("rows_out_of_order")]
+    [InlineData("dns_extra")]
+    public async Task Given_AK04BlockOutsideTheShape_When_Judged_Then_J3FailsForThatSlot(string fault)
+    {
+        (_, JsonNode candidate) = await JudgeK04("C1", block =>
+        {
+            JsonObject k04 = block["k04"]!.AsObject();
+            JsonObject subject = k04["subject"]!.AsObject();
+            JsonObject connections = subject["connections"]!.AsObject();
+            JsonObject dns = subject["dns"]!.AsObject();
+            switch (fault)
+            {
+                case "missing_k04": block.Remove("k04"); break;
+                case "missing_subject": k04.Remove("subject"); break;
+                case "extra_member": k04["overlap"] = k04["witness"]!.DeepClone(); break;
+                case "extra_member_key": subject["extra"] = 1; break;
+                case "missing_dns": subject.Remove("dns"); break;
+                case "ndots_negative": subject["resolv_ndots"] = -1; break;
+                case "search_count_string": subject["resolv_search_count"] = "4"; break;
+                case "nameservers_negative": subject["resolv_nameserver_count"] = -1; break;
+                case "pauses_extra": subject["pauses"]!["extra"] = 1; break;
+                case "started_negative": subject["pauses"]!["started"] = -1; break;
+                case "ended_negative": subject["pauses"]!["ended"] = -1; break;
+                case "errors_rows_negative": subject["consumer_errors"]!["rows"] = -1; break;
+                case "fatal_rows_negative": subject["consumer_errors"]!["fatal_rows"] = -1; break;
+                case "codes_unsorted": subject["consumer_errors"]!["codes"] = JsonNode.Parse("[2,1]"); break;
+                case "connections_extra": connections["extra"] = 1; break;
+                case "reports_negative": connections["reports"] = -1; break;
+                case "final_report_null": connections["final_report"] = null; break;
+                case "handles_negative": connections["handles"] = -1; break;
+                case "connects_negative": connections["connects"] = -1; break;
+                case "reconnects_negative": connections["reconnects"] = -1; break;
+                case "resolutions": dns["resolutions"] = 57; break;
+                case "event_hubs": dns["event_hubs"] = 579; break;
+                case "absolute_a": dns["absolute_a"] = 57; break;
+                case "absolute_aaaa": dns["absolute_aaaa"] = 57; break;
+                case "search_a": dns["search_a"] = 231; break;
+                case "search_aaaa": dns["search_aaaa"] = 231; break;
+                case "other": dns["other"] = 8; break;
+                case "unparsed_negative": dns["unparsed"] = -1; break;
+                case "search_names_negative": dns["distinct_search_names"] = -1; break;
+                case "row_count_zero": dns["rows"]![0]!["count"] = 0; break;
+                case "rows_out_of_order": dns["rows"]![0]!["class"] = "search"; break;
+                default: dns["extra"] = 1; break;
+            }
+        });
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AK04MemberWhoseCountersSayNothing_When_Judged_Then_J3AcceptsTheNulls()
+    {
+        (_, JsonNode candidate) = await JudgeK04("C1", block =>
+        {
+            JsonObject witness = block["k04"]!["witness"]!.AsObject();
+            witness["resolv_ndots"] = null;
+            witness["connections"]!["connects"] = null;
+            witness["connections"]!["reconnects"] = null;
+        });
+        Assert.True(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AK03BlockCarryingAK04Key_When_Judged_Then_J3FailsForThatSlot()
+    {
+        (_, JsonNode candidate) = await JudgeK03("C1", block => block["k04"] = JsonNode.Parse($$$"""{"subject":{{{K04MemberObject}}},"witness":{{{K04MemberObject}}}}"""));
+        Assert.False(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.True(RepeatOf(candidate, 1)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
     // R4-5
     [Theory]
     [InlineData("C0", C14ZombieObject, C14ZombieErrors)]

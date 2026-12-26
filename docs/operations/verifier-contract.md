@@ -209,6 +209,69 @@ The judge exits 0 when both are written and `status` is `complete_valid`.
 Under [ADR-017](../adr/ADR-017.md) it exits 1 for `invalid` or `incomplete`, after writing both.
 It also exits 1 when either is not written, and 124 when `Limits__ProcessLifetimeSeconds` expires first.
 
+## K04 consumer verify
+
+A K04 consumer verify judges one repeat of the DNS scenario: two members that consume, and the DNS queries the workflow counted for each of them.
+It is a consumer verify, admitted for K04 with configuration C0 or C1 wherever K03 is (plan k04-run of issue 1023; docs/adr/ADR-022.md Amendment 3).
+
+### The evidence option
+
+`Verifier:ConsumerDnsEvidence` is a JSON document of the workflow's counts.
+It is required for a K04 consumer verify, else startup fails with `Verifier:ConsumerDnsEvidence must be the K04 DNS evidence document.`
+It must be absent for every other run, else startup fails with `Verifier:ConsumerDnsEvidence is for a K04 consumer verify only.`
+
+The document is `{"schema_version":1,"subject":<member>,"witness":<member>}`.
+A member is `{"pod_uid":string,"unparsed":int,"distinct_search_names":int,"rows":[{"class":string,"type":string,"rcode":string,"count":int}]}`.
+The shape is closed at every level.
+`pod_uid` is a GUID in form D.
+Counts are not negative, and a row's `count` is at least 1.
+A member has at most 64 rows.
+`class` is `absolute`, `search` or `other`.
+`type` matches `[A-Z0-9-]{1,16}`, and `rcode` matches `[A-Z0-9]{1,16}` or `-`.
+Rows are sorted by class, type and rcode in ordinal order, with no repeated triple.
+
+### Records
+
+A K04 registration holds the common keys and exactly `cgroup_v2` (boolean), `cpu_max` and `memory_max` (string or null), `resolv_ndots`, `resolv_search_count` and `resolv_nameserver_count` (non-negative integer or null).
+A K04 record admits, beside the common kinds, `consumer_error` and these:
+
+- `pause`: `event` `started` or `ended`, `pause_number` at least 1, `event_utc`;
+- `connections`: `brokers` and `event_utc`, where each broker holds exactly `source` and `state` (string or null) and `node_id`, `connects`, `disconnects`, `txidle_us` and `rxidle_us` (integer or null);
+- `window_ended`: `event_utc`.
+
+A `resource` or `statistics` row, a stop receipt or a shutdown mode makes the record invalid (`consumer_record_invalid`).
+So does any of the three new kinds in another scenario's record.
+
+### Fidelity
+
+Each member must have run with `cgroup_v2` true, `cpu_max` `150000 100000` and `memory_max` `4294967296`, and its registered `pod_uid` must be the evidence's `pod_uid` for its role.
+Otherwise the repeat is invalid with `consumer_configuration_mismatch` and a diagnostic whose detail is `Field:<name>`.
+
+### The `k04` key
+
+A `complete_valid` K04 block carries `k04` after every other key, as `{"subject":<member>,"witness":<member>}`.
+A member holds `resolv_ndots`, `resolv_search_count`, `resolv_nameserver_count`, `pauses`, `consumer_errors`, `connections` and `dns`.
+
+- `pauses`: `started` and `ended`, the number of pause rows of each kind.
+- `consumer_errors`: `rows`, `fatal_rows` and `codes`.
+- `connections`: `reports`, `final_report`, `handles`, `connects` and `reconnects`.
+- `dns`: `resolutions`, `event_hubs`, `absolute_a`, `absolute_aaaa`, `search_a`, `search_aaaa`, `other`, `unparsed`, `distinct_search_names` and `rows`.
+
+`reports` is the number of `connections` rows.
+`final_report` is true when exactly one `window_ended` row exists and a `connections` row follows it.
+A handle is one (`source`, `node_id`) pair, and its reports are read in row order.
+A handle with source `configured` is the client's bootstrap handle and is left out of `handles`, `connects` and `reconnects`.
+A reconnect is an `UP` report whose `disconnects` is higher than in the `UP` report before it, so a disconnection alone is never counted.
+A handle's reconnects are null when `connects` or `disconnects` is null or falls, or its last `connects` is below the count plus 1.
+`handles` counts the handles whose last `connects` is at least 1.
+`connects` is the sum of every handle's last `connects`, and null when any handle has a null or falling counter.
+`reconnects` is the sum over the handles, and null when any handle's is null.
+
+`absolute_a`, `absolute_aaaa`, `search_a` and `search_aaaa` sum the rows of that class and type.
+`resolutions` equals `absolute_a`.
+`event_hubs` sums every `absolute` and `search` row, and `other` sums the `other` rows.
+The candidate judge requires `k04` on a `complete_valid` K04 block, refuses it elsewhere, and requires the totals to equal the sums of `rows`.
+
 ## C5 phase, blob and receipt contract
 
 The run ID `U` is 1-29 lowercase ASCII alphanumerics/hyphens with alphanumeric ends. Executable scenario phases and their configuration mappings are owned by `ScenarioPhases`: A01 uses `probe`/`C0`, `C0`/`C0` and `C3`/`C3`; B04, B06, B07 and B10 each use `C0`/`C0` and `C1`/`C1`. The consumer pairs C01, C02, C03, C04, C06, C07, C10, C14, K02 and K03 (and C18) with `C0`/`C0` and `C1`/`C1` are not in `ScenarioPhases`; `start-line`, `consumer-verify` and `judge` accept them, and `verify`, `b10-sweep-line`, `b10-sweep`, `b10-final-sweep`, `b10-abrupt-verify` and `single-action-judge` reject them at option validation. B10 uses the committed [scenario](../../scenarios/B10/scenario.yaml) and its synthetic timeout profile. Repeat is 1-5. Blob paths retain original phase case while Kubernetes Job names lowercase it. For example, `synthetic-c5`, `C0`, repeat 1 uses Job `synthetic-c5-c0-r1-loadgen` and blob repeat prefix `synthetic-c5/C0/r1/`. Every producer result's `run_id` remains `U`; phase and repeat are separate fields. Authority: [approved C5 plan, revision 4](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/162#issuecomment-6388329508), [adopted probe usability decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/138#issuecomment-6384660536), and [adopted Job-case and bounds decision](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/162#issuecomment-6388194126).

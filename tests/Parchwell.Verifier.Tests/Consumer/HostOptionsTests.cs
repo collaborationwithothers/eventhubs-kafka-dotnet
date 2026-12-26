@@ -426,7 +426,7 @@ public sealed class HostOptionsTests
     public void Given_ConsumerVerifyOfAScenarioWithoutAConsumerPlan_When_Validated_Then_TheMessageNamesC04AndC06()
     {
         ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, StopOptions("consumer-verify", "C19", null, null));
-        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14, C18, K02 or K03.", StringComparison.Ordinal));
+        Assert.Contains(result.Failures ?? [], failure => failure.Contains("Consumer verify requires C01, C02, C03, C04, C06, C07, C10, C14, C18, K02, K03 or K04.", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -646,6 +646,51 @@ public sealed class HostOptionsTests
         VerifierHostOptions options = K03Options("consumer-verify", "C1");
         options.ConsumerSubjectProcessEndUtc = "2026-11-28T10:00:02Z"; options.ConsumerSubjectPodUid = "00000000-0000-0000-0000-000000000018";
         Assert.False(new VerifierHostOptionsValidator().Validate(null, options).Succeeded);
+    }
+
+    // k04-run V1 (3C.1): K04 is a consumer scenario whose verify run is given the DNS evidence document.
+    private const string K04Evidence = """{"schema_version":1,"subject":{"pod_uid":"11111111-1111-1111-1111-111111111111","unparsed":0,"distinct_search_names":0,"rows":[]},"witness":{"pod_uid":"22222222-2222-2222-2222-222222222222","unparsed":0,"distinct_search_names":0,"rows":[]}}""";
+
+    private static VerifierHostOptions K04Options(string mode, string configuration, string? evidence = K04Evidence)
+    {
+        VerifierHostOptions options = K03Options(mode, configuration, null, null);
+        options.ScenarioId = "K04";
+        options.ConsumerDnsEvidence = evidence;
+        return options;
+    }
+
+    [Theory]
+    [InlineData("C0")]
+    [InlineData("C1")]
+    public void Given_K04ConsumerVerifyWithItsEvidence_When_Validated_Then_Valid(string configuration) =>
+        Assert.True(new VerifierHostOptionsValidator().Validate(null, K04Options("consumer-verify", configuration)).Succeeded);
+
+    [Fact]
+    public void Given_K04ConsumerVerifyForC2_When_Validated_Then_Rejected() =>
+        Assert.False(new VerifierHostOptionsValidator().Validate(null, K04Options("consumer-verify", "C2")).Succeeded);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    public void Given_K04ConsumerVerifyWithoutAValidDocument_When_Validated_Then_RejectedNamingIt(string? evidence)
+    {
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, K04Options("consumer-verify", "C1", evidence));
+        Assert.False(result.Succeeded);
+        Assert.Contains("Verifier:ConsumerDnsEvidence must be the K04 DNS evidence document.", result.Failures ?? []);
+    }
+
+    [Theory]
+    [InlineData("consumer-verify", "K03")]
+    [InlineData("start-line", "K04")]
+    [InlineData("judge", "K04")]
+    public void Given_TheEvidenceOutsideAK04ConsumerVerify_When_Validated_Then_RejectedNamingIt(string mode, string scenario)
+    {
+        VerifierHostOptions options = K04Options(mode, "C1");
+        options.ScenarioId = scenario;
+        if (scenario == "K03") { options.ConsumerSubjectOomKilled = true; options.ConsumerWitnessOomKilled = false; }
+        ValidateOptionsResult result = new VerifierHostOptionsValidator().Validate(null, options);
+        Assert.False(result.Succeeded);
+        Assert.Contains("Verifier:ConsumerDnsEvidence is for a K04 consumer verify only.", result.Failures ?? []);
     }
 }
 #pragma warning restore CA1707
