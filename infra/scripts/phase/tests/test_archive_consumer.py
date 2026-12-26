@@ -1235,6 +1235,32 @@ class K03ArchiveTests(unittest.TestCase):
         self.assertNotEqual('subject_oom_killed', self.index_of(manifest, name)['gap_code'])
 
 
+class K04ArchiveTests(unittest.TestCase):
+    """Plan k04-run 3B.6 and test W6: K04 is admitted with prefix k04, and members with pause, connections and window_ended rows archive
+    without a gap."""
+
+    def test_a_k04_phase_with_its_three_new_row_kinds_has_no_gap(self):
+        self.assertIn('K04', archive.CONSUMER_SCENARIOS)
+        rows = [{'kind': 'pause', 'event': 'started', 'pause_number': 1}, {'kind': 'window_ended'}, {'kind': 'connections', 'brokers': []}]
+        for selected in ('C0', 'C1'):
+            with self.subTest(phase=selected):
+                fixture = Phase('K04', selected)
+                self.addCleanup(fixture.close)
+                for repeat in range(1, 6):
+                    for mode in MEMBERS:
+                        pod = fixture.pods[(repeat, mode)]
+                        content = b''.join(json.dumps({'schema_version': 1, 'instance_id': pod, 'row_sequence': number,
+                                                       'event_utc': '2026-11-17T00:00:00Z', **row}).encode() + b'\n'
+                                           for number, row in enumerate(rows, 1))
+                        fixture.h.cli.put('consumer-record', fixture.blob_name(repeat, mode, 0), content)
+                code, manifest, _ = fixture.run_archive()
+                self.assertEqual(([], 0), (manifest['gaps'], code))
+                self.assertEqual(('K04', 'k04-42-1'), (manifest['run']['scenario_id'], manifest['run']['run_id']))
+        with self.assertRaises(archive.InvalidArchiveConfig):
+            archive.manifest_run({'scenario': 'K04', 'phase': 'C2', 'configuration': 'C2'},
+                                 {'github_run_id': '42', 'github_run_attempt': 1, 'run_id': 'k04-42-1', 'phase': 'C2', 'source_commit': 'a' * 40})
+
+
 class K03ProducerArchiveTests(unittest.TestCase):
     """Plan k03-producer-run 3D.5 and test U5: five producer-subject repeats and one judge, four ledger objects per started repeat, and
     no native-monitoring index."""

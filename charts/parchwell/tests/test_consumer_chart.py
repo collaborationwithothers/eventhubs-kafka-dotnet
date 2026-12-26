@@ -700,6 +700,39 @@ def k04_checks(directory):
         assert not jobs_of(rendered.stdout), index
 
 
+def k04_dns_checks(directory):
+    """k04-run W4: a K04 verify Job gets the DNS evidence as one quoted env value, and the schema refuses every other shape."""
+    evidence = '{"schema_version":1,"subject":{"rows":[{"class":"absolute","rcode":"NOERROR","type":"A","count":1}]},"witness":{}}'
+    for configuration in ('C0', 'C1'):
+        values = case('K04', configuration, 'verify')
+        values['runtime']['consumer_dns_evidence'] = evidence
+        rendered = render(directory, f'k04-dns-{configuration}', values)
+        assert rendered.returncode == 0, (configuration, rendered.stderr)
+        env = {e['name']: e.get('value') for e in jobs_of(rendered.stdout)[0]['spec']['template']['spec']['containers'][0]['env']}
+        assert env['Verifier__ConsumerDnsEvidence'] == evidence
+        output = directory / f'k04-dns-{configuration}.rendered.yaml'
+        output.write_text(rendered.stdout)
+        checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
+        assert checked.returncode == 0, checked.stdout + checked.stderr
+    verify = case('K04', 'C0', 'verify')
+    negatives = [verify]
+    for value in ('{', 'x' * 16385, 1):
+        negatives.append(deepcopy(verify))
+        negatives[-1]['runtime']['consumer_dns_evidence'] = value
+    for item, mode in (('K03', 'verify'), ('K04', 'consumer-subject'), ('K04', 'consumer-witness'), ('K04', 'start-line'), ('K04', 'judge'),
+                       ('K04', 'loadgen')):
+        values = case(item, 'C0', mode)
+        if item == 'K03':
+            values['runtime'].update(OOM_VALUES)
+        assert render(directory, f'k04-dns-base-{item}-{mode}', values).returncode == 0, (item, mode)
+        values['runtime']['consumer_dns_evidence'] = evidence
+        negatives.append(values)
+    for index, values in enumerate(negatives):
+        rendered = render(directory, f'k04-dns-negative-{index}', values)
+        assert rendered.returncode != 0, index
+        assert not jobs_of(rendered.stdout), index
+
+
 def main():
     schema = json.loads((CHART / 'values.schema.json').read_text())
     execution = schema['properties']['runtime']['properties']['bounds']['properties']['execution']['const']
@@ -742,6 +775,7 @@ def main():
         c14_overlap_render(directory)
         k02_checks(directory)
         k04_checks(directory)
+        k04_dns_checks(directory)
         k03_checks(directory)
         k03_oom_checks(directory)
         for index, values in enumerate(storage_check_cases()):

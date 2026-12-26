@@ -164,6 +164,7 @@
         "consumer_overlap_started_utc": { "type": "string", "format": "date-time", "minLength": 1 },
         "consumer_subject_oom_killed": { "enum": ["true", "false"] },
         "consumer_witness_oom_killed": { "enum": ["true", "false"] },
+        "consumer_dns_evidence": { "type": "string", "minLength": 2, "maxLength": 16384 },
         "loadgen_job_name": {
           "type": "string",
           "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
@@ -1348,6 +1349,12 @@
       "if": { "properties": { "scenario_id": { "const": "K03" }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
       "then": { "properties": { "runtime": { "required": ["consumer_subject_oom_killed", "consumer_witness_oom_killed"] } } },
       "else": { "properties": { "runtime": { "not": { "anyOf": [{ "required": ["consumer_subject_oom_killed"] }, { "required": ["consumer_witness_oom_killed"] }] } } } }
+    },
+    {
+      "$comment": "consumer_dns_evidence belongs to the verify Jobs of K04 only; the workflow counts it from the CoreDNS logs (plan k04-run 3B.5).",
+      "if": { "properties": { "scenario_id": { "const": "K04" }, "runtime": { "properties": { "mode": { "const": "verify" } }, "required": ["mode"] } }, "required": ["scenario_id", "runtime"] },
+      "then": { "properties": { "runtime": { "required": ["consumer_dns_evidence"] } } },
+      "else": { "properties": { "runtime": { "not": { "required": ["consumer_dns_evidence"] } } } }
     },
     {
       "$comment": "consumer-overlap is the second subject instance of C07, of C14 configuration C1, and of C06 configuration C1 for the C14 fencing smoke only (plan c14-fencing-smoke 3A.2; plan c14-run 3A.5).",

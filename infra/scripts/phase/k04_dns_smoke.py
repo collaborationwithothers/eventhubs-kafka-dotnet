@@ -14,7 +14,6 @@ patches the K02 module's globals. The evidence holds counts, query types, respon
 IP address.
 """
 import importlib.util
-import ipaddress
 import json
 import re
 import sys
@@ -35,6 +34,7 @@ def load_sibling(name, file):
 k02 = load_sibling("parchwell_k02_cpu_smoke", "k02_cpu_smoke.py")
 dns = load_sibling("parchwell_coredns_logging", "coredns_logging.py")
 c06 = k02.c06
+pod_address, dns_outcome = dns.pod_address, dns.dns_outcome
 CONTAINER, ROW_LIMIT = k02.CONTAINER, k02.ROW_LIMIT
 clean = k02.clean
 STORAGE_SHAPE = k02.STORAGE_SHAPE
@@ -199,34 +199,6 @@ def record_fields(info):
         "completion_receipt": bool(info is not None and info["completion"]),
         "pauses": {name: sum(1 for row in pauses if row["event"] == name) for name in ("started", "ended")},
         "connections": connection_fields(connections)}
-
-
-def pod_address(value):
-    """The pod's IPv4 or IPv6 address in the form CoreDNS logs it, or None."""
-    try:
-        address = ipaddress.ip_address(value) if isinstance(value, str) else None
-    except ValueError:
-        return None
-    return None if address is None else f"[{address}]" if address.version == 6 else str(address)
-
-
-def dns_outcome(causes, start, end, addresses):
-    """Why a trial's queries are not counted, or "counted": the log causes first, in the order of plan 3B.4, then the pod addresses.
-
-    `start` and `end` map a CoreDNS pod UID to its log at each read. The end read must begin with the start read's complete lines, byte for
-    byte. `addresses` maps subject, witness and loadgen to the pod's address.
-    """
-    causes = set(causes)
-    if any(not end[uid].startswith(dns.complete_lines(content)) for uid, content in start.items() if uid in end):
-        causes.add("coredns_log_truncated")
-    for cause in dns.LOG_CAUSES:
-        if cause in causes:
-            return cause
-    values = [addresses.get(role) for role in ("subject", "witness", "loadgen")]
-    if any(value is None for value in values):
-        return "pod_ip_missing"
-    subject, witness, loadgen = values
-    return "pod_ip_shared" if subject == witness or loadgen in (subject, witness) else "counted"
 
 
 # -- the smoke ----------------------------------------------------------------------------------------------------------

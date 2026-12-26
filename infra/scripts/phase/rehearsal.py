@@ -1006,8 +1006,9 @@ class Rehearsal:
         return 0 if self.report["result"] == "pass" else EXIT_DURING
 
     def phases(self, selected):
-        """The scenario's phases in the order of SCENARIOS in phase.py."""
-        return list(self.scenarios[selected])
+        """The scenario's phases in the order of SCENARIOS in phase.py. K04 rehearses its DNS smoke once, in C0, until pull request 4
+        of plan k04-run rehearses the scenario (3B.7)."""
+        return ["C0"] if selected == DNS_SCENARIO else list(self.scenarios[selected])
 
     @staticmethod
     def entry(configuration, outcome, verify_wait=None, root_status=None, consumer_status=None, reasons=None):
