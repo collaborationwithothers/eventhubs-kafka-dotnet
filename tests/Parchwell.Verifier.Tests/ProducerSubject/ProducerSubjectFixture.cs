@@ -8,7 +8,7 @@ using Parchwell.Verifier.VerifyRun.ProducerSubject;
 
 namespace Parchwell.Verifier.Tests.ProducerSubject;
 
-/// <summary>Synthetic K03-producer evidence. Every value is invented for the judge tests; none is a measurement.</summary>
+/// <summary>Synthetic producer-subject evidence (K03-producer and K03-heap-limit). Every value is invented for the judge tests; none is a measurement.</summary>
 internal static class ProducerSubjectFixture
 {
     internal const string Run = "k03-producer-1-1", Commit = "1111111111111111111111111111111111111111", Managed = "2.16.0.0", Native = "2.16.0";
@@ -30,8 +30,10 @@ internal static class ProducerSubjectFixture
 
     internal static ProducerSubjectJudgeLimits Limits { get; } = new(660, 30, 10, 67108864, 262144, 65536, 16777216);
 
-    internal static ProducerSubjectExpectation Expected(string phase = "C1") =>
-        new(Run, "K03-producer", phase, Commit, "k03-producer", "after_warmup", 0, phase == "C0" ? 4096 : 512);
+    internal static ProducerSubjectExpectation Expected(string phase = "C1", string scenario = "K03-producer") =>
+        scenario == "K03-producer"
+            ? new(Run, scenario, phase, Commit, "k03-producer", "after_warmup", 0, phase == "C0" ? 4096 : 512)
+            : new(Run, scenario, phase, Commit, "k03-producer", "after_warmup", 0, 512, phase == "C0" ? null : 47);
 
     internal static string Job(int repeat = 1, string phase = "C1") =>
         string.Create(CultureInfo.InvariantCulture, $"{Run}-{phase.ToLowerInvariant()}-r{repeat}-producer-subject");
@@ -47,17 +49,17 @@ internal static class ProducerSubjectFixture
 
     internal static string EvidenceJson(IEnumerable<ProducerSubjectPodEvidence> pods) => JsonSerializer.Serialize(pods, SnakeCase);
 
-    internal static JsonObject Identity(int repeat = 1, string phase = "C1") => new()
+    internal static JsonObject Identity(int repeat = 1, string phase = "C1", string scenario = "K03-producer") => new()
     {
-        ["schema_version"] = 1, ["run_id"] = Run, ["scenario_id"] = "K03-producer", ["configuration_id"] = phase, ["phase"] = phase, ["repeat"] = repeat,
+        ["schema_version"] = 1, ["run_id"] = Run, ["scenario_id"] = scenario, ["configuration_id"] = phase, ["phase"] = phase, ["repeat"] = repeat,
         ["job_name"] = Job(repeat, phase), ["pod_name"] = PodName(repeat, phase), ["pod_uid"] = PodUid(repeat), ["source_commit"] = Commit,
     };
 
     /// <summary>The manifest and receipt a publisher writes for this journal. The changes run before the receipt binds the manifest.</summary>
     internal static ProducerSubjectPublication Publish(byte[] journal, int repeat = 1, string phase = "C1",
-        Action<JsonObject>? manifest = null, Action<JsonObject>? completion = null)
+        Action<JsonObject>? manifest = null, Action<JsonObject>? completion = null, string scenario = "K03-producer")
     {
-        JsonObject manifestObject = Identity(repeat, phase);
+        JsonObject manifestObject = Identity(repeat, phase, scenario);
         manifestObject["producer_process"] = "ended";
         manifestObject["journal_status"] = "published";
         manifestObject["journal_bytes"] = journal.Length;
@@ -66,7 +68,7 @@ internal static class ProducerSubjectFixture
         manifestObject["oom_kill_after"] = 0;
         manifest?.Invoke(manifestObject);
         byte[] manifestBytes = Bytes(manifestObject);
-        JsonObject receipt = Identity(repeat, phase);
+        JsonObject receipt = Identity(repeat, phase, scenario);
         receipt["manifest_sha256"] = Hash(manifestBytes);
         completion?.Invoke(receipt);
         return new(manifestBytes, Bytes(receipt), journal);
@@ -76,7 +78,7 @@ internal static class ProducerSubjectFixture
     internal static string Hash(byte[] value) => Convert.ToHexStringLower(SHA256.HashData(value));
 
     /// <summary>The settings of a valid judge Job.</summary>
-    internal static Hashtable Environment(string phase = "C1", IEnumerable<ProducerSubjectPodEvidence>? pods = null)
+    internal static Hashtable Environment(string phase = "C1", IEnumerable<ProducerSubjectPodEvidence>? pods = null, string scenario = "K03-producer")
     {
         string job = $"{Run}-{phase.ToLowerInvariant()}-judge";
         return new(StringComparer.Ordinal)
@@ -91,7 +93,7 @@ internal static class ProducerSubjectFixture
             ["ProducerSubjectJudge__NamespaceName"] = Namespace,
             ["ProducerSubjectJudge__ServiceAccount"] = "verifier",
             ["ProducerSubjectJudge__WorkloadIdentityClientId"] = "44444444-4444-4444-4444-444444444444",
-            ["ProducerSubjectJudge__ScenarioId"] = "K03-producer",
+            ["ProducerSubjectJudge__ScenarioId"] = scenario,
             ["ProducerSubjectJudge__ScenarioRoot"] = "/app",
             ["ProducerSubjectJudge__BlobServiceUri"] = "https://syntheticstore.blob.core.windows.net/",
             ["ProducerSubjectJudge__LedgerContainer"] = "ledger",
@@ -151,18 +153,21 @@ internal sealed class JournalBuilder
     }
 
     internal JournalBuilder Register(int repeat = 1, string phase = "C1", IReadOnlyDictionary<string, string>? settings = null,
-        string managed = ProducerSubjectFixture.Managed, string native = ProducerSubjectFixture.Native)
+        string managed = ProducerSubjectFixture.Managed, string native = ProducerSubjectFixture.Native, string scenario = "K03-producer")
     {
-        int limit = phase == "C0" ? 4096 : 512;
+        bool heapLimit = scenario != "K03-producer";
+        int limit = !heapLimit && phase == "C0" ? 4096 : 512;
+        var gcEnvironment = new JsonObject();
+        if (heapLimit && phase == "C1") gcEnvironment["DOTNET_GCHeapHardLimitPercent"] = "0x2F";
         string pod = ProducerSubjectFixture.PodName(repeat, phase);
         var effective = new JsonObject();
         foreach ((string key, string value) in settings ?? ProducerSubjectFixture.Settings) effective[key] = value;
-        return Add("registration", -200000, ("run_id", ProducerSubjectFixture.Run), ("scenario_id", "K03-producer"), ("configuration_id", phase), ("phase", phase),
+        return Add("registration", -200000, ("run_id", ProducerSubjectFixture.Run), ("scenario_id", scenario), ("configuration_id", phase), ("phase", phase),
             ("repeat", repeat), ("job_name", ProducerSubjectFixture.Job(repeat, phase)), ("pod_name", pod), ("pod_uid", ProducerSubjectFixture.PodUid(repeat)),
             ("instance_id", pod), ("source_commit", ProducerSubjectFixture.Commit), ("topic", "k03-producer"), ("stall_mode", "after_warmup"),
             ("configured_memory_limit_mib", limit), ("cgroup_v2", true), ("memory_max", limit * 1048576L), ("cpu_max", "200000 100000"), ("server_gc", true),
             ("gc_total_available_memory_bytes", 402653184L), ("managed_version", managed), ("native_version", native),
-            ("gc_environment", new JsonObject()), ("effective_settings", effective));
+            ("gc_environment", gcEnvironment), ("effective_settings", effective));
     }
 
     internal JournalBuilder Prepared(long index, double milliseconds = 0) => Add("prepared", milliseconds, ("index", index), ("partition", Math.Max(index, 0) % 32));
@@ -191,6 +196,6 @@ internal sealed class JournalBuilder
 
     /// <summary>A registration, a delivered warm-up and <c>window_start</c>: the least a valid journal holds.</summary>
     internal static JournalBuilder Started(int repeat = 1, string phase = "C1", IReadOnlyDictionary<string, string>? settings = null,
-        string managed = ProducerSubjectFixture.Managed, string native = ProducerSubjectFixture.Native) =>
-        new JournalBuilder().Register(repeat, phase, settings, managed, native).Prepared(-1, -160000).Accepted(-1, -160000).Terminal(-1, "NoError", -150000).Add("window_start");
+        string managed = ProducerSubjectFixture.Managed, string native = ProducerSubjectFixture.Native, string scenario = "K03-producer") =>
+        new JournalBuilder().Register(repeat, phase, settings, managed, native, scenario).Prepared(-1, -160000).Accepted(-1, -160000).Terminal(-1, "NoError", -150000).Add("window_start");
 }

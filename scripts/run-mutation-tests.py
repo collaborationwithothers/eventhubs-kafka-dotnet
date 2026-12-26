@@ -31,6 +31,7 @@ SLOW_FIRST = (
     "K02RuleTests",
     "K03RuleTests",
     "K04RuleTests",
+    "K03HRuleTests",
     "RunnerTests",
     "AggregationTests",
 )
