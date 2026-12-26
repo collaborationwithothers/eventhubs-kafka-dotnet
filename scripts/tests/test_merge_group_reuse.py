@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import unittest
 
@@ -322,7 +323,7 @@ class DecideTests(GitWorld):
                 self.assertEqual(len(self.server.requests), expired_after)
 
     def test_t16_usage_errors(self):
-        cases = [{"GITHUB_EVENT_NAME": value} for value in ("pull_request", "push", "workflow_dispatch", None)]
+        cases = [{"GITHUB_EVENT_NAME": value} for value in ("pull_request", "workflow_dispatch", None)]
         cases += [{"GH_TOKEN": None}, {"GITHUB_SHA": "abc"}, {"GITHUB_REPOSITORY": None}]
         for changes in cases:
             with self.subTest(changes=changes):
@@ -377,6 +378,197 @@ class CheckJobsTests(GitWorld):
                 self.assertTrue(result.stderr.startswith("merge-group-reuse: error: "), result.stderr)
 
 
+# GitHub lists a skipped matrix job once, under its unexpanded name.
+SKIPPED_TESTS = ".NET tests (${{ matrix.unit }})"
+HEAVY = ("Worker image smoke", "Terraform verification", SKIPPED_TESTS)
+
+
+def reused_shape(jobs, step="success"):
+    """The jobs of a merge-group run that reused a pull request run."""
+    jobs = copy.deepcopy(jobs)
+    for job in jobs:
+        if job["name"].startswith(".NET tests ("):
+            job["name"] = SKIPPED_TESTS
+        if job["name"] in HEAVY:
+            job["conclusion"] = "skipped"
+        if job["name"] == ".NET verification":
+            job["steps"] = [{"name": "Set up job", "conclusion": "success"},
+                            {"name": "Check gate jobs on a reused run", "conclusion": step}]
+    return jobs
+
+
+def docs_only_shape(jobs):
+    jobs = reused_shape(jobs, step="skipped")
+    for job in jobs:
+        if job["name"] == "Build-file gate":
+            job["conclusion"] = "skipped"
+    return jobs
+
+
+class PushDecideTests(GitWorld):
+    def setUp(self):
+        super().setUp()
+        self.run_entry.update(head_sha=self.merge, event="merge_group")
+
+    def push(self, **changes):
+        return self.decide(GITHUB_EVENT_NAME="push", **changes)
+
+    def set_jobs(self, jobs):
+        self.server.routes["jobs"] = {"total_count": len(jobs), "jobs": jobs}
+
+    def set_runs(self, *runs):
+        self.server.routes["runs"] = {"total_count": len(runs), "workflow_runs": list(runs)}
+
+    def test_p1_passed_queue_run_is_reused(self):
+        result = self.push()
+        line = (f"merge-group-reuse: SKIP run=100 attempt=1 event=merge_group commit={self.merge} "
+                "url=https://github.com/o/r/actions/runs/100\n")
+        self.assertEqual((result.returncode, result.stdout), (0, line), result.stderr)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), "reused_run_id=100\n")
+        self.assertEqual(self.summary.read_text(encoding="utf-8"), line)
+        self.assertEqual(self.server.requests, [
+            "/repos/o/r/actions/workflows/dotnet-verification.yml/runs"
+            f"?event=merge_group&head_sha={self.merge}&per_page=100",
+            "/repos/o/r/actions/runs/100/jobs?filter=latest&per_page=100",
+        ])
+
+    def test_p2_commit_must_be_checked_out_with_any_parent_count(self):
+        for parents in ((self.base,), (self.base, self.head)):
+            with self.subTest(parents=len(parents)):
+                commit = self.commit_tree(self.head, *parents)
+                self.run_entry["head_sha"] = commit
+                self.assert_skip(self.push(GITHUB_SHA=commit), 100)
+        self.assert_run(self.push(GITHUB_SHA="f" * 40), "git-error")
+        self.assertEqual(self.server.requests, [])
+
+    def test_p3_no_queue_run(self):
+        self.set_runs()
+        self.assert_run(self.push(), "no-earlier-run")
+
+    def test_p4_unfinished_or_failed_run(self):
+        cases = [("completed", value) for value in ("failure", "cancelled", "skipped", "timed_out")]
+        cases += [("in_progress", None), ("queued", None)]
+        for status, conclusion in cases:
+            with self.subTest(status=status, conclusion=conclusion):
+                self.run_entry.update(status=status, conclusion=conclusion)
+                self.assert_run(self.push(), "earlier-run-not-passed")
+
+    def test_p5_every_queue_run_must_pass(self):
+        for first, second in (("success", "failure"), ("failure", "success"), ("success", "success")):
+            with self.subTest(first=first, second=second):
+                self.set_runs({**self.run_entry, "conclusion": first},
+                              {**self.run_entry, "id": 101, "conclusion": second})
+                if first == second:
+                    self.assert_skip(self.push(), 101)
+                else:
+                    self.assert_run(self.push(), "earlier-run-not-passed")
+
+    def test_p6_run_from_another_source(self):
+        changes = {"head_sha": "f" * 40, "event": "pull_request", "path": ".github/workflows/other.yml",
+                   "repository": {"full_name": "x/r"}}
+        for field, value in changes.items():
+            with self.subTest(field):
+                self.set_runs({**self.run_entry, "name": ".NET verification", field: value})
+                self.assert_run(self.push(), "earlier-run-unexpected")
+
+    def test_p7_queue_run_that_reused_a_pull_request_run(self):
+        jobs = reused_shape(self.jobs)
+        for extra in ([], [{"name": ".NET tests (B)", "conclusion": "skipped"}]):
+            with self.subTest(extra=len(extra)):
+                self.set_jobs(jobs + extra)
+                self.assert_skip(self.push(), 100)
+
+    def test_p8_other_job_shapes(self):
+        valid = reused_shape(self.jobs)
+        step = {"name": "Check gate jobs on a reused run", "conclusion": "success"}
+
+        def changed(name, conclusion):
+            return [{**job, "conclusion": conclusion} if job["name"] == name else job for job in valid]
+
+        def with_steps(steps):
+            return [{**job, "steps": steps[job["name"]]} if job["name"] in steps else job for job in valid]
+
+        cases = {
+            "docs only": docs_only_shape(self.jobs),
+            "step skipped": reused_shape(self.jobs, step="skipped"),
+            "step failed": reused_shape(self.jobs, step="failure"),
+            "step absent": with_steps({".NET verification": []}),
+            "step twice": with_steps({".NET verification": [step, step]}),
+            "step in another job": with_steps({".NET verification": [], "Lifecycle verification": [step]}),
+            "no test job": [job for job in valid if not job["name"].startswith(".NET tests (")],
+            "extra skipped": valid + [{"name": "Another job", "conclusion": "skipped"}],
+            "full with failure": self.jobs + [{"name": "Another job", "conclusion": "failure"}],
+        }
+        for name in HEAVY:
+            cases[f"{name} success"] = changed(name, "success")
+        for name in MODULE.REQUIRED_JOBS:
+            cases[f"without {name}"] = [job for job in valid if job["name"] != name]
+            if name not in HEAVY:
+                cases[f"{name} skipped"] = changed(name, "skipped")
+                cases[f"{name} failed"] = changed(name, "failure")
+        for name, jobs in cases.items():
+            with self.subTest(name):
+                self.set_jobs(jobs)
+                self.assert_run(self.push(), "earlier-jobs-not-passed")
+
+    def test_p9_unreadable_answers(self):
+        valid = copy.deepcopy(self.server.routes)
+        for route in ("runs", "jobs"):
+            body = valid[route]
+            answers = {str(status): (status, body, None) for status in (403, 404, 500)}
+            answers.update({"not JSON": b"<html>", "wrong type": [],
+                            "partial list": {**body, "total_count": body["total_count"] + 1}})
+            for name, answer in answers.items():
+                with self.subTest(route=route, answer=name):
+                    self.server.routes = {**valid, route: answer}
+                    self.assert_run(self.push(), "api-error")
+        self.server.routes = valid
+        steps = {"absent": None, "not a list": {}, "holds a number": [1],
+                 "no name": [{"conclusion": "success"}]}
+        for name, value in steps.items():
+            with self.subTest(steps=name):
+                jobs = reused_shape(self.jobs)
+                for job in jobs:
+                    if job["name"] == ".NET verification":
+                        del job["steps"]
+                        if value is not None:
+                            job["steps"] = value
+                self.set_jobs(jobs)
+                self.assert_run(self.push(), "api-error")
+        with socket.socket() as unused:
+            unused.bind(("127.0.0.1", 0))
+            url = f"http://127.0.0.1:{unused.getsockname()[1]}"
+        self.assert_run(self.push(GITHUB_API_URL=url), "api-error")
+
+
+class MergeGroupShapeTests(GitWorld):
+    def test_p10_merge_group_rejects_a_reused_pull_request_run(self):
+        jobs = reused_shape(self.jobs)
+        self.server.routes["jobs"] = {"total_count": len(jobs), "jobs": jobs}
+        self.assert_run(self.decide(), "earlier-jobs-not-passed")
+
+
+class PushCheckJobsTests(GitWorld):
+    def check(self, results, event):
+        return self.script("check-jobs", "--run-id", "100", "--step-summary", str(self.summary),
+                           *[f"{job}={value}" for job, value in results.items()], GITHUB_EVENT_NAME=event)
+
+    def test_p11_line_and_event(self):
+        result = self.check(CheckJobsTests.VALID, "push")
+        line = ("merge-group-reuse: heavy tests skipped; relied on merge-group run "
+                "https://github.com/o/r/actions/runs/100\n")
+        self.assertEqual((result.returncode, result.stdout), (0, line), result.stderr)
+        self.assertEqual(self.summary.read_text(encoding="utf-8"), line)
+        for event in ("pull_request", "workflow_dispatch", None):
+            with self.subTest(event=event):
+                result = self.check(CheckJobsTests.VALID, event)
+                self.assertEqual(result.returncode, 2)
+                self.assertTrue(result.stderr.startswith("merge-group-reuse: error: "), result.stderr)
+        result = self.check({**CheckJobsTests.VALID, "build-file-gate": "failure"}, "push")
+        self.assertEqual((result.returncode, result.stderr),
+                         (1, "merge-group-reuse: job-result: build-file-gate is 'failure', expected 'success'\n"))
+
+
 class WorkflowContractTests(unittest.TestCase):
     REUSED = "needs.scope-gate.outputs.reused_run_id == ''"
     NOT_REUSED = "needs.scope-gate.outputs.reused_run_id != ''"
@@ -403,7 +595,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertEqual(list(steps)[-1], "Decide merge-group reuse")
         reuse = steps["Decide merge-group reuse"]
         for line in ("id: reuse",
-                     "if: ${{ github.event_name == 'merge_group' && steps.classify.outputs.docs_only != 'true' }}",
+                     "if: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') "
+                     "&& steps.classify.outputs.docs_only != 'true' }}",
                      "continue-on-error: true", "  GH_TOKEN: ${{ github.token }}",
                      'run: python3 -I scripts/merge-group-reuse.py decide --github-output "$GITHUB_OUTPUT" '
                      '--step-summary "$GITHUB_STEP_SUMMARY"'):
@@ -453,6 +646,32 @@ class WorkflowContractTests(unittest.TestCase):
         unit = aggregate["Test the merge-group reuse decision"]
         self.assertIsNone(self.condition(unit, "        "))
         self.assertIn("unittest discover -s scripts/tests -p test_merge_group_reuse.py -v", unit)
+
+    def test_p12_push_reuse_wiring(self):
+        reuse = self.steps("scope-gate")["Decide merge-group reuse"]
+        self.assertEqual(self.condition(reuse, "        "),
+                         "${{ (github.event_name == 'merge_group' || github.event_name == 'push') "
+                         "&& steps.classify.outputs.docs_only != 'true' }}")
+        self.assertIn(MODULE.REUSED_STEP, self.steps("dotnet-verification"))
+        self.assertIn(f"\n    name: {MODULE.REUSED_STEP_JOB}\n", self.jobs["dotnet-verification"])
+        names = [re.search(r"^    name: (.+)$", block, re.M).group(1) for block in self.jobs.values()
+                 if "reused_run_id" in (self.condition(block.split("\n    steps:\n", 1)[0], "    ") or "")]
+        matrix = [name for name in names if name.startswith(MODULE.TEST_JOB_PREFIX)]
+        self.assertEqual(len(matrix), 1)
+        self.assertEqual(sorted(set(names) - set(matrix)), sorted(MODULE.REUSED_SKIPPED_JOBS))
+
+        report = self.steps("lifecycle-verification")["Report reused lifecycle run"]
+        shell = textwrap.dedent(report.split("        run: |\n", 1)[1])
+        for event, source in (("push", "merge-group run"), ("merge_group", "pull request run")):
+            with self.subTest(event=event), tempfile.TemporaryDirectory() as temp:
+                summary = Path(temp) / "summary.txt"
+                env = {**os.environ, "GITHUB_EVENT_NAME": event, "RUN_URL": "https://example/runs/1",
+                       "GITHUB_STEP_SUMMARY": str(summary)}
+                result = subprocess.run(["bash", "-e", "-c", shell], env=env, text=True,
+                                        capture_output=True, check=False, timeout=60)
+                line = f"Lifecycle verification skipped; relied on {source} https://example/runs/1\n"
+                self.assertEqual((result.returncode, result.stdout), (0, line), result.stderr)
+                self.assertEqual(summary.read_text(encoding="utf-8"), line)
 
     def test_t19_nothing_else_reads_the_output(self):
         mentions = {(job, name) for job in self.jobs for name, block in self.steps(job).items()

@@ -119,17 +119,6 @@ spec:
             - name: {{ printf "ConsumerProcessing__%s" $key | quote }}
               valueFrom: {fieldRef: {fieldPath: {{ $path }}}}
             {{- end }}
-            {{- /* The K04 smoke's trial settings on the subject (plan k04-dns-smoke 3A.6). The schema admits only its four trials. */}}
-            {{- with $r.consumer_reconnect }}
-            - name: "ConsumerProcessing__BrokerAddressTtlMs"
-              value: {{ printf "%d" (int .broker_address_ttl_ms) | quote }}
-            - name: "ConsumerProcessing__ConnectionsMaxIdleMs"
-              value: {{ printf "%d" (int .connections_max_idle_ms) | quote }}
-            - name: "ConsumerProcessing__PauseCount"
-              value: {{ printf "%d" (int .pause_count) | quote }}
-            - name: "ConsumerProcessing__PauseMs"
-              value: {{ printf "%d" (int .pause_ms) | quote }}
-            {{- end }}
           volumeMounts:
             - name: work
               mountPath: /work

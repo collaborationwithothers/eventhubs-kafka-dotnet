@@ -85,9 +85,6 @@ internal sealed record ConsumerProcessingPlan
             if (!StringComparer.Ordinal.Equals(DebugContexts, "cgrp")) throw new InvalidOperationException("consumer_plan_invalid");
             configuration.Set("debug", DebugContexts);
         }
-        // The K04 trial settings replace the baseline and the declared settings before the registration marker is written, so effective_settings shows them (plan k04-dns-smoke 3A.3).
-        if (options.BrokerAddressTtlMs is { } addressTtl) configuration.Set("broker.address.ttl", addressTtl.ToString(CultureInfo.InvariantCulture));
-        if (options.ConnectionsMaxIdleMs is { } maxIdle) configuration.Set("connections.max.idle.ms", maxIdle.ToString(CultureInfo.InvariantCulture));
         configuration.GroupId = options.GroupId;
         configuration.ClientId = options.PodName;
     }

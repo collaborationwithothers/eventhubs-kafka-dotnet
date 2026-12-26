@@ -40,8 +40,6 @@ WORKER_NAMES = (
     'ConsumerProcessing__SourceCommit', 'ConsumerProcessing__NamespaceName', 'ConsumerProcessing__BlobEndpoint')
 # Verifier modes that the chart still renders unchanged for consumer scenarios.
 UNCHANGED_MODES = ('loadgen', 'judge')
-K04_OPTIONS = ('BrokerAddressTtlMs', 'ConnectionsMaxIdleMs', 'PauseCount', 'PauseMs')
-K04_ENV = tuple(f'ConsumerProcessing__{name}' for name in K04_OPTIONS)
 SERVICE_ACCOUNTS = ('loadgen', 'verifier', 'enrichment-consumer')
 REJECTED_MODES = ('loadgen2', 'loadgen-restart', 'loadgen-successor', 'b10-abrupt-verify', 'b10-sweep-line',
                   'b10-sweep', 'b10-final-sweep', 'single-action', 'single-action-judge', 'single-action-seed',
@@ -256,14 +254,13 @@ def worker_option_check():
     """T21: the rendered ConsumerProcessing names are exactly the options class properties."""
     properties = option_properties(OPTIONS_FILE, 'internal sealed class ConsumerProcessingOptions')
     assert properties == {'RunId', 'ScenarioId', 'Phase', 'RepeatNumber', 'Role', 'JobName', 'PodName', 'PodUid',
-                          'NodeName', 'SourceCommit', 'NamespaceName', 'BlobEndpoint'} | set(K04_OPTIONS), properties
+                          'NodeName', 'SourceCommit', 'NamespaceName', 'BlobEndpoint'}, properties
     options_text = (ROOT / OPTIONS_FILE).read_text()
     deployment = set(re.findall(r'configuration\["(PARCHWELL_[A-Z_]+)"\]', options_text))
     assert deployment == {'PARCHWELL_SOURCE_COMMIT', 'PARCHWELL_JOB_NAME', 'PARCHWELL_POD_NAME', 'PARCHWELL_POD_UID',
                           'PARCHWELL_NODE_NAME'}, deployment
     assert re.search(r'args is \["--consumer-processing"\]', (ROOT / PROGRAM_FILE).read_text())
-    # The K04 trial options are optional: only a K04 subject on a trial gets them, which k04_checks asserts.
-    return {f'ConsumerProcessing__{name}' for name in properties - set(K04_OPTIONS)} | deployment
+    return {f'ConsumerProcessing__{name}' for name in properties} | deployment
 
 
 def storage_check_cases():
@@ -660,44 +657,24 @@ def k03_oom_checks(directory):
         assert not jobs_of(rendered.stdout), index
 
 
-K04_TRIALS = ((1000, 0, 0, 0), (1000, 10000, 5, 20000), (0, 10000, 5, 20000), (1000, 0, 1, 300000))
-K04_KEYS = ('broker_address_ttl_ms', 'connections_max_idle_ms', 'pause_count', 'pause_ms')
-
-
-def k04_case(mode, trial=None, scenario='K04'):
-    values = case(scenario, 'C0', mode)
-    if trial is not None:
-        values['runtime']['consumer_reconnect'] = dict(zip(K04_KEYS, trial))
-    return values
-
-
 def k04_checks(directory):
-    """k04-dns-smoke M7: K04 renders like any consumer scenario, and only its subject takes one of the four trials."""
+    """K04 renders like any consumer scenario, and the schema refuses the retired smoke's consumer_reconnect value (plan k04-run 3D.3)."""
     for index, mode in enumerate(('consumer-storage-check', 'consumer-subject', 'consumer-witness', 'loadgen')):
-        values = k04_case(mode)
+        values = case('K04', 'C0', mode)
         rendered = render(directory, f'k04-{index}', values)
         assert rendered.returncode == 0, (mode, rendered.stderr)
         if mode in ('consumer-subject', 'consumer-witness'):
-            # Without the value the Job has none of the four variables.
             verify_member(rendered.stdout, values)
         output = directory / f'k04-{index}.rendered.yaml'
         output.write_text(rendered.stdout)
         checked = run(['bash', 'infra/scripts/lifecycle/kubeconform.sh', str(output)])
         assert checked.returncode == 0, checked.stdout + checked.stderr
-    for index, trial in enumerate(K04_TRIALS):
-        rendered = render(directory, f'k04-trial-{index}', k04_case('consumer-subject', trial))
-        assert rendered.returncode == 0, (trial, rendered.stderr)
-        env = jobs_of(rendered.stdout)[0]['spec']['template']['spec']['containers'][0]['env']
-        assert [(e['name'], e['value']) for e in env if e['name'] in K04_ENV] == [(name, str(value)) for name, value in zip(K04_ENV, trial)]
-    second = K04_TRIALS[1]
-    missing = k04_case('consumer-subject', second)
-    del missing['runtime']['consumer_reconnect']['pause_ms']
-    negatives = (k04_case('consumer-subject', (1000, 10000, 5, 20001)), missing, k04_case('consumer-witness', second),
-                 k04_case('consumer-subject', second, 'K03'), k04_case('loadgen', second))
-    for index, values in enumerate(negatives):
-        rendered = render(directory, f'k04-negative-{index}', values)
-        assert rendered.returncode != 0, index
-        assert not jobs_of(rendered.stdout), index
+    retired = case('K04', 'C0', 'consumer-subject')
+    retired['runtime']['consumer_reconnect'] = {'broker_address_ttl_ms': 1000, 'connections_max_idle_ms': 10000, 'pause_count': 5,
+                                                'pause_ms': 20000}
+    rendered = render(directory, 'k04-retired', retired)
+    assert rendered.returncode != 0
+    assert not jobs_of(rendered.stdout)
 
 
 def k04_dns_checks(directory):

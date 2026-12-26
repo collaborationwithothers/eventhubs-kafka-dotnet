@@ -39,7 +39,7 @@ jobs:
         run: python3 -I scripts/docs-skip-gate.py --github-output "$GITHUB_OUTPUT" --step-summary "$GITHUB_STEP_SUMMARY"
       - name: Decide merge-group reuse
         id: reuse
-        if: ${{ github.event_name == 'merge_group' && steps.classify.outputs.docs_only != 'true' }}
+        if: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && steps.classify.outputs.docs_only != 'true' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -458,8 +458,13 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ needs.scope-gate.outputs.reused_run_id }}
         run: |
-          echo "Lifecycle verification skipped; relied on pull request run $RUN_URL"
-          echo "Lifecycle verification skipped; relied on pull request run $RUN_URL" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            line="Lifecycle verification skipped; relied on merge-group run $RUN_URL"
+          else
+            line="Lifecycle verification skipped; relied on pull request run $RUN_URL"
+          fi
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
   codex-review-gate:
     name: Codex review gate
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'

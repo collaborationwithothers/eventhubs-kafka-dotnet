@@ -1,7 +1,7 @@
 """The local rehearsal of a consumer scenario: `phase.py rehearse`.
 
-The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02, C07, C14, K02 or K03 with the live repeat code
-(consumer_repeat.py) and a local command emulator in place of Phase.run. For K02 and K03 the emulator also writes each member's cgroup
+The rehearsal runs one repeat of every configuration of C01, C03, C10, C04, C02, C07, C14, K02, K03 or K04 with the live repeat code
+(consumer_repeat.py) and a local command emulator in place of Phase.run. For K02, K03 and K04 the emulator also writes each member's cgroup
 files from its rendered limits (plan k02-run 3E.2); a K03 member's cgroup files also hold static memory.current, memory.peak and
 memory.events (plan k03-run 3E.2).
 The emulator renders each Job with the real chart
@@ -19,9 +19,10 @@ K03-heap-limit (plan k03-heap-cluster-trial 4.8) has no scenario run yet. Its on
 (k03_heap_cluster_trial.py) on the 208 MiB queue limit for one round, without its first trial, and then its `collect`. It uses the
 emulation of K03-producer, and the scripted kill reaches only a producer that has no heap limit variable.
 
-K04 is different again (plan k04-dns-smoke 3B.7). It has no scenario run yet, so its one configuration runs the DNS smoke's `run`,
-`collect` and `cleanup` (k04_dns_smoke.py). The members run the real worker and librdkafka against the local broker, so their pauses,
-idle closes, reconnects and connection rows are real. The `kube-system` commands are emulated, and every DNS query line is synthetic.
+K04 (plan k04-run 3D.1) runs repeat 1 of C0 and of C1 as the other scenarios do, with CoreDNS query logging turned on before the
+storage check, confirmed after it and turned off after the repeat. The members run the real worker and librdkafka against the local
+broker, so their pauses, idle closes, reconnects and connection rows are real. The `kube-system` commands are emulated, and every DNS
+query line is synthetic.
 """
 import importlib.util
 import json
@@ -54,6 +55,7 @@ COREDNS_LOG_HEAD = ("maxprocs: Leaving GOMAXPROCS=2: CPU quota undefined\n"
 COREDNS_POD = {"metadata": {"name": "coredns-rehearsal", "uid": "coredns-rehearsal-uid"},
                "spec": {"containers": [{"name": "coredns", "image": "rehearsal.invalid/coredns:v1.12.1"}]}}
 MEMBER_QUERY_LINES = 10
+DNS_PAUSES = 5  # the subject's declared idle pauses, each of which gives at least one reconnect (plan k04-run 3D.1)
 PRODUCER_SCENARIO = "K03-producer"
 PRODUCER_TOPIC = "k03-producer"
 HEAP_SCENARIO = "K03-heap-limit"
@@ -73,7 +75,7 @@ PRODUCER_ENDINGS = {"C0": "queuefull_before_oom", "C1": "oom_before_queuefull"}
 # The judge accepts only a GUID as a workload identity client id, so this synthetic one replaces SYNTHETIC_CLIENT for K03-producer.
 SYNTHETIC_GUID = "00000000-0000-0000-0000-000000000000"
 # The scenarios whose members read their limits from a cgroup (plan k02-run 3E.2; K03 from plan k03-memory-smoke 3B.6).
-CGROUP_SCENARIOS = ("K02", "K03")
+CGROUP_SCENARIOS = ("K02", "K03", "K04")
 MEMORY_STATIC_FILES = {"memory.current": "0\n", "memory.peak": "0\n",
                        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"}
 CGROUP_VARIABLE = "PARCHWELL_REHEARSAL_CGROUP"  # the directory the rehearsal host's member reads as its cgroup root
@@ -229,7 +231,7 @@ class EmulatedLogStream:
 
 
 class EmulatedCoreDns:
-    """The `kube-system` commands of the K04 DNS smoke (coredns_logging.py): one ConfigMap held in memory, one CoreDNS pod and its log."""
+    """The `kube-system` commands of K04's query logging (coredns_logging.py): one ConfigMap held in memory, one CoreDNS pod and its log."""
 
     TAIL = ["-n", "kube-system", "--request-timeout=30s"]
     QUESTIONS = (["get", "configmaps"], ["create", "configmaps"], ["patch", "configmaps"], ["delete", "configmaps"],
@@ -479,7 +481,7 @@ class Emulator:
         return 0
 
     def log_queries(self, host, container):
-        """K04 (plan k04-dns-smoke 3B.7): give the pod its synthetic address, and add the synthetic queries of a storage check or member host."""
+        """K04 (plan k04-run 3D.1): give the pod its synthetic address, and add the synthetic queries of a storage check or member host."""
         host.ip = self.coredns.address()
         if container.get("args") == ["--consumer-storage-check"]:
             self.coredns.query(host.ip, BLOB_HOST, 1)
@@ -1006,9 +1008,8 @@ class Rehearsal:
         return 0 if self.report["result"] == "pass" else EXIT_DURING
 
     def phases(self, selected):
-        """The scenario's phases in the order of SCENARIOS in phase.py. K04 rehearses its DNS smoke once, in C0, until pull request 4
-        of plan k04-run rehearses the scenario (3B.7)."""
-        return ["C0"] if selected == DNS_SCENARIO else list(self.scenarios[selected])
+        """The scenario's phases in the order of SCENARIOS in phase.py."""
+        return list(self.scenarios[selected])
 
     @staticmethod
     def entry(configuration, outcome, verify_wait=None, root_status=None, consumer_status=None, reasons=None):
@@ -1040,8 +1041,6 @@ class Rehearsal:
                 return self.rehearse_producer(selected, phase_name, directory, run_id, emulator)
             if selected == HEAP_SCENARIO:
                 return self.rehearse_heap_limit(selected, phase_name, directory, run_id, emulator)
-            if selected == DNS_SCENARIO:
-                return self.rehearse_dns_smoke(selected, phase_name, directory, run_id, emulator)
             return self.repeat(selected, phase_name, directory, run_id, emulator)
         finally:
             emulator.stop_all()
@@ -1223,49 +1222,21 @@ class Rehearsal:
             self.failure = "rehearsal_command_unsupported"
         return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
 
-    def rehearse_dns_smoke(self, selected, phase_name, directory, run_id, emulator):
-        """Run the K04 DNS smoke's `run`, `collect` and `cleanup` against the emulator (plan k04-dns-smoke 3B.7).
-
-        Counted when `run` and `collect` exit 0, trials 2 and 3 each show at least one subject reconnect, and `cleanup` then exits 0 with
-        the ConfigMap absent. The DNS counts are synthetic and are never evidence; the reconnects are librdkafka's, against the local broker.
-        """
-        phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
-        spec = importlib.util.spec_from_file_location("parchwell_k04_dns_rehearsal", Path(__file__).with_name("k04_dns_smoke.py"))
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        smoke = module.Smoke(phase, self.phase_class.read.__globals__["Failure"])
-        reasons = []
-        try:
-            if smoke.run() != 0:
-                reasons.append("run_failed")
-            if smoke.collect() != 0:
-                reasons.append("collect_failed")
-            else:
-                evidence = json.loads((directory / "artifacts" / "k04-dns-smoke" / "k04-dns-smoke.json").read_text(encoding="utf-8"))
-                for trial in evidence["trials"]:
-                    subject = (trial["members"] or {}).get("subject") or {}
-                    handles = (subject.get("connections") or {}).get("handles") or []
-                    found = sum(handle["reconnects"] or 0 for handle in handles)
-                    print(f"rehearsal K04 trial={trial['trial']} outcome={trial['outcome']} dns_outcome={trial['dns_outcome']} "
-                          f"subject_reconnects={found}", flush=True)
-                    if trial["trial"] in (2, 3) and found < 1:
-                        reasons.append(f"no_reconnect_trial_{trial['trial']}")
-            if smoke.cleanup() != 0 or emulator.coredns.configmap is not None:
-                reasons.append("cleanup_failed")
-        except Aborted:
-            reasons.append("aborted")  # the emulator met an argv it does not handle; the failure is recorded below
-        if emulator.unsupported:
-            self.failure = "rehearsal_command_unsupported"
-        return self.entry(phase_name, "not_counted" if reasons else "counted", reasons=reasons or None)
-
     def repeat(self, selected, phase_name, directory, run_id, emulator):
         phase = self.prepare_phase(selected, phase_name, directory, run_id, emulator)
         repeats = phase.consumer_repeats()
         repeats.start_watch = emulator.start_watch  # the stop of C02 reads a pod watch and a log stream, which no kubectl process supplies here
         repeats.start_log = emulator.start_log
+        dns = selected == DNS_SCENARIO
+        logging_off = True
         try:
-            if repeats.storage_access():
-                repeats.repeat(1)
+            reason = repeats.enable_dns_logging() if dns else None
+            if reason is None and repeats.storage_access():
+                reason = repeats.confirm_dns_logging() if dns else None
+                if reason is None:
+                    repeats.repeat(1)
+            if dns:
+                logging_off = phase.disable_dns_logging() == 0 and emulator.coredns.configmap is None
         except Aborted:
             pass  # the emulator met an argv it does not handle; the failure is recorded below
         record = next((item for item in phase.state()["modes"] if item["mode"] == "verify" and item["repeat"] == 1), None)
@@ -1273,7 +1244,30 @@ class Rehearsal:
             self.failure = "rehearsal_command_unsupported"
         if record is None:
             return self.entry(phase_name, "not_run")
-        return self.judge(phase_name, record, directory, run_id)
+        entry = self.judge(phase_name, record, directory, run_id)
+        if dns:
+            found = self.dns_reasons(phase_name, directory, run_id) if entry["outcome"] == "counted" else []
+            if not logging_off:
+                found.append("query_logging_not_off")
+            if found:
+                entry.update(outcome="not_counted", reasons=(entry["reasons"] or []) + found)
+        return entry
+
+    def dns_reasons(self, phase_name, directory, run_id):
+        """Why a K04 configuration with complete_valid statuses is still not counted (plan k04-run 3D.1), from the subject's `k04` block."""
+        result_path = directory / "store" / "verifier" / run_id / phase_name.upper() / "r1" / "result.json"
+        subject = json.loads(result_path.read_text(encoding="utf-8"))["consumer"]["k04"]["subject"]
+        pauses, connections = subject["pauses"], subject["connections"]
+        print(f"rehearsal {DNS_SCENARIO} configuration={phase_name} pauses={pauses['started']}/{pauses['ended']} "
+              f"final_report={connections['final_report']} reconnects={connections['reconnects']}", flush=True)
+        reasons = []
+        if (pauses["started"], pauses["ended"]) != (DNS_PAUSES, DNS_PAUSES):
+            reasons.append("pauses_not_five")
+        if connections["final_report"] is not True:
+            reasons.append("no_final_report")
+        if (connections["reconnects"] or 0) < DNS_PAUSES:
+            reasons.append("reconnects_below_five")
+        return reasons
 
     def judge(self, phase_name, record, directory, run_id):
         wait = record["wait"]

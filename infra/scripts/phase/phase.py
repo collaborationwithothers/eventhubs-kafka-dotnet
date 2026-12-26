@@ -758,9 +758,7 @@ class Phase:
         return {"consumer_subject_oom_killed": killed("consumer-subject"), "consumer_witness_oom_killed": killed("consumer-witness")}
 
     def values(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None,
-               subject_memory_limit_mib=None, producer_subject=None, consumer_reconnect=None):
-        if consumer_reconnect is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K04"):
-            raise Failure("consumer_reconnect_unsupported")
+               subject_memory_limit_mib=None, producer_subject=None):
         if subject_cpu_limit_millicores is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K02"):
             raise Failure("subject_cpu_limit_unsupported")
         if subject_memory_limit_mib is not None and (mode != "consumer-subject" or self.read("phase.json")["scenario"] != "K03"):
@@ -815,8 +813,6 @@ class Phase:
             # A null heap limit is the runtime's default: the chart then sets no variable.
             runtime["producer_subject"] = {key: value for key, value in producer_subject.items()
                                            if not (key == "heap_limit_percent" and value is None)}
-        if consumer_reconnect is not None:
-            runtime["consumer_reconnect"] = dict(consumer_reconnect)
         if consumer and phase["scenario"] in ("C18", "C06", "C02", "C07") and mode == "verify":
             runtime.update(self.consumer_subject_stop(phase, repeat))
         if consumer and (phase["scenario"] == "C07" or phase["scenario"] == "C14" and phase["phase"] == "C1") and mode == "verify":
@@ -831,14 +827,14 @@ class Phase:
                 "configuration_id": configuration if single or ledger else phase["configuration"], "runtime": runtime}
 
     def render(self, mode, repeat, item=None, configuration=None, action_role=None, subject_cpu_limit_millicores=None,
-               subject_memory_limit_mib=None, producer_subject=None, consumer_reconnect=None):
+               subject_memory_limit_mib=None, producer_subject=None):
         phase = self.read("phase.json")
         job = self.mode_job(phase, mode, repeat, item, configuration, action_role)
         values = self.private / f"values-{job}.json"
         rendered = self.private / f"rendered-{job}.yaml"
         try:
             value_set = self.values(mode, repeat, item, configuration, action_role, subject_cpu_limit_millicores,
-                                     subject_memory_limit_mib, producer_subject, consumer_reconnect)
+                                     subject_memory_limit_mib, producer_subject)
         except Failure as error:
             if mode != "verify" or not (phase["scenario"] in ("C18", "C06", "C02", "C07", "K04") or phase["scenario"] == "C14" and phase["phase"] == "C1"):
                 raise
@@ -1931,7 +1927,7 @@ class Phase:
             stream.write(text)
         return int(not passed)
 
-# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow, and from pull request 3 of plan c14-run, 3C.2, for the scenario; K02 from pull request 3 of plan k02-cpu-smoke, for the CPU smoke workflow; K03 from pull request 3 of plan k03-memory-smoke, for the memory smoke workflow; K03-producer from pull request 4 of plan k03-producer-smoke, for the producer smoke workflow; K04 from pull request 3 of plan k04-dns-smoke, for the DNS smoke workflow, and from pull request 2 of plan k04-run, 3B.2, for the scenario; K03-heap-limit from pull request 3 of plan k03-heap-cluster-trial, for the cluster trial workflow).
+# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow, and from pull request 3 of plan c14-run, 3C.2, for the scenario; K02 from pull request 3 of plan k02-cpu-smoke, for the CPU smoke workflow; K03 from pull request 3 of plan k03-memory-smoke, for the memory smoke workflow; K03-producer from pull request 4 of plan k03-producer-smoke, for the producer smoke workflow; K04 from pull request 2 of plan k04-run, 3B.2, for the scenario; K03-heap-limit from pull request 3 of plan k03-heap-cluster-trial, for the cluster trial workflow).
 REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit")
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
 
@@ -2011,9 +2007,7 @@ def main(argv):
                  "prepare-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "prepare"),
                  "run-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "run"),
                  "collect-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "collect"),
-                 "cleanup-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "cleanup"),
-                 "prepare-k04-dns-smoke": ("k04_dns_smoke.py", "prepare"), "run-k04-dns-smoke": ("k04_dns_smoke.py", "run"),
-                 "collect-k04-dns-smoke": ("k04_dns_smoke.py", "collect"), "cleanup-k04-dns-smoke": ("k04_dns_smoke.py", "cleanup")}
+                 "cleanup-k03-heap-cluster-trial": ("k03_heap_cluster_trial.py", "cleanup")}
         if len(argv) == 1 and argv[0] in smoke:
             file, function = smoke[argv[0]]
             source = Path(__file__).with_name(file)

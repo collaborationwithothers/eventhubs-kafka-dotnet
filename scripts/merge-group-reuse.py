@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Decide whether a merge group may reuse the pull request run of its head, and check such a run.
+"""Decide whether a merge group or a push may reuse an earlier run, and check such a run.
 
 The merge queue tests each pull request combined with the latest main. When that combination has
 exactly the files of the pull request head, and a complete earlier pull request run on that head
-passed, the heavy tests would only repeat. Every doubt runs the full suite.
+passed, the heavy tests would only repeat. A push to main then brings the commit the queue tested,
+so a passed merge-group run on that exact commit covers the push. Every doubt runs the full suite.
 """
 
 import argparse
@@ -40,6 +41,11 @@ REQUIRED_JOBS = (
     "Terraform verification",
 )
 TEST_JOB_PREFIX = ".NET tests ("
+# A merge-group run that reused a pull request run skips the test jobs and these, then succeeds in
+# this step of this job.
+REUSED_SKIPPED_JOBS = ("Worker image smoke", "Terraform verification")
+REUSED_STEP_JOB = ".NET verification"
+REUSED_STEP = "Check gate jobs on a reused run"
 REUSED_RESULTS = {
     "dotnet-tests": "skipped",
     "worker-images": "skipped",
@@ -181,16 +187,16 @@ def require_unmoved_base(reader, repository, number):
     raise FullSuite("api-error")
 
 
-def earlier_run(reader, repository, head):
-    """Return (id, attempt) of the newest pull request run, when every run on the head passed."""
+def earlier_run(reader, repository, head, event):
+    """Return (id, attempt) of the newest run for the event, when every such run on the commit passed."""
     runs = reader.counted(
         f"/repos/{repository}/actions/workflows/{WORKFLOW_FILE}/runs"
-        f"?event={EVENT}&head_sha={head}&per_page={PAGE_SIZE}", "workflow_runs")
+        f"?event={event}&head_sha={head}&per_page={PAGE_SIZE}", "workflow_runs")
     require(bool(runs), "no-earlier-run")
     for run in runs:
         identity = (text(run.get("head_sha")), text(run.get("event")), text(run.get("path")),
                     text(mapping(run.get("repository")).get("full_name")))
-        require(identity == (head, EVENT, WORKFLOW_PATH, repository), "earlier-run-unexpected")
+        require(identity == (head, event, WORKFLOW_PATH, repository), "earlier-run-unexpected")
     for run in runs:
         # The conclusion of an unfinished run is null.
         require((run.get("status"), run.get("conclusion")) == ("completed", "success"),
@@ -199,14 +205,44 @@ def earlier_run(reader, repository, head):
     return integer(selected.get("id")), integer(selected.get("run_attempt"))
 
 
-def require_passed_jobs(reader, repository, run_id):
-    """A successful run may have skipped its heavy jobs, so check each job."""
+def run_jobs(reader, repository, run_id):
+    """Return the jobs of the run, when every expected job is listed."""
     jobs = reader.counted(
         f"/repos/{repository}/actions/runs/{run_id}/jobs?filter=latest&per_page={PAGE_SIZE}", "jobs")
     names = {text(job.get("name")) for job in jobs}
-    require(all(job.get("conclusion") == "success" for job in jobs), "earlier-jobs-not-passed")
     require(names.issuperset(REQUIRED_JOBS) and any(name.startswith(TEST_JOB_PREFIX) for name in names),
             "earlier-jobs-not-passed")
+    return jobs
+
+
+def all_passed(jobs):
+    return all(job.get("conclusion") == "success" for job in jobs)
+
+
+def require_passed_jobs(reader, repository, run_id):
+    """A successful run may have skipped its heavy jobs, so check each job."""
+    require(all_passed(run_jobs(reader, repository, run_id)), "earlier-jobs-not-passed")
+
+
+def require_passed_or_reused_jobs(reader, repository, run_id):
+    """Accept a merge-group run that passed every job, or that itself reused a pull request run.
+
+    A docs-only run also skips the heavy jobs, but it skips Build-file gate too, so it has neither shape.
+    """
+    jobs = run_jobs(reader, repository, run_id)
+    if all_passed(jobs):
+        return
+    for job in jobs:
+        skipped = job["name"] in REUSED_SKIPPED_JOBS or job["name"].startswith(TEST_JOB_PREFIX)
+        require(job.get("conclusion") == ("skipped" if skipped else "success"), "earlier-jobs-not-passed")
+    conclusions = []
+    for job in jobs:
+        if job["name"] == REUSED_STEP_JOB:
+            steps = job.get("steps")
+            require(isinstance(steps, list))
+            conclusions += [step.get("conclusion") for step in map(mapping, steps)
+                            if text(step.get("name")) == REUSED_STEP]
+    require(conclusions == ["success"], "earlier-jobs-not-passed")
 
 
 def find_reusable_run(repo, repository, merge_commit, reader_factory):
@@ -214,9 +250,18 @@ def find_reusable_run(repo, repository, merge_commit, reader_factory):
     reader = reader_factory()
     number = pull_request(reader, repository, head)
     require_unmoved_base(reader, repository, number)
-    run_id, attempt = earlier_run(reader, repository, head)
+    run_id, attempt = earlier_run(reader, repository, head, EVENT)
     require_passed_jobs(reader, repository, run_id)
     return run_id, attempt, number, head
+
+
+def find_queue_run(repo, repository, commit, reader_factory):
+    """Return (id, attempt) of the passed merge-group run on exactly the pushed commit."""
+    require(git(repo, "rev-parse", "--verify", "HEAD^{commit}") == [commit], "git-error")
+    reader = reader_factory()
+    run_id, attempt = earlier_run(reader, repository, commit, "merge_group")
+    require_passed_or_reused_jobs(reader, repository, run_id)
+    return run_id, attempt
 
 
 def environment(env, name, pattern):
@@ -237,22 +282,30 @@ def append(path, line):
 
 
 def decide(args, env, clock=time.monotonic):
-    if env.get("GITHUB_EVENT_NAME") != "merge_group":
-        raise UsageError("GITHUB_EVENT_NAME must be merge_group")
+    event = env.get("GITHUB_EVENT_NAME")
+    if event not in ("merge_group", "push"):
+        raise UsageError("GITHUB_EVENT_NAME must be merge_group or push")
     repository = environment(env, "GITHUB_REPOSITORY", REPOSITORY)
-    merge_commit = environment(env, "GITHUB_SHA", SHA)
+    commit = environment(env, "GITHUB_SHA", SHA)
     token = env.get("GH_TOKEN")
     if not token:
         raise UsageError("GH_TOKEN is missing")
     api = env.get("GITHUB_API_URL", "https://api.github.com")
+
+    def reader():
+        return Reader(api, token, clock)
+
     try:
-        run_id, attempt, number, head = find_reusable_run(
-            args.repo, repository, merge_commit, lambda: Reader(api, token, clock))
+        if event == "push":
+            run_id, attempt = find_queue_run(args.repo, repository, commit, reader)
+            source = f"event=merge_group commit={commit}"
+        else:
+            run_id, attempt, number, head = find_reusable_run(args.repo, repository, commit, reader)
+            source = f"pr={number} head={head}"
     except FullSuite as reason:
         line, output = f"{PREFIX}RUN reason={reason}", "reused_run_id="
     else:
-        line = (f"{PREFIX}SKIP run={run_id} attempt={attempt} pr={number} head={head} "
-                f"url={run_url(env, repository, run_id)}")
+        line = f"{PREFIX}SKIP run={run_id} attempt={attempt} {source} url={run_url(env, repository, run_id)}"
         output = f"reused_run_id={run_id}"
     print(line, flush=True)
     append(args.step_summary, line)
@@ -262,6 +315,9 @@ def decide(args, env, clock=time.monotonic):
 
 
 def check_jobs(args, env):
+    source = {"push": "merge-group run", "merge_group": "pull request run"}.get(env.get("GITHUB_EVENT_NAME"))
+    if not source:
+        raise UsageError("GITHUB_EVENT_NAME must be merge_group or push")
     repository = environment(env, "GITHUB_REPOSITORY", REPOSITORY)
     if not RUN_ID.match(args.run_id):
         raise UsageError("--run-id must be a positive integer")
@@ -281,7 +337,7 @@ def check_jobs(args, env):
             failed = True
     if failed:
         return 1
-    line = f"{PREFIX}heavy tests skipped; relied on pull request run {run_url(env, repository, args.run_id)}"
+    line = f"{PREFIX}heavy tests skipped; relied on {source} {run_url(env, repository, args.run_id)}"
     print(line)
     append(args.step_summary, line)
     return 0
