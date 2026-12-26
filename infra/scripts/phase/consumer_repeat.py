@@ -31,6 +31,20 @@ def load_pod_watch():
 _pod_watch = load_pod_watch()
 Watch, LogStream, terminated_state, utc = _pod_watch.Watch, _pod_watch.LogStream, _pod_watch.terminated_state, _pod_watch.utc
 
+
+def load_coredns_logging():
+    """The shared CoreDNS logging module (K04), loaded by path as load_pod_watch does, once per process."""
+    module = sys.modules.get("parchwell_coredns_logging")
+    if module is None:
+        spec = importlib.util.spec_from_file_location("parchwell_coredns_logging", Path(__file__).with_name("coredns_logging.py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["parchwell_coredns_logging"] = module
+        spec.loader.exec_module(module)
+    return module
+
+
+dns = load_coredns_logging()
+
 SLOTS = (1, 2, 3, 4, 5)
 BAD_OUTCOMES = frozenset(("render_failed", "apply_failed", "unknown", "collect_error", "not_attempted"))  # equals phase.py BAD_OUTCOMES
 MEMBERS = (("subject", "consumer-subject"), ("witness", "consumer-witness"))
@@ -131,8 +145,16 @@ PAUSE_EXEC_SECONDS = 60  # the command bound of one exec
 PAUSE_CONT_RETRIES = 2  # a failed CONT is retried at most this many times, PAUSE_CONT_RETRY_SECONDS apart
 PAUSE_CONT_RETRY_SECONDS = 5
 PAUSE_FAILED = "consumer_pause_failed"
-EVICTION_SCENARIOS = ("K02", "K03")
-POD_EVICTED = "consumer_pod_evicted"  # a K02 or K03 member's pod was evicted from its node: the repeat is invalid and is not verified (plan k02-run 3C.3)
+EVICTION_SCENARIOS = ("K02", "K03", "K04")
+# K04 (plan k04-run 3B.3 and 3B.4): every repeat runs with CoreDNS query logging on, and counts each member's DNS queries.
+DNS_SCENARIOS = ("K04",)
+DNS_DIALECT = "k04_dns_evidence"
+DNS_STATE_KEY = "k04_dns"
+DNS_NOT_COUNTED = "consumer_dns_not_counted"
+# Caps of plan k04-run 3B.3, not measurements. The start read's cap is dns.START_READ_CAP_SECONDS.
+DNS_ADDRESS_CAP_SECONDS = 60  # the two members' pod address and UID, after readiness
+DNS_END_CAP_SECONDS = 150  # the start-line and load generator addresses and the end read, together
+POD_EVICTED = "consumer_pod_evicted"  # a K02, K03 or K04 member's pod was evicted from its node: the repeat is invalid and is not verified (plan k02-run 3C.3)
 PAUSE_DIALECT = "c04_pause"
 PAUSE_PROGRAM = "Parchwell.Enrichment"
 # Run inside the subject's container by `bash -c`. A process matches when its program (first `cmdline` field) has the basename of the worker, or
@@ -181,6 +203,8 @@ def worst_case_seconds(scenario, phase="C0"):
     def wait_end(start, applied):
         return start + max(1, MEMBER_DEADLINE_SECONDS - (start - applied)) + WAIT_MARGIN_SECONDS
 
+    if scenario in DNS_SCENARIOS:  # C01's steps, plus the start read, the address read and the end read (plan k04-run 3B.6)
+        return worst_case_seconds("C01", phase) + dns.START_READ_CAP_SECONDS + DNS_ADDRESS_CAP_SECONDS + DNS_END_CAP_SECONDS
     stop = scenario in STOP_SCENARIOS
     subject_applied = RENDER_SECONDS + APPLY_SECONDS
     witness_applied = subject_applied + RENDER_SECONDS + APPLY_SECONDS
@@ -275,6 +299,10 @@ C14_PHASE_SECONDS = 11800
 # while at most 2400 s of the phase have passed.
 K03_REPEAT_RESERVE_SECONDS = 5100
 K03_PHASE_SECONDS = K03_REPEAT_RESERVE_SECONDS + 4 * 600
+# K04, both phases (plan k04-run Q5), policy values, not measurements: the reserve is worst_case_seconds("K04") rounded up to 100 s,
+# and the phase budget is that reserve plus four repeats of 600 s.
+K04_REPEAT_RESERVE_SECONDS = 5400
+K04_PHASE_SECONDS = K04_REPEAT_RESERVE_SECONDS + 4 * 600
 
 
 def budget(scenario, phase="C0"):
@@ -289,6 +317,8 @@ def budget(scenario, phase="C0"):
         return C04_PHASE_SECONDS, C04_REPEAT_RESERVE_SECONDS
     if scenario == "K03":
         return K03_PHASE_SECONDS, K03_REPEAT_RESERVE_SECONDS
+    if scenario in DNS_SCENARIOS:
+        return K04_PHASE_SECONDS, K04_REPEAT_RESERVE_SECONDS
     return CONSUMER_PHASE_SECONDS, CONSUMER_REPEAT_RESERVE_SECONDS
 
 
@@ -296,6 +326,8 @@ class ConsumerRepeats:
     def __init__(self, phase, strict_json):
         self.p = phase
         self.strict_json = strict_json
+        self.coredns_pods = []  # K04: the (name, UID) of the CoreDNS pods recorded when logging was enabled
+        self.coredns_log_bytes = None
 
     # -- records -----------------------------------------------------------------------------------------
 
@@ -372,9 +404,14 @@ class ConsumerRepeats:
     # -- the phase -------------------------------------------------------------------------------------------
 
     def run(self):
-        if not self.storage_access():
+        reason = self.enable_dns_logging() if self.scenario() in DNS_SCENARIOS else None
+        if reason is None and not self.storage_access():
+            reason = STORAGE_CHECK_NOT_READY
+        if reason is None and self.scenario() in DNS_SCENARIOS:
+            reason = self.confirm_dns_logging()
+        if reason is not None:
             for repeat in SLOTS:
-                self.skip_repeat(repeat, "safety_stop" if self.safety_stop() else STORAGE_CHECK_NOT_READY)
+                self.skip_repeat(repeat, "safety_stop" if self.safety_stop() else reason)
             return int(any(record["outcome"] in BAD_OUTCOMES for record in self.p.state()["modes"]))
         started = time.monotonic()  # the check above is not part of the consumer phase budget
         phase = self.p.read("phase.json")
@@ -395,6 +432,95 @@ class ConsumerRepeats:
         the later repeats of the configuration are skipped (issue 736, decision 7439120105 point 6)."""
         verify = [record for record in self.p.state()["modes"] if record["repeat"] == SLOTS[0] and record["mode"] == "verify"]
         return not verify or verify[-1]["wait"] != 0
+
+    # -- K04 DNS evidence (plan k04-run 3B.3 and 3B.4) -----------------------------------------------------
+
+    def coredns(self):
+        return dns.CoreDNS(self.p, self.strict_json, time.monotonic, self.p.sleep)
+
+    def save_dns_record(self, record):
+        state = self.p.state()
+        state[DNS_STATE_KEY] = record
+        self.p.save_state(state)
+
+    def enable_dns_logging(self):
+        """Step 1: turn query logging on. The reason no repeat may start, or None."""
+        reason, record, pods = self.coredns().enable()
+        self.save_dns_record(record)
+        self.coredns_pods = pods
+        return reason
+
+    def confirm_dns_logging(self):
+        """Step 3: wait for the first query line. The reason no repeat may start, or None."""
+        record = self.p.state()[DNS_STATE_KEY]
+        record["confirmed"] = self.coredns().confirm(self.coredns_pods)
+        self.save_dns_record(record)
+        return None if record["confirmed"] else "query_logging_not_confirmed"
+
+    def note_log_bytes(self, logs):
+        """`log_bytes`: the largest total size of the CoreDNS logs that one read returned."""
+        if logs:
+            record = self.p.state()[DNS_STATE_KEY]
+            record["log_bytes"] = max(record.get("log_bytes") or 0, sum(len(content) for content in logs.values()))
+            self.save_dns_record(record)
+
+    def dns_start_read(self):
+        """Step 4: one read of the CoreDNS logs before the subject's render. A failed read does not stop the repeat."""
+        reader = self.coredns()
+        causes, logs = reader.capped(dns.START_READ_CAP_SECONDS, reader.read, self.coredns_pods)
+        self.note_log_bytes(logs)
+        return {"causes": causes, "logs": logs, "addresses": {}, "uids": {}}
+
+    def job_pod(self, job):
+        """(address, UID) of the Job's one pod; each is None when the Job has not exactly one pod or the read failed."""
+        listing = self.p.private / f"{job}-dns-pods.json"
+        if self.p.run(["kubectl", "get", "pods", "-n", "parchwell", "-l", f"job-name={job}", "-o", "json", "--request-timeout=30s"],
+                      30, output=listing, maximum=4 * 1024 * 1024):
+            return None, None
+        try:
+            items = self.strict_json(listing.read_bytes())["items"]
+            if len(items) != 1:
+                return None, None
+            address, uid = dns.pod_address(items[0]["status"]["podIP"]), items[0]["metadata"]["uid"]
+        except Exception:  # phase.strict_json raises phase.Failure, which this module cannot import
+            return None, None
+        return address, uid if isinstance(uid, str) and uid else None
+
+    def dns_member_addresses(self, evidence, members):
+        """Step 5, after readiness: the two members' pod address and pod UID. The addresses stay in memory and are never saved."""
+        def read():
+            for role, _ in MEMBERS:
+                address, uid = self.job_pod(members[role]["record"]["job"])
+                evidence["addresses"][role] = address if uid is not None else None
+                evidence["uids"][role] = uid
+        self.coredns().capped(DNS_ADDRESS_CAP_SECONDS, read)
+
+    def dns_finish(self, repeat, evidence):
+        """Step 6, after both members are collected: the other two pods' addresses and the end read; then the outcome, the counts and
+        the repeat's evidence file. Returns the outcome. No log line, DNS name or address leaves this method."""
+        reader = self.coredns()
+
+        def read():
+            for role, mode in (("start_line", "start-line"), ("loadgen", "loadgen")):
+                evidence["addresses"][role] = self.job_pod(self.job(mode, repeat))[0]
+            return reader.read(self.coredns_pods)
+
+        causes, logs = reader.capped(DNS_END_CAP_SECONDS, read)
+        self.note_log_bytes(logs)
+        outcome = dns.dns_outcome(evidence["causes"] | causes, evidence["logs"], logs, evidence["addresses"])
+        members = {"subject": None, "witness": None}
+        if outcome == "counted":
+            host = self.p.read("ephemeral-output.json")["eventhubs"]["value"]["bootstrap_servers"].rsplit(":", 1)[0]
+            new_lines = [line for _, uid in self.coredns_pods
+                         for line in logs[uid][len(dns.complete_lines(evidence["logs"][uid])):].split(b"\n") if line]
+            for role, _ in MEMBERS:
+                counts = dns.count_queries(new_lines, evidence["addresses"][role], host)
+                members[role] = {"pod_uid": evidence["uids"][role], **{key: counts[key] for key in ("unparsed", "distinct_search_names", "rows")}}
+        document = {"dialect": DNS_DIALECT, "schema_version": 1, "repeat": repeat, "outcome": outcome, "members": members}
+        directory = self.p.artifacts / "k04-dns"
+        directory.mkdir(mode=0o700, exist_ok=True)
+        self.write_text(directory / f"r{repeat}.json", json.dumps(document, sort_keys=True, indent=2, allow_nan=False) + "\n")
+        return outcome
 
     # -- storage access check ------------------------------------------------------------------------------
 
@@ -517,6 +643,7 @@ class ConsumerRepeats:
         members = {}
         applied_at = {}
         roster = self.repeat_members()
+        evidence = self.dns_start_read() if self.scenario() in DNS_SCENARIOS else None
         for role, mode in roster:
             members[role] = self.start_member(role, mode, repeat, applied_at)
             if members[role]["record"]["outcome"] in ("render_failed", "apply_failed"):
@@ -530,6 +657,8 @@ class ConsumerRepeats:
             self.skip_modes(repeat, "consumer_assignment_not_observed")
             self.stop_members(members, "consumer_assignment_not_observed")
             return
+        if evidence is not None:
+            self.dns_member_addresses(evidence, members)
         stop = None
         chain = None
         pause = self.pause_prepare(members["subject"]["record"]["job"]) if self.pause_repeat() else None
@@ -609,6 +738,8 @@ class ConsumerRepeats:
         if pause is not None and pause["outcome"] == "pause_failed":
             reason = PAUSE_FAILED
         reason = WAIT_EXHAUSTED if exhausted else reason
+        if evidence is not None and self.dns_finish(repeat, evidence) != "counted" and reason is None:
+            reason = DNS_NOT_COUNTED
         if chain is not None and reason is not None:
             # A delete that was not confirmed has set the safety stop, and run_mode would then record "safety_stop" in place of this reason.
             record = self.blank("verify", repeat, self.job("verify", repeat))
@@ -1621,7 +1752,7 @@ class ConsumerRepeats:
 
 
 if __name__ == "__main__":
-    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02", "K03"):
+    for name in ("C01", "C18", "C06", "C04", "C02", "C07", "K02", "K03", "K04"):
         print(f"{name} worst_case_seconds={worst_case_seconds(name)}")
     for phase_name in ("C0", "C1"):
         print(f"C14 {phase_name} worst_case_seconds={worst_case_seconds('C14', phase=phase_name)}")

@@ -1,10 +1,12 @@
-"""CoreDNS query logging for the K04 DNS smoke: turn it on, read it, count one member's queries, and turn it off again.
+"""CoreDNS query logging for K04: turn it on, read it, count one member's queries, and turn it off again. The DNS smoke and the K04
+scenario run both use it (plan k04-run, issue 1023, sections 3B.3 and 3B.4).
 
 The contract is plan k04-dns-smoke (issue 1023), section 3B.4. Logging is one key, `parchwell-k04.override`, in the ConfigMap
 `kube-system/coredns-custom`, followed by a restart of the `coredns` Deployment. While it is on, CoreDNS logs the queries of every pod
 in the cluster, so this module never prints a log line, a DNS name or a client address, and writes raw logs only to the private directory.
 `disable` reads no phase file, so both workflow jobs can run it.
 """
+import ipaddress
 import json
 import re
 
@@ -92,6 +94,35 @@ def count_queries(lines, address, host):
             "unparsed": unparsed, "distinct_search_names": len(search_names),
             "rows": [{"class": kind, "type": query_type, "rcode": rcode, "count": rows[kind, query_type, rcode]}
                      for kind, query_type, rcode in sorted(rows)]}
+
+
+def pod_address(value):
+    """The pod's IPv4 or IPv6 address in the form CoreDNS logs it, or None."""
+    try:
+        address = ipaddress.ip_address(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+    return None if address is None else f"[{address}]" if address.version == 6 else str(address)
+
+
+def dns_outcome(causes, start, end, addresses):
+    """Why a trial's or repeat's queries are not counted, or "counted": the log causes first, in the order of plan 3B.4, then the pod addresses.
+
+    `start` and `end` map a CoreDNS pod UID to its log at each read. The end read must begin with the start read's complete lines, byte for
+    byte. `addresses` maps `subject`, `witness` and every further pod (the load generator, and in the scenario run the start line) to its
+    address. A member may share its address with no other of these pods.
+    """
+    causes = set(causes)
+    if any(not end[uid].startswith(complete_lines(content)) for uid, content in start.items() if uid in end):
+        causes.add("coredns_log_truncated")
+    for cause in LOG_CAUSES:
+        if cause in causes:
+            return cause
+    if any(value is None for value in [*(addresses.get(role) for role in ("subject", "witness", "loadgen")), *addresses.values()]):
+        return "pod_ip_missing"
+    subject, witness = addresses["subject"], addresses["witness"]
+    others = [value for role, value in addresses.items() if role not in ("subject", "witness")]
+    return "pod_ip_shared" if subject == witness or subject in others or witness in others else "counted"
 
 
 def image_tag(pod):

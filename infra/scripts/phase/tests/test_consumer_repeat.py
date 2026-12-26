@@ -2857,7 +2857,7 @@ class K03Tests(K02Tests):
         self.assertEqual({('K03', 'C1'): 192}, consumer_repeat.SUBJECT_MEMORY_LIMITS)
 
     def test_the_keyword_is_refused_outside_k03_subjects(self):
-        self.assertEqual(('K02', 'K03'), consumer_repeat.EVICTION_SCENARIOS)
+        self.assertEqual(('K02', 'K03', 'K04'), consumer_repeat.EVICTION_SCENARIOS)
         self.assertEqual({'K03'}, {scenario for scenario, _ in consumer_repeat.SUBJECT_MEMORY_LIMITS})
         self.assertFalse({scenario for scenario, _ in consumer_repeat.SUBJECT_MEMORY_LIMITS} & {scenario for scenario, _ in consumer_repeat.SUBJECT_CPU_LIMITS})
 

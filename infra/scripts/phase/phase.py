@@ -38,7 +38,7 @@ SCENARIOS = {"A01": {"probe": "C0", "C0": "C0", "C3": "C3"},
              "K02": {"C0": "C0", "C1": "C1"},
              "K03": {"C0": "C0", "C1": "C1"},
              "K03-producer": {"C0": "C0", "C1": "C1"},
-             "K04": {"C0": "C0"},
+             "K04": {"C0": "C0", "C1": "C1"},
              "K03-heap-limit": {"C0": "C0"}}
 # Scenarios that run a subject and a witness consumer member Job per repeat (consumer_repeat.py).
 CONSUMER_SCENARIOS = ("C01", "C02", "C03", "C04", "C06", "C07", "C10", "C14", "C18", "K02", "K03", "K04")
@@ -707,6 +707,31 @@ class Phase:
             raise Failure(phase["scenario"] + " overlap evidence incomplete: " + path.name)
         return {"consumer_overlap_confirmed": "true" if confirmed else "false", "consumer_overlap_started_utc": started}
 
+    def consumer_dns_evidence(self, repeat):
+        """The K04 verify Job's DNS evidence, from the repeat's k04-dns/r<k>.json (plan k04-run 3B.5), as compact JSON text."""
+        path = self.artifacts / "k04-dns" / f"r{repeat}.json"
+        try:
+            document = strict_json(path.read_bytes())
+            members = document["members"]
+            if (document["dialect"] != "k04_dns_evidence" or document["schema_version"] != 1 or document["repeat"] != repeat
+                    or document["outcome"] != "counted"):
+                raise Failure("K04 DNS evidence not counted: " + path.name)
+            for role in ("subject", "witness"):
+                if set(members[role]) != {"pod_uid", "unparsed", "distinct_search_names", "rows"}:
+                    raise Failure("K04 DNS evidence malformed: " + path.name)
+        except (OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
+            raise Failure("K04 DNS evidence unreadable: " + path.name) from error
+        return {"consumer_dns_evidence": json.dumps({"schema_version": 1, "subject": members["subject"], "witness": members["witness"]},
+                                                    sort_keys=True, separators=(",", ":"), allow_nan=False)}
+
+    def disable_dns_logging(self):
+        """Turn CoreDNS query logging off (plan k04-run 3B.2). It reads no phase file, so both workflow jobs can run it."""
+        source = Path(__file__).with_name("coredns_logging.py")
+        spec = importlib.util.spec_from_file_location("parchwell_coredns_logging_cleanup", source)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.CoreDNS(self, json.loads, time.monotonic, self.sleep).disable()
+
     def consumer_oom_endings(self, phase, repeat):
         """The K03 verify Job's two OOM values, from the members' pods.json (plan k03-run 3C.4).
 
@@ -798,6 +823,8 @@ class Phase:
             runtime.update(self.consumer_overlap_start(phase, repeat))
         if consumer and phase["scenario"] == "K03" and mode == "verify":
             runtime.update(self.consumer_oom_endings(phase, repeat))
+        if consumer and phase["scenario"] == "K04" and mode == "verify":
+            runtime.update(self.consumer_dns_evidence(repeat))
         if phase["scenario"] == "K03-producer" and mode == "judge":
             runtime["producer_subject_repeats"] = self.k03_producer_run().repeat_evidence(self.state()["modes"])
         return {"scenario_id": item if single or ledger else phase["scenario"],
@@ -813,7 +840,7 @@ class Phase:
             value_set = self.values(mode, repeat, item, configuration, action_role, subject_cpu_limit_millicores,
                                      subject_memory_limit_mib, producer_subject, consumer_reconnect)
         except Failure as error:
-            if mode != "verify" or not (phase["scenario"] in ("C18", "C06", "C02", "C07") or phase["scenario"] == "C14" and phase["phase"] == "C1"):
+            if mode != "verify" or not (phase["scenario"] in ("C18", "C06", "C02", "C07", "K04") or phase["scenario"] == "C14" and phase["phase"] == "C1"):
                 raise
             print(f"::warning::{job} values: {error}", flush=True)
             self.render_code = 1
@@ -1904,7 +1931,7 @@ class Phase:
             stream.write(text)
         return int(not passed)
 
-# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow, and from pull request 3 of plan c14-run, 3C.2, for the scenario; K02 from pull request 3 of plan k02-cpu-smoke, for the CPU smoke workflow; K03 from pull request 3 of plan k03-memory-smoke, for the memory smoke workflow; K03-producer from pull request 4 of plan k03-producer-smoke, for the producer smoke workflow; K04 from pull request 3 of plan k04-dns-smoke, for the DNS smoke workflow; K03-heap-limit from pull request 3 of plan k03-heap-cluster-trial, for the cluster trial workflow).
+# The scenarios whose dispatch needs a passing rehearsal of the same commit (rehearsal plan of issue 736, section 5.8; C02 from pull request 3 of plan c02-run, 3C.2; C07 from pull request 3 of plan c07-run, 3C.2; C14 from pull request 3 of plan c14-fencing-smoke, for the fencing smoke workflow, and from pull request 3 of plan c14-run, 3C.2, for the scenario; K02 from pull request 3 of plan k02-cpu-smoke, for the CPU smoke workflow; K03 from pull request 3 of plan k03-memory-smoke, for the memory smoke workflow; K03-producer from pull request 4 of plan k03-producer-smoke, for the producer smoke workflow; K04 from pull request 3 of plan k04-dns-smoke, for the DNS smoke workflow, and from pull request 2 of plan k04-run, 3B.2, for the scenario; K03-heap-limit from pull request 3 of plan k03-heap-cluster-trial, for the cluster trial workflow).
 REHEARSAL_GATED = ("C01", "C03", "C10", "C04", "C02", "C07", "C14", "K02", "K03", "K03-producer", "K04", "K03-heap-limit")
 REHEARSAL_WORKFLOW_PATH = ".github/workflows/scenario-rehearsal.yml"
 
@@ -1963,7 +1990,7 @@ def main(argv):
                 "validate-scenario": (0, "validate_scenario"), "allow-images": (0, "allow_images"),
                 "publish-images": (0, "publish_images"), "use-images": (2, "use_images"), "check-dns": (0, "check_dns"),
                 "run-repeats": (0, "run_repeats"), "judge": (0, "judge"), "candidate": (0, "candidate"),
-                "delete-workload": (0, "delete_workload"), "report": (0, "report")}
+                "delete-workload": (0, "delete_workload"), "report": (0, "report"), "disable-dns-logging": (0, "disable_dns_logging")}
     try:
         if len(argv) == 2 and argv[0] == "resolve":
             print(json.dumps(sorted({answer[4][0] for answer in socket.getaddrinfo(argv[1], 443, type=socket.SOCK_STREAM)})))

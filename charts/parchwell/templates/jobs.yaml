@@ -212,6 +212,10 @@ spec:
             - name: Verifier__ConsumerWitnessOomKilled
               value: {{ $r.consumer_witness_oom_killed | quote }}
             {{- end }}
+            {{- if and $consumer (eq $mode "verify") (eq $.Values.scenario_id "K04") }}
+            - name: Verifier__ConsumerDnsEvidence
+              value: {{ $r.consumer_dns_evidence | quote }}
+            {{- end }}
             - name: Verifier__VerifierClientId
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             {{- if ne $mode "judge" }}

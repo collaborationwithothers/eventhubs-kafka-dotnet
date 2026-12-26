@@ -236,6 +236,15 @@ def producer_job_text(name, runtime):
                       '  template:', '    spec:', f'      containers: {json.dumps(containers)}', ''])
 
 
+def write_emulated_dns_evidence(instance):
+    """A counted k04-dns/r1.json with no query rows, as the repeat's DNS step writes it (plan k04-run 3B.4)."""
+    member = {'pod_uid': '00000000-0000-0000-0000-000000000004', 'unparsed': 0, 'distinct_search_names': 0, 'rows': []}
+    directory = instance.artifacts / 'k04-dns'
+    directory.mkdir()
+    (directory / 'r1.json').write_text(json.dumps({'dialect': 'k04_dns_evidence', 'schema_version': 1, 'repeat': 1, 'outcome': 'counted',
+                                                   'members': {'subject': member, 'witness': member}}))
+
+
 class ScriptedEmulator(rehearsal.Emulator):
     """The real emulator with a scripted `helm`: it writes the Job the chart would render, with the fields the stub reads."""
 
@@ -1561,6 +1570,8 @@ class RehearsalTests(unittest.TestCase):
                                 write_emulated_stop(instance, emulator)  # R5-T5: the verify Job's two runtime values come from the subject's pod-stop.json
                             if mode == 'verify' and configuration in OVERLAP_CONFIGURATIONS.get(scenario, ()):
                                 write_emulated_overlap(instance)  # the C07 verify Job's two overlap values come from overlap-start.json (3C.2 O5)
+                            if mode == 'verify' and scenario == 'K04':
+                                write_emulated_dns_evidence(instance)  # the K04 verify Job's evidence comes from k04-dns/r1.json (plan k04-run 3B.5)
                             deadline = instance.render(mode, 1)
                             self.assertEqual(0, instance.render_code, mode)
                             self.assertIsNotNone(deadline, mode)
