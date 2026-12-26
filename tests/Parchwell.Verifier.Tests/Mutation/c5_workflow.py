@@ -63,6 +63,7 @@ TARGETS = {
     "consumer-k02": ("VerifyRun/Consumer/Judgement/K02Judgement.cs", 1),
     "consumer-k03": ("VerifyRun/Consumer/Judgement/K03Judgement.cs", 1),
     "producer-subject": ("VerifyRun/ProducerSubject/ProducerSubjectJudgement.cs", 1),
+    "consumer-k04": ("VerifyRun/Consumer/Judgement/K04Judgement.cs", 1),
 }
 PRIMARY_CUTS = {
     "publication": (1040,),
