@@ -594,6 +594,36 @@ class RehearsalTests(unittest.TestCase):
                 self.assertEqual([('not_counted', ['query_logging_not_off'])] * 2,
                                  [(item['outcome'], item['reasons']) for item in report['configurations']])
 
+    def test_h1_k04_runs_no_repeat_when_query_logging_is_never_confirmed(self):
+        class Silent(rehearsal.EmulatedCoreDns):
+            def query(self, address, name, count):
+                pass  # the storage check's query never reaches the log
+
+        class ShortConfirm(FastPhase):
+            def consumer_repeats(self):
+                repeats = super().consumer_repeats()
+                repeats.coredns.__func__.__globals__['dns'].CONFIRM_CAP_SECONDS = 1
+                return repeats
+
+        runner = self.k04_runner()
+        runner.phase_class = ShortConfirm
+        module = sys.modules.get('parchwell_coredns_logging')
+        cap = None if module is None else module.CONFIRM_CAP_SECONDS
+        try:
+            with patch.object(rehearsal, 'EmulatedCoreDns', Silent):
+                code, report, _ = self.rehearse(runner)
+        finally:
+            sys.modules['parchwell_coredns_logging'].CONFIRM_CAP_SECONDS = 60 if cap is None else cap
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        self.assertEqual(['not_run', 'not_run'], [item['outcome'] for item in report['configurations']])
+
+    def test_h1_k04_with_an_invalid_verdict_keeps_its_own_reasons(self):
+        invalid = {'code': 1, 'root': 'complete_valid', 'consumer': 'invalid', 'reasons': ['consumer_record_invalid']}
+        code, report, _ = self.rehearse(self.k04_runner(verdict_c0=invalid))
+        self.assertEqual((1, 'fail'), (code, report['result']))
+        self.assertEqual([('not_counted', ['consumer_record_invalid']), ('counted', [])],
+                         [(item['outcome'], item['reasons']) for item in report['configurations']])
+
     def test_h1_a_k04_member_gets_the_cgroup_files_of_its_limits_and_the_storage_check_none(self):
         runner = self.k04_runner()
         seen = []
