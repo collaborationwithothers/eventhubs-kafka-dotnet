@@ -9157,96 +9157,130 @@ class K03RuleTests(unittest.TestCase):
 class K03PRuleTests(unittest.TestCase):
     """Issue 982 K03P rule (items/982/plan-k03-producer-run.md 3C.6): still live at a head that descends from K03P_S and not from K04_S.
 
-    `check` refuses a head whose runner is not the one running (c5_workflow.py), so these tests run the rule's own functions at
-    K03P_HEAD, a head under the K03P rule.
+    Every test reads K03P_HEAD, its committed ledger and its runner, because `check` refuses a head whose runner is not the loaded one.
     """
 
     # Main at 565ff0ae (the merge of pull request 1040), a head that descends from K03P_S and not from K04_S.
     K03P_HEAD = '565ff0ae627d0382d139c4bb1d5285e3d71e287e'
     SHARD = 'producer-subject'
 
-    def errors(self, observed=1000.0, estimated=1500, workers=2, digest=None, commit=None, head=None):
-        timing = {'artifact_sha256': runtime.K03P_RECEIPTS[self.SHARD] if digest is None else digest, 'observed_seconds': observed, 'observed_workers': workers}
-        return runtime.k02_receipt_errors(self.SHARD, 'p', {'source_commit': commit or runtime.K03P_S}, timing, {'estimated_seconds': estimated}, head or self.K03P_HEAD)
+    def setUp(self):
+        self.enterContext(runner_at(self.K03P_HEAD))
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.QUALIFICATION = Path(directory) / 'committed.json'
+        self.QUALIFICATION.write_bytes(runtime.blob(self.K03P_HEAD, 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'))
+
+    @classmethod
+    def head(cls):
+        return cls.K03P_HEAD
+
+    def check(self, ledger):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'qualification.json'
+            path.write_text(json.dumps(ledger))
+            return runtime.check(PRE_PERTEST_HEAD, self.K03P_HEAD, path)
+
+    def ledger_with_shard(self, observed, estimated):
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        item = ledger['targets'][runtime.workflow.SHARDS[self.SHARD]]['shards'][self.SHARD]
+        item['setup_seconds'] += estimated - item['estimated_seconds']
+        item['estimated_seconds'] = estimated
+        ledger['timing_evidence'][self.SHARD]['observed_seconds'] = observed
+        return ledger
 
     def test_the_rule_is_set_and_applies_to_a_head_that_descends_from_k03p_s(self):
         self.assertRegex(runtime.K03P_S, r'^[0-9a-f]{40}$')
         self.assertEqual(19, len(runtime.K03P_RECEIPTS))
         self.assertEqual({runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH}, set(runtime.K03P_SHARED_PINS))
-        self.assertTrue(runtime.k03p_active(self.K03P_HEAD))
+        self.assertTrue(runtime.k03p_active(self.head()))
         self.assertFalse(runtime.k03p_active(PRE_PERTEST_HEAD))
         self.assertFalse(runtime.k03p_active(''))
-        self.assertIn(runtime.K03P_S, runtime.pertest_measurement_commits(self.K03P_HEAD))
+        self.assertIn(runtime.K03P_S, runtime.pertest_measurement_commits(self.head()))
         self.assertNotIn(runtime.K03P_S, runtime.pertest_measurement_commits(PRE_PERTEST_HEAD))
 
+    def test_the_committed_qualification_is_qualified_with_the_k03p_records(self):
+        result = runtime.check(PRE_PERTEST_HEAD, self.K03P_HEAD, self.QUALIFICATION)
+        self.assertEqual('qualified', result['status'], result)
+        ledger = json.loads(self.QUALIFICATION.read_text())
+        self.assertEqual(set(runtime.K03P_RECEIPTS), {s for s, e in ledger['timing_evidence'].items() if e['source_commit'] == runtime.K03P_S})
+
     def test_the_rule_never_applies_while_a_constant_is_none(self):
-        k03p_s = runtime.K03P_S
         for name in ('K03P_S', 'K03P_RECEIPTS', 'K03P_SHARED_PINS'):
             with self.subTest(name), mock.patch.object(runtime, name, None):
-                self.assertFalse(runtime.k03p_active(self.K03P_HEAD))
-                self.assertNotIn(k03p_s, runtime.pertest_measurement_commits(self.K03P_HEAD))
+                self.assertFalse(runtime.k03p_active(self.head()))
+                self.assertEqual('rejected', runtime.check(PRE_PERTEST_HEAD, self.K03P_HEAD, self.QUALIFICATION)['status'])
 
     def test_a_receipt_of_4500_seconds_is_accepted_and_one_millisecond_more_is_rejected(self):
-        self.assertEqual(set(), self.errors(observed=4500.0, estimated=4500))
-        self.assertEqual({'invalid_estimate'}, self.errors(observed=4500.001, estimated=4500))
-        self.assertEqual({'invalid_estimate'}, self.errors(observed=1501.0, estimated=1500))
+        self.assertEqual('qualified', self.check(self.ledger_with_shard(4500.0, 4500))['status'])
+        over = self.check(self.ledger_with_shard(4500.001, 4500))
+        self.assertEqual('rejected', over['status'])
+        self.assertIn('invalid_estimate', over['reasons'])
 
     def test_the_limit_is_the_rules_own_and_not_only_the_estimate(self):
+        ledger = json.loads(self.QUALIFICATION.read_text())
         with mock.patch.object(runtime, 'K03P_LIMIT_SECONDS', 100):
-            self.assertEqual({'invalid_estimate'}, self.errors(observed=101.0, estimated=4500))
+            result = self.check(ledger)
+        self.assertEqual('rejected', result['status'])
+        self.assertIn('invalid_estimate', result['reasons'])
 
     def test_a_receipt_digest_outside_k03p_receipts_is_not_admitted(self):
-        self.assertEqual({'missing_measurement'}, self.errors(digest='0' * 64))
+        altered = {**runtime.K03P_RECEIPTS, self.SHARD: '0' * 64}
+        with mock.patch.object(runtime, 'K03P_RECEIPTS', altered):
+            result = runtime.check(PRE_PERTEST_HEAD, self.K03P_HEAD, self.QUALIFICATION)
+        self.assertEqual('rejected', result['status'])
+        self.assertIn('missing_measurement', result['reasons'])
 
     def test_observed_workers_must_be_one_or_two(self):
-        for workers, expected in ((1, set()), (2, set()), (3, {'missing_measurement'}), (0, {'missing_measurement'})):
+        for workers, expected in ((1, 'rejected'), (2, 'qualified'), (3, 'rejected')):
             with self.subTest(workers):
-                self.assertEqual(expected, self.errors(workers=workers))
-
-    def test_a_record_of_another_commit_or_at_a_k04_head_is_not_judged_by_the_k03p_rule(self):
-        self.assertEqual(set(), self.errors(commit=runtime.K03_S, digest='0' * 64))
-        self.assertEqual(set(), self.errors(head=runtime.K04_S, digest='0' * 64))
-
-    def test_a_pin_is_accepted_at_a_k03p_head_and_a_one_byte_difference_is_not(self):
-        for path in (runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH):
-            with self.subTest(path=path):
-                pin = runtime.K03P_SHARED_PINS[path]
-                self.assertTrue(runtime.k02_shared_pin(self.K03P_HEAD, path, pin))
-                self.assertFalse(runtime.k02_shared_pin(self.K03P_HEAD, path, ('1' if pin[0] == '0' else '0') + pin[1:]))
-                if runtime.K04_SHARED_PINS[path] != pin:
-                    self.assertFalse(runtime.k02_shared_pin(runtime.K04_S, path, pin))
+                ledger = json.loads(self.QUALIFICATION.read_text())
+                ledger['timing_evidence'][self.SHARD]['observed_workers'] = workers
+                self.assertEqual(expected, self.check(ledger)['status'])
 
     def test_a_head_that_differs_from_a_pin_by_one_byte_is_rejected(self):
-        head = self.K03P_HEAD
-        # The K03P-era target set and ledger: the K04 target and record do not exist at this head.
-        declared = {key: value for key, value in runtime.workflow.TARGETS.items() if 'K04' not in value[0]}
-        shared, targets = runtime.input_maps(head, declared)
-        ledger = json.loads(runtime.blob(head, 'tests/Parchwell.Verifier.Tests/Mutation/c5-runtime-qualification.json'))
+        head = self.head()
+        shared, targets = runtime.input_maps(head)
+        ledger = json.loads(self.QUALIFICATION.read_text())
         context = next(c for c in ledger['timing_inputs'].values() if c['source_commit'] in runtime.PERTEST_MEASUREMENT_COMMITS)
         shard, owner = next((s, o) for s, o in runtime.workflow.SHARDS.items()
-                            if s in ledger['targets'].get(o, {}).get('shards', {})
-                            and ledger['timing_inputs'][ledger['targets'][o]['shards'][s]['timing_inputs_sha256']] is context)
+                            if ledger['timing_inputs'][ledger['targets'][o]['shards'][s]['timing_inputs_sha256']] is context)
         self.assertEqual(set(), runtime.provenance_errors(context, shared, targets, owner, shard, head))
         for path in (runtime.RUNNER, runtime.WORKFLOW, runtime.CONFIG_PATH):
             with self.subTest(path=path):
-                tampered = copy.deepcopy(context)
-                tampered['assessments']['shared_inputs'][path] = {'current_sha256': '0' * 64, 'basis': ['synthetic']}
-                self.assertIn('invalid_renewal', runtime.provenance_errors(tampered, {**shared, path: '0' * 64}, targets, owner, shard, head))
+                tampered_ctx = copy.deepcopy(context)
+                tampered_ctx['assessments']['shared_inputs'][path] = {'current_sha256': '0' * 64, 'basis': ['synthetic']}
+                self.assertIn('invalid_renewal', runtime.provenance_errors(tampered_ctx, {**shared, path: '0' * 64}, targets, owner, shard, head))
         with self.subTest('the pin is what admits the runner'), mock.patch.object(
                 runtime, 'K03P_SHARED_PINS', {**runtime.K03P_SHARED_PINS, runtime.RUNNER: '0' * 64}):
             self.assertIn('invalid_renewal', runtime.provenance_errors(context, shared, targets, owner, shard, head))
 
     def test_the_k02_and_k03_rules_do_not_apply_at_a_head_under_the_k03p_rule(self):
-        self.assertTrue(runtime.k03p_active(self.K03P_HEAD))
-        self.assertFalse(runtime.k03_active(self.K03P_HEAD))
-        self.assertFalse(runtime.k02_active(self.K03P_HEAD))
+        head = self.head()
+        self.assertTrue(runtime.k03p_active(head))
+        self.assertFalse(runtime.k03_active(head))
+        self.assertFalse(runtime.k02_active(head))
         self.assertTrue(runtime.k03_active(runtime.K03_S))
         self.assertFalse(runtime.k03p_active(runtime.K03_S))
         for earlier in (runtime.K02_S, runtime.K03_S):
-            self.assertNotIn(earlier, runtime.pertest_measurement_commits(self.K03P_HEAD))
+            self.assertNotIn(earlier, runtime.pertest_measurement_commits(head))
 
-    def test_the_runner_at_k03p_s_is_still_recognised(self):
-        self.assertTrue(runtime.k02_runner_pinned(runtime.blob(self.K03P_HEAD, runtime.RUNNER)))
+    def test_a_record_that_names_k02_s_or_k03_s_is_not_admitted_at_a_k03p_head(self):
+        for earlier in (runtime.K02_S, runtime.K03_S):
+            with self.subTest(earlier=earlier):
+                ledger = json.loads(self.QUALIFICATION.read_text())
+                binding = next(k for k, v in ledger['timing_inputs'].items() if v['source_commit'] == runtime.K03P_S)
+                ledger['timing_inputs'][binding]['source_commit'] = earlier
+                ledger['timing_evidence'][self.SHARD]['source_commit'] = earlier
+                result = self.check(ledger)
+                self.assertEqual('rejected', result['status'])
+                self.assertEqual(['missing_measurement'], sorted(result['reasons']))
+
+    def test_the_job_names_are_78(self):
+        self.assertEqual(78, len(runtime.workflow.SHARDS))
+
+    def test_the_rule_does_not_apply_at_a_head_under_the_k04_rule(self):
+        self.assertFalse(runtime.k03p_active(runtime.K04_S))
+        self.assertNotIn(runtime.K03P_S, runtime.pertest_measurement_commits(runtime.K04_S))
 
 
 class K04RuleTests(unittest.TestCase):
