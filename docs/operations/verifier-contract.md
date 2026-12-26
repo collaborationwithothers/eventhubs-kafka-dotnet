@@ -94,7 +94,8 @@ The judge publishes every candidate, then stops and disposes its host, then writ
 
 ## Producer-subject judgement
 
-`--producer-subject-judge` judges the five repeats of one K03-producer phase: whether each repeat is valid evidence, and what ended its producer while delivery was stalled.
+`--producer-subject-judge` judges the five repeats of one K03-producer or K03-heap-limit phase: whether each repeat is valid evidence, and what ended its producer while delivery was stalled.
+`ScenarioId` chooses the scenario whose packaged file gives the expected values, and the ending table.
 It writes one candidate and one receipt, and proposes no verdict.
 It builds no Kafka client and changes no other judgement.
 
@@ -113,7 +114,7 @@ A variable with another worker's prefix stops it the same way.
 |---|---|
 | `RunId` | 1 to 29 lowercase letters, digits and inner hyphens |
 | `Phase`, `ConfigurationId` | `C0` or `C1`, both the same |
-| `ScenarioId` | `K03-producer` |
+| `ScenarioId` | `K03-producer` or `K03-heap-limit` |
 | `SourceCommit` | 40 lowercase hexadecimal digits |
 | `JobName` | `<run>-<lowercase phase>-judge` |
 | `PodName`, `PodUid` | a DNS label that starts with the Job name and a hyphen; not blank |
@@ -129,7 +130,7 @@ A variable with another worker's prefix stops it the same way.
 
 `AZURE_TENANT_ID` must be a GUID and `AZURE_FEDERATED_TOKEN_FILE` an absolute path.
 `PARCHWELL_SOURCE_COMMIT`, `PARCHWELL_JOB_NAME`, `PARCHWELL_POD_NAME` and `PARCHWELL_POD_UID` must match the settings when they are present.
-`Telemetry__ConnectionString` is required too; the judge sets its other telemetry fields itself, with scenario `K03-producer`.
+`Telemetry__ConnectionString` is required too; the judge sets its other telemetry fields itself, with the scenario of `ScenarioId`.
 
 `RepeatEvidence` holds what the workflow saw of each pod.
 It is an array of exactly five objects, for repeats 1 to 5 in order, each with exactly these keys.
@@ -160,9 +161,11 @@ Every check runs when its input exists, and every reason found is listed, in thi
 | `pod_evicted` | `pod_reason` is `Evicted` |
 | `warmup_not_delivered` | no successful `terminal` record exists for index -1 |
 | `policy_unconfirmed` | `policy_confirmed` or `policy_deleted` is false |
-| `configuration_mismatch` | the registered memory limit, stall mode or topic is not the scenario's; a garbage collector variable is set; or a client setting, `sasl.` keys aside, differs from the one the scenario resolver gives |
+| `configuration_mismatch` | the registered memory limit, stall mode or topic is not the scenario's; the registered garbage collector variables are not the configuration's; or a client setting, `sasl.` keys aside, differs from the one the scenario resolver gives |
 | `ending_missing` | nothing else is wrong and no ending holds; it guards the judge itself |
 
+- A configuration with no `heap_limit_percent` must register no garbage collector variable. One with it must register exactly `DOTNET_GCHeapHardLimitPercent`, as `0x` and two uppercase hexadecimal digits: `0x2F` for 47. No K03-producer configuration has one.
+- `gc_total_available_memory_bytes` is recorded only.
 - A torn record is one without its final newline. It is dropped and not read.
 - With `late_delivery_ms` 0, a message of the load counts as prepared after `window_start` when its `main` sequence is higher, so equal timestamps cannot hide a delivery.
 - Exit code 0 is not checked against `producer_end` when there is no journal. The repeat is already `publication_incomplete`.
@@ -175,6 +178,9 @@ The phase is `invalid` when any repeat is, else `incomplete` when any repeat is,
 
 A `complete_valid` repeat has exactly one ending, the first in this order that holds.
 Every other repeat's ending is null.
+`ScenarioId` chooses the table, never the journal.
+
+For `K03-producer`:
 
 | Ending | Holds when |
 |---|---|
@@ -183,11 +189,22 @@ Every other repeat's ending is null.
 | `managed_oom` | it ended with exit code 70 |
 | `neither` | the journal has `producer_end` |
 
+For `K03-heap-limit`, a kill counts even when the queue was full first:
+
+| Ending | Holds when |
+|---|---|
+| `oom_killed` | the producer container ended with reason `OOMKilled` |
+| `managed_oom` | it ended with exit code 70 |
+| `survived` | a `synchronous_rejection` record has `Local_QueueFull`, and the journal has `producer_end` |
+| `queue_not_full` | the journal has `producer_end` |
+
 ### Producer candidate and receipt
 
 `<run>/<phase>/candidate.json` and `<run>/<phase>/judge-completion.json` are written once each to container `verifier`.
 The candidate holds `schema_version` 1, `mode` `producer-subject-judge`, `synthetic` true, `scenario_id`, `run_id`, `phase`, `configuration_id`, `source_commit`, `image_digests`, `status`, `gate` null, `memory_limit_mib`, `stall_mode`, `late_delivery_ms`, `managed_version`, `native_version` and `repeats`.
 A version is null when the `complete_valid` repeats differ or there is none.
+The `K03-heap-limit` candidate has one more key after `memory_limit_mib`: `heap_limit`, an object with exactly `queue_limit_kbytes` (217088) and `percent` (null in C0, 47 in C1).
+Both come from the packaged scenario. The `K03-producer` candidate has no such key.
 
 Each of the five repeats holds `repeat`, `status`, `reasons`, `ending`, `pod` and the parts below, which are null unless the repeat is `complete_valid`.
 
