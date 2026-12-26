@@ -12,7 +12,7 @@ internal static class ConsumerArtifactCodec
     {
         using JsonDocument doc = Document(bytes, 65536); JsonElement x = doc.RootElement;
         // shutdown_mode is a stop scenario's (C18, C02, C06 or C07), and only a registration of one may carry it; elsewhere it is a closed-shape violation.
-        // C04, K02 and K03 may also carry the key so that the reader can name it consumer_record_invalid, as the plans set (c04-run 3D.3; k02-run 3D.2 R2; k03-run 3D.2 R2).
+        // C04, K02, K03 and K04 may also carry the key so that the reader can name it consumer_record_invalid, as the plans set (c04-run 3D.3; k02-run 3D.2 R2; k03-run 3D.2 R2; k04-run 3C.2).
         bool stopScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement scenarioElement) && scenarioElement.ValueKind == JsonValueKind.String && (IsStopScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsRebalanceScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsCpuScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsMemoryScenario(scenarioElement.GetString()) || ConsumerPlanValidation.IsDnsScenario(scenarioElement.GetString()));
         // K02 adds the six runtime values its member read before it built its consumer (ADR-022 Amendment 3, "Resource rows"); K03 shares only the three cgroup keys, so a registration with a key its scenario does not add fails the closed shape.
         bool cpuScenario = x.ValueKind == JsonValueKind.Object && x.TryGetProperty("scenario_id", out JsonElement cpuElement) && cpuElement.ValueKind == JsonValueKind.String && ConsumerPlanValidation.IsCpuScenario(cpuElement.GetString());

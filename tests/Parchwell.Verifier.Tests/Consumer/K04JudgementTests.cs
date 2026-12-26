@@ -179,6 +179,31 @@ public sealed class K04JudgementTests
         Assert.Equal((1, 1), (connections.GetProperty("handles").GetInt64(), connections.GetProperty("connects").GetInt64()));
     }
 
+    [Fact]
+    public void Given_TwoSourcesThatShareANodeId_When_Judged_Then_TheyAreTwoHandles()
+    {
+        JsonElement pair = ConnectionsOf(Connections(Report(3, 0), Report(1, 0, source: "logical")), Connections(Report(3, 0), Report(1, 0, source: "logical")));
+        Assert.Equal((2, 4, 0), (pair.GetProperty("handles").GetInt64(), pair.GetProperty("connects").GetInt64(), pair.GetProperty("reconnects").GetInt64()));
+    }
+
+    [Fact]
+    public void Given_AHandleWithNoUpReportAndNoConnect_When_Judged_Then_ReconnectsIsNull()
+    {
+        JsonElement never = ConnectionsOf(Connections(Report(0, 0, "INIT"), Report(1, 0, node: 2)));
+        Assert.Equal(JsonValueKind.Null, never.GetProperty("reconnects").ValueKind);
+    }
+
+    [Fact]
+    public void Given_AHandleWhoseConnectsIsNull_When_Judged_Then_ItIsNotCountedAsAHandle()
+    {
+        JsonElement missing = ConnectionsOf(Connections(Report(null, 0), Report(1, 0, node: 2)));
+        Assert.Equal(1, missing.GetProperty("handles").GetInt64());
+    }
+
+    [Fact]
+    public void Given_ANullMemoryMax_When_Judged_Then_TheFieldIsNamed() =>
+        Assert.Equal(["Field:memory_max"], FieldDetails(Judge(Build(memoryMax: null))));
+
     [Theory]
     [InlineData("WR", true)]
     [InlineData("RW", false)]
@@ -245,6 +270,13 @@ public sealed class K04JudgementTests
         document["subject"]!["rows"] = new JsonArray(Enumerable.Range(10, count)
             .Select(i => (JsonNode)new JsonObject { ["class"] = "other", ["type"] = "T" + i, ["rcode"] = "NOERROR", ["count"] = 1 }).ToArray());
         Assert.Equal(valid, ConsumerDnsEvidence.TryParse(document.ToJsonString(), out _));
+    }
+
+    [Fact]
+    public void Given_ALoneSurrogateEscape_When_Parsed_Then_ItIsRefused()
+    {
+        string text = Document().ToJsonString().Replace("\"NOERROR\"", "\"\\ud800\"", StringComparison.Ordinal);
+        Assert.False(ConsumerDnsEvidence.TryParse(text, out _));
     }
 
     [Theory]

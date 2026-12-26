@@ -1458,7 +1458,7 @@ public sealed class ConsumerPhaseJudgeTests
     // k04-run V4 (plan 3C.4): the one key of K04, after every other key and in the projection.
     private const string K04MemberObject = """{"resolv_ndots":5,"resolv_search_count":4,"resolv_nameserver_count":1,"pauses":{"started":5,"ended":5},"consumer_errors":{"rows":0,"fatal_rows":0,"codes":[]},"connections":{"reports":32,"final_report":true,"handles":17,"connects":57,"reconnects":40},"dns":{"resolutions":58,"event_hubs":580,"absolute_a":58,"absolute_aaaa":58,"search_a":232,"search_aaaa":232,"other":9,"unparsed":0,"distinct_search_names":4,"rows":[{"class":"absolute","type":"A","rcode":"NOERROR","count":58},{"class":"absolute","type":"AAAA","rcode":"NOERROR","count":58},{"class":"other","type":"A","rcode":"NOERROR","count":9},{"class":"search","type":"A","rcode":"NXDOMAIN","count":232},{"class":"search","type":"AAAA","rcode":"NXDOMAIN","count":232}]}}""";
 
-    private static async Task<(int Exit, JsonNode Candidate)> JudgeK04(string phase, Action<JsonObject>? change = null, string scenario = "K04", bool withKey = true)
+    private static async Task<(int Exit, JsonNode Candidate)> JudgeK04(string phase, Action<JsonObject>? change = null, string scenario = "K04", bool withKey = true, int? secondExit = null)
     {
         Stores stores = await BuildAsync(scenario, phase, addConsumer: false, sourceId: scenario);
         for (int repeat = 1; repeat <= 5; repeat++)
@@ -1468,7 +1468,7 @@ public sealed class ConsumerPhaseJudgeTests
                 if (withKey) block["k04"] = JsonNode.Parse($$$"""{"subject":{{{K04MemberObject}}},"witness":{{{K04MemberObject}}}}""");
                 if (repeat == 2) change?.Invoke(block);
                 result["consumer"] = block;
-            }, null);
+            }, repeat == 2 ? secondExit : null);
         (int exit, byte[] bytes) = await JudgeAsync(stores, scenario, phase);
         return (exit, Parse(bytes));
     }
@@ -1581,6 +1581,30 @@ public sealed class ConsumerPhaseJudgeTests
             witness["resolv_ndots"] = null;
             witness["connections"]!["connects"] = null;
             witness["connections"]!["reconnects"] = null;
+        });
+        Assert.True(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("invalid", "consumer_record_invalid")]
+    [InlineData("incomplete", "consumer_completion_deadline")]
+    public async Task Given_AK04BlockThatIsNotComplete_When_Judged_Then_J3AcceptsItOnlyWithoutTheK04Key(string status, string reason)
+    {
+        (_, JsonNode without) = await JudgeK04("C1", block => { block["status"] = status; block["reasons"] = new JsonArray(reason); block.Remove("counts"); block.Remove("k04"); }, secondExit: 1);
+        (_, JsonNode with) = await JudgeK04("C1", block => { block["status"] = status; block["reasons"] = new JsonArray(reason); block.Remove("counts"); }, secondExit: 1);
+        Assert.True(RepeatOf(without, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+        Assert.False(RepeatOf(with, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Given_AK04MemberWithNoFinalReportNullResolverCountsAndNoDnsRow_When_Judged_Then_J3Passes()
+    {
+        (_, JsonNode candidate) = await JudgeK04("C1", block =>
+        {
+            JsonObject witness = block["k04"]!["witness"]!.AsObject();
+            witness["resolv_search_count"] = null; witness["resolv_nameserver_count"] = null;
+            witness["connections"]!["final_report"] = false;
+            witness["dns"] = JsonNode.Parse("""{"resolutions":0,"event_hubs":0,"absolute_a":0,"absolute_aaaa":0,"search_a":0,"search_aaaa":0,"other":0,"unparsed":0,"distinct_search_names":0,"rows":[]}""");
         });
         Assert.True(RepeatOf(candidate, 2)["checks"]!["j3_verifier_receipt"]!.GetValue<bool>());
     }

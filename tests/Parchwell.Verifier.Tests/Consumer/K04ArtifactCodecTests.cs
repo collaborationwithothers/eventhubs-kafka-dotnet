@@ -196,6 +196,17 @@ public sealed class K04ArtifactCodecTests
         Assert.True((await K04Subject(row)).RecordInvalid);
     }
 
+    [Fact]
+    public async Task Given_AConnectionsRowWithNoBrokerOrOnlyNullBrokerFields_When_Read_Then_TheRecordIsValid()
+    {
+        JsonObject broker = Broker();
+        foreach (string key in new[] { "source", "node_id", "state", "connects", "disconnects", "txidle_us", "rxidle_us" }) broker[key] = null;
+        ConsumerMember subject = await K04Subject(Connections(1), Connections(2, broker));
+        Assert.False(subject.RecordInvalid);
+        Assert.Empty(subject.Rows[1].Brokers!);
+        Assert.Equal(new ConsumerBrokerStats(null, null, null, null, null, null, null), Assert.Single(subject.Rows[2].Brokers!));
+    }
+
     private static JsonObject K02Statistics()
     {
         JsonObject row = Row("statistics", 1);
