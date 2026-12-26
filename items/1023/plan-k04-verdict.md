@@ -1,4 +1,13 @@
-Revision: 1
+Revision: 2
+
+Changes since revision 1 (`c331bad9a53b791c0ed7c3e80962e64e7823d1f0`), for [plan check 8104716718](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/1023#issuecomment-8104716718):
+- Finding 1: the README row, the opening and 3.3.2 items 4 and 7 no longer call every reconnect planned or client-caused.
+- Finding 2: R9's second comparison covers the whole verifier except the two places that pull request 1047 changes.
+- Finding 3: `dns_collection` loses three keys that nothing reads.
+- Finding 4: Q2 names the exception it may need, and recommends the route that avoids it. P1 follows. Q1 is unchanged.
+- The non-blocking points: seven self-test cases, the wording of 3.3.2 item 1, the P3 quote and the reading list.
+
+Findings 1 to 3 change published wording, a check and a JSON contract, so this revision gets a fresh check.
 
 # k04-verdict: K04 evidence pack and proposed verdict for scenario.yml run 51993562432
 
@@ -141,7 +150,7 @@ Everything else. In particular: `scenarios/K04/expected.yaml`, `scenarios/K04/sc
 The one line that starts `| K04 |` becomes exactly:
 
 ```
-| K04 | DNS lookup and re-resolution | One resolution of the Event Hubs name cost 10 DNS queries in each of 20 consumer records: the pods had `ndots:5` and 4 search domains, so the resolver asked for 5 names, each as A and AAAA, and all 8 search-domain queries returned `NXDOMAIN`. A consumer that reconnected resolved the name again with `broker.address.ttl` at 1000 (the default) and at 0: in all five repeats of each, there was one resolution for each connection attempt and one more for the bootstrap connection. So each repeated connection attempt cost 10 queries at both settings. The client caused the reconnects by closing idle connections (`connections.max.idle.ms` 10000, not the baseline 0), and each was planned to come more than 1000 ms after the last resolution. A faster reconnect, where the cache could be used, was not tested, so the equal cost does not show that the setting has no effect. A reduced `ndots`, a trailing-dot name and an address change during a run were not tested. Five repeats each; synthetic workload. | confirmed | [Report](results/K04/2026-12-26.md) |
+| K04 | DNS lookup and re-resolution | One resolution of the Event Hubs name cost 10 DNS queries in each of 20 consumer records: the pods had `ndots:5` and 4 search domains, so the resolver asked for 5 names, each as A and AAAA, and all 8 search-domain queries returned `NXDOMAIN`. A consumer that reconnected resolved the name again with `broker.address.ttl` at 1000 (the default) and at 0: in all five repeats of each, there was one resolution for each connection attempt and one more for the bootstrap connection. So each repeated connection attempt cost 10 queries at both settings. The planned reconnects came from the client closing idle connections (`connections.max.idle.ms` 10000, not the baseline 0) in five 20 s pauses, each planned to come more than 1000 ms after the last resolution; the run does not show the cause of every counted reconnect. A faster reconnect, where the cache could be used, was not tested, so the equal cost does not show that the setting has no effect. A reduced `ndots`, a trailing-dot name and an address change during a run were not tested. Five repeats each; synthetic workload. | confirmed | [Report](results/K04/2026-12-26.md) |
 ```
 
 Every other byte of README.md stays.
@@ -162,7 +171,7 @@ UTF-8, `json.dumps(..., indent=2, ensure_ascii=True)` plus one final newline. Tw
 10. `committed_never_processed`: `mode` `"finding"`, `present` false, and the count per repeat.
 11. `validity`: per configuration, `candidate_status`, `gate`, and per repeat `status`, `consumer_status`, `reasons`, `consumer_reasons`, `dns_outcome`, and for each member the paths inside the pods artifact of its pod JSON and log, the log's size in bytes, `phase`, `reason` and `exit_code`.
 12. `producer_counts` and `broker_connection_counts`: per configuration and repeat, as the precedent's keys of those names, the second with `consumer_members` `"see k04 connections"`.
-13. `dns_collection`: per configuration, from `phase-status.json` `k04_dns`: `confirmed`, `restart_completed`, `pod_count`, `image_tags`, `log_bytes`, `agent_config_present`; and `logging_off_after_run` true, from R2.
+13. `dns_collection`: per configuration, from `phase-status.json` `k04_dns`: `confirmed`, `restart_completed` and `agent_config_present`; and `logging_off_after_run` true, from R2.
 14. `archives`: per configuration, `archive_complete`, `gaps`, the object count and the manifest's SHA-256.
 15. `environment`: `namespace_sku` `"Premium"`, `processing_units` 1, `region` `"uksouth"`; `node_size` `"Standard_D4ds_v5"` with `node_size_source` `"inferred from infra/cluster/aks.tf line 44 (the workload pool) at the run head; not captured by the run"`; `nodes` from the consumer pod JSON.
 16. `versions`: the candidates' `versions`.
@@ -184,25 +193,25 @@ The first line is exactly:
 Then an empty line and exactly this paragraph:
 
 ```
-In run 51993562432 on Event Hubs Premium, each resolution of the Event Hubs name cost 10 DNS queries under `ndots:5` with 4 search domains, and a consumer that reconnected resolved the name again with `broker.address.ttl` at 1000 and at 0 in all five repeats of each, so the proposed verdict is `confirmed`. Each repeated connection attempt cost 10 queries at both settings; the approved figure per counted reconnect could be computed in only 1 of the 10 repeats, because the count of reconnects is a lower bound. Every reconnect was planned to come more than 1000 ms after the last resolution, so the equal cost does not show that the setting has no effect, and the workload is synthetic.
+In run 51993562432 on Event Hubs Premium, each resolution of the Event Hubs name cost 10 DNS queries under `ndots:5` with 4 search domains, and a consumer that reconnected resolved the name again with `broker.address.ttl` at 1000 and at 0 in all five repeats of each, so the proposed verdict is `confirmed`. Each repeated connection attempt cost 10 queries at both settings; the approved figure per counted reconnect could be computed in only 1 of the 10 repeats, because the count of reconnects is a lower bound. Every planned reconnect was set to come more than 1000 ms after the last resolution, so the equal cost does not show that the setting has no effect, and the workload is synthetic.
 ```
 
 Then an empty line and ``Proposed verdict: `confirmed`.`` on its own line.
 
 #### 3.3.2 Sections, in this order
 
-1. `## In plain words`: what was run and what it shows, for a reader new to DNS in Kubernetes. It defines search domain, `ndots` and time to live in one sentence each. It says that a reader's own cost is 2 queries times the number of search domains plus one, when every search-domain query fails, labelled as inference from this run's counts.
+1. `## In plain words`: what was run and what it shows, for a reader new to DNS in Kubernetes. It defines search domain, `ndots` and time to live in one sentence each. It says that a reader's own cost is 2 times (the number of search domains plus one) queries, when every search-domain query fails, labelled as inference from this run's counts.
 2. `## What was tested`: the two configurations; the subject and witness; the load of `scenarios/profiles/c01-consumer.yaml`; the five pauses of 20 s; `connections.max.idle.ms` 10000 for the subject in both configurations; and the policy values of `expected.yaml` `window_policy`. It says that the reconnect cause was chosen from smoke run 51834961946, which is never published as a result.
 3. `## What Kubernetes, the resolver and librdkafka say`: P1 to P5 of section 9, each with its source and version.
-4. `## Results by repeat`: the table of 1.1 for each configuration, with queries per resolution for both members. Below it: how a query is attributed to a member; how a reconnect is counted, that the count is a lower bound, and that a disconnection alone is not one; and that `handles` was 17 for every member.
+4. `## Results by repeat`: the table of 1.1 for each configuration, with queries per resolution for both members. Below it: how a query is attributed to a member; how a reconnect is counted, that the count is a lower bound, and that a disconnection alone is not one; that `handles` was 17 for every member; and that the planned reconnects came from the client's idle close during the pauses, while the run does not show the cause of every counted reconnect, because the witness reconnected without a pause.
 5. `## Hypotheses`: H1 and both H2, each with its question, its rule quoted from `expected.yaml`, the values it reads and its outcome. H1's text also says that the evidence is counts, not the order of the queries. That the search domains were asked first is inference: P2 says that the resolver tries the search path until a match is found, and every search-domain query was answered `NXDOMAIN` although the name itself resolved.
 6. `## Queries after a reconnect`: 3.3.5.
-7. `## Recorded only`: the witness's accounting (0 unexplained resolutions in all ten repeats); that the witness, which never paused, reconnected 0 to 7 times and that the run does not show why; other queries, 80 or 90 per member; consumer errors, 0 rows; and `processed_again`, 0.
+7. `## Recorded only`: the witness's accounting (0 unexplained resolutions in all ten repeats); that the witness, which never paused, reconnected 0 to 7 times, that the run does not show why, and that the subject can have had such reconnects too (inference); other queries, 80 or 90 per member; consumer errors, 0 rows; and `processed_again`, 0.
 8. `## Messages marked done without being processed`: none, in all ten repeats.
 9. `## Run validity and evidence`: per-repeat validity; the pod JSON and log paths; the one non-empty witness log of 1.1, described without the host name, with the statement that the client reported no consumer error for it; links to the six artifacts and two job logs; the archive state; that the DNS counts are the workflow's and that the counting code is outside the mutation-tested verifier (approval 8086745406, Q2); that no DNS name, address or raw log is published (Q4); criterion 6 as in section 1; and the cleanup of 1.2.
 10. `## Producer side, run timestamps and broker connections`: the producer counts, the broker counts with their definition, and the timings.
 11. `## Rehearsals`: the two pairs of 1.2, and that a rehearsal is never evidence about K04.
-12. `## Environment and versions`: 3.2 items 13, 15 and 16, with the node size stated as inferred.
+12. `## Environment and versions`: 3.2 items 15 and 16, with the node size stated as inferred.
 13. `## Mutation acceptance`: the runs of 3.2 item 19, `prove`, and the coverage statement of Q2.
 14. `## Not tested`: 3.3.4.
 15. `## Sources`.
@@ -259,7 +268,7 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 - R6 Outcome. The generator holds the table of 1.1 as typed constants. WHEN a recomputed value differs, or a hypothesis is not `holds`, or the verdict is not `confirmed`, or a statement of the bullets of 1.1 that the report repeats is false, THEN it fails naming the value. The literal text of 3.1, 3.3.1 and 3.3.5 assumes this outcome.
 - R7 README. WHEN README.md at the merge base does not hold exactly one line that starts `| K04 |`, or that line is not the "Unpublished." row of the base commit, THEN the generator fails. The numbers in the row, the title, the opening and 3.3.5 come from computed values.
 - R8 Unreachable cases, stated in the receipt: a candidate changed after the run that still hashes to its pin; the `prove` output, held from the P1 control action; the job windows, artifact expiry, rehearsal records and cited source lines, recorded from reads; and the member records and raw DNS logs, which are not public.
-- R9 Mutation cover. The implementer checks this when building starts and again before marking the pull request ready. WHEN `input_maps` is not equal at the commit of `latest_fast`, at the commit of `full_suite` and at `origin/main`, THEN it stops (section 12). WHEN `git diff --quiet 2ac3be69773487fec0fe02e56945d94a925bd5b4 <full_suite commit> -- src/Parchwell.Verifier/VerifyRun/Consumer src/Parchwell.Verifier/Common src/Parchwell.Verifier/Judge src/Parchwell.Kafka src/Parchwell.Scenarios` exits other than 0, THEN it stops, because the measured code is then not the code that judged K04.
+- R9 Mutation cover. The implementer checks this when building starts and again before marking the pull request ready. WHEN `input_maps` is not equal at the commit of `latest_fast`, at the commit of `full_suite` and at `origin/main`, THEN it stops (section 12). WHEN `git diff --quiet 2ac3be69773487fec0fe02e56945d94a925bd5b4 <full_suite commit> -- src/Parchwell.Verifier src/Parchwell.Kafka src/Parchwell.Scenarios ':(exclude)src/Parchwell.Verifier/VerifyRun/ProducerSubject' ':(exclude)src/Parchwell.Verifier/Parchwell.Verifier.csproj'` exits other than 0, THEN it stops, because the measured code may then not be the code that judged K04. The two exclusions are the producer-subject judge, which K04 does not run, and the project file, where the implementer reads the diff and stops when it changes more than `Content` lines of other scenarios.
 - R10 Pull request. The description follows the template and docs/agents/pull-requests.md rule 7. "Least sure about" lists at least: that the search domains were asked first is inference from counts; the time between a resolution and a reconnect was planned, not recorded; the figure per repeated attempt is not in the expected outcome; and the DNS counting code is outside the mutation-tested verifier. The session applies the `verdict` label when it creates the pull request and leaves the merge to Hari.
 
 ## 5. Invariants and safety rules
@@ -284,6 +293,8 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 | R2 | C1 with four repeats | fails |
 | R2 | C0 repeat 1 subject evidence row `absolute` `A` 61 where the candidate has 62 | fails |
 | R2 | C0 repeat 1 witness `pod_uid` that differs from its pod JSON | fails |
+| R2 | C0 repeat 1 subject pod `exit_code` 137 | fails |
+| R2 | C1 `k04_dns` `restart_completed` false | fails |
 | R2 | `k04-dns` `outcome` other than `counted` | fails |
 | R2 | the logging-off line with `key_absent=false` | fails |
 | R2 | C0 archive with one entry in `gaps` | fails |
@@ -293,12 +304,17 @@ How the pack was produced: this plan revision and its approval; the inputs with 
 | R3 H1 | C0 repeat 2 witness `distinct_search_names` 3 | `contradicted` |
 | R3 H1 | the same with `unparsed` 1 | `inconclusive` |
 | R3 H1 | C0 repeat 2 subject `resolv_ndots` 4 | `inconclusive` |
+| R3 H1 | C0 repeat 2 subject `absolute_aaaa` 59 | `inconclusive` |
+| R3 H1 | C0 repeat 2 subject `search_aaaa` 239 | `inconclusive` |
+| R3 H1 | C0 repeat 2 subject `resolutions` 0 and `distinct_search_names` 3 | `inconclusive` |
 | R3 H1 | 4 C0 repeats counted | `inconclusive` |
 | R3 H2 | C0 repeat 1 subject `resolutions` 61, 62, 63 (`connects` 61) | `inconclusive`, `holds`, `inconclusive` |
 | R3 H2 | C0 repeat 1 subject `resolutions` 17, 18, 19 (`handles` 17) | `contradicted`, `contradicted`, `inconclusive` |
 | R3 H2 | C0 repeat 1 subject `reconnects` 4, 5 | `inconclusive`, `holds` |
 | R3 H2 | C0 repeat 1 subject `resolutions` 18 and `reconnects` 4 | `inconclusive` |
 | R3 H2 | C0 repeat 1 subject `final_report` false | `inconclusive` |
+| R3 H2 | C0 repeat 1 subject `unparsed` 1 and `resolutions` 18 | `inconclusive` |
+| R3 H2 | C0 repeat 1 subject `pauses.started` 4 | `inconclusive` |
 | R3 H2 | C0 repeat 1 subject `pauses.ended` 4 | `inconclusive` |
 | R3 H2 | C1 repeat 1 subject `resolutions` 18 | C0 `holds`, C1 `contradicted` |
 | R3 | no repeats | `inconclusive`, all three |
@@ -335,7 +351,7 @@ None. Every published fact is read from pinned artifacts, `git` objects, cited d
 Read on 2026-12-26 with `curl`; no other documentation tool was used. Each quote was checked in the downloaded text.
 - P1: Kubernetes, [DNS for Services and Pods](https://github.com/kubernetes/website/blob/9ae9a382993e4ff3809b32d7882189455fd7ec24/content/en/docs/concepts/services-networking/dns-pod-service.md), SHA-256 `29dad6c4a41b72ee310938f10902761877eebe38f5bd548172413b2a4801a568`: "DNS queries may be expanded using the Pod's `/etc/resolv.conf`. kubelet configures this file for each Pod.", with an example that holds `options ndots:5`.
 - P2: Linux man-pages 5.13, [resolv.conf(5)](https://github.com/mkerrisk/man-pages/blob/man-pages-5.13/man5/resolv.conf.5), SHA-256 `9fb1a0c23c09b8f9ff41afa475484f9e81f4db18bf720c6a6161e2c91c3cb7ef`, lines 80 to 83: "Resolver queries having fewer than ndots dots (default is 1) in them will be attempted using each component of the search path in turn until a match is found." That our image's resolver follows this page is inference: its base is Ubuntu noble (`src/Parchwell.Enrichment/Parchwell.Enrichment.csproj` line 8).
-- P3: librdkafka v2.16.0 [CONFIGURATION.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md), SHA-256 `b68b3e195018f0b77f32ddf9f2dde9c71642631e963571e5e382255a5d326f89`: line 32, `broker.address.ttl`, default 1000, "How long to cache the broker address resolving results (milliseconds)."; line 35, `connections.max.idle.ms`, default 0, "Close broker connections after the specified time of inactivity. Disable with 0."
+- P3: librdkafka v2.16.0 [CONFIGURATION.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/CONFIGURATION.md), SHA-256 `b68b3e195018f0b77f32ddf9f2dde9c71642631e963571e5e382255a5d326f89`: line 32, `broker.address.ttl`, default 1000, "How long to cache the broker address resolving results (milliseconds)."; line 35, `connections.max.idle.ms`, default 0, "Close broker connections after the specified time of inactivity. Disable with 0." The same line describes a heuristic for brokers on Azure when the property is left at its default. The report says that it does not apply here, because the baseline sets 0 explicitly (`src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs` line 71).
 - P4: librdkafka v2.16.0 [STATISTICS.md](https://github.com/confluentinc/librdkafka/blob/v2.16.0/STATISTICS.md), SHA-256 `a59fa89d915006a205f26e4894ae5962157112776863b8e88782395dc5f516d5`: line 110, `connects`, "Number of connection attempts, including successful and failed, and name resolution failures."; line 111, `disconnects`, "Number of disconnects (triggered by broker, network, load-balancer, etc.)."
 - P5: librdkafka v2.16.0 [rdkafka_broker.c](https://github.com/confluentinc/librdkafka/blob/v2.16.0/src/rdkafka_broker.c), SHA-256 `f2e2bed44d741ba3821a1429942133ab263665b55e6f6b471316e7af95c1603d`: lines 1198 to 1232, `rd_kafka_broker_resolve` drops the cached address once it is older than `broker.address.ttl` and then resolves the name; lines 2376 to 2400, `rd_kafka_broker_connect` raises `connects`, and also drops the cached address when the broker's name changed since the last attempt. The report states both causes and that the second needs no expiry.
 - Repository: the reading list, and the run, job and artifact reads of section 1. The implementer reads each source again at its pinned version before citing it.
@@ -345,15 +361,15 @@ Read on 2026-12-26 with `curl`; no other documentation tool was used. Each quote
 1. Q1, how the report answers "how many queries follow a reconnect". The approved figure is null in 9 of 10 repeats, by its own rule.
    - (A) Recommended: publish it as it is, and beside it the figure per repeated connection attempt, 10.0 in all ten repeats, with the text of 3.3.5. It answers the issue's question, says that it is not in the expected outcome, and does not enter the verdict. The case against: it is a figure chosen after the run. It follows from the two approved rules, so it adds clarity and no new evidence.
    - (B) Publish only the approved figure, null in nine repeats. 3.2 item 9, the second paragraph of 3.3.5, the second sentence of the opening and one README sentence then go. The Outcome's second half is then answered by one repeat.
-2. Q2, which mutation runs cover this publication. The rules ask for a full-suite run on the acceptance commit, and a later change to a mutation input needs a later run. The control session holds the one approved full run until pull request 1047 merges.
-   - (A) Recommended: accept the pair that R9 describes, wherever `main` then is: a passing fast run and a passing full run at commits whose mutation inputs equal those of `main`, `prove` `equivalent`, and the K04 judging code unchanged since the scenario run. The pack publishes run 51979255185 as well, because it measured the exact verifier that judged K04. If pull request 1047 merges first, the fast run is the one that #1024's approved plan makes after it.
-   - (B) Dispatch the full run now, on the current `main`, and merge this verdict before 1047. The judging code and the measured code are then identical in every input. The cost: 1047 waits for the full run and this verdict, and #1024 needs its own full run later.
+2. Q2, which mutation runs cover this publication. docs/operations/verifier-mutation.md "Full-suite check before publication" step 1 asks for the full run "on the `main` commit of that publication's acceptance campaign", and a later change to a mutation input needs a later run (docs/agents/factory-scenarios.md "Evidence pack"). The control session holds the one approved full run until pull request 1047 merges.
+   - (A) Recommended: after 1047 merges, the fast run is the one that #1024's approved plan makes, and the full run goes on that same commit. That needs a hold on merges to `main` from the first dispatch to the second, because the second waits for the first to end. No exception to step 1 is then needed. If `main` moves in between without a change to a mutation input, you accept by this answer that the full run on the later commit covers the fast run's commit. That is an exception to step 1, of the kind [#982 decision 8063201964](https://github.com/collaborationwithothers/eventhubs-kafka-dotnet/issues/982#issuecomment-8063201964) made. In both cases R9 must pass, and the pack also publishes run 51979255185, because it measured the exact verifier that judged K04.
+   - (B) Dispatch the full run now, on the current `main`, and merge this verdict before 1047. The judging code and the measured code are then identical in every input. The full run is on a later commit than fast run 51979255185, with equal inputs, so this needs the same exception. The cost: 1047 waits for the full run and this verdict, and #1024 needs its own full run later.
 
 ## 11. Deferred work
 
 | Item | On the verdict path? | Why deferral is permitted | Responsible step and stage | Bound and exhaustion action | Completion evidence | Gate it blocks |
 |---|---|---|---|---|---|---|
-| P1: the full-suite run with `prove`, and the latest fast run | Yes | The commit they must measure depends on Q2 and on the merge of pull request 1047 | The control session of #911, before building starts | Full run: cap 1 (approval 8086745406, Q7 run 5). Fast run: 51979255185 while the inputs are unchanged, else the one run of #1024's plan; this plan adds none. On a failed, incomplete or `not_equivalent` result: hand off to Hari (docs/operations/verifier-mutation.md "Full-suite check before publication" steps 3 and 4) | A `## Control action` with both runs' conclusions, commits, summary artifact IDs and ZIP SHA-256, the summary fields of R2, and `prove` `equivalent` | Building this pull request |
+| P1: the full-suite run with `prove`, and the latest fast run | Yes | The commit they must measure depends on Q2 and on the merge of pull request 1047 | The control session of #911, before building starts | Full run: cap 1 (approval 8086745406, Q7 run 5), on the commit of the fast run where Q2 (A) allows it. Fast run: 51979255185 while the inputs are unchanged, else the one run of #1024's plan; this plan adds none. On a failed, incomplete or `not_equivalent` result: hand off to Hari (docs/operations/verifier-mutation.md "Full-suite check before publication" steps 3 and 4) | A `## Control action` with both runs' conclusions, commits, summary artifact IDs and ZIP SHA-256, the summary fields of R2, and `prove` `equivalent` | Building this pull request |
 | No merge that changes a mutation input, from the full run's dispatch until this pull request merges | Yes | It can start only with that dispatch | The control session of #911, by a merge hold | None; if such a merge happens, R9 stops the work and Hari decides on another run | R9 passes at both times | Publication |
 | A reconnect within 1000 ms | No | Run plan section 12: no approved mechanism causes one | Hari, if he wants it | None | Not applicable | None |
 
@@ -365,7 +381,7 @@ The implementer does not start until P1 is recorded. It stops and hands off unde
 
 (a) None. Ten repeats, 20 member records, a fixed list of pinned inputs and fixed self-test cases. The full run's shards are bounded by its workflow, and its cap is 1.
 
-(b) Stricter: R2 and R6 fail on any other outcome, because the pinned text assumes this one; R9's second comparison is not in the rules, and supports Q2 (A). Broader: the figure per repeated attempt, which `expected.yaml` does not hold (Q1). `expected.yaml` names the hypothesis "search domains first"; the report says that the order is inferred. The README row is part of publication.
+(b) Stricter: R2 and R6 fail on any other outcome, because the pinned text assumes this one; R9's second comparison is not in the rules, and supports Q2. Different: the commit of the full run, only in the cases Q2 names. Broader: the figure per repeated attempt, which `expected.yaml` does not hold (Q1). `expected.yaml` names the hypothesis "search domains first"; the report says that the order is inferred. The README row is part of publication.
 
 (c) The run's artifacts and logs, read and hashed in 1.1. The P1 summaries and `prove` are pending.
 
@@ -406,6 +422,9 @@ section src/Parchwell.Enrichment/Parchwell.Enrichment.csproj lines 1-12
 section .github/workflows/scenario.yml lines 1-40
 section .github/workflows/dotnet-verification.yml lines 1-46
 section scripts/docs-skip-gate.py symbol is_allowlisted_doc
+section scripts/decision-log.py lines 1-20
+section scripts/issue-context.py lines 1-20
+section src/Parchwell.Kafka/Configuration/BaselineSettingsCatalog.cs lines 66-73
 section docs/agents/factory-scenarios.md heading Evidence pack
 section docs/agents/factory-control.md heading Plan approval
 section docs/agents/factory-merge-autonomy.md heading Merge autonomy
